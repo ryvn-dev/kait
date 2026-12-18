@@ -32,7 +32,7 @@ fun weatherAgent(chatModel: ChatModel): SimpleAgent = createAgent {
     systemPrompt = "You are a concise travel assistant. Use get_weather for weather questions."
     checkpointer = InMemoryCheckpointer()
     tools {
-        tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+        readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
             "Sunny, 24 C in ${input.city}"
         }
     }

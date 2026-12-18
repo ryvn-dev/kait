@@ -41,7 +41,7 @@ class AgentTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+                readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
                     "Sunny in ${input.city}"
                 }
             }
@@ -64,7 +64,7 @@ class AgentTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<WeatherInput>("explode", "Always fails") { error("boom") }
+                readTool<WeatherInput>("explode", "Always fails") { error("boom") }
             }
         }
         val result = agent.invoke("Go")
@@ -97,7 +97,7 @@ class AgentTest {
             model = fake
             maxSteps = 2
             tools {
-                tool<WeatherInput>("loop", "Loops") { "again" }
+                readTool<WeatherInput>("loop", "Loops") { "again" }
             }
         }
         assertFailsWith<MaxStepsExceededException> { agent.invoke("Go") }
@@ -167,7 +167,7 @@ class AgentTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<WeatherInput>("get_weather", "Get weather") { "Sunny in ${it.city}" }
+                readTool<WeatherInput>("get_weather", "Get weather") { "Sunny in ${it.city}" }
             }
         }
         val events = agent.stream("Weather?").toList()

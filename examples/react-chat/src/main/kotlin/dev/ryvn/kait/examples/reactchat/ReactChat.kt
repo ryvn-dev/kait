@@ -205,7 +205,7 @@ fun reactAgent(model: ChatModel): Agent<RunContext> = createAgent<RunContext> {
         "Check sales with get_sales before ordering. " +
         "Creating a purchase order needs human approval."
     tools {
-        tool<SalesInput>("get_sales", "Get today's sales and stock signal for a store") { input ->
+        readTool<SalesInput>("get_sales", "Get today's sales and stock signal for a store") { input ->
             "Store ${input.storeId}: sales up 18% today, chicken stock covers about one day."
         }
         writeTool<PurchaseOrderInput>("create_purchase_order",

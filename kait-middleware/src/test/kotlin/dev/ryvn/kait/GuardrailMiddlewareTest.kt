@@ -34,7 +34,7 @@ class GuardrailMiddlewareTest {
         )
         val agent = createAgent {
             this.model = model
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware {
                 use(inputGuardrailMiddleware("input") { _ -> GuardrailResult.Pass })
                 use(outputGuardrailMiddleware("output") { _ -> GuardrailResult.Pass })
@@ -75,7 +75,7 @@ class GuardrailMiddlewareTest {
                 FakeStep.ToolCallStep(name = "lookup", arguments = city, text = "Checking."),
                 FakeStep.reply("Done."),
             )
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware {
                 use(outputGuardrailMiddleware("output") { text ->
                     checked += text

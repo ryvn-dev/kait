@@ -24,7 +24,7 @@ code. Three ideas shape it:
   design target is that even the weakest coding agent can build a
   highly customised agent and get it right: one obvious way per
   task, constrained and validated building blocks, standardized
-  `KAIT-E*` error codes, a machine-readable capability manifest,
+  `KAIT-E*` error codes, a machine-readable agent manifest,
   and examples that compile verbatim. Don't make the agent remember
   what the system can enforce.
 - **Thinking-order writing.** You express intent in the order you
@@ -44,7 +44,7 @@ is `@Serializable` on your own data classes.
 > welcome. Shipped today: typed tools and write capabilities, the
 > policy gate, structured output, streaming, middleware hooks,
 > dynamic system prompts, tool retry in the tool contract, typed
-> model refusals, error codes, and the capability manifest.
+> model refusals, error codes, and the agent manifest.
 > What is being measured next: whether plain Kotlin coroutines
 > already express multi-agent orchestration, and how few decisions
 > the common scenario needs. See Roadmap.
@@ -185,7 +185,7 @@ val agent = createAgent {
     systemPrompt = "You are a helpful assistant."
 
     tools {
-        tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+        readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
             weatherService.current(input.city)
         }
     }
@@ -196,15 +196,13 @@ val result = agent.invoke("What's the weather in Taipei?")
 // and returns the final answer.
 ```
 
-Plain `tool<...>` registrations are read tools: quiet by default, no
-policy ceremony. A tool that modifies external state is a **write
-capability**, and Kait makes its safety policies part of registration.
-A write capability without an authorization policy or an idempotency
-declaration fails to register, with a standardized diagnostic code
-(`KAIT-E203` / `KAIT-E204`) naming the fix:
+`readTool<...>` registrations are read tools: quiet by default, no
+ceremony. A tool that modifies external state is a `writeTool`, and
+its `allow` check is a required parameter with no default, so a
+write tool without a check does not compile:
 
 ```kotlin
-import dev.ryvn.kait.Approval
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.openai.openAi
 import kotlinx.serialization.Serializable
@@ -224,39 +222,43 @@ val orders = Orders()
 val agent = createAgent<Caller> {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
-        capability<CreateOrder>("purchase.create", "Create a purchase order") {
-            authorization { input, caller -> caller.canOrder }
-            approval = Approval.Required
-            approve { input -> input.requestId.isNotBlank() }
-            idempotencyKey { input -> input.requestId }
-            execute { input, _, key -> orders.createOnce(input, key) }
-        }
+        writeTool<CreateOrder>(
+            "purchase.create", "Create a purchase order",
+            allow = { input, caller ->
+                if (caller.canOrder && input.requestId.isNotBlank()) {
+                    ToolDecision.Allow
+                } else {
+                    ToolDecision.Deny("caller may not create orders")
+                }
+            },
+            idempotencyKey = { input, _ -> input.requestId },
+        ) { input, _, key -> orders.createOnce(input, key) }
     }
 }
 ```
 
-Authorization and approval run in the core policy gate before any
-`wrapToolCall` middleware and before `execute`; a denial never
-executes the write and surfaces as a typed outcome
-(`ToolAuthorizationException`, `KAIT-E109`, or
-`ToolApprovalDeniedException`, `KAIT-E110`) — fed back to the model as
-a tool error, or thrown when `throwOnToolError = true`. The declared
-idempotency key is computed at the policy gate (from input and
-context: `idempotencyKey { input, context -> ... }`), replaces the
-default `runId:callId` key on `ToolCallRequest.idempotencyKey`, and
-is handed to `execute { input, context, key -> ... }`, so your
-repository can deduplicate retries of the same logical write. Core
-does not dedupe execution itself, and the default key changes on a
-rerun; stability comes from your declared key being deterministic
-for the same logical call. Declaring
-`effect = ToolEffect.Read` inside `capability<...>` opts back into
-the quiet path for read-only operations.
+The tool's own `allow` runs first, then each agent-wide
+`restrictTools(name) { request, context -> ToolDecision }` rule in
+registration order, all in the core gate before any `wrapToolCall`
+middleware. The first `Deny` stops the call; a throwing check
+denies. A denial never executes the write: the model sees
+`Error: tool call denied: <reason>`, or `ToolDeniedException`
+(`KAIT-E114`, outcome `RunOutcome.Rejected`) is thrown when
+`throwOnToolError = true`. `allow` may suspend, for example to ask
+a person, bounded by the run timeout; this is not pause and
+resume. The declared idempotency key is computed at the gate,
+replaces the default `runId:callId` key on
+`ToolCallRequest.idempotencyKey`, and is handed to the handler as
+its third parameter, so your repository can deduplicate retries of
+the same logical write. Core does not dedupe execution itself, and
+the default key changes on a rerun; stability comes from your
+declared key being deterministic for the same logical call.
 
 Every `KaitException` carries a stable diagnostic `code`:
 `KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
 `KAIT-E3xx` provider (full table in DESIGN.md). And
 `agent.manifestJson()` returns a versioned, machine-readable
-capability manifest — tools with effect and policy presence,
+agent manifest — tools with `writes`/`allow` presence and restriction names,
 middleware, provider kind, and limits — so coding agents and
 tooling can inspect what an agent may do without reading its code.
 
@@ -553,7 +555,7 @@ data class RequestContext(val userId: String, val tenantId: String)
 val agent = createAgent<RequestContext> {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
-        tool<AccountInput>("lookup_account", "Look up an account") { input, context ->
+        readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
             accounts.find(input.accountId, tenantId = context.tenantId)
         }
     }
@@ -816,7 +818,7 @@ either API.
 | LangChain (Python) | Kait (Kotlin) |
 |---|---|
 | `create_agent(model=..., tools=..., system_prompt=...)` | `createAgent { model = ...; tools { ... }; systemPrompt = ... }` |
-| `@tool` decorator | `tool<Input>("name", "description") { ... }` |
+| `@tool` decorator | `readTool<Input>("name", "description") { ... }` |
 | `AgentMiddleware` subclass, sync + async twins | `AgentMiddleware` interface, suspend hooks only |
 | `@before_model` etc. decorators | `middleware { beforeModel { ... } }` lambdas |
 | state dict patches / `Command` | immutable `AgentState`, return the new state |
@@ -894,7 +896,7 @@ tiers, bounded retries and budgets, idempotency keys on tool calls,
 offline `FakeModel` tests, diagnostics that name the fix, write
 capabilities that cannot register without authorization and
 idempotency policies, standardized `KAIT-E*` error codes, and a
-experimental capability manifest (`agent.manifestJson()`, opt-in).
+experimental agent manifest (`agent.manifestJson()`, opt-in).
 Whether weaker coding agents succeed more often with this surface
 is being measured, not claimed; see Roadmap.
 
@@ -927,7 +929,7 @@ Shipped: `createAgent`, six middleware hooks, typed tools and
 write capabilities, the policy gate, structured output, streaming,
 dynamic system prompts, tool retry in the tool contract, typed
 model refusals, standardized error codes, an experimental
-capability manifest, in-memory checkpointer, OpenAI provider
+agent manifest, in-memory checkpointer, OpenAI provider
 (Chat Completions and Responses), Ktor integration, production
 middleware, and a fake model for tests. Pre-release; not yet on
 Maven Central.

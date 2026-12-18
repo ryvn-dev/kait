@@ -54,7 +54,7 @@ class CapabilityTest {
                 FakeStep.reply("ok"),
             )
             tools {
-                tool<WeatherInput>("lookup", "Look up") { input -> "sunny ${input.city}" }
+                readTool<WeatherInput>("lookup", "Look up") { input -> "sunny ${input.city}" }
                 readTool<WeatherInput>("lookup_cap", "Look up") { input -> "sunny ${input.city}" }
             }
         }

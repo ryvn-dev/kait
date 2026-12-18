@@ -67,7 +67,7 @@ class MiddlewareTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
+                readTool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
             }
             middleware {
                 use(recordingMiddleware("A", events))
@@ -120,7 +120,7 @@ class MiddlewareTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
+                readTool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
             }
             middleware {
                 wrapToolCall { request, _ ->
@@ -191,7 +191,7 @@ class MiddlewareTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<WeatherInput>("loop", "Loops") { "again" }
+                readTool<WeatherInput>("loop", "Loops") { "again" }
             }
             middleware { use(ModelCallLimitMiddleware(limit = 2)) }
         }
@@ -208,7 +208,7 @@ class MiddlewareTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<WeatherInput>("loop", "Loops") { "again" }
+                readTool<WeatherInput>("loop", "Loops") { "again" }
             }
             middleware { use(ToolCallLimitMiddleware(limit = 1)) }
         }
@@ -223,7 +223,7 @@ class MiddlewareTest {
         )
         val weatherMiddleware = object : AgentMiddleware<Unit> {
             override val tools: List<Tool> = ToolsBuilder<Unit>().apply {
-                tool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
+                readTool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
             }.build()
         }
         val agent = createAgent {

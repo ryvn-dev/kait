@@ -28,7 +28,7 @@ class MergeFindingsTest {
                 FakeStep.reply("done"),
             )
             externalDeny()
-            tools { tool<MergeInput>("work", "Work") { executed++; "ok" } }
+            tools { readTool<MergeInput>("work", "Work") { executed++; "ok" } }
         }
         agent.invoke("go")
         assertEquals(0, executed)
@@ -59,7 +59,7 @@ class MergeFindingsTest {
                 FakeStep.reply("done"),
             )
             restrictTools("deny") { _, _ -> ToolDecision.Deny("closed") }
-            tools { tool<MergeInput>("work", "Work") { "ok" } }
+            tools { readTool<MergeInput>("work", "Work") { "ok" } }
             middleware {
                 use(toolCallLimitMiddleware(1))
                 use(observer)
@@ -100,7 +100,7 @@ class TaxonomyTest {
         val agent = createAgent {
             model = FakeModel.scripted("x")
             restrictTools("audit") { _, _ -> ToolDecision.Allow }
-            tools { tool<MergeInput>("work", "Work") { "ok" } }
+            tools { readTool<MergeInput>("work", "Work") { "ok" } }
         }
         assertTrue(agent.manifestJson().contains("\"restrictions\""))
         assertTrue(!agent.manifestJson().contains("\"approval\""))
@@ -131,7 +131,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                tool<MergeInput>("work", "Work") { executedWith = it.value; "ok" }
+                readTool<MergeInput>("work", "Work") { executedWith = it.value; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -163,8 +163,8 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                tool<MergeInput>("work", "Work") { executed++; "ok" }
-                tool<MergeInput>("other", "Other") { executed += 10; "other" }
+                readTool<MergeInput>("work", "Work") { executed++; "ok" }
+                readTool<MergeInput>("other", "Other") { executed += 10; "other" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -234,7 +234,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                tool<MergeInput>("work", "Work") { executed++; "ok" }
+                readTool<MergeInput>("work", "Work") { executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler -> handler(request.copy()) }
@@ -248,7 +248,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                tool<MergeInput>("work", "Work") { executed++; "ok" }
+                readTool<MergeInput>("work", "Work") { executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, _ ->

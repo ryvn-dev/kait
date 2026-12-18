@@ -30,7 +30,7 @@ suspend fun analyzeSales(storeId: String): SalesFinding {
             FakeStep.reply("sales anomaly in sku-7"),
         )
         tools {
-            tool<SalesQuery>("sales", "Read sales for a store") { query ->
+            readTool<SalesQuery>("sales", "Read sales for a store") { query ->
                 "store=${query.storeId} revenue=1200 anomaly=sku-7"
             }
         }
@@ -46,7 +46,7 @@ suspend fun analyzeStock(sku: String): StockFinding {
             FakeStep.reply("stock covers two days"),
         )
         tools {
-            tool<StockQuery>("stock", "Read stock for a sku") { query ->
+            readTool<StockQuery>("stock", "Read stock for a sku") { query ->
                 "sku=${query.sku} onHand=14"
             }
         }

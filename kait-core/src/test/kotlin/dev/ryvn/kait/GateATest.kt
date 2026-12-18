@@ -35,7 +35,7 @@ class GateATest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("get_weather", "Weather") {
+                readTool<CityInput>("get_weather", "Weather") {
                     executed = true
                     "Sunny"
                 }
@@ -58,7 +58,7 @@ class GateATest {
             )
             throwOnToolError = true
             tools {
-                tool<CityInput>("get_weather", "Weather") { "Sunny" }
+                readTool<CityInput>("get_weather", "Weather") { "Sunny" }
             }
         }
         assertFailsWith<ToolException> { agent.invoke("Weather?") }
@@ -72,7 +72,7 @@ class GateATest {
                 FakeStep.reply("Sunny in Taipei."),
             )
             tools {
-                tool<CityInput>("get_weather", "Weather") { input -> "Sunny in ${input.city}" }
+                readTool<CityInput>("get_weather", "Weather") { input -> "Sunny in ${input.city}" }
             }
         }
         assertEquals("Sunny in Taipei.", agent.invoke("Weather?").text)
@@ -137,7 +137,7 @@ class GateATest {
                 FakeStep.reply("Truncated."),
             )
             tools {
-                tool<CityInput>("get_weather", "Weather") {
+                readTool<CityInput>("get_weather", "Weather") {
                     executed = true
                     "Sunny"
                 }
@@ -224,7 +224,7 @@ class GateATest {
                 FakeStep.reply("Tool failed, sorry."),
             )
             tools {
-                tool<CityInput>("get_weather", "Weather") { throw IllegalStateException("no data") }
+                readTool<CityInput>("get_weather", "Weather") { throw IllegalStateException("no data") }
             }
         }
         val events = agent.stream("Weather?").toList()

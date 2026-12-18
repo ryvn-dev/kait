@@ -258,7 +258,7 @@ class KaitKtorTest {
                     )
                     retries = 0
                     tools {
-                        tool<WeatherInput>("get_weather", "Get weather") { input ->
+                        readTool<WeatherInput>("get_weather", "Get weather") { input ->
                             "Sunny in ${input.city}"
                         }
                     }
@@ -478,7 +478,7 @@ class KaitKtorTest {
             retries = 0
             timeout = 30.seconds
             tools {
-                tool<WeatherInput>("slow_tool", "Slow tool") {
+                readTool<WeatherInput>("slow_tool", "Slow tool") {
                     try {
                         delay(10_000)
                         "done"

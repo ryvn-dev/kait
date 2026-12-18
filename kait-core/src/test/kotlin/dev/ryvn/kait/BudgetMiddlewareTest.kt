@@ -30,7 +30,7 @@ class BudgetMiddlewareTest {
     fun `run under the limit completes with usage unchanged`() = runTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(toolStep(Usage(10, 5)), FakeStep.reply("Done."))
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(budgetMiddleware(maxTokens = 1_000)) }
         }
         val result = agent.invoke("go")
@@ -57,7 +57,7 @@ class BudgetMiddlewareTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(toolStep(Usage(250_000, 125_000)))
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     executed = true
                     "pong"
                 }
@@ -80,7 +80,7 @@ class BudgetMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     executed = true
                     "pong"
                 }
@@ -109,7 +109,7 @@ class BudgetMiddlewareTest {
         }
         val agent = createAgent {
             this.model = model
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(budgetMiddleware(maxTokens = 10)) }
         }
         val error = assertFailsWith<BudgetExceededException> { agent.invoke("go") }
@@ -173,7 +173,7 @@ class BudgetMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(100)
                     "pong"
                 }
@@ -193,7 +193,7 @@ class BudgetMiddlewareTest {
     fun `stream fails after tokens when the budget is crossed and emits no Completed`() = runTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(toolStep(Usage(10, 5), text = "Let me check."))
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(budgetMiddleware(maxTokens = 15)) }
         }
         val events = mutableListOf<AgentEvent>()

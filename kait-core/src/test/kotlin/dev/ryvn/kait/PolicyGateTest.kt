@@ -25,7 +25,7 @@ class PolicyGateTest {
             )
             restrictTools("global-deny") { _, _ -> ToolDecision.Deny("maintenance window") }
             tools {
-                tool<AlphaInput>("work", "Work") {
+                readTool<AlphaInput>("work", "Work") {
                     executed++
                     "ok"
                 }

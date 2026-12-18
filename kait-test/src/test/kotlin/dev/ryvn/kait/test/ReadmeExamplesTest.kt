@@ -92,7 +92,7 @@ class ReadmeExamplesTest {
             )
             systemPrompt = "You are a helpful assistant."
             tools {
-                tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+                readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
                     weatherService.current(input.city)
                 }
             }
@@ -114,7 +114,7 @@ class ReadmeExamplesTest {
             model = strongModel
             systemPrompt = "You are a helpful assistant."
             tools {
-                tool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
+                readTool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
             }
             middleware {
                 beforeAgent { state ->
@@ -331,7 +331,7 @@ class ReadmeExamplesTest {
                 FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Taipei") }),
                 FakeStep.reply("Sunny."),
             )
-            tools { tool<WeatherInput>("get_weather", "Get weather") { "Sunny" } }
+            tools { readTool<WeatherInput>("get_weather", "Get weather") { "Sunny" } }
             middleware { use(listenerMiddleware(MetricsListener())) }
         }
         assertEquals("Sunny.", agent.invoke("Weather?").text)

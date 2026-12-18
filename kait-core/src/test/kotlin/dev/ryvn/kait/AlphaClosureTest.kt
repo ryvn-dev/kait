@@ -33,7 +33,7 @@ class AlphaClosureTest {
         )
         throwOnToolError = throwOnError
         tools {
-            tool<AlphaInput>("work", "Work") { input -> handler(input) }
+            readTool<AlphaInput>("work", "Work") { input -> handler(input) }
         }
     }
 
@@ -116,7 +116,7 @@ class AlphaClosureTest {
             )
             timeout = kotlin.time.Duration.parse("50ms")
             tools {
-                tool<AlphaInput>("work", "Work") {
+                readTool<AlphaInput>("work", "Work") {
                     entered.complete(Unit)
                     delay(60_000)
                     "late"
@@ -170,7 +170,7 @@ class AlphaClosureTest {
             createAgent {
                 model = FakeModel.scripted("x")
                 tools {
-                    tool<String>("echo", "Echo") { it }
+                    readTool<String>("echo", "Echo") { it }
                 }
             }
         }
@@ -228,7 +228,7 @@ class AlphaClosureTest {
             )
             checkpointer = failing
             tools {
-                tool<AlphaInput>("work", "Work") {
+                readTool<AlphaInput>("work", "Work") {
                     executed++
                     "ok"
                 }

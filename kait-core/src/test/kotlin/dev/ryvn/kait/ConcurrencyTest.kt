@@ -53,7 +53,7 @@ class ConcurrencyTest {
         val agent = createAgent {
             model = twoToolCallsModel()
             tools {
-                tool<CityInput>("slow", "Slow tool") { input ->
+                readTool<CityInput>("slow", "Slow tool") { input ->
                     delay(1000)
                     "result-${input.city}"
                 }
@@ -73,7 +73,7 @@ class ConcurrencyTest {
             model = twoToolCallsModel()
             maxParallelTools = 1
             tools {
-                tool<CityInput>("slow", "Slow tool") { input ->
+                readTool<CityInput>("slow", "Slow tool") { input ->
                     delay(1000)
                     "result-${input.city}"
                 }

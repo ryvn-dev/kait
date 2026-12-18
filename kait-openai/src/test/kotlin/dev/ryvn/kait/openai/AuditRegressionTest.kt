@@ -328,7 +328,7 @@ class AuditRegressionTest {
             model = mockModel(sse)
             retries = 0
             tools {
-                tool<RegressionCityInput>("t", "t") {
+                readTool<RegressionCityInput>("t", "t") {
                     executed = true
                     "ran"
                 }

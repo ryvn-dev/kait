@@ -130,7 +130,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                tool<DropCOrder>(
+                readTool<DropCOrder>(
                     "lookup", "Lookup",
                     retry = ToolRetryPolicy.Transient(maxAttempts = 3),
                 ) {
@@ -188,7 +188,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                tool<DropCOrder>("lookup", "Lookup") {
+                readTool<DropCOrder>("lookup", "Lookup") {
                     attempts++
                     throw IllegalStateException("down")
                 }
@@ -266,7 +266,7 @@ class DropCTest {
         val agent = createAgent {
             model = FakeModel.scripted("x")
             tools {
-                tool<DropCOrder>("lookup", "Lookup") { "found" }
+                readTool<DropCOrder>("lookup", "Lookup") { "found" }
             }
             restrictTools("approval") { _, _ -> ToolDecision.Allow }
             middleware {

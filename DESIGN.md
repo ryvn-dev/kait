@@ -73,7 +73,7 @@ question below remains an open owner decision.
 - **Calm technology.** Quiet by default, explicit at risk: sane
   defaults hide middleware order/checkpointing/retry safety; deletion,
   payment, cross-service writes, unsafe retry surface actively.
-- **Development infrastructure.** Versioned capability manifest
+- **Development infrastructure.** Versioned agent manifest
   shipped (`agent.manifest()`, schemaVersion 1: tools with effect
   and policy presence, middleware, provider kind, limits);
   verifiable recipes and MCP adapter via standard SDKs remain
@@ -111,7 +111,7 @@ question below remains an open owner decision.
   core-enforced invariants general middleware cannot bypass;
   intent-oriented features (`modelRetry`, `modelFallback`) replace
   hand-rolled interceptors. Today: six hooks with documented
-  authority tiers; write-capability authorization/approval already
+  authority tiers; write-tool allow checks already
   enforced before execute.
 - **Four persistence states (roadmap).** Run state, conversation
   state, long-term memory, and execution journal are separate
@@ -120,7 +120,7 @@ question below remains an open owner decision.
   atomicity, durability); incompatible feature/store combinations
   fail at startup with a fix-naming diagnostic. Today: in-memory
   checkpointer for conversation history.
-- **Tool capability contract.** Tools declare side effects,
+- **Tool contract.** Tools declare side effects,
   retryability, parallelizability, permissions, approval; metadata
   affects runtime scheduling, with sealed retry policies instead
   of boolean flags. Kotlin-native first, MCP interoperable; no
@@ -130,7 +130,7 @@ question below remains an open owner decision.
   `kait inspect` / `kait doctor` / `kait verify`: doctor explains
   why, offers repairs, attaches a verification test; contract
   tests with fault injection and adapter conformance suites run
-  offline. Today: capability manifest, `KAIT-E*` codes, FakeModel.
+  offline. Today: agent manifest, `KAIT-E*` codes, FakeModel.
 - **Language-first vs runtime-first (open).** Static errors at
   compile/construction time; runtime-only facts (external
   idempotency, distributed transactions, business correctness)
@@ -222,7 +222,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   never re-execute, repair turns offer no tools, and the bad reply
   plus correction are stripped before history is saved.
 - `agent.stream(message, conversationId?): Flow<AgentEvent>`.
-- Tools: `tool<Input>("name", "description") { input -> ... }`. Supported
+- Tools: `readTool<Input>("name", "description") / writeTool<Input>(..., allow = { ... }) { input -> ... }`. Supported
   input types: String, Int, Long, Double, Boolean, enums, lists, nested
   data classes, nullables. Unsupported types fail fast at registration
   with a clear error, not at runtime.
@@ -232,7 +232,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   `ToolCallLimitMiddleware`, plus production factories:
   `budgetMiddleware`, `inputGuardrailMiddleware`,
   `outputGuardrailMiddleware`, `toolTimeoutMiddleware`,
-  `toolOutputLimitMiddleware`, `approvalMiddleware`,
+  `toolOutputLimitMiddleware`,
   `listenerMiddleware`, `summarizationMiddleware`.
 - Agent loop semantics: model → tool calls → results → repeat until the
   model answers without tool calls or `maxSteps` is hit. Tool exceptions
@@ -265,36 +265,30 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E105 | Structured output invalid (`StructuredOutputException`) |
   | KAIT-E106 | Checkpoint save failure (`CheckpointException`) |
   | KAIT-E107 | Cleanup timeout (`CleanupTimeoutException`) |
-  | KAIT-E109 | Write capability authorization denied |
-  | KAIT-E110 | Write capability approval denied |
   | KAIT-E111 | Run budget reached (`BudgetExceededException`) |
   | KAIT-E112 | Guardrail tripwire (`GuardrailTripwireException`) |
   | KAIT-E113 | Tool timeout (`ToolTimeoutException`) |
-  | KAIT-E114 | Tool denied by approval middleware (`ToolDeniedException`) |
-  | KAIT-E115 | Tool rejected by policy gate (`PolicyRejectedException`) |
-  | KAIT-E116 | Tool awaiting approval (`AwaitingApprovalException`) |
+  | KAIT-E114 | Tool call denied at the gate (`ToolDeniedException`) |
   | KAIT-E117 | Model refused the request (`ModelRefusalException`) |
-  | KAIT-E203 | Write capability missing authorization policy |
-  | KAIT-E204 | Write capability missing idempotency declaration |
-  | KAIT-E205 | Capability missing execute block |
-  | KAIT-E206 | Approval required but no approval handler |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
-  | KAIT-E118 | Capability produced a blank idempotency key |
+  | KAIT-E118 | Write tool produced a blank idempotency key |
   | KAIT-E119 | Tool call changed after the policy gate approved it |
   | KAIT-E120 | wrapToolCall called its handler more than once |
-  | KAIT-E209 | Write capability declares tool retry without an idempotency key |
+  | KAIT-E209 | Write tool declares tool retry without an idempotency key |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
   Bands: E1xx runtime, E2xx configuration/registration, E3xx
-  provider. Codes are stable once shipped; new failures take the
-  next free code in their band. Write capabilities
-  (`capability<Input>(...)`) declare `ToolEffect.Write` by default
-  and cannot register without authorization + idempotency
-  (E203/E204); plain `tool<...>` is `ToolEffect.Read` and stays
-  ceremony-free. `agent.manifest()` / `agent.manifestJson()`
-  expose the schemaVersion 1 capability manifest (tools, policies,
-  middleware, provider kind, limits) for tooling and coding agents.
+  provider. Codes are stable once shipped; retired codes
+  (E109, E110, E115, E116, E203-E206) are never reused. Every tool
+  states its effect in its registration name: `readTool<...>` or
+  `writeTool<...>` with a required `allow` check; there is no bare
+  `tool`. Agent-wide rules use `restrictTools(name) { ... }`.
+  `agent.manifest()` / `agent.manifestJson()` expose the
+  schemaVersion 1 agent manifest (per tool `writes`, `allow`,
+  `idempotencyKey`, `retryMaxAttempts`; top-level `restrictions`
+  names in evaluation order; middleware, provider kind, limits)
+  for tooling and coding agents.
 - Ktor: `install(Kait) { agent = ...; principalId = ... }` +
   `kaitAgent("/chat")` registers `POST /chat` (JSON) and
   `POST /chat/stream` (SSE: token/tool/completed events, heartbeat
@@ -402,8 +396,8 @@ beforeAgent            (registration order, once)
    ├─ beforeModel      (registration order)
    ├─ wrapModelCall    (first registered = outermost)
    ├─ afterModel       (reverse order)
-   ├─ policy gate      (per tool call: capability authorization and
-   │                    approval, then policies and approvalMiddleware)
+   ├─ tool gate        (per tool call: the tool's allow check, then
+   │                    restrictTools rules in registration order)
    └─ wrapToolCall     (per allowed tool call, first registered = outermost)
 afterAgent             (reverse order, once)
 ```
@@ -511,8 +505,8 @@ A side effect is never repeated without a new decision by the
 model, and nothing is reported as success that the provider did
 not finish. Tools may run again after a failed run (at-least-once).
 Core does not dedupe execution itself. The exact idempotency
-guarantee: a capability's declared key is computed once at the
-policy gate from the gated arguments and the per-run context
+guarantee: a write tool's declared key is computed once at the
+gate from the gated arguments and the per-run context
 (`idempotencyKey { input, context -> ... }`), a blank key is
 rejected (`KAIT-E118`, tool not executed), and that same key is
 what middleware sees on `ToolCallRequest.idempotencyKey` and what
@@ -537,22 +531,22 @@ producer, no event is dropped, the buffer is bounded; (6)
 flow throws after already-produced events are delivered. Tool
 events carry the provider call `id`.
 
-Hook authority tiers: the core policy gate decides whether a tool
-call may run, before any `wrapToolCall` middleware: capability
-authorization and approval first, then the builder's
-`policy(name) { request, context -> }` rules and every
-`approvalMiddleware` in registration order, deny-overrides (Deny
-beats AwaitApproval beats Allow; evaluation stops at the first
-Deny). A rejected call never reaches the middleware chain, so a
-middleware that answers without calling its handler cannot return
-data for it. Interceptors (`wrapModelCall`, `wrapToolCall`) decide
-everything else — they may change, skip, replace, or throw. State hooks
-(`beforeAgent`, `beforeModel`, `afterModel`, `afterAgent`) edit
-history and the loop adopts the returned state: state is
-authoritative, so removing a tool call in `afterModel` means it
-does not run (fail closed). Listeners observe only.
+Hook authority tiers: the core gate decides whether a tool call
+may run, before any `wrapToolCall` middleware: the tool's own
+`allow` check first, then each `restrictTools` rule in
+registration order; the first `Deny` stops evaluation and a
+throwing check denies. A rejected call never reaches the
+middleware chain, so a middleware that answers without calling its
+handler cannot return data for it, and the gated request is frozen:
+middleware cannot change the tool, arguments, or idempotency key
+after the gate. Interceptors (`wrapModelCall`, `wrapToolCall`)
+decide everything else. State hooks (`beforeAgent`, `beforeModel`,
+`afterModel`, `afterAgent`) edit history and the loop adopts the
+returned state: state is authoritative, so removing a tool call in
+`afterModel` means it does not run (fail closed). Listeners
+observe only.
 
-The policy gate runs before the `wrapToolCall` chain, so calls it
+The gate runs before the `wrapToolCall` chain, so calls it
 rejects never reach `toolCallLimitMiddleware` and do not count
 against the tool call limit; only calls that pass the gate count.
 
@@ -574,11 +568,7 @@ guardrail runs in `beforeAgent`, before any paid call; the output
 guardrail runs in `wrapModelCall` on final answers, so under
 streaming it fires after tokens were delivered. Tool timeout and
 output limit are `wrapToolCall` interceptors that act at the tool
-boundary. `approvalMiddleware` contributes its decision to the core
-policy gate through `AgentMiddleware.toolPolicy`, which a wrapper
-must forward (interface delegation does); a wrapper that forwards
-only `wrapToolCall` still enforces it there. It is a synchronous
-decision, not a pause/resume. `listenerMiddleware` observes only.
+boundary. `listenerMiddleware` observes only.
 `summarizationMiddleware` compacts in `beforeModel` with an explicit
 model and records in the run scope that the kept tail is still over
 the trigger, so it does not compact again in that run until history

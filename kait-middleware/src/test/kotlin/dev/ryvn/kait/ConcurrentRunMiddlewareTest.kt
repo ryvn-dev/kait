@@ -55,7 +55,7 @@ class ConcurrentRunMiddlewareTest {
         val agent = createAgent {
             this.model = model
             this.checkpointer = checkpointer
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware {
                 use(summarizationMiddleware(summarizer, triggerTokens = 4, keepMessages = 3, estimator = messageCount))
                 use(modelCallLimitMiddleware(2))

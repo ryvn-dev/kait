@@ -18,7 +18,7 @@ class ManifestTest {
             model = FakeModel.scripted("x")
             timeout = 30.seconds
             tools {
-                tool<WeatherInput>("get_weather", "Get weather") { input -> "sunny" }
+                readTool<WeatherInput>("get_weather", "Get weather") { input -> "sunny" }
                 writeTool<CreateOrder>("purchase.create", "Create a purchase order", allow = { input, context -> if ((context.canOrder) && (true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> "created" }
             }
         }
@@ -59,7 +59,7 @@ class ManifestTest {
             retries = 0
             timeout = null
             tools {
-                tool<WeatherInput>("get_weather", "Get weather") { input -> "sunny" }
+                readTool<WeatherInput>("get_weather", "Get weather") { input -> "sunny" }
             }
         }
         val expected = """

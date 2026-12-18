@@ -64,7 +64,7 @@ fun main() = runBlocking {
         this.model = model
         systemPrompt = "You are a helpful assistant. Be concise."
         tools {
-            tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+            readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
                 "Sunny, 28°C in ${input.city} (fake data)"
             }
         }

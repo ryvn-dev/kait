@@ -22,7 +22,7 @@ fun stockAgent(chatModel: ChatModel, inventory: Inventory): SimpleAgent = create
     model = chatModel
     systemPrompt = "You answer warehouse stock questions. Always use check_stock; never guess numbers."
     tools {
-        tool<StockQuery>("check_stock", "Units in stock for a SKU") { input ->
+        readTool<StockQuery>("check_stock", "Units in stock for a SKU") { input ->
             "${inventory.unitsInStock(input.sku)} units of ${input.sku} in stock"
         }
     }

@@ -63,7 +63,7 @@ class ConsultantTest {
             this.model = model
             maxSteps = 2
             tools {
-                tool<ConsultantCity>("loop", "Loops") { "again" }
+                readTool<ConsultantCity>("loop", "Loops") { "again" }
             }
         }
         val error = assertFailsWith<MaxStepsExceededException> { agent.invoke("Go") }
