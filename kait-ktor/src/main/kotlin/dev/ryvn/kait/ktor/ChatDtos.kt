@@ -24,6 +24,7 @@ public data class KaitError(
     public val type: String,
     public val message: String,
     public val retryable: Boolean,
+    public val code: String? = null,
 )
 
 /** Structured error body: `{"error":{"type":...,"message":...,"retryable":...}}`. */
@@ -50,4 +51,5 @@ public data class ChatToolFinishedEvent(
     public val name: String,
     public val result: String,
     public val isError: Boolean,
+    public val outcome: String = if (isError) "Failed" else "Completed",
 )

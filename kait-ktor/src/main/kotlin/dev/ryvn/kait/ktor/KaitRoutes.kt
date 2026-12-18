@@ -2,16 +2,9 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentEvent
-import dev.ryvn.kait.CheckpointException
 import dev.ryvn.kait.KaitException
-import dev.ryvn.kait.KaitTimeoutException
-import dev.ryvn.kait.LimitExceededException
-import dev.ryvn.kait.MaxStepsExceededException
 import dev.ryvn.kait.ProviderException
-import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.SimpleAgent
-import dev.ryvn.kait.StructuredOutputException
-import dev.ryvn.kait.ToolException
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -286,7 +279,7 @@ private fun AgentEvent.toSse(): String = when (this) {
     )
     is AgentEvent.ToolFinished -> sseEvent(
         "tool_finished",
-        kaitJson.encodeToString(ChatToolFinishedEvent(id, name, result, isError)),
+        kaitJson.encodeToString(ChatToolFinishedEvent(id, name, result, isError, outcome.name)),
     )
     is AgentEvent.Completed -> sseEvent(
         "completed",
@@ -303,65 +296,84 @@ private suspend fun ApplicationCall.respondError(
     respondText(kaitJson.encodeToString(error), ContentType.Application.Json, status)
 }
 
-internal fun Throwable.toHttpError(): Pair<HttpStatusCode, KaitErrorResponse> = when (this) {
-    is RateLimitException -> HttpStatusCode.TooManyRequests to errorResponse(
-        "rate_limited",
-        "Rate limited by the model provider. Retry later.",
-        retryable = true,
-    )
-    is ProviderException -> HttpStatusCode.BadGateway to errorResponse(
-        "provider_error",
-        "The model provider request failed. Retry later.",
-        retryable = statusCode.let { it == null || it == 429 || it >= 500 },
-    )
-    is KaitTimeoutException -> HttpStatusCode.GatewayTimeout to errorResponse(
-        "timeout",
-        "The agent run timed out. Retry or send a shorter message.",
-        retryable = true,
-    )
-    is MaxStepsExceededException, is LimitExceededException ->
-        HttpStatusCode.UnprocessableEntity to errorResponse(
-            "limit_exceeded",
-            "The agent exceeded its configured limit. Simplify the request.",
-            retryable = false,
-        )
-    is StructuredOutputException -> HttpStatusCode.BadGateway to errorResponse(
-        "structured_output",
-        "The model did not return valid structured output. Retry.",
-        retryable = false,
-    )
-    is CheckpointException -> HttpStatusCode.InternalServerError to errorResponse(
-        "checkpoint_failed",
-        "The answer was produced but conversation history could not be saved.",
-        retryable = false,
-    )
-    is ToolException -> HttpStatusCode.InternalServerError to errorResponse(
-        "tool_error",
-        "A tool failed while handling the request.",
-        retryable = false,
-    )
-    else -> gateCErrorOrNull() ?: if (this is KaitException) {
-        HttpStatusCode.InternalServerError to errorResponse(
-            "kait_error", "The agent run failed.", retryable = false,
-        )
-    } else {
-        HttpStatusCode.InternalServerError to internalError()
-    }
+internal fun Throwable.toHttpError(): Pair<HttpStatusCode, KaitErrorResponse> {
+    if (this is KaitException) return kaitErrorByCode(code, this)
+    return HttpStatusCode.InternalServerError to internalError()
 }
 
-private fun Throwable.gateCErrorOrNull(): Pair<HttpStatusCode, KaitErrorResponse>? =
-    when (this::class.simpleName) {
-        "BudgetExceededException" -> HttpStatusCode.UnprocessableEntity to errorResponse(
-            "budget_exceeded", "The agent exceeded its configured budget.", retryable = false,
+private fun kaitErrorByCode(
+    code: String,
+    error: KaitException,
+): Pair<HttpStatusCode, KaitErrorResponse> = when (code) {
+    "KAIT-E302" -> HttpStatusCode.TooManyRequests to errorResponse(
+        "rate_limited", "Rate limited by the model provider. Retry later.",
+        retryable = true, code = code,
+    )
+    "KAIT-E301" -> HttpStatusCode.BadGateway to errorResponse(
+        "provider_error", "The model provider request failed. Retry later.",
+        retryable = (error as? ProviderException)?.statusCode
+            .let { it == null || it == 429 || it >= 500 },
+        code = code,
+    )
+    "KAIT-E103" -> HttpStatusCode.GatewayTimeout to errorResponse(
+        "timeout", "The agent run timed out. Retry or send a shorter message.",
+        retryable = true, code = code,
+    )
+    "KAIT-E113" -> HttpStatusCode.GatewayTimeout to errorResponse(
+        "tool_timeout", "A tool timed out. Retry or simplify the request.",
+        retryable = true, code = code,
+    )
+    "KAIT-E101", "KAIT-E102" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+        "limit_exceeded", "The agent exceeded its configured limit. Simplify the request.",
+        retryable = false, code = code,
+    )
+    "KAIT-E111" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+        "budget_exceeded", "The agent exceeded its configured budget.",
+        retryable = false, code = code,
+    )
+    "KAIT-E112" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+        "guardrail_tripwire", "The request was blocked by a guardrail.",
+        retryable = false, code = code,
+    )
+    "KAIT-E109" -> HttpStatusCode.Forbidden to errorResponse(
+        "authorization_denied",
+        "The requested action was not authorized for this caller.",
+        retryable = false, code = code,
+    )
+    "KAIT-E110", "KAIT-E114" -> HttpStatusCode.Forbidden to errorResponse(
+        "approval_denied", "The requested action was not approved.",
+        retryable = false, code = code,
+    )
+    "KAIT-E108" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+        "needs_human", "The request needs human review before it can proceed.",
+        retryable = false, code = code,
+    )
+    "KAIT-E105" -> HttpStatusCode.BadGateway to errorResponse(
+        "structured_output",
+        "The model did not return valid structured output. Retry.",
+        retryable = false, code = code,
+    )
+    "KAIT-E106" -> HttpStatusCode.InternalServerError to errorResponse(
+        "checkpoint_failed",
+        "The answer was produced but conversation history could not be saved.",
+        retryable = false, code = code,
+    )
+    "KAIT-E104" -> HttpStatusCode.InternalServerError to errorResponse(
+        "tool_error", "A tool failed while handling the request.",
+        retryable = false, code = code,
+    )
+    else -> if (code.startsWith("KAIT-E2")) {
+        HttpStatusCode.InternalServerError to errorResponse(
+            "configuration_error",
+            "The agent is misconfigured. Check the server configuration.",
+            retryable = false, code = code,
         )
-        "GuardrailTripwireException" -> HttpStatusCode.UnprocessableEntity to errorResponse(
-            "guardrail_tripwire", "The request was blocked by a guardrail.", retryable = false,
+    } else {
+        HttpStatusCode.InternalServerError to errorResponse(
+            "kait_error", "The agent run failed.", retryable = false, code = code,
         )
-        "ToolTimeoutException" -> HttpStatusCode.GatewayTimeout to errorResponse(
-            "tool_timeout", "A tool timed out. Retry or simplify the request.", retryable = true,
-        )
-        else -> null
     }
+}
 
 private fun internalError(): KaitErrorResponse = errorResponse(
     "internal_error",
@@ -369,8 +381,12 @@ private fun internalError(): KaitErrorResponse = errorResponse(
     retryable = false,
 )
 
-private fun errorResponse(type: String, message: String, retryable: Boolean): KaitErrorResponse =
-    KaitErrorResponse(KaitError(type, message, retryable))
+private fun errorResponse(
+    type: String,
+    message: String,
+    retryable: Boolean,
+    code: String? = null,
+): KaitErrorResponse = KaitErrorResponse(KaitError(type, message, retryable, code))
 
 private val kaitJson = Json {
     encodeDefaults = true
