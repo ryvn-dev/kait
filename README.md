@@ -6,9 +6,9 @@ Kait is a lightweight agent toolkit for Kotlin backends. If you know
 LangChain's `create_agent` in Python, you already know Kait: a model, tools,
 a system prompt, and middleware hooks around every step of the agent loop —
 rebuilt the Kotlin way, with coroutines, `Flow`, DSLs, and data classes.
-No Kait-specific tool annotations, no runtime reflection, no graph
-runtime, no framework lock-in. (`@Serializable` data classes are the
-one annotation you write.)
+No annotation-driven wiring, no reflection, no code generation, no
+graph runtime, no framework lock-in. The only annotation you write is
+`@Serializable` on your own data classes.
 
 > **Status:** pre-release. Kait is under active development, not yet
 > published to Maven Central, and the API may change before 1.0.

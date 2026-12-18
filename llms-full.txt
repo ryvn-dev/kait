@@ -3,9 +3,11 @@
 > Kait (pronounced "kite") is a lightweight, Kotlin-native agent
 > toolkit for JVM backends. It mirrors LangChain Python's
 > `create_agent` + middleware-hooks design, rebuilt with coroutines,
-> Flow, DSLs, and @Serializable data classes. No annotations, no
-> reflection, no graph runtime, no framework lock-in. Core depends
-> only on kotlinx-coroutines and kotlinx-serialization.
+> Flow, DSLs, and @Serializable data classes. No annotation-driven
+> wiring, no reflection, no code generation, no graph runtime, no
+> framework lock-in. The only annotation you write is @Serializable
+> on your own data classes. Core depends only on kotlinx-coroutines
+> and kotlinx-serialization.
 >
 > Status: pre-release (December 2026). Not yet published to Maven
 > Central; API may change before 1.0. Independent project, not
@@ -86,6 +88,16 @@ suspend fun main() {
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
   `toolCallLimitMiddleware(n)`.
+- Production middleware factories: `budgetMiddleware(maxTokens,
+  maxCost, pricing)` (soft ceiling, can overshoot by one model call),
+  `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
+  stream() the output check fires after tokens were delivered),
+  `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`,
+  `approvalMiddleware { request -> }` (synchronous, not pause and
+  resume), `listenerMiddleware(AgentListener)`,
+  `summarizationMiddleware(model, triggerTokens)` (explicit model; no
+  second compaction in a run while still over the trigger). Tool
+  limits act at the tool boundary.
 - Defaults are production-shaped and overridable in one line:
   bounded steps, 120 s whole-invoke timeout, 3 retries on 429/5xx/network with
   jittered backoff, parallel tool calls with order preserved.
@@ -143,6 +155,75 @@ control result text and tool dispatch (removed tool calls do not
 run, no orphan tool results); afterAgent replacements reach the
 returned text, Completed, and saved history. Streamed Token
 events already delivered cannot be retracted by afterModel.
+
+### Production middleware
+
+All are factories registered with use(...); one instance is safe to
+share across concurrent runs (per-run state lives in the KaitRun
+scope).
+
+```kotlin
+middleware {
+    use(budgetMiddleware(maxTokens = 50_000))
+    use(inputGuardrailMiddleware("no-credentials") { text ->
+        if ("password" in text.lowercase()) GuardrailResult.Tripwire("message contains a credential")
+        else GuardrailResult.Pass
+    })
+    use(toolTimeoutMiddleware(10.seconds))
+    use(toolOutputLimitMiddleware(maxChars = 8_000))
+    use(approvalMiddleware(appliesTo = { it.name == "issue_refund" }) { _ ->
+        ApprovalDecision.Deny("refunds need a human")
+    })
+}
+```
+
+budgetMiddleware(maxTokens?, maxCost?, pricing?, estimator):
+at least one limit; maxCost needs TokenPricing. Checked before each
+model call and before tools run, so it is a soft ceiling: the call
+that crosses the limit completes, a run can overshoot by one model
+call, and a final answer over the limit is still returned. Throws
+BudgetExceededException. Missing provider usage is estimated with
+TokenEstimator.Approximate (about 4 characters per token).
+
+inputGuardrailMiddleware(name) { text -> GuardrailResult }: checks
+the latest user message once before the first model call.
+outputGuardrailMiddleware(name) { text -> }: checks each final
+answer (tool-call responses skipped), never retried. Tripwire throws
+GuardrailTripwireException(guardrail, stage, reason); the message
+never contains the checked text. Under stream() the output check
+runs after the response completes, so its tokens were already
+delivered; the flow throws instead of emitting Completed. Context
+overloads take { text, context -> }.
+
+toolTimeoutMiddleware(timeout, perTool, onTimeout = ERROR_RESULT):
+cancels a slow tool and feeds the model an error result; THROW
+raises ToolTimeoutException. Cancellation is cooperative; effects
+already done are not undone. The run timeout still surfaces as
+KaitTimeoutException. toolOutputLimitMiddleware(maxChars, perTool,
+onOverflow = TRUNCATE): trims the result the model sees, with a
+notice; ERROR_RESULT replaces it with an error result. Both act at
+the tool boundary, not on model output.
+
+approvalMiddleware(appliesTo, onDeny = ERROR_RESULT) { request ->
+ApprovalDecision.Allow | Deny(reason) }: decided synchronously
+before the tool runs; a denied tool never runs and the model sees
+the denial; THROW raises ToolDeniedException. Not human-in-the-loop
+pause/resume: the run waits inside the invoke timeout.
+
+listenerMiddleware(AgentListener<C>): onRunStart, onModelCall
+(ModelCallRecord: step, duration, usage, finishReason,
+toolCallCount, error), onToolCall (ToolCallRecord), onRunEnd
+(RunSummary, also on failure). Observes only; callbacks run inline.
+A listener failure on a successful call fails the run; on a failed
+call it is added as suppressed.
+
+summarizationMiddleware(model, triggerTokens, keepMessages = 20,
+estimator, summaryPrompt, retries = 2): before a model call at or
+over triggerTokens, older history becomes one summary from the
+explicit model; at least keepMessages recent messages are kept,
+starting at a user message. Summary usage is added to the run; the
+summary is never streamed; compacted history is what is saved. No
+second compaction in a run while still over the trigger.
 
 ### Typed context (Ktor chatbot pattern)
 
@@ -207,7 +288,9 @@ RateLimitException(retryAfter), ToolException,
 MaxStepsExceededException, LimitExceededException,
 StructuredOutputException, KaitTimeoutException(timeout),
 CheckpointException (carries the completed AgentResult when saving
-history fails). CancellationException always propagates. Default
+history fails). Production middleware adds BudgetExceededException,
+GuardrailTripwireException, ToolTimeoutException, and
+ToolDeniedException. CancellationException always propagates. Default
 retry covers 429, 5xx, and network failures with jittered
 exponential backoff, honoring retryAfter, but never replays a
 stream after its first chunk. Provider error messages name the
@@ -261,8 +344,9 @@ killing idle streams. Client disconnect cancels the model call and
 running tools. Errors on the JSON route use the same structured
 body with HTTP status: bad_request 400, unauthorized 401,
 rate_limited 429, provider_error 502, structured_output 502,
-timeout 504, limit_exceeded 422, tool_error / checkpoint_failed /
-internal_error 500. Provider internals are not leaked to clients.
+timeout 504, limit_exceeded 422, budget_exceeded 422,
+guardrail_tripwire 422, tool_timeout 504, tool_error /
+checkpoint_failed / internal_error 500. Provider internals are not leaked to clients.
 
 Identity rule: the history thread is derived from the authenticated
 principal via the principalId resolver (return null when

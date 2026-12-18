@@ -90,6 +90,16 @@ milestones, llms.txt for a machine-readable summary.
   replay a streaming call after its first chunk. Collector
   exceptions propagate as-is, never relabelled or retried. Tool
   errors arrive as `ToolFinished(isError = true)` events.
+- Production middleware: `budgetMiddleware` (soft ceiling, can
+  overshoot by one model call), `inputGuardrailMiddleware` /
+  `outputGuardrailMiddleware` (under `stream()` the output check
+  fires after tokens were delivered), `toolTimeoutMiddleware`,
+  `toolOutputLimitMiddleware` (both act at the tool boundary),
+  `approvalMiddleware` (synchronous decision, not pause and resume),
+  `listenerMiddleware(AgentListener)` (observes only), and
+  `summarizationMiddleware(model, triggerTokens)` (explicit model;
+  no second compaction in a run while still over the trigger).
+  One instance is safe to share; keep per-run state in `KaitRun`.
 - Hook state is honored: `afterModel` rewrites control result text
   and tool dispatch (removed tool calls do not run);
   `afterAgent` replacements reach the returned text, `Completed`,
@@ -114,5 +124,6 @@ milestones, llms.txt for a machine-readable summary.
   client has no engine request timeout, so the invoke timeout
   governs. Override in the builder only with a reason.
 - Honest limits to tell users: pre-release API, no RAG/multi-agent/
-  human-in-the-loop in v0.1, no structured-output HTTP endpoint,
+  human-in-the-loop pause and resume in v0.1 (tool approval is a
+  synchronous decision), no structured-output HTTP endpoint,
   artifacts not yet on Maven Central.

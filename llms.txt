@@ -3,9 +3,11 @@
 > Kait (pronounced "kite") is a lightweight, Kotlin-native agent
 > toolkit for JVM backends. It mirrors LangChain Python's
 > `create_agent` + middleware-hooks design, rebuilt with coroutines,
-> Flow, DSLs, and @Serializable data classes. No annotations, no
-> reflection, no graph runtime, no framework lock-in. Core depends
-> only on kotlinx-coroutines and kotlinx-serialization.
+> Flow, DSLs, and @Serializable data classes. No annotation-driven
+> wiring, no reflection, no code generation, no graph runtime, no
+> framework lock-in. The only annotation you write is @Serializable
+> on your own data classes. Core depends only on kotlinx-coroutines
+> and kotlinx-serialization.
 >
 > Status: pre-release (December 2026). Not yet published to Maven
 > Central; API may change before 1.0. Independent project, not
@@ -95,6 +97,16 @@ suspend fun main() {
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
   `toolCallLimitMiddleware(n)`.
+- Production middleware factories: `budgetMiddleware(maxTokens,
+  maxCost, pricing)` (soft ceiling, can overshoot by one model call),
+  `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
+  stream() the output check fires after tokens were delivered),
+  `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`,
+  `approvalMiddleware { request -> }` (synchronous, not pause and
+  resume), `listenerMiddleware(AgentListener)`,
+  `summarizationMiddleware(model, triggerTokens)` (explicit model; no
+  second compaction in a run while still over the trigger). Tool
+  limits act at the tool boundary.
 - Defaults are production-shaped and overridable in one line:
   bounded steps, 120 s whole-invoke timeout
   (`KaitTimeoutException`), 3 retries on 429/5xx/network with

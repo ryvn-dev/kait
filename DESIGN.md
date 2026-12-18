@@ -120,7 +120,11 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 - All six middleware hooks, as DSL lambdas and via the `AgentMiddleware`
   interface. Middleware may also contribute tools.
 - Built-in middleware: `RetryMiddleware`, `ModelCallLimitMiddleware`,
-  `ToolCallLimitMiddleware`.
+  `ToolCallLimitMiddleware`, plus production factories:
+  `budgetMiddleware`, `inputGuardrailMiddleware`,
+  `outputGuardrailMiddleware`, `toolTimeoutMiddleware`,
+  `toolOutputLimitMiddleware`, `approvalMiddleware`,
+  `listenerMiddleware`, `summarizationMiddleware`.
 - Agent loop semantics: model → tool calls → results → repeat until the
   model answers without tool calls or `maxSteps` is hit. Tool exceptions
   are fed back to the model as error results by default (configurable to
@@ -131,9 +135,11 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   response summary), `RateLimitException` (with `retryAfter`),
   `ToolException`, `MaxStepsExceededException`, `LimitExceededException`,
   `StructuredOutputException`, `KaitTimeoutException`,
-  `CheckpointException`. Provider exceptions never leak raw; a
-  configured API key echoed in a provider error body is redacted
-  before it reaches an exception message.
+  `CheckpointException`, and from production middleware
+  `BudgetExceededException`, `GuardrailTripwireException`,
+  `ToolTimeoutException`, `ToolDeniedException`. Provider exceptions
+  never leak raw; a configured API key echoed in a provider error body
+  is redacted before it reaches an exception message.
 - Ktor: `install(Kait) { agent = ...; principalId = ... }` +
   `kaitAgent("/chat")` registers `POST /chat` (JSON) and
   `POST /chat/stream` (SSE: token/tool/completed events, heartbeat
@@ -154,8 +160,8 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 
 ### Out of scope (later versions)
 
-- v0.2: Anthropic and Gemini providers; summarization, human-in-the-loop
-  (tool approval), and PII-redaction middleware; persistent checkpointers
+- v0.2: Anthropic and Gemini providers; human-in-the-loop pause and
+  resume, and PII-redaction middleware; persistent checkpointers
   (e.g. Postgres).
 - v0.3: minimal RAG — embeddings, chunking, vector store interface
   (in-memory and pgvector implementations).
@@ -167,8 +173,10 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 1. **Ten lines to running.** The README's first example is the acceptance
    test: copy, paste, set an env var, it runs. Any design that makes the
    example longer needs a very good reason.
-2. **No annotations, no reflection, no code generation.** DSL for
-   configuration, data classes for types, `Flow` for streaming.
+2. **No annotation-driven wiring, no reflection, no code generation.**
+   DSL for configuration, data classes for types, `Flow` for streaming.
+   The only annotation a user writes is `@Serializable` on their own
+   data classes.
 3. **Sensible defaults, discoverable knobs.** Temperature, max steps, and
    timeouts have defaults; people who need them find them in the DSL,
    people who do not never learn they exist.
@@ -374,6 +382,21 @@ capped per run by `maxProviderAttempts` (default 64, retries
 included). `AgentResult` carries `runId` and `providerAttempts`.
 Collecting a stream starts one run; collect once. Per-thread
 serialization is per process.
+
+Production middleware placement: each built-in sits on the hook
+whose authority matches its job. `budgetMiddleware` checks usage in
+`beforeModel` and in `afterModel` when tools are pending, so it is a
+soft ceiling that can overshoot by one model call. The input
+guardrail runs in `beforeAgent`, before any paid call; the output
+guardrail runs in `wrapModelCall` on final answers, so under
+streaming it fires after tokens were delivered. Tool timeout, output
+limit, and approval are `wrapToolCall` interceptors: they act at the
+tool boundary, and approval is a synchronous decision, not a
+pause/resume. `listenerMiddleware` observes only.
+`summarizationMiddleware` compacts in `beforeModel` with an explicit
+model and records in the run scope that the kept tail is still over
+the trigger, so it does not compact again in that run until history
+drops under it.
 
 ## 6. Milestones
 
