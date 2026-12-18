@@ -2,6 +2,7 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -47,5 +48,43 @@ class RegeneratedAnswerTest {
         }
         assertEquals("accepted", agent.invoke("go").text)
         assertEquals(0, runs.get())
+    }
+
+    @Test
+    fun `a regenerated answer counts both provider responses`() = runTest {
+        val agent = createAgent {
+            model = FakeModel(listOf(FakeStep.reply("rejected answer"), FakeStep.reply("better answer")))
+            retries = 0
+            middleware {
+                wrapModelCall { request, handler ->
+                    val first = handler(request)
+                    if (first.message.text == "rejected answer") handler(request) else first
+                }
+            }
+        }
+        val result = agent.invoke("go")
+        assertEquals(2, result.providerAttempts)
+        assertEquals(Usage(20, 10), result.usage)
+    }
+
+    @Test
+    fun `regenerating with streamOnlyAcceptedText releases only the returned text`() = runTest {
+        val agent = createAgent {
+            model = FakeModel(listOf(FakeStep.reply("rejected answer"), FakeStep.reply("better answer")))
+            retries = 0
+            streamOnlyAcceptedText = true
+            middleware {
+                wrapModelCall { request, handler ->
+                    val first = handler(request)
+                    if (first.message.text == "rejected answer") handler(request) else first
+                }
+            }
+        }
+        val events = agent.stream("go").toList()
+        assertEquals("better answer", events.filterIsInstance<AgentEvent.Completed>().single().text)
+        assertEquals(
+            "better answer",
+            events.filterIsInstance<AgentEvent.Token>().joinToString("") { it.text },
+        )
     }
 }

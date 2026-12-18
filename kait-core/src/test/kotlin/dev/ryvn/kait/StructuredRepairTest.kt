@@ -102,4 +102,20 @@ class StructuredRepairTest {
         assertEquals("positive", result.label)
         assertEquals(0, toolRuns.get())
     }
+
+    @Test
+    fun aReplyWithSeveralJsonObjectsTakesARepairTurn() = runTest {
+        val model = FakeModel.scripted(
+            """For example {"label":"negative","score":0.1} would be wrong. Answer: {"label":"positive","score":0.9}""",
+            """{"label":"positive","score":0.9}""",
+        )
+        val agent = createAgent {
+            this.model = model
+            retries = 0
+        }
+        assertEquals(0.9, agent.invoke<RepairSentiment>("Classify").score)
+        assertEquals(2, model.requests.size)
+        val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
+        assertTrue("several JSON objects" in repair, repair)
+    }
 }

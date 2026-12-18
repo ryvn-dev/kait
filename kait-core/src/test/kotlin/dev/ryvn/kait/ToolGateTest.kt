@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -457,5 +458,54 @@ class ToolGateTest {
         val result = lastToolResult(model)
         assertTrue(result.isError)
         assertTrue("nobody may delete" in result.text, result.text)
+    }
+
+    private fun hideDelete(request: ModelRequest) =
+        request.copy(tools = request.tools.filter { it.name != "delete" })
+
+    @Test
+    fun `a tool hidden by an outer wrapper stays hidden when an inner wrapper answers`() = runTest {
+        val runs = AtomicInteger(0)
+        var served = false
+        val agent = createAgent {
+            model = FakeModel(listOf(FakeStep.reply("done")))
+            retries = 0
+            tools { readTool<BatchInput>("delete", "Delete") { _, _ -> runs.incrementAndGet(); "deleted" } }
+            middleware {
+                wrapModelCall { request, handler -> handler(hideDelete(request)) }
+                wrapModelCall { request, handler ->
+                    if (served) {
+                        handler(request)
+                    } else {
+                        served = true
+                        ModelResponse(
+                            Message.Assistant("", listOf(ToolCall("c1", "delete", buildJsonObject { }))),
+                            Usage(1, 1),
+                            FinishReason.ToolCalls,
+                        )
+                    }
+                }
+            }
+        }
+        assertEquals("done", agent.invoke("go").text)
+        assertEquals(0, runs.get(), "hidden tool 'delete' executed")
+    }
+
+    @Test
+    fun `hidden tool denial under throwOnToolError still finishes the tool event`() = runTest {
+        val runs = AtomicInteger(0)
+        val agent = createAgent {
+            model = FakeModel(listOf(FakeStep.toolCall("delete"), FakeStep.reply("done")))
+            retries = 0
+            throwOnToolError = true
+            tools { readTool<BatchInput>("delete", "Delete") { _, _ -> runs.incrementAndGet(); "deleted" } }
+            middleware { wrapModelCall { request, handler -> handler(hideDelete(request)) } }
+        }
+        val events = mutableListOf<AgentEvent>()
+        assertFailsWith<ToolDeniedException> { agent.stream("go").collect { events += it } }
+        assertEquals(0, runs.get())
+        val started = events.filterIsInstance<AgentEvent.ToolStarted>().map { it.id }
+        val finished = events.filterIsInstance<AgentEvent.ToolFinished>().map { it.id }
+        assertEquals(started, finished, "ToolStarted without ToolFinished: $events")
     }
 }
