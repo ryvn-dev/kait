@@ -100,6 +100,27 @@ public class OpenAiChatModel(
 
     override suspend fun complete(request: ModelRequest): ModelResponse {
         try {
+            return completeOnce(request)
+        } catch (e: ProviderException) {
+            if (!shouldFallbackToPromptSchema(request, e)) throw e
+            return completeOnce(
+                request.copy(responseSchema = null, responseSchemaName = null),
+            )
+        }
+    }
+
+    private fun shouldFallbackToPromptSchema(
+        request: ModelRequest,
+        error: ProviderException,
+    ): Boolean {
+        if (request.responseSchema == null || error.statusCode != 400) return false
+        val message = error.message ?: return false
+        return listOf("response_format", "json_schema", "text.format", "structured output")
+            .any { message.contains(it, ignoreCase = true) }
+    }
+
+    private suspend fun completeOnce(request: ModelRequest): ModelResponse {
+        try {
             val response = client.post(endpoint) {
                 authorize()
                 contentType(ContentType.Application.Json)
@@ -107,7 +128,11 @@ public class OpenAiChatModel(
             }
             val bodyText = response.bodyAsText()
             if (!response.status.isSuccess()) throw mapError(response, bodyText)
-            return if (api == OpenAiApi.Responses) parseResponses(bodyText) else parseCompletion(bodyText)
+            return if (api == OpenAiApi.Responses) {
+                parseResponses(bodyText)
+            } else {
+                parseCompletion(bodyText)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: ProviderException) {

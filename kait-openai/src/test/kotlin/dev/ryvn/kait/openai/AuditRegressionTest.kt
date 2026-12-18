@@ -339,6 +339,84 @@ class AuditRegressionTest {
     }
 
     @Test
+    fun `structured output falls back to prompt schema when native format is rejected`() =
+        runBlocking {
+            for (api in OpenAiApi.entries) {
+                var requests = 0
+                val bodies = mutableListOf<String>()
+                val engine = MockEngine { req ->
+                    requests++
+                    bodies += (req.body as io.ktor.http.content.TextContent).text
+                    if (requests == 1) {
+                        respond(
+                            content = ByteReadChannel(
+                                "{\"error\":{\"message\":" +
+                                    "\"response_format json_schema text.format " +
+                                    "structured output is not supported\"}}",
+                            ),
+                            status = HttpStatusCode.BadRequest,
+                            headers = headersOf(
+                                HttpHeaders.ContentType,
+                                "application/json",
+                            ),
+                        )
+                    } else {
+                        val successBody = if (api == OpenAiApi.Responses) {
+                            "{\"status\":\"completed\",\"output\":[{\"type\":\"message\"," +
+                                "\"content\":[{\"type\":\"output_text\"," +
+                                "\"text\":\"{\\\"label\\\":\\\"positive\\\"}\"}]}]}"
+                        } else {
+                            "{\"choices\":[{\"message\":{\"content\":" +
+                                "\"{\\\"label\\\":\\\"positive\\\"}\"}," +
+                                "\"finish_reason\":\"stop\"}]}"
+                        }
+                        respond(
+                            content = ByteReadChannel(successBody),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(
+                                HttpHeaders.ContentType,
+                                "application/json",
+                            ),
+                        )
+                    }
+                }
+                val model = OpenAiChatModel(
+                    apiKey = "k",
+                    model = "m",
+                    api = api,
+                    httpClient = HttpClient(engine) { expectSuccess = false },
+                )
+                val structuredRequest = ModelRequest(
+                    model = model,
+                    messages = listOf(
+                        Message.System(
+                            "Reply with only a JSON object matching this JSON schema",
+                        ),
+                        Message.User("classify"),
+                    ),
+                    responseSchema = buildJsonObject {
+                        put("type", "object")
+                        put(
+                            "properties",
+                            buildJsonObject {
+                                put("label", buildJsonObject { put("type", "string") })
+                            },
+                        )
+                    },
+                    responseSchemaName = "Sentiment",
+                )
+                val response = model.complete(structuredRequest)
+                assertEquals(2, requests, "api=$api")
+                assertTrue(response.message.text.contains("positive"), "api=$api")
+                assertTrue(!bodies[1].contains("json_schema"), "api=$api body=${bodies[1]}")
+                assertTrue(
+                    bodies[1].contains("matching this JSON schema"),
+                    "api=$api body=${bodies[1]}",
+                )
+            }
+        }
+
+    @Test
     fun `default CIO client has no engine request timeout`() {
         val model = openAi(apiKey = "k", model = "m") as OpenAiChatModel
         val clientField = OpenAiChatModel::class.java.getDeclaredField("client")
