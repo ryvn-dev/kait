@@ -34,6 +34,8 @@ class OneToolGuardTest {
                 allow = allow,
             ) { _, _ -> executed += "write"; "cancelled" }
         }
+        if (restrict != null) restrictTools("first", restrict)
+        if (secondRestrict != null) restrictTools("second", secondRestrict)
     }
 
     @Test
@@ -66,4 +68,48 @@ class OneToolGuardTest {
         assertEquals(listOf("read"), executed)
     }
 
+    @Test
+    fun `restrictTools denies read and write tools`() = runTest {
+        val readExecuted = mutableListOf<String>()
+        agent(
+            readExecuted,
+            allow = { _, _ -> ToolDecision.Allow },
+            restrict = { _, _ -> ToolDecision.Deny("frozen") },
+            toolName = "get_sales",
+        ).invoke("sales")
+        assertEquals(emptyList(), readExecuted)
+        val writeExecuted = mutableListOf<String>()
+        agent(
+            writeExecuted,
+            allow = { _, _ -> ToolDecision.Allow },
+            restrict = { _, _ -> ToolDecision.Deny("frozen") },
+        ).invoke("cancel")
+        assertEquals(emptyList(), writeExecuted)
+    }
+
+    @Test
+    fun `first restrict deny stops later restrictions`() = runTest {
+        val executed = mutableListOf<String>()
+        var secondCalled = false
+        agent(
+            executed,
+            allow = { _, _ -> ToolDecision.Allow },
+            restrict = { _, _ -> ToolDecision.Deny("first") },
+            secondRestrict = { _, _ -> secondCalled = true; ToolDecision.Allow },
+        ).invoke("cancel")
+        assertEquals(emptyList(), executed)
+        assertEquals(false, secondCalled)
+    }
+
+    @Test
+    fun `restrict allow never revives a writeTool deny`() = runTest {
+        val executed = mutableListOf<String>()
+        val result = agent(
+            executed,
+            allow = { _, _ -> ToolDecision.Deny("owner only") },
+            restrict = { _, _ -> ToolDecision.Allow },
+        ).invoke("cancel")
+        assertEquals(emptyList(), executed)
+        assertTrue(result.text.isNotEmpty())
+    }
 }

@@ -61,6 +61,7 @@ public class AgentBuilder<C> internal constructor() {
     internal val toolsBuilder = ToolsBuilder<C>()
     internal val middlewareBuilder = MiddlewareBuilder<C>()
     internal val policies: MutableList<ToolPolicy<C>> = mutableListOf()
+    internal val restrictions: MutableList<ToolRestriction<C>> = mutableListOf()
 
     public fun policy(
         name: String,
@@ -69,6 +70,17 @@ public class AgentBuilder<C> internal constructor() {
         require(name.isNotBlank()) { "Policy name must not be blank." }
         require(policies.none { it.name == name }) { "Duplicate policy name: '$name'." }
         policies += ToolPolicy(name, decide)
+    }
+
+    public fun restrictTools(
+        name: String,
+        restrict: suspend (ToolCallRequest, C) -> ToolDecision,
+    ) {
+        require(name.isNotBlank()) { "Restriction name must not be blank." }
+        require(restrictions.none { it.name == name }) {
+            "Duplicate restriction name: '$name'."
+        }
+        restrictions += ToolRestriction(name, restrict)
     }
 
     public fun tools(block: ToolsBuilder<C>.() -> Unit) {
@@ -105,6 +117,7 @@ public class AgentBuilder<C> internal constructor() {
         policies: List<ToolPolicy<C>> = emptyList(),
     ): AgentConfig<C> = AgentConfig(
             policies = policies,
+            restrictions = restrictions.toList(),
             model = model,
             systemPrompt = systemPrompt,
             dynamicSystemPrompt = dynamicSystemPrompt,
@@ -124,6 +137,7 @@ public class AgentBuilder<C> internal constructor() {
 
 internal class AgentConfig<C>(
     val policies: List<ToolPolicy<C>> = emptyList(),
+    val restrictions: List<ToolRestriction<C>> = emptyList(),
     val model: ChatModel,
     val systemPrompt: String?,
     val dynamicSystemPrompt: (suspend (C, AgentState) -> String?)? = null,
@@ -176,6 +190,7 @@ public open class Agent<C> internal constructor(
     private val tools: List<Tool> = config.tools
     private val middleware: List<AgentMiddleware<C>> = config.middleware
     private val policies: List<ToolPolicy<C>> = config.policies
+    private val restrictions: List<ToolRestriction<C>> = config.restrictions
     private val policyGate = PolicyGate(config.policies)
     private val checkpointer: Checkpointer? = config.checkpointer
     private val maxSteps: Int = config.maxSteps
@@ -911,6 +926,21 @@ public open class Agent<C> internal constructor(
             )
         }
         val gated = request.copy(declaredIdempotencyKey = declaredKey)
+        for (restriction in restrictions) {
+            val decision = try {
+                restriction.restrict(gated, context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ToolDecision.Deny(
+                    "restriction '${restriction.name}' failed " +
+                        "(${e.message ?: e.javaClass.simpleName}); restrictions fail closed",
+                )
+            }
+            if (decision is ToolDecision.Deny) {
+                return gated to GateDenial(ToolDeniedException(gated.name, decision.reason))
+            }
+        }
         if (policies.isEmpty()) return gated to null
         val decisions = mutableListOf<PolicyDecision>()
         var denyingPolicy: ToolPolicy<C>? = null
