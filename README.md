@@ -734,10 +734,10 @@ Validation has three layers — JSON syntax, schema, and your domain
 rules (the validator below), and domain failures feed the same repair
 turn. The JSON object may sit inside prose or a code fence; it is
 decoded strictly, so unquoted keys or trailing commas count as a
-syntax failure, while unknown keys are ignored. A reply with several
-JSON objects (an example next to the answer, say) is never guessed
-at: it is a syntax failure and takes a correction turn. The
-correction turn names what went wrong: no JSON object, several
+syntax failure, and unknown keys fail as a schema mismatch. A reply
+with several JSON objects (an example next to the answer, say) is
+never guessed at: it is a syntax failure and takes a correction turn.
+The correction turn names what went wrong: no JSON object, several
 objects, invalid syntax, a schema mismatch, your validator's message, or a
 truncated reply. If the provider truncates the reply
 (`finishReason = Length`), that also takes a repair turn, and if the

@@ -111,9 +111,11 @@ public class KaitTimeoutException(
 ) : KaitException(
     if (perModelCall) {
         "Model call timed out after $timeout (modelCallTimeout, per attempt; " +
-            "retries included in the attempt count). Raise modelCallTimeout " +
-            "in createAgent { modelCallTimeout = ... }, set it to null to " +
-            "bound only the whole run, or reduce retries."
+            "retries included in the attempt count). Raise the bound that " +
+            "fired: modelCallTimeout in createAgent { modelCallTimeout = ... } " +
+            "for agent calls, or summarizationMiddleware(modelCallTimeout = ...) " +
+            "for the summary call; set it to null to bound only the whole " +
+            "run, or reduce retries."
     } else {
         "Agent run timed out after $timeout. Raise timeout in createAgent " +
             "{ timeout = ... }, set timeout = null to disable it, or shorten the task."

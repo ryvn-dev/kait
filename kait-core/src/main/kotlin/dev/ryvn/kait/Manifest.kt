@@ -20,6 +20,8 @@ internal fun agentManifest(
     cleanupTimeout: Duration?,
     throwOnToolError: Boolean,
     restrictions: List<String> = emptyList(),
+    retries: Int = 3,
+    modelCallTimeout: Duration? = null,
 ): JsonObject = buildJsonObject {
     put("schemaVersion", 1)
     put("kind", "kait.agent-manifest")
@@ -57,7 +59,7 @@ internal fun agentManifest(
         }
     }
     putJsonArray("restrictions") {
-        for (name in disambiguated(restrictions)) {
+        for (name in restrictions) {
             add(buildJsonObject { put("name", name) })
         }
     }
@@ -77,16 +79,14 @@ internal fun agentManifest(
             put("cleanupTimeoutSeconds", cleanupTimeout.inWholeSeconds)
         }
         put("throwOnToolError", throwOnToolError)
+        put("retries", retries)
+        if (modelCallTimeout == null) {
+            put("modelCallTimeoutSeconds", null as String?)
+        } else {
+            put("modelCallTimeoutSeconds", modelCallTimeout.inWholeSeconds)
+        }
     }
 }
 
-private fun disambiguated(names: List<String>): List<String> {
-    val seen = mutableMapOf<String, Int>()
-    return names.map { name ->
-        val count = (seen[name] ?: 0) + 1
-        seen[name] = count
-        if (count == 1) name else "$name#$count"
-    }
-}
 
 internal val manifestPrinter: Json = Json { prettyPrint = true }

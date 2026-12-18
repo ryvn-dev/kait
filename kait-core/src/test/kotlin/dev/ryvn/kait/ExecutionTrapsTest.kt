@@ -1,0 +1,156 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait
+
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+class ExecutionTrapsTest {
+
+    @Test
+    fun unknownKeysAreRejectedLikeTheSchemaSays() = runTest {
+        val model = FakeModel.scripted(
+            """{"label":"positive","score":0.9,"confidence":"high"}""",
+            """{"label":"positive","score":0.9}""",
+        )
+        val agent = createAgent {
+            this.model = model
+            retries = 0
+        }
+        agent.invoke<BatchSentiment>("Classify")
+        assertTrue(
+            "\"additionalProperties\":false" in model.requests.first().responseSchema.toString(),
+            model.requests.first().responseSchema.toString(),
+        )
+        assertEquals(2, model.requests.size, "extra key was accepted silently")
+    }
+
+    @Test
+    fun aHandlerKeptPastTheRunCannotExecuteTheTool() = runTest {
+        val runs = AtomicInteger(0)
+        var kept: (suspend (ToolCallRequest) -> ToolResult)? = null
+        var keptRequest: ToolCallRequest? = null
+        val agent = createAgent {
+            model = FakeModel(listOf(FakeStep.toolCall("ping"), FakeStep.reply("done")))
+            retries = 0
+            tools { readTool<BatchInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
+            middleware {
+                wrapToolCall { request, handler ->
+                    kept = handler
+                    keptRequest = request
+                    ToolResult(request.call.id, "pending")
+                }
+            }
+        }
+        assertEquals("done", agent.invoke("go").text)
+        val late = runCatching { kept!!(keptRequest!!) }
+        assertEquals(0, runs.get(), "tool ran after the run ended: $late")
+        assertTrue(late.exceptionOrNull() is KaitConfigurationException, "$late")
+    }
+
+    @Test
+    fun transientRetryDoesNotRetryDenialsOrConfigurationErrors() = runTest {
+        val deniedRuns = AtomicInteger(0)
+        val configRuns = AtomicInteger(0)
+        val agent = createAgent {
+            model = FakeModel(
+                listOf(
+                    FakeStep.toolCall("denied"),
+                    FakeStep.reply("done"),
+                ),
+            )
+            retries = 0
+            tools {
+                readTool<BatchInput>(
+                    "denied", "Denied",
+                    retry = ToolRetryPolicy.Transient(3, 1.milliseconds),
+                ) { _, _ ->
+                    deniedRuns.incrementAndGet()
+                    throw ToolDeniedException("denied", "no")
+                }
+            }
+        }
+        assertEquals("done", agent.invoke("go").text)
+        assertEquals(1, deniedRuns.get())
+        val misconfigured = createAgent {
+            model = FakeModel(listOf(FakeStep.toolCall("misconfigured"), FakeStep.reply("done")))
+            retries = 0
+            tools {
+                readTool<BatchInput>(
+                    "misconfigured", "Misconfigured",
+                    retry = ToolRetryPolicy.Transient(3, 1.milliseconds),
+                ) { _, _ ->
+                    configRuns.incrementAndGet()
+                    throw KaitConfigurationException("KAIT-E999", "bad setup")
+                }
+            }
+        }
+        assertFailsWith<KaitConfigurationException> { misconfigured.invoke("go") }
+        assertEquals(1, configRuns.get())
+    }
+
+    @Test
+    fun afterAgentOwnTimeoutDoesNotReplaceTheResultOrSkipHooks() = runTest {
+        var secondHookRan = false
+        val agent = createAgent {
+            model = FakeModel.scripted("answer")
+            retries = 0
+            middleware {
+                afterAgent { state ->
+                    withTimeout(1.milliseconds) { delay(100.milliseconds) }
+                    state
+                }
+                afterAgent { state ->
+                    secondHookRan = true
+                    state
+                }
+            }
+        }
+        val failure = runCatching { agent.invoke("go") }.exceptionOrNull()
+        assertTrue(secondHookRan, "remaining afterAgent hooks were skipped")
+        assertTrue(
+            failure !is kotlinx.coroutines.TimeoutCancellationException,
+            "hook timeout replaced the outcome as a cancellation: $failure",
+        )
+    }
+
+    @Test
+    fun simpleAgentValidatesMaxReasksLikeTypedAgent() {
+        assertFailsWith<IllegalArgumentException> {
+            createAgent {
+                model = FakeModel.scripted("x")
+                maxReasks = -1
+            }
+        }
+    }
+
+    @Test
+    fun manifestLimitsIncludeRetriesAndModelCallTimeout() {
+        val agent = createAgent {
+            model = FakeModel.scripted("x")
+            retries = 5
+            modelCallTimeout = 7.seconds
+        }
+        val limits = agent.manifest()["limits"]!!.jsonObject
+        assertEquals("5", limits["retries"]!!.jsonPrimitive.content)
+        assertEquals("7", limits["modelCallTimeoutSeconds"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun perCallTimeoutMessageNamesBothBounds() {
+        val message = KaitTimeoutException(1.seconds, perModelCall = true).message!!
+        assertTrue("summarizationMiddleware" in message, message)
+    }
+}

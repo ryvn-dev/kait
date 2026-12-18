@@ -87,7 +87,9 @@ public class AgentBuilder<C> internal constructor() {
         middlewareBuilder.block()
     }
 
-    internal fun build(): Agent<C> {
+    internal fun build(): Agent<C> = Agent(validatedConfig())
+
+    internal fun validatedConfig(): AgentConfig<C> {
         val model = requireNotNull(model) { "createAgent requires a model: model = ..." }
         require(maxSteps > 0) { "maxSteps must be positive." }
         require(maxParallelTools > 0) { "maxParallelTools must be positive." }
@@ -104,7 +106,7 @@ public class AgentBuilder<C> internal constructor() {
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-        return Agent(config(model, tools, middleware))
+        return config(model, tools, middleware)
     }
 
     internal fun config(
@@ -134,6 +136,7 @@ public class AgentBuilder<C> internal constructor() {
             cleanupTimeout = cleanupTimeout,
             maxProviderAttempts = maxProviderAttempts,
             modelCallTimeout = modelCallTimeout,
+            retries = retries,
         )
     }
 }
@@ -157,6 +160,7 @@ internal class AgentConfig<C>(
     val cleanupTimeout: Duration?,
     val maxProviderAttempts: Int,
     val modelCallTimeout: Duration? = null,
+    val retries: Int = 3,
 )
 
 /** Creates an [Agent] from a model, tools, and middleware. */
@@ -167,24 +171,8 @@ public fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
 public fun <C> createAgent(block: AgentBuilder<C>.() -> Unit): Agent<C> =
     AgentBuilder<C>().apply(block).build()
 
-internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent {
-    val model = requireNotNull(model) { "createAgent requires a model: model = ..." }
-    require(maxSteps > 0) { "maxSteps must be positive." }
-    require(maxParallelTools > 0) { "maxParallelTools must be positive." }
-    require(structuredRepairAttempts >= 0) {
-        "structuredRepairAttempts must not be negative."
-    }
-    val userMiddleware = middlewareBuilder.middleware.toList()
-    val middleware = if (retries > 0 && userMiddleware.none { it is RetryMiddleware<*> }) {
-        userMiddleware + RetryMiddleware<Unit>(retries)
-    } else {
-        userMiddleware
-    }
-    val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
-    val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
-    require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-    return SimpleAgent(config(model, tools, middleware))
-}
+internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent =
+    SimpleAgent(validatedConfig())
 
 public open class Agent<C> internal constructor(
     private val config: AgentConfig<C>,
@@ -224,6 +212,8 @@ public open class Agent<C> internal constructor(
         cleanupTimeout = cleanupTimeout,
         throwOnToolError = throwOnToolError,
         restrictions = restrictions.map { it.name },
+        retries = config.retries,
+        modelCallTimeout = modelCallTimeout,
     )
 
     @ExperimentalKaitApi
@@ -232,6 +222,12 @@ public open class Agent<C> internal constructor(
             kotlinx.serialization.json.JsonObject.serializer(),
             manifest(),
         )
+    /**
+     * Invokes with per-run [context] and no conversation history. On an
+     * `Agent<String>` the second argument is the context, not a
+     * conversation id; use the three-argument
+     * `invoke(message, conversationId, context)` for history.
+     */
     public suspend fun invoke(message: String, context: C): AgentResult =
         invoke(message, null, context)
 
@@ -340,6 +336,10 @@ public open class Agent<C> internal constructor(
         )
     }
 
+    /**
+     * Streams with per-run [context] and no conversation history; see
+     * [invoke] for the `Agent<String>` overload trap.
+     */
     public fun stream(message: String, context: C): Flow<AgentEvent> =
         stream(message, null, context)
 
@@ -672,6 +672,20 @@ public open class Agent<C> internal constructor(
                     try {
                         val before = snapshot()
                         adopt(mw.afterAgent(before, context), before)
+                    } catch (e: TimeoutCancellationException) {
+                        if (!currentCoroutineContext().isActive) throw e
+                        val hookFailure = IllegalStateException(
+                            "afterAgent hook timed out or was cancelled: ${e.message}. " +
+                                "Bound cleanup with cleanupTimeout instead of " +
+                                "withTimeout inside the hook.",
+                            e,
+                        )
+                        val existing = afterFailure
+                        if (existing == null) {
+                            afterFailure = hookFailure
+                        } else {
+                            existing.addSuppressed(hookFailure)
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -923,7 +937,16 @@ public open class Agent<C> internal constructor(
 
         var approved: ToolCallRequest? = null
         val handlerCalled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val handlerClosed = java.util.concurrent.atomic.AtomicBoolean(false)
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
+            if (handlerClosed.get()) {
+                throw KaitConfigurationException(
+                    "KAIT-E120",
+                    "wrapToolCall handler for tool '${call.name}' was called " +
+                        "after the tool call finished, so the tool was not " +
+                        "executed. Call handler during wrapToolCall, not later.",
+                )
+            }
             if (!handlerCalled.compareAndSet(false, true)) {
                 throw KaitConfigurationException(
                     "KAIT-E120",
@@ -932,8 +955,13 @@ public open class Agent<C> internal constructor(
                         "Call handler once; declare retries with the tool retry policy.",
                 )
             }
-            val gate = approved
-            if (gate != null && req != gate) {
+            val gate = approved ?: throw KaitConfigurationException(
+                "KAIT-E120",
+                "wrapToolCall handler for tool '${call.name}' was called " +
+                    "before the policy gate approved it, so the tool was not " +
+                    "executed. Call handler during wrapToolCall, not later.",
+            )
+            if (req != gate) {
                 throw KaitConfigurationException(
                     "KAIT-E119",
                     "Tool '${call.name}' was changed after the policy gate " +
@@ -942,7 +970,7 @@ public open class Agent<C> internal constructor(
                 )
             }
             try {
-                ToolResult(call.id, executeWithRetry(gate ?: req, context))
+                ToolResult(call.id, executeWithRetry(gate, context))
             } catch (e: TimeoutCancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
                 if (throwOnToolError) {
@@ -993,7 +1021,11 @@ public open class Agent<C> internal constructor(
                 ))
             }
             approved = gatedRequest
-            handler(gatedRequest)
+            try {
+                handler(gatedRequest)
+            } finally {
+                handlerClosed.set(true)
+            }
         } catch (e: Throwable) {
             val outcome = when {
                 e is CancellationException -> ToolCallOutcome.Cancelled
@@ -1036,6 +1068,10 @@ public open class Agent<C> internal constructor(
                     request.arguments, context, request.idempotencyKey,
                 )
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: ToolDeniedException) {
+                throw e
+            } catch (e: KaitConfigurationException) {
                 throw e
             } catch (e: Exception) {
                 if (e is ToolException &&
@@ -1175,9 +1211,7 @@ private class StructuredSpec(
 private val schemaCache =
     java.util.concurrent.ConcurrentHashMap<String, kotlinx.serialization.json.JsonObject>()
 
-private val structuredJson = Json {
-    ignoreUnknownKeys = true
-}
+private val structuredJson = Json
 
 private fun extractJsonObject(text: String): String? {
     val range = jsonObjectRange(text, 0) ?: return null

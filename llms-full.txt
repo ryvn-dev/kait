@@ -369,9 +369,9 @@ Schema sent natively (response_format on Chat Completions,
 text.format on Responses) and described in the prompt; a 400
 rejecting the native format retries once with the prompt schema
 only. The JSON object may sit inside prose or a code fence; it is
-decoded strictly (unquoted keys, trailing commas fail) except that
-unknown keys are ignored. A reply with several JSON objects is a
-Parse failure, never a guess. A failed reply gets a correction turn
+decoded strictly (unquoted keys, trailing commas, and unknown
+keys fail). A reply with several JSON objects is a Parse failure,
+never a guess. A failed reply gets a correction turn
 inside the same run (structuredRepairAttempts, default 1) that
 offers no tools, so tools never run again; it shares the invoke
 timeout and same-thread lock, and the failed reply and correction

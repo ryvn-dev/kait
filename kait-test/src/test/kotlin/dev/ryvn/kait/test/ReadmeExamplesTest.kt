@@ -222,7 +222,7 @@ class ReadmeExamplesTest {
         assertTrue("score must be between 0 and 1" in printed.single())
 
         val passing = createAgent {
-            model = FakeModel.scripted("""Here: {"label":"positive","score":0.9,"extra":1}""")
+            model = FakeModel.scripted("""Here: {"label":"positive","score":0.9}""")
         }
         val sentiment = passing.invoke<Sentiment>("Classify") { s ->
             if (s.score in 0.0..1.0) null else "score must be between 0 and 1"

@@ -88,7 +88,9 @@ class ManifestTest {
                     "maxProviderAttempts": 64,
                     "structuredRepairAttempts": 1,
                     "cleanupTimeoutSeconds": 10,
-                    "throwOnToolError": false
+                    "throwOnToolError": false,
+                    "retries": 0,
+                    "modelCallTimeoutSeconds": null
                 }
             }
         """.trimIndent()
