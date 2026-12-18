@@ -35,7 +35,7 @@ class StructuredRepairTest {
             this.model = model
             this.checkpointer = checkpointer
             tools {
-                tool<RepairCity>("get_weather", "Weather") {
+                readTool<RepairCity>("get_weather", "Weather") {
                     toolRuns.incrementAndGet()
                     "sunny"
                 }
@@ -92,7 +92,7 @@ class StructuredRepairTest {
             this.model = model
             structuredRepairAttempts = 2
             tools {
-                tool<RepairCity>("get_weather", "Weather") {
+                readTool<RepairCity>("get_weather", "Weather") {
                     toolRuns.incrementAndGet()
                     "sunny"
                 }

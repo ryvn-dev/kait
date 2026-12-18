@@ -342,21 +342,8 @@ private fun kaitErrorByCode(
         "guardrail_tripwire", "The request was blocked by a guardrail.",
         retryable = false, code = code,
     )
-    "KAIT-E109" -> HttpStatusCode.Forbidden to errorResponse(
-        "authorization_denied",
-        "The requested action was not authorized for this caller.",
-        retryable = false, code = code,
-    )
-    "KAIT-E110", "KAIT-E114" -> HttpStatusCode.Forbidden to errorResponse(
-        "approval_denied", "The requested action was not approved.",
-        retryable = false, code = code,
-    )
-    "KAIT-E115" -> HttpStatusCode.Forbidden to errorResponse(
-        "policy_rejected", "The requested action was rejected by policy.",
-        retryable = false, code = code,
-    )
-    "KAIT-E116" -> HttpStatusCode.Forbidden to errorResponse(
-        "awaiting_approval", "The requested action is awaiting approval.",
+    "KAIT-E114" -> HttpStatusCode.Forbidden to errorResponse(
+        "tool_denied", "The requested action was not allowed for this caller.",
         retryable = false, code = code,
     )
     "KAIT-E117" -> HttpStatusCode.UnprocessableEntity to errorResponse(

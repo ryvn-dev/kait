@@ -53,7 +53,7 @@ class AuditRegressionTest {
                 ModelResponse(twoCalls(), Usage(), FinishReason.ToolCalls)
             }
         }
-        tools { tool<CityInput>("t", "t") { "r-${it.city}" } }
+        tools { readTool<CityInput>("t", "t") { "r-${it.city}" } }
     }
 
     @Test
@@ -180,7 +180,7 @@ class AuditRegressionTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<CityInput>("delete_account", "x") {
+                readTool<CityInput>("delete_account", "x") {
                     executed = true
                     "deleted"
                 }
@@ -219,7 +219,7 @@ class AuditRegressionTest {
                 }
             }
             tools {
-                tool<CityInput>("t", "t") {
+                readTool<CityInput>("t", "t") {
                     executed += it.city
                     "r-${it.city}"
                 }
@@ -266,7 +266,7 @@ class AuditRegressionTest {
             model = FakeModel.scripted("new answer")
             this.checkpointer = checkpointer
             tools {
-                tool<CityInput>("t", "t") {
+                readTool<CityInput>("t", "t") {
                     executed = true
                     "r-${it.city}"
                 }
@@ -305,7 +305,7 @@ class AuditRegressionTest {
                 }
             }
             tools {
-                tool<CityInput>("t", "t") {
+                readTool<CityInput>("t", "t") {
                     delay(100)
                     "ok"
                 }
@@ -506,7 +506,7 @@ class AuditRegressionTest {
     @Test
     fun `value class fields use their underlying wire schema`() {
         val builder = ToolsBuilder<Unit>()
-        builder.tool<RegressionVcInput>("v", "v") { "ok" }
+        builder.readTool<RegressionVcInput>("v", "v") { "ok" }
         val id = builder.build().single().parameters["properties"]!!
             .jsonObject["id"]!!.jsonObject
         assertEquals("string", id["type"]?.jsonPrimitive?.content)

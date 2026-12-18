@@ -8,8 +8,8 @@ for integrating Kait into another project.
 A lightweight, Kotlin-native agent toolkit for JVM backends,
 designed for developers and coding agents: correctness by
 construction, simplicity by default, quiet by default and
-explicit at risk. Write capabilities, standardized KAIT-E*
-error codes, and the versioned capability manifest exist.
+explicit at risk. Write tools with required allow checks, standardized KAIT-E*
+error codes, and the versioned agent manifest exist.
 Positioning is frozen to what is shipped and what is being
 measured; do not generate code using unshipped proposals.
 Ordinary Kotlin orchestration, coroutines/Flow, typed tools
@@ -38,8 +38,7 @@ milestones, llms.txt for a machine-readable summary.
 - `kait-core` depends only on kotlinx-coroutines and
   kotlinx-serialization. No provider types, no HTTP, no reflection.
   Keep it native-image friendly. It keeps only the agent loop and
-  its invariants (retry, call limits, budget, approval, capabilities,
-  manifest, errors).
+  its invariants (retry, call limits, budget, approval, write-tool checks, manifest, errors).
 - `kait-middleware` holds middleware that can be written against
   kait-core's public API (guardrails, tool timeout and output limit,
   listener, summarization). It depends only on kait-core and uses no
@@ -107,13 +106,12 @@ milestones, llms.txt for a machine-readable summary.
   replay a streaming call after its first chunk. Collector
   exceptions propagate as-is, never relabelled or retried. Tool
   errors arrive as `ToolFinished(isError = true)` events.
-- Production middleware (`budgetMiddleware` and `approvalMiddleware`
-  are in kait-core; the rest need `kait-middleware`): `budgetMiddleware` (soft ceiling, can
+- Production middleware (`budgetMiddleware` is in kait-core; the
+  rest need `kait-middleware`): `budgetMiddleware` (soft ceiling, can
   overshoot by one model call), `inputGuardrailMiddleware` /
   `outputGuardrailMiddleware` (under `stream()` the output check
   fires after tokens were delivered), `toolTimeoutMiddleware`,
   `toolOutputLimitMiddleware` (both act at the tool boundary),
-  `approvalMiddleware` (synchronous decision, not pause and resume),
   `listenerMiddleware(AgentListener)` (observes only), and
   `summarizationMiddleware(model, triggerTokens)` (explicit model;
   no second compaction in a run while still over the trigger).
@@ -134,12 +132,15 @@ milestones, llms.txt for a machine-readable summary.
   checkpointer save failure throws `CheckpointException` with the
   answer in `exception.result`.
 - Tools that modify external state must use
-  `capability<Input>(...)` with authorization and idempotencyKey
-  (registration fails KAIT-E203/E204 without them); plain
-  `tool<...>` is read-only by declaration. Never put authorization
+  `writeTool<Input>(name, description, allow = { input, context ->
+  ToolDecision.Allow | ToolDecision.Deny(reason) }) { ... }`;
+  `allow` is required and may suspend. Read-only tools use
+  `readTool<Input>(...)`; there is no bare `tool`. Agent-wide rules
+  use `restrictTools(name) { request, context -> ToolDecision }`.
+  Denials are `ToolDeniedException` (KAIT-E114,
+  `RunOutcome.Rejected`) and never execute. Never put authorization
   checks only in the system prompt.
-- `agent.manifestJson()` exposes the versioned capability
-  manifest for tooling and coding agents.
+- `agent.manifestJson()` exposes the versioned agent manifest for tooling and coding agents.
 - Tests: use `FakeModel` from `kait-test`; no network or API key
   needed. Script replies, tool calls, chunks, and errors.
 - Reliability defaults are already on (timeout 120 s for the whole
@@ -151,6 +152,5 @@ milestones, llms.txt for a machine-readable summary.
   client has no engine request timeout, so the invoke timeout
   governs. Override in the builder only with a reason.
 - Honest limits to tell users: pre-release API, no RAG/multi-agent/
-  human-in-the-loop pause and resume in v0.1 (tool approval is a
-  synchronous decision), no structured-output HTTP endpoint,
+  human-in-the-loop pause and resume in v0.1 (asking a person inside `allow` is bounded by the run timeout), no structured-output HTTP endpoint,
   artifacts not yet on Maven Central.

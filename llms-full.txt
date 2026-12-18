@@ -120,35 +120,27 @@ suspend fun main() {
   never runs, never reaches `wrapToolCall`, and the model sees
   `Error: tool call denied: <reason>`; with `throwOnToolError = true`
   it throws `ToolDeniedException` (KAIT-E114). Not pause and resume.
-- Policy gate: `policy(name) { request, context -> }` on the
-  builder, or a middleware's `policies`, returns
-  `PolicyDecision.Allow`, `Deny(reason)`, or `AwaitApproval(reason)`.
-  Per tool call it runs after capability authorization and approval,
-  after every `restrictTools` rule, deny-overrides, before any
-  `wrapToolCall`; a rejected call never runs and never counts toward
-  `toolCallLimitMiddleware`. Denials: PolicyRejectedException
-  (KAIT-E115), AwaitingApprovalException (KAIT-E116); observers get
-  `onToolRejected(request, error, context)`. AwaitApproval does not
-  pause the run: the model gets an error result and continues. Every `KaitException` has a stable
-  `code` (`KAIT-E*`) and an `outcome` (`RunOutcome`, e.g.
-  `PolicyRejected`, `AwaitingApproval`, `ModelRefusal`);
+  Observers get `onToolRejected(request, error, context)` for gate
+  rejections.
+- Every `KaitException` has a stable `code` (`KAIT-E*`) and an
+  `outcome` (`RunOutcome`, e.g. `Rejected`, `ModelRefusal`);
   `ToolResult.outcome` and `ToolFinished.outcome` are
   `ToolCallOutcome` (`Completed`, `Failed`, `Rejected`,
-  `Cancelled`).
+  `Cancelled`). A gate-rejected call never counts toward
+  `toolCallLimitMiddleware`.
 - Model refusals arrive as `ModelResponse.refusal`, never as answer
   text: the run throws `ModelRefusalException` (KAIT-E117,
   `RunOutcome.ModelRefusal`, text on `exception.refusal`), with no
   structured repair.
-- Idempotency: a capability's key is computed once at the policy
-  gate (`idempotencyKey { input, context -> ... }`), is the
+- Idempotency: a write tool's key is computed once at the gate
+  (`idempotencyKey = { input, context -> ... }`), is the
   `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
-  `execute { input, context, key -> ... }`; a blank key fails the
+  the handler `{ input, context, key -> ... }`; a blank key fails the
   call with KAIT-E118. Core does not dedupe; the default key
   `runId:callId` changes on a rerun.
-- Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on a
-  capability, `readTool`, or `writeTool` (`retry = ...`)
-  retries a throwing tool with the same key; a write capability or
-  writeTool with retry but no idempotency key fails registration
+- Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
+  `readTool`/`writeTool` retries a throwing tool with the same key;
+  a write tool with retry but no idempotency key fails registration
   (KAIT-E209).
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
@@ -165,9 +157,9 @@ typed context, run scope with idempotency keys, provider attempt
 cap, production middleware (budget, guardrails, tool timeout and
 output limit, listener, summarization), OpenAI Chat
 Completions + Responses, kait-ktor, FakeModel.
-Shipped in Q1 foundations slice: write capabilities
-(capability<...> with required authorization/idempotency),
-standardized KAIT-E* error codes, versioned capability manifest
+Shipped in Q1 foundations slice: write tools
+(writeTool with a required allow check),
+standardized KAIT-E* error codes, versioned agent manifest
 (agent.manifestJson()). Roadmap proposals (not shipped): Q1
 middleware roles (Observer/Transformer/Interceptor) and kait
 doctor; Q2 feature system and four-state persistence; Q3 Nursery
@@ -203,14 +195,14 @@ data class WeatherInput(val city: String)
 val agent = createAgent {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
-        readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input, _ ->
+        readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
             weatherService.current(input.city)
         }
     }
 }
 ```
 
-`tool<...>` is deprecated: use readTool for read-only tools and
+There is no bare `tool<...>`: use readTool for read-only tools and
 writeTool (required allow check) for tools that modify state.
 Tool calls within one step run in parallel (maxParallelTools,
 default 8), results keep call order. Tool exceptions are fed back
@@ -247,7 +239,7 @@ afterModel cannot ask the model again: appended feedback finishes
 the run with the rejected text, a removed answer finishes with "".
 To regenerate, call handler again inside wrapModelCall and add the
 usage of the discarded responses yourself. A middleware that wraps
-another must forward tools and policies, which are read once at
+another must forward tools, which are read once at
 build time. wrapToolCall may call its handler once (KAIT-E120 on a
 second call); tool retries belong in the tool retry policy. On
 Agent<C>, the second positional invoke argument is the context.
@@ -432,22 +424,21 @@ requests.
 Sealed KaitException hierarchy; every exception carries a stable
 diagnostic `code` (KAIT-E1xx runtime, KAIT-E2xx
 configuration/registration, KAIT-E3xx provider; table in
-DESIGN.md). Write capabilities: capability<Input>(...) requires
-authorization + idempotencyKey to register (KAIT-E203/E204),
-approve handler when approval = Approval.Required (KAIT-E206);
-denials are ToolAuthorizationException (KAIT-E109) /
-ToolApprovalDeniedException (KAIT-E110) and never execute.
-agent.manifestJson() returns the schemaVersion 1 capability
-manifest. Exceptions: ProviderException(statusCode),
+DESIGN.md). Write tools: writeTool<Input>(name, description, allow = { ... })
+takes the allow check as a required parameter; denials are
+ToolDeniedException (KAIT-E114, RunOutcome.Rejected) and never
+execute. agent.manifestJson() returns the schemaVersion 1 agent
+manifest (kind kait.agent-manifest; per tool writes/allow/
+idempotencyKey/retryMaxAttempts; top-level restrictions).
+Exceptions: ProviderException(statusCode),
 RateLimitException(retryAfter), ToolException,
 MaxStepsExceededException, LimitExceededException,
 StructuredOutputException, KaitTimeoutException(timeout),
 CheckpointException (carries the completed AgentResult when saving
 history fails). Production middleware adds BudgetExceededException,
 GuardrailTripwireException, and ToolTimeoutException; the gate adds
-ToolDeniedException (KAIT-E114), PolicyRejectedException
-(KAIT-E115) and AwaitingApprovalException (KAIT-E116); a model
-refusal is ModelRefusalException (KAIT-E117, exception.refusal).
+ToolDeniedException (KAIT-E114); a model refusal is
+ModelRefusalException (KAIT-E117, exception.refusal).
 CancellationException always propagates. Provider error messages name the
 endpoint; a configured API key echoed by the provider is redacted.
 Malformed or blank tool-argument JSON never executes
@@ -502,8 +493,7 @@ running tools. Errors on the JSON route use the same structured
 body with HTTP status: bad_request 400, unauthorized 401,
 rate_limited 429, provider_error 502, structured_output 502,
 timeout 504, limit_exceeded 422, budget_exceeded 422,
-guardrail_tripwire 422, model_refusal 422, authorization_denied /
-approval_denied / policy_rejected / awaiting_approval 403,
+guardrail_tripwire 422, model_refusal 422, tool_denied 403,
 tool_timeout 504, tool_error / checkpoint_failed /
 configuration_error / kait_error / internal_error 500. Provider
 internals are not leaked to clients.
@@ -535,7 +525,7 @@ val agent = createAgent {
         FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Taipei") }),
         FakeStep.reply("It is sunny in Taipei."),
     )
-    tools { readTool<WeatherInput>("get_weather", "Get weather") { _, _ -> "Sunny" } }
+    tools { readTool<WeatherInput>("get_weather", "Get weather") { "Sunny" } }
 }
 assertEquals("It is sunny in Taipei.", agent.invoke("Weather?").text)
 ```

@@ -17,22 +17,19 @@ class ErrorCodesTest {
             StructuredOutputException("bad"),
             CheckpointException(result, "save failed"),
             CleanupTimeoutException(1.seconds),
-            ToolAuthorizationException("purchase.create"),
-            ToolApprovalDeniedException("purchase.create"),
             BudgetExceededException(Usage(10, 5), 10, null, null),
             GuardrailTripwireException("pii", GuardrailStage.Input, "card number"),
             ToolTimeoutException("lookup", 1.seconds),
             ToolDeniedException("purchase.create", "not allowed"),
-            KaitConfigurationException("KAIT-E203", "missing authorization"),
+            KaitConfigurationException("KAIT-E209", "retry without key"),
             ProviderException(500, "boom"),
             RateLimitException(),
         ).map { it.code }
         assertEquals(
             listOf(
                 "KAIT-E101", "KAIT-E102", "KAIT-E103", "KAIT-E104", "KAIT-E105",
-                "KAIT-E106", "KAIT-E107", "KAIT-E109", "KAIT-E110",
-                "KAIT-E111", "KAIT-E112", "KAIT-E113", "KAIT-E114",
-                "KAIT-E203", "KAIT-E301", "KAIT-E302",
+                "KAIT-E106", "KAIT-E107", "KAIT-E111", "KAIT-E112", "KAIT-E113", "KAIT-E114",
+                "KAIT-E209", "KAIT-E301", "KAIT-E302",
             ),
             codes,
         )
@@ -42,14 +39,14 @@ class ErrorCodesTest {
     @Test
     fun `configuration and denial messages start with their code and name the fix`() {
         val config = KaitConfigurationException(
-            "KAIT-E203",
-            "Write capability requires authorization. Add authorization { ... }.",
+            "KAIT-E209",
+            "Write tool retry requires a key. Pass idempotencyKey = { ... }.",
         )
-        assertTrue(config.message!!.startsWith("KAIT-E203: "))
-        assertTrue(config.message!!.contains("Add authorization"))
-        val denied = ToolAuthorizationException("purchase.create")
-        assertEquals(RunOutcome.PolicyRejected, denied.outcome)
-        assertTrue(denied.message!!.startsWith("KAIT-E109: "))
+        assertTrue(config.message!!.startsWith("KAIT-E209: "))
+        assertTrue(config.message!!.contains("idempotencyKey"))
+        val denied = ToolDeniedException("purchase.create", "not allowed")
+        assertEquals(RunOutcome.Rejected, denied.outcome)
+        assertTrue(denied.message!!.startsWith("KAIT-E114: "))
         assertTrue(denied.message!!.contains("not executed"))
     }
 
@@ -59,7 +56,7 @@ class ErrorCodesTest {
             listOf(
                 "BudgetExceeded", "ProviderFailure",
                 "ToolFailure", "InvalidOutput", "CheckpointFailure",
-                "CleanupFailure", "PolicyRejected", "AwaitingApproval", "ModelRefusal",
+                "CleanupFailure", "Rejected", "ModelRefusal",
                 "ConfigurationError",
             ),
             RunOutcome.entries.map { it.name },

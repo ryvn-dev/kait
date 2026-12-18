@@ -1,8 +1,7 @@
 package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.KaitConfigurationException
-import dev.ryvn.kait.ToolApprovalDeniedException
-import dev.ryvn.kait.ToolAuthorizationException
+import dev.ryvn.kait.ToolDeniedException
 import io.ktor.http.HttpStatusCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,19 +9,11 @@ import kotlin.test.assertTrue
 
 class AlphaClosureKtorTest {
     @Test
-    fun `authorization denial maps by code to 403 with KAIT code`() {
-        val (status, body) = ToolAuthorizationException("purchase.create").toHttpError()
+    fun `tool denial maps by code to 403 with KAIT code`() {
+        val (status, body) = ToolDeniedException("purchase.create", "no").toHttpError()
         assertEquals(HttpStatusCode.Forbidden, status)
-        assertEquals("authorization_denied", body.error.type)
-        assertEquals("KAIT-E109", body.error.code)
-    }
-
-    @Test
-    fun `approval denial maps by code to 403 with KAIT code`() {
-        val (status, body) = ToolApprovalDeniedException("purchase.create").toHttpError()
-        assertEquals(HttpStatusCode.Forbidden, status)
-        assertEquals("approval_denied", body.error.type)
-        assertEquals("KAIT-E110", body.error.code)
+        assertEquals("tool_denied", body.error.type)
+        assertEquals("KAIT-E114", body.error.code)
     }
 
     @Test

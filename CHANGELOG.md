@@ -6,6 +6,19 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+### Changed
+
+- One answer to "may this tool call run?": `readTool` for reads,
+  `writeTool` with a required suspending `allow` check for writes,
+  and `restrictTools(name) { ... }` for agent-wide rules. Removed
+  `capability<...>`, `policy()` / `PolicyDecision`,
+  `approvalMiddleware`, and the bare `tool<...>` form. Every denial
+  is `ToolDeniedException` (KAIT-E114, `RunOutcome.Rejected`; kait-ktor
+  answers 403 `tool_denied`). Retired codes E109, E110, E115, E116,
+  and E203-E206 are never reused. The manifest is now
+  `kait.agent-manifest`: per tool `writes`, `allow`,
+  `idempotencyKey`, `retryMaxAttempts`; top-level `restrictions`.
+
 ## [0.1.0-alpha.1]
 
 First public alpha. Artifacts: `io.github.ryvn-dev:kait-core`,

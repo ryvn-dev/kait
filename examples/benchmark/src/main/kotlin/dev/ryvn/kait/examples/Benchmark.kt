@@ -81,7 +81,7 @@ private fun toolAgent(mode: String = "tool", delayMs: Long = 0, middleware: Bool
         model = fakeModel(mode, delayMs)
         systemPrompt = "You are a helpful assistant."
         tools {
-            tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+            readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
                 "Sunny in ${input.city}"
             }
         }

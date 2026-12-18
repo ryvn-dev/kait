@@ -15,19 +15,7 @@ import kotlin.test.assertTrue
 
 class PolicyGateTest {
     @Test
-    fun `deny overrides await approval and allow`() {
-        val decision = PolicyEvaluator.evaluate(
-            listOf(
-                PolicyDecision.Allow,
-                PolicyDecision.AwaitApproval("wait"),
-                PolicyDecision.Deny("no"),
-            ),
-        )
-        assertEquals(PolicyDecision.Deny("no"), decision)
-    }
-
-    @Test
-    fun `global policy denial blocks execute and middleware cannot bypass gate`() = runTest {
+    fun `restriction denial blocks execute and middleware cannot bypass gate`() = runTest {
         var executed = 0
         var middlewareSawTool = 0
         val agent = createAgent {
@@ -35,9 +23,9 @@ class PolicyGateTest {
                 FakeStep.toolCall("work", buildJsonObject { put("value", "v") }),
                 FakeStep.reply("done"),
             )
-            policy("global-deny") { _, _ -> PolicyDecision.Deny("maintenance window") }
+            restrictTools("global-deny") { _, _ -> ToolDecision.Deny("maintenance window") }
             tools {
-                tool<AlphaInput>("work", "Work") {
+                readTool<AlphaInput>("work", "Work") {
                     executed++
                     "ok"
                 }
@@ -58,26 +46,6 @@ class PolicyGateTest {
     }
 
     @Test
-    fun `awaiting approval is distinct from policy rejected`() = runTest {
-        val agent = createAgent {
-            model = FakeModel.ofSteps(
-                FakeStep.toolCall("work", buildJsonObject { put("value", "v") }),
-                FakeStep.reply("done"),
-            )
-            throwOnToolError = true
-            policy("needs-approval") { _, _ ->
-                PolicyDecision.AwaitApproval("manager sign-off")
-            }
-            tools {
-                tool<AlphaInput>("work", "Work") { "ok" }
-            }
-        }
-        val error = assertFailsWith<AwaitingApprovalException> { agent.invoke("go") }
-        assertEquals("KAIT-E116", error.code)
-        assertEquals(RunOutcome.AwaitingApproval, error.outcome)
-    }
-
-    @Test
     fun `capability authorization denial outcome is policy rejected`() = runTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(
@@ -92,22 +60,18 @@ class PolicyGateTest {
             )
             throwOnToolError = true
             tools {
-                capability<CreateOrder>("purchase.create", "Create") {
-                    authorization { _, _ -> false }
-                    idempotencyKey { it.requestId }
-                    execute { "created" }
-                }
+                writeTool<CreateOrder>("purchase.create", "Create", allow = { input, context -> if ((false)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
             }
         }
-        val error = assertFailsWith<ToolAuthorizationException> { agent.invoke("go") }
-        assertEquals(RunOutcome.PolicyRejected, error.outcome)
+        val error = assertFailsWith<ToolDeniedException> { agent.invoke("go") }
+        assertEquals(RunOutcome.Rejected, error.outcome)
     }
 
     @Test
-    fun `manifest lists declared policies`() {
+    fun `manifest lists declared restrictions`() {
         val agent = createAgent {
             model = FakeModel.scripted("x")
-            policy("global-deny") { _, _ -> PolicyDecision.Allow }
+            restrictTools("global-deny") { _, _ -> ToolDecision.Allow }
         }
         assertTrue(agent.manifestJson().contains("global-deny"))
     }
@@ -116,7 +80,7 @@ class PolicyGateTest {
         executions: java.util.concurrent.atomic.AtomicInteger,
         cacheHits: java.util.concurrent.atomic.AtomicInteger,
         authorized: Boolean,
-        policyDecision: PolicyDecision,
+        decision: ToolDecision,
     ): SimpleAgent = createAgent {
         model = FakeModel.ofSteps(
             FakeStep.toolCall(
@@ -128,16 +92,10 @@ class PolicyGateTest {
             ),
             FakeStep.reply("done"),
         )
-        policy("gate") { _, _ -> policyDecision }
+        restrictTools("gate") { _, _ -> decision }
         tools {
-            capability<CreateOrder>("purchase.create", "Create") {
-                authorization { _, _ -> authorized }
-                idempotencyKey { it.requestId }
-                execute {
-                    executions.incrementAndGet()
-                    "created"
-                }
-            }
+            writeTool<CreateOrder>("purchase.create", "Create", allow = { input, context -> if ((authorized)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executions.incrementAndGet()
+                    "created" }
         }
         middleware {
             wrapToolCall { request, _ ->
@@ -151,27 +109,27 @@ class PolicyGateTest {
     fun `a caching middleware cannot return data for a tool denied by its capability`() = runTest {
         val executions = java.util.concurrent.atomic.AtomicInteger(0)
         val cacheHits = java.util.concurrent.atomic.AtomicInteger(0)
-        val agent = cachingAgent(executions, cacheHits, authorized = false, PolicyDecision.Allow)
+        val agent = cachingAgent(executions, cacheHits, authorized = false, ToolDecision.Allow)
         val result = agent.invoke("go")
         val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
         assertEquals(0, executions.get())
         assertEquals(0, cacheHits.get())
         assertTrue(toolResult.isError)
-        assertTrue("KAIT-E109" in toolResult.text, toolResult.text)
+        assertTrue("tool call denied" in toolResult.text, toolResult.text)
         assertTrue("cached" !in toolResult.text)
     }
 
     @Test
-    fun `a caching middleware cannot return data for a tool denied by a policy`() = runTest {
+    fun `a caching middleware cannot return data for a tool denied by a restriction`() = runTest {
         val executions = java.util.concurrent.atomic.AtomicInteger(0)
         val cacheHits = java.util.concurrent.atomic.AtomicInteger(0)
-        val agent = cachingAgent(executions, cacheHits, authorized = true, PolicyDecision.Deny("frozen"))
+        val agent = cachingAgent(executions, cacheHits, authorized = true, ToolDecision.Deny("frozen"))
         val events = agent.stream("go").toList()
         val finished = events.filterIsInstance<AgentEvent.ToolFinished>().single()
         assertEquals(0, executions.get())
         assertEquals(0, cacheHits.get())
         assertEquals(ToolCallOutcome.Rejected, finished.outcome)
-        assertTrue("KAIT-E115" in finished.result, finished.result)
+        assertTrue("tool call denied: frozen" in finished.result, finished.result)
         assertTrue("cached" !in finished.result)
     }
 
@@ -179,7 +137,7 @@ class PolicyGateTest {
     fun `a caching middleware still serves allowed calls without running the tool`() = runTest {
         val executions = java.util.concurrent.atomic.AtomicInteger(0)
         val cacheHits = java.util.concurrent.atomic.AtomicInteger(0)
-        val agent = cachingAgent(executions, cacheHits, authorized = true, PolicyDecision.Allow)
+        val agent = cachingAgent(executions, cacheHits, authorized = true, ToolDecision.Allow)
         val result = agent.invoke("go")
         val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
         assertEquals(0, executions.get())

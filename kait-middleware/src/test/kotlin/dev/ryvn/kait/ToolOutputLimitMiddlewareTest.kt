@@ -39,7 +39,7 @@ class ToolOutputLimitMiddlewareTest {
         val model = lookupThenReply()
         val agent = createAgent {
             this.model = model
-            tools { tool<CityInput>("lookup", "Lookup") { "x".repeat(10) } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "x".repeat(10) } }
             middleware { use(toolOutputLimitMiddleware(10)) }
         }
         val result = agent.invoke("go")
@@ -54,7 +54,7 @@ class ToolOutputLimitMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     runs++
                     "0123456789".repeat(5)
                 }
@@ -74,7 +74,7 @@ class ToolOutputLimitMiddlewareTest {
         val model = lookupThenReply()
         val agent = createAgent {
             this.model = model
-            tools { tool<CityInput>("lookup", "Lookup") { "ab😀cdef" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "ab😀cdef" } }
             middleware { use(toolOutputLimitMiddleware(3)) }
         }
         agent.invoke("go")
@@ -100,8 +100,8 @@ class ToolOutputLimitMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("big", "Big") { "b".repeat(20) }
-                tool<CityInput>("small", "Small") { "s".repeat(20) }
+                readTool<CityInput>("big", "Big") { "b".repeat(20) }
+                readTool<CityInput>("small", "Small") { "s".repeat(20) }
             }
             middleware { use(toolOutputLimitMiddleware(5, perTool = mapOf("big" to 50))) }
         }
@@ -122,7 +122,7 @@ class ToolOutputLimitMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     runs++
                     "x".repeat(100)
                 }
@@ -148,7 +148,7 @@ class ToolOutputLimitMiddlewareTest {
         val model = lookupThenReply()
         val agent = createAgent {
             this.model = model
-            tools { tool<CityInput>("lookup", "Lookup") { error("boom") } }
+            tools { readTool<CityInput>("lookup", "Lookup") { error("boom") } }
             middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ErrorResult)) }
         }
         agent.invoke("go")
@@ -161,7 +161,7 @@ class ToolOutputLimitMiddlewareTest {
             val model = lookupThenReply()
             val agent = createAgent {
                 this.model = model
-                tools { tool<CityInput>("lookup", "Lookup") { error("e".repeat(30)) } }
+                tools { readTool<CityInput>("lookup", "Lookup") { error("e".repeat(30)) } }
                 middleware { use(toolOutputLimitMiddleware(10, onOverflow = mode)) }
             }
             agent.invoke("go")
@@ -178,7 +178,7 @@ class ToolOutputLimitMiddlewareTest {
         val agent = createAgent {
             this.model = model
             throwOnToolError = true
-            tools { tool<CityInput>("lookup", "Lookup") { error("e".repeat(100)) } }
+            tools { readTool<CityInput>("lookup", "Lookup") { error("e".repeat(100)) } }
             middleware { use(toolOutputLimitMiddleware(10, onOverflow = ToolOutputOverflow.ErrorResult)) }
         }
         val error = assertFailsWith<ToolException> { agent.invoke("go") }
@@ -192,7 +192,7 @@ class ToolOutputLimitMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(10_000)
                     "x".repeat(100)
                 }
@@ -233,7 +233,7 @@ class ToolOutputLimitMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("echo", "Echo") { input ->
+                readTool<CityInput>("echo", "Echo") { input ->
                     delay(100)
                     input.city
                 }
@@ -250,7 +250,7 @@ class ToolOutputLimitMiddlewareTest {
     fun `stream emits ToolFinished with the truncated output`() = runTest {
         val agent = createAgent {
             model = lookupThenReply()
-            tools { tool<CityInput>("lookup", "Lookup") { "x".repeat(20) } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "x".repeat(20) } }
             middleware { use(toolOutputLimitMiddleware(4)) }
         }
         val events = agent.stream("go").toList()

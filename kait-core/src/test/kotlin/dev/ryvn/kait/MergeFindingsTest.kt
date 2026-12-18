@@ -18,20 +18,17 @@ private data class MergeInput(val value: String)
 
 class MergeFindingsTest {
     @Test
-    fun `middleware outside core can contribute a policy`() = runTest {
+    fun `a builder extension can add a restriction`() = runTest {
         var executed = 0
-        val contributor = object : AgentMiddleware<Unit> {
-            override val policies: List<ToolPolicy<Unit>> = listOf(
-                ToolPolicy("external-deny") { _, _ -> PolicyDecision.Deny("closed") },
-            )
-        }
+        fun AgentBuilder<Unit>.externalDeny() =
+            restrictTools("external-deny") { _, _ -> ToolDecision.Deny("closed") }
         val agent = createAgent {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall("work", buildJsonObject { put("value", "v") }),
                 FakeStep.reply("done"),
             )
-            tools { tool<MergeInput>("work", "Work") { executed++; "ok" } }
-            middleware { use(contributor) }
+            externalDeny()
+            tools { readTool<MergeInput>("work", "Work") { executed++; "ok" } }
         }
         agent.invoke("go")
         assertEquals(0, executed)
@@ -39,8 +36,8 @@ class MergeFindingsTest {
     }
 
     @Test
-    fun `approval denial outcome is policy rejected and unused outcome is gone`() {
-        assertEquals(RunOutcome.PolicyRejected, ToolApprovalDeniedException("t").outcome)
+    fun `denial outcome is rejected and unused outcomes are gone`() {
+        assertEquals(RunOutcome.Rejected, ToolDeniedException("t", "no").outcome)
         assertFalse(RunOutcome.entries.any { it.name == "AuthorizationDenied" })
     }
 
@@ -61,24 +58,20 @@ class MergeFindingsTest {
                 FakeStep.toolCall("work", buildJsonObject { put("value", "v") }),
                 FakeStep.reply("done"),
             )
-            policy("deny") { _, _ -> PolicyDecision.Deny("closed") }
-            tools { tool<MergeInput>("work", "Work") { "ok" } }
+            restrictTools("deny") { _, _ -> ToolDecision.Deny("closed") }
+            tools { readTool<MergeInput>("work", "Work") { "ok" } }
             middleware {
                 use(toolCallLimitMiddleware(1))
                 use(observer)
             }
         }
         agent.invoke("go")
-        assertEquals(listOf("work:KAIT-E115"), rejected)
+        assertEquals(listOf("work:KAIT-E114"), rejected)
     }
 
     @Test
-    fun `manifest disambiguates repeated middleware and policy names`() {
-        class Contributor : AgentMiddleware<Unit> {
-            override val policies: List<ToolPolicy<Unit>> = listOf(
-                ToolPolicy("audit") { _, _ -> PolicyDecision.Allow },
-            )
-        }
+    fun `manifest disambiguates repeated middleware names`() {
+        class Contributor : AgentMiddleware<Unit>
         val agent = createAgent {
             model = FakeModel.scripted("x")
             middleware {
@@ -87,8 +80,6 @@ class MergeFindingsTest {
             }
         }
         val json = agent.manifestJson()
-        assertTrue(json.contains("\"audit\""), json)
-        assertTrue(json.contains("\"audit#2\""), json)
         assertTrue(json.contains("\"Contributor#2\""), json)
     }
 }
@@ -98,20 +89,21 @@ class TaxonomyTest {
     fun `configuration outcome is not invalid output and unproduced outcomes are gone`() {
         assertEquals(
             RunOutcome.ConfigurationError,
-            KaitConfigurationException("KAIT-E203", "x").outcome,
+            KaitConfigurationException("KAIT-E209", "x").outcome,
         )
         assertFalse(RunOutcome.entries.any { it.name == "Success" })
         assertFalse(RunOutcome.entries.any { it.name == "Cancelled" })
     }
 
     @Test
-    fun `manifest approval is not required by an unrelated policy`() {
+    fun `manifest lists restrictions without claiming approval`() {
         val agent = createAgent {
             model = FakeModel.scripted("x")
-            policy("audit") { _, _ -> PolicyDecision.Allow }
-            tools { tool<MergeInput>("work", "Work") { "ok" } }
+            restrictTools("audit") { _, _ -> ToolDecision.Allow }
+            tools { readTool<MergeInput>("work", "Work") { "ok" } }
         }
-        assertTrue(agent.manifestJson().contains("\"approval\": \"not_required\""))
+        assertTrue(agent.manifestJson().contains("\"restrictions\""))
+        assertTrue(!agent.manifestJson().contains("\"approval\""))
     }
 
     @Test
@@ -125,7 +117,7 @@ class TaxonomyTest {
     @Test
     fun `manifest is experimental opt in`() {
         val agent = createAgent { model = FakeModel.scripted("x") }
-        assertTrue(agent.manifestJson().contains("kait.capability-manifest"))
+        assertTrue(agent.manifestJson().contains("kait.agent-manifest"))
     }
 }
 
@@ -139,7 +131,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                tool<MergeInput>("work", "Work") { executedWith = it.value; "ok" }
+                readTool<MergeInput>("work", "Work") { executedWith = it.value; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -171,8 +163,8 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                tool<MergeInput>("work", "Work") { executed++; "ok" }
-                tool<MergeInput>("other", "Other") { executed += 10; "other" }
+                readTool<MergeInput>("work", "Work") { executed++; "ok" }
+                readTool<MergeInput>("other", "Other") { executed += 10; "other" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -201,11 +193,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                capability<MergeInput>("work", "Work") {
-                    authorization { true }
-                    idempotencyKey { it.value }
-                    execute { executed++; "ok" }
-                }
+                writeTool<MergeInput>("work", "Work", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -222,7 +210,7 @@ class GateFreezeTest {
     }
 
     @Test
-    fun `capability authorization decode failure is a repairable tool error`() = runTest {
+    fun `write tool allow decode failure is a repairable tool error`() = runTest {
         var executed = 0
         val agent = createAgent {
             model = FakeModel.ofSteps(
@@ -230,11 +218,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                capability<MergeInput>("work", "Work") {
-                    authorization { true }
-                    idempotencyKey { it.value }
-                    execute { executed++; "ok" }
-                }
+                writeTool<MergeInput>("work", "Work", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
             }
         }
         assertEquals("done", agent.invoke("go").text)
@@ -250,7 +234,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                tool<MergeInput>("work", "Work") { executed++; "ok" }
+                readTool<MergeInput>("work", "Work") { executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler -> handler(request.copy()) }
@@ -264,7 +248,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                tool<MergeInput>("work", "Work") { executed++; "ok" }
+                readTool<MergeInput>("work", "Work") { executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, _ ->

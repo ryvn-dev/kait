@@ -152,7 +152,7 @@ class ToolGateTest {
         assertEquals("delete", error.toolName)
         assertEquals("user said no", error.reason)
         assertEquals("KAIT-E114", error.code)
-        assertEquals(RunOutcome.PolicyRejected, error.outcome)
+        assertEquals(RunOutcome.Rejected, error.outcome)
         assertEquals(0, runs)
         assertEquals(1, model.requests.size)
     }

@@ -36,7 +36,9 @@ public class Tool internal constructor(
     public val name: String,
     public val description: String,
     public val parameters: JsonObject,
-    public val capability: CapabilityMetadata = CapabilityMetadata(),
+    public val writes: Boolean = false,
+    internal val hasAllow: Boolean = false,
+    internal val hasIdempotencyKey: Boolean = false,
     public val retry: ToolRetryPolicy = ToolRetryPolicy.Never,
     internal val guard: (suspend (JsonObject, Any?) -> KaitException?)? = null,
     internal val idempotencyKeyOf: ((JsonObject, Any?) -> String)? = null,
@@ -66,70 +68,25 @@ public class ToolsBuilder<C> public constructor() {
 
     public fun build(): List<Tool> = tools.toList()
 
-    @Suppress("DEPRECATION")
-    @Deprecated("Use readTool for read-only tools or writeTool for tools that modify external state.")
     @OptIn(ExperimentalSerializationApi::class)
-    public inline fun <reified Input> tool(
+    public inline fun <reified Input> readTool(
         name: String,
         description: String,
-        noinline handler: suspend (Input) -> String,
-    ) {
-        tool(name, description, serializer<Input>()) { input, _ -> handler(input) }
-    }
-
-    @Suppress("DEPRECATION")
-    @Deprecated("Use readTool for read-only tools or writeTool for tools that modify external state.")
-    @OptIn(ExperimentalSerializationApi::class)
-    public inline fun <reified Input> tool(
-        name: String,
-        description: String,
+        noinline allow: (suspend (Input, C) -> ToolDecision)? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         noinline handler: suspend (Input, C) -> String,
     ) {
-        tool(name, description, serializer<Input>(), handler)
+        registerReadTool(name, description, serializer<Input>(), allow, retry, handler)
     }
 
-    @Suppress("DEPRECATION")
-    @Deprecated("Use readTool for read-only tools or writeTool for tools that modify external state.")
-    public inline fun <reified Input> tool(
+    @OptIn(ExperimentalSerializationApi::class)
+    public inline fun <reified Input> readTool(
         name: String,
         description: String,
-        retry: ToolRetryPolicy,
         noinline handler: suspend (Input) -> String,
     ) {
-        tool(name, description, serializer<Input>(), retry) { input, _ -> handler(input) }
-    }
-
-    @Suppress("DEPRECATION")
-    @Deprecated("Use readTool for read-only tools or writeTool for tools that modify external state.")
-    public fun <Input> tool(
-        name: String,
-        description: String,
-        serializer: KSerializer<Input>,
-        handler: suspend (Input, C) -> String,
-    ) {
-        tool(name, description, serializer, ToolRetryPolicy.Never, handler)
-    }
-
-    @Suppress("DEPRECATION")
-    @Deprecated("Use readTool for read-only tools or writeTool for tools that modify external state.")
-    public fun <Input> tool(
-        name: String,
-        description: String,
-        serializer: KSerializer<Input>,
-        retry: ToolRetryPolicy,
-        handler: suspend (Input, C) -> String,
-    ) {
-        require(name.isNotBlank()) { "Tool name must not be blank." }
-        require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
-        val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
-        tools += Tool(name, description, schema, retry = retry) { arguments, context, _ ->
-            val input = try {
-                toolJson.decodeFromJsonElement(serializer, arguments)
-            } catch (e: Exception) {
-                throw ToolException(name, "Could not parse arguments for tool '$name': ${e.message}", e)
-            }
-            @Suppress("UNCHECKED_CAST")
-            handler(input, context as C)
+        registerReadTool(name, description, serializer<Input>(), null, ToolRetryPolicy.Never) {
+            input, _ -> handler(input)
         }
     }
 
@@ -137,10 +94,12 @@ public class ToolsBuilder<C> public constructor() {
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
-        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
-        noinline handler: suspend (Input, C) -> String,
+        retry: ToolRetryPolicy,
+        noinline handler: suspend (Input) -> String,
     ) {
-        registerReadTool(name, description, serializer<Input>(), retry, handler)
+        registerReadTool(name, description, serializer<Input>(), null, retry) {
+            input, _ -> handler(input)
+        }
     }
 
     @OptIn(ExperimentalSerializationApi::class)
@@ -157,18 +116,71 @@ public class ToolsBuilder<C> public constructor() {
         ) { input, context, _ -> handler(input, context) }
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
+    public inline fun <reified Input> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        noinline idempotencyKey: ((Input, C) -> String)? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        noinline handler: suspend (Input) -> String,
+    ) {
+        registerWriteTool(
+            name, description, serializer<Input>(), allow, idempotencyKey, retry,
+        ) { input, _, _ -> handler(input) }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    public inline fun <reified Input> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        noinline idempotencyKey: ((Input, C) -> String)? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        noinline handler: suspend (Input, C, String) -> String,
+    ) {
+        registerWriteTool(
+            name, description, serializer<Input>(), allow, idempotencyKey, retry, handler,
+        )
+    }
+
     @PublishedApi
     internal fun <Input> registerReadTool(
         name: String,
         description: String,
         serializer: KSerializer<Input>,
+        allow: (suspend (Input, C) -> ToolDecision)?,
         retry: ToolRetryPolicy,
         handler: suspend (Input, C) -> String,
     ) {
         require(name.isNotBlank()) { "Tool name must not be blank." }
         require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
         val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
-        tools += Tool(name, description, schema, retry = retry) { arguments, context, _ ->
+        tools += Tool(
+            name, description, schema,
+            hasAllow = allow != null,
+            retry = retry,
+            guard = allow?.let { check ->
+                { arguments, context ->
+                    val input = decodeToolInput(name, serializer, arguments)
+                    @Suppress("UNCHECKED_CAST")
+                    val decision = try {
+                        check(input, context as C)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ToolDecision.Deny(
+                            "allow check failed (${e.message ?: e.javaClass.simpleName}); " +
+                                "tools fail closed",
+                        )
+                    }
+                    when (decision) {
+                        ToolDecision.Allow -> null
+                        is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                    }
+                }
+            },
+        ) { arguments, context, _ ->
             @Suppress("UNCHECKED_CAST")
             handler(decodeToolInput(name, serializer, arguments), context as C)
         }
@@ -201,13 +213,9 @@ public class ToolsBuilder<C> public constructor() {
                 name = name,
                 description = description,
                 parameters = schema,
-                capability = CapabilityMetadata(
-                    effect = ToolEffect.Write,
-                    hasAuthorization = true,
-                    hasIdempotencyKey = idempotencyKey != null,
-                    retryMaxAttempts =
-                        (retry as? ToolRetryPolicy.Transient)?.maxAttempts ?: 1,
-                ),
+                writes = true,
+                hasAllow = true,
+                hasIdempotencyKey = idempotencyKey != null,
                 retry = retry,
                 guard = { arguments, context ->
                     val input = decodeToolInput(name, serializer, arguments)
@@ -238,15 +246,6 @@ public class ToolsBuilder<C> public constructor() {
                 handler(decodeToolInput(name, serializer, arguments), context as C, key)
             },
         )
-    }
-
-    @OptIn(ExperimentalSerializationApi::class)
-    public inline fun <reified Input> capability(
-        name: String,
-        description: String,
-        noinline block: CapabilityBuilder<C, Input>.() -> Unit,
-    ) {
-        registerCapability(name, description, serializer<Input>(), block)
     }
 
     public fun add(tool: Tool) {

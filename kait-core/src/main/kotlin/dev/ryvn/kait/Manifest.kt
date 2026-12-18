@@ -8,7 +8,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlin.time.Duration
 
-internal fun capabilityManifest(
+internal fun agentManifest(
     providerKind: String,
     tools: List<Tool>,
     middleware: List<AgentMiddleware<*>>,
@@ -19,10 +19,10 @@ internal fun capabilityManifest(
     structuredRepairAttempts: Int,
     cleanupTimeout: Duration?,
     throwOnToolError: Boolean,
-    policies: List<ToolPolicy<*>> = emptyList(),
+    restrictions: List<String> = emptyList(),
 ): JsonObject = buildJsonObject {
     put("schemaVersion", 1)
-    put("kind", "kait.capability-manifest")
+    put("kind", "kait.agent-manifest")
     putJsonObject("model") {
         put("providerKind", providerKind)
     }
@@ -32,27 +32,13 @@ internal fun capabilityManifest(
                 buildJsonObject {
                     put("name", tool.name)
                     put("description", tool.description)
-                    put("effect", tool.capability.effect.name.lowercase())
-                    put("authorization", tool.capability.hasAuthorization)
-                    put(
-                        "approval",
-                        if (tool.capability.approval == Approval.Required) {
-                            "required"
-                        } else {
-                            "not_required"
-                        },
-                    )
-                    put("approvalHandler", tool.capability.hasApprovalHandler)
-                    put("idempotencyKey", tool.capability.hasIdempotencyKey)
+                    put("writes", tool.writes)
+                    put("allow", tool.hasAllow)
+                    put("idempotencyKey", tool.hasIdempotencyKey)
                     put(
                         "retryMaxAttempts",
                         (tool.retry as? ToolRetryPolicy.Transient)?.maxAttempts ?: 1,
                     )
-                    putJsonArray("gatePolicies") {
-                        for (policy in policies) {
-                            add(kotlinx.serialization.json.JsonPrimitive(policy.name))
-                        }
-                    }
                 },
             )
         }
@@ -70,8 +56,8 @@ internal fun capabilityManifest(
             )
         }
     }
-    putJsonArray("policies") {
-        for (name in disambiguated(policies.map { it.name })) {
+    putJsonArray("restrictions") {
+        for (name in disambiguated(restrictions)) {
             add(buildJsonObject { put("name", name) })
         }
     }

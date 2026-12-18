@@ -64,7 +64,7 @@ class AgentListenerTest {
         val recorder = Recorder<Unit>()
         val agent = createAgent {
             model = lookupThenReply()
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(listenerMiddleware(recorder, testTimeSource)) }
         }
         agent.invoke("go")
@@ -86,7 +86,7 @@ class AgentListenerTest {
         val agent = createAgent {
             model = lookupThenReply()
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(250)
                     "pong"
                 }
@@ -201,7 +201,7 @@ class AgentListenerTest {
         val agent = createAgent {
             model = lookupThenReply()
             this.checkpointer = checkpointer
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware {
                 use(listenerMiddleware(before, testSource))
                 if (extra != null) use(extra)
@@ -252,7 +252,7 @@ class AgentListenerTest {
         for (callback in callbacks) {
             val agent = createAgent {
                 model = lookupThenReply()
-                tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+                tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
                 middleware {
                     use(listenerMiddleware(ThrowingListener(callback) { CancellationException("stop $callback") }, testSource))
                 }
@@ -267,7 +267,7 @@ class AgentListenerTest {
         val agent = createAgent {
             model = lookupThenReply()
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(10_000)
                     "pong"
                 }
@@ -312,7 +312,7 @@ class AgentListenerTest {
                 }
             }
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(100)
                     "pong"
                 }
@@ -361,7 +361,7 @@ class AgentListenerTest {
         val invokeRecorder = Recorder<Unit>()
         val invokeAgent = createAgent {
             model = lookupThenReply()
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(listenerMiddleware(invokeRecorder, testTimeSource)) }
         }
         invokeAgent.invoke("go")
@@ -369,7 +369,7 @@ class AgentListenerTest {
         val streamRecorder = Recorder<Unit>()
         val streamAgent = createAgent {
             model = lookupThenReply()
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(listenerMiddleware(streamRecorder, testTimeSource)) }
         }
         streamAgent.stream("go").collect()

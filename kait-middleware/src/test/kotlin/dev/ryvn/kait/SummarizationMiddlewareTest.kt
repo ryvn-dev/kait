@@ -156,7 +156,7 @@ class SummarizationMiddlewareTest {
         )
         val agent = createAgent {
             this.model = model
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 2, keepMessages = 1, estimator = messageCount)) }
         }
         val result = agent.invoke("go")
@@ -313,7 +313,7 @@ class SummarizationMiddlewareTest {
         val agent = createAgent {
             this.model = model
             checkpointer = store
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 4, keepMessages = 3, estimator = messageCount)) }
         }
         val result = agent.invoke("u4", conversationId = "t1")
@@ -341,7 +341,7 @@ class SummarizationMiddlewareTest {
         val agent = createAgent {
             this.model = model
             checkpointer = store
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 4, keepMessages = 3, estimator = messageCount)) }
         }
         agent.invoke("u4", conversationId = "t1")
@@ -377,7 +377,7 @@ class SummarizationMiddlewareTest {
         val agent = createAgent {
             this.model = model
             this.checkpointer = checkpointer
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 4, keepMessages = 3, estimator = messageCount)) }
         }
         val first = async { agent.invoke("t1-u4", conversationId = "t1") }
@@ -409,7 +409,7 @@ class SummarizationMiddlewareTest {
         val agent = createAgent {
             this.model = model
             checkpointer = store
-            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 6, keepMessages = 2, estimator = messageCount)) }
         }
         agent.invoke("u4", conversationId = "t1")

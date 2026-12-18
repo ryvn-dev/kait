@@ -142,46 +142,31 @@ suspend fun main() {
   never runs, never reaches `wrapToolCall`, and the model sees
   `Error: tool call denied: <reason>`; with `throwOnToolError = true`
   it throws `ToolDeniedException` (KAIT-E114). Not pause and resume.
-- Write tools use `capability<Input>("name", "description") {
-  authorization { input, context -> ... }; approval =
-  Approval.Required; approve { input -> ... };
-  idempotencyKey { input -> ... }; execute { input -> ... } }`.
-  Missing authorization/idempotency fails registration with
-  KAIT-E203/KAIT-E204 naming the fix. Read tools use
-  `readTool<Input>(name, description) { input, context -> }`;
-  `tool<...>` is deprecated. Denied authorization never executes
-  (ToolAuthorizationException, KAIT-E109). Every KaitException has
-  a stable `code` (E1xx runtime, E2xx config, E3xx provider).
-  `agent.manifestJson()` returns the versioned capability manifest.
-- Policy gate: `policy(name) { request, context -> }` on the
-  builder, or a middleware's `policies`, returns
-  `PolicyDecision.Allow`, `Deny(reason)`, or `AwaitApproval(reason)`.
-  Per tool call it runs after capability authorization and approval,
-  after every `restrictTools` rule, deny-overrides, before any
-  `wrapToolCall`; a rejected call never runs and never counts toward
-  `toolCallLimitMiddleware`. Denials: PolicyRejectedException
-  (KAIT-E115), AwaitingApprovalException (KAIT-E116); observers get
-  `onToolRejected(request, error, context)`. AwaitApproval does not
-  pause the run: the model gets an error result and continues. Every `KaitException` has a stable
-  `code` (`KAIT-E*`) and an `outcome` (`RunOutcome`, e.g.
-  `PolicyRejected`, `AwaitingApproval`, `ModelRefusal`);
+  Observers get `onToolRejected(request, error, context)` for gate
+  rejections. Read tools use `readTool<Input>(name, description) {
+  input -> }` (or `{ input, context -> }`, with an optional `allow`);
+  there is no bare `tool<...>`. `agent.manifestJson()` returns the
+  versioned agent manifest.
+- Every `KaitException` has a stable `code` (`KAIT-E*`: E1xx
+  runtime, E2xx config, E3xx provider) and an `outcome`
+  (`RunOutcome`, e.g. `Rejected`, `ModelRefusal`);
   `ToolResult.outcome` and `ToolFinished.outcome` are
   `ToolCallOutcome` (`Completed`, `Failed`, `Rejected`,
-  `Cancelled`).
+  `Cancelled`). A gate-rejected call never counts toward
+  `toolCallLimitMiddleware`.
 - Model refusals arrive as `ModelResponse.refusal`, never as answer
   text: the run throws `ModelRefusalException` (KAIT-E117,
   `RunOutcome.ModelRefusal`, text on `exception.refusal`), with no
   structured repair.
-- Idempotency: a capability's key is computed once at the policy
-  gate (`idempotencyKey { input, context -> ... }`), is the
+- Idempotency: a write tool's key is computed once at the gate
+  (`idempotencyKey = { input, context -> ... }`), is the
   `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
-  `execute { input, context, key -> ... }`; a blank key fails the
+  the handler `{ input, context, key -> ... }`; a blank key fails the
   call with KAIT-E118. Core does not dedupe; the default key
   `runId:callId` changes on a rerun.
-- Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on a
-  capability, `readTool`, or `writeTool` (`retry = ...`)
-  retries a throwing tool with the same key; a write capability or
-  writeTool with retry but no idempotency key fails registration
+- Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
+  `readTool`/`writeTool` retries a throwing tool with the same key;
+  a write tool with retry but no idempotency key fails registration
   (KAIT-E209).
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
@@ -201,7 +186,7 @@ suspend fun main() {
 - Middleware surprises: tokens stream before `wrapModelCall` and
   `afterModel` see the response; `afterModel` cannot ask the model
   again (re-call `handler` in `wrapModelCall` instead); a wrapping
-  middleware must forward `tools` and `policies`; on `Agent<C>` the
+  middleware must forward `tools`; on `Agent<C>` the
   second positional `invoke` argument is the context.
 
 ## Ktor integration
@@ -232,9 +217,9 @@ typed context, run scope with idempotency keys, provider attempt
 cap, production middleware (budget, guardrails, tool timeout and
 output limit, listener, summarization), OpenAI Chat
 Completions + Responses, kait-ktor, FakeModel.
-Shipped in Q1 foundations slice: write capabilities
-(capability<...> with required authorization/idempotency),
-standardized KAIT-E* error codes, versioned capability manifest
+Shipped in Q1 foundations slice: write tools
+(writeTool with a required allow check),
+standardized KAIT-E* error codes, versioned agent manifest
 (agent.manifestJson()). Roadmap proposals (not shipped): Q1
 middleware roles (Observer/Transformer/Interceptor) and kait
 doctor; Q2 feature system and four-state persistence; Q3 Nursery

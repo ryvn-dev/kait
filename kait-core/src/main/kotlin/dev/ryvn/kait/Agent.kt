@@ -62,17 +62,7 @@ public class AgentBuilder<C> internal constructor() {
 
     internal val toolsBuilder = ToolsBuilder<C>()
     internal val middlewareBuilder = MiddlewareBuilder<C>()
-    internal val policies: MutableList<ToolPolicy<C>> = mutableListOf()
     internal val restrictions: MutableList<ToolRestriction<C>> = mutableListOf()
-
-    public fun policy(
-        name: String,
-        decide: suspend (ToolCallRequest, C) -> PolicyDecision,
-    ) {
-        require(name.isNotBlank()) { "Policy name must not be blank." }
-        require(policies.none { it.name == name }) { "Duplicate policy name: '$name'." }
-        policies += ToolPolicy(name, decide)
-    }
 
     public fun restrictTools(
         name: String,
@@ -109,20 +99,18 @@ public class AgentBuilder<C> internal constructor() {
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-        return Agent(config(model, tools, middleware, policies + middleware.flatMap { it.policies }))
+        return Agent(config(model, tools, middleware))
     }
 
     internal fun config(
         model: ChatModel,
         tools: List<Tool>,
         middleware: List<AgentMiddleware<C>>,
-        policies: List<ToolPolicy<C>> = emptyList(),
     ): AgentConfig<C> {
         require(modelCallTimeout == null || modelCallTimeout!!.isPositive()) {
             "modelCallTimeout must be positive or null."
         }
         return AgentConfig(
-            policies = policies,
             restrictions = restrictions.toList(),
             model = model,
             systemPrompt = systemPrompt,
@@ -144,7 +132,6 @@ public class AgentBuilder<C> internal constructor() {
 }
 
 internal class AgentConfig<C>(
-    val policies: List<ToolPolicy<C>> = emptyList(),
     val restrictions: List<ToolRestriction<C>> = emptyList(),
     val model: ChatModel,
     val systemPrompt: String?,
@@ -187,7 +174,7 @@ internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent {
     val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
     val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
     require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-    return SimpleAgent(config(model, tools, middleware, policies + middleware.flatMap { it.policies }))
+    return SimpleAgent(config(model, tools, middleware))
 }
 
 public open class Agent<C> internal constructor(
@@ -198,7 +185,6 @@ public open class Agent<C> internal constructor(
     private val dynamicSystemPrompt = config.dynamicSystemPrompt
     private val tools: List<Tool> = config.tools
     private val middleware: List<AgentMiddleware<C>> = config.middleware
-    private val policies: List<ToolPolicy<C>> = config.policies
     private val restrictions: List<ToolRestriction<C>> = config.restrictions
     private val checkpointer: Checkpointer? = config.checkpointer
     private val maxSteps: Int = config.maxSteps
@@ -215,7 +201,7 @@ public open class Agent<C> internal constructor(
     private val threadLocks = ThreadLocks()
 
     @ExperimentalKaitApi
-    public fun manifest(): kotlinx.serialization.json.JsonObject = capabilityManifest(
+    public fun manifest(): kotlinx.serialization.json.JsonObject = agentManifest(
         providerKind = model.providerKind,
         tools = tools,
         middleware = middleware,
@@ -226,7 +212,7 @@ public open class Agent<C> internal constructor(
         structuredRepairAttempts = structuredRepairAttempts,
         cleanupTimeout = cleanupTimeout,
         throwOnToolError = throwOnToolError,
-        policies = policies,
+        restrictions = restrictions.map { it.name },
     )
 
     @ExperimentalKaitApi
@@ -803,7 +789,7 @@ public open class Agent<C> internal constructor(
             ?: return toolError(call, "Unknown tool '${call.name}'.", emit)
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
         if (visibleTools != null && call.name !in visibleTools) {
-            val denial = PolicyRejectedException(
+            val denial = ToolDeniedException(
                 call.name,
                 "tool '${call.name}' was not offered in the model request at this step",
             )
@@ -861,16 +847,10 @@ public open class Agent<C> internal constructor(
                 throw e
             } catch (e: KaitConfigurationException) {
                 throw e
-            } catch (e: ToolAuthorizationException) {
+            } catch (e: ToolDeniedException) {
                 if (throwOnToolError) throw e
                 ToolResult(
-                    call.id, "Error: ${e.message}", isError = true,
-                    outcome = ToolCallOutcome.Rejected,
-                )
-            } catch (e: ToolApprovalDeniedException) {
-                if (throwOnToolError) throw e
-                ToolResult(
-                    call.id, "Error: ${e.message}", isError = true,
+                    call.id, "Error: tool call denied: ${e.reason}", isError = true,
                     outcome = ToolCallOutcome.Rejected,
                 )
             } catch (e: Exception) {
@@ -902,9 +882,7 @@ public open class Agent<C> internal constructor(
         } catch (e: Throwable) {
             val outcome = when {
                 e is CancellationException -> ToolCallOutcome.Cancelled
-                e is ToolAuthorizationException || e is ToolApprovalDeniedException ||
-                    e is PolicyRejectedException || e is AwaitingApprovalException ||
-                    e is ToolDeniedException ->
+                e is ToolDeniedException ->
                     ToolCallOutcome.Rejected
                 else -> ToolCallOutcome.Failed
             }
@@ -987,7 +965,7 @@ public open class Agent<C> internal constructor(
             return request to GateDenial(
                 KaitConfigurationException(
                     "KAIT-E118",
-                    "Capability '${request.name}' produced a blank idempotency " +
+                    "Write tool '${request.name}' produced a blank idempotency " +
                         "key, so it was not executed. Return a stable, non-blank " +
                         "key from idempotencyKey { input, context -> ... } for " +
                         "the same logical write.",
@@ -1007,24 +985,10 @@ public open class Agent<C> internal constructor(
                 )
             }
             if (decision is ToolDecision.Deny) {
-                return gated to GateDenial(ToolDeniedException(gated.name, decision.reason))
+                return gated to GateDenial(ToolDeniedException(gated.name, decision.reason, restriction.name))
             }
         }
-        if (policies.isEmpty()) return gated to null
-        val decisions = mutableListOf<PolicyDecision>()
-        for (policy in policies) {
-            val decision = policy.decide(gated, context)
-            decisions += decision
-            if (decision is PolicyDecision.Deny) break
-        }
-        val denial = when (val decision = PolicyEvaluator.evaluate(decisions)) {
-            is PolicyDecision.Allow -> null
-            is PolicyDecision.Deny ->
-                GateDenial(PolicyRejectedException(gated.name, decision.reason))
-            is PolicyDecision.AwaitApproval ->
-                GateDenial(AwaitingApprovalException(gated.name, decision.reason))
-        }
-        return gated to denial
+        return gated to null
     }
 
     private suspend fun finishTool(

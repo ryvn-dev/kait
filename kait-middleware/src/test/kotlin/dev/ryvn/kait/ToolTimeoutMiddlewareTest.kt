@@ -36,7 +36,7 @@ class ToolTimeoutMiddlewareTest {
         val model = lookupThenReply()
         val agent = createAgent {
             this.model = model
-            tools { tool<CityInput>("lookup", "Lookup") { input -> "pong-${input.city}" } }
+            tools { readTool<CityInput>("lookup", "Lookup") { input -> "pong-${input.city}" } }
             middleware { use(toolTimeoutMiddleware(1.seconds)) }
         }
         agent.invoke("go")
@@ -49,7 +49,7 @@ class ToolTimeoutMiddlewareTest {
         val longerAgent = createAgent {
             model = longer
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(2_000)
                     "pong"
                 }
@@ -63,7 +63,7 @@ class ToolTimeoutMiddlewareTest {
         val shorterAgent = createAgent {
             model = shorter
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(2_000)
                     "pong"
                 }
@@ -80,7 +80,7 @@ class ToolTimeoutMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(5_000)
                     "pong"
                 }
@@ -102,7 +102,7 @@ class ToolTimeoutMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(5_000)
                     "pong"
                 }
@@ -131,7 +131,7 @@ class ToolTimeoutMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(10_000)
                     "pong"
                 }
@@ -160,7 +160,7 @@ class ToolTimeoutMiddlewareTest {
             this.model = model
             timeout = 2.seconds
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(10_000)
                     "pong"
                 }
@@ -190,11 +190,11 @@ class ToolTimeoutMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<CityInput>("slow", "Slow") {
+                readTool<CityInput>("slow", "Slow") {
                     delay(5_000)
                     "slow-ok"
                 }
-                tool<CityInput>("fast", "Fast") {
+                readTool<CityInput>("fast", "Fast") {
                     delay(2_000)
                     "fast-ok"
                 }
@@ -219,7 +219,7 @@ class ToolTimeoutMiddlewareTest {
         val agent = createAgent {
             model = lookupThenReply()
             tools {
-                tool<CityInput>("lookup", "Lookup") {
+                readTool<CityInput>("lookup", "Lookup") {
                     delay(5_000)
                     "pong"
                 }

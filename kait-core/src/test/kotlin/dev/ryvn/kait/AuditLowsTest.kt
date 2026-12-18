@@ -30,7 +30,7 @@ class AuditLowsTest {
             this.model = model
             maxSteps = 2
             tools {
-                tool<LowCity>("loop", "Loops") {
+                readTool<LowCity>("loop", "Loops") {
                     runs.incrementAndGet()
                     "again"
                 }
@@ -49,7 +49,7 @@ class AuditLowsTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<LowCity>("slow", "Slow") {
+                readTool<LowCity>("slow", "Slow") {
                     kotlinx.coroutines.withTimeout(10.milliseconds) { delay(1_000) }
                     "never"
                 }

@@ -38,7 +38,7 @@ class SchemaTest {
 
     private fun schemaOf(): JsonObject {
         val builder = ToolsBuilder<Unit>()
-        builder.tool<ForecastInput>("forecast", "Forecast") { "ok" }
+        builder.readTool<ForecastInput>("forecast", "Forecast") { "ok" }
         return builder.build().single().parameters
     }
 
@@ -77,7 +77,7 @@ class SchemaTest {
     fun `unsupported type fails fast at registration`() {
         val builder = ToolsBuilder<Unit>()
         val error = assertFailsWith<KaitConfigurationException> {
-            builder.tool<UnsupportedInput>("bad", "Bad") { "ok" }
+            builder.readTool<UnsupportedInput>("bad", "Bad") { "ok" }
         }
         assertTrue(error.message!!.contains("bad"))
         assertTrue(error.message!!.contains("maps are not supported"))
@@ -101,7 +101,7 @@ class SchemaTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<ForecastInput>("forecast", "Forecast") { input ->
+                readTool<ForecastInput>("forecast", "Forecast") { input ->
                     captured = input
                     "ok"
                 }
@@ -120,8 +120,8 @@ class SchemaTest {
             createAgent {
                 model = FakeModel.scripted("x")
                 tools {
-                    tool<WeatherInput>("dup", "One") { "1" }
-                    tool<WeatherInput>("dup", "Two") { "2" }
+                    readTool<WeatherInput>("dup", "One") { "1" }
+                    readTool<WeatherInput>("dup", "Two") { "2" }
                 }
             }
         }

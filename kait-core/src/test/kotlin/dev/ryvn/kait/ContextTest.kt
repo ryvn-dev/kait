@@ -29,7 +29,7 @@ class ContextTest {
                 FakeStep.reply("Done."),
             )
             tools {
-                tool<AccountInput>("lookup", "Look up an account") { input, context ->
+                readTool<AccountInput>("lookup", "Look up an account") { input, context ->
                     seen += "tool:${context.userId}:${context.tenantId}:${input.accountId}"
                     "account for ${context.userId}"
                 }
@@ -87,7 +87,7 @@ class ContextTest {
                 }
             }
             tools {
-                tool<AccountInput>("whoami", "Report the caller") { _, context ->
+                readTool<AccountInput>("whoami", "Report the caller") { _, context ->
                     delay(100)
                     "user=${context.userId} tenant=${context.tenantId}"
                 }

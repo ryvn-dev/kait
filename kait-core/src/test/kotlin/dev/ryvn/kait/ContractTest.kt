@@ -29,7 +29,7 @@ class ContractTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<ContractInput>("get_weather", "Get weather") {
+                readTool<ContractInput>("get_weather", "Get weather") {
                     executions++
                     "sunny"
                 }
@@ -49,7 +49,7 @@ class ContractTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<ContractInput>("get_weather", "Get weather") { "sunny" }
+                readTool<ContractInput>("get_weather", "Get weather") { "sunny" }
             }
         }
         val events = mutableListOf<AgentEvent>()
@@ -79,7 +79,7 @@ class ContractTest {
         val agent = createAgent {
             model = fake
             tools {
-                tool<ContractInput>("get_weather", "Get weather") {
+                readTool<ContractInput>("get_weather", "Get weather") {
                     executions++
                     "sunny"
                 }
@@ -114,7 +114,7 @@ class ContractTest {
             model = fake
             retries = 1
             tools {
-                tool<ContractInput>("get_weather", "Get weather") { "sunny" }
+                readTool<ContractInput>("get_weather", "Get weather") { "sunny" }
             }
             middleware {
                 wrapToolCall { request, handler ->
