@@ -14,7 +14,6 @@ public annotation class ExperimentalKaitApi
 public enum class RunOutcome {
     BudgetExceeded,
     ProviderFailure,
-    NeedsHuman,
     ToolFailure,
     InvalidOutput,
     CheckpointFailure,
@@ -68,11 +67,6 @@ public class MaxStepsExceededException(
 public class LimitExceededException(
     message: String,
 ) : KaitException(message, outcome = RunOutcome.BudgetExceeded, code = "KAIT-E102")
-
-public class NeedsHumanException(
-    message: String,
-    cause: Throwable? = null,
-) : KaitException(message, cause, RunOutcome.NeedsHuman, "KAIT-E108")
 
 public class CleanupTimeoutException(
     public val timeout: Duration,

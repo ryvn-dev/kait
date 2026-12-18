@@ -1,7 +1,6 @@
 package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.KaitConfigurationException
-import dev.ryvn.kait.NeedsHumanException
 import dev.ryvn.kait.ToolApprovalDeniedException
 import dev.ryvn.kait.ToolAuthorizationException
 import io.ktor.http.HttpStatusCode
@@ -24,14 +23,6 @@ class AlphaClosureKtorTest {
         assertEquals(HttpStatusCode.Forbidden, status)
         assertEquals("approval_denied", body.error.type)
         assertEquals("KAIT-E110", body.error.code)
-    }
-
-    @Test
-    fun `needs human maps by code with KAIT code`() {
-        val (status, body) = NeedsHumanException("review").toHttpError()
-        assertEquals(HttpStatusCode.UnprocessableEntity, status)
-        assertEquals("needs_human", body.error.type)
-        assertEquals("KAIT-E108", body.error.code)
     }
 
     @Test

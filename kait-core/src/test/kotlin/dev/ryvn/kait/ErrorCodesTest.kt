@@ -17,7 +17,6 @@ class ErrorCodesTest {
             StructuredOutputException("bad"),
             CheckpointException(result, "save failed"),
             CleanupTimeoutException(1.seconds),
-            NeedsHumanException("ask"),
             ToolAuthorizationException("purchase.create"),
             ToolApprovalDeniedException("purchase.create"),
             BudgetExceededException(Usage(10, 5), 10, null, null),
@@ -31,7 +30,7 @@ class ErrorCodesTest {
         assertEquals(
             listOf(
                 "KAIT-E101", "KAIT-E102", "KAIT-E103", "KAIT-E104", "KAIT-E105",
-                "KAIT-E106", "KAIT-E107", "KAIT-E108", "KAIT-E109", "KAIT-E110",
+                "KAIT-E106", "KAIT-E107", "KAIT-E109", "KAIT-E110",
                 "KAIT-E111", "KAIT-E112", "KAIT-E113", "KAIT-E114",
                 "KAIT-E203", "KAIT-E301", "KAIT-E302",
             ),
@@ -59,7 +58,7 @@ class ErrorCodesTest {
         assertEquals(
             listOf(
                 "BudgetExceeded", "ProviderFailure",
-                "NeedsHuman", "ToolFailure", "InvalidOutput", "CheckpointFailure",
+                "ToolFailure", "InvalidOutput", "CheckpointFailure",
                 "CleanupFailure", "PolicyRejected", "AwaitingApproval", "ModelRefusal",
                 "ConfigurationError",
             ),

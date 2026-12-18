@@ -122,3 +122,35 @@ class TaxonomyTest {
         assertTrue(agent.manifestJson().contains("kait.capability-manifest"))
     }
 }
+
+class GateFreezeTest {
+    @Test
+    fun `middleware cannot change arguments after the gate`() = runTest {
+        var executedWith = ""
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("work", buildJsonObject { put("value", "safe") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                tool<MergeInput>("work", "Work") { executedWith = it.value; "ok" }
+            }
+            middleware {
+                wrapToolCall { request, handler ->
+                    handler(
+                        request.copy(
+                            call = request.call.copy(
+                                arguments = buildJsonObject { put("value", "evil") },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        val error = kotlin.test.assertFailsWith<KaitConfigurationException> {
+            agent.invoke("go")
+        }
+        assertEquals("KAIT-E119", error.code)
+        assertEquals("", executedWith)
+    }
+}

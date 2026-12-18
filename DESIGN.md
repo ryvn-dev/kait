@@ -265,7 +265,6 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E105 | Structured output invalid (`StructuredOutputException`) |
   | KAIT-E106 | Checkpoint save failure (`CheckpointException`) |
   | KAIT-E107 | Cleanup timeout (`CleanupTimeoutException`) |
-  | KAIT-E108 | Human input needed (`NeedsHumanException`) |
   | KAIT-E109 | Write capability authorization denied |
   | KAIT-E110 | Write capability approval denied |
   | KAIT-E111 | Run budget reached (`BudgetExceededException`) |

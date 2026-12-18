@@ -97,10 +97,6 @@ class ConsultantTest {
             ProviderException(503, "down").outcome,
         )
         assertEquals(
-            RunOutcome.NeedsHuman,
-            NeedsHumanException("approve this").outcome,
-        )
-        assertEquals(
             RunOutcome.ToolFailure,
             ToolException("t", "failed").outcome,
         )

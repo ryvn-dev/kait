@@ -745,7 +745,17 @@ public open class Agent<C> internal constructor(
             ?: return toolError(call, "Unknown tool '${call.name}'.", emit)
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
 
+        var approved: ToolCallRequest? = null
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
+            val gate = approved
+            if (gate != null && (req.tool !== gate.tool || req.arguments != gate.arguments)) {
+                throw KaitConfigurationException(
+                    "KAIT-E119",
+                    "Tool '${call.name}' was changed after the policy gate " +
+                        "approved it, so it was not executed. Rewrite tool " +
+                        "arguments in afterModel, before the gate runs.",
+                )
+            }
             try {
                 ToolResult(call.id, executeWithRetry(req, context))
             } catch (e: TimeoutCancellationException) {
@@ -764,6 +774,8 @@ public open class Agent<C> internal constructor(
                     isError = true,
                 )
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: KaitConfigurationException) {
                 throw e
             } catch (e: ToolAuthorizationException) {
                 if (throwOnToolError) throw e
@@ -801,6 +813,7 @@ public open class Agent<C> internal constructor(
                     outcome = ToolCallOutcome.Rejected,
                 ))
             }
+            approved = gatedRequest
             withContext(policyGate) { handler(gatedRequest) }
         } catch (e: Throwable) {
             val outcome = when {
@@ -864,8 +877,14 @@ public open class Agent<C> internal constructor(
         tool: Tool,
         context: C,
     ): Pair<ToolCallRequest, GateDenial?> {
-        tool.guard?.invoke(request.arguments, context)?.let {
-            return request to GateDenial(it)
+        try {
+            tool.guard?.invoke(request.arguments, context)?.let {
+                return request to GateDenial(it)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ToolException) {
+            return request to GateDenial(e)
         }
         val declaredKey = try {
             tool.idempotencyKeyOf?.invoke(request.arguments, context)
