@@ -16,6 +16,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun getMaxProviderAttempts ()I
 	public final fun getMaxSteps ()I
 	public final fun getModel ()Ldev/ryvn/kait/ChatModel;
+	public final fun getModelCallTimeout-FghU774 ()Lkotlin/time/Duration;
 	public final fun getRetries ()I
 	public final fun getStructuredRepairAttempts ()I
 	public final fun getSystemPrompt ()Ljava/lang/String;
@@ -31,6 +32,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun setMaxProviderAttempts (I)V
 	public final fun setMaxSteps (I)V
 	public final fun setModel (Ldev/ryvn/kait/ChatModel;)V
+	public final fun setModelCallTimeout-BwNAW2A (Lkotlin/time/Duration;)V
 	public final fun setRetries (I)V
 	public final fun setStructuredRepairAttempts (I)V
 	public final fun setSystemPrompt (Ljava/lang/String;)V
@@ -340,8 +342,9 @@ public final class dev/ryvn/kait/KaitRun$Key : kotlin/coroutines/CoroutineContex
 }
 
 public final class dev/ryvn/kait/KaitTimeoutException : dev/ryvn/kait/KaitException {
-	public synthetic fun <init> (JLjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLjava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLjava/lang/Throwable;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLjava/lang/Throwable;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPerModelCall ()Z
 	public final fun getTimeout-UwyO8pc ()J
 }
 
@@ -688,11 +691,13 @@ public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
 }
 
 public final class dev/ryvn/kait/StructuredOutputException : dev/ryvn/kait/KaitException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/StructuredOutputFailure;Ldev/ryvn/kait/StructuredOutputFailure;I)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/StructuredOutputFailure;Ldev/ryvn/kait/StructuredOutputFailure;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/StructuredOutputFailure;Ldev/ryvn/kait/StructuredOutputFailure;ILjava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/StructuredOutputFailure;Ldev/ryvn/kait/StructuredOutputFailure;ILjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAttempts ()I
 	public final fun getCauseKind ()Ldev/ryvn/kait/StructuredOutputFailure;
+	public final fun getField ()Ljava/lang/String;
 	public final fun getKind ()Ldev/ryvn/kait/StructuredOutputFailure;
+	public final fun getRawReply ()Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/StructuredOutputFailure : java/lang/Enum {
