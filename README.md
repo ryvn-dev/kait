@@ -872,26 +872,34 @@ on evidence.
   in-memory checkpointer, OpenAI provider (Chat Completions and
   Responses), Ktor integration, production middleware, fake model for
   tests. Alpha on Maven Central first, then 0.1.0.
-- **2027 Q1 — Foundations.** Shipped so far: write capabilities with
-  required authorization/idempotency, standardized error codes,
-  versioned capability manifest. Next: `kait doctor` contract
-  checker v1 and three verifiable development recipes. Acceptance:
+- **2027 Q1 — Minimal correct runtime.** Shipped so far: write
+  capabilities with required authorization/idempotency, standardized
+  error codes, versioned capability manifest. Next: middleware role
+  separation (Observer/Transformer/Interceptor over the six hooks,
+  safety invariants core-enforced), run/retry/cancellation contract
+  audit, `kait doctor` v1, installable alpha then 0.1.0. Acceptance:
   doctor measurably raises coding-agent repair rate on a fixed task
-  set.
-- **2027 Q2 — Nursery (opt-in).** Coroutine-native agent collaboration:
-  typed messages, structured concurrency, budget propagation, context
-  isolation. Ships only if it adds semantics beyond raw coroutines.
-- **2027 Q3 — Durable (opt-in module).** Durable steps, execution
-  journal, checkpoint store, human approval, resume contracts.
-  Acceptance: fault injection recovers without re-executing confirmed
-  side effects.
-- **2027 Q4 — AX platform.** Versioned manifest, recipes, doctor, and
-  test fixtures as one toolchain; public AX Bench comparing
-  coding-agent success across capability tiers.
+  set; weakest-tier success is the headline metric.
+- **2027 Q2 — Feature system and persistence ecosystem.** Formal
+  feature contract (retry, fallback, redaction, approval);
+  four-state persistence (run, conversation, long-term memory,
+  execution journal) with adapter guarantee declarations and startup
+  compatibility validation; sealed tool retry policies; MCP
+  interoperability (Kotlin-native first, no integration catalog).
+- **2027 Q3 — Nursery (opt-in).** Coroutine-native agent interaction:
+  typed messages/artifacts, structured concurrency, shared budget
+  metering, context isolation. Ships only if it adds semantics
+  beyond raw coroutines; durable workflow stays a separate module.
+- **2027 Q4 — AX Bench and ecosystem.** Public reproducible benchmark
+  across coding-agent capability tiers, including a Change Impact
+  Test: evolve a built agent (retry, provider swap, persistence
+  switch, approval tool) and measure patch locality and breakage.
 - **1.0** — API freeze, documentation site, stable release on Maven Central.
 
-Explicit non-goals for core: RAG catalogs, dozens of providers,
-vector stores, graph designers, hosted UI.
+Explicit non-goals for core: RAG catalogs, dozens of providers or
+integrations, vector stores, graph designers, hosted UI. Guiding
+principles: don't make the agent remember what the system can
+enforce; a local change should have a local, predictable effect.
 
 ## Contributing
 
