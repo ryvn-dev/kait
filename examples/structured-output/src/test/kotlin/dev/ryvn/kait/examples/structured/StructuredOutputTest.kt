@@ -34,7 +34,7 @@ class StructuredOutputTest {
         assertIs<Triage.Classified>(result)
         val correction = model.requests[1].messages.last()
         assertIs<Message.User>(correction)
-        assertTrue(correction.text.contains("could not be parsed"), correction.text)
+        assertTrue(correction.text.contains("no JSON object"), correction.text)
     }
 
     @Test
@@ -62,6 +62,7 @@ class StructuredOutputTest {
     @Test
     fun `truncated output is never returned as a ticket`() = runTest {
         val model = FakeModel.ofSteps(
+            FakeStep.Reply("""{"category":"BUG","prio""", finishReason = FinishReason.Length),
             FakeStep.Reply("""{"category":"BUG","prio""", finishReason = FinishReason.Length),
         )
 
