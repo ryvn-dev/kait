@@ -2,6 +2,8 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -257,5 +259,44 @@ class AuditRegressionTest {
         val result = agent.invoke("hi", threadId = "t1")
         assertEquals("", result.text)
         assertEquals(false, executed)
+    }
+
+    @Test
+    fun `tool call limit is per run across concurrent runs`() = runTest {
+        val agent = createAgent {
+            model = FakeModel { request ->
+                delay(10)
+                if (request.messages.last() is Message.ToolResult) {
+                    ModelResponse(Message.Assistant("done"))
+                } else {
+                    ModelResponse(
+                        Message.Assistant(
+                            "",
+                            listOf(
+                                ToolCall(
+                                    "c1",
+                                    "t",
+                                    buildJsonObject { put("city", "A") },
+                                ),
+                            ),
+                        ),
+                        Usage(),
+                        FinishReason.TOOL_CALLS,
+                    )
+                }
+            }
+            tools {
+                tool<CityInput>("t", "t") {
+                    delay(100)
+                    "ok"
+                }
+            }
+            middleware { use(toolCallLimitMiddleware(limit = 1)) }
+        }
+        val first = async { agent.invoke("a") }
+        val second = async { agent.invoke("b") }
+        assertEquals("done", first.await().text)
+        assertEquals("done", second.await().text)
+        assertEquals("done", agent.invoke("c").text)
     }
 }

@@ -11,6 +11,7 @@ import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Hooks run before* in registration order, after* in reverse, wrap* outermost-first. */
@@ -218,18 +219,20 @@ public class ModelCallLimitMiddleware<C>(
     }
 }
 
-/** Sharing one instance across concurrent runs shares the counter. */
+/** Limits tool calls per run; one instance is safe to share across concurrent runs. */
 public class ToolCallLimitMiddleware<C>(
     public val limit: Int,
 ) : AgentMiddleware<C> {
-    private val count = AtomicInteger(0)
+    private val counts = ConcurrentHashMap<RunScope, AtomicInteger>()
+    private val unscopedCount = AtomicInteger(0)
 
     init {
         require(limit > 0) { "limit must be positive." }
     }
 
     override suspend fun beforeAgent(state: AgentState, context: C): AgentState {
-        count.set(0)
+        val scope = currentCoroutineContext()[RunScope]
+        if (scope != null) counts[scope] = AtomicInteger(0) else unscopedCount.set(0)
         return state
     }
 
@@ -238,11 +241,29 @@ public class ToolCallLimitMiddleware<C>(
         context: C,
         handler: suspend (ToolCallRequest) -> ToolResult,
     ): ToolResult {
+        val scope = currentCoroutineContext()[RunScope]
+        val count = if (scope != null) {
+            counts.computeIfAbsent(scope) { AtomicInteger(0) }
+        } else {
+            unscopedCount
+        }
         if (count.incrementAndGet() > limit) {
-            throw LimitExceededException("Tool call limit of $limit reached.")
+            throw LimitExceededException(
+                "Tool call limit of $limit reached for this run. " +
+                    "Raise toolCallLimitMiddleware(limit) or simplify the task.",
+            )
         }
         return handler(request)
     }
+
+    override suspend fun afterAgent(state: AgentState, context: C): AgentState {
+        currentCoroutineContext()[RunScope]?.let { counts.remove(it) }
+        return state
+    }
+}
+
+internal class RunScope : AbstractCoroutineContextElement(RunScope) {
+    companion object Key : CoroutineContext.Key<RunScope>
 }
 
 internal class StreamEmission :

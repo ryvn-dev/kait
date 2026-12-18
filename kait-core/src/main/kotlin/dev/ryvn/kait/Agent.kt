@@ -265,7 +265,8 @@ public open class Agent<C> internal constructor(
                 runLoop(message, threadId, context, responseSchema, responseSchemaName, emit)
             }
         }
-        return if (timeout != null) withTimeout(timeout) { body() } else body()
+        val scoped: suspend () -> AgentResult = { withContext(RunScope()) { body() } }
+        return if (timeout != null) withTimeout(timeout) { scoped() } else scoped()
     }
 
     private suspend fun runLoop(
