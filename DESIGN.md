@@ -280,6 +280,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E205 | Capability missing execute block |
   | KAIT-E206 | Approval required but no approval handler |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
+  | KAIT-E208 | Capability produced a blank idempotency key |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
@@ -505,9 +506,21 @@ but every breaking change lands in the CHANGELOG.
 
 A side effect is never repeated without a new decision by the
 model, and nothing is reported as success that the provider did
-not finish. Tools may run again after a failed run (at-least-once);
-side-effecting tools dedupe on `ToolCallRequest.idempotencyKey`
-(`runId:callId`).
+not finish. Tools may run again after a failed run (at-least-once).
+Core does not dedupe execution itself. The exact idempotency
+guarantee: a capability's declared key is computed once at the
+policy gate from the gated arguments and the per-run context
+(`idempotencyKey { input, context -> ... }`), a blank key is
+rejected (`KAIT-E208`, tool not executed), and that same key is
+what middleware sees on `ToolCallRequest.idempotencyKey` and what
+`execute { input, context, key -> ... }` receives, so the tool
+body can pass it to a downstream system that dedupes. The key is
+stable across a rerun of the same logical call exactly when the
+declared function is deterministic for that call (derive it from
+input/context identity, never from randomness or time). Without a
+declared key the default is `runId:callId`: it identifies one call
+within one run only and changes on a rerun, so it dedupes nothing
+across runs.
 
 Streaming rules: (1) tokens of one response arrive in provider
 order; (2) `ToolStarted` for every call of a step is emitted in

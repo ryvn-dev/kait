@@ -19,8 +19,8 @@ public class Tool internal constructor(
     public val parameters: JsonObject,
     public val capability: CapabilityMetadata = CapabilityMetadata(),
     internal val guard: (suspend (JsonObject, Any?) -> KaitException?)? = null,
-    internal val idempotencyKeyOf: ((JsonObject) -> String)? = null,
-    internal val execute: suspend (JsonObject, Any?) -> String,
+    internal val idempotencyKeyOf: ((JsonObject, Any?) -> String)? = null,
+    internal val execute: suspend (JsonObject, Any?, String) -> String,
 ) {
     public val spec: ToolSpec = ToolSpec(name, description, parameters)
 }
@@ -71,7 +71,7 @@ public class ToolsBuilder<C> public constructor() {
         require(name.isNotBlank()) { "Tool name must not be blank." }
         require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
         val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
-        tools += Tool(name, description, schema) { arguments, context ->
+        tools += Tool(name, description, schema) { arguments, context, _ ->
             val input = try {
                 toolJson.decodeFromJsonElement(serializer, arguments)
             } catch (e: Exception) {

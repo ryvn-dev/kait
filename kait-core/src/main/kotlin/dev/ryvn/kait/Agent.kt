@@ -708,18 +708,11 @@ public open class Agent<C> internal constructor(
         }
         val tool = toolsByName[call.name]
             ?: return toolError(call, "Unknown tool '${call.name}'.", emit)
-        val declaredKey = try {
-            tool.idempotencyKeyOf?.invoke(call.arguments)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return toolError(call, e.message ?: "Invalid tool arguments.", emit)
-        }
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
 
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
             try {
-                ToolResult(call.id, req.tool.execute(req.arguments, context))
+                ToolResult(call.id, req.tool.execute(req.arguments, context, req.idempotencyKey))
             } catch (e: TimeoutCancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
                 if (throwOnToolError) {
@@ -762,16 +755,17 @@ public open class Agent<C> internal constructor(
             handler = { req -> mw.wrapToolCall(req, context, next) }
         }
         val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
-        val request = ToolCallRequest(call, tool, runId, declaredKey)
+        val request = ToolCallRequest(call, tool, runId)
         val result = try {
-            enforcePolicyGate(request, tool, context)?.let { denial ->
+            val (gatedRequest, denial) = enforcePolicyGate(request, tool, context)
+            if (denial != null) {
                 if (denial.throws ?: throwOnToolError) throw denial.exception
                 return finishTool(call, emit, ToolResult(
                     call.id, denial.text, isError = true,
                     outcome = ToolCallOutcome.Rejected,
                 ))
             }
-            handler(request)
+            handler(gatedRequest)
         } catch (e: Throwable) {
             val outcome = when {
                 e is CancellationException -> ToolCallOutcome.Cancelled
@@ -804,32 +798,58 @@ public open class Agent<C> internal constructor(
         request: ToolCallRequest,
         tool: Tool,
         context: C,
-    ): GateDenial? {
-        tool.guard?.invoke(request.arguments, context)?.let { return GateDenial(it) }
-        if (policies.isEmpty()) return null
+    ): Pair<ToolCallRequest, GateDenial?> {
+        val declaredKey = try {
+            tool.idempotencyKeyOf?.invoke(request.arguments, context)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return request to GateDenial(
+                ToolException(
+                    request.name,
+                    e.message ?: "Invalid tool arguments.",
+                    e,
+                ),
+            )
+        }
+        if (declaredKey != null && declaredKey.isBlank()) {
+            return request to GateDenial(
+                KaitConfigurationException(
+                    "KAIT-E208",
+                    "Capability '${request.name}' produced a blank idempotency " +
+                        "key, so it was not executed. Return a stable, non-blank " +
+                        "key from idempotencyKey { input, context -> ... } for " +
+                        "the same logical write.",
+                ),
+            )
+        }
+        val gated = request.copy(declaredIdempotencyKey = declaredKey)
+        tool.guard?.invoke(gated.arguments, context)?.let { return gated to GateDenial(it) }
+        if (policies.isEmpty()) return gated to null
         val decisions = mutableListOf<PolicyDecision>()
         var denyingPolicy: ToolPolicy<C>? = null
         for (policy in policies) {
-            val decision = policy.decide(request, context)
+            val decision = policy.decide(gated, context)
             decisions += decision
             if (decision is PolicyDecision.Deny) {
                 denyingPolicy = policy
                 break
             }
         }
-        return when (val decision = PolicyEvaluator.evaluate(decisions)) {
+        val denial = when (val decision = PolicyEvaluator.evaluate(decisions)) {
             is PolicyDecision.Allow -> null
             is PolicyDecision.Deny -> when (denyingPolicy?.onDeny) {
-                null -> GateDenial(PolicyRejectedException(request.name, decision.reason))
+                null -> GateDenial(PolicyRejectedException(gated.name, decision.reason))
                 else -> GateDenial(
-                    ToolDeniedException(request.name, decision.reason),
+                    ToolDeniedException(gated.name, decision.reason),
                     text = "Error: tool call denied: ${decision.reason}",
                     throws = denyingPolicy.onDeny == ApprovalDenyBehavior.THROW,
                 )
             }
             is PolicyDecision.AwaitApproval ->
-                GateDenial(AwaitingApprovalException(request.name, decision.reason))
+                GateDenial(AwaitingApprovalException(gated.name, decision.reason))
         }
+        return gated to denial
     }
 
     private suspend fun finishTool(

@@ -31,8 +31,8 @@ public class CapabilityBuilder<C, Input> internal constructor(
 
     internal var authorizationCheck: (suspend (Input, C) -> Boolean)? = null
     internal var approvalCheck: (suspend (Input, C) -> Boolean)? = null
-    internal var idempotencyKeyOf: ((Input) -> String)? = null
-    internal var executeBlock: (suspend (Input, C) -> String)? = null
+    internal var idempotencyKeyOf: ((Input, C) -> String)? = null
+    internal var executeBlock: (suspend (Input, C, String) -> String)? = null
 
     public fun authorization(check: suspend (Input, C) -> Boolean) {
         authorizationCheck = check
@@ -51,15 +51,23 @@ public class CapabilityBuilder<C, Input> internal constructor(
     }
 
     public fun idempotencyKey(keyOf: (Input) -> String) {
+        idempotencyKeyOf = { input, _ -> keyOf(input) }
+    }
+
+    public fun idempotencyKey(keyOf: (Input, C) -> String) {
         idempotencyKeyOf = keyOf
     }
 
-    public fun execute(block: suspend (Input, C) -> String) {
+    public fun execute(block: suspend (Input, C, String) -> String) {
         executeBlock = block
     }
 
+    public fun execute(block: suspend (Input, C) -> String) {
+        executeBlock = { input, context, _ -> block(input, context) }
+    }
+
     public fun execute(block: suspend (Input) -> String) {
-        executeBlock = { input, _ -> block(input) }
+        executeBlock = { input, _, _ -> block(input) }
     }
 
     internal fun validate() {
@@ -140,10 +148,15 @@ internal fun <C, Input> ToolsBuilder<C>.registerCapability(
                     else -> null
                 }
             },
-            idempotencyKeyOf = keyOf?.let { key -> { arguments -> key(decode(arguments)) } },
-        ) { arguments, context ->
+            idempotencyKeyOf = keyOf?.let { key ->
+                { arguments, context ->
+                    @Suppress("UNCHECKED_CAST")
+                    key(decode(arguments), context as C)
+                }
+            },
+        ) { arguments, context, key ->
             @Suppress("UNCHECKED_CAST")
-            execute(decode(arguments), context as C)
+            execute(decode(arguments), context as C, key)
         },
     )
 }

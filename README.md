@@ -199,7 +199,8 @@ data class CreateOrder(val storeId: String, val requestId: String)
 data class Caller(val canOrder: Boolean)
 
 class Orders {
-    fun createOnce(order: CreateOrder): String = "created ${order.requestId}"
+    fun createOnce(order: CreateOrder, key: String): String =
+        "created ${order.requestId} ($key)"
 }
 
 val orders = Orders()
@@ -212,7 +213,7 @@ val agent = createAgent<Caller> {
             approval = Approval.Required
             approve { input -> input.requestId.isNotBlank() }
             idempotencyKey { input -> input.requestId }
-            execute { input -> orders.createOnce(input) }
+            execute { input, _, key -> orders.createOnce(input, key) }
         }
     }
 }
@@ -224,9 +225,14 @@ executes the write and surfaces as a typed outcome
 (`ToolAuthorizationException`, `KAIT-E109`, or
 `ToolApprovalDeniedException`, `KAIT-E110`) — fed back to the model as
 a tool error, or thrown when `throwOnToolError = true`. The declared
-idempotency key replaces the default `runId:callId` key on
-`ToolCallRequest.idempotencyKey`, so middleware and your repository
-can deduplicate retries of the same logical write. Declaring
+idempotency key is computed at the policy gate (from input and
+context: `idempotencyKey { input, context -> ... }`), replaces the
+default `runId:callId` key on `ToolCallRequest.idempotencyKey`, and
+is handed to `execute { input, context, key -> ... }`, so your
+repository can deduplicate retries of the same logical write. Core
+does not dedupe execution itself, and the default key changes on a
+rerun; stability comes from your declared key being deterministic
+for the same logical call. Declaring
 `effect = ToolEffect.Read` inside `capability<...>` opts back into
 the quiet path for read-only operations.
 
