@@ -5,6 +5,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -722,7 +723,7 @@ public open class Agent<C> internal constructor(
 
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
             try {
-                ToolResult(call.id, req.tool.execute(req.arguments, context, req.idempotencyKey))
+                ToolResult(call.id, executeWithRetry(req, context))
             } catch (e: TimeoutCancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
                 if (throwOnToolError) {
@@ -802,6 +803,30 @@ public open class Agent<C> internal constructor(
             ),
         )
         return result
+    }
+
+    private suspend fun executeWithRetry(
+        request: ToolCallRequest,
+        context: C,
+    ): String {
+        val policy = request.tool.retry as? ToolRetryPolicy.Transient
+            ?: return request.tool.execute(
+                request.arguments, context, request.idempotencyKey,
+            )
+        var attempt = 0
+        while (true) {
+            attempt++
+            try {
+                return request.tool.execute(
+                    request.arguments, context, request.idempotencyKey,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (attempt >= policy.maxAttempts) throw e
+                delay(policy.initialBackoff * attempt)
+            }
+        }
     }
 
     private suspend fun enforcePolicyGate(

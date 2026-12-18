@@ -282,6 +282,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E206 | Approval required but no approval handler |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E208 | Capability produced a blank idempotency key |
+  | KAIT-E209 | Write capability declares tool retry without an idempotency key |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

@@ -19,6 +19,7 @@ public data class CapabilityMetadata(
     public val approval: Approval = Approval.NotRequired,
     public val hasApprovalHandler: Boolean = false,
     public val hasIdempotencyKey: Boolean = false,
+    public val retryMaxAttempts: Int = 1,
 )
 
 @KaitDsl
@@ -28,6 +29,8 @@ public class CapabilityBuilder<C, Input> internal constructor(
     public var effect: ToolEffect = ToolEffect.Write
 
     public var approval: Approval = Approval.NotRequired
+
+    public var retry: ToolRetryPolicy = ToolRetryPolicy.Never
 
     internal var authorizationCheck: (suspend (Input, C) -> Boolean)? = null
     internal var approvalCheck: (suspend (Input, C) -> Boolean)? = null
@@ -86,6 +89,17 @@ public class CapabilityBuilder<C, Input> internal constructor(
                     "effect = ToolEffect.Read if it never modifies external state.",
             )
         }
+        if (effect == ToolEffect.Write &&
+            retry is ToolRetryPolicy.Transient && idempotencyKeyOf == null
+        ) {
+            throw KaitConfigurationException(
+                "KAIT-E209",
+                "Write capability '$name' declares tool retry without an " +
+                    "idempotency key, so a retry could duplicate the write. " +
+                    "Add idempotencyKey { input, context -> ... } returning " +
+                    "a stable key, or set retry = ToolRetryPolicy.Never.",
+            )
+        }
         if (effect == ToolEffect.Write && idempotencyKeyOf == null) {
             throw KaitConfigurationException(
                 "KAIT-E204",
@@ -135,7 +149,10 @@ internal fun <C, Input> ToolsBuilder<C>.registerCapability(
                 approval = builder.approval,
                 hasApprovalHandler = approve != null,
                 hasIdempotencyKey = keyOf != null,
+                retryMaxAttempts =
+                    (builder.retry as? ToolRetryPolicy.Transient)?.maxAttempts ?: 1,
             ),
+            retry = builder.retry,
             guard = { arguments, context ->
                 val input = decode(arguments)
                 @Suppress("UNCHECKED_CAST")

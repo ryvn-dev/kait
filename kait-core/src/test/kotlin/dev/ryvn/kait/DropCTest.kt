@@ -132,4 +132,92 @@ class DropCTest {
         }
         assertEquals(1, calls)
     }
+
+    @Test
+    fun `read tool retry policy retries transient failures`() = runTest {
+        var attempts = 0
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("lookup", buildJsonObject { put("requestId", "r1") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                tool<DropCOrder>(
+                    "lookup", "Lookup",
+                    retry = ToolRetryPolicy.Transient(maxAttempts = 3),
+                ) {
+                    attempts++
+                    if (attempts < 3) throw IllegalStateException("flaky")
+                    "found"
+                }
+            }
+        }
+        val result = agent.invoke("x")
+        assertEquals(3, attempts)
+        assertEquals("done", result.text)
+    }
+
+    @Test
+    fun `write capability retry reuses the declared idempotency key`() = runTest {
+        val keys = mutableListOf<String>()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall(
+                    "purchase.create",
+                    buildJsonObject { put("requestId", "req-1") },
+                ),
+                FakeStep.reply("done"),
+            )
+            tools {
+                capability<DropCOrder>("purchase.create", "Create") {
+                    authorization { true }
+                    idempotencyKey { input -> input.requestId }
+                    retry = ToolRetryPolicy.Transient(maxAttempts = 2)
+                    execute { _, _, key ->
+                        keys += key
+                        if (keys.size < 2) throw IllegalStateException("lost response")
+                        "created"
+                    }
+                }
+            }
+        }
+        agent.invoke("x")
+        assertEquals(listOf("req-1", "req-1"), keys)
+    }
+
+    @Test
+    fun `write retry without idempotency key fails registration with E209`() {
+        val error = assertFailsWith<KaitConfigurationException> {
+            createAgent {
+                model = FakeModel.scripted("x")
+                tools {
+                    capability<DropCOrder>("purchase.create", "Create") {
+                        authorization { true }
+                        retry = ToolRetryPolicy.Transient(maxAttempts = 2)
+                        execute { "created" }
+                    }
+                }
+            }
+        }
+        assertEquals("KAIT-E209", error.code)
+    }
+
+    @Test
+    fun `tool without retry policy runs once`() = runTest {
+        var attempts = 0
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("lookup", buildJsonObject { put("requestId", "r1") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                tool<DropCOrder>("lookup", "Lookup") {
+                    attempts++
+                    throw IllegalStateException("down")
+                }
+            }
+        }
+        agent.invoke("x")
+        assertEquals(1, attempts)
+    }
 }

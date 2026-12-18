@@ -4,6 +4,24 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+public sealed interface ToolRetryPolicy {
+    public data object Never : ToolRetryPolicy
+
+    public data class Transient(
+        public val maxAttempts: Int = 3,
+        public val initialBackoff: Duration = 200.milliseconds,
+    ) : ToolRetryPolicy {
+        init {
+            require(maxAttempts > 1) {
+                "ToolRetryPolicy.Transient maxAttempts must exceed 1; " +
+                    "use ToolRetryPolicy.Never for a single attempt."
+            }
+        }
+    }
+}
 
 public data class ToolResult(
     public val toolCallId: String,
@@ -18,6 +36,7 @@ public class Tool internal constructor(
     public val description: String,
     public val parameters: JsonObject,
     public val capability: CapabilityMetadata = CapabilityMetadata(),
+    public val retry: ToolRetryPolicy = ToolRetryPolicy.Never,
     internal val guard: (suspend (JsonObject, Any?) -> KaitException?)? = null,
     internal val idempotencyKeyOf: ((JsonObject, Any?) -> String)? = null,
     internal val execute: suspend (JsonObject, Any?, String) -> String,
@@ -62,16 +81,35 @@ public class ToolsBuilder<C> public constructor() {
         tool(name, description, serializer<Input>(), handler)
     }
 
+    public inline fun <reified Input> tool(
+        name: String,
+        description: String,
+        retry: ToolRetryPolicy,
+        noinline handler: suspend (Input) -> String,
+    ) {
+        tool(name, description, serializer<Input>(), retry) { input, _ -> handler(input) }
+    }
+
     public fun <Input> tool(
         name: String,
         description: String,
         serializer: KSerializer<Input>,
         handler: suspend (Input, C) -> String,
     ) {
+        tool(name, description, serializer, ToolRetryPolicy.Never, handler)
+    }
+
+    public fun <Input> tool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        retry: ToolRetryPolicy,
+        handler: suspend (Input, C) -> String,
+    ) {
         require(name.isNotBlank()) { "Tool name must not be blank." }
         require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
         val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
-        tools += Tool(name, description, schema) { arguments, context, _ ->
+        tools += Tool(name, description, schema, retry = retry) { arguments, context, _ ->
             val input = try {
                 toolJson.decodeFromJsonElement(serializer, arguments)
             } catch (e: Exception) {
