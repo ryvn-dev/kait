@@ -523,6 +523,31 @@ class ReaskStreamTest {
     }
 
     @Test
+    fun `stream with the property sends only the answer wrapModelCall returns`() = runTest {
+        val model = FakeModel.ofSteps(
+            FakeStep.Reply("rejected answer", chunks = listOf("rejected ", "answer")),
+            FakeStep.Reply("better answer", chunks = listOf("better ", "answer")),
+        )
+        val agent = createAgent {
+            this.model = model
+            streamOnlyAcceptedText = true
+            middleware {
+                wrapModelCall { request, handler ->
+                    val first = handler(request)
+                    if (first.message.text == "rejected answer") handler(request) else first
+                }
+            }
+        }
+        val events = agent.stream("q").toList()
+        assertEquals(2, model.requests.size)
+        assertEquals(
+            "better answer",
+            events.filterIsInstance<AgentEvent.Token>().joinToString("") { it.text },
+        )
+        assertEquals("better answer", events.filterIsInstance<AgentEvent.Completed>().single().text)
+    }
+
+    @Test
     fun `invoke is unaffected by the property`() = runTest {
         val agent = createAgent {
             model = FakeModel.scripted("bad", "good")
