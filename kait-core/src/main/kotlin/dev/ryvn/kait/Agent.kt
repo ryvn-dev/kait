@@ -271,11 +271,14 @@ public open class Agent<C> internal constructor(
             schemaName = serializer.descriptor.serialName.substringAfterLast('.'),
             typeName = serializer.descriptor.serialName,
             validate = { text ->
-                try {
-                    val value = structuredJson.decodeFromString(
-                        serializer,
-                        stripCodeFences(text),
+                val json = extractJsonObject(text)
+                if (json == null) {
+                    StructuredValidation(
+                        "no JSON object found in the reply",
+                        StructuredOutputFailure.Parse,
                     )
+                } else try {
+                    val value = structuredJson.decodeFromString(serializer, json)
                     val domainError = validator(value)
                     if (domainError == null) decoded = value
                     domainError?.let {
@@ -286,12 +289,17 @@ public open class Agent<C> internal constructor(
                     }
                 } catch (e: Exception) {
                     decodeError = e
+                    val syntax = e is kotlinx.serialization.json.JsonDecodingException
                     StructuredValidation(
-                        e.message ?: e::class.simpleName ?: "invalid JSON",
-                        if (e is kotlinx.serialization.MissingFieldException) {
-                            StructuredOutputFailure.Schema
+                        if (syntax) {
+                            "not valid JSON: ${e.message}"
                         } else {
+                            "does not match the schema: ${e.message}"
+                        },
+                        if (syntax) {
                             StructuredOutputFailure.Parse
+                        } else {
+                            StructuredOutputFailure.Schema
                         },
                     )
                 }
@@ -524,13 +532,7 @@ public open class Agent<C> internal constructor(
                         repairStartIndex = messages.lastIndexOf(effectiveMessage)
                             .takeIf { it >= 0 } ?: messages.lastIndex
                     }
-                    messages.add(
-                        Message.User(
-                            "Your previous reply could not be parsed as JSON matching " +
-                                "the required schema ($validationError). Reply with only " +
-                                "the JSON object, no other text and no tool calls.",
-                        ),
-                    )
+                    messages.add(Message.User(repairMessage(validation)))
                     continue
                 }
 
@@ -1054,17 +1056,51 @@ private val schemaCache =
 
 private val structuredJson = Json {
     ignoreUnknownKeys = true
-    isLenient = true
 }
 
-private fun stripCodeFences(text: String): String {
-    val trimmed = text.trim()
-    if (!trimmed.startsWith("```")) return trimmed
-    return trimmed
-        .removePrefix("```json")
-        .removePrefix("```")
-        .removeSuffix("```")
-        .trim()
+private fun extractJsonObject(text: String): String? {
+    val start = text.indexOf('{')
+    if (start < 0) return null
+    var depth = 0
+    var inString = false
+    var escaped = false
+    for (i in start until text.length) {
+        val ch = text[i]
+        when {
+            escaped -> escaped = false
+            inString && ch == '\\' -> escaped = true
+            ch == '"' -> inString = !inString
+            !inString && ch == '{' -> depth++
+            !inString && ch == '}' -> {
+                depth--
+                if (depth == 0) return text.substring(start, i + 1)
+            }
+        }
+    }
+    return text.substring(start)
+}
+
+private fun repairMessage(validation: StructuredValidation): String = when {
+    validation.error.startsWith("no JSON object") ->
+        "Your previous reply contained no JSON object. Reply with only " +
+            "the JSON object matching the required schema, no other text " +
+            "and no tool calls."
+    validation.kind == StructuredOutputFailure.Parse ->
+        "Your previous reply was not valid JSON (${validation.error}). " +
+            "Reply with only the JSON object, using quoted keys and " +
+            "double-quoted strings, no other text and no tool calls."
+    validation.kind == StructuredOutputFailure.Domain ->
+        "Your previous reply was valid JSON but failed validation " +
+            "(${validation.error}). Correct the values and reply with " +
+            "only the JSON object, no other text and no tool calls."
+    validation.kind == StructuredOutputFailure.Truncated ->
+        "Your previous reply was truncated before the JSON object was " +
+            "complete. Reply again with only the complete JSON object, " +
+            "as compactly as possible, no other text and no tool calls."
+    else ->
+        "Your previous reply did not match the required schema " +
+            "(${validation.error}). Reply with only the JSON object " +
+            "matching the schema, no other text and no tool calls."
 }
 
 private class ThreadLocks {
