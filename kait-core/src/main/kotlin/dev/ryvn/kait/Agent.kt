@@ -437,7 +437,10 @@ public open class Agent<C> internal constructor(
                     responseSchemaName = structured?.schemaName,
                 )
                 val priorAssistants = messages.filterIsInstance<Message.Assistant>()
-                val response = callModel(request, context, emit)
+                var visibleTools: Set<String>? = null
+                val response = callModel(request, context, emit) { sent ->
+                    visibleTools = sent.tools.map { it.name }.toSet()
+                }
                 response.refusal?.takeIf { it.isNotBlank() }?.let {
                     throw ModelRefusalException(it)
                 }
@@ -547,7 +550,7 @@ public open class Agent<C> internal constructor(
                         )
                     }
                 } else {
-                    executeTools(toolCalls, context, emit)
+                    executeTools(toolCalls, context, emit, visibleTools)
                 }
                 completedToolCalls += toolCalls.map { it.name }
                 for (toolResult in toolResults) {
@@ -668,8 +671,10 @@ public open class Agent<C> internal constructor(
         request: ModelRequest,
         context: C,
         emit: (suspend (AgentEvent) -> Unit)?,
+        onSent: (ModelRequest) -> Unit = {},
     ): ModelResponse {
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
+            onSent(req)
             val run = currentCoroutineContext()[KaitRun]
             if (run != null && run.providerAttempts.incrementAndGet() > maxProviderAttempts) {
                 throw LimitExceededException(
@@ -730,8 +735,11 @@ public open class Agent<C> internal constructor(
         calls: List<ToolCall>,
         context: C,
         emit: (suspend (AgentEvent) -> Unit)?,
+        visibleTools: Set<String>? = null,
     ): List<ToolResult> {
-        if (calls.size == 1) return listOf(executeTool(calls.single(), context, emit))
+        if (calls.size == 1) {
+            return listOf(executeTool(calls.single(), context, emit, visibleTools))
+        }
         val emitMutex = Mutex()
         val guardedEmit: (suspend (AgentEvent) -> Unit)? = emit?.let { target ->
             { event: AgentEvent -> emitMutex.withLock { target(event) } }
@@ -739,7 +747,7 @@ public open class Agent<C> internal constructor(
         val semaphore = Semaphore(maxParallelTools)
         return coroutineScope {
             calls.map { call ->
-                async { semaphore.withPermit { executeTool(call, context, guardedEmit) } }
+                async { semaphore.withPermit { executeTool(call, context, guardedEmit, visibleTools) } }
             }.awaitAll()
         }
     }
@@ -748,6 +756,7 @@ public open class Agent<C> internal constructor(
         call: ToolCall,
         context: C,
         emit: (suspend (AgentEvent) -> Unit)?,
+        visibleTools: Set<String>? = null,
     ): ToolResult {
         if (call.argumentsError != null) {
             return toolError(
@@ -761,6 +770,23 @@ public open class Agent<C> internal constructor(
         val tool = toolsByName[call.name]
             ?: return toolError(call, "Unknown tool '${call.name}'.", emit)
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
+        if (visibleTools != null && call.name !in visibleTools) {
+            val denial = PolicyRejectedException(
+                call.name,
+                "tool '${call.name}' was not offered in the model request at this step",
+            )
+            for (mw in middleware) {
+                mw.onToolRejected(ToolCallRequest(call, tool), denial, context)
+            }
+            if (throwOnToolError) throw denial
+            return finishTool(
+                call, emit,
+                ToolResult(
+                    call.id, "Error: ${denial.message}", isError = true,
+                    outcome = ToolCallOutcome.Rejected,
+                ),
+            )
+        }
 
         var approved: ToolCallRequest? = null
         val handlerCalled = java.util.concurrent.atomic.AtomicBoolean(false)
