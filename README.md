@@ -96,6 +96,7 @@ one line in the builder:
 | `timeout` (whole invoke, incl. structured repair) | 120 seconds | `timeout = 30.seconds`, or `null` to disable |
 | `retries` (429 / 5xx / network, jittered backoff) | 3 | `retries = 0` to disable |
 | `maxParallelTools` (tool calls per step, order preserved) | 8 | `maxParallelTools = 1` for sequential |
+| `structuredRepairAttempts` (in-loop JSON repair turns) | 1 | `structuredRepairAttempts = 0` to disable |
 
 Tool errors are fed back to the model instead of failing the request
 (set `throwOnToolError = true` to change that). That includes
@@ -167,7 +168,8 @@ val agent = createAgent {
     middleware {
         // Once per run, before the loop starts.
         beforeAgent { state ->
-            state.copy(messages = state.messages.takeLast(20))
+            state.copy(messages = state.messages.takeLast(20)
+                .dropWhile { it is Message.ToolResult })
         }
 
         // Before every model call. Return the (possibly updated) state.
@@ -289,11 +291,15 @@ The JSON schema is sent natively (`response_format` on Chat
 Completions, `text.format` on Responses) and also described in the
 prompt; if an endpoint rejects the native format with a 400, Kait
 retries once with the prompt schema only. If the reply cannot be
-parsed, Kait retries once with the parse error fed back to the
-model, then throws `StructuredOutputException`. The repair attempt
-shares the invoke `timeout` and the same-`threadId` lock; it is a
-second run of the loop, so tools from the first attempt can run
-again — keep structured-output tools idempotent. If the provider truncates the
+parsed, Kait feeds the parse error back as a correction turn
+inside the same run (`structuredRepairAttempts`, default 1), then
+throws `StructuredOutputException`. Repair never re-executes
+tools (the repair turn offers none), shares the invoke `timeout`
+and same-`threadId` lock, and the bad reply plus correction turn
+are stripped before history is saved — checkpoint history holds
+one clean turn. Non-object root schemas skip the native format
+and use the prompt schema only; `structuredOutputStrict = false`
+on `openAi(...)` turns strict mode off for compatible endpoints. If the provider truncates the
 reply (`finishReason = LENGTH`), Kait throws
 `StructuredOutputException` immediately — truncated JSON is never
 returned as a successful value; raise the provider max output
@@ -312,6 +318,10 @@ val agent = createAgent {
 agent.invoke("My name is Ryvn.", threadId = "user-42")
 val result = agent.invoke("What's my name?", threadId = "user-42") // remembers
 ```
+
+`InMemoryCheckpointer` bounds memory with `maxMessages` per thread
+(default 100, orphan tool results trimmed) and `maxThreads`
+(default 1000, least-recently-used eviction).
 
 Concurrent runs on the same `threadId` are serialized per agent
 instance, so history stays coherent — including across a structured

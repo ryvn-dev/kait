@@ -3,6 +3,7 @@ package dev.ryvn.kait.test
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.InMemoryCheckpointer
+import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RateLimitException
@@ -91,7 +92,10 @@ class ReadmeExamplesTest {
             }
             middleware {
                 beforeAgent { state ->
-                    state.copy(messages = state.messages.takeLast(20))
+                    state.copy(
+                        messages = state.messages.takeLast(20)
+                            .dropWhile { it is Message.ToolResult },
+                    )
                 }
                 beforeModel { state ->
                     logs += "step ${state.step}, ${state.messages.size} messages"

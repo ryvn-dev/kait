@@ -66,10 +66,13 @@ milestones, llms.txt for a machine-readable summary.
   `agent.invoke(message, threadId, context)`. Never close over
   request state in tools or hooks.
 - Conversation history: pass a `threadId` and a `Checkpointer`
-  (`InMemoryCheckpointer` for v0.1). Context is never stored in
-  history.
+  (`InMemoryCheckpointer` for v0.1, bounded by `maxMessages` and
+  LRU `maxThreads`). Context is never stored in history.
 - Structured output: `@Serializable` data class +
-  `agent.invoke<MyType>(prompt)`.
+  `agent.invoke<MyType>(prompt)`. Parse repair happens inside the
+  same run (`structuredRepairAttempts`, default 1): tools never
+  re-execute, the repair turn offers no tools, and the bad reply
+  plus correction turn are stripped from saved history.
 - Ktor: `install(Kait) { agent = ...; principalId = { call -> ... } }`
   + `kaitAgent("/chat")` inside `authenticate { ... }` gives JSON and
   SSE chat routes. History is namespaced under the authenticated

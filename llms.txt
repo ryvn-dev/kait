@@ -87,7 +87,9 @@ suspend fun main() {
   `finishReason = LENGTH`. Retries never replay a stream after its
   first chunk. Malformed or blank tool arguments never execute the
   tool; the model gets error feedback. Same-thread runs are
-  serialized per agent instance, including structured repair.
+  serialized per agent instance, including structured repair
+  (in-loop, tools never re-execute, repair turns stripped from
+  saved history).
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
