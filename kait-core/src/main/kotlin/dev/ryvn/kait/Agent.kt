@@ -191,7 +191,7 @@ public open class Agent<C> internal constructor(
     private val threadLocks = ThreadLocks()
 
     @ExperimentalKaitApi
-    public fun manifest(): kotlinx.serialization.json.JsonObject = capabilityManifest(
+    public fun manifest(): kotlinx.serialization.json.JsonObject = agentManifest(
         providerKind = model.providerKind,
         tools = tools,
         middleware = middleware,

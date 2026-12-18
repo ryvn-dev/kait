@@ -25,7 +25,7 @@ class ManifestTest {
         val manifest = agent.manifest()
         assertEquals(1, manifest["schemaVersion"]!!.jsonPrimitive.content.toInt())
         assertEquals(
-            "kait.capability-manifest",
+            "kait.agent-manifest",
             manifest["kind"]!!.jsonPrimitive.content,
         )
         assertEquals(
@@ -34,13 +34,11 @@ class ManifestTest {
         )
         val tools = manifest["tools"]!!.jsonArray.map { it.jsonObject }
         assertEquals("get_weather", tools[0]["name"]!!.jsonPrimitive.content)
-        assertEquals("read", tools[0]["effect"]!!.jsonPrimitive.content)
-        assertEquals("false", tools[0]["authorization"]!!.jsonPrimitive.content)
+        assertEquals("false", tools[0]["writes"]!!.jsonPrimitive.content)
+        assertEquals("false", tools[0]["allow"]!!.jsonPrimitive.content)
         assertEquals("purchase.create", tools[1]["name"]!!.jsonPrimitive.content)
-        assertEquals("write", tools[1]["effect"]!!.jsonPrimitive.content)
-        assertEquals("true", tools[1]["authorization"]!!.jsonPrimitive.content)
-        assertEquals("not_required", tools[1]["approval"]!!.jsonPrimitive.content)
-        assertEquals("false", tools[1]["approvalHandler"]!!.jsonPrimitive.content)
+        assertEquals("true", tools[1]["writes"]!!.jsonPrimitive.content)
+        assertEquals("true", tools[1]["allow"]!!.jsonPrimitive.content)
         assertEquals("true", tools[1]["idempotencyKey"]!!.jsonPrimitive.content)
         val middleware = manifest["middleware"]!!.jsonArray.map { it.jsonObject }
         assertEquals(
@@ -67,7 +65,7 @@ class ManifestTest {
         val expected = """
             {
                 "schemaVersion": 1,
-                "kind": "kait.capability-manifest",
+                "kind": "kait.agent-manifest",
                 "model": {
                     "providerKind": "fake"
                 },
@@ -75,17 +73,14 @@ class ManifestTest {
                     {
                         "name": "get_weather",
                         "description": "Get weather",
-                        "effect": "read",
-                        "authorization": false,
-                        "approval": "not_required",
-                        "approvalHandler": false,
+                        "writes": false,
+                        "allow": false,
                         "idempotencyKey": false,
-                        "retryMaxAttempts": 1,
-                        "gatePolicies": []
+                        "retryMaxAttempts": 1
                     }
                 ],
                 "middleware": [],
-                "policies": [],
+                "restrictions": [],
                 "limits": {
                     "maxSteps": 8,
                     "maxParallelTools": 8,

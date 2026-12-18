@@ -262,7 +262,7 @@ class DropCTest {
     }
 
     @Test
-    fun `manifest approval ignores unrelated gate policies and middleware names are stable`() {
+    fun `manifest lists restrictions and middleware names are stable`() {
         val agent = createAgent {
             model = FakeModel.scripted("x")
             tools {
@@ -276,8 +276,7 @@ class DropCTest {
             }
         }
         val manifest = agent.manifestJson()
-        assertTrue(manifest.contains("\"approval\": \"not_required\""))
-        assertTrue(manifest.contains("\"gatePolicies\""))
+        assertTrue(manifest.contains("\"restrictions\""))
         assertTrue(manifest.contains("\"approval\""))
         assertTrue(manifest.contains("\"name\": \"beforeAgent\""))
         assertTrue(manifest.contains("\"name\": \"wrapToolCall\""))

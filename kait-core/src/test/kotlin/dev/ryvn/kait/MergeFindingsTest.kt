@@ -96,13 +96,14 @@ class TaxonomyTest {
     }
 
     @Test
-    fun `manifest approval is not required by an unrelated restriction`() {
+    fun `manifest lists restrictions without claiming approval`() {
         val agent = createAgent {
             model = FakeModel.scripted("x")
             restrictTools("audit") { _, _ -> ToolDecision.Allow }
             tools { tool<MergeInput>("work", "Work") { "ok" } }
         }
-        assertTrue(agent.manifestJson().contains("\"approval\": \"not_required\""))
+        assertTrue(agent.manifestJson().contains("\"restrictions\""))
+        assertTrue(!agent.manifestJson().contains("\"approval\""))
     }
 
     @Test
@@ -116,7 +117,7 @@ class TaxonomyTest {
     @Test
     fun `manifest is experimental opt in`() {
         val agent = createAgent { model = FakeModel.scripted("x") }
-        assertTrue(agent.manifestJson().contains("kait.capability-manifest"))
+        assertTrue(agent.manifestJson().contains("kait.agent-manifest"))
     }
 }
 

@@ -8,7 +8,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlin.time.Duration
 
-internal fun capabilityManifest(
+internal fun agentManifest(
     providerKind: String,
     tools: List<Tool>,
     middleware: List<AgentMiddleware<*>>,
@@ -22,7 +22,7 @@ internal fun capabilityManifest(
     restrictions: List<String> = emptyList(),
 ): JsonObject = buildJsonObject {
     put("schemaVersion", 1)
-    put("kind", "kait.capability-manifest")
+    put("kind", "kait.agent-manifest")
     putJsonObject("model") {
         put("providerKind", providerKind)
     }
@@ -32,20 +32,13 @@ internal fun capabilityManifest(
                 buildJsonObject {
                     put("name", tool.name)
                     put("description", tool.description)
-                    put("effect", if (tool.writes) "write" else "read")
-                    put("authorization", tool.hasAllow)
-                    put("approval", "not_required")
-                    put("approvalHandler", false)
+                    put("writes", tool.writes)
+                    put("allow", tool.hasAllow)
                     put("idempotencyKey", tool.hasIdempotencyKey)
                     put(
                         "retryMaxAttempts",
                         (tool.retry as? ToolRetryPolicy.Transient)?.maxAttempts ?: 1,
                     )
-                    putJsonArray("gatePolicies") {
-                        for (name in restrictions) {
-                            add(kotlinx.serialization.json.JsonPrimitive(name))
-                        }
-                    }
                 },
             )
         }
@@ -63,7 +56,7 @@ internal fun capabilityManifest(
             )
         }
     }
-    putJsonArray("policies") {
+    putJsonArray("restrictions") {
         for (name in disambiguated(restrictions)) {
             add(buildJsonObject { put("name", name) })
         }
