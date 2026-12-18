@@ -295,4 +295,137 @@ class SummarizationMiddlewareTest {
         assertFalse(events.any { it is AgentEvent.Token && "SUMMARY" in it.text })
         assertIs<AgentEvent.Completed>(events.last())
     }
+
+    private fun countingSummarizer(): FakeModel {
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        return FakeModel { ModelResponse(Message.Assistant("S${calls.incrementAndGet()}"), Usage(1, 1)) }
+    }
+
+    @Test
+    fun `tail alone over the trigger is summarized once across a tool loop`() = runTest {
+        val summarizer = countingSummarizer()
+        val model = FakeModel.ofSteps(
+            FakeStep.ToolCallStep(name = "lookup", arguments = city),
+            FakeStep.ToolCallStep(name = "lookup", arguments = city),
+            FakeStep.reply("Done."),
+        )
+        val store = checkpointerWith("t1", history)
+        val agent = createAgent {
+            this.model = model
+            checkpointer = store
+            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            middleware { use(summarizationMiddleware(summarizer, triggerTokens = 4, keepMessages = 3, estimator = messageCount)) }
+        }
+        val result = agent.invoke("u4", threadId = "t1")
+        assertEquals("Done.", result.text)
+        assertEquals(1, summarizer.requests.size)
+        assertEquals(3, model.requests.size)
+        assertTrue(model.requests.all { it.messages.first() == summaryOf("S1") })
+        val last = model.requests.last().messages
+        assertEquals(listOf(summaryOf("S1"), Message.User("u3"), Message.Assistant("a3"), Message.User("u4")), last.take(4))
+        assertEquals(8, last.size)
+    }
+
+    @Test
+    fun `a later run with an old stored summary still compacts once`() = runTest {
+        val stored = listOf(
+            summaryOf("old"),
+            Message.User("u2"),
+            Message.Assistant("a2"),
+            Message.User("u3"),
+            Message.Assistant("a3"),
+        )
+        val summarizer = countingSummarizer()
+        val model = FakeModel.ofSteps(FakeStep.ToolCallStep(name = "lookup", arguments = city), FakeStep.reply("Done."))
+        val store = checkpointerWith("t1", stored)
+        val agent = createAgent {
+            this.model = model
+            checkpointer = store
+            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            middleware { use(summarizationMiddleware(summarizer, triggerTokens = 4, keepMessages = 3, estimator = messageCount)) }
+        }
+        agent.invoke("u4", threadId = "t1")
+        assertEquals(1, summarizer.requests.size)
+        val transcript = (summarizer.requests.single().messages[1] as Message.User).text
+        assertTrue("old" in transcript)
+        assertEquals(
+            listOf(summaryOf("S1"), Message.User("u3"), Message.Assistant("a3"), Message.User("u4")),
+            model.requests.first().messages,
+        )
+        assertEquals(summaryOf("S1"), model.requests.last().messages.first())
+    }
+
+    @Test
+    fun `two concurrent runs over the trigger each compact once`() = runTest {
+        val summarizer = FakeModel { request ->
+            delay(100)
+            val transcript = (request.messages[1] as Message.User).text
+            ModelResponse(Message.Assistant("summary of ${transcript.substringAfter("User: ").substringBefore("\n")}"), Usage(1, 1))
+        }
+        val model = FakeModel { request ->
+            delay(100)
+            val last = request.messages.last()
+            if (last is Message.User) {
+                ModelResponse(Message.Assistant("", listOf(ToolCall("c-${last.text}", "lookup", city))), Usage(1, 1), FinishReason.TOOL_CALLS)
+            } else {
+                ModelResponse(Message.Assistant("reply"), Usage(1, 1))
+            }
+        }
+        val checkpointer = InMemoryCheckpointer()
+        checkpointer.save("t1", history.map { if (it is Message.User) Message.User("t1-${it.text}") else it })
+        checkpointer.save("t2", history.map { if (it is Message.User) Message.User("t2-${it.text}") else it })
+        val agent = createAgent {
+            this.model = model
+            this.checkpointer = checkpointer
+            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            middleware { use(summarizationMiddleware(summarizer, triggerTokens = 4, keepMessages = 3, estimator = messageCount)) }
+        }
+        val first = async { agent.invoke("t1-u4", threadId = "t1") }
+        val second = async { agent.invoke("t2-u4", threadId = "t2") }
+        first.await()
+        second.await()
+        assertEquals(2, summarizer.requests.size)
+        for (thread in listOf("t1", "t2")) {
+            assertEquals(
+                listOf(
+                    summaryOf("summary of $thread-u1"),
+                    Message.User("$thread-u3"),
+                    Message.Assistant("a3"),
+                    Message.User("$thread-u4"),
+                    Message.Assistant("", listOf(ToolCall("c-$thread-u4", "lookup", city))),
+                    Message.ToolResult("c-$thread-u4", "pong"),
+                    Message.Assistant("reply"),
+                ),
+                checkpointer.load(thread),
+            )
+        }
+    }
+
+    @Test
+    fun `history that went under the trigger and grew back over compacts again`() = runTest {
+        val summarizer = countingSummarizer()
+        val model = FakeModel.ofSteps(FakeStep.ToolCallStep(name = "lookup", arguments = city, id = "c1"), FakeStep.reply("Done."))
+        val store = checkpointerWith("t1", history)
+        val agent = createAgent {
+            this.model = model
+            checkpointer = store
+            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            middleware { use(summarizationMiddleware(summarizer, triggerTokens = 6, keepMessages = 2, estimator = messageCount)) }
+        }
+        agent.invoke("u4", threadId = "t1")
+        assertEquals(2, summarizer.requests.size)
+        assertEquals(
+            listOf(summaryOf("S1"), Message.User("u3"), Message.Assistant("a3"), Message.User("u4")),
+            model.requests[0].messages,
+        )
+        assertEquals(
+            listOf(
+                summaryOf("S2"),
+                Message.User("u4"),
+                Message.Assistant("", listOf(ToolCall("c1", "lookup", city))),
+                Message.ToolResult("c1", "pong"),
+            ),
+            model.requests[1].messages,
+        )
+    }
 }

@@ -38,8 +38,8 @@ internal class SummarizationMiddleware<C>(
     override suspend fun beforeModel(state: AgentState, context: C): AgentState {
         val messages = state.messages
         if (estimator.estimate(messages) < triggerTokens) return state
-        val cut = (messages.size - keepMessages downTo 1).firstOrNull { messages[it] is Message.User }
-            ?: return state
+        val cut = cutIndex(messages) ?: return state
+        if (state.step > 0 && previousStepStayedOver(messages)) return state
         val request = ModelRequest(
             model = model,
             messages = listOf(Message.System(summaryPrompt), Message.User(transcript(messages.subList(0, cut)))),
@@ -60,6 +60,16 @@ internal class SummarizationMiddleware<C>(
             messages = listOf(Message.User(SUMMARY_PREFIX + summary)) + messages.subList(cut, messages.size),
             usage = state.usage + summaryUsage,
         )
+    }
+
+    private fun cutIndex(messages: List<Message>): Int? =
+        (messages.size - keepMessages downTo 1).firstOrNull { messages[it] is Message.User }
+
+    private fun previousStepStayedOver(messages: List<Message>): Boolean {
+        val lastReply = messages.indexOfLast { it is Message.Assistant }
+        if (lastReply < 0) return false
+        val previous = messages.subList(0, lastReply)
+        return cutIndex(previous) != null && estimator.estimate(previous) >= triggerTokens
     }
 
     private fun transcript(messages: List<Message>): String = messages.joinToString("\n\n") { message ->
