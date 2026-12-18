@@ -148,14 +148,18 @@ endpoint in v0.1.
 
 Shipped in v0.1 line: createAgent, six hooks, typed tools/output,
 typed context, run scope with idempotency keys, provider attempt
-cap, OpenAI Chat Completions + Responses, kait-ktor, FakeModel.
+cap, production middleware (budget, guardrails, tool timeout and
+output limit, approval, listener, summarization), OpenAI Chat
+Completions + Responses, kait-ktor, FakeModel.
 Shipped in Q1 foundations slice: write capabilities
 (capability<...> with required authorization/idempotency),
 standardized KAIT-E* error codes, versioned capability manifest
-(agent.manifestJson()). Roadmap proposals (not shipped): kait
-doctor, recipes; Q2 Nursery coroutine-native collaboration;
-Q3 Durable module; Q4 AX platform and AX Bench. Do not generate
-code using doctor/Nursery/recipes APIs; they do not exist yet.
+(agent.manifestJson()). Roadmap proposals (not shipped): Q1
+middleware roles (Observer/Transformer/Interceptor) and kait
+doctor; Q2 feature system and four-state persistence; Q3 Nursery
+coroutine-native interaction; Q4 AX Bench; recipes. Do not
+generate code using doctor, Nursery, recipes, or middleware-role
+APIs; they do not exist yet.
 
 ## Links
 
