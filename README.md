@@ -77,7 +77,9 @@ the OpenAI Responses API when you opt in with `api = OpenAiApi.Responses`
 — use that when a key or organisation policy grants only the Responses
 API (`401 Missing scopes: model.request` on Chat Completions is the
 tell). Responses requests send `store = false` by default; Kait owns
-the history.
+the history. `baseUrl` is the API root including its version path,
+such as `http://localhost:11434/v1` for Ollama (default
+`https://api.openai.com/v1`); Kait appends `/chat/completions` or `/responses`.
 
 ```kotlin
 dependencies {
@@ -965,17 +967,16 @@ error-feedback retry.
 **Does Kait work with Ollama or other local models?** Yes — the
 provider module speaks the OpenAI-compatible Chat Completions API
 by default, so Ollama, vLLM, OpenRouter, and similar endpoints work
-by setting `baseUrl`. For OpenAI keys that grant only the Responses
-API, pass `api = OpenAiApi.Responses`. Provider-specific options
-(for example `reasoningEffort` or arbitrary `extraBody` fields).
-Examples default to `gpt-6-luna`; Luna tool calling on Chat
-Completions needs `reasoningEffort = "none"`, which the runnable
-examples set.
-live in the provider module and do not leak into core types.
-`extraBody` overrides optional fields such as `tool_choice` and
+by setting `baseUrl` to the API root including `/v1`. For OpenAI keys
+that grant only the Responses API, pass `api = OpenAiApi.Responses`.
+Provider-specific options (for example `reasoningEffort` or arbitrary
+`extraBody` fields) live in the provider module and do not leak into
+core types. `extraBody` overrides optional fields such as `tool_choice` and
 `temperature`; structural fields (`model`, `messages`/`input`,
 `tools`, the structured-output format) are reserved and always
-written by Kait.
+written by Kait. Examples default to `gpt-6-luna`; Luna tool calling
+on Chat Completions needs `reasoningEffort = "none"`, which the
+runnable examples set.
 
 **Is it production-ready?** Not yet: pre-release, API may change
 before 1.0. The defaults are production-shaped (bounded steps,
