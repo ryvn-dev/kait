@@ -320,12 +320,18 @@ listener failure goes to onListenerError and never changes the run
 onListenerFailure = ListenerFailureBehavior.Throw.
 
 summarizationMiddleware(model, triggerTokens, keepMessages = 20,
-estimator, summaryPrompt, retries = 2): before a model call at or
+estimator, summaryPrompt, retries = 2, modelCallTimeout = null):
+before a model call at or
 over triggerTokens, older history becomes one summary from the
 explicit model; at least keepMessages recent messages are kept,
 starting at a user message. Summary usage is added to the run; the
 summary is never streamed; compacted history is what is saved. No
-second compaction in a run while still over the trigger.
+second compaction in a run while still over the trigger. The summary
+request is outside the agent's model-call chain: the agent's
+modelCallTimeout, retries and maxProviderAttempts do not apply and
+providerAttempts does not count it. Only timeout bounds it unless you
+pass modelCallTimeout here; an attempt over it is retried, then the
+run throws KaitTimeoutException with perModelCall = true.
 
 ### Typed context (Ktor chatbot pattern)
 
@@ -415,7 +421,8 @@ to 60 s) and ProviderException with a 5xx status or no status
 (network failure, unreadable response); never other 4xx,
 cancellation, or a stream after its first chunk. Up to retries + 1
 provider requests per model call, backoff from 200 ms doubling to at
-most 5 s, jittered; maxProviderAttempts caps requests per run. The
+most 5 s, jittered; maxProviderAttempts caps requests per run
+(summarizationMiddleware requests are not counted). The
 built-in retry is the innermost wrapModelCall, so user hooks,
 modelCallLimitMiddleware and listenerMiddleware see one call (one
 listener record). use(retryMiddleware(...)) replaces it at the

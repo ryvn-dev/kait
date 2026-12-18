@@ -128,7 +128,10 @@ suspend fun main() {
   `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`,
   `listenerMiddleware(AgentListener)`,
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no
-  second compaction in a run while still over the trigger). Tool
+  second compaction in a run while still over the trigger; its
+  request is outside the agent's `modelCallTimeout`, `retries` and
+  `maxProviderAttempts`, so pass its own `modelCallTimeout` to bound
+  it). Tool
   limits act at the tool boundary. Budget is in kait-core; the
   others need the `kait-middleware` artifact.
 - Whether a tool call may run is decided in the core gate, never by

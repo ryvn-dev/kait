@@ -15,6 +15,11 @@ pre-release: the API may change in any 0.x version.
   `streamOnlyAcceptedText = true`, which holds each answer's text
   until `afterModel` accepts it. `AgentMiddleware.afterModel` now
   takes a `ModelTurn` first parameter; DSL lambdas are unchanged.
+- `summarizationMiddleware(modelCallTimeout = ...)` bounds each
+  summary attempt; an attempt over it is retried, then the run throws
+  `KaitTimeoutException` (KAIT-E103, `perModelCall = true`). The
+  summary request stays outside the agent's `modelCallTimeout` and
+  `maxProviderAttempts`; without it only `timeout` bounds it.
 
 ### Changed
 

@@ -199,7 +199,7 @@ an injected client's own timeouts are yours to configure.
 |---|---|
 | `timeout` | One deadline for the whole run, from waiting for a busy `conversationId` to saving history: every model call, retry, tool, and structured repair. On expiry the run throws `KaitTimeoutException`; `afterAgent` cleanup still runs first, so the call can return up to `cleanupTimeout` later. |
 | Retried errors | `RateLimitException` (429; waits `Retry-After`, at most 60 s) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, cancellation, or a stream after its first chunk. |
-| Count | `retries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run. |
+| Count | `retries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run; `summarizationMiddleware` requests are not counted. |
 | Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. |
 | Your own retry loop | Set `retries = 0`, or each attempt of your loop makes up to `retries + 1` provider requests. |
 
@@ -221,6 +221,12 @@ bounds the whole run. If you bound a call yourself inside
 not `withTimeout`: `TimeoutCancellationException` is a
 `CancellationException`, so `invoke` would end as a cancellation and
 the Ktor routes would skip their error mapping.
+
+`summarizationMiddleware` sends its summary request outside the
+agent's model-call chain: the agent's `modelCallTimeout`, `retries`,
+and `maxProviderAttempts` do not apply to it, and `providerAttempts`
+does not count it. Only `timeout` bounds it unless you pass the
+middleware its own `modelCallTimeout`.
 
 ## Tools
 
@@ -471,7 +477,7 @@ to use them. Their exceptions, `GuardrailTripwireException` and
 | `toolTimeoutMiddleware(timeout, perTool)` | `kait-middleware` | `onTimeout = ErrorResult` | error result the model sees, or `ToolTimeoutException` |
 | `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result |
 | `listenerMiddleware(listener)` | `kait-middleware` | — | observes only |
-| `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`, `retries = 2` | older history replaced by one summary |
+| `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`, `retries = 2`, `modelCallTimeout = null` | older history replaced by one summary |
 
 ### Cost and content guardrails
 
@@ -629,7 +635,11 @@ message so tool calls stay paired with their results. The summary
 comes from the model you pass explicitly; it is never streamed as
 tokens, its usage is added to the run, and the compacted history is
 what the checkpointer saves. A summary call that fails fails the run
-and leaves stored history untouched. If the kept messages alone are
+and leaves stored history untouched. The summary call has its own
+`retries` (default 2) and `modelCallTimeout` (default `null`: only
+the run `timeout` bounds it); an attempt over `modelCallTimeout` is
+retried, then the run throws `KaitTimeoutException` with
+`perModelCall = true`. If the kept messages alone are
 still over the trigger, the run does not compact again while it
 stays over; it compacts again once history drops under and grows
 back. Token counts are estimates (`TokenEstimator.Approximate` by

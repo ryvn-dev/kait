@@ -114,7 +114,9 @@ milestones, llms.txt for a machine-readable summary.
   `toolOutputLimitMiddleware` (both act at the tool boundary),
   `listenerMiddleware(AgentListener)` (observes only), and
   `summarizationMiddleware(model, triggerTokens)` (explicit model;
-  no second compaction in a run while still over the trigger).
+  no second compaction in a run while still over the trigger; its
+  request is bounded only by `timeout` unless you pass its own
+  `modelCallTimeout`, and is not counted in `maxProviderAttempts`).
   One instance is safe to share; keep per-run state in `KaitRun`.
 - Hook state is honored: `afterModel` rewrites control result text
   and tool dispatch (removed tool calls do not run);
