@@ -273,6 +273,8 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E118 | Write tool produced a blank idempotency key |
   | KAIT-E119 | Tool call changed after the policy gate approved it |
   | KAIT-E120 | wrapToolCall called its handler more than once |
+  | KAIT-E121 | Answer rejected by afterModel, maxReasks exhausted (`AnswerRejectedException`) |
+  | KAIT-E122 | reask misuse: blank feedback, stale turn, stream without streamOnlyAcceptedText, or appended user message |
   | KAIT-E209 | Write tool declares tool retry without an idempotency key |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
@@ -366,7 +368,7 @@ interface AgentMiddleware {
         request: ToolCallRequest,
         handler: suspend (ToolCallRequest) -> ToolResult,
     ): ToolResult = handler(request)
-    suspend fun afterModel(state: AgentState): AgentState = state
+    suspend fun afterModel(turn: ModelTurn, state: AgentState): AgentState = state
     suspend fun afterAgent(state: AgentState): AgentState = state
 }
 

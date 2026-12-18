@@ -58,6 +58,10 @@ public class AgentBuilder<C> internal constructor() {
 
     public var structuredRepairAttempts: Int = 1
 
+    public var maxReasks: Int = 2
+
+    public var streamOnlyAcceptedText: Boolean = false
+
     public var cleanupTimeout: Duration? = 10.seconds
 
     internal val toolsBuilder = ToolsBuilder<C>()
@@ -90,6 +94,7 @@ public class AgentBuilder<C> internal constructor() {
         require(structuredRepairAttempts >= 0) {
             "structuredRepairAttempts must not be negative."
         }
+        require(maxReasks >= 0) { "maxReasks must not be negative." }
         val userMiddleware = middlewareBuilder.middleware.toList()
         val middleware = if (retries > 0 && userMiddleware.none { it is RetryMiddleware<*> }) {
             userMiddleware + RetryMiddleware<C>(retries)
@@ -124,6 +129,8 @@ public class AgentBuilder<C> internal constructor() {
             temperature = temperature,
             throwOnToolError = throwOnToolError,
             structuredRepairAttempts = structuredRepairAttempts,
+            maxReasks = maxReasks,
+            streamOnlyAcceptedText = streamOnlyAcceptedText,
             cleanupTimeout = cleanupTimeout,
             maxProviderAttempts = maxProviderAttempts,
             modelCallTimeout = modelCallTimeout,
@@ -145,6 +152,8 @@ internal class AgentConfig<C>(
     val temperature: Double?,
     val throwOnToolError: Boolean,
     val structuredRepairAttempts: Int,
+    val maxReasks: Int = 2,
+    val streamOnlyAcceptedText: Boolean = false,
     val cleanupTimeout: Duration?,
     val maxProviderAttempts: Int,
     val modelCallTimeout: Duration? = null,
@@ -193,6 +202,8 @@ public open class Agent<C> internal constructor(
     private val temperature: Double? = config.temperature
     private val throwOnToolError: Boolean = config.throwOnToolError
     private val structuredRepairAttempts: Int = config.structuredRepairAttempts
+    private val maxReasks: Int = config.maxReasks
+    private val streamOnlyAcceptedText: Boolean = config.streamOnlyAcceptedText
     private val cleanupTimeout: Duration? = config.cleanupTimeout
     private val maxProviderAttempts: Int = config.maxProviderAttempts
     private val modelCallTimeout: Duration? = config.modelCallTimeout
@@ -396,6 +407,8 @@ public open class Agent<C> internal constructor(
         var usage = Usage()
         var step = 0
         var repairsUsed = 0
+        var reasksUsed = 0
+        val discarded = mutableListOf<Message>()
         var repairStartIndex: Int? = null
         var lastStructuredError: String? = null
         val completedToolCalls = mutableListOf<String>()
@@ -462,9 +475,19 @@ public open class Agent<C> internal constructor(
                 }
                 messages.add(response.message)
                 usage += response.usage ?: Usage()
+                val preHookMessages = messages.toList()
+                val turn = ModelTurn()
                 for (mw in middleware.asReversed()) {
                     val before = snapshot()
-                    adopt(mw.afterModel(before, context), before)
+                    try {
+                        adopt(mw.afterModel(turn, before, context), before)
+                    } catch (_: Reasked) {
+                    }
+                    if (turn.feedback != null || turn.misuse != null) break
+                }
+                turn.closed = true
+                turn.misuse?.let {
+                    throw KaitConfigurationException("KAIT-E122", it)
                 }
 
                 val lastAssistant = messages
@@ -478,6 +501,57 @@ public open class Agent<C> internal constructor(
                     lastAssistant
                 }
                 val toolCalls = effectiveMessage.toolCalls
+                val feedback = turn.feedback
+                if (feedback != null) {
+                    if (emit != null && !streamOnlyAcceptedText) {
+                        throw KaitConfigurationException(
+                            "KAIT-E122",
+                            "reask(feedback) was called on a stream, but the " +
+                                "rejected text was already sent as tokens. Set " +
+                                "streamOnlyAcceptedText = true in createAgent { } " +
+                                "so text is sent only after afterModel accepts it, " +
+                                "or use invoke instead of stream.",
+                        )
+                    }
+                    if (reasksUsed >= maxReasks) {
+                        throw AnswerRejectedException(
+                            feedback, reasksUsed + 1, messages.toList(),
+                        )
+                    }
+                    reasksUsed++
+                    val notExecuted = toolCalls.map { call ->
+                        Message.ToolResult(
+                            call.id,
+                            "Not executed: the answer was rejected. " +
+                                "Answer the feedback first.",
+                            isError = true,
+                        )
+                    }
+                    val ask = Message.User(feedback)
+                    messages.addAll(notExecuted)
+                    messages.add(ask)
+                    discarded += effectiveMessage
+                    discarded += notExecuted
+                    discarded += ask
+                    step++
+                    continue
+                }
+                val lastMessage = messages.lastOrNull()
+                if (lastMessage is Message.User &&
+                    preHookMessages.none { it === lastMessage }
+                ) {
+                    throw KaitConfigurationException(
+                        "KAIT-E122",
+                        "afterModel left a user message after the model's answer; " +
+                            "it would never be answered. Call reask(feedback) " +
+                            "inside afterModel to ask the model again.",
+                    )
+                }
+                if (emit != null && streamOnlyAcceptedText &&
+                    effectiveMessage.text.isNotEmpty()
+                ) {
+                    emit(AgentEvent.Token(effectiveMessage.text))
+                }
                 if (toolCalls.isEmpty() || repairStartIndex != null ||
                     (structured != null && response.finishReason == FinishReason.Length)
                 ) {
@@ -496,6 +570,9 @@ public open class Agent<C> internal constructor(
                     }
                     val validationError = validation?.error
                     if (validationError == null) {
+                        if (discarded.isNotEmpty()) {
+                            messages.removeAll { m -> discarded.any { it === m } }
+                        }
                         val start = repairStartIndex
                         if (start != null) {
                             val finalIndex = messages.lastIndexOf(effectiveMessage)
@@ -731,7 +808,7 @@ public open class Agent<C> internal constructor(
             currentCoroutineContext()[StreamEmission]?.emitted?.set(true)
             if (chunk.textDelta.isNotEmpty()) {
                 text.append(chunk.textDelta)
-                emit(AgentEvent.Token(chunk.textDelta))
+                if (!streamOnlyAcceptedText) emit(AgentEvent.Token(chunk.textDelta))
             }
             chunk.refusalDelta?.let { refusal.append(it) }
             if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls

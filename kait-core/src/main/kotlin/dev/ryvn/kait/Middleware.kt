@@ -43,7 +43,11 @@ public interface AgentMiddleware<C> {
         handler: suspend (ToolCallRequest) -> ToolResult,
     ): ToolResult = handler(request)
 
-    public suspend fun afterModel(state: AgentState, context: C): AgentState = state
+    public suspend fun afterModel(
+        turn: ModelTurn,
+        state: AgentState,
+        context: C,
+    ): AgentState = state
 
     public suspend fun afterAgent(state: AgentState, context: C): AgentState = state
 }
@@ -146,20 +150,27 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    public fun afterModel(hook: suspend (AgentState) -> AgentState) {
+    public fun afterModel(hook: suspend ModelTurn.(AgentState) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "afterModel"
 
-            override suspend fun afterModel(state: AgentState, context: C): AgentState = hook(state)
+            override suspend fun afterModel(
+                turn: ModelTurn,
+                state: AgentState,
+                context: C,
+            ): AgentState = turn.hook(state)
         }
     }
 
-    public fun afterModel(hook: suspend (AgentState, C) -> AgentState) {
+    public fun afterModel(hook: suspend ModelTurn.(AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "afterModel"
 
-            override suspend fun afterModel(state: AgentState, context: C): AgentState =
-                hook(state, context)
+            override suspend fun afterModel(
+                turn: ModelTurn,
+                state: AgentState,
+                context: C,
+            ): AgentState = turn.hook(state, context)
         }
     }
 
@@ -319,3 +330,29 @@ internal class StreamEmission :
 
     companion object Key : CoroutineContext.Key<StreamEmission>
 }
+
+@KaitDsl
+public class ModelTurn internal constructor() {
+    internal var feedback: String? = null
+    internal var misuse: String? = null
+    internal var closed: Boolean = false
+
+    public fun reask(feedback: String): Nothing {
+        if (closed) {
+            throw KaitConfigurationException(
+                "KAIT-E122",
+                "reask(feedback) was called after its afterModel hook returned. " +
+                    "Call reask(feedback) inside afterModel, while judging the answer.",
+            )
+        }
+        if (feedback.isBlank()) {
+            misuse = "reask(feedback) needs the reason the answer was rejected. " +
+                "Pass non-blank feedback, for example reask(\"Answer in one sentence.\")."
+        } else {
+            this.feedback = feedback
+        }
+        throw Reasked
+    }
+}
+
+internal object Reasked : RuntimeException()

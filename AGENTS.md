@@ -119,8 +119,12 @@ milestones, llms.txt for a machine-readable summary.
 - Hook state is honored: `afterModel` rewrites control result text
   and tool dispatch (removed tool calls do not run);
   `afterAgent` replacements reach the returned text, `Completed`,
-  and saved history. Streamed tokens cannot be retracted by
-  `afterModel` redaction.
+  and saved history. `reask(feedback)` inside `afterModel` rejects
+  the answer and asks again (bound `maxReasks`, default 2;
+  `AnswerRejectedException` KAIT-E121); rejected answers are not
+  returned, saved, or executed. On streams it needs
+  `streamOnlyAcceptedText = true`, else KAIT-E122; with it, text
+  is sent only after `afterModel` accepts it.
 - Provider API mode: `openAi(...)` defaults to Chat Completions
   (compatible endpoints); `api = OpenAiApi.Responses` selects the
   Responses API for keys that grant only that endpoint. A 401

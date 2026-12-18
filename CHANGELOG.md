@@ -6,6 +6,16 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+### Added
+
+- `reask(feedback)` inside `afterModel` rejects the model's answer
+  and asks again; the rejected answer is not returned, saved, or
+  executed. Bounded by `maxReasks` (default 2), then
+  `AnswerRejectedException` (KAIT-E121). On streams it requires
+  `streamOnlyAcceptedText = true`, which holds each answer's text
+  until `afterModel` accepts it. `AgentMiddleware.afterModel` now
+  takes a `ModelTurn` first parameter; DSL lambdas are unchanged.
+
 ### Changed
 
 - One answer to "may this tool call run?": `readTool` for reads,
