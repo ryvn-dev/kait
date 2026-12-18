@@ -12,6 +12,7 @@ public class ToolTimeoutException(
     "Tool '$toolName' did not finish within $timeout. Make the tool faster or give it more time " +
         "with toolTimeoutMiddleware(perTool = mapOf(\"$toolName\" to ...)).",
     outcome = RunOutcome.ToolFailure,
+    code = "KAIT-E113",
 )
 
 public fun <C> toolTimeoutMiddleware(

@@ -19,7 +19,11 @@ public class BudgetExceededException(
     public val maxTokens: Int?,
     public val cost: Double?,
     public val maxCost: Double?,
-) : KaitException(budgetMessage(usage, maxTokens, cost, maxCost), outcome = RunOutcome.BudgetExceeded)
+) : KaitException(
+    budgetMessage(usage, maxTokens, cost, maxCost),
+    outcome = RunOutcome.BudgetExceeded,
+    code = "KAIT-E111",
+)
 
 private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost: Double?): String {
     val reached = mutableListOf<String>()

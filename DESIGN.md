@@ -267,6 +267,10 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E108 | Human input needed (`NeedsHumanException`) |
   | KAIT-E109 | Write capability authorization denied |
   | KAIT-E110 | Write capability approval denied |
+  | KAIT-E111 | Run budget reached (`BudgetExceededException`) |
+  | KAIT-E112 | Guardrail tripwire (`GuardrailTripwireException`) |
+  | KAIT-E113 | Tool timeout (`ToolTimeoutException`) |
+  | KAIT-E114 | Tool denied by approval middleware (`ToolDeniedException`) |
   | KAIT-E203 | Write capability missing authorization policy |
   | KAIT-E204 | Write capability missing idempotency declaration |
   | KAIT-E205 | Capability missing execute block |

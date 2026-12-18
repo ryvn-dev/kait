@@ -16,6 +16,7 @@ public class GuardrailTripwireException(
     "Guardrail '$guardrail' blocked the ${stage.name.lowercase()}: $reason. " +
         "Change the ${stage.name.lowercase()} or adjust the '$guardrail' check if this is a false positive.",
     outcome = RunOutcome.NeedsHuman,
+    code = "KAIT-E112",
 )
 
 public fun <C> inputGuardrailMiddleware(
