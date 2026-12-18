@@ -188,7 +188,7 @@ class AlphaClosureTest {
     }
 
     @Test
-    fun `structured output failure carries kind code and no raw reply`() = runTest {
+    fun `structured output failure keeps raw reply off the message`() = runTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(
                 FakeStep.reply("SECRET-RAW-REPLY"),
@@ -202,6 +202,7 @@ class AlphaClosureTest {
         assertEquals("KAIT-E105", error.code)
         assertEquals(StructuredOutputFailure.RepairsExhausted, error.kind)
         assertTrue(!error.message!!.contains("SECRET-RAW-REPLY"))
+        assertEquals("SECRET-RAW-REPLY", error.rawReply)
         assertTrue(!error.message!!.contains("Reply with only"))
     }
 

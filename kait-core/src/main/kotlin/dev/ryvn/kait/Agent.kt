@@ -266,6 +266,8 @@ public open class Agent<C> internal constructor(
         }
         var decoded: T? = null
         var decodeError: Exception? = null
+        var lastField: String? = null
+        var lastRawReply: String? = null
         val structured = StructuredSpec(
             schema = schema,
             schemaName = serializer.descriptor.serialName.substringAfterLast('.'),
@@ -273,23 +275,29 @@ public open class Agent<C> internal constructor(
             validate = { text ->
                 val json = extractJsonObject(text)
                 if (json == null) {
+                    lastRawReply = text
                     StructuredValidation(
                         "no JSON object found in the reply",
                         StructuredOutputFailure.Parse,
+                        rawReply = text,
                     )
                 } else try {
                     val value = structuredJson.decodeFromString(serializer, json)
                     val domainError = validator(value)
                     if (domainError == null) decoded = value
                     domainError?.let {
+                        lastRawReply = text
                         StructuredValidation(
                             "domain validation failed: $it",
                             StructuredOutputFailure.Domain,
+                            rawReply = text,
                         )
                     }
                 } catch (e: Exception) {
                     decodeError = e
                     val syntax = e is kotlinx.serialization.json.JsonDecodingException
+                    lastField = structuredFieldOf(e)
+                    lastRawReply = text
                     StructuredValidation(
                         if (syntax) {
                             "not valid JSON: ${e.message}"
@@ -301,6 +309,8 @@ public open class Agent<C> internal constructor(
                         } else {
                             StructuredOutputFailure.Schema
                         },
+                        field = lastField,
+                        rawReply = text,
                     )
                 }
             },
@@ -311,6 +321,8 @@ public open class Agent<C> internal constructor(
                 "Inspect exception.kind and cause, simplify the type, or raise " +
                 "structuredRepairAttempts.",
             decodeError,
+            field = lastField,
+            rawReply = lastRawReply,
         )
     }
 
@@ -478,6 +490,7 @@ public open class Agent<C> internal constructor(
                         response.finishReason == FinishReason.Length -> StructuredValidation(
                             "reply truncated (finishReason=LENGTH)",
                             StructuredOutputFailure.Truncated,
+                            rawReply = effectiveMessage.text,
                         )
                         toolCalls.isNotEmpty() -> StructuredValidation(
                             "tool calls are not allowed while repairing structured output",
@@ -525,6 +538,8 @@ public open class Agent<C> internal constructor(
                             kind = StructuredOutputFailure.RepairsExhausted,
                             causeKind = validation.kind,
                             attempts = repairsUsed + 1,
+                            field = validation.field,
+                            rawReply = validation.rawReply,
                         )
                     }
                     repairsUsed++
@@ -1042,7 +1057,19 @@ private class GateDenial(
 private class StructuredValidation(
     val error: String,
     val kind: StructuredOutputFailure,
+    val field: String? = null,
+    val rawReply: String? = null,
 )
+
+private fun structuredFieldOf(error: Exception): String? {
+    if (error is kotlinx.serialization.MissingFieldException) {
+        error.missingFields.firstOrNull()?.let { return it }
+    }
+    val message = error.message ?: return null
+    Regex("""at path: \$((?:\.[A-Za-z_][A-Za-z0-9_]*|\[\d+])+)""")
+        .find(message)?.let { return it.groupValues[1].removePrefix(".") }
+    return Regex("""[Ff]ield '([^']+)'""").find(message)?.groupValues?.get(1)
+}
 
 private class StructuredSpec(
     val schema: kotlinx.serialization.json.JsonObject,

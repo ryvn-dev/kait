@@ -87,12 +87,15 @@ public enum class StructuredOutputFailure {
     RepairsExhausted,
 }
 
+/** [rawReply] is the model's last reply, kept off [message] so logs stay clean. */
 public class StructuredOutputException(
     message: String,
     cause: Throwable? = null,
     public val kind: StructuredOutputFailure = StructuredOutputFailure.Parse,
     public val causeKind: StructuredOutputFailure = kind,
     public val attempts: Int = 1,
+    public val field: String? = null,
+    public val rawReply: String? = null,
 ) : KaitException(message, cause, RunOutcome.InvalidOutput, "KAIT-E105")
 
 public class CheckpointException(
