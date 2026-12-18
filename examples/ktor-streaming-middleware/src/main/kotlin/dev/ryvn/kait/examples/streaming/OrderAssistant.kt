@@ -1,12 +1,11 @@
 package dev.ryvn.kait.examples.streaming
 
 import dev.ryvn.kait.Agent
-import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.InMemoryCheckpointer
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
-import dev.ryvn.kait.approvalMiddleware
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.budgetMiddleware
 import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.ktor.Kait
@@ -52,17 +51,20 @@ fun orderAgent(chatModel: ChatModel, orders: OrderStore): Agent<Caller> = create
     systemPrompt = "You help customers with orders. Look an order up before answering. Cancel only when asked."
     checkpointer = InMemoryCheckpointer()
     tools {
-        tool<OrderInput>("lookup_order", "Get the status of an order") { input ->
+        readTool<OrderInput>("lookup_order", "Get the status of an order") { input, _ ->
             "Order ${input.orderId} is ${orders.status(input.orderId)}"
         }
-        tool<OrderInput>("cancel_order", "Cancel an order") { input -> orders.cancel(input.orderId) }
+        writeTool<OrderInput>(
+            "cancel_order",
+            "Cancel an order",
+            allow = { _, caller ->
+                if (caller.isAdmin) ToolDecision.Allow else ToolDecision.Deny("only admins can cancel orders")
+            },
+        ) { input, _ -> orders.cancel(input.orderId) }
     }
     middleware {
         use(budgetMiddleware(maxTokens = 20_000))
         use(toolTimeoutMiddleware(5.seconds))
-        use(approvalMiddleware(appliesTo = { it.name == "cancel_order" }) { _, caller ->
-            if (caller.isAdmin) ApprovalDecision.Allow else ApprovalDecision.Deny("only admins can cancel orders")
-        })
     }
 }
 
