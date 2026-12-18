@@ -649,6 +649,27 @@ assertEquals("Hello from the fake model.", result.text)
 `FakeModel` can also script tool calls, streaming chunks, and errors, so the
 full agent loop — middleware included — is testable offline.
 
+## Examples
+
+Four small apps under `examples/`, each one file of application code
+plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
+a real model; without it they say so and fall back to a fake one.
+
+- [`ktor-chat`](examples/ktor-chat) — a Ktor chat endpoint with one
+  tool behind Basic auth, so every user gets their own history.
+- [`structured-output`](examples/structured-output) — `invoke<T>()`
+  into a data class, and what the caller gets when the output stays invalid.
+- [`fake-model-testing`](examples/fake-model-testing) — testing an
+  agent offline: tool loop, tool error, provider failure, streaming events.
+- [`ktor-streaming-middleware`](examples/ktor-streaming-middleware) —
+  an SSE order assistant with a budget, a tool timeout, and a cancel
+  tool only admins may run.
+
+```bash
+./gradlew :examples:ktor-chat:run
+./gradlew :examples:ktor-chat:test
+```
+
 ## Live test example
 
 `examples/live-test` runs invoke, streaming, tool calling, and structured

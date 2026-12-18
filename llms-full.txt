@@ -107,6 +107,10 @@ suspend fun main() {
 - README.md — full guide, comparison table, FAQ
 - DESIGN.md — positioning, principles, milestones
 - examples/live-test — real-endpoint smoke test
+- examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
+- examples/structured-output — invoke<T>() and handling StructuredOutputException
+- examples/fake-model-testing — offline agent tests with FakeModel
+- examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, approval
 - benchmarks/README.md — overhead benchmark methodology
 - AGENTS.md — guidance for coding agents working in this repo
 - llms-full.txt — extended machine-readable reference
