@@ -13,31 +13,33 @@ public enum class RunOutcome {
     InvalidOutput,
     CheckpointFailure,
     CleanupFailure,
+    AuthorizationDenied,
 }
 
 public sealed class KaitException(
     message: String,
     cause: Throwable? = null,
     public open val outcome: RunOutcome = RunOutcome.ProviderFailure,
+    public open val code: String = "KAIT-E100",
 ) : Exception(message, cause)
 
 public class ProviderException(
     public val statusCode: Int?,
     message: String,
     cause: Throwable? = null,
-) : KaitException(message, cause)
+) : KaitException(message, cause, code = "KAIT-E301")
 
 public class RateLimitException(
     public val retryAfter: Duration = 1.seconds,
     message: String = "Rate limited by provider; retry after $retryAfter.",
     cause: Throwable? = null,
-) : KaitException(message, cause)
+) : KaitException(message, cause, code = "KAIT-E302")
 
 public class ToolException(
     public val toolName: String,
     message: String,
     cause: Throwable? = null,
-) : KaitException(message, cause, RunOutcome.ToolFailure)
+) : KaitException(message, cause, RunOutcome.ToolFailure, "KAIT-E104")
 
 public class MaxStepsExceededException(
     public val maxSteps: Int,
@@ -51,16 +53,17 @@ public class MaxStepsExceededException(
         "Raise maxSteps or simplify the task; partial progress is on " +
         "exception.messages, exception.usage, and exception.completedToolCalls.",
     outcome = RunOutcome.BudgetExceeded,
+    code = "KAIT-E101",
 )
 
 public class LimitExceededException(
     message: String,
-) : KaitException(message, outcome = RunOutcome.BudgetExceeded)
+) : KaitException(message, outcome = RunOutcome.BudgetExceeded, code = "KAIT-E102")
 
 public class NeedsHumanException(
     message: String,
     cause: Throwable? = null,
-) : KaitException(message, cause, RunOutcome.NeedsHuman)
+) : KaitException(message, cause, RunOutcome.NeedsHuman, "KAIT-E108")
 
 public class CleanupTimeoutException(
     public val timeout: Duration,
@@ -70,18 +73,19 @@ public class CleanupTimeoutException(
         "hooks or raise cleanupTimeout in createAgent { cleanupTimeout = ... }.",
     cause,
     RunOutcome.CleanupFailure,
+    "KAIT-E107",
 )
 
 public class StructuredOutputException(
     message: String,
     cause: Throwable? = null,
-) : KaitException(message, cause, RunOutcome.InvalidOutput)
+) : KaitException(message, cause, RunOutcome.InvalidOutput, "KAIT-E105")
 
 public class CheckpointException(
     public val result: AgentResult,
     message: String,
     cause: Throwable? = null,
-) : KaitException(message, cause, RunOutcome.CheckpointFailure)
+) : KaitException(message, cause, RunOutcome.CheckpointFailure, "KAIT-E106")
 
 public class KaitTimeoutException(
     public val timeout: Duration,
@@ -91,4 +95,32 @@ public class KaitTimeoutException(
         "{ timeout = ... }, set timeout = null to disable it, or shorten the task.",
     cause,
     RunOutcome.BudgetExceeded,
+    "KAIT-E103",
 )
+
+public class KaitConfigurationException(
+    override val code: String,
+    message: String,
+    cause: Throwable? = null,
+) : KaitException("$code: $message", cause, RunOutcome.InvalidOutput, code)
+
+public class ToolAuthorizationException(
+    public val toolName: String,
+    message: String = "Authorization denied for write capability '$toolName', " +
+        "so it was not executed. Check the authorization policy and the " +
+        "caller's permissions; do not retry without changed permissions.",
+    cause: Throwable? = null,
+) : KaitException(
+    "KAIT-E109: $message",
+    cause,
+    RunOutcome.AuthorizationDenied,
+    "KAIT-E109",
+)
+
+public class ToolApprovalDeniedException(
+    public val toolName: String,
+    message: String = "Approval denied for write capability '$toolName', " +
+        "so it was not executed. Ask the approver again only with new " +
+        "information, or choose a read-only alternative.",
+    cause: Throwable? = null,
+) : KaitException("KAIT-E110: $message", cause, RunOutcome.NeedsHuman, "KAIT-E110")
