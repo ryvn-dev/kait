@@ -12,7 +12,7 @@ class AlphaClosureKtorTest {
     fun `tool denial maps by code to 403 with KAIT code`() {
         val (status, body) = ToolDeniedException("purchase.create", "no").toHttpError()
         assertEquals(HttpStatusCode.Forbidden, status)
-        assertEquals("approval_denied", body.error.type)
+        assertEquals("tool_denied", body.error.type)
         assertEquals("KAIT-E114", body.error.code)
     }
 
