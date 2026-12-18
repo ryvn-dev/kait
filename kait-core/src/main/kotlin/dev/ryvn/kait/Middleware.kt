@@ -152,9 +152,11 @@ public class RetryMiddleware<C>(
     public val maxRetries: Int = 3,
     public val initialBackoff: Duration = 200.milliseconds,
     public val maxBackoff: Duration = 5.seconds,
+    public val maxRetryAfter: Duration = 60.seconds,
 ) : AgentMiddleware<C> {
     init {
         require(maxRetries >= 0) { "maxRetries must not be negative." }
+        require(maxRetryAfter >= Duration.ZERO) { "maxRetryAfter must not be negative." }
     }
 
     override suspend fun wrapModelCall(
@@ -185,7 +187,9 @@ public class RetryMiddleware<C>(
     }
 
     private fun backoff(e: Exception, attempt: Int): Duration {
-        if (e is RateLimitException && e.retryAfter > Duration.ZERO) return e.retryAfter
+        if (e is RateLimitException && e.retryAfter > Duration.ZERO) {
+            return minOf(e.retryAfter, maxRetryAfter)
+        }
         val exponential = initialBackoff.inWholeMilliseconds shl min(attempt, 10)
         val capped = min(exponential, maxBackoff.inWholeMilliseconds)
         return (capped / 2 + Random.nextLong(capped / 2 + 1)).milliseconds
@@ -196,7 +200,9 @@ public fun <C> retryMiddleware(
     maxRetries: Int = 3,
     initialBackoff: Duration = 200.milliseconds,
     maxBackoff: Duration = 5.seconds,
-): AgentMiddleware<C> = RetryMiddleware(maxRetries, initialBackoff, maxBackoff)
+    maxRetryAfter: Duration = 60.seconds,
+): AgentMiddleware<C> =
+    RetryMiddleware(maxRetries, initialBackoff, maxBackoff, maxRetryAfter)
 
 public fun <C> modelCallLimitMiddleware(limit: Int): AgentMiddleware<C> =
     ModelCallLimitMiddleware(limit)

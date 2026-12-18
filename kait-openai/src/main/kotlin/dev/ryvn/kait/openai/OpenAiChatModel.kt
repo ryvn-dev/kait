@@ -56,6 +56,7 @@ public fun openAi(
     baseUrl: String = "https://api.openai.com/v1",
     api: OpenAiApi = OpenAiApi.ChatCompletions,
     reasoningEffort: String? = null,
+    structuredOutputStrict: Boolean = true,
     extraBody: JsonObject = JsonObject(emptyMap()),
     httpClient: HttpClient? = null,
     configureClient: HttpClientConfig<*>.() -> Unit = {},
@@ -65,6 +66,7 @@ public fun openAi(
     baseUrl = baseUrl,
     api = api,
     reasoningEffort = reasoningEffort,
+    structuredOutputStrict = structuredOutputStrict,
     extraBody = extraBody,
     httpClient = httpClient,
     configureClient = configureClient,
@@ -76,6 +78,7 @@ public class OpenAiChatModel(
     baseUrl: String = "https://api.openai.com/v1",
     public val api: OpenAiApi = OpenAiApi.ChatCompletions,
     private val reasoningEffort: String? = null,
+    private val structuredOutputStrict: Boolean = true,
     private val extraBody: JsonObject = JsonObject(emptyMap()),
     httpClient: HttpClient? = null,
     configureClient: HttpClientConfig<*>.() -> Unit = {},
@@ -225,8 +228,7 @@ public class OpenAiChatModel(
     private fun mapError(response: HttpResponse, bodyText: String): Exception {
         val summary = summarizeError(bodyText)
         return if (response.status.value == 429) {
-            val retryAfter = response.headers[HttpHeaders.RetryAfter]
-                ?.toLongOrNull()?.seconds ?: 1.seconds
+            val retryAfter = parseRetryAfter(response.headers[HttpHeaders.RetryAfter])
             RateLimitException(
                 retryAfter = retryAfter,
                 message = "Rate limited by provider (HTTP 429) from $endpoint: $summary",
@@ -362,13 +364,20 @@ public class OpenAiChatModel(
                 }
             }
             val responseSchema = request.responseSchema
-            if (responseSchema != null) {
+            if (responseSchema != null && isObjectSchema(responseSchema)) {
                 putJsonObject("text") {
                     putJsonObject("format") {
                         put("type", "json_schema")
                         put("name", request.responseSchemaName ?: "response")
-                        put("strict", true)
-                        put("schema", strictSchema(responseSchema))
+                        put("strict", structuredOutputStrict)
+                        put(
+                            "schema",
+                            if (structuredOutputStrict) {
+                                strictSchema(responseSchema)
+                            } else {
+                                responseSchema
+                            },
+                        )
                     }
                 }
             }
@@ -404,13 +413,20 @@ public class OpenAiChatModel(
             }
         }
         val responseSchema = request.responseSchema
-        if (responseSchema != null) {
+        if (responseSchema != null && isObjectSchema(responseSchema)) {
             putJsonObject("response_format") {
                 put("type", "json_schema")
                 putJsonObject("json_schema") {
                     put("name", request.responseSchemaName ?: "response")
-                    put("strict", true)
-                    put("schema", strictSchema(responseSchema))
+                    put("strict", structuredOutputStrict)
+                    put(
+                        "schema",
+                        if (structuredOutputStrict) {
+                            strictSchema(responseSchema)
+                        } else {
+                            responseSchema
+                        },
+                    )
                 }
             }
         }
@@ -835,6 +851,25 @@ public class OpenAiChatModel(
 }
 
 // Strict structured-output mode requires every property to be required.
+internal fun parseRetryAfter(
+    header: String?,
+    now: java.time.Instant = java.time.Instant.now(),
+): kotlin.time.Duration {
+    val value = header?.trim().orEmpty()
+    value.toLongOrNull()?.let { return it.coerceAtLeast(0).seconds }
+    val date = runCatching {
+        java.time.ZonedDateTime.parse(
+            value,
+            java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
+        ).toInstant()
+    }.getOrNull() ?: return 1.seconds
+    val millis = java.time.Duration.between(now, date).toMillis()
+    return (millis.coerceAtLeast(0) / 1000).seconds
+}
+
+private fun isObjectSchema(schema: JsonObject): Boolean =
+    schema["type"].stringOrNull() == "object" || schema.containsKey("properties")
+
 internal fun strictSchema(schema: JsonObject): JsonObject {
     val result = LinkedHashMap<String, JsonElement>()
     for ((key, value) in schema) {

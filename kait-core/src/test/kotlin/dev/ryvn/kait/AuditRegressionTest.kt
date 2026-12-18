@@ -444,7 +444,7 @@ class AuditRegressionTest {
                     Message.Assistant(
                         when {
                             lastUser == "classify" -> "bad json"
-                            lastUser.startsWith("classify") ->
+                            lastUser.startsWith("Your previous reply") ->
                                 "{\"label\":\"p\",\"score\":1.0}"
                             else -> "plain"
                         },

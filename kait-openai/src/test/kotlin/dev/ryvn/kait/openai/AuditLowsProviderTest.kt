@@ -1,0 +1,133 @@
+package dev.ryvn.kait.openai
+
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.ToolSpec
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+class AuditLowsProviderTest {
+    private val objectSchema = buildJsonObject {
+        put("type", "object")
+        put("properties", buildJsonObject {
+            put("label", buildJsonObject { put("type", "string") })
+        })
+    }
+
+    private val arraySchema = buildJsonObject {
+        put("type", "array")
+        put("items", buildJsonObject { put("type", "string") })
+    }
+
+    private fun request(
+        model: OpenAiChatModel,
+        schema: JsonObject,
+    ) = ModelRequest(
+        model = model,
+        messages = listOf(Message.User("hi")),
+        tools = listOf(
+            ToolSpec("t", "tool", buildJsonObject { put("type", "object") }),
+        ),
+        step = 0,
+        responseSchema = schema,
+        responseSchemaName = "Out",
+    )
+
+    private suspend fun captureBody(
+        api: OpenAiApi = OpenAiApi.ChatCompletions,
+        strict: Boolean = true,
+        extraBody: JsonObject = JsonObject(emptyMap()),
+        schema: JsonObject = objectSchema,
+    ): JsonObject {
+        var captured = ""
+        val engine = MockEngine { request ->
+            captured = (request.body as io.ktor.http.content.TextContent).text
+            val payload = if (api == OpenAiApi.Responses) {
+                """{"output":[{"type":"message","content":[{"type":"output_text","text":"{}"}]}],"status":"completed"}"""
+            } else {
+                """{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}"""
+            }
+            respond(
+                ByteReadChannel(payload),
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = null,
+            model = "m",
+            api = api,
+            structuredOutputStrict = strict,
+            extraBody = extraBody,
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        model.complete(request(model, schema))
+        return Json.parseToJsonElement(captured).jsonObject
+    }
+
+    @Test
+    fun retryAfterHttpDateParses() = runTest {
+        val date = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)
+            .plusSeconds(90)
+            .format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+        val engine = MockEngine {
+            respond(
+                ByteReadChannel("""{"error":{"message":"slow down"}}"""),
+                HttpStatusCode.TooManyRequests,
+                headersOf(
+                    HttpHeaders.ContentType to listOf("application/json"),
+                    HttpHeaders.RetryAfter to listOf(date),
+                ),
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = null,
+            model = "m",
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        val error = kotlin.test.assertFailsWith<dev.ryvn.kait.RateLimitException> {
+            model.complete(request(model, objectSchema))
+        }
+        assertTrue(error.retryAfter in 80.seconds..90.seconds)
+    }
+
+    @Test
+    fun strictStructuredOutputCanBeTurnedOff() = runTest {
+        val body = captureBody(strict = false)
+        val format = body["response_format"]!!.jsonObject["json_schema"]!!.jsonObject
+        assertEquals("false", format["strict"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun nonObjectRootSchemaOmitsNativeFormat() = runTest {
+        assertFalse(captureBody(schema = arraySchema).containsKey("response_format"))
+        val responses = captureBody(api = OpenAiApi.Responses, schema = arraySchema)
+        assertFalse(responses.containsKey("text"))
+    }
+
+    @Test
+    fun extraBodyToolChoiceWins() = runTest {
+        val body = captureBody(
+            extraBody = buildJsonObject { put("tool_choice", "none") },
+        )
+        assertEquals("none", body["tool_choice"]!!.jsonPrimitive.content)
+        assertTrue(body.containsKey("response_format"))
+    }
+}

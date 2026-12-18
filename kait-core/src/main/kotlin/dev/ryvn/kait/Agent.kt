@@ -1,6 +1,8 @@
 package dev.ryvn.kait
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -408,6 +410,9 @@ public open class Agent<C> internal constructor(
                     continue
                 }
 
+                if (step >= maxSteps - 1 && response.finishReason != FinishReason.LENGTH) {
+                    throw MaxStepsExceededException(maxSteps)
+                }
                 val toolResults = if (response.finishReason == FinishReason.LENGTH) {
                     toolCalls.map { call ->
                         toolError(
@@ -592,6 +597,21 @@ public open class Agent<C> internal constructor(
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
             try {
                 ToolResult(call.id, req.tool.execute(req.arguments, context))
+            } catch (e: TimeoutCancellationException) {
+                if (!currentCoroutineContext().isActive) throw e
+                if (throwOnToolError) {
+                    throw ToolException(
+                        call.name,
+                        "Tool '${call.name}' timed out: ${e.message}",
+                        e,
+                    )
+                }
+                ToolResult(
+                    call.id,
+                    "Error: Tool '${call.name}' timed out (${e.message}). " +
+                        "Retry with a narrower request or raise the tool timeout.",
+                    isError = true,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
