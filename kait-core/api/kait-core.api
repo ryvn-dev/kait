@@ -24,6 +24,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun getTimeout-FghU774 ()Lkotlin/time/Duration;
 	public final fun middleware (Lkotlin/jvm/functions/Function1;)V
 	public final fun policy (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
+	public final fun restrictTools (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
 	public final fun setCheckpointer (Ldev/ryvn/kait/Checkpointer;)V
 	public final fun setCleanupTimeout-BwNAW2A (Lkotlin/time/Duration;)V
 	public final fun setMaxParallelTools (I)V
@@ -870,6 +871,27 @@ public final class dev/ryvn/kait/ToolCallRequest {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class dev/ryvn/kait/ToolDecision {
+}
+
+public final class dev/ryvn/kait/ToolDecision$Allow : dev/ryvn/kait/ToolDecision {
+	public static final field INSTANCE Ldev/ryvn/kait/ToolDecision$Allow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/ToolDecision$Deny : dev/ryvn/kait/ToolDecision {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/ToolDecision$Deny;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ToolDecision$Deny;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolDecision$Deny;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/ryvn/kait/ToolDeniedException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getReason ()Ljava/lang/String;
@@ -963,6 +985,8 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public fun <init> ()V
 	public final fun add (Ldev/ryvn/kait/Tool;)V
 	public final fun build ()Ljava/util/List;
+	public final fun registerReadTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function3;)V
+	public final fun registerWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function4;)V
 	public final fun tool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function3;)V
 	public final fun tool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;)V
 }
