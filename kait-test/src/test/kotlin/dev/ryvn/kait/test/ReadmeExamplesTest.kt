@@ -1,28 +1,57 @@
 package dev.ryvn.kait.test
 
 import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.AgentListener
 import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.GuardrailResult
+import dev.ryvn.kait.GuardrailStage
+import dev.ryvn.kait.GuardrailTripwireException
 import dev.ryvn.kait.InMemoryCheckpointer
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelCallRecord
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.RunSummary
+import dev.ryvn.kait.TokenPricing
+import dev.ryvn.kait.ToolCallRecord
+import dev.ryvn.kait.Usage
+import dev.ryvn.kait.approvalMiddleware
+import dev.ryvn.kait.budgetMiddleware
 import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.inputGuardrailMiddleware
+import dev.ryvn.kait.listenerMiddleware
+import dev.ryvn.kait.outputGuardrailMiddleware
+import dev.ryvn.kait.summarizationMiddleware
+import dev.ryvn.kait.toolOutputLimitMiddleware
+import dev.ryvn.kait.toolTimeoutMiddleware
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 data class WeatherInput(val city: String)
 
 @Serializable
 data class Sentiment(val label: String, val score: Double)
+
+@Serializable
+data class OrderQuery(val customerId: String)
+
+@Serializable
+data class RefundInput(val orderId: String)
 
 class ReadmeExamplesTest {
 
@@ -180,5 +209,165 @@ class ReadmeExamplesTest {
         }
         val result = agent.invoke("Hi")
         assertEquals("Hello from the fake model.", result.text)
+    }
+
+    @Test
+    fun `cost and content guardrails example`() = runTest {
+        val agent = createAgent {
+            model = FakeModel.scripted("The build server is ci.corp.internal.", "All good.")
+            systemPrompt = "You are a helpful assistant."
+
+            middleware {
+                use(budgetMiddleware(
+                    maxTokens = 50_000,
+                    maxCost = 0.25,
+                    pricing = TokenPricing(inputPerMillionTokens = 0.15, outputPerMillionTokens = 0.60),
+                ))
+                use(inputGuardrailMiddleware("no-credentials") { text ->
+                    if ("password" in text.lowercase()) GuardrailResult.Tripwire("message contains a credential")
+                    else GuardrailResult.Pass
+                })
+                use(outputGuardrailMiddleware("no-internal-hosts") { text ->
+                    if ("corp.internal" in text) GuardrailResult.Tripwire("answer names an internal host")
+                    else GuardrailResult.Pass
+                })
+            }
+        }
+        val input = assertFailsWith<GuardrailTripwireException> { agent.invoke("My Password is hunter2") }
+        assertEquals(GuardrailStage.INPUT, input.stage)
+        val output = assertFailsWith<GuardrailTripwireException> { agent.invoke("Where is the build server?") }
+        assertEquals(GuardrailStage.OUTPUT, output.stage)
+        assertEquals("All good.", agent.invoke("Status?").text)
+    }
+
+    @Test
+    fun `tool timeouts output limits and approval example`() = runTest {
+        val searched = mutableListOf<String>()
+        val refunded = mutableListOf<String>()
+        val orders = object {
+            suspend fun search(customerId: String): String {
+                searched += customerId
+                delay(20.seconds)
+                return "x".repeat(10_000)
+            }
+        }
+        val payments = object {
+            fun refund(orderId: String): String {
+                refunded += orderId
+                return "refunded $orderId"
+            }
+        }
+        val refundPolicy = object {
+            fun allows(arguments: JsonObject): Boolean = arguments["orderId"]!!.jsonPrimitive.content == "small-1"
+        }
+        val model = FakeModel.ofSteps(
+            FakeStep.ToolCallStep("search_orders", buildJsonObject { put("customerId", "c-1") }, id = "call_search"),
+            FakeStep.ToolCallStep("issue_refund", buildJsonObject { put("orderId", "big-9") }, id = "call_big"),
+            FakeStep.ToolCallStep("issue_refund", buildJsonObject { put("orderId", "small-1") }, id = "call_small"),
+            FakeStep.reply("Done."),
+        )
+        val agent = createAgent {
+            this.model = model
+            tools {
+                tool<OrderQuery>("search_orders", "Search a customer's orders") { input ->
+                    orders.search(input.customerId)
+                }
+                tool<RefundInput>("issue_refund", "Refund an order") { input ->
+                    payments.refund(input.orderId)
+                }
+            }
+
+            middleware {
+                use(toolTimeoutMiddleware(10.seconds, perTool = mapOf("search_orders" to 30.seconds)))
+                use(toolOutputLimitMiddleware(maxChars = 8_000))
+                use(approvalMiddleware(appliesTo = { it.name == "issue_refund" }) { request ->
+                    if (refundPolicy.allows(request.arguments)) ApprovalDecision.Allow
+                    else ApprovalDecision.Deny("refunds over the limit need a human")
+                })
+            }
+        }
+        assertEquals("Done.", agent.invoke("Refund my last order.").text)
+        val results = model.requests.last().messages.filterIsInstance<Message.ToolResult>()
+        assertTrue(results[0].text.startsWith("x".repeat(8_000) + "\n\n[Output truncated"))
+        assertEquals("Error: tool call denied: refunds over the limit need a human", results[1].text)
+        assertTrue(results[1].isError)
+        assertEquals("refunded small-1", results[2].text)
+        assertEquals(listOf("c-1"), searched)
+        assertEquals(listOf("small-1"), refunded)
+    }
+
+    @Test
+    fun `run observability example`() = runTest {
+        val recorded = mutableListOf<String>()
+        val metrics = object {
+            fun recordModelCall(duration: Duration, usage: Usage?, failed: Boolean) {
+                recorded += "model failed=$failed usage=$usage"
+            }
+
+            fun recordToolCall(name: String, duration: Duration, isError: Boolean) {
+                recorded += "tool $name isError=$isError"
+            }
+
+            fun recordRun(steps: Int, usage: Usage) {
+                recorded += "run steps=$steps"
+            }
+        }
+
+        class MetricsListener : AgentListener<Unit> {
+            override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
+                metrics.recordModelCall(call.duration, call.usage, failed = call.error != null)
+            }
+
+            override suspend fun onToolCall(call: ToolCallRecord, context: Unit) {
+                metrics.recordToolCall(call.name, call.duration, call.isError)
+            }
+
+            override suspend fun onRunEnd(run: RunSummary, context: Unit) {
+                metrics.recordRun(run.steps, run.usage)
+            }
+        }
+
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.error(RateLimitException()),
+                FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Taipei") }),
+                FakeStep.reply("Sunny."),
+            )
+            tools { tool<WeatherInput>("get_weather", "Get weather") { "Sunny" } }
+            middleware { use(listenerMiddleware(MetricsListener())) }
+        }
+        assertEquals("Sunny.", agent.invoke("Weather?").text)
+        assertEquals(
+            listOf(
+                "model failed=true usage=null",
+                "model failed=false usage=${Usage(10, 5)}",
+                "tool get_weather isError=false",
+                "model failed=false usage=${Usage(10, 5)}",
+            ),
+            recorded.dropLast(1),
+        )
+        assertTrue(recorded.last().startsWith("run steps="))
+    }
+
+    @Test
+    fun `long conversations example`() = runTest {
+        val summarizer = FakeModel { ModelResponse(Message.Assistant("The user asked about orders."), Usage(1, 1)) }
+        val chat = FakeModel { ModelResponse(Message.Assistant("ok"), Usage(1, 1)) }
+
+        val agent = createAgent {
+            model = chat
+            checkpointer = InMemoryCheckpointer()
+            middleware {
+                use(summarizationMiddleware(summarizer, triggerTokens = 60_000))
+            }
+        }
+        repeat(30) { agent.invoke("q".repeat(10_000), threadId = "t1") }
+        assertEquals(1, summarizer.requests.size)
+        val sent = chat.requests.last().messages
+        assertEquals(
+            Message.User("Here is a summary of the conversation to date:\n\nThe user asked about orders."),
+            sent.first(),
+        )
+        assertTrue(sent.size < 60)
     }
 }

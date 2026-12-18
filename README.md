@@ -241,6 +241,8 @@ model-call attempt, including retries, per run), and
 `toolCallLimitMiddleware(limit)` (runaway-loop guardrail; counted
 per run, so one shared instance is safe across concurrent
 requests). Register them with `middleware { use(retryMiddleware()) }`.
+Budgets, guardrails, tool limits, approval, listeners, and
+summarization are covered in [Production middleware](#production-middleware).
 
 State returned by hooks is honored: an `afterModel` hook that
 rewrites the assistant message controls the result text and which
@@ -251,6 +253,172 @@ streamed `Token` events are already delivered before `afterModel`
 runs, so redaction there cannot retract them — redact in
 `wrapModelCall` or buffer tokens if the client must never see the
 original text.
+
+## Production middleware
+
+The guardrails a production chatbot needs ship as more factory
+functions. Each one is ordinary middleware: register it with
+`use(...)`, combine as many as you need, and share one instance
+across requests — per-run state lives in the run, never on the
+instance.
+
+| Factory | Default | On a hit |
+|---|---|---|
+| `budgetMiddleware(maxTokens, maxCost, pricing)` | no default; pass a limit | `BudgetExceededException` |
+| `inputGuardrailMiddleware(name) { text -> }` | — | `GuardrailTripwireException` before any model call |
+| `outputGuardrailMiddleware(name) { text -> }` | — | `GuardrailTripwireException` |
+| `toolTimeoutMiddleware(timeout, perTool)` | `onTimeout = ERROR_RESULT` | error result the model sees, or `ToolTimeoutException` |
+| `toolOutputLimitMiddleware(maxChars, perTool)` | `onOverflow = TRUNCATE` | truncated text with a notice, or an error result |
+| `approvalMiddleware(appliesTo) { request -> }` | every tool, `onDeny = ERROR_RESULT` | error result the model sees, or `ToolDeniedException` |
+| `listenerMiddleware(listener)` | — | observes only |
+| `summarizationMiddleware(model, triggerTokens)` | `keepMessages = 20`, `retries = 2` | older history replaced by one summary |
+
+### Cost and content guardrails
+
+```kotlin
+val agent = createAgent {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    systemPrompt = "You are a helpful assistant."
+
+    middleware {
+        use(budgetMiddleware(
+            maxTokens = 50_000,
+            maxCost = 0.25,
+            pricing = TokenPricing(inputPerMillionTokens = 0.15, outputPerMillionTokens = 0.60),
+        ))
+        use(inputGuardrailMiddleware("no-credentials") { text ->
+            if ("password" in text.lowercase()) GuardrailResult.Tripwire("message contains a credential")
+            else GuardrailResult.Pass
+        })
+        use(outputGuardrailMiddleware("no-internal-hosts") { text ->
+            if ("corp.internal" in text) GuardrailResult.Tripwire("answer names an internal host")
+            else GuardrailResult.Pass
+        })
+    }
+}
+```
+
+`budgetMiddleware` counts the run's usage against `maxTokens`,
+`maxCost` (priced by `TokenPricing`), or both. The budget is a soft
+ceiling: it is checked before each model call and before tools run,
+so the call that crosses the limit completes and a run can overshoot
+by one model call. A final answer that crosses the limit is still
+returned. When a provider reports no usage, the call is estimated
+with `TokenEstimator.Approximate` (about four characters per token).
+
+The input guardrail checks the latest user message once, before the
+first model call; a tripwire throws and saves nothing to history.
+The output guardrail checks every final answer (responses that call
+tools are skipped) and is never retried. Under `invoke` a blocked
+answer is never returned. Under `stream()` the check runs after the
+response is complete, so its tokens were already delivered: the
+flow then throws instead of emitting `Completed`. Buffer tokens if a
+client must never see blocked text. Exception messages name the
+guardrail and your reason, never the checked text.
+
+### Tool timeouts, output limits, and approval
+
+```kotlin
+val agent = createAgent {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    tools {
+        tool<OrderQuery>("search_orders", "Search a customer's orders") { input ->
+            orders.search(input.customerId)
+        }
+        tool<RefundInput>("issue_refund", "Refund an order") { input ->
+            payments.refund(input.orderId)
+        }
+    }
+
+    middleware {
+        use(toolTimeoutMiddleware(10.seconds, perTool = mapOf("search_orders" to 30.seconds)))
+        use(toolOutputLimitMiddleware(maxChars = 8_000))
+        use(approvalMiddleware(appliesTo = { it.name == "issue_refund" }) { request ->
+            if (refundPolicy.allows(request.arguments)) ApprovalDecision.Allow
+            else ApprovalDecision.Deny("refunds over the limit need a human")
+        })
+    }
+}
+```
+
+These limits act at the tool boundary. A timed-out tool is
+cancelled and the model receives an error result it can react to
+(`onTimeout = ToolTimeoutBehavior.THROW` fails the run with
+`ToolTimeoutException` instead); cancellation is cooperative, so
+blocking code must be interruptible, and side effects that already
+happened are not undone. The run `timeout` still bounds the whole
+invoke and surfaces as `KaitTimeoutException`. The output limit
+trims the result the model sees after the tool returns, with a
+notice asking for a narrower request; it does not bound what the
+tool fetches, and `onOverflow = ToolOutputOverflow.ERROR_RESULT`
+replaces oversized output with an error result.
+
+`approvalMiddleware` calls your `decide` function before each
+matching tool call; a denied call never runs, and the model sees
+the denial as an error result (`onDeny = ApprovalDenyBehavior.THROW`
+fails the run with `ToolDeniedException`). Approval is synchronous:
+the run waits for `decide` inside the invoke `timeout`. It is not a
+human-in-the-loop pause and resume — a run cannot be suspended,
+stored, and continued later. Side-effecting tools can dedupe retried
+runs on `ToolCallRequest.idempotencyKey`.
+
+### Run observability
+
+```kotlin
+class MetricsListener : AgentListener<Unit> {
+    override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
+        metrics.recordModelCall(call.duration, call.usage, failed = call.error != null)
+    }
+
+    override suspend fun onToolCall(call: ToolCallRecord, context: Unit) {
+        metrics.recordToolCall(call.name, call.duration, call.isError)
+    }
+
+    override suspend fun onRunEnd(run: RunSummary, context: Unit) {
+        metrics.recordRun(run.steps, run.usage)
+    }
+}
+
+val agent = createAgent {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    middleware { use(listenerMiddleware(MetricsListener())) }
+}
+```
+
+`AgentListener` has four no-op callbacks: `onRunStart`,
+`onModelCall`, `onToolCall`, and `onRunEnd`, which also runs when the
+run fails. With the built-in retries, every model-call attempt is
+recorded, failures included, with its duration, usage, and error. Listeners observe
+only. Callbacks run inline, so keep them fast; a listener failure on
+a successful call fails the run, and on a failed call it is attached
+to the original error as suppressed.
+
+### Long conversations
+
+```kotlin
+val summarizer = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+
+val agent = createAgent {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o")
+    checkpointer = InMemoryCheckpointer()
+    middleware {
+        use(summarizationMiddleware(summarizer, triggerTokens = 60_000))
+    }
+}
+```
+
+Before each model call, if the estimated history reaches
+`triggerTokens`, older messages are replaced by one summary and at
+least the last `keepMessages` (default 20) are kept, starting at a user
+message so tool calls stay paired with their results. The summary
+comes from the model you pass explicitly; it is never streamed as
+tokens, its usage is added to the run, and the compacted history is
+what the checkpointer saves. A summary call that fails fails the run
+and leaves stored history untouched. If the kept messages alone are
+still over the trigger, the run does not compact again while it
+stays over; it compacts again once history drops under and grows
+back. Token counts are estimates (`TokenEstimator.Approximate` by
+default); pass your own `estimator` for an exact tokenizer.
 
 ## Typed per-request context
 
@@ -429,8 +597,9 @@ server-side:
 
 Types: `bad_request` (400), `unauthorized` (401), `rate_limited`
 (429), `provider_error` (502), `structured_output` (502), `timeout`
-(504), `limit_exceeded` (422), `tool_error`, `checkpoint_failed`,
-and `internal_error` (500). On the stream route the same body
+(504), `limit_exceeded` (422), `budget_exceeded` and
+`guardrail_tripwire` (422), `tool_timeout` (504), `tool_error`,
+`checkpoint_failed`, and `internal_error` (500). On the stream route the same body
 arrives as the terminal `error` event instead of `completed`, since
 the `200` and earlier tokens are already sent. Request-size and
 rate limits stay with your application (Ktor plugins or your
@@ -596,9 +765,9 @@ framework.
 
 - **0.1** — `createAgent`, six middleware hooks, tools, structured output,
   in-memory checkpointer, OpenAI-compatible provider, Ktor integration,
-  fake model for tests.
-- **0.2** — Anthropic and Gemini providers, summarization and
-  human-in-the-loop middleware, persistent checkpointers.
+  production middleware, fake model for tests.
+- **0.2** — Anthropic and Gemini providers, human-in-the-loop pause and
+  resume, persistent checkpointers.
 - **0.3** — minimal RAG: embeddings, chunking, vector store interface
   (in-memory and pgvector).
 - **1.0** — API freeze, documentation site, stable release on Maven Central.
