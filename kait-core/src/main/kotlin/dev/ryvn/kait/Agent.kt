@@ -470,17 +470,15 @@ public open class Agent<C> internal constructor(
                     lastAssistant
                 }
                 val toolCalls = effectiveMessage.toolCalls
-                if (structured != null && response.finishReason == FinishReason.Length) {
-                    throw StructuredOutputException(
-                        "Model output was truncated (finishReason=LENGTH) before the " +
-                            "${structured.typeName} JSON was complete. Raise the " +
-                            "provider max output tokens or shorten the prompt, then retry.",
-                        kind = StructuredOutputFailure.Truncated,
-                    )
-                }
-                if (toolCalls.isEmpty() || repairStartIndex != null) {
+                if (toolCalls.isEmpty() || repairStartIndex != null ||
+                    (structured != null && response.finishReason == FinishReason.Length)
+                ) {
                     val validation = when {
                         structured == null -> null
+                        response.finishReason == FinishReason.Length -> StructuredValidation(
+                            "reply truncated (finishReason=LENGTH)",
+                            StructuredOutputFailure.Truncated,
+                        )
                         toolCalls.isNotEmpty() -> StructuredValidation(
                             "tool calls are not allowed while repairing structured output",
                             StructuredOutputFailure.Schema,
@@ -512,10 +510,12 @@ public open class Agent<C> internal constructor(
                     }
                     lastStructuredError = validationError
                     if (repairsUsed >= structuredRepairAttempts) {
-                        val domainReason = if (validation.kind == StructuredOutputFailure.Domain) {
-                            ": $validationError"
-                        } else {
-                            ""
+                        val domainReason = when (validation.kind) {
+                            StructuredOutputFailure.Domain -> ": $validationError"
+                            StructuredOutputFailure.Truncated ->
+                                ": reply truncated (finishReason=LENGTH); raise the " +
+                                    "provider max output tokens or shorten the prompt"
+                            else -> ""
                         }
                         throw StructuredOutputException(
                             "Structured output for ${structured!!.typeName} failed " +

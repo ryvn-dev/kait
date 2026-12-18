@@ -81,6 +81,7 @@ class GateATest {
     @Test
     fun `structured output truncated by LENGTH throws naming the fix`() = runTest {
         val agent = createAgent {
+            structuredRepairAttempts = 0
             model = FakeModel.ofSteps(
                 FakeStep.Reply(
                     text = "{\"label\":\"positive\",\"sco",
