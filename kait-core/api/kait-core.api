@@ -3,6 +3,8 @@ public class dev/ryvn/kait/Agent {
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun invokeStructured (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invokeStructured$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun manifest ()Lkotlinx/serialization/json/JsonObject;
+	public final fun manifestJson ()Ljava/lang/String;
 	public final fun stream (Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun stream (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }
@@ -179,6 +181,14 @@ public final class dev/ryvn/kait/AgentState {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/ryvn/kait/Approval : java/lang/Enum {
+	public static final field NotRequired Ldev/ryvn/kait/Approval;
+	public static final field Required Ldev/ryvn/kait/Approval;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/Approval;
+	public static fun values ()[Ldev/ryvn/kait/Approval;
+}
+
 public abstract interface class dev/ryvn/kait/ApprovalDecision {
 }
 
@@ -228,9 +238,53 @@ public final class dev/ryvn/kait/BudgetMiddlewareKt {
 	public static synthetic fun budgetMiddleware$default (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Ldev/ryvn/kait/TokenEstimator;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 }
 
+public final class dev/ryvn/kait/CapabilityBuilder {
+	public final fun approve (Lkotlin/jvm/functions/Function2;)V
+	public final fun approve (Lkotlin/jvm/functions/Function3;)V
+	public final fun authorization (Lkotlin/jvm/functions/Function2;)V
+	public final fun authorization (Lkotlin/jvm/functions/Function3;)V
+	public final fun execute (Lkotlin/jvm/functions/Function2;)V
+	public final fun execute (Lkotlin/jvm/functions/Function3;)V
+	public final fun getApproval ()Ldev/ryvn/kait/Approval;
+	public final fun getEffect ()Ldev/ryvn/kait/ToolEffect;
+	public final fun idempotencyKey (Lkotlin/jvm/functions/Function1;)V
+	public final fun setApproval (Ldev/ryvn/kait/Approval;)V
+	public final fun setEffect (Ldev/ryvn/kait/ToolEffect;)V
+}
+
+public final class dev/ryvn/kait/CapabilityKt {
+	public static final fun registerCapability (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class dev/ryvn/kait/CapabilityMetadata {
+	public fun <init> ()V
+	public fun <init> (Ldev/ryvn/kait/ToolEffect;ZLdev/ryvn/kait/Approval;ZZ)V
+	public synthetic fun <init> (Ldev/ryvn/kait/ToolEffect;ZLdev/ryvn/kait/Approval;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/ryvn/kait/ToolEffect;
+	public final fun component2 ()Z
+	public final fun component3 ()Ldev/ryvn/kait/Approval;
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun copy (Ldev/ryvn/kait/ToolEffect;ZLdev/ryvn/kait/Approval;ZZ)Ldev/ryvn/kait/CapabilityMetadata;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/CapabilityMetadata;Ldev/ryvn/kait/ToolEffect;ZLdev/ryvn/kait/Approval;ZZILjava/lang/Object;)Ldev/ryvn/kait/CapabilityMetadata;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApproval ()Ldev/ryvn/kait/Approval;
+	public final fun getEffect ()Ldev/ryvn/kait/ToolEffect;
+	public final fun getHasApprovalHandler ()Z
+	public final fun getHasAuthorization ()Z
+	public final fun getHasIdempotencyKey ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class dev/ryvn/kait/ChatModel {
 	public abstract fun complete (Ldev/ryvn/kait/ModelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getProviderKind ()Ljava/lang/String;
 	public abstract fun stream (Ldev/ryvn/kait/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class dev/ryvn/kait/ChatModel$DefaultImpls {
+	public static fun getProviderKind (Ldev/ryvn/kait/ChatModel;)Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/CheckpointException : dev/ryvn/kait/KaitException {
@@ -315,11 +369,18 @@ public final class dev/ryvn/kait/InMemoryCheckpointer : dev/ryvn/kait/Checkpoint
 	public fun save (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/KaitConfigurationException : dev/ryvn/kait/KaitException {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCode ()Ljava/lang/String;
+}
+
 public abstract interface annotation class dev/ryvn/kait/KaitDsl : java/lang/annotation/Annotation {
 }
 
 public abstract class dev/ryvn/kait/KaitException : java/lang/Exception {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/RunOutcome;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/RunOutcome;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCode ()Ljava/lang/String;
 	public fun getOutcome ()Ldev/ryvn/kait/RunOutcome;
 }
 
@@ -627,6 +688,7 @@ public final class dev/ryvn/kait/RetryMiddleware : dev/ryvn/kait/AgentMiddleware
 }
 
 public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
+	public static final field AuthorizationDenied Ldev/ryvn/kait/RunOutcome;
 	public static final field BudgetExceeded Ldev/ryvn/kait/RunOutcome;
 	public static final field Cancelled Ldev/ryvn/kait/RunOutcome;
 	public static final field CheckpointFailure Ldev/ryvn/kait/RunOutcome;
@@ -695,10 +757,23 @@ public final class dev/ryvn/kait/TokenPricing {
 }
 
 public final class dev/ryvn/kait/Tool {
+	public final fun getCapability ()Ldev/ryvn/kait/CapabilityMetadata;
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getParameters ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getSpec ()Ldev/ryvn/kait/ToolSpec;
+}
+
+public final class dev/ryvn/kait/ToolApprovalDeniedException : dev/ryvn/kait/KaitException {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getToolName ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/ToolAuthorizationException : dev/ryvn/kait/KaitException {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getToolName ()Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/ToolCall {
@@ -767,16 +842,18 @@ public final class dev/ryvn/kait/ToolCallRecord {
 }
 
 public final class dev/ryvn/kait/ToolCallRequest {
-	public fun <init> (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;)V
-	public synthetic fun <init> (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ldev/ryvn/kait/ToolCall;
 	public final fun component2 ()Ldev/ryvn/kait/Tool;
 	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;)Ldev/ryvn/kait/ToolCallRequest;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolCallRequest;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ToolCallRequest;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolCallRequest;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getCall ()Ldev/ryvn/kait/ToolCall;
+	public final fun getDeclaredIdempotencyKey ()Ljava/lang/String;
 	public final fun getIdempotencyKey ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getRunId ()Ljava/lang/String;
@@ -789,6 +866,14 @@ public final class dev/ryvn/kait/ToolDeniedException : dev/ryvn/kait/KaitExcepti
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getReason ()Ljava/lang/String;
 	public final fun getToolName ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/ToolEffect : java/lang/Enum {
+	public static final field Read Ldev/ryvn/kait/ToolEffect;
+	public static final field Write Ldev/ryvn/kait/ToolEffect;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ToolEffect;
+	public static fun values ()[Ldev/ryvn/kait/ToolEffect;
 }
 
 public final class dev/ryvn/kait/ToolException : dev/ryvn/kait/KaitException {

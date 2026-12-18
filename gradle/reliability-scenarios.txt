@@ -32,3 +32,5 @@ class dev.ryvn.kait.openai.AuditLowsProviderTest = matched only
 class dev.ryvn.kait.openai.OpenAiChatModelTest = matched only
 class dev.ryvn.kait.openai.ResponsesApiTest = matched only
 class dev.ryvn.kait.ktor.KaitKtorTest = matched only
+class dev.ryvn.kait.CapabilityMiddlewareTest = approval/guardrail/budget
+class dev.ryvn.kait.ConcurrentRunMiddlewareTest = concurrency on one agent
