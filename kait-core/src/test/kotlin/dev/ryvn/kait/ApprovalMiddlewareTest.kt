@@ -397,4 +397,54 @@ class ApprovalMiddlewareTest {
         val policies = agent.manifest()["policies"]!!.toString()
         assertTrue("\"approval\"" in policies, policies)
     }
+
+    @Test
+    fun `a call denied by approval does not count toward the tool call limit in either order`() = runTest {
+        for (approvalFirst in listOf(true, false)) {
+            var runs = 0
+            val model = FakeModel.ofSteps(
+                FakeStep.ToolCallStep(name = "lookup", arguments = buildJsonObject { put("city", "blocked") }, id = "call_1"),
+                FakeStep.ToolCallStep(name = "lookup", arguments = city, id = "call_2"),
+                FakeStep.reply("Done."),
+            )
+            val approval = approvalMiddleware<Unit> { request ->
+                if (request.arguments.toString().contains("blocked")) {
+                    ApprovalDecision.Deny("blocked city")
+                } else {
+                    ApprovalDecision.Allow
+                }
+            }
+            val limit = toolCallLimitMiddleware<Unit>(1)
+            val agent = createAgent {
+                this.model = model
+                tools {
+                    tool<CityInput>("lookup", "Lookup") { input ->
+                        runs++
+                        "pong-${input.city}"
+                    }
+                }
+                middleware {
+                    if (approvalFirst) {
+                        use(approval)
+                        use(limit)
+                    } else {
+                        use(limit)
+                        use(approval)
+                    }
+                }
+            }
+            val result = agent.invoke("go")
+            assertEquals("Done.", result.text, "approvalFirst=$approvalFirst")
+            assertEquals(1, runs, "approvalFirst=$approvalFirst")
+            assertEquals(
+                Message.ToolResult("call_2", "pong-A", isError = false),
+                lastToolResultOf(model, "call_2"),
+                "approvalFirst=$approvalFirst",
+            )
+        }
+    }
+
+    private fun lastToolResultOf(model: FakeModel, callId: String): Message.ToolResult =
+        model.requests.last().messages.filterIsInstance<Message.ToolResult>()
+            .single { it.toolCallId == callId }
 }
