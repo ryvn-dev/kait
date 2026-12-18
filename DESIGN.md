@@ -478,12 +478,13 @@ framework overhead <=25 us p50; idle RSS <=160 MB JVM / <=48 MB
 native; core jar <=250 KB; chatbot fat jar <=20 MB; native binary
 <=50 MB. Core stays reflection-free and native-image friendly.
 
-Repository description (proposed 2026-12-18 AX reframe, owner to
-apply on GitHub): "Kait — Kotlin AI Toolkit. LLM agents designed
-for developers and coding agents: typed tools, structured output,
-middleware, streaming. Correctness by construction, calm defaults,
-near-zero overhead." (owner ruling 2026-12-18: no LangChain mention
-in the description; comparison belongs in the README); topics:
+Repository description (owner-approved 2026-12-18 AX reframe, to
+apply on GitHub): "Kait — Kotlin AI Toolkit. Build custom LLM
+agents in Kotlin that even the weakest coding agent gets right:
+typed tools, structured output, middleware, streaming. Correctness
+by construction, calm defaults, near-zero overhead." (owner ruling
+2026-12-18: no LangChain mention in the description; comparison
+belongs in the README); topics:
 kotlin, ai-agent, llm, ktor, chatbot, structured-output,
 coroutines, openai, ollama, ai-framework, llm-framework, langchain.
 
