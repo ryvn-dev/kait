@@ -22,6 +22,14 @@ val publishedModules = mapOf(
     ":kait-test" to "FakeModel and test helpers for testing Kait agents offline.",
 )
 
+val buildableModules = subprojects.filter { it.buildFile.exists() }
+
+val preflightRepository = layout.buildDirectory.dir("preflight-repo")
+
+val cleanPreflightRepository = tasks.register<Delete>("cleanPreflightRepository") {
+    delete(preflightRepository)
+}
+
 configure(subprojects.filter { it.path in publishedModules }) {
     apply(plugin = "com.vanniktech.maven.publish")
 
@@ -56,4 +64,54 @@ configure(subprojects.filter { it.path in publishedModules }) {
             }
         }
     }
+
+    configure<PublishingExtension> {
+        repositories {
+            maven {
+                name = "preflight"
+                url = uri(preflightRepository)
+            }
+        }
+    }
+
+    tasks.matching { it.name == "publishAllPublicationsToPreflightRepository" }.configureEach {
+        dependsOn(cleanPreflightRepository)
+    }
+}
+
+val preflightRequested = gradle.startParameter.taskNames.any { it == "preflight" || it.endsWith(":preflight") }
+
+subprojects {
+    pluginManager.withPlugin("base") {
+        tasks.configureEach {
+            if (name != "clean") mustRunAfter("clean")
+        }
+    }
+    if (preflightRequested) {
+        tasks.withType<Test>().configureEach {
+            outputs.cacheIf { false }
+            outputs.upToDateWhen { false }
+        }
+    }
+}
+
+val preflightConsumer = tasks.register<GradleBuild>("preflightConsumer") {
+    group = "verification"
+    description = "Builds a separate consumer project against the artifacts in build/preflight-repo and runs a FakeModel agent."
+    dir = file("preflight/consumer")
+    tasks = listOf("test")
+    startParameter.projectProperties = mapOf(
+        "kaitRepository" to preflightRepository.get().asFile.toURI().toString(),
+        "kaitVersion" to version.toString(),
+    )
+    dependsOn(publishedModules.keys.map { "$it:publishAllPublicationsToPreflightRepository" })
+    mustRunAfter(buildableModules.map { "${it.path}:build" })
+}
+
+tasks.register("preflight") {
+    group = "verification"
+    description = "Runs every release check that needs no credentials: clean build with all tests, local publish, and a consumer smoke test."
+    dependsOn(buildableModules.map { "${it.path}:clean" })
+    dependsOn(buildableModules.map { "${it.path}:build" })
+    dependsOn(preflightConsumer)
 }
