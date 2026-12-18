@@ -2,13 +2,20 @@
 
 *Pronounced "kite".*
 
-Kait is a lightweight agent toolkit for Kotlin backends. If you know
-LangChain's `create_agent` in Python, you already know Kait: a model, tools,
-a system prompt, and middleware hooks around every step of the agent loop —
-rebuilt the Kotlin way, with coroutines, `Flow`, DSLs, and data classes.
-No annotation-driven wiring, no reflection, no code generation, no
-graph runtime, no framework lock-in. The only annotation you write is
-`@Serializable` on your own data classes.
+Kait is a lightweight agent toolkit for Kotlin backends, designed for
+developers and the coding agents who increasingly write their code.
+Its philosophy is **correctness by construction, simplicity by
+default**: typed tools and structured output, explicit middleware
+contracts, production-safe defaults, and error messages that name the
+fix — so the obvious way to write an agent is also the correct way,
+and risk surfaces only where it matters. Quiet by default, explicit
+at risk. If you know LangChain's `create_agent` in Python, you already
+know Kait's shape: a model, tools, a system prompt, and middleware
+hooks around every step of the agent loop — rebuilt the Kotlin way,
+with coroutines, `Flow`, DSLs, and data classes. No annotation-driven
+wiring, no reflection, no code generation, no graph runtime, no
+framework lock-in. The only annotation you write is `@Serializable` on
+your own data classes.
 
 > **Status:** pre-release. Kait is under active development, not yet
 > published to Maven Central, and the API may change before 1.0.
@@ -37,6 +44,11 @@ their backend without adopting a whole new programming model:
   SSE agent endpoints with auth-namespaced conversation history.
 - **Testable.** A fake model ships with the toolkit, so your tests never need
   a network connection or an API key.
+- **Agent-friendly (AX).** Predictable names, one obvious way per task,
+  compile-time errors over runtime surprises, verbatim-compiling
+  examples, `llms.txt` and a public `AGENTS.md` for coding agents.
+  Correctness should come from construction, not from reading more
+  documentation.
 
 ## Quickstart
 
@@ -760,6 +772,16 @@ timeout, retries with jittered backoff, parallel tool calls,
 cancellation-safe hooks), and the core is reflection-free, but treat
 v0.1 as early-adopter software.
 
+**Is Kait designed for coding agents?** Yes — agent experience (AX)
+is a design target alongside developer experience: typed context,
+typed tools/outputs, middleware contracts with documented authority
+tiers, bounded retries and budgets, idempotency keys on tool calls,
+offline `FakeModel` tests, and diagnostics that name the fix. The
+2027 roadmap extends this with a `kait doctor` contract checker, a
+machine-readable capability manifest, verifiable recipes, and a
+public AX Bench measuring coding-agent success — all proposals, not
+yet shipped; see Roadmap.
+
 **How fast is it?** Framework overhead is measured against LangChain
 Python and TypeScript with fake models (no API calls) in
 `benchmarks/`; the methodology is documented there. Numbers will be
@@ -784,14 +806,34 @@ framework.
 
 ## Roadmap
 
+Direction: correctness by construction, simplicity by default —
+predictable, diagnosable, recoverable agent systems for Kotlin
+developers and coding agents, without feature-parity bloat. New
+capabilities ship as opt-in modules and earn public-API promotion
+on evidence.
+
 - **0.1** — `createAgent`, six middleware hooks, tools, structured output,
-  in-memory checkpointer, OpenAI-compatible provider, Ktor integration,
-  production middleware, fake model for tests.
-- **0.2** — Anthropic and Gemini providers, human-in-the-loop pause and
-  resume, persistent checkpointers.
-- **0.3** — minimal RAG: embeddings, chunking, vector store interface
-  (in-memory and pgvector).
+  in-memory checkpointer, OpenAI provider (Chat Completions and
+  Responses), Ktor integration, production middleware, fake model for
+  tests. Alpha on Maven Central first, then 0.1.0.
+- **2027 Q1 — Foundations.** `kait doctor` contract checker v1,
+  standardized error codes, machine-readable capability manifest,
+  three verifiable development recipes. Acceptance: doctor measurably
+  raises coding-agent repair rate on a fixed task set.
+- **2027 Q2 — Nursery (opt-in).** Coroutine-native agent collaboration:
+  typed messages, structured concurrency, budget propagation, context
+  isolation. Ships only if it adds semantics beyond raw coroutines.
+- **2027 Q3 — Durable (opt-in module).** Durable steps, execution
+  journal, checkpoint store, human approval, resume contracts.
+  Acceptance: fault injection recovers without re-executing confirmed
+  side effects.
+- **2027 Q4 — AX platform.** Versioned manifest, recipes, doctor, and
+  test fixtures as one toolchain; public AX Bench comparing
+  coding-agent success across capability tiers.
 - **1.0** — API freeze, documentation site, stable release on Maven Central.
+
+Explicit non-goals for core: RAG catalogs, dozens of providers,
+vector stores, graph designers, hosted UI.
 
 ## Contributing
 
