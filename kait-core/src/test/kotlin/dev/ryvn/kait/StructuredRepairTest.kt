@@ -1,0 +1,107 @@
+package dev.ryvn.kait
+
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+@Serializable
+data class RepairSentiment(val label: String, val score: Double)
+
+@Serializable
+data class RepairCity(val city: String)
+
+class StructuredRepairTest {
+    @Test
+    fun repairSucceedsAfterInvalidReplyWithToolsRunningOnce() = runTest {
+        val toolRuns = AtomicInteger(0)
+        val checkpointer = InMemoryCheckpointer()
+        val model = FakeModel.ofSteps(
+            FakeStep.ToolCallStep(
+                "get_weather",
+                buildJsonObject { put("city", "Taipei") },
+            ),
+            FakeStep.Reply("not json"),
+            FakeStep.Reply("""{"label":"positive","score":0.9}"""),
+        )
+        val agent = createAgent {
+            this.model = model
+            this.checkpointer = checkpointer
+            tools {
+                tool<RepairCity>("get_weather", "Weather") {
+                    toolRuns.incrementAndGet()
+                    "sunny"
+                }
+            }
+        }
+        val result = agent.invoke<RepairSentiment>("Classify Taipei weather", threadId = "t1")
+        assertEquals("positive", result.label)
+        assertEquals(1, toolRuns.get())
+        val history = checkpointer.load("t1")
+        assertEquals(1, history.filterIsInstance<Message.User>().size)
+        assertTrue(history.none { it is Message.Assistant && it.text == "not json" })
+        assertTrue(history.none { it is Message.User && "could not be parsed" in it.text })
+        assertEquals(
+            """{"label":"positive","score":0.9}""",
+            history.filterIsInstance<Message.Assistant>().last().text,
+        )
+        assertTrue(model.requests.last().tools.isEmpty())
+    }
+
+    @Test
+    fun repairAttemptsAreBounded() = runTest {
+        val model = FakeModel.scripted("bad", "still bad", "never reached")
+        val agent = createAgent {
+            this.model = model
+            structuredRepairAttempts = 1
+        }
+        val error = assertFailsWith<StructuredOutputException> {
+            agent.invoke<RepairSentiment>("Classify")
+        }
+        assertTrue("structuredRepairAttempts" in error.message!!)
+        assertEquals(2, model.requests.size)
+    }
+
+    @Test
+    fun lengthFailsImmediatelyWithoutRepair() = runTest {
+        val model = FakeModel.ofSteps(
+            FakeStep.Reply("""{"label":"pos""", finishReason = FinishReason.LENGTH),
+            FakeStep.Reply("""{"label":"positive","score":0.9}"""),
+        )
+        val agent = createAgent { this.model = model }
+        assertFailsWith<StructuredOutputException> {
+            agent.invoke<RepairSentiment>("Classify")
+        }
+        assertEquals(1, model.requests.size)
+    }
+
+    @Test
+    fun toolCallsDuringRepairDoNotExecute() = runTest {
+        val toolRuns = AtomicInteger(0)
+        val model = FakeModel.ofSteps(
+            FakeStep.Reply("bad"),
+            FakeStep.ToolCallStep("get_weather", buildJsonObject { put("city", "Taipei") }),
+            FakeStep.Reply("""{"label":"positive","score":0.9}"""),
+        )
+        val agent = createAgent {
+            this.model = model
+            structuredRepairAttempts = 2
+            tools {
+                tool<RepairCity>("get_weather", "Weather") {
+                    toolRuns.incrementAndGet()
+                    "sunny"
+                }
+            }
+        }
+        val result = agent.invoke<RepairSentiment>("Classify")
+        assertEquals("positive", result.label)
+        assertEquals(0, toolRuns.get())
+    }
+}

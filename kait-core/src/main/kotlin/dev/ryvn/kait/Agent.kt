@@ -41,6 +41,8 @@ public class AgentBuilder<C> internal constructor() {
 
     public var throwOnToolError: Boolean = false
 
+    public var structuredRepairAttempts: Int = 1
+
     internal val toolsBuilder = ToolsBuilder<C>()
     internal val middlewareBuilder = MiddlewareBuilder<C>()
 
@@ -56,6 +58,9 @@ public class AgentBuilder<C> internal constructor() {
         val model = requireNotNull(model) { "createAgent requires a model: model = ..." }
         require(maxSteps > 0) { "maxSteps must be positive." }
         require(maxParallelTools > 0) { "maxParallelTools must be positive." }
+        require(structuredRepairAttempts >= 0) {
+            "structuredRepairAttempts must not be negative."
+        }
         val userMiddleware = middlewareBuilder.middleware.toList()
         val middleware = if (retries > 0 && userMiddleware.none { it is RetryMiddleware<*> }) {
             listOf<AgentMiddleware<C>>(RetryMiddleware(retries)) + userMiddleware
@@ -83,6 +88,7 @@ public class AgentBuilder<C> internal constructor() {
             timeout = timeout,
             temperature = temperature,
             throwOnToolError = throwOnToolError,
+            structuredRepairAttempts = structuredRepairAttempts,
     )
 }
 
@@ -97,6 +103,7 @@ internal class AgentConfig<C>(
     val timeout: Duration?,
     val temperature: Double?,
     val throwOnToolError: Boolean,
+    val structuredRepairAttempts: Int,
 )
 
 /** Creates an [Agent] from a model, tools, and middleware. */
@@ -111,6 +118,9 @@ internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent {
     val model = requireNotNull(model) { "createAgent requires a model: model = ..." }
     require(maxSteps > 0) { "maxSteps must be positive." }
     require(maxParallelTools > 0) { "maxParallelTools must be positive." }
+    require(structuredRepairAttempts >= 0) {
+        "structuredRepairAttempts must not be negative."
+    }
     val userMiddleware = middlewareBuilder.middleware.toList()
     val middleware = if (retries > 0 && userMiddleware.none { it is RetryMiddleware<*> }) {
         listOf<AgentMiddleware<Unit>>(RetryMiddleware(retries)) + userMiddleware
@@ -136,6 +146,7 @@ public open class Agent<C> internal constructor(
     private val timeout: Duration? = config.timeout
     private val temperature: Double? = config.temperature
     private val throwOnToolError: Boolean = config.throwOnToolError
+    private val structuredRepairAttempts: Int = config.structuredRepairAttempts
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val threadLocks = ThreadLocks()
@@ -147,7 +158,7 @@ public open class Agent<C> internal constructor(
         threadId: String?,
         context: C,
     ): AgentResult =
-        run(message, threadId, context, responseSchema = null, responseSchemaName = null, emit = null)
+        run(message, threadId, context, structured = null, emit = null)
 
     @JvmName("invokeStructured")
     public suspend inline fun <reified T> invoke(message: String, context: C): T =
@@ -170,59 +181,32 @@ public open class Agent<C> internal constructor(
         val schema = schemaCache.getOrPut(JsonSchema.signature(serializer.descriptor)) {
             JsonSchema.from(serializer.descriptor)
         }
-        val schemaName = serializer.descriptor.serialName.substringAfterLast('.')
-
-        suspend fun attempts(): T {
-            var prompt = message
-            var lastError: Exception? = null
-            repeat(2) {
-                val result = run(
-                    message = prompt,
-                    threadId = threadId,
-                    context = context,
-                    responseSchema = schema,
-                    responseSchemaName = schemaName,
-                    emit = null,
-                    threadLockHeld = true,
-                    applyTimeout = false,
-                )
-                if (result.finishReason == FinishReason.LENGTH) {
-                    throw StructuredOutputException(
-                        "Model output was truncated (finishReason=LENGTH) before the " +
-                            "${serializer.descriptor.serialName} JSON was complete. Raise the " +
-                            "provider max output tokens or shorten the prompt, then retry.",
-                    )
-                }
+        var decoded: T? = null
+        var decodeError: Exception? = null
+        val structured = StructuredSpec(
+            schema = schema,
+            schemaName = serializer.descriptor.serialName.substringAfterLast('.'),
+            typeName = serializer.descriptor.serialName,
+            validate = { text ->
                 try {
-                    return structuredJson.decodeFromString(
+                    decoded = structuredJson.decodeFromString(
                         serializer,
-                        stripCodeFences(result.text),
+                        stripCodeFences(text),
                     )
+                    null
                 } catch (e: Exception) {
-                    lastError = e
-                    prompt = message +
-                        "\n\nYour previous reply could not be parsed as JSON matching the " +
-                        "required schema (${e.message}). Reply with only the JSON object, " +
-                        "no other text."
+                    decodeError = e
+                    e.message ?: e::class.simpleName ?: "invalid JSON"
                 }
-            }
-            throw StructuredOutputException(
-                "Could not parse the model reply as ${serializer.descriptor.serialName}: " +
-                    "${lastError?.message}",
-                lastError,
-            )
-        }
-
-        suspend fun locked(): T =
-            if (threadId != null && checkpointer != null) {
-                threadLocks.withLock(threadId) { attempts() }
-            } else {
-                attempts()
-            }
-
-        if (timeout == null) return locked()
-        return withTimeoutOrNull(timeout) { locked() }
-            ?: throw KaitTimeoutException(timeout)
+            },
+        )
+        run(message, threadId, context, structured, emit = null)
+        return decoded ?: throw StructuredOutputException(
+            "Could not parse the model reply as ${serializer.descriptor.serialName}: " +
+                "${decodeError?.message}. Reply with only JSON matching the schema, " +
+                "or raise structuredRepairAttempts.",
+            decodeError,
+        )
     }
 
     public fun stream(message: String, context: C): Flow<AgentEvent> =
@@ -242,8 +226,7 @@ public open class Agent<C> internal constructor(
                         message,
                         threadId,
                         context,
-                        responseSchema = null,
-                        responseSchemaName = null,
+                        structured = null,
                         emit = { event -> events.send(event) },
                     )
                     events.send(
@@ -270,23 +253,20 @@ public open class Agent<C> internal constructor(
         message: String,
         threadId: String?,
         context: C,
-        responseSchema: kotlinx.serialization.json.JsonObject?,
-        responseSchemaName: String?,
+        structured: StructuredSpec?,
         emit: (suspend (AgentEvent) -> Unit)?,
-        threadLockHeld: Boolean = false,
-        applyTimeout: Boolean = true,
     ): AgentResult {
         val body: suspend () -> AgentResult = {
-            if (!threadLockHeld && threadId != null && checkpointer != null) {
+            if (threadId != null && checkpointer != null) {
                 threadLocks.withLock(threadId) {
-                    runLoop(message, threadId, context, responseSchema, responseSchemaName, emit)
+                    runLoop(message, threadId, context, structured, emit)
                 }
             } else {
-                runLoop(message, threadId, context, responseSchema, responseSchemaName, emit)
+                runLoop(message, threadId, context, structured, emit)
             }
         }
         val scoped: suspend () -> AgentResult = { withContext(RunScope()) { body() } }
-        if (!applyTimeout || timeout == null) return scoped()
+        if (timeout == null) return scoped()
         return withTimeoutOrNull(timeout) { scoped() }
             ?: throw KaitTimeoutException(timeout)
     }
@@ -295,13 +275,15 @@ public open class Agent<C> internal constructor(
         message: String,
         threadId: String?,
         context: C,
-        responseSchema: kotlinx.serialization.json.JsonObject?,
-        responseSchemaName: String?,
+        structured: StructuredSpec?,
         emit: (suspend (AgentEvent) -> Unit)?,
     ): AgentResult {
         val messages = ArrayList<Message>()
         var usage = Usage()
         var step = 0
+        var repairsUsed = 0
+        var repairStartIndex: Int? = null
+        var lastStructuredError: String? = null
 
         fun snapshot(): AgentState =
             AgentState(java.util.Collections.unmodifiableList(messages.toList()), step, usage)
@@ -336,14 +318,15 @@ public open class Agent<C> internal constructor(
                     adopt(mw.beforeModel(before, context), before)
                 }
 
+                val inRepair = repairStartIndex != null
                 val request = ModelRequest(
                     model = model,
-                    messages = requestMessages(messages, responseSchema),
-                    tools = toolSpecs,
+                    messages = requestMessages(messages, structured?.schema),
+                    tools = if (inRepair) emptyList() else toolSpecs,
                     step = step,
                     temperature = temperature,
-                    responseSchema = responseSchema,
-                    responseSchemaName = responseSchemaName,
+                    responseSchema = structured?.schema,
+                    responseSchemaName = structured?.schemaName,
                 )
                 val priorAssistants = messages.filterIsInstance<Message.Assistant>()
                 val response = callModel(request, context, emit)
@@ -365,18 +348,64 @@ public open class Agent<C> internal constructor(
                     lastAssistant
                 }
                 val toolCalls = effectiveMessage.toolCalls
-                if (toolCalls.isEmpty()) {
-                    result = AgentResult(
-                        text = effectiveMessage.text,
-                        messages = messages.toList(),
-                        usage = usage,
-                        finishReason = if (response.finishReason == FinishReason.TOOL_CALLS) {
-                            FinishReason.STOP
-                        } else {
-                            response.finishReason
-                        },
+                if (structured != null && response.finishReason == FinishReason.LENGTH) {
+                    throw StructuredOutputException(
+                        "Model output was truncated (finishReason=LENGTH) before the " +
+                            "${structured.typeName} JSON was complete. Raise the " +
+                            "provider max output tokens or shorten the prompt, then retry.",
                     )
-                    break
+                }
+                if (toolCalls.isEmpty() || repairStartIndex != null) {
+                    val validationError = when {
+                        structured == null -> null
+                        toolCalls.isNotEmpty() ->
+                            "tool calls are not allowed while repairing structured output"
+                        else -> structured.validate(effectiveMessage.text)
+                    }
+                    if (validationError == null) {
+                        val start = repairStartIndex
+                        if (start != null) {
+                            val finalIndex = messages.lastIndexOf(effectiveMessage)
+                            if (finalIndex > start) {
+                                messages.subList(start, finalIndex).clear()
+                            }
+                        }
+                        result = AgentResult(
+                            text = effectiveMessage.text,
+                            messages = messages.toList(),
+                            usage = usage,
+                            finishReason = if (
+                                response.finishReason == FinishReason.TOOL_CALLS
+                            ) {
+                                FinishReason.STOP
+                            } else {
+                                response.finishReason
+                            },
+                        )
+                        break
+                    }
+                    lastStructuredError = validationError
+                    if (repairsUsed >= structuredRepairAttempts) {
+                        throw StructuredOutputException(
+                            "Could not parse the model reply as ${structured!!.typeName} " +
+                                "after ${repairsUsed + 1} attempt(s): $validationError. " +
+                                "Reply with only JSON matching the schema, simplify the " +
+                                "type, or raise structuredRepairAttempts.",
+                        )
+                    }
+                    repairsUsed++
+                    if (repairStartIndex == null) {
+                        repairStartIndex = messages.lastIndexOf(effectiveMessage)
+                            .takeIf { it >= 0 } ?: messages.lastIndex
+                    }
+                    messages.add(
+                        Message.User(
+                            "Your previous reply could not be parsed as JSON matching " +
+                                "the required schema ($validationError). Reply with only " +
+                                "the JSON object, no other text and no tool calls.",
+                        ),
+                    )
+                    continue
                 }
 
                 val toolResults = if (response.finishReason == FinishReason.LENGTH) {
@@ -593,6 +622,13 @@ public open class Agent<C> internal constructor(
         return ToolResult(call.id, "Error: $message", isError = true)
     }
 }
+
+private class StructuredSpec(
+    val schema: kotlinx.serialization.json.JsonObject,
+    val schemaName: String,
+    val typeName: String,
+    val validate: (String) -> String?,
+)
 
 private val schemaCache =
     java.util.concurrent.ConcurrentHashMap<String, kotlinx.serialization.json.JsonObject>()
