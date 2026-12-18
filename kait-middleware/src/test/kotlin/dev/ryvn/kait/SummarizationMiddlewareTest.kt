@@ -19,6 +19,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 class SummarizationMiddlewareTest {
 
@@ -213,11 +216,90 @@ class SummarizationMiddlewareTest {
     }
 
     @Test
+    fun `summary call is bounded by modelCallTimeout and the run fails with KAIT-E103`() = runTest {
+        val summarizer = FakeModel {
+            delay(1.hours)
+            ModelResponse(Message.Assistant("late"), Usage(1, 1))
+        }
+        val model = FakeModel.scripted("unreachable")
+        val store = checkpointerWith("t1", history)
+        val agent = createAgent {
+            this.model = model
+            checkpointer = store
+            timeout = null
+            middleware {
+                use(
+                    summarizationMiddleware(
+                        summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount,
+                        retries = 0, modelCallTimeout = 1.seconds,
+                    ),
+                )
+            }
+        }
+        val error = assertFailsWith<KaitTimeoutException> { agent.invoke("u4", conversationId = "t1") }
+        assertEquals("KAIT-E103", error.code)
+        assertTrue(error.perModelCall)
+        assertEquals(1.seconds, error.timeout)
+        assertEquals(history, store.load("t1"))
+        assertTrue(model.requests.isEmpty())
+    }
+
+    @Test
+    fun `a timed-out summary attempt is retried`() = runTest {
+        var calls = 0
+        val summarizer = FakeModel {
+            if (++calls == 1) delay(1.hours)
+            ModelResponse(Message.Assistant("S1"), Usage(1, 1))
+        }
+        val model = FakeModel.scripted("r4")
+        val store = checkpointerWith("t1", history)
+        val agent = createAgent {
+            this.model = model
+            checkpointer = store
+            middleware {
+                use(
+                    summarizationMiddleware(
+                        summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount,
+                        retries = 1, modelCallTimeout = 1.seconds,
+                    ),
+                )
+            }
+        }
+        val result = agent.invoke("u4", conversationId = "t1")
+        assertEquals(2, summarizer.requests.size)
+        assertEquals(summaryOf("S1"), model.requests.single().messages.first())
+        assertEquals(1, result.providerAttempts)
+    }
+
+    @Test
+    fun `without its own modelCallTimeout the summary call is bounded by the run timeout`() = runTest {
+        val summarizer = FakeModel {
+            delay(1.hours)
+            ModelResponse(Message.Assistant("late"), Usage(1, 1))
+        }
+        val model = FakeModel.scripted("unreachable")
+        val store = checkpointerWith("t1", history)
+        val agent = createAgent {
+            this.model = model
+            checkpointer = store
+            timeout = 5.seconds
+            modelCallTimeout = 1.seconds
+            middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
+        }
+        val error = assertFailsWith<KaitTimeoutException> { agent.invoke("u4", conversationId = "t1") }
+        assertFalse(error.perModelCall)
+        assertEquals(1, summarizer.requests.size)
+    }
+
+    @Test
     fun `construction fails for invalid arguments`() {
         val summarizer = FakeModel.scripted("S")
         assertFailsWith<IllegalArgumentException> { summarizationMiddleware<Unit>(summarizer, triggerTokens = 0) }
         assertFailsWith<IllegalArgumentException> { summarizationMiddleware<Unit>(summarizer, 10, keepMessages = 0) }
         assertFailsWith<IllegalArgumentException> { summarizationMiddleware<Unit>(summarizer, 10, retries = -1) }
+        assertFailsWith<IllegalArgumentException> {
+            summarizationMiddleware<Unit>(summarizer, 10, modelCallTimeout = Duration.ZERO)
+        }
     }
 
     @Test

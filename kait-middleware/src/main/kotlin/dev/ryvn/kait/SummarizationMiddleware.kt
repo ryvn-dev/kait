@@ -1,6 +1,8 @@
 package dev.ryvn.kait
 
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 
 private const val DEFAULT_SUMMARY_PROMPT: String =
     "You compress the earlier part of a conversation between a user and an AI assistant so the " +
@@ -10,6 +12,10 @@ private const val DEFAULT_SUMMARY_PROMPT: String =
 
 private const val SUMMARY_PREFIX: String = "Here is a summary of the conversation to date:\n\n"
 
+/**
+ * Compacts history over [triggerTokens] with one call to [model]. That call is outside the agent's
+ * model-call chain: [modelCallTimeout] bounds each attempt (null: only the run `timeout` does).
+ */
 public fun <C> summarizationMiddleware(
     model: ChatModel,
     triggerTokens: Int,
@@ -17,8 +23,9 @@ public fun <C> summarizationMiddleware(
     estimator: TokenEstimator = TokenEstimator.Approximate,
     summaryPrompt: String = DEFAULT_SUMMARY_PROMPT,
     retries: Int = 2,
+    modelCallTimeout: Duration? = null,
 ): AgentMiddleware<C> =
-    SummarizationMiddleware(model, triggerTokens, keepMessages, estimator, summaryPrompt, retries)
+    SummarizationMiddleware(model, triggerTokens, keepMessages, estimator, summaryPrompt, retries, modelCallTimeout)
 
 internal class SummarizationMiddleware<C>(
     private val model: ChatModel,
@@ -27,12 +34,16 @@ internal class SummarizationMiddleware<C>(
     private val estimator: TokenEstimator,
     private val summaryPrompt: String,
     retries: Int,
+    private val modelCallTimeout: Duration?,
 ) : AgentMiddleware<C> {
     init {
         require(triggerTokens > 0) { "triggerTokens must be positive." }
         require(keepMessages > 0) { "keepMessages must be positive." }
         require(retries >= 0) { "retries must not be negative." }
         require(summaryPrompt.isNotBlank()) { "summaryPrompt must not be blank." }
+        require(modelCallTimeout == null || modelCallTimeout.isPositive()) {
+            "modelCallTimeout must be positive or null."
+        }
     }
 
     private val retry: AgentMiddleware<C> = retryMiddleware(retries)
@@ -53,7 +64,7 @@ internal class SummarizationMiddleware<C>(
             messages = listOf(Message.System(summaryPrompt), Message.User(transcript(messages.subList(0, cut)))),
             step = state.step,
         )
-        val response = retry.wrapModelCall(request, context) { it.model.complete(it) }
+        val response = retry.wrapModelCall(request, context) { summarize(it) }
         val summary = response.message.text.trim()
         if (summary.isEmpty()) {
             throw ProviderException(
@@ -67,6 +78,12 @@ internal class SummarizationMiddleware<C>(
         val compacted = listOf(Message.User(SUMMARY_PREFIX + summary)) + messages.subList(cut, messages.size)
         if (estimator.estimate(compacted) >= triggerTokens) run?.attributes?.put(stillOverKey, true)
         return state.copy(messages = compacted, usage = state.usage + summaryUsage)
+    }
+
+    private suspend fun summarize(request: ModelRequest): ModelResponse {
+        val bound = modelCallTimeout ?: return request.model.complete(request)
+        return withTimeoutOrNull(bound) { request.model.complete(request) }
+            ?: throw KaitTimeoutException(bound, perModelCall = true)
     }
 
     private fun cutIndex(messages: List<Message>): Int? =
