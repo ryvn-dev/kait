@@ -5,8 +5,8 @@ on the `PATH`; no Docker, WSL, bash, or CI service is needed. Commands
 are shown for Windows (`gradlew.bat`, PowerShell) and macOS/Linux
 (`./gradlew`).
 
-Artifacts: `io.github.ryvn-dev:kait-core`, `kait-openai`, `kait-ktor`,
-`kait-test`. The version is set in one place, `version` in the root
+Artifacts: `io.github.ryvn-dev:kait-core`, `kait-middleware`,
+`kait-openai`, `kait-ktor`, `kait-test`. The version is set in one place, `version` in the root
 `build.gradle.kts`. Publishing uses the
 [`com.vanniktech.maven.publish`](https://vanniktech.github.io/gradle-maven-publish-plugin/central/)
 Gradle plugin against the Sonatype Central Portal.
@@ -57,9 +57,10 @@ time as environment variables in the shell session you publish from.
 
    It cleans every module, builds and runs all tests (including the
    README example contract tests in `kait-test` and `kait-ktor`),
-   publishes the four modules to `build/preflight-repo`, and builds the
+   publishes the five modules to `build/preflight-repo`, and builds the
    separate consumer project in `preflight/consumer` against those
-   published artifacts only, running one `FakeModel` agent. Stop if it
+   published artifacts only, running one `FakeModel` agent with a
+   `kait-middleware` listener. Stop if it
    is not `BUILD SUCCESSFUL`.
 4. Open a new terminal for the credentials, so they disappear when it
    closes. PowerShell:
@@ -107,7 +108,7 @@ time as environment variables in the shell session you publish from.
 
 7. Open **Deployments** on <https://central.sonatype.com>. Wait for the
    deployment to reach **Validated** and check it lists `kait-core`,
-   `kait-openai`, `kait-ktor`, and `kait-test` with the expected
+   `kait-middleware`, `kait-openai`, `kait-ktor`, and `kait-test` with the expected
    version, each with jar, sources, javadoc, pom, module, and `.asc`
    files.
 8. Press **Publish** on the deployment. Release is permanent: a

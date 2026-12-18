@@ -200,14 +200,15 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 
 | Module | Contents | Dependencies |
 |---|---|---|
-| `kait-core` | `createAgent` DSL, agent loop, middleware, tools, state, checkpointer interface, errors, built-in middleware | coroutines, kotlinx.serialization |
+| `kait-core` | `createAgent` DSL, agent loop, middleware hooks, tools, capabilities, manifest, state, checkpointer interface, errors, retry, call limits, budget, approval | coroutines, kotlinx.serialization |
+| `kait-middleware` | Optional middleware written against the public API: guardrails, tool timeout, tool output limit, listener, summarization | kait-core |
 | `kait-openai` | OpenAI-compatible provider (OpenAI, Ollama, vLLM, OpenRouter, …) | kait-core, Ktor client |
 | `kait-ktor` | Ktor plugin, `/chat` JSON and SSE routes | kait-core, Ktor server |
 | `kait-test` | `FakeModel`: scripted replies, tool calls, streaming, errors | kait-core |
 | `examples/` | live-test and benchmark runners (not published) | — |
 
 Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
-`kait-core` / `kait-openai` / `kait-ktor` / `kait-test`. Package:
+`kait-core` / `kait-middleware` / `kait-openai` / `kait-ktor` / `kait-test`. Package:
 `dev.ryvn.kait`.
 
 ### In scope
@@ -331,8 +332,9 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 5. **The core knows no framework.** Ktor, Spring, and HTTP itself live in
    integration/provider modules. The core talks about messages, tools, and
    state only.
-6. **Dependency budget.** Core: coroutines + kotlinx.serialization. Adding
-   a dependency requires a reason recorded in this document.
+6. **Dependency budget.** Core: coroutines + kotlinx.serialization;
+   kait-middleware: kait-core only. Adding a dependency requires a
+   reason recorded in this document.
 
 ### Core types (sketch)
 
@@ -401,6 +403,7 @@ afterAgent             (reverse order, once)
 ```
 kait/
 ├── kait-core/
+├── kait-middleware/
 ├── kait-openai/
 ├── kait-ktor/
 ├── kait-test/

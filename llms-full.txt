@@ -39,6 +39,7 @@
 ```kotlin
 dependencies {
     implementation("io.github.ryvn-dev:kait-openai:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait-middleware:0.1.0-alpha.1")
     testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
 }
 ```
@@ -65,7 +66,13 @@ suspend fun main() {
 
 - `kait-core`: createAgent DSL, six middleware hooks, tools with
   generated JSON schema, structured output, checkpointer interface,
-  typed per-run context `Agent<C>`.
+  typed per-run context `Agent<C>`, retry, call limits,
+  `budgetMiddleware`, `approvalMiddleware`.
+- `kait-middleware` (optional): `inputGuardrailMiddleware`,
+  `outputGuardrailMiddleware`, `toolTimeoutMiddleware`,
+  `toolOutputLimitMiddleware`, `listenerMiddleware`,
+  `summarizationMiddleware`. Same package `dev.ryvn.kait`; their
+  exceptions stay in kait-core.
 - `kait-openai`: OpenAI provider (complete + SSE streaming, tool
   calls, native structured output with prompt fallback, provider
   escape hatches: `reasoningEffort`, `extraBody`, injected
@@ -99,7 +106,8 @@ suspend fun main() {
   resume), `listenerMiddleware(AgentListener)`,
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no
   second compaction in a run while still over the trigger). Tool
-  limits act at the tool boundary.
+  limits act at the tool boundary. Budget and approval are in
+  kait-core; the others need the `kait-middleware` artifact.
 - Defaults are production-shaped and overridable in one line:
   bounded steps, 120 s whole-invoke timeout, 3 retries on 429/5xx/network with
   jittered backoff, parallel tool calls with order preserved.
@@ -183,7 +191,10 @@ events already delivered cannot be retracted by afterModel.
 
 All are factories registered with use(...); one instance is safe to
 share across concurrent runs (per-run state lives in the KaitRun
-scope).
+scope). budgetMiddleware and approvalMiddleware ship in kait-core;
+the guardrail, tool timeout, tool output limit, listener, and
+summarization factories need the optional kait-middleware artifact
+(same package, so imports are unchanged).
 
 ```kotlin
 middleware {

@@ -66,6 +66,8 @@ the history.
 ```kotlin
 dependencies {
     implementation("io.github.ryvn-dev:kait-openai:0.1.0-alpha.1")
+    // Optional: guardrails, tool timeouts and output limits, listeners, summarization
+    implementation("io.github.ryvn-dev:kait-middleware:0.1.0-alpha.1")
 }
 ```
 
@@ -328,16 +330,24 @@ functions. Each one is ordinary middleware: register it with
 across requests — per-run state lives in the run, never on the
 instance.
 
-| Factory | Default | On a hit |
-|---|---|---|
-| `budgetMiddleware(maxTokens, maxCost, pricing)` | no default; pass a limit | `BudgetExceededException` |
-| `inputGuardrailMiddleware(name) { text -> }` | — | `GuardrailTripwireException` before any model call |
-| `outputGuardrailMiddleware(name) { text -> }` | — | `GuardrailTripwireException` |
-| `toolTimeoutMiddleware(timeout, perTool)` | `onTimeout = ERROR_RESULT` | error result the model sees, or `ToolTimeoutException` |
-| `toolOutputLimitMiddleware(maxChars, perTool)` | `onOverflow = TRUNCATE` | truncated text with a notice, or an error result |
-| `approvalMiddleware(appliesTo) { request -> }` | every tool, `onDeny = ERROR_RESULT` | error result the model sees, or `ToolDeniedException` |
-| `listenerMiddleware(listener)` | — | observes only |
-| `summarizationMiddleware(model, triggerTokens)` | `keepMessages = 20`, `retries = 2` | older history replaced by one summary |
+`budgetMiddleware` and `approvalMiddleware` are in `kait-core`. The
+others are written against the public API and live in the optional
+`kait-middleware` artifact (same `dev.ryvn.kait` package, so imports
+do not change); add
+`implementation("io.github.ryvn-dev:kait-middleware:0.1.0-alpha.1")`
+to use them. Their exceptions, `GuardrailTripwireException` and
+`ToolTimeoutException`, stay in `kait-core`.
+
+| Factory | Module | Default | On a hit |
+|---|---|---|---|
+| `budgetMiddleware(maxTokens, maxCost, pricing)` | `kait-core` | no default; pass a limit | `BudgetExceededException` |
+| `inputGuardrailMiddleware(name) { text -> }` | `kait-middleware` | — | `GuardrailTripwireException` before any model call |
+| `outputGuardrailMiddleware(name) { text -> }` | `kait-middleware` | — | `GuardrailTripwireException` |
+| `toolTimeoutMiddleware(timeout, perTool)` | `kait-middleware` | `onTimeout = ERROR_RESULT` | error result the model sees, or `ToolTimeoutException` |
+| `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = TRUNCATE` | truncated text with a notice, or an error result |
+| `approvalMiddleware(appliesTo) { request -> }` | `kait-core` | every tool, `onDeny = ERROR_RESULT` | error result the model sees, or `ToolDeniedException` |
+| `listenerMiddleware(listener)` | `kait-middleware` | — | observes only |
+| `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`, `retries = 2` | older history replaced by one summary |
 
 ### Cost and content guardrails
 
@@ -851,7 +861,8 @@ framework.
 
 | Module | What it is |
 |---|---|
-| `kait-core` | `createAgent`, middleware, tools, state, checkpointer interface |
+| `kait-core` | `createAgent`, middleware hooks, tools, state, checkpointer interface, retry, call limits, budget, approval |
+| `kait-middleware` | Optional middleware: guardrails, tool timeouts and output limits, run listeners, summarization |
 | `kait-openai` | OpenAI provider: Chat Completions (Ollama, vLLM, …) and Responses API modes |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history |
 | `kait-test` | `FakeModel` for offline tests |

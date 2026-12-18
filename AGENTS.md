@@ -27,8 +27,8 @@ milestones, llms.txt for a machine-readable summary.
 ```
 
 - JDK 17 target, Kotlin 2.5.0, Gradle wrapper pinned in the repo.
-- Modules: `kait-core`, `kait-openai`, `kait-ktor`, `kait-test`,
-  `examples/live-test`, `examples/benchmark`.
+- Modules: `kait-core`, `kait-middleware`, `kait-openai`, `kait-ktor`,
+  `kait-test`, `examples/*`, `preflight/consumer`.
 - `examples/live-test` needs a real API key via `OPENAI_API_KEY`
   env; never commit keys, never print them.
 - Benchmarks: see `benchmarks/README.md`. Do not publish benchmark
@@ -38,7 +38,14 @@ milestones, llms.txt for a machine-readable summary.
 
 - `kait-core` depends only on kotlinx-coroutines and
   kotlinx-serialization. No provider types, no HTTP, no reflection.
-  Keep it native-image friendly.
+  Keep it native-image friendly. It keeps only the agent loop and
+  its invariants (retry, call limits, budget, approval, capabilities,
+  manifest, errors).
+- `kait-middleware` holds middleware that can be written against
+  kait-core's public API (guardrails, tool timeout and output limit,
+  listener, summarization). It depends only on kait-core and uses no
+  `internal` member; exceptions stay in kait-core because
+  `KaitException` is sealed. Same package `dev.ryvn.kait`.
 - Provider specifics (reasoning effort, extra request fields, auth)
   belong in the provider module (`kait-openai`) as typed options or
   `extraBody`; they must not leak into core types.
@@ -100,7 +107,8 @@ milestones, llms.txt for a machine-readable summary.
   replay a streaming call after its first chunk. Collector
   exceptions propagate as-is, never relabelled or retried. Tool
   errors arrive as `ToolFinished(isError = true)` events.
-- Production middleware: `budgetMiddleware` (soft ceiling, can
+- Production middleware (`budgetMiddleware` and `approvalMiddleware`
+  are in kait-core; the rest need `kait-middleware`): `budgetMiddleware` (soft ceiling, can
   overshoot by one model call), `inputGuardrailMiddleware` /
   `outputGuardrailMiddleware` (under `stream()` the output check
   fires after tokens were delivered), `toolTimeoutMiddleware`,

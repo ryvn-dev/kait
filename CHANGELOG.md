@@ -9,7 +9,8 @@ pre-release: the API may change in any 0.x version.
 ## [0.1.0-alpha.1]
 
 First public alpha. Artifacts: `io.github.ryvn-dev:kait-core`,
-`kait-openai`, `kait-ktor`, `kait-test`. JVM 17 bytecode, Kotlin 2.5.
+`kait-middleware`, `kait-openai`, `kait-ktor`, `kait-test`. JVM 17
+bytecode, Kotlin 2.5.
 
 ### Added
 
@@ -22,14 +23,35 @@ First public alpha. Artifacts: `io.github.ryvn-dev:kait-core`,
 - Production-safe defaults: 120 s run timeout, 3 retries on 429, 5xx,
   and network errors with jittered backoff, `maxSteps = 8`, bounded
   `afterAgent` cleanup.
-- Built-in middleware: retry, model and tool call limits,
-  `budgetMiddleware`, input and output guardrails,
-  `toolTimeoutMiddleware`, `toolOutputLimitMiddleware`,
-  `approvalMiddleware`, `listenerMiddleware`, and
-  `summarizationMiddleware`.
+- Built-in middleware in `kait-core`: retry, model and tool call
+  limits, `budgetMiddleware`, and `approvalMiddleware`.
+- `kait-middleware`: optional module with input and output
+  guardrails, `toolTimeoutMiddleware`, `toolOutputLimitMiddleware`,
+  `listenerMiddleware`, and `summarizationMiddleware`, written against
+  the public `kait-core` API in the same `dev.ryvn.kait` package.
+  `GuardrailTripwireException` and `ToolTimeoutException` stay in
+  `kait-core`.
+- Write capabilities: `capability<Input>(...)` with `authorization`,
+  `idempotencyKey`, optional `Approval.Required` with `approve`, and
+  `execute`. Registration fails with KAIT-E203 without authorization,
+  KAIT-E204 without an idempotency key, KAIT-E205 without `execute`,
+  and KAIT-E206 when approval is required but has no handler. Denials
+  surface as `ToolAuthorizationException` (KAIT-E109) and
+  `ToolApprovalDeniedException` (KAIT-E110) and never run the tool.
+- Versioned capability manifest: `agent.manifest()` and
+  `agent.manifestJson()` describe tools, capabilities, middleware,
+  provider kind, and limits for tooling and coding agents.
+- Listener failure isolation: a failing `AgentListener` callback no
+  longer changes the run by default
+  (`onListenerFailure = ListenerFailureBehavior.CONTINUE`, reported to
+  `onListenerError`); `THROW` opts in to failing the run. A listener
+  failure after a failed call is attached as suppressed to the
+  original error.
 - `Checkpointer` interface and `InMemoryCheckpointer` bounded by
   message count and LRU thread count; same-thread runs serialize.
-- Sealed `KaitException` hierarchy with a `RunOutcome` on every failure.
+- Sealed `KaitException` hierarchy with a `RunOutcome` and a stable
+  `code` on every failure: KAIT-E1xx runtime, KAIT-E2xx configuration
+  and registration (`KaitConfigurationException`), KAIT-E3xx provider.
 - `kait-openai`: OpenAI and OpenAI-compatible provider with Chat
   Completions by default and an opt-in Responses API mode, streaming,
   native structured output with prompt fallback, and API key redaction
