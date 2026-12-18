@@ -6,7 +6,9 @@ Kait is a lightweight agent toolkit for Kotlin backends. If you know
 LangChain's `create_agent` in Python, you already know Kait: a model, tools,
 a system prompt, and middleware hooks around every step of the agent loop —
 rebuilt the Kotlin way, with coroutines, `Flow`, DSLs, and data classes.
-No annotations, no reflection, no graph runtime, no framework lock-in.
+No Kait-specific tool annotations, no runtime reflection, no graph
+runtime, no framework lock-in. (`@Serializable` data classes are the
+one annotation you write.)
 
 > **Status:** pre-release. Kait is under active development, not yet
 > published to Maven Central, and the API may change before 1.0.
@@ -38,8 +40,13 @@ their backend without adopting a whole new programming model:
 
 ## Quickstart
 
-Add the OpenAI-compatible provider (works with OpenAI, Ollama, vLLM,
-OpenRouter, and any other OpenAI-compatible endpoint):
+Add the OpenAI provider. It speaks Chat Completions by default (OpenAI,
+Ollama, vLLM, OpenRouter, and other OpenAI-compatible endpoints) and
+the OpenAI Responses API when you opt in with `api = OpenAiApi.Responses`
+— use that when a key or organisation policy grants only the Responses
+API (`401 Missing scopes: model.request` on Chat Completions is the
+tell). Responses requests send `store = false` by default; Kait owns
+the history.
 
 ```kotlin
 dependencies {
@@ -85,8 +92,8 @@ one line in the builder:
 
 | Setting | Default | Override |
 |---|---|---|
-| `maxSteps` (model calls per invoke) | 8 | `maxSteps = 20` |
-| `timeout` (whole invoke) | 120 seconds | `timeout = 30.seconds`, or `null` to disable |
+| `maxSteps` (model-call rounds per run) | 8 | `maxSteps = 20` |
+| `timeout` (whole invoke, incl. structured repair) | 120 seconds | `timeout = 30.seconds`, or `null` to disable |
 | `retries` (429 / 5xx / network, jittered backoff) | 3 | `retries = 0` to disable |
 | `maxParallelTools` (tool calls per step, order preserved) | 8 | `maxParallelTools = 1` for sequential |
 
@@ -103,15 +110,23 @@ A tool call truncated mid-flight is not executed; the model gets an
 error result instead.
 
 Streaming failure contract: `agent.stream(...)` throws a typed
-`KaitException` (for example `ProviderException`) from the flow if
-the provider fails, including mid-stream; `AgentEvent.Completed` is
-emitted only on success, and its `finishReason` may be `LENGTH` for
-truncated output. Tool errors are `ToolFinished` events with
-`isError = true`, not throws, unless `throwOnToolError` is set.
-Cancelling the collecting coroutine (for example on client
+`KaitException` (for example `ProviderException`, or
+`KaitTimeoutException` when the invoke timeout fires) from the flow
+if the provider fails, including mid-stream and on a stream that
+ends before its terminal marker; `AgentEvent.Completed` is emitted
+only on success, and its `finishReason` may be `LENGTH` for
+truncated output. Retries never replay a streaming model call after
+the first chunk has been emitted — tokens already delivered cannot
+be retracted, so a mid-stream failure surfaces instead of
+duplicating text. Exceptions thrown by your collector propagate
+as-is and are not retried. Tool errors are `ToolFinished` events
+with `isError = true`, not throws, unless `throwOnToolError` is
+set. Cancelling the collecting coroutine (for example on client
 disconnect) cancels the model stream and any running tools;
 `afterAgent` hooks still run to completion for cleanup, so keep
-them fast.
+them fast. The default provider HTTP client sets no engine request
+timeout, so the invoke `timeout` above is the governing deadline;
+an injected client's own timeouts are yours to configure.
 
 ## Tools
 
@@ -128,7 +143,7 @@ val agent = createAgent {
 
     tools {
         tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
-            weatherService.current(input.city).toString()
+            weatherService.current(input.city)
         }
     }
 }
@@ -208,10 +223,23 @@ class AuditMiddleware : AgentMiddleware<Unit> {
 
 Built-in middleware ships as factory functions, each tied to a
 production need: `retryMiddleware()` (429/5xx/network retries with
-jittered backoff — already on by default via `retries`),
-`modelCallLimitMiddleware(limit)` (cost guardrail), and
-`toolCallLimitMiddleware(limit)` (runaway-loop guardrail). Register
-them with `middleware { use(retryMiddleware()) }`.
+jittered backoff — already on by default via `retries`; never
+replays a stream after its first chunk),
+`modelCallLimitMiddleware(limit)` (cost guardrail; counts every
+model-call attempt, including retries, per run), and
+`toolCallLimitMiddleware(limit)` (runaway-loop guardrail; counted
+per run, so one shared instance is safe across concurrent
+requests). Register them with `middleware { use(retryMiddleware()) }`.
+
+State returned by hooks is honored: an `afterModel` hook that
+rewrites the assistant message controls the result text and which
+tool calls execute (removing tool calls blocks them, with no orphan
+tool results), and an `afterAgent` replacement is what `invoke`
+returns, `Completed` carries, and history saves. One caveat:
+streamed `Token` events are already delivered before `afterModel`
+runs, so redaction there cannot retract them — redact in
+`wrapModelCall` or buffer tokens if the client must never see the
+original text.
 
 ## Typed per-request context
 
@@ -257,11 +285,15 @@ val sentiment = agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'")
 println(sentiment.label) // "positive"
 ```
 
-The JSON schema is sent to the provider when it supports native
-structured output, and also described in the prompt so endpoints
-without native support still work. If the reply cannot be parsed,
-Kait retries once with the parse error fed back to the model, then
-throws `StructuredOutputException`. If the provider truncates the
+The JSON schema is sent natively (`response_format` on Chat
+Completions, `text.format` on Responses) and also described in the
+prompt; if an endpoint rejects the native format with a 400, Kait
+retries once with the prompt schema only. If the reply cannot be
+parsed, Kait retries once with the parse error fed back to the
+model, then throws `StructuredOutputException`. The repair attempt
+shares the invoke `timeout` and the same-`threadId` lock; it is a
+second run of the loop, so tools from the first attempt can run
+again — keep structured-output tools idempotent. If the provider truncates the
 reply (`finishReason = LENGTH`), Kait throws
 `StructuredOutputException` immediately — truncated JSON is never
 returned as a successful value; raise the provider max output
@@ -282,9 +314,10 @@ val result = agent.invoke("What's my name?", threadId = "user-42") // remembers
 ```
 
 Concurrent runs on the same `threadId` are serialized per agent
-instance, so history stays coherent; runs on different threads
-proceed in parallel. Waiting for a busy thread counts toward the
-invoke `timeout`. If saving history fails after a run completes,
+instance, so history stays coherent — including across a structured
+output repair attempt; runs on different threads proceed in
+parallel. Waiting for a busy thread counts toward the invoke
+`timeout`. If saving history fails after a run completes,
 Kait throws `CheckpointException` with the finished answer attached
 as `exception.result` instead of silently losing it.
 
@@ -349,8 +382,10 @@ output against a real endpoint:
 OPENAI_API_KEY=... ./gradlew :examples:live-test:run
 ```
 
-It reads `KAIT_MODEL` (default `gpt-6-luna`), `OPENAI_BASE_URL`, and
-`HTTPS_PROXY` from the environment.
+It reads `KAIT_MODEL` (default `gpt-6-luna`), `KAIT_API`
+(`chat` by default, or `responses`), `OPENAI_BASE_URL`, and
+`HTTPS_PROXY` from the environment. The same probe runs against
+either API.
 
 ## Coming from LangChain (Python)?
 
@@ -410,11 +445,16 @@ that do not, and the reply is parsed and validated, with one
 error-feedback retry.
 
 **Does Kait work with Ollama or other local models?** Yes — the
-provider module speaks the OpenAI-compatible Chat Completions API,
-so Ollama, vLLM, OpenRouter, and similar endpoints work by setting
-`baseUrl`. Provider-specific options (for example `reasoningEffort`
-or arbitrary `extraBody` fields) live in the provider module and do
-not leak into core types.
+provider module speaks the OpenAI-compatible Chat Completions API
+by default, so Ollama, vLLM, OpenRouter, and similar endpoints work
+by setting `baseUrl`. For OpenAI keys that grant only the Responses
+API, pass `api = OpenAiApi.Responses`. Provider-specific options
+(for example `reasoningEffort` or arbitrary `extraBody` fields)
+live in the provider module and do not leak into core types.
+`extraBody` overrides optional fields such as `tool_choice` and
+`temperature`; structural fields (`model`, `messages`/`input`,
+`tools`, the structured-output format) are reserved and always
+written by Kait.
 
 **Is it production-ready?** Not yet: pre-release, API may change
 before 1.0. The defaults are production-shaped (bounded steps,
@@ -434,7 +474,7 @@ framework.
 | Module | What it is |
 |---|---|
 | `kait-core` | `createAgent`, middleware, tools, state, checkpointer interface |
-| `kait-openai` | OpenAI-compatible provider (OpenAI, Ollama, vLLM, …) |
+| `kait-openai` | OpenAI provider: Chat Completions (Ollama, vLLM, …) and Responses API modes |
 | `kait-ktor` | Ktor plugin and agent routes (planned, M3) |
 | `kait-test` | `FakeModel` for offline tests |
 

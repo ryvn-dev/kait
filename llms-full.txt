@@ -62,9 +62,12 @@ suspend fun main() {
 - `kait-core`: createAgent DSL, six middleware hooks, tools with
   generated JSON schema, structured output, checkpointer interface,
   typed per-run context `Agent<C>`.
-- `kait-openai`: OpenAI-compatible provider (complete + SSE
-  streaming, tool calls, native structured output, provider escape
-  hatches: `reasoningEffort`, `extraBody`, injected HttpClient).
+- `kait-openai`: OpenAI provider (complete + SSE streaming, tool
+  calls, native structured output with prompt fallback, provider
+  escape hatches: `reasoningEffort`, `extraBody`, injected
+  HttpClient). Two API modes: Chat Completions (default, for
+  Ollama/vLLM/OpenRouter) and `api = OpenAiApi.Responses` for
+  Responses-only keys; Responses sends `store = false` by default.
 - `kait-test`: `FakeModel` scripted model for offline tests.
 - `kait-ktor`: Ktor plugin and routes (planned, not yet implemented).
 
@@ -83,7 +86,7 @@ suspend fun main() {
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
   `toolCallLimitMiddleware(n)`.
 - Defaults are production-shaped and overridable in one line:
-  bounded steps, 120 s timeout, 3 retries on 429/5xx/network with
+  bounded steps, 120 s whole-invoke timeout, 3 retries on 429/5xx/network with
   jittered backoff, parallel tool calls with order preserved.
 
 ## Links
@@ -131,9 +134,14 @@ immutable: node hooks return a new AgentState. DSL lambdas for
 one-off hooks; implement AgentMiddleware<C> for reusable ones
 (no-op defaults). Middleware can contribute tools.
 
-afterAgent hooks always run, even on failure, timeout, or
-cancellation (in NonCancellable), for cleanup. Their failures are
-attached via addSuppressed to the primary failure.
+afterAgent hooks always run, even on failure, timeout,
+cancellation, or history-load failure (in NonCancellable), for
+cleanup. Their failures are attached via addSuppressed to the
+primary failure. Hook state is honored: afterModel rewrites
+control result text and tool dispatch (removed tool calls do not
+run, no orphan tool results); afterAgent replacements reach the
+returned text, Completed, and saved history. Streamed Token
+events already delivered cannot be retracted by afterModel.
 
 ### Typed context (Ktor chatbot pattern)
 
@@ -166,10 +174,13 @@ data class Sentiment(val label: String, val score: Double)
 val sentiment = agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'")
 ```
 
-Schema sent natively when the provider supports json_schema,
-described in the prompt otherwise; reply parsed with code-fence
-stripping; one bounded retry feeds the parse error back; then
-StructuredOutputException. Truncated output (finishReason=LENGTH)
+Schema sent natively (response_format on Chat Completions,
+text.format on Responses) and described in the prompt; a 400
+rejecting the native format retries once with the prompt schema
+only. Reply parsed with code-fence stripping; one bounded repair
+retry feeds the parse error back, sharing the invoke timeout and
+same-thread lock; then StructuredOutputException. The repair is a
+second loop run, so first-attempt tools can run again. Truncated output (finishReason=LENGTH)
 throws StructuredOutputException immediately; raise provider max
 output tokens or shorten the prompt.
 
@@ -180,21 +191,27 @@ Flow<AgentEvent>: Token(text), ToolStarted(name, arguments),
 ToolFinished(name, result, isError), Completed(text, usage,
 finishReason). Cold flow; cancelling collection cancels the model
 stream and running tools. Failure contract: the flow throws a
-typed KaitException on provider failure, including mid-stream;
-Completed is emitted only on success and may carry
-finishReason=LENGTH for truncated output. Tool errors are
-ToolFinished events with isError=true unless throwOnToolError.
+typed KaitException on provider failure, including mid-stream, an
+in-stream error event, and a stream cut before its terminal
+marker; Completed is emitted only on success and may carry
+finishReason=LENGTH for truncated output. Retries never replay a
+streaming call after its first chunk, and collector exceptions
+propagate as-is without retry. Tool errors are ToolFinished
+events with isError=true unless throwOnToolError.
 
 ### Errors
 
 Sealed KaitException hierarchy: ProviderException(statusCode),
 RateLimitException(retryAfter), ToolException,
 MaxStepsExceededException, LimitExceededException,
-StructuredOutputException, CheckpointException (carries the
-completed AgentResult when saving history fails).
-CancellationException always propagates. Default retry covers
-429, 5xx, and network failures with jittered exponential backoff,
-honoring retryAfter. Malformed tool-argument JSON never executes
+StructuredOutputException, KaitTimeoutException(timeout),
+CheckpointException (carries the completed AgentResult when saving
+history fails). CancellationException always propagates. Default
+retry covers 429, 5xx, and network failures with jittered
+exponential backoff, honoring retryAfter, but never replays a
+stream after its first chunk. Provider error messages name the
+endpoint; a configured API key echoed by the provider is redacted.
+Malformed or blank tool-argument JSON never executes
 the tool with invented input: ToolCall.argumentsError is set and
 the model receives tool-error feedback to correct itself. Plain
 invoke returns truncated text with result.finishReason=LENGTH;

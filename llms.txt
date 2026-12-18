@@ -62,9 +62,12 @@ suspend fun main() {
 - `kait-core`: createAgent DSL, six middleware hooks, tools with
   generated JSON schema, structured output, checkpointer interface,
   typed per-run context `Agent<C>`.
-- `kait-openai`: OpenAI-compatible provider (complete + SSE
-  streaming, tool calls, native structured output, provider escape
-  hatches: `reasoningEffort`, `extraBody`, injected HttpClient).
+- `kait-openai`: OpenAI provider (complete + SSE streaming, tool
+  calls, native structured output with prompt fallback, provider
+  escape hatches: `reasoningEffort`, `extraBody`, injected
+  HttpClient). Two API modes: Chat Completions (default, for
+  Ollama/vLLM/OpenRouter) and `api = OpenAiApi.Responses` for
+  Responses-only keys.
 - `kait-test`: `FakeModel` scripted model for offline tests.
 - `kait-ktor`: Ktor plugin and routes (planned, not yet implemented).
 
@@ -78,17 +81,21 @@ suspend fun main() {
 - `agent.invoke(message, threadId?)`, `agent.invoke<T>(message)`,
   `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
   ToolFinished, Completed). Stream failures throw a typed
-  `KaitException` from the flow; `Completed` means success and may
-  carry `finishReason = LENGTH`. Malformed tool arguments never
-  execute the tool; the model gets error feedback. Same-thread
-  runs are serialized per agent instance.
+  `KaitException` from the flow, including a stream cut before its
+  terminal marker; `Completed` means success and may carry
+  `finishReason = LENGTH`. Retries never replay a stream after its
+  first chunk. Malformed or blank tool arguments never execute the
+  tool; the model gets error feedback. Same-thread runs are
+  serialized per agent instance, including structured repair.
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
   `toolCallLimitMiddleware(n)`.
 - Defaults are production-shaped and overridable in one line:
-  bounded steps, 120 s timeout, 3 retries on 429/5xx/network with
-  jittered backoff, parallel tool calls with order preserved.
+  bounded steps, 120 s whole-invoke timeout
+  (`KaitTimeoutException`), 3 retries on 429/5xx/network with
+  jittered backoff, parallel tool calls with order preserved. The
+  default provider HTTP client has no engine request timeout.
 
 ## Links
 

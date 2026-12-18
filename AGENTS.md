@@ -75,9 +75,21 @@ milestones, llms.txt for a machine-readable summary.
   (client disconnect) cancels the model call and running tools.
   `afterAgent` hooks still run for cleanup — keep them fast.
   Provider failure throws a typed `KaitException` from the flow,
-  including mid-stream; `AgentEvent.Completed` means success and
-  may carry `finishReason = LENGTH` (truncated — check it). Tool
+  including mid-stream and on a stream cut before its terminal
+  marker; `AgentEvent.Completed` means success and may carry
+  `finishReason = LENGTH` (truncated — check it). Retries never
+  replay a streaming call after its first chunk. Collector
+  exceptions propagate as-is, never relabelled or retried. Tool
   errors arrive as `ToolFinished(isError = true)` events.
+- Hook state is honored: `afterModel` rewrites control result text
+  and tool dispatch (removed tool calls do not run);
+  `afterAgent` replacements reach the returned text, `Completed`,
+  and saved history. Streamed tokens cannot be retracted by
+  `afterModel` redaction.
+- Provider API mode: `openAi(...)` defaults to Chat Completions
+  (compatible endpoints); `api = OpenAiApi.Responses` selects the
+  Responses API for keys that grant only that endpoint. A 401
+  "Missing scopes" error names the endpoint and the mode switch.
 - Correctness contracts: malformed tool-argument JSON never
   executes the tool (model gets error feedback); structured
   `invoke<T>` throws `StructuredOutputException` on truncation;
@@ -86,9 +98,12 @@ milestones, llms.txt for a machine-readable summary.
   answer in `exception.result`.
 - Tests: use `FakeModel` from `kait-test`; no network or API key
   needed. Script replies, tool calls, chunks, and errors.
-- Reliability defaults are already on (timeout 120 s, 3 retries on
-  429/5xx/network with jittered backoff, maxSteps 8). Override in
-  the builder only with a reason.
+- Reliability defaults are already on (timeout 120 s for the whole
+  invoke including structured repair, surfacing as
+  `KaitTimeoutException`; 3 retries on 429/5xx/network with
+  jittered backoff; maxSteps 8 rounds). The default provider HTTP
+  client has no engine request timeout, so the invoke timeout
+  governs. Override in the builder only with a reason.
 - Honest limits to tell users: pre-release API, no RAG/multi-agent/
   human-in-the-loop in v0.1, Ktor plugin planned not shipped,
   artifacts not yet on Maven Central.

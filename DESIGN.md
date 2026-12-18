@@ -121,14 +121,16 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 - Agent loop semantics: model → tool calls → results → repeat until the
   model answers without tool calls or `maxSteps` is hit. Tool exceptions
   are fed back to the model as error results by default (configurable to
-  throw). Cancellation propagates; timeouts are enforced per run.
+  throw). Cancellation propagates; the timeout covers the whole invoke.
 - Memory: `Checkpointer` interface + `InMemoryCheckpointer`, keyed by
   `threadId`, with message-count trimming.
 - Errors: sealed `KaitException` — `ProviderException` (HTTP status and
   response summary), `RateLimitException` (with `retryAfter`),
   `ToolException`, `MaxStepsExceededException`, `LimitExceededException`,
-  `StructuredOutputException`. Provider exceptions never leak raw.
-  API keys never appear in logs or exception messages.
+  `StructuredOutputException`, `KaitTimeoutException`,
+  `CheckpointException`. Provider exceptions never leak raw; a
+  configured API key echoed in a provider error body is redacted
+  before it reaches an exception message.
 - Ktor: `install(Kait) { agent = ... }` + `kaitAgent("/chat")` registers
   `POST /chat` (JSON) and `POST /chat/stream` (SSE). Authentication stays
   with the host application.
@@ -297,9 +299,20 @@ but every breaking change lands in the CHANGELOG.
   threads and different agent instances are not serialized).
   Stream failures throw a typed `KaitException` from the flow —
   idiomatic Kotlin; the SSE terminal error event belongs to
-  kait-ktor — and `Completed` means success. A checkpointer
-  save failure after a completed run throws
-  `CheckpointException` carrying the answer in `exception.result`.
+  kait-ktor — and `Completed` means success. A stream cut before
+  its terminal marker (`finish_reason`/`[DONE]`, or
+  `response.completed`/`response.incomplete`) fails typed instead
+  of completing, and never executes an unconfirmed tool call.
+  Retries never replay a streaming call after its first chunk, and
+  collector exceptions propagate as-is. `afterModel`/`afterAgent`
+  rewrites are honored by dispatch, result text, and history.
+  Limit middleware counts per run (`modelCallLimitMiddleware`
+  counts retry attempts). The invoke timeout covers the whole
+  invoke including structured repair and surfaces as
+  `KaitTimeoutException`; the default provider HTTP client adds no
+  engine request timeout of its own. A checkpointer save failure
+  after a completed run throws `CheckpointException` carrying the
+  answer in `exception.result`.
 
 ## 6. Milestones
 
