@@ -2,56 +2,73 @@
 
 *Pronounced "kite".*
 
-Kait is a lightweight agent toolkit for Kotlin backends, designed for
-developers and the coding agents who increasingly write their code.
-Its philosophy is **correctness by construction, simplicity by
-default**: typed tools and structured output, explicit middleware
-contracts, production-safe defaults, and error messages that name the
-fix — so the obvious way to write an agent is also the correct way,
-and risk surfaces only where it matters. Quiet by default, explicit
-at risk. If you know LangChain's `create_agent` in Python, you already
-know Kait's shape: a model, tools, a system prompt, and middleware
-hooks around every step of the agent loop — rebuilt the Kotlin way,
-with coroutines, `Flow`, DSLs, and data classes. No annotation-driven
-wiring, no reflection, no code generation, no graph runtime, no
-framework lock-in. The only annotation you write is `@Serializable` on
-your own data classes.
+**Kait makes Kotlin feel like it naturally gained AI ability.**
+You write ordinary Kotlin — coroutines, `Flow`, DSLs, data classes —
+and the agent runtime runs underneath it. The programming model is
+Kotlin; the execution model is Kait's problem, not yours.
+
+> Use intelligence where uncertainty exists. Use software
+> everywhere else.
+
+Kait is a lightweight agent toolkit for Kotlin backends, designed
+for developers and the coding agents who increasingly write their
+code. Three ideas shape it:
+
+- **Calm Technology — quiet by default, explicit at risk.** A read
+  tool is one lambda. Nothing asks for your attention until a call
+  can move money, delete data, or retry a side effect — then
+  authorization, approval, and idempotency become part of
+  registration, and a missing policy fails fast with a diagnostic
+  that names the fix. Decisions, not knowledge-base articles.
+- **Agent Experience (AX) — correctness by construction.** The
+  design target is that even the weakest coding agent can build a
+  highly customised agent and get it right: one obvious way per
+  task, constrained and validated building blocks, standardized
+  `KAIT-E*` error codes, a machine-readable capability manifest,
+  and examples that compile verbatim. Don't make the agent remember
+  what the system can enforce.
+- **Thinking-order writing.** You express intent in the order you
+  think it — model, tools, prompt, middleware — not in the order a
+  graph runtime demands. Execution Model is not Programming Model:
+  no nodes, no edges, no state reducers to wire before the first
+  answer. If you know LangChain's `create_agent`, you already know
+  Kait's shape, rebuilt the Kotlin way.
+
+No annotation-driven wiring, no reflection, no code generation, no
+graph runtime, no framework lock-in. The only annotation you write
+is `@Serializable` on your own data classes.
 
 > **Status:** pre-release. Kait is under active development, not yet
 > published to Maven Central, and the API may change before 1.0.
 > Coordinates below show the intended 0.1 artifacts. Feedback is very
-> welcome.
+> welcome. Shipped today: typed tools and write capabilities, the
+> policy gate, structured output, streaming, middleware hooks,
+> dynamic system prompts, tool retry in the tool contract, typed
+> model refusals, error codes, and the capability manifest.
+> Roadmap, not shipped: middleware role typing, `kait doctor`,
+> recipes, Nursery, durable execution, AX Bench.
 >
 > Kait is an independent project, not affiliated with LangChain.
 
 ## Why Kait?
 
-The JVM already has capable AI frameworks, but they tend to be Java-first,
-Spring-bound, or heavy. Kait is for Kotlin developers who want an agent in
-their backend without adopting a whole new programming model:
+The JVM already has capable AI frameworks, but they tend to be
+Java-first, Spring-bound, or heavy. Kait is for Kotlin developers
+who want an agent in their backend without adopting a whole new
+programming model:
 
-- **Familiar shape.** `createAgent { model; tools; systemPrompt; middleware }`
-  mirrors the mental model Python developers already have, so concepts
-  transfer instead of being relearned.
-- **Kotlin-native.** `suspend` hooks (one async form, not sync/async twins),
-  `Flow` streaming, immutable state, `@Serializable` data classes for tool
-  inputs and structured outputs.
+- **Kotlin-native.** `suspend` hooks (one async form, not sync/async
+  twins), `Flow` streaming, immutable state, `@Serializable` data
+  classes for tool inputs and structured outputs.
 - **Lightweight.** The core depends only on coroutines and
-  kotlinx.serialization. Providers and integrations are separate modules —
-  you only pull in what you use.
-- **Framework-agnostic core, Ktor-first integration.** Use Kait from any JVM
-  backend, or install the `kait-ktor` plugin for ready-made JSON and
-  SSE agent endpoints with auth-namespaced conversation history.
-- **Testable.** A fake model ships with the toolkit, so your tests never need
-  a network connection or an API key.
-- **Agent-friendly (AX).** Predictable names, one obvious way per task,
-  compile-time errors over runtime surprises, verbatim-compiling
-  examples, `llms.txt` and a public `AGENTS.md` for coding agents.
-  Correctness should come from construction, not from reading more
-  documentation. Design target: even the weakest coding agent can
-  build a highly customised agent easily, by composing constrained,
-  validated building blocks — a goal the roadmap works toward, not
-  a guarantee today.
+  kotlinx.serialization. Providers and integrations are separate
+  modules — you only pull in what you use.
+- **Framework-agnostic core, Ktor-first integration.** Use Kait from
+  any JVM backend, or install the `kait-ktor` plugin for ready-made
+  JSON and SSE agent endpoints with auth-namespaced conversation
+  history.
+- **Testable.** A fake model ships with the toolkit, so your tests
+  never need a network connection or an API key.
 
 ## Quickstart
 

@@ -1,9 +1,13 @@
 # Kait — Kotlin AI Toolkit
 
-> Kait (pronounced "kite") is a lightweight, Kotlin-native agent
-> toolkit for JVM backends, designed for developers and coding
-> agents: correctness by construction, simplicity by default,
-> quiet by default and explicit at risk. It mirrors LangChain
+> Kait (pronounced "kite") makes Kotlin feel like it naturally
+> gained AI ability: ordinary Kotlin on top, agent runtime
+> underneath. Use intelligence where uncertainty exists; use
+> software everywhere else. Calm Technology (quiet by default,
+> explicit at risk), Agent Experience (even the weakest coding
+> agent gets a customised agent right; correctness by
+> construction), thinking-order writing (Execution Model is not
+> Programming Model). It mirrors LangChain
 > Python's `create_agent` + middleware-hooks design, rebuilt with
 > coroutines, Flow, DSLs, and @Serializable data classes. No
 > annotation-driven wiring, no reflection, no code generation, no
