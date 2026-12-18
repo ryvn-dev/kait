@@ -117,7 +117,6 @@ public abstract interface class dev/ryvn/kait/AgentMiddleware {
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getMiddlewareName ()Ljava/lang/String;
 	public fun getPolicies ()Ljava/util/List;
-	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -131,7 +130,6 @@ public final class dev/ryvn/kait/AgentMiddleware$DefaultImpls {
 	public static fun beforeModel (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMiddlewareName (Ldev/ryvn/kait/AgentMiddleware;)Ljava/lang/String;
 	public static fun getPolicies (Ldev/ryvn/kait/AgentMiddleware;)Ljava/util/List;
-	public static fun getToolPolicy (Ldev/ryvn/kait/AgentMiddleware;)Ldev/ryvn/kait/ToolPolicy;
 	public static fun getTools (Ldev/ryvn/kait/AgentMiddleware;)Ljava/util/List;
 	public static fun onToolRejected (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun wrapModelCall (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -182,42 +180,6 @@ public final class dev/ryvn/kait/Approval : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/Approval;
 	public static fun values ()[Ldev/ryvn/kait/Approval;
-}
-
-public abstract interface class dev/ryvn/kait/ApprovalDecision {
-}
-
-public final class dev/ryvn/kait/ApprovalDecision$Allow : dev/ryvn/kait/ApprovalDecision {
-	public static final field INSTANCE Ldev/ryvn/kait/ApprovalDecision$Allow;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/ryvn/kait/ApprovalDecision$Deny : dev/ryvn/kait/ApprovalDecision {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision$Deny;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ApprovalDecision$Deny;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ApprovalDecision$Deny;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getReason ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/ryvn/kait/ApprovalDenyBehavior : java/lang/Enum {
-	public static final field ErrorResult Ldev/ryvn/kait/ApprovalDenyBehavior;
-	public static final field Throw Ldev/ryvn/kait/ApprovalDenyBehavior;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDenyBehavior;
-	public static fun values ()[Ldev/ryvn/kait/ApprovalDenyBehavior;
-}
-
-public final class dev/ryvn/kait/ApprovalMiddlewareKt {
-	public static final fun approvalMiddleware (Lkotlin/jvm/functions/Function1;Ldev/ryvn/kait/ApprovalDenyBehavior;Lkotlin/jvm/functions/Function2;)Ldev/ryvn/kait/AgentMiddleware;
-	public static final fun approvalMiddleware (Lkotlin/jvm/functions/Function1;Ldev/ryvn/kait/ApprovalDenyBehavior;Lkotlin/jvm/functions/Function3;)Ldev/ryvn/kait/AgentMiddleware;
-	public static synthetic fun approvalMiddleware$default (Lkotlin/jvm/functions/Function1;Ldev/ryvn/kait/ApprovalDenyBehavior;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
-	public static synthetic fun approvalMiddleware$default (Lkotlin/jvm/functions/Function1;Ldev/ryvn/kait/ApprovalDenyBehavior;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 }
 
 public final class dev/ryvn/kait/AwaitingApprovalException : dev/ryvn/kait/KaitException {
@@ -552,7 +514,6 @@ public final class dev/ryvn/kait/ModelCallLimitMiddleware : dev/ryvn/kait/AgentM
 	public final fun getLimit ()I
 	public fun getMiddlewareName ()Ljava/lang/String;
 	public fun getPolicies ()Ljava/util/List;
-	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -697,7 +658,6 @@ public final class dev/ryvn/kait/RetryMiddleware : dev/ryvn/kait/AgentMiddleware
 	public final fun getMaxRetryAfter-UwyO8pc ()J
 	public fun getMiddlewareName ()Ljava/lang/String;
 	public fun getPolicies ()Ljava/util/List;
-	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -833,7 +793,6 @@ public final class dev/ryvn/kait/ToolCallLimitMiddleware : dev/ryvn/kait/AgentMi
 	public final fun getLimit ()I
 	public fun getMiddlewareName ()Ljava/lang/String;
 	public fun getPolicies ()Ljava/util/List;
-	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
