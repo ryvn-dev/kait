@@ -7,15 +7,22 @@ import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.createAgent
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIOEngineConfig
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -122,4 +129,109 @@ class AuditRegressionTest {
         assertEquals(emptyList(), response.message.toolCalls)
         assertEquals(null, response.usage)
     }
+
+    @Test
+    fun `default CIO client has no engine request timeout`() {
+        val model = openAi(apiKey = "k", model = "m") as OpenAiChatModel
+        val clientField = OpenAiChatModel::class.java.getDeclaredField("client")
+        clientField.isAccessible = true
+        val client = clientField.get(model) as HttpClient
+        val config = client.engine.config as CIOEngineConfig
+        assertEquals(0, config.requestTimeout)
+        assertEquals(10_000, config.endpoint.connectTimeout)
+        assertEquals(Long.MAX_VALUE, config.endpoint.socketTimeout)
+        model.close()
+    }
+
+    @Test
+    fun `default CIO client does not cut slow calls at 15 seconds`() = runBlocking {
+        val completionServer = slowCompletionServer()
+        val streamServer = slowStreamServer()
+        try {
+            assumeTrue(
+                loopbackHttpWorks(completionServer.address.port),
+                "Java loopback HTTP is intercepted in this environment",
+            )
+            val completionModel = openAi(
+                apiKey = "k",
+                model = "m",
+                baseUrl = "http://127.0.0.1:${completionServer.address.port}/v1",
+            ) as OpenAiChatModel
+            val streamModel = openAi(
+                apiKey = "k",
+                model = "m",
+                baseUrl = "http://127.0.0.1:${streamServer.address.port}/v1",
+            ) as OpenAiChatModel
+            val completion = async { completionModel.complete(request(completionModel)) }
+            val stream = async { streamModel.stream(request(streamModel)).toList() }
+            assertEquals("slow ok", completion.await().message.text)
+            val chunks = stream.await()
+            assertEquals(20, chunks.count { it.textDelta.isNotEmpty() })
+            assertEquals(FinishReason.STOP, chunks.last().finishReason)
+            completionModel.close()
+            streamModel.close()
+        } finally {
+            completionServer.stop(0)
+            streamServer.stop(0)
+        }
+    }
+
+    private fun slowCompletionServer(): HttpServer {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/probe") { exchange ->
+            val body = "ok".toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.createContext("/v1/chat/completions") { exchange ->
+            exchange.requestBody.readAllBytes()
+            Thread.sleep(17_000)
+            val body = ("{\"choices\":[{\"message\":{\"role\":\"assistant\"," +
+                "\"content\":\"slow ok\"},\"finish_reason\":\"stop\"}]}")
+                .toByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.executor = Executors.newCachedThreadPool()
+        server.start()
+        return server
+    }
+
+    private fun slowStreamServer(): HttpServer {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/chat/completions") { exchange ->
+            exchange.requestBody.readAllBytes()
+            exchange.responseHeaders.add("Content-Type", "text/event-stream")
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { out ->
+                repeat(20) { i ->
+                    out.write(
+                        ("data: {\"choices\":[{\"delta\":{\"content\":\"t$i \"}," +
+                            "\"finish_reason\":null}]}\n\n").toByteArray(),
+                    )
+                    out.flush()
+                    Thread.sleep(1_000)
+                }
+                out.write(
+                    ("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}" +
+                        "\n\ndata: [DONE]\n\n").toByteArray(),
+                )
+                out.flush()
+            }
+        }
+        server.executor = Executors.newCachedThreadPool()
+        server.start()
+        return server
+    }
+
+    private fun loopbackHttpWorks(port: Int): Boolean = runCatching {
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 2_000
+            socket.getOutputStream().write(
+                "GET /probe HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".toByteArray(),
+            )
+            socket.getInputStream().bufferedReader().readLine()?.contains("200") == true
+        }
+    }.getOrDefault(false)
 }

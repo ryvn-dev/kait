@@ -13,6 +13,7 @@ import dev.ryvn.kait.Usage
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.cio.endpoint
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.preparePost
@@ -74,6 +75,13 @@ public class OpenAiChatModel(
     private val ownsClient: Boolean = httpClient == null
     private val client: HttpClient = httpClient ?: HttpClient(CIO) {
         expectSuccess = false
+        engine {
+            requestTimeout = 0
+            endpoint {
+                connectTimeout = 10_000
+                socketTimeout = Long.MAX_VALUE
+            }
+        }
         configureClient()
     }
 
