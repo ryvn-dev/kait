@@ -461,7 +461,7 @@ public open class Agent<C> internal constructor(
                     }
                     lastStructuredError = validationError
                     if (repairsUsed >= structuredRepairAttempts) {
-                        val domainReason = if (validation!!.kind == StructuredOutputFailure.Domain) {
+                        val domainReason = if (validation.kind == StructuredOutputFailure.Domain) {
                             ": $validationError"
                         } else {
                             ""
