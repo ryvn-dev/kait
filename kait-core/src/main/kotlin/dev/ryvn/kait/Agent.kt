@@ -281,7 +281,14 @@ public open class Agent<C> internal constructor(
             typeName = serializer.descriptor.serialName,
             validate = { text ->
                 val json = extractJsonObject(text)
-                if (json == null) {
+                if (json != null && hasSecondJsonObject(text)) {
+                    lastRawReply = text
+                    StructuredValidation(
+                        "several JSON objects in the reply; reply with one JSON object",
+                        StructuredOutputFailure.Parse,
+                        rawReply = text,
+                    )
+                } else if (json == null) {
                     lastRawReply = text
                     StructuredValidation(
                         "no JSON object found in the reply",
@@ -467,14 +474,14 @@ public open class Agent<C> internal constructor(
                 )
                 val priorAssistants = messages.filterIsInstance<Message.Assistant>()
                 var visibleTools: Set<String>? = null
-                val response = callModel(request, context, emit) { sent ->
+                val (response, providerUsage) = callModel(request, context, emit) { sent ->
                     visibleTools = sent.tools.map { it.name }.toSet()
                 }
                 response.refusal?.takeIf { it.isNotBlank() }?.let {
                     throw ModelRefusalException(it)
                 }
                 messages.add(response.message)
-                usage += response.usage ?: Usage()
+                usage += providerUsage ?: response.usage ?: Usage()
                 val preHookMessages = messages.toList()
                 val turn = ModelTurn()
                 for (mw in middleware.asReversed()) {
@@ -762,7 +769,8 @@ public open class Agent<C> internal constructor(
         context: C,
         emit: (suspend (AgentEvent) -> Unit)?,
         onSent: (ModelRequest) -> Unit = {},
-    ): ModelResponse {
+    ): Pair<ModelResponse, Usage?> {
+        var providerUsage: Usage? = null
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
             val run = currentCoroutineContext()[KaitRun]
@@ -773,47 +781,76 @@ public open class Agent<C> internal constructor(
                         "in createAgent { } or reduce retries.",
                 )
             }
-            val call: suspend () -> ModelResponse = {
-                if (emit == null) req.model.complete(req) else collectStream(req, emit)
-            }
             val bound = modelCallTimeout
-            if (bound == null) {
-                call()
+            val response = if (emit != null) {
+                collectStream(req, emit, bound)
+            } else if (bound == null) {
+                req.model.complete(req)
             } else {
-                withTimeoutOrNull(bound) { call() }
+                withTimeoutOrNull(bound) { req.model.complete(req) }
                     ?: throw KaitTimeoutException(bound, perModelCall = true)
             }
+            response.usage?.let { providerUsage = (providerUsage ?: Usage()) + it }
+            response
         }
         for (mw in middleware.asReversed()) {
             val next = handler
-            handler = { req -> mw.wrapModelCall(req, context, next) }
+            handler = { req ->
+                onSent(req)
+                mw.wrapModelCall(req, context, next)
+            }
         }
-        return if (emit == null) {
+        val response = if (emit == null) {
             handler(request)
         } else {
             withContext(StreamEmission()) { handler(request) }
         }
+        return response to providerUsage
     }
 
     private suspend fun collectStream(
         request: ModelRequest,
         emit: suspend (AgentEvent) -> Unit,
+        bound: Duration?,
     ): ModelResponse {
         val text = StringBuilder()
         val refusal = StringBuilder()
         var toolCalls: List<ToolCall> = emptyList()
         var usage: Usage? = null
         var finishReason = FinishReason.Stop
-        request.model.stream(request).collect { chunk ->
-            currentCoroutineContext()[StreamEmission]?.emitted?.set(true)
-            if (chunk.textDelta.isNotEmpty()) {
-                text.append(chunk.textDelta)
-                if (!streamOnlyAcceptedText) emit(AgentEvent.Token(chunk.textDelta))
+        val chunks = Channel<ModelChunk>(Channel.BUFFERED)
+        coroutineScope {
+            val producer = launch {
+                try {
+                    request.model.stream(request).collect { chunks.send(it) }
+                    chunks.close()
+                } catch (e: Throwable) {
+                    chunks.close(e)
+                }
             }
-            chunk.refusalDelta?.let { refusal.append(it) }
-            if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
-            if (chunk.usage != null) usage = chunk.usage
-            if (chunk.finishReason != null) finishReason = chunk.finishReason
+            try {
+                while (true) {
+                    val received = if (bound == null) {
+                        chunks.receiveCatching()
+                    } else {
+                        withTimeoutOrNull(bound) { chunks.receiveCatching() }
+                            ?: throw KaitTimeoutException(bound, perModelCall = true)
+                    }
+                    received.exceptionOrNull()?.let { throw it }
+                    val chunk = received.getOrNull() ?: break
+                    currentCoroutineContext()[StreamEmission]?.emitted?.set(true)
+                    if (chunk.textDelta.isNotEmpty()) {
+                        text.append(chunk.textDelta)
+                        if (!streamOnlyAcceptedText) emit(AgentEvent.Token(chunk.textDelta))
+                    }
+                    chunk.refusalDelta?.let { refusal.append(it) }
+                    if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
+                    if (chunk.usage != null) usage = chunk.usage
+                    if (chunk.finishReason != null) finishReason = chunk.finishReason
+                }
+            } finally {
+                producer.cancel()
+            }
         }
         if (toolCalls.isNotEmpty() && finishReason == FinishReason.Stop) {
             finishReason = FinishReason.ToolCalls
@@ -873,14 +910,15 @@ public open class Agent<C> internal constructor(
             for (mw in middleware) {
                 mw.onToolRejected(ToolCallRequest(call, tool), denial, context)
             }
-            if (throwOnToolError) throw denial
-            return finishTool(
+            val rejected = finishTool(
                 call, emit,
                 ToolResult(
-                    call.id, "Error: ${denial.message}", isError = true,
+                    call.id, GateDenial(denial).text, isError = true,
                     outcome = ToolCallOutcome.Rejected,
                 ),
             )
+            if (throwOnToolError) throw denial
+            return rejected
         }
 
         var approved: ToolCallRequest? = null
@@ -1142,7 +1180,17 @@ private val structuredJson = Json {
 }
 
 private fun extractJsonObject(text: String): String? {
-    val start = text.indexOf('{')
+    val range = jsonObjectRange(text, 0) ?: return null
+    return text.substring(range)
+}
+
+private fun hasSecondJsonObject(text: String): Boolean {
+    val first = jsonObjectRange(text, 0) ?: return false
+    return jsonObjectRange(text, first.last + 1) != null
+}
+
+private fun jsonObjectRange(text: String, from: Int): IntRange? {
+    val start = text.indexOf('{', from)
     if (start < 0) return null
     var depth = 0
     var inString = false
@@ -1156,11 +1204,11 @@ private fun extractJsonObject(text: String): String? {
             !inString && ch == '{' -> depth++
             !inString && ch == '}' -> {
                 depth--
-                if (depth == 0) return text.substring(start, i + 1)
+                if (depth == 0) return start..i
             }
         }
     }
-    return text.substring(start)
+    return start until text.length
 }
 
 private fun repairMessage(validation: StructuredValidation): String = when {

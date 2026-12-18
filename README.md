@@ -212,17 +212,17 @@ val agent = createAgent {
 }
 ```
 
-`modelCallTimeout` bounds each provider request, streaming included.
-A request that runs over is retried like a network failure; when the
-retries run out the run throws `KaitTimeoutException` with
-`perModelCall = true`. One model call therefore takes at most
-`(retries + 1) × modelCallTimeout` plus backoff, and `timeout` still
-bounds the whole run. If you bound a call yourself, inside
-`wrapModelCall` or inside your own `ChatModel` implementation, use
-`withTimeoutOrNull` and throw your own exception, not `withTimeout`:
-`TimeoutCancellationException` is a `CancellationException`, so it is
-not retried, `invoke` ends as a cancellation, and the Ktor routes
-skip their error mapping.
+`modelCallTimeout` bounds each provider request. On a stream it
+bounds the wait for the provider's next chunk, not the time your
+collector spends on each event, so a slow client cannot fail a fast
+provider. A request that runs over is retried like a network failure;
+when the retries run out the run throws `KaitTimeoutException` with
+`perModelCall = true`. `timeout` still bounds the whole run. If you
+bound a call yourself, inside `wrapModelCall` or inside your own
+`ChatModel` implementation, use `withTimeoutOrNull` and throw your own
+exception, not `withTimeout`: `TimeoutCancellationException` is a
+`CancellationException`, so it is not retried, `invoke` ends as a
+cancellation, and the Ktor routes skip their error mapping.
 
 `summarizationMiddleware` sends its summary request outside the
 agent's model-call chain: the agent's `modelCallTimeout`, `retries`,

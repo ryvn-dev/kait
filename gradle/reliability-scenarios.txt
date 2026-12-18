@@ -42,3 +42,5 @@ class dev.ryvn.kait.openai.DropCRefusalTest = matched only
 class dev.ryvn.kait.MergeFindingsTest = approval/guardrail/budget
 class dev.ryvn.kait.StreamCorrectnessTest = matched only
 class dev.ryvn.kait.ReaskStreamTest = hook authority
+class dev.ryvn.kait.ReviewDefectsTest = matched only
+class dev.ryvn.kait.ktor.PublicSseApiTest = matched only
