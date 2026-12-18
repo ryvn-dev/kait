@@ -14,10 +14,12 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun getCleanupTimeout-FghU774 ()Lkotlin/time/Duration;
 	public final fun getMaxParallelTools ()I
 	public final fun getMaxProviderAttempts ()I
+	public final fun getMaxReasks ()I
 	public final fun getMaxSteps ()I
 	public final fun getModel ()Ldev/ryvn/kait/ChatModel;
 	public final fun getModelCallTimeout-FghU774 ()Lkotlin/time/Duration;
 	public final fun getRetries ()I
+	public final fun getStreamOnlyAcceptedText ()Z
 	public final fun getStructuredRepairAttempts ()I
 	public final fun getSystemPrompt ()Ljava/lang/String;
 	public final fun getTemperature ()Ljava/lang/Double;
@@ -29,10 +31,12 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun setCleanupTimeout-BwNAW2A (Lkotlin/time/Duration;)V
 	public final fun setMaxParallelTools (I)V
 	public final fun setMaxProviderAttempts (I)V
+	public final fun setMaxReasks (I)V
 	public final fun setMaxSteps (I)V
 	public final fun setModel (Ldev/ryvn/kait/ChatModel;)V
 	public final fun setModelCallTimeout-BwNAW2A (Lkotlin/time/Duration;)V
 	public final fun setRetries (I)V
+	public final fun setStreamOnlyAcceptedText (Z)V
 	public final fun setStructuredRepairAttempts (I)V
 	public final fun setSystemPrompt (Ljava/lang/String;)V
 	public final fun setTemperature (Ljava/lang/Double;)V
@@ -113,7 +117,7 @@ public final class dev/ryvn/kait/AgentKt {
 
 public abstract interface class dev/ryvn/kait/AgentMiddleware {
 	public fun afterAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun afterModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun afterModel (Ldev/ryvn/kait/ModelTurn;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getMiddlewareName ()Ljava/lang/String;
@@ -125,7 +129,7 @@ public abstract interface class dev/ryvn/kait/AgentMiddleware {
 
 public final class dev/ryvn/kait/AgentMiddleware$DefaultImpls {
 	public static fun afterAgent (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun afterModel (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun afterModel (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ModelTurn;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun beforeAgent (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun beforeModel (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMiddlewareName (Ldev/ryvn/kait/AgentMiddleware;)Ljava/lang/String;
@@ -171,6 +175,14 @@ public final class dev/ryvn/kait/AgentState {
 	public final fun getUsage ()Ldev/ryvn/kait/Usage;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/AnswerRejectedException : dev/ryvn/kait/KaitException {
+	public fun <init> (Ljava/lang/String;ILjava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;ILjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAttempts ()I
+	public final fun getFeedback ()Ljava/lang/String;
+	public final fun getMessages ()Ljava/util/List;
 }
 
 public final class dev/ryvn/kait/BudgetExceededException : dev/ryvn/kait/KaitException {
@@ -426,8 +438,8 @@ public final class dev/ryvn/kait/Message$User$Companion {
 public final class dev/ryvn/kait/MiddlewareBuilder {
 	public final fun afterAgent (Lkotlin/jvm/functions/Function2;)V
 	public final fun afterAgent (Lkotlin/jvm/functions/Function3;)V
-	public final fun afterModel (Lkotlin/jvm/functions/Function2;)V
 	public final fun afterModel (Lkotlin/jvm/functions/Function3;)V
+	public final fun afterModel (Lkotlin/jvm/functions/Function4;)V
 	public final fun beforeAgent (Lkotlin/jvm/functions/Function2;)V
 	public final fun beforeAgent (Lkotlin/jvm/functions/Function3;)V
 	public final fun beforeModel (Lkotlin/jvm/functions/Function2;)V
@@ -449,7 +461,7 @@ public final class dev/ryvn/kait/MiddlewareKt {
 public final class dev/ryvn/kait/ModelCallLimitMiddleware : dev/ryvn/kait/AgentMiddleware {
 	public fun <init> (I)V
 	public fun afterAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun afterModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun afterModel (Ldev/ryvn/kait/ModelTurn;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getLimit ()I
@@ -528,6 +540,10 @@ public final class dev/ryvn/kait/ModelResponse {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/ryvn/kait/ModelTurn {
+	public final fun reask (Ljava/lang/String;)Ljava/lang/Void;
+}
+
 public final class dev/ryvn/kait/ProviderException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -546,7 +562,7 @@ public final class dev/ryvn/kait/RetryMiddleware : dev/ryvn/kait/AgentMiddleware
 	public synthetic fun <init> (IJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (IJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun afterAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun afterModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun afterModel (Ldev/ryvn/kait/ModelTurn;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getInitialBackoff-UwyO8pc ()J
@@ -672,7 +688,7 @@ public final class dev/ryvn/kait/ToolCall$Companion {
 public final class dev/ryvn/kait/ToolCallLimitMiddleware : dev/ryvn/kait/AgentMiddleware {
 	public fun <init> (I)V
 	public fun afterAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun afterModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun afterModel (Ldev/ryvn/kait/ModelTurn;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getLimit ()I
