@@ -30,7 +30,13 @@ fun stockAgent(chatModel: ChatModel, inventory: Inventory): SimpleAgent = create
 
 fun modelFromEnvironment(): ChatModel {
     val apiKey = System.getenv("OPENAI_API_KEY")
-    if (!apiKey.isNullOrBlank()) return openAi(apiKey = apiKey, model = "gpt-4o-mini")
+    if (!apiKey.isNullOrBlank()) {
+        return openAi(
+            apiKey = apiKey,
+            model = System.getenv("OPENAI_MODEL")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna",
+            reasoningEffort = "none",
+        )
+    }
     println("OPENAI_API_KEY is not set: using a scripted FakeModel.")
     return FakeModel.ofSteps(
         FakeStep.toolCall("check_stock", buildJsonObject { put("sku", "KB-001") }),

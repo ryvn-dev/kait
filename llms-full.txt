@@ -53,7 +53,7 @@ import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.openai.openAi
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     systemPrompt = "You are a helpful assistant."
 }
 
@@ -195,7 +195,7 @@ unsupported types fail fast at registration with a clear error).
 data class WeatherInput(val city: String)
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
         tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
             weatherService.current(input.city)
@@ -305,7 +305,7 @@ second compaction in a run while still over the trigger.
 data class RequestContext(val userId: String, val tenantId: String)
 
 val agent = createAgent<RequestContext> {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     checkpointer = InMemoryCheckpointer()
     tools {
         tool<AccountInput>("lookup_account", "Look up an account") { input, context ->
@@ -405,7 +405,7 @@ be added later without breaking history-only implementers.
 ```kotlin
 install(Kait) {
     agent = createAgent {
-        model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+        model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
         systemPrompt = "You are a helpful assistant."
         checkpointer = InMemoryCheckpointer()
     }

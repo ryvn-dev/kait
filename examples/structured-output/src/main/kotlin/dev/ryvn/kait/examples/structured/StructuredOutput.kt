@@ -35,7 +35,13 @@ suspend fun triage(agent: SimpleAgent, email: String): Triage = try {
 
 fun modelFromEnvironment(): ChatModel {
     val apiKey = System.getenv("OPENAI_API_KEY")
-    if (!apiKey.isNullOrBlank()) return openAi(apiKey = apiKey, model = "gpt-4o-mini")
+    if (!apiKey.isNullOrBlank()) {
+        return openAi(
+            apiKey = apiKey,
+            model = System.getenv("OPENAI_MODEL")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna",
+            reasoningEffort = "none",
+        )
+    }
     println("OPENAI_API_KEY is not set: using a scripted FakeModel whose second answer is not JSON.")
     return FakeModel.scripted(
         """{"category":"BILLING","priority":1,"summary":"Charged twice this month"}""",

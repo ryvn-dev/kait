@@ -19,8 +19,9 @@ Without `OPENAI_API_KEY` an offline scripted model drives the demo:
 it calls `get_sales`, then requests approval for
 `create_purchase_order`. Approve or deny in the UI; a denied order
 never executes. With a key set, the same agent runs on OpenAI
-(`OPENAI_MODEL` to override, `KAIT_API=responses` for the Responses
-API). `PORT` overrides the port.
+(default model `gpt-6-luna`, `OPENAI_MODEL` to override,
+`KAIT_API=responses` for the Responses API when a key grants only
+that endpoint). `PORT` overrides the port.
 
 ## API
 

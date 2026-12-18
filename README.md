@@ -96,7 +96,7 @@ import dev.ryvn.kait.openai.openAi
 val agent = createAgent {
     model = openAi(
         apiKey = System.getenv("OPENAI_API_KEY"),
-        model = "gpt-4o-mini",
+        model = "gpt-6-luna",
     )
     systemPrompt = "You are a helpful assistant."
 }
@@ -181,7 +181,7 @@ hand:
 data class WeatherInput(val city: String)
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     systemPrompt = "You are a helpful assistant."
 
     tools {
@@ -222,7 +222,7 @@ class Orders {
 val orders = Orders()
 
 val agent = createAgent<Caller> {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
         capability<CreateOrder>("purchase.create", "Create a purchase order") {
             authorization { input, caller -> caller.canOrder }
@@ -269,7 +269,7 @@ suspend lambdas:
 
 ```kotlin
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     systemPrompt = "You are a helpful assistant."
     tools { /* ... */ }
 
@@ -384,7 +384,7 @@ to use them. Their exceptions, `GuardrailTripwireException` and
 
 ```kotlin
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     systemPrompt = "You are a helpful assistant."
 
     middleware {
@@ -427,7 +427,7 @@ guardrail and your reason, never the checked text.
 
 ```kotlin
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
         tool<OrderQuery>("search_orders", "Search a customer's orders") { input ->
             orders.search(input.customerId)
@@ -498,7 +498,7 @@ class MetricsListener : AgentListener<Unit> {
 }
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     middleware { use(listenerMiddleware(MetricsListener())) }
 }
 ```
@@ -516,10 +516,10 @@ mandatory audit sink. Cancellation always propagates.
 ### Long conversations
 
 ```kotlin
-val summarizer = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+val summarizer = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     checkpointer = InMemoryCheckpointer()
     middleware {
         use(summarizationMiddleware(summarizer, triggerTokens = 60_000))
@@ -550,7 +550,7 @@ request state in tools and hooks:
 data class RequestContext(val userId: String, val tenantId: String)
 
 val agent = createAgent<RequestContext> {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
         tool<AccountInput>("lookup_account", "Look up an account") { input, context ->
             accounts.find(input.accountId, tenantId = context.tenantId)
@@ -611,7 +611,7 @@ Pass a `conversationId` and a checkpointer, and history persists across calls:
 
 ```kotlin
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     checkpointer = InMemoryCheckpointer()
 }
 
@@ -661,7 +661,7 @@ fun Application.module() {
     // install(Authentication) { ... } — your existing auth, unchanged
     install(Kait) {
         agent = createAgent {
-            model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+            model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
             systemPrompt = "You are a helpful assistant."
             checkpointer = InMemoryCheckpointer()
         }
@@ -868,7 +868,10 @@ provider module speaks the OpenAI-compatible Chat Completions API
 by default, so Ollama, vLLM, OpenRouter, and similar endpoints work
 by setting `baseUrl`. For OpenAI keys that grant only the Responses
 API, pass `api = OpenAiApi.Responses`. Provider-specific options
-(for example `reasoningEffort` or arbitrary `extraBody` fields)
+(for example `reasoningEffort` or arbitrary `extraBody` fields).
+Examples default to `gpt-6-luna`; Luna tool calling on Chat
+Completions needs `reasoningEffort = "none"`, which the runnable
+examples set.
 live in the provider module and do not leak into core types.
 `extraBody` overrides optional fields such as `tool_choice` and
 `temperature`; structural fields (`model`, `messages`/`input`,

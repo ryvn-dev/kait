@@ -60,7 +60,13 @@ fun Application.chatModule(agent: SimpleAgent) {
 
 fun modelFromEnvironment(): ChatModel {
     val apiKey = System.getenv("OPENAI_API_KEY")
-    if (!apiKey.isNullOrBlank()) return openAi(apiKey = apiKey, model = "gpt-4o-mini")
+    if (!apiKey.isNullOrBlank()) {
+        return openAi(
+            apiKey = apiKey,
+            model = System.getenv("OPENAI_MODEL")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna",
+            reasoningEffort = "none",
+        )
+    }
     println("OPENAI_API_KEY is not set: answering with an offline echo model.")
     return FakeModel { request ->
         val question = request.messages.filterIsInstance<Message.User>().last().text

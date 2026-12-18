@@ -276,11 +276,11 @@ fun offlineModel(message: String): ChatModel {
 fun modelFromEnvironment(message: String): ChatModel {
     val apiKey = System.getenv("OPENAI_API_KEY")
     if (apiKey.isNullOrBlank()) return offlineModel(message)
-    val model = System.getenv("OPENAI_MODEL") ?: "gpt-4o-mini"
+    val model = System.getenv("OPENAI_MODEL") ?: "gpt-6-luna"
     return if (System.getenv("KAIT_API") == "responses") {
-        openAi(apiKey = apiKey, model = model, api = OpenAiApi.Responses)
+        openAi(apiKey = apiKey, model = model, api = OpenAiApi.Responses, reasoningEffort = "none")
     } else {
-        openAi(apiKey = apiKey, model = model)
+        openAi(apiKey = apiKey, model = model, reasoningEffort = "none")
     }
 }
 

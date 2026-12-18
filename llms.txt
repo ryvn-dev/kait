@@ -56,7 +56,7 @@ import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.openai.openAi
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     systemPrompt = "You are a helpful assistant."
 }
 
