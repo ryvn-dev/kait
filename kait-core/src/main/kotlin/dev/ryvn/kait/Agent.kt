@@ -760,7 +760,16 @@ public open class Agent<C> internal constructor(
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
 
         var approved: ToolCallRequest? = null
+        val handlerCalled = java.util.concurrent.atomic.AtomicBoolean(false)
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
+            if (!handlerCalled.compareAndSet(false, true)) {
+                throw KaitConfigurationException(
+                    "KAIT-E120",
+                    "wrapToolCall called its handler more than once for tool " +
+                        "'${call.name}', so the tool was not executed again. " +
+                        "Call handler once; declare retries with the tool retry policy.",
+                )
+            }
             val gate = approved
             if (gate != null && req != gate) {
                 throw KaitConfigurationException(
