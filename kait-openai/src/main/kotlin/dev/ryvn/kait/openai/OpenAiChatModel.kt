@@ -488,6 +488,15 @@ public class OpenAiChatModel(
             ?: throw ProviderException(null, "Provider response had no choices: ${bodyText.take(300)}")
         val message = choice["message"].objectOrNull() ?: buildJsonObject { }
         val text = message["content"].stringOrNull() ?: ""
+        val refusal = message["refusal"].stringOrNull()
+            ?: message["content"].arrayOrNull()?.firstNotNullOfOrNull { element ->
+                val part = element.objectOrNull()
+                if (part?.get("type").stringOrNull() == "refusal") {
+                    part?.get("refusal").stringOrNull()
+                } else {
+                    null
+                }
+            }
         val toolCalls = message["tool_calls"].arrayOrNull()?.mapNotNull { element ->
             val call = element.objectOrNull() ?: return@mapNotNull null
             val function = call["function"].objectOrNull()
@@ -501,6 +510,7 @@ public class OpenAiChatModel(
             message = Message.Assistant(text, toolCalls),
             usage = parseUsage(root["usage"].objectOrNull()),
             finishReason = parseFinishReason(choice["finish_reason"].stringOrNull()),
+            refusal = refusal,
         )
     }
 
@@ -541,6 +551,7 @@ public class OpenAiChatModel(
                 "Provider response had no output: ${redact(bodyText.take(300))}",
             )
         val text = StringBuilder()
+        val refusal = StringBuilder()
         val toolCalls = mutableListOf<ToolCall>()
         for (element in output) {
             val item = element.objectOrNull() ?: continue
@@ -550,7 +561,7 @@ public class OpenAiChatModel(
                         val part = partElement.objectOrNull() ?: continue
                         when (part["type"].stringOrNull()) {
                             "output_text" -> text.append(part["text"].stringOrNull() ?: "")
-                            "refusal" -> text.append(part["refusal"].stringOrNull() ?: "")
+                            "refusal" -> refusal.append(part["refusal"].stringOrNull() ?: "")
                         }
                     }
                 }
@@ -580,6 +591,7 @@ public class OpenAiChatModel(
             message = Message.Assistant(text.toString(), toolCalls),
             usage = parseResponsesUsage(root["usage"].objectOrNull()),
             finishReason = finishReason,
+            refusal = refusal.toString().takeIf { it.isNotEmpty() },
         )
     }
 
@@ -680,7 +692,12 @@ public class OpenAiChatModel(
                 }
             }
             val text = delta["content"].stringOrNull() ?: ""
-            return if (text.isNotEmpty()) ModelChunk(textDelta = text) else null
+            val refusal = delta["refusal"].stringOrNull()
+            return when {
+                text.isNotEmpty() -> ModelChunk(textDelta = text, refusalDelta = refusal)
+                refusal != null -> ModelChunk(refusalDelta = refusal)
+                else -> null
+            }
         }
 
         override fun finish(): ModelChunk? {
@@ -716,6 +733,7 @@ public class OpenAiChatModel(
         private var terminalChunk: ModelChunk? = null
         private var emittedFinal = false
         private var sawTextDelta = false
+        private var sawRefusalDelta = false
 
         override var isDone: Boolean = false
             private set
@@ -735,6 +753,11 @@ public class OpenAiChatModel(
                         redact(trimmedData.take(300)),
                 )
             return when (root["type"].stringOrNull()) {
+                "response.refusal.delta" -> {
+                    val delta = root["delta"].stringOrNull() ?: ""
+                    if (delta.isNotEmpty()) sawRefusalDelta = true
+                    if (delta.isNotEmpty()) ModelChunk(refusalDelta = delta) else null
+                }
                 "response.output_text.delta" -> {
                     val delta = root["delta"].stringOrNull() ?: ""
                     if (delta.isNotEmpty()) sawTextDelta = true
@@ -786,6 +809,7 @@ public class OpenAiChatModel(
                         val parsed = responsesModelResponse(response, trimmedData)
                         ModelChunk(
                             textDelta = if (sawTextDelta) "" else parsed.message.text,
+                            refusalDelta = if (sawRefusalDelta) null else parsed.refusal,
                             toolCalls = parsed.message.toolCalls,
                             usage = parsed.usage,
                             finishReason = parsed.finishReason,

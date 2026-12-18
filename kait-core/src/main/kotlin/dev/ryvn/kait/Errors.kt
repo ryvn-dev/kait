@@ -16,6 +16,7 @@ public enum class RunOutcome {
     AuthorizationDenied,
     PolicyRejected,
     AwaitingApproval,
+    ModelRefusal,
 }
 
 public sealed class KaitException(
@@ -138,3 +139,14 @@ public class ToolApprovalDeniedException(
         "information, or choose a read-only alternative.",
     cause: Throwable? = null,
 ) : KaitException("KAIT-E110: $message", cause, RunOutcome.AwaitingApproval, "KAIT-E110")
+
+public class ModelRefusalException(
+    public val refusal: String,
+) : KaitException(
+    "KAIT-E117: The model refused the request: $refusal " +
+        "Rephrase the request or handle the refusal in the caller; " +
+        "the refusal is on exception.refusal and was not returned " +
+        "as answer text.",
+    outcome = RunOutcome.ModelRefusal,
+    code = "KAIT-E117",
+)

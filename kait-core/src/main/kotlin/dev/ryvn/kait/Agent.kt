@@ -401,6 +401,9 @@ public open class Agent<C> internal constructor(
                 )
                 val priorAssistants = messages.filterIsInstance<Message.Assistant>()
                 val response = callModel(request, context, emit)
+                response.refusal?.takeIf { it.isNotBlank() }?.let {
+                    throw ModelRefusalException(it)
+                }
                 messages.add(response.message)
                 usage += response.usage ?: Usage()
                 for (mw in middleware.asReversed()) {
@@ -655,6 +658,7 @@ public open class Agent<C> internal constructor(
         emit: suspend (AgentEvent) -> Unit,
     ): ModelResponse {
         val text = StringBuilder()
+        val refusal = StringBuilder()
         var toolCalls: List<ToolCall> = emptyList()
         var usage: Usage? = null
         var finishReason = FinishReason.STOP
@@ -664,6 +668,7 @@ public open class Agent<C> internal constructor(
                 text.append(chunk.textDelta)
                 emit(AgentEvent.Token(chunk.textDelta))
             }
+            chunk.refusalDelta?.let { refusal.append(it) }
             if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
             if (chunk.usage != null) usage = chunk.usage
             if (chunk.finishReason != null) finishReason = chunk.finishReason
@@ -671,7 +676,12 @@ public open class Agent<C> internal constructor(
         if (toolCalls.isNotEmpty() && finishReason == FinishReason.STOP) {
             finishReason = FinishReason.TOOL_CALLS
         }
-        return ModelResponse(Message.Assistant(text.toString(), toolCalls), usage, finishReason)
+        return ModelResponse(
+            Message.Assistant(text.toString(), toolCalls),
+            usage,
+            finishReason,
+            refusal = refusal.toString().takeIf { it.isNotEmpty() },
+        )
     }
 
     private suspend fun executeTools(

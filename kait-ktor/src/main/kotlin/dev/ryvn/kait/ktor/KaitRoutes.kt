@@ -352,6 +352,10 @@ private fun kaitErrorByCode(
         "awaiting_approval", "The requested action is awaiting approval.",
         retryable = false, code = code,
     )
+    "KAIT-E117" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+        "model_refusal", "The model refused the request. Rephrase it.",
+        retryable = false, code = code,
+    )
     "KAIT-E108" -> HttpStatusCode.UnprocessableEntity to errorResponse(
         "needs_human", "The request needs human review before it can proceed.",
         retryable = false, code = code,

@@ -21,6 +21,7 @@ public sealed interface FakeStep {
         public val usage: Usage = Usage(inputTokens = 10, outputTokens = 5),
         public val chunks: List<String>? = null,
         public val finishReason: FinishReason = FinishReason.STOP,
+        public val refusal: String? = null,
     ) : FakeStep
 
     public data class ToolCallStep(
@@ -73,6 +74,7 @@ public class FakeModel private constructor(
                 Message.Assistant(step.text),
                 step.usage,
                 step.finishReason,
+                refusal = step.refusal,
             )
             is FakeStep.ToolCallStep -> ModelResponse(
                 Message.Assistant(step.text, listOf(step.toToolCall())),
@@ -90,6 +92,7 @@ public class FakeModel private constructor(
             if (response.message.text.isNotEmpty()) {
                 emit(ModelChunk(textDelta = response.message.text))
             }
+            response.refusal?.let { emit(ModelChunk(refusalDelta = it)) }
             emit(
                 ModelChunk(
                     toolCalls = response.message.toolCalls,
@@ -103,6 +106,7 @@ public class FakeModel private constructor(
             is FakeStep.Reply -> {
                 val chunks = step.chunks ?: defaultChunks(step.text)
                 for (chunk in chunks) emit(ModelChunk(textDelta = chunk))
+                step.refusal?.let { emit(ModelChunk(refusalDelta = it)) }
                 emit(ModelChunk(usage = step.usage, finishReason = step.finishReason))
             }
             is FakeStep.ToolCallStep -> {

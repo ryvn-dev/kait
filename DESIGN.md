@@ -275,6 +275,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E114 | Tool denied by approval middleware (`ToolDeniedException`) |
   | KAIT-E115 | Tool rejected by policy gate (`PolicyRejectedException`) |
   | KAIT-E116 | Tool awaiting approval (`AwaitingApprovalException`) |
+  | KAIT-E117 | Model refused the request (`ModelRefusalException`) |
   | KAIT-E203 | Write capability missing authorization policy |
   | KAIT-E204 | Write capability missing idempotency declaration |
   | KAIT-E205 | Capability missing execute block |
