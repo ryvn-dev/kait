@@ -247,7 +247,9 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   `StructuredOutputException`, `KaitTimeoutException`,
   `CheckpointException`, and from production middleware
   `BudgetExceededException`, `GuardrailTripwireException`,
-  `ToolTimeoutException`, `ToolDeniedException`. Provider exceptions
+  `ToolTimeoutException`, `ToolDeniedException`, and from the policy
+  gate `PolicyRejectedException` and `AwaitingApprovalException`.
+  Provider exceptions
   never leak raw; a configured API key echoed in a provider error body
   is redacted before it reaches an exception message. Every
   `KaitException` carries a stable diagnostic `code`; messages name the
@@ -397,7 +399,9 @@ beforeAgent            (registration order, once)
    ├─ beforeModel      (registration order)
    ├─ wrapModelCall    (first registered = outermost)
    ├─ afterModel       (reverse order)
-   └─ wrapToolCall     (per tool call, first registered = outermost)
+   ├─ policy gate      (per tool call: capability authorization and
+   │                    approval, then policies and approvalMiddleware)
+   └─ wrapToolCall     (per allowed tool call, first registered = outermost)
 afterAgent             (reverse order, once)
 ```
 
@@ -517,9 +521,16 @@ producer, no event is dropped, the buffer is bounded; (6)
 flow throws after already-produced events are delivered. Tool
 events carry the provider call `id`.
 
-Hook authority tiers: interceptors (`wrapModelCall`,
-`wrapToolCall`) decide — they may change, skip, replace, or
-throw, and are the policy enforcement point. State hooks
+Hook authority tiers: the core policy gate decides whether a tool
+call may run, before any `wrapToolCall` middleware: capability
+authorization and approval first, then the builder's
+`policy(name) { request, context -> }` rules and every
+`approvalMiddleware` in registration order, deny-overrides (Deny
+beats AwaitApproval beats Allow; evaluation stops at the first
+Deny). A rejected call never reaches the middleware chain, so a
+middleware that answers without calling its handler cannot return
+data for it. Interceptors (`wrapModelCall`, `wrapToolCall`) decide
+everything else — they may change, skip, replace, or throw. State hooks
 (`beforeAgent`, `beforeModel`, `afterModel`, `afterAgent`) edit
 history and the loop adopts the returned state: state is
 authoritative, so removing a tool call in `afterModel` means it
@@ -541,10 +552,11 @@ whose authority matches its job. `budgetMiddleware` checks usage in
 soft ceiling that can overshoot by one model call. The input
 guardrail runs in `beforeAgent`, before any paid call; the output
 guardrail runs in `wrapModelCall` on final answers, so under
-streaming it fires after tokens were delivered. Tool timeout, output
-limit, and approval are `wrapToolCall` interceptors: they act at the
-tool boundary, and approval is a synchronous decision, not a
-pause/resume. `listenerMiddleware` observes only.
+streaming it fires after tokens were delivered. Tool timeout and
+output limit are `wrapToolCall` interceptors that act at the tool
+boundary. `approvalMiddleware` contributes its decision to the core
+policy gate instead of intercepting: it is a synchronous decision,
+not a pause/resume. `listenerMiddleware` observes only.
 `summarizationMiddleware` compacts in `beforeModel` with an explicit
 model and records in the run scope that the kept tail is still over
 the trigger, so it does not compact again in that run until history

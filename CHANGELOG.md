@@ -38,6 +38,35 @@ bytecode, Kotlin 2.5.
   and KAIT-E206 when approval is required but has no handler. Denials
   surface as `ToolAuthorizationException` (KAIT-E109) and
   `ToolApprovalDeniedException` (KAIT-E110) and never run the tool.
+- Unified policy gate: `policy(name) { request, context -> }` on the
+  agent builder returns `PolicyDecision.Allow`, `Deny(reason)`, or
+  `AwaitApproval(reason)`. Per tool call the gate runs capability
+  authorization and approval first, then the declared policies and
+  every `approvalMiddleware` in order, deny-overrides, before any
+  `wrapToolCall` middleware, so a short-circuiting middleware cannot
+  return data for a rejected call. `approvalMiddleware` keeps its
+  signature and contributes its decision to the gate instead of
+  intercepting. New outcomes `RunOutcome.PolicyRejected` and
+  `RunOutcome.AwaitingApproval`; new codes KAIT-E115
+  (`PolicyRejectedException`) and KAIT-E116
+  (`AwaitingApprovalException`). `ToolAuthorizationException`,
+  `ToolDeniedException`, and `GuardrailTripwireException` report
+  `PolicyRejected`; `ToolApprovalDeniedException` reports
+  `AwaitingApproval`. The manifest lists `policies`.
+- Tool-call outcome: `ToolResult.outcome` and
+  `AgentEvent.ToolFinished.outcome` (`ToolCallOutcome.Completed`,
+  `Failed`, `Rejected`, `Cancelled`). Every `ToolStarted` gets exactly
+  one terminal `ToolFinished`, also when the tool throws under
+  `throwOnToolError`, is rejected, or is cancelled. The kait-ktor
+  `tool_finished` event carries `outcome`.
+- KAIT-E207: a tool or capability input, or a structured output type,
+  whose schema root is not a JSON object fails with
+  `KaitConfigurationException` naming the fix.
+- `StructuredOutputException.kind`, `causeKind`, and `attempts`
+  (`StructuredOutputFailure`: `Parse`, `Schema`, `Domain`, `Truncated`,
+  `RepairsExhausted`); the message no longer echoes the model reply.
+- `CheckpointException.uncertain`: a save failure after tools ran is
+  reported as an uncertain outcome that is not safe to rerun blindly.
 - Versioned capability manifest: `agent.manifest()` and
   `agent.manifestJson()` describe tools, capabilities, middleware,
   provider kind, and limits for tooling and coding agents.
@@ -55,11 +84,12 @@ bytecode, Kotlin 2.5.
 - `kait-openai`: OpenAI and OpenAI-compatible provider with Chat
   Completions by default and an opt-in Responses API mode, streaming,
   native structured output with prompt fallback, and API key redaction
-  in error messages.
+  in error messages. `ktor-client-core` is an `api` dependency.
 - `kait-ktor`: `install(Kait)` plugin with JSON and SSE chat routes,
   heartbeat comments, a terminal structured `error` event, disconnect
   cancellation, and history namespaced under the authenticated
-  principal.
+  principal. Errors map by `KAIT-E*` code, carry it in `code`, and
+  denials answer 403.
 - `kait-test`: `FakeModel` for scripting replies, tool calls, chunks,
   and errors in offline tests.
 - Runnable examples: Ktor chat, structured output, FakeModel testing,

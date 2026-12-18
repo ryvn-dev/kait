@@ -218,7 +218,8 @@ val agent = createAgent<Caller> {
 }
 ```
 
-Authorization and approval run before `execute`; a denial never
+Authorization and approval run in the core policy gate before any
+`wrapToolCall` middleware and before `execute`; a denial never
 executes the write and surfaces as a typed outcome
 (`ToolAuthorizationException`, `KAIT-E109`, or
 `ToolApprovalDeniedException`, `KAIT-E110`) — fed back to the model as
@@ -438,7 +439,18 @@ replaces oversized output with an error result.
 `approvalMiddleware` calls your `decide` function before each
 matching tool call; a denied call never runs, and the model sees
 the denial as an error result (`onDeny = ApprovalDenyBehavior.THROW`
-fails the run with `ToolDeniedException`). Approval is synchronous:
+fails the run with `ToolDeniedException`). Its decision is evaluated
+by the core policy gate, not by its position in the middleware
+list: capability authorization runs first, so a call it rejects
+never reaches your approver, then rules declared with
+`policy("name") { request, context -> PolicyDecision.Allow }` and
+every `approvalMiddleware`, in order. Any `Deny` wins; a
+`PolicyDecision.AwaitApproval` stops the call with
+`AwaitingApprovalException` (`KAIT-E116`) and a policy `Deny` with
+`PolicyRejectedException` (`KAIT-E115`), fed back as a tool error
+unless `throwOnToolError = true`. A rejected call never reaches
+`wrapToolCall` middleware, so a caching middleware cannot answer
+it. Approval is synchronous:
 the run waits for `decide` inside the invoke `timeout`. It is not a
 human-in-the-loop pause and resume — a run cannot be suspended,
 stored, and continued later. Side-effecting tools can dedupe retried
@@ -647,7 +659,8 @@ This registers two routes:
   Check `finishReason`: `"LENGTH"` means the answer was truncated.
 - `POST /chat/stream` — Server-Sent Events. Event names are `token`
   (`{"text": "..."}`), `tool_started` (`{"name": ..., "arguments": {...}}`),
-  `tool_finished` (`{"name": ..., "result": ..., "isError": false}`),
+  `tool_finished` (`{"name": ..., "result": ..., "isError": false, "outcome": "Completed"}`,
+  where `outcome` is `Completed`, `Failed`, `Rejected`, or `Cancelled`),
   `completed` (same shape as the JSON response), and a terminal
   `error` event (below). `: heartbeat` comment lines are sent every
   15 seconds while waiting (`heartbeatInterval` in `install(Kait)`;
@@ -676,14 +689,17 @@ Failures return a structured body, with provider internals kept
 server-side:
 
 ```json
-{"error": {"type": "provider_error", "message": "The model provider request failed. Retry later.", "retryable": true}}
+{"error": {"type": "provider_error", "message": "The model provider request failed. Retry later.", "retryable": true, "code": "KAIT-E301"}}
 ```
 
-Types: `bad_request` (400), `unauthorized` (401), `rate_limited`
-(429), `provider_error` (502), `structured_output` (502), `timeout`
-(504), `limit_exceeded` (422), `budget_exceeded` and
-`guardrail_tripwire` (422), `tool_timeout` (504), `tool_error`,
-`checkpoint_failed`, and `internal_error` (500). On the stream route the same body
+Kait failures are mapped by their `KAIT-E*` code, which the body
+carries in `code`. Types: `bad_request` (400), `unauthorized` (401),
+`rate_limited` (429), `provider_error` (502), `structured_output`
+(502), `timeout` (504), `limit_exceeded` (422), `budget_exceeded`,
+`guardrail_tripwire`, and `needs_human` (422), `authorization_denied`,
+`approval_denied`, `policy_rejected`, and `awaiting_approval` (403),
+`tool_timeout` (504), `tool_error`, `checkpoint_failed`,
+`configuration_error`, `kait_error`, and `internal_error` (500). On the stream route the same body
 arrives as the terminal `error` event instead of `completed`, since
 the `200` and earlier tokens are already sent. Request-size and
 rate limits stay with your application (Ktor plugins or your
