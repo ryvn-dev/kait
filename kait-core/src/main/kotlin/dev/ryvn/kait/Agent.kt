@@ -86,7 +86,7 @@ public class AgentBuilder<C> internal constructor() {
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-        return Agent(config(model, tools, middleware, policies.toList()))
+        return Agent(config(model, tools, middleware, policies + middleware.approvalPolicies()))
     }
 
     internal fun config(
@@ -153,7 +153,7 @@ internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent {
     val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
     val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
     require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-    return SimpleAgent(config(model, tools, middleware, policies.toList()))
+    return SimpleAgent(config(model, tools, middleware, policies + middleware.approvalPolicies()))
 }
 
 public open class Agent<C> internal constructor(
@@ -765,9 +765,9 @@ public open class Agent<C> internal constructor(
         val request = ToolCallRequest(call, tool, runId, declaredKey)
         val result = try {
             enforcePolicyGate(request, tool, context)?.let { denial ->
-                if (throwOnToolError) throw denial
+                if (denial.throws ?: throwOnToolError) throw denial.exception
                 return finishTool(call, emit, ToolResult(
-                    call.id, "Error: ${denial.message}", isError = true,
+                    call.id, denial.text, isError = true,
                     outcome = ToolCallOutcome.Rejected,
                 ))
             }
@@ -777,7 +777,7 @@ public open class Agent<C> internal constructor(
                 e is CancellationException -> ToolCallOutcome.Cancelled
                 e is ToolAuthorizationException || e is ToolApprovalDeniedException ||
                     e is PolicyRejectedException || e is AwaitingApprovalException ||
-                    e::class.simpleName == "ToolDeniedException" ->
+                    e is ToolDeniedException ->
                     ToolCallOutcome.Rejected
                 else -> ToolCallOutcome.Failed
             }
@@ -804,16 +804,31 @@ public open class Agent<C> internal constructor(
         request: ToolCallRequest,
         tool: Tool,
         context: C,
-    ): KaitException? {
-        tool.guard?.invoke(request.arguments, context)?.let { return it }
+    ): GateDenial? {
+        tool.guard?.invoke(request.arguments, context)?.let { return GateDenial(it) }
         if (policies.isEmpty()) return null
-        val decisions = policies.map { it.decide(request, context) }
+        val decisions = mutableListOf<PolicyDecision>()
+        var denyingPolicy: ToolPolicy<C>? = null
+        for (policy in policies) {
+            val decision = policy.decide(request, context)
+            decisions += decision
+            if (decision is PolicyDecision.Deny) {
+                denyingPolicy = policy
+                break
+            }
+        }
         return when (val decision = PolicyEvaluator.evaluate(decisions)) {
             is PolicyDecision.Allow -> null
-            is PolicyDecision.Deny ->
-                PolicyRejectedException(request.name, decision.reason)
+            is PolicyDecision.Deny -> when (denyingPolicy?.onDeny) {
+                null -> GateDenial(PolicyRejectedException(request.name, decision.reason))
+                else -> GateDenial(
+                    ToolDeniedException(request.name, decision.reason),
+                    text = "Error: tool call denied: ${decision.reason}",
+                    throws = denyingPolicy.onDeny == ApprovalDenyBehavior.THROW,
+                )
+            }
             is PolicyDecision.AwaitApproval ->
-                AwaitingApprovalException(request.name, decision.reason)
+                GateDenial(AwaitingApprovalException(request.name, decision.reason))
         }
     }
 
@@ -849,6 +864,12 @@ public open class Agent<C> internal constructor(
         )
     }
 }
+
+private class GateDenial(
+    val exception: KaitException,
+    val text: String = "Error: ${exception.message}",
+    val throws: Boolean? = null,
+)
 
 private class StructuredValidation(
     val error: String,

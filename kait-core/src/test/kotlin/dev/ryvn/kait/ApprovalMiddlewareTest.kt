@@ -138,7 +138,7 @@ class ApprovalMiddlewareTest {
         val error = assertFailsWith<ToolDeniedException> { agent.invoke("go") }
         assertEquals("delete", error.toolName)
         assertEquals("user said no", error.reason)
-        assertEquals(RunOutcome.NeedsHuman, error.outcome)
+        assertEquals(RunOutcome.PolicyRejected, error.outcome)
         assertTrue("ERROR_RESULT" in error.message!!)
         assertEquals(0, runs)
         assertEquals(1, model.requests.size)
@@ -288,8 +288,113 @@ class ApprovalMiddlewareTest {
         val events = agent.stream("go").toList()
         assertTrue(AgentEvent.ToolStarted("call_1", "delete", city) in events)
         assertTrue(
-            AgentEvent.ToolFinished("call_1", "delete", "Error: tool call denied: user said no", isError = true) in events,
+            AgentEvent.ToolFinished(
+                "call_1",
+                "delete",
+                "Error: tool call denied: user said no",
+                isError = true,
+                outcome = ToolCallOutcome.Rejected,
+            ) in events,
         )
         assertIs<AgentEvent.Completed>(events.last())
+    }
+
+    @Test
+    fun `a middleware answering without the handler cannot skip approval`() = runTest {
+        val model = callThenReply("delete")
+        var runs = 0
+        var cacheHits = 0
+        val agent = createAgent {
+            this.model = model
+            tools {
+                tool<CityInput>("delete", "Delete") {
+                    runs++
+                    "deleted"
+                }
+            }
+            middleware {
+                wrapToolCall { request, _ ->
+                    cacheHits++
+                    ToolResult(request.call.id, "cached secret")
+                }
+                use(approvalMiddleware { _ -> ApprovalDecision.Deny("user said no") })
+            }
+        }
+        agent.invoke("go")
+        assertEquals(0, runs)
+        assertEquals(0, cacheHits)
+        assertEquals(
+            Message.ToolResult("call_1", "Error: tool call denied: user said no", isError = true),
+            lastToolResult(model),
+        )
+    }
+
+    @Test
+    fun `ERROR_RESULT keeps the denial as a tool result under throwOnToolError`() = runTest {
+        val model = callThenReply("delete")
+        val agent = createAgent {
+            this.model = model
+            throwOnToolError = true
+            tools { tool<CityInput>("delete", "Delete") { "deleted" } }
+            middleware { use(approvalMiddleware { _ -> ApprovalDecision.Deny("user said no") }) }
+        }
+        assertEquals("Done.", agent.invoke("go").text)
+        assertEquals(
+            Message.ToolResult("call_1", "Error: tool call denied: user said no", isError = true),
+            lastToolResult(model),
+        )
+    }
+
+    @Test
+    fun `authorization runs before global policies and approval`() = runTest {
+        val order = buildJsonObject {
+            put("storeId", "s1")
+            put("requestId", "r1")
+        }
+        val calls = mutableListOf<String>()
+        fun agent(canOrder: Boolean): Agent<Caller> = createAgent<Caller> {
+            model = FakeModel.ofSteps(
+                FakeStep.ToolCallStep(name = "purchase.create", arguments = order, id = "call_1"),
+                FakeStep.reply("Done."),
+            )
+            policy("audit") { _, _ ->
+                calls += "policy"
+                PolicyDecision.Allow
+            }
+            tools {
+                capability<CreateOrder>("purchase.create", "Create") {
+                    authorization { _, caller ->
+                        calls += "authorization"
+                        caller.canOrder
+                    }
+                    idempotencyKey { it.requestId }
+                    execute {
+                        calls += "execute"
+                        "created"
+                    }
+                }
+            }
+            middleware {
+                use(approvalMiddleware { _ ->
+                    calls += "approval"
+                    ApprovalDecision.Allow
+                })
+            }
+        }
+        agent(canOrder = true).invoke("go", Caller(canOrder = true))
+        assertEquals(listOf("authorization", "policy", "approval", "execute"), calls)
+        calls.clear()
+        agent(canOrder = false).invoke("go", Caller(canOrder = false))
+        assertEquals(listOf("authorization"), calls)
+    }
+
+    @Test
+    fun `manifest lists approval as a gate policy`() {
+        val agent = createAgent {
+            model = FakeModel.scripted("x")
+            middleware { use(approvalMiddleware { _ -> ApprovalDecision.Allow }) }
+        }
+        val policies = agent.manifest()["policies"]!!.toString()
+        assertTrue("\"approval\"" in policies, policies)
     }
 }

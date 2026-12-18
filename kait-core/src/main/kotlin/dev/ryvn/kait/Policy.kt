@@ -9,6 +9,7 @@ public sealed interface PolicyDecision {
 public class ToolPolicy<C> internal constructor(
     public val name: String,
     internal val decide: suspend (ToolCallRequest, C) -> PolicyDecision,
+    internal val onDeny: ApprovalDenyBehavior? = null,
 )
 
 public object PolicyEvaluator {

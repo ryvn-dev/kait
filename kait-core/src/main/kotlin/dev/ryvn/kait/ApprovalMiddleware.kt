@@ -14,7 +14,7 @@ public class ToolDeniedException(
 ) : KaitException(
     "Tool '$toolName' was denied: $reason. Change the approval rule, or pass " +
         "onDeny = ApprovalDenyBehavior.ERROR_RESULT to let the model see the denial and continue.",
-    outcome = RunOutcome.NeedsHuman,
+    outcome = RunOutcome.PolicyRejected,
     code = "KAIT-E114",
 )
 
@@ -31,26 +31,25 @@ public fun <C> approvalMiddleware(
 ): AgentMiddleware<C> = ApprovalMiddleware(appliesTo, onDeny, decide)
 
 internal class ApprovalMiddleware<C>(
-    private val appliesTo: (ToolCallRequest) -> Boolean,
-    private val onDeny: ApprovalDenyBehavior,
-    private val decide: suspend (ToolCallRequest, C) -> ApprovalDecision,
+    appliesTo: (ToolCallRequest) -> Boolean,
+    onDeny: ApprovalDenyBehavior,
+    decide: suspend (ToolCallRequest, C) -> ApprovalDecision,
 ) : AgentMiddleware<C> {
-    override suspend fun wrapToolCall(
-        request: ToolCallRequest,
-        context: C,
-        handler: suspend (ToolCallRequest) -> ToolResult,
-    ): ToolResult {
-        if (!appliesTo(request)) return handler(request)
-        return when (val decision = decide(request, context)) {
-            ApprovalDecision.Allow -> handler(request)
-            is ApprovalDecision.Deny -> when (onDeny) {
-                ApprovalDenyBehavior.ERROR_RESULT -> ToolResult(
-                    request.call.id,
-                    "Error: tool call denied: ${decision.reason}",
-                    isError = true,
-                )
-                ApprovalDenyBehavior.THROW -> throw ToolDeniedException(request.name, decision.reason)
+    val policy: ToolPolicy<C> = ToolPolicy(
+        name = "approval",
+        decide = { request, context ->
+            if (!appliesTo(request)) {
+                PolicyDecision.Allow
+            } else {
+                when (val decision = decide(request, context)) {
+                    ApprovalDecision.Allow -> PolicyDecision.Allow
+                    is ApprovalDecision.Deny -> PolicyDecision.Deny(decision.reason)
+                }
             }
-        }
-    }
+        },
+        onDeny = onDeny,
+    )
 }
+
+internal fun <C> List<AgentMiddleware<C>>.approvalPolicies(): List<ToolPolicy<C>> =
+    mapNotNull { middleware -> if (middleware is ApprovalMiddleware<C>) middleware.policy else null }
