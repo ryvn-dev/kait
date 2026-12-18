@@ -33,16 +33,8 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                capability<DropCOrder>("purchase.create", "Create") {
-                    authorization { _, _ -> true }
-                    idempotencyKey { input, context ->
-                        "${context.tenantId}:${input.requestId}"
-                    }
-                    execute { _, _, key ->
-                        seenByExecute += key
-                        "created"
-                    }
-                }
+                writeTool<DropCOrder>("purchase.create", "Create", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }) { _, _, key -> seenByExecute += key
+                        "created" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -70,14 +62,8 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                capability<DropCOrder>("purchase.create", "Create") {
-                    authorization { true }
-                    idempotencyKey { " " }
-                    execute {
-                        executed++
-                        "created"
-                    }
-                }
+                writeTool<DropCOrder>("purchase.create", "Create", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> " " }) { _ -> executed++
+                        "created" }
             }
         }
         val result = agent.invoke("buy")
@@ -171,16 +157,9 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                capability<DropCOrder>("purchase.create", "Create") {
-                    authorization { true }
-                    idempotencyKey { input -> input.requestId }
-                    retry = ToolRetryPolicy.Transient(maxAttempts = 2)
-                    execute { _, _, key ->
-                        keys += key
+                writeTool<DropCOrder>("purchase.create", "Create", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _, _, key -> keys += key
                         if (keys.size < 2) throw IllegalStateException("lost response")
-                        "created"
-                    }
-                }
+                        "created" }
             }
         }
         agent.invoke("x")
@@ -193,11 +172,7 @@ class DropCTest {
             createAgent {
                 model = FakeModel.scripted("x")
                 tools {
-                    capability<DropCOrder>("purchase.create", "Create") {
-                        authorization { true }
-                        retry = ToolRetryPolicy.Transient(maxAttempts = 2)
-                        execute { "created" }
-                    }
+                    writeTool<DropCOrder>("purchase.create", "Create", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _ -> "created" }
                 }
             }
         }
@@ -276,14 +251,8 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                capability<DropCOrder>("purchase.create", "Create") {
-                    authorization { input -> input.requestId == "good" }
-                    idempotencyKey { input -> input.requestId }
-                    execute {
-                        executed++
-                        "created"
-                    }
-                }
+                writeTool<DropCOrder>("purchase.create", "Create", allow = { input, context -> if ((input.requestId == "good")) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
+                        "created" }
             }
             middleware { use(toolCallLimitMiddleware(1)) }
         }

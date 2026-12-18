@@ -60,15 +60,11 @@ class PolicyGateTest {
             )
             throwOnToolError = true
             tools {
-                capability<CreateOrder>("purchase.create", "Create") {
-                    authorization { _, _ -> false }
-                    idempotencyKey { it.requestId }
-                    execute { "created" }
-                }
+                writeTool<CreateOrder>("purchase.create", "Create", allow = { input, context -> if ((false)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
             }
         }
-        val error = assertFailsWith<ToolAuthorizationException> { agent.invoke("go") }
-        assertEquals(RunOutcome.PolicyRejected, error.outcome)
+        val error = assertFailsWith<ToolDeniedException> { agent.invoke("go") }
+        assertEquals(RunOutcome.Rejected, error.outcome)
     }
 
     @Test
@@ -98,14 +94,8 @@ class PolicyGateTest {
         )
         restrictTools("gate") { _, _ -> decision }
         tools {
-            capability<CreateOrder>("purchase.create", "Create") {
-                authorization { _, _ -> authorized }
-                idempotencyKey { it.requestId }
-                execute {
-                    executions.incrementAndGet()
-                    "created"
-                }
-            }
+            writeTool<CreateOrder>("purchase.create", "Create", allow = { input, context -> if ((authorized)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executions.incrementAndGet()
+                    "created" }
         }
         middleware {
             wrapToolCall { request, _ ->
@@ -125,7 +115,7 @@ class PolicyGateTest {
         assertEquals(0, executions.get())
         assertEquals(0, cacheHits.get())
         assertTrue(toolResult.isError)
-        assertTrue("KAIT-E109" in toolResult.text, toolResult.text)
+        assertTrue("tool call denied" in toolResult.text, toolResult.text)
         assertTrue("cached" !in toolResult.text)
     }
 

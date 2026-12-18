@@ -99,7 +99,7 @@ class GuardrailMiddlewareTest {
         assertEquals(GuardrailStage.Input, error.stage)
         assertEquals("no-secrets", error.guardrail)
         assertEquals("contains password", error.reason)
-        assertEquals(RunOutcome.PolicyRejected, error.outcome)
+        assertEquals(RunOutcome.Rejected, error.outcome)
     }
 
     @Test

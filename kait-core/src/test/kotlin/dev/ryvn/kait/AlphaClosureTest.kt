@@ -66,14 +66,8 @@ class AlphaClosureTest {
                 FakeStep.reply("done"),
             )
             tools {
-                capability<CreateOrder>("purchase.create", "Create") {
-                    authorization { _, _ -> false }
-                    idempotencyKey { it.requestId }
-                    execute {
-                        executed++
-                        "created"
-                    }
-                }
+                writeTool<CreateOrder>("purchase.create", "Create", allow = { input, context -> if ((false)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
+                        "created" }
             }
         }
         val events = agent.stream("go").toList()
@@ -99,18 +93,14 @@ class AlphaClosureTest {
                 )
                 throwOnToolError = true
                 tools {
-                    capability<CreateOrder>("purchase.create", "Create") {
-                        authorization { _, _ -> false }
-                        idempotencyKey { it.requestId }
-                        execute { "created" }
-                    }
+                    writeTool<CreateOrder>("purchase.create", "Create", allow = { input, context -> if ((false)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
                 }
             }
             val events = mutableListOf<AgentEvent>()
-            val error = assertFailsWith<ToolAuthorizationException> {
+            val error = assertFailsWith<ToolDeniedException> {
                 agent.stream("go").toList(events)
             }
-            assertEquals("KAIT-E109", error.code)
+            assertEquals("KAIT-E114", error.code)
             val finished = events.filterIsInstance<AgentEvent.ToolFinished>()
             assertEquals(1, finished.size)
             assertEquals(ToolCallOutcome.Rejected, finished.single().outcome)

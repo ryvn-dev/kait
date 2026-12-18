@@ -36,8 +36,8 @@ class MergeFindingsTest {
     }
 
     @Test
-    fun `approval denial outcome is policy rejected and unused outcome is gone`() {
-        assertEquals(RunOutcome.PolicyRejected, ToolApprovalDeniedException("t").outcome)
+    fun `denial outcome is rejected and unused outcomes are gone`() {
+        assertEquals(RunOutcome.Rejected, ToolDeniedException("t", "no").outcome)
         assertFalse(RunOutcome.entries.any { it.name == "AuthorizationDenied" })
     }
 
@@ -89,7 +89,7 @@ class TaxonomyTest {
     fun `configuration outcome is not invalid output and unproduced outcomes are gone`() {
         assertEquals(
             RunOutcome.ConfigurationError,
-            KaitConfigurationException("KAIT-E203", "x").outcome,
+            KaitConfigurationException("KAIT-E209", "x").outcome,
         )
         assertFalse(RunOutcome.entries.any { it.name == "Success" })
         assertFalse(RunOutcome.entries.any { it.name == "Cancelled" })
@@ -192,11 +192,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                capability<MergeInput>("work", "Work") {
-                    authorization { true }
-                    idempotencyKey { it.value }
-                    execute { executed++; "ok" }
-                }
+                writeTool<MergeInput>("work", "Work", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -213,7 +209,7 @@ class GateFreezeTest {
     }
 
     @Test
-    fun `capability authorization decode failure is a repairable tool error`() = runTest {
+    fun `write tool allow decode failure is a repairable tool error`() = runTest {
         var executed = 0
         val agent = createAgent {
             model = FakeModel.ofSteps(
@@ -221,11 +217,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                capability<MergeInput>("work", "Work") {
-                    authorization { true }
-                    idempotencyKey { it.value }
-                    execute { executed++; "ok" }
-                }
+                writeTool<MergeInput>("work", "Work", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
             }
         }
         assertEquals("done", agent.invoke("go").text)

@@ -208,18 +208,8 @@ fun reactAgent(model: ChatModel): Agent<RunContext> = createAgent<RunContext> {
         tool<SalesInput>("get_sales", "Get today's sales and stock signal for a store") { input ->
             "Store ${input.storeId}: sales up 18% today, chicken stock covers about one day."
         }
-        capability<PurchaseOrderInput>(
-            "create_purchase_order",
-            "Create a purchase order; requires human approval",
-        ) {
-            authorization { input, _ -> input.quantity in 1..500 }
-            approval = Approval.Required
-            approve { input, context -> context.store.awaitApproval(context.runId, input) }
-            idempotencyKey { input -> input.requestId }
-            execute { input, _, key ->
-                "Purchase order created: ${input.quantity} x ${input.item} for ${input.storeId} (key $key)."
-            }
-        }
+        writeTool<PurchaseOrderInput>("create_purchase_order",
+            "Create a purchase order; requires human approval",, allow = { input, context -> if ((input.quantity in 1..500) && (context.store.awaitApproval(context.runId, input))) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input, _, key -> "Purchase order created: ${input.quantity} x ${input.item} for ${input.storeId} (key $key)." }
     }
     middleware {
         beforeModel { state, context ->

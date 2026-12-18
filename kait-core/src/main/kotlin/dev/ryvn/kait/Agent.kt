@@ -817,16 +817,10 @@ public open class Agent<C> internal constructor(
                 throw e
             } catch (e: KaitConfigurationException) {
                 throw e
-            } catch (e: ToolAuthorizationException) {
+            } catch (e: ToolDeniedException) {
                 if (throwOnToolError) throw e
                 ToolResult(
-                    call.id, "Error: ${e.message}", isError = true,
-                    outcome = ToolCallOutcome.Rejected,
-                )
-            } catch (e: ToolApprovalDeniedException) {
-                if (throwOnToolError) throw e
-                ToolResult(
-                    call.id, "Error: ${e.message}", isError = true,
+                    call.id, "Error: tool call denied: ${e.reason}", isError = true,
                     outcome = ToolCallOutcome.Rejected,
                 )
             } catch (e: Exception) {
@@ -858,8 +852,7 @@ public open class Agent<C> internal constructor(
         } catch (e: Throwable) {
             val outcome = when {
                 e is CancellationException -> ToolCallOutcome.Cancelled
-                e is ToolAuthorizationException || e is ToolApprovalDeniedException ||
-                    e is ToolDeniedException ->
+                e is ToolDeniedException ->
                     ToolCallOutcome.Rejected
                 else -> ToolCallOutcome.Failed
             }
@@ -942,7 +935,7 @@ public open class Agent<C> internal constructor(
             return request to GateDenial(
                 KaitConfigurationException(
                     "KAIT-E118",
-                    "Capability '${request.name}' produced a blank idempotency " +
+                    Write tool '${request.name}' produced a blank idempotency " +
                         "key, so it was not executed. Return a stable, non-blank " +
                         "key from idempotencyKey { input, context -> ... } for " +
                         "the same logical write.",

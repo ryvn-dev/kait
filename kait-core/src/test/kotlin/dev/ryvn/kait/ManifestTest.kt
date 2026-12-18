@@ -19,13 +19,7 @@ class ManifestTest {
             timeout = 30.seconds
             tools {
                 tool<WeatherInput>("get_weather", "Get weather") { input -> "sunny" }
-                capability<CreateOrder>("purchase.create", "Create a purchase order") {
-                    authorization { input, context -> context.canOrder }
-                    approval = Approval.Required
-                    approve { input -> true }
-                    idempotencyKey { input -> input.requestId }
-                    execute { input -> "created" }
-                }
+                writeTool<CreateOrder>("purchase.create", "Create a purchase order", allow = { input, context -> if ((context.canOrder) && (true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> "created" }
             }
         }
         val manifest = agent.manifest()
@@ -45,8 +39,8 @@ class ManifestTest {
         assertEquals("purchase.create", tools[1]["name"]!!.jsonPrimitive.content)
         assertEquals("write", tools[1]["effect"]!!.jsonPrimitive.content)
         assertEquals("true", tools[1]["authorization"]!!.jsonPrimitive.content)
-        assertEquals("required", tools[1]["approval"]!!.jsonPrimitive.content)
-        assertEquals("true", tools[1]["approvalHandler"]!!.jsonPrimitive.content)
+        assertEquals("not_required", tools[1]["approval"]!!.jsonPrimitive.content)
+        assertEquals("false", tools[1]["approvalHandler"]!!.jsonPrimitive.content)
         assertEquals("true", tools[1]["idempotencyKey"]!!.jsonPrimitive.content)
         val middleware = manifest["middleware"]!!.jsonArray.map { it.jsonObject }
         assertEquals(

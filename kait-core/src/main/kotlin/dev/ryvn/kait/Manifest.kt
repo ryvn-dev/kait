@@ -32,18 +32,11 @@ internal fun capabilityManifest(
                 buildJsonObject {
                     put("name", tool.name)
                     put("description", tool.description)
-                    put("effect", tool.capability.effect.name.lowercase())
-                    put("authorization", tool.capability.hasAuthorization)
-                    put(
-                        "approval",
-                        if (tool.capability.approval == Approval.Required) {
-                            "required"
-                        } else {
-                            "not_required"
-                        },
-                    )
-                    put("approvalHandler", tool.capability.hasApprovalHandler)
-                    put("idempotencyKey", tool.capability.hasIdempotencyKey)
+                    put("effect", if (tool.writes) "write" else "read")
+                    put("authorization", tool.hasAllow)
+                    put("approval", "not_required")
+                    put("approvalHandler", false)
+                    put("idempotencyKey", tool.hasIdempotencyKey)
                     put(
                         "retryMaxAttempts",
                         (tool.retry as? ToolRetryPolicy.Transient)?.maxAttempts ?: 1,

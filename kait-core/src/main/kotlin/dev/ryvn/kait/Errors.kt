@@ -18,8 +18,7 @@ public enum class RunOutcome {
     InvalidOutput,
     CheckpointFailure,
     CleanupFailure,
-    PolicyRejected,
-    AwaitingApproval,
+    Rejected,
     ModelRefusal,
     ConfigurationError,
 }
@@ -118,38 +117,6 @@ public class KaitConfigurationException(
     message: String,
     cause: Throwable? = null,
 ) : KaitException("$code: $message", cause, RunOutcome.ConfigurationError, code)
-
-public class ToolAuthorizationException(
-    public val toolName: String,
-    message: String = "Authorization denied for write capability '$toolName', " +
-        "so it was not executed. Check the authorization policy and the " +
-        "caller's permissions; do not retry without changed permissions.",
-    cause: Throwable? = null,
-) : KaitException(
-    "KAIT-E109: $message",
-    cause,
-    RunOutcome.PolicyRejected,
-    "KAIT-E109",
-)
-
-public class ToolApprovalDeniedException(
-    public val toolName: String,
-    message: String = "Approval denied for write capability '$toolName', " +
-        "so it was not executed. Ask the approver again only with new " +
-        "information, or choose a read-only alternative.",
-    cause: Throwable? = null,
-) : KaitException("KAIT-E110: $message", cause, RunOutcome.PolicyRejected, "KAIT-E110")
-
-public class ToolDeniedException(
-    public val toolName: String,
-    public val reason: String,
-    public val restriction: String? = null,
-) : KaitException(
-    "KAIT-E114: Tool '$toolName' was denied: $reason. The tool was not executed; " +
-        "change the request or the check that denied it, do not retry unchanged.",
-    outcome = RunOutcome.PolicyRejected,
-    code = "KAIT-E114",
-)
 
 public class ModelRefusalException(
     public val refusal: String,

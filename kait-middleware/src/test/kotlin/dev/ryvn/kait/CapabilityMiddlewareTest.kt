@@ -36,14 +36,8 @@ class CapabilityMiddlewareTest {
                 ToolDecision.Allow
             }
             tools {
-                capability<CreateOrder>("purchase.create", "Create a purchase order") {
-                    authorization { _, caller -> caller.canOrder }
-                    idempotencyKey { input -> input.requestId }
-                    execute { input ->
-                        counters.executions.incrementAndGet()
-                        "created ${input.requestId}"
-                    }
-                }
+                writeTool<CreateOrder>("purchase.create", "Create a purchase order", allow = { input, context -> if ((context.canOrder)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> counters.executions.incrementAndGet()
+                        "created ${input.requestId}" }
             }
             middleware {
                 use(budgetMiddleware(maxTokens = 16))
@@ -77,7 +71,7 @@ class CapabilityMiddlewareTest {
             assertEquals("done", denied.text)
             val toolResult = denied.messages.filterIsInstance<Message.ToolResult>().single()
             assertEquals(true, toolResult.isError)
-            assertTrue(toolResult.text.contains("KAIT-E109"))
+            assertTrue(toolResult.text.contains("tool call denied"))
             assertEquals(Usage(30, 10), allowed.usage)
             assertEquals(allowed.usage, denied.usage)
         }
@@ -85,11 +79,11 @@ class CapabilityMiddlewareTest {
     @Test
     fun `thrown authorization denial under middleware stays typed and executes nothing`() = runTest {
         val counters = Counters()
-        val error = assertFailsWith<ToolAuthorizationException> {
+        val error = assertFailsWith<ToolDeniedException> {
             guardedAgent(counters, throwOnError = true).invoke("order", Caller(canOrder = false))
         }
-        assertEquals("KAIT-E109", error.code)
-        assertEquals(RunOutcome.PolicyRejected, error.outcome)
+        assertEquals("KAIT-E114", error.code)
+        assertEquals(RunOutcome.Rejected, error.outcome)
         assertEquals(0, counters.executions.get())
         assertEquals(0, counters.restrictions.get())
     }
