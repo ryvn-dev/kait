@@ -80,7 +80,7 @@ class OrderAssistantTest {
         val events = parseSse(response.bodyAsText())
         val denial = Json.decodeFromString<ChatToolFinishedEvent>(events.single { it.name == "tool_finished" }.data)
         assertTrue(denial.isError)
-        assertTrue(denial.result.contains("only admins can cancel orders"), denial.result)
+        assertTrue(denial.result.orEmpty().contains("only admins can cancel orders"), denial.result.orEmpty())
         assertEquals("completed", events.last().name)
         assertEquals("shipped", orders.status("A-1001"))
     }
