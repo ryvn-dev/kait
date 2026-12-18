@@ -1,22 +1,10 @@
 package dev.ryvn.kait
 
 
-public data class Checkpoint(
-    public val messages: List<Message>,
-    public val step: Int = 0,
-    public val pendingToolCalls: List<ToolCall> = emptyList(),
-)
-
 public interface Checkpointer {
     public suspend fun load(threadId: String): List<Message>
     public suspend fun save(threadId: String, messages: List<Message>)
 
-    public suspend fun loadCheckpoint(threadId: String): Checkpoint =
-        Checkpoint(load(threadId))
-
-    public suspend fun saveCheckpoint(threadId: String, checkpoint: Checkpoint) {
-        save(threadId, checkpoint.messages)
-    }
 }
 
 public class InMemoryCheckpointer(
