@@ -1,13 +1,15 @@
 # Kait — Kotlin AI Toolkit
 
 > Kait (pronounced "kite") is a lightweight, Kotlin-native agent
-> toolkit for JVM backends. It mirrors LangChain Python's
-> `create_agent` + middleware-hooks design, rebuilt with coroutines,
-> Flow, DSLs, and @Serializable data classes. No annotation-driven
-> wiring, no reflection, no code generation, no graph runtime, no
-> framework lock-in. The only annotation you write is @Serializable
-> on your own data classes. Core depends only on kotlinx-coroutines
-> and kotlinx-serialization.
+> toolkit for JVM backends, designed for developers and coding
+> agents: correctness by construction, simplicity by default,
+> quiet by default and explicit at risk. It mirrors LangChain
+> Python's `create_agent` + middleware-hooks design, rebuilt with
+> coroutines, Flow, DSLs, and @Serializable data classes. No
+> annotation-driven wiring, no reflection, no code generation, no
+> graph runtime, no framework lock-in. The only annotation you write
+> is @Serializable on your own data classes. Core depends only on
+> kotlinx-coroutines and kotlinx-serialization.
 >
 > Status: pre-release (December 2026). Not yet published to Maven
 > Central; API may change before 1.0. Independent project, not
@@ -101,6 +103,16 @@ suspend fun main() {
 - Defaults are production-shaped and overridable in one line:
   bounded steps, 120 s whole-invoke timeout, 3 retries on 429/5xx/network with
   jittered backoff, parallel tool calls with order preserved.
+
+## Roadmap status
+
+Shipped in v0.1 line: createAgent, six hooks, typed tools/output,
+typed context, run scope with idempotency keys, provider attempt
+cap, OpenAI Chat Completions + Responses, kait-ktor, FakeModel.
+Roadmap proposals (not shipped): 2027 Q1 kait doctor, capability
+manifest, recipes; Q2 Nursery coroutine-native collaboration;
+Q3 Durable module; Q4 AX platform and AX Bench. Do not generate
+code using doctor/Nursery/recipes APIs; they do not exist yet.
 
 ## Links
 

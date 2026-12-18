@@ -5,7 +5,12 @@ for integrating Kait into another project.
 
 ## What Kait is
 
-A lightweight, Kotlin-native agent toolkit for JVM backends:
+A lightweight, Kotlin-native agent toolkit for JVM backends,
+designed for developers and coding agents: correctness by
+construction, simplicity by default, quiet by default and
+explicit at risk. Roadmap proposals (kait doctor, Nursery,
+Durable, AX Bench, recipes) do not exist yet; never generate
+code using them.
 `createAgent` + six middleware hooks, coroutines/Flow, typed tools
 and structured output via `@Serializable` data classes, typed
 per-run context `Agent<C>`. Pre-release; API may change before 1.0.
