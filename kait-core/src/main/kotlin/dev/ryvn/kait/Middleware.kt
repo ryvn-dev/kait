@@ -245,7 +245,7 @@ public fun <C> modelCallLimitMiddleware(limit: Int): AgentMiddleware<C> =
 public fun <C> toolCallLimitMiddleware(limit: Int): AgentMiddleware<C> =
     ToolCallLimitMiddleware(limit)
 
-/** Limits model call attempts per run, including retries; safe to share across runs. */
+/** Limits logical model calls per run; safe to share across runs. */
 public class ModelCallLimitMiddleware<C>(
     public val limit: Int,
 ) : AgentMiddleware<C> {

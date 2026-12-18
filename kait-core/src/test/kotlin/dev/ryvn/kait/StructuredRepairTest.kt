@@ -70,16 +70,14 @@ class StructuredRepairTest {
     }
 
     @Test
-    fun lengthFailsImmediatelyWithoutRepair() = runTest {
+    fun lengthRepairsWithinAttempts() = runTest {
         val model = FakeModel.ofSteps(
             FakeStep.Reply("""{"label":"pos""", finishReason = FinishReason.Length),
             FakeStep.Reply("""{"label":"positive","score":0.9}"""),
         )
         val agent = createAgent { this.model = model }
-        assertFailsWith<StructuredOutputException> {
-            agent.invoke<RepairSentiment>("Classify")
-        }
-        assertEquals(1, model.requests.size)
+        assertEquals(0.9, agent.invoke<RepairSentiment>("Classify").score)
+        assertEquals(2, model.requests.size)
     }
 
     @Test

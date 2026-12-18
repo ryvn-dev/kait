@@ -336,7 +336,8 @@ production need: `retryMiddleware()` (429/5xx/network retries with
 jittered backoff — already on by default via `retries`; never
 replays a stream after its first chunk),
 `modelCallLimitMiddleware(limit)` (cost guardrail; counts every
-model-call attempt, including retries, per run), and
+logical model call per run; built-in retries repeat
+only the provider call inside it, capped by `maxProviderAttempts`), and
 `toolCallLimitMiddleware(limit)` (runaway-loop guardrail; counted
 per run, so one shared instance is safe across concurrent
 requests). Register them with `middleware { use(retryMiddleware()) }`.

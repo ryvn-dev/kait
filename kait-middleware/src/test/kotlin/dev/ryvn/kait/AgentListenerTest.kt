@@ -99,7 +99,7 @@ class AgentListenerTest {
     }
 
     @Test
-    fun `each retry attempt is recorded when the listener is registered last`() = runTest {
+    fun `built-in retry is one logical call to the listener`() = runTest {
         val recorder = Recorder<Unit>()
         val agent = createAgent {
             model = FakeModel.ofSteps(FakeStep.error(ProviderException(503, "unavailable")), FakeStep.reply("ok"))
@@ -107,11 +107,9 @@ class AgentListenerTest {
         }
         assertEquals("ok", agent.invoke("go").text)
         val calls = recorder.modelCalls()
-        assertEquals(2, calls.size)
-        assertEquals(503, assertIs<ProviderException>(calls[0].error).statusCode)
-        assertNull(calls[0].usage)
-        assertNull(calls[1].error)
-        assertEquals(Usage(10, 5), calls[1].usage)
+        assertEquals(1, calls.size)
+        assertNull(calls[0].error)
+        assertEquals(Usage(10, 5), calls[0].usage)
     }
 
     @Test

@@ -486,7 +486,8 @@ but every breaking change lands in the CHANGELOG.
   collector exceptions propagate as-is. `afterModel`/`afterAgent`
   rewrites are honored by dispatch, result text, and history.
   Limit middleware counts per run (`modelCallLimitMiddleware`
-  counts retry attempts). The invoke timeout covers the whole
+  counts logical calls; built-in retry is innermost and
+  repeats one provider call only). The invoke timeout covers the whole
   invoke including structured repair and surfaces as
   `KaitTimeoutException`; the default provider HTTP client adds no
   engine request timeout of its own. A checkpointer save failure
