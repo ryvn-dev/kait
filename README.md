@@ -362,7 +362,7 @@ functions. Each one is ordinary middleware: register it with
 across requests — per-run state lives in the run, never on the
 instance.
 
-`budgetMiddleware` and `approvalMiddleware` are in `kait-core`. The
+`budgetMiddleware` is in `kait-core`. The
 others are written against the public API and live in the optional
 `kait-middleware` artifact (same `dev.ryvn.kait` package, so imports
 do not change); add
@@ -377,7 +377,6 @@ to use them. Their exceptions, `GuardrailTripwireException` and
 | `outputGuardrailMiddleware(name) { text -> }` | `kait-middleware` | — | `GuardrailTripwireException` |
 | `toolTimeoutMiddleware(timeout, perTool)` | `kait-middleware` | `onTimeout = ErrorResult` | error result the model sees, or `ToolTimeoutException` |
 | `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result |
-| `approvalMiddleware(appliesTo) { request -> }` | `kait-core` | every tool, `onDeny = ErrorResult` | error result the model sees, or `ToolDeniedException` |
 | `listenerMiddleware(listener)` | `kait-middleware` | — | observes only |
 | `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`, `retries = 2` | older history replaced by one summary |
 
@@ -424,27 +423,28 @@ flow then throws instead of emitting `Completed`. Buffer tokens if a
 client must never see blocked text. Exception messages name the
 guardrail and your reason, never the checked text.
 
-### Tool timeouts, output limits, and approval
+### Tool timeouts, output limits, and write checks
 
 ```kotlin
 val agent = createAgent {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
-        tool<OrderQuery>("search_orders", "Search a customer's orders") { input ->
+        readTool<OrderQuery>("search_orders", "Search a customer's orders") { input, _ ->
             orders.search(input.customerId)
         }
-        tool<RefundInput>("issue_refund", "Refund an order") { input ->
-            payments.refund(input.orderId)
-        }
+        writeTool<RefundInput>(
+            "issue_refund",
+            "Refund an order",
+            allow = { input, _ ->
+                if (refundPolicy.allows(input)) ToolDecision.Allow
+                else ToolDecision.Deny("refunds over the limit need a human")
+            },
+        ) { input, _ -> payments.refund(input.orderId) }
     }
 
     middleware {
         use(toolTimeoutMiddleware(10.seconds, perTool = mapOf("search_orders" to 30.seconds)))
         use(toolOutputLimitMiddleware(maxChars = 8_000))
-        use(approvalMiddleware(appliesTo = { it.name == "issue_refund" }) { request ->
-            if (refundPolicy.allows(request.arguments)) ApprovalDecision.Allow
-            else ApprovalDecision.Deny("refunds over the limit need a human")
-        })
     }
 }
 ```
@@ -461,25 +461,24 @@ notice asking for a narrower request; it does not bound what the
 tool fetches, and `onOverflow = ToolOutputOverflow.ErrorResult`
 replaces oversized output with an error result.
 
-`approvalMiddleware` calls your `decide` function before each
-matching tool call; a denied call never runs, and the model sees
-the denial as an error result (`onDeny = ApprovalDenyBehavior.Throw`
-fails the run with `ToolDeniedException`). Its decision is evaluated
-by the core policy gate, not by its position in the middleware
-list: capability authorization runs first, so a call it rejects
-never reaches your approver, then rules declared with
-`policy("name") { request, context -> PolicyDecision.Allow }` and
-every `approvalMiddleware`, in order. Any `Deny` wins; a
-`PolicyDecision.AwaitApproval` stops the call with
-`AwaitingApprovalException` (`KAIT-E116`) and a policy `Deny` with
-`PolicyRejectedException` (`KAIT-E115`), fed back as a tool error
-unless `throwOnToolError = true`. A rejected call never reaches
-`wrapToolCall` middleware, so a caching middleware cannot answer
-it. Approval is synchronous:
-the run waits for `decide` inside the invoke `timeout`. It is not a
-human-in-the-loop pause and resume — a run cannot be suspended,
-stored, and continued later. Side-effecting tools can dedupe retried
-runs on `ToolCallRequest.idempotencyKey`.
+Middleware does not decide whether a tool call may run.
+A `writeTool` must pass `allow`, which receives the decoded input
+and the run context and returns `ToolDecision.Allow` or
+`ToolDecision.Deny(reason)`. A rule for every tool goes on the
+agent: `restrictTools("name") { request, context -> ToolDecision.Allow }`.
+Both run in the core gate before any `wrapToolCall` middleware: the
+tool's own `allow` first, then each `restrictTools` rule in
+registration order, and the first `Deny` stops the call. A denied
+call never runs, never reaches the middleware chain (a caching
+middleware cannot answer it, and `toolCallLimitMiddleware` does not
+count it), and the model sees `Error: tool call denied: <reason>`;
+with `throwOnToolError = true` the run fails with
+`ToolDeniedException` instead. An `allow` or rule that throws
+denies the call. `allow` is a `suspend` function, so it can ask a
+person and wait for the answer; the wait counts against the run
+`timeout` (120 seconds by default). A run cannot be paused, stored,
+and continued later. Side-effecting tools can dedupe retried runs on
+`ToolCallRequest.idempotencyKey`.
 
 ### Run observability
 

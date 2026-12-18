@@ -3,7 +3,6 @@ package dev.ryvn.kait.test
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.AgentListener
 import dev.ryvn.kait.AgentMiddleware
-import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.GuardrailResult
 import dev.ryvn.kait.GuardrailStage
 import dev.ryvn.kait.GuardrailTripwireException
@@ -16,8 +15,8 @@ import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.RunSummary
 import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.ToolCallRecord
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Usage
-import dev.ryvn.kait.approvalMiddleware
 import dev.ryvn.kait.budgetMiddleware
 import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.inputGuardrailMiddleware
@@ -30,9 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -241,7 +238,7 @@ class ReadmeExamplesTest {
     }
 
     @Test
-    fun `tool timeouts output limits and approval example`() = runTest {
+    fun `tool timeouts output limits and write checks example`() = runTest {
         val searched = mutableListOf<String>()
         val refunded = mutableListOf<String>()
         val orders = object {
@@ -258,7 +255,7 @@ class ReadmeExamplesTest {
             }
         }
         val refundPolicy = object {
-            fun allows(arguments: JsonObject): Boolean = arguments["orderId"]!!.jsonPrimitive.content == "small-1"
+            fun allows(input: RefundInput): Boolean = input.orderId == "small-1"
         }
         val model = FakeModel.ofSteps(
             FakeStep.ToolCallStep("search_orders", buildJsonObject { put("customerId", "c-1") }, id = "call_search"),
@@ -269,21 +266,22 @@ class ReadmeExamplesTest {
         val agent = createAgent {
             this.model = model
             tools {
-                tool<OrderQuery>("search_orders", "Search a customer's orders") { input ->
+                readTool<OrderQuery>("search_orders", "Search a customer's orders") { input, _ ->
                     orders.search(input.customerId)
                 }
-                tool<RefundInput>("issue_refund", "Refund an order") { input ->
-                    payments.refund(input.orderId)
-                }
+                writeTool<RefundInput>(
+                    "issue_refund",
+                    "Refund an order",
+                    allow = { input, _ ->
+                        if (refundPolicy.allows(input)) ToolDecision.Allow
+                        else ToolDecision.Deny("refunds over the limit need a human")
+                    },
+                ) { input, _ -> payments.refund(input.orderId) }
             }
 
             middleware {
                 use(toolTimeoutMiddleware(10.seconds, perTool = mapOf("search_orders" to 30.seconds)))
                 use(toolOutputLimitMiddleware(maxChars = 8_000))
-                use(approvalMiddleware(appliesTo = { it.name == "issue_refund" }) { request ->
-                    if (refundPolicy.allows(request.arguments)) ApprovalDecision.Allow
-                    else ApprovalDecision.Deny("refunds over the limit need a human")
-                })
             }
         }
         assertEquals("Done.", agent.invoke("Refund my last order.").text)

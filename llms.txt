@@ -70,7 +70,7 @@ suspend fun main() {
 - `kait-core`: createAgent DSL, six middleware hooks, tools with
   generated JSON schema, structured output, checkpointer interface,
   typed per-run context `Agent<C>`, retry, call limits,
-  `budgetMiddleware`, `approvalMiddleware`.
+  `budgetMiddleware`, `writeTool` checks and `restrictTools`.
 - `kait-middleware` (optional): `inputGuardrailMiddleware`,
   `outputGuardrailMiddleware`, `toolTimeoutMiddleware`,
   `toolOutputLimitMiddleware`, `listenerMiddleware`,
@@ -114,12 +114,22 @@ suspend fun main() {
   `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
   stream() the output check fires after tokens were delivered),
   `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`,
-  `approvalMiddleware { request -> }` (synchronous, not pause and
-  resume), `listenerMiddleware(AgentListener)`,
+  `listenerMiddleware(AgentListener)`,
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no
   second compaction in a run while still over the trigger). Tool
-  limits act at the tool boundary. Budget and approval are in
-  kait-core; the others need the `kait-middleware` artifact.
+  limits act at the tool boundary. Budget is in kait-core; the
+  others need the `kait-middleware` artifact.
+- Whether a tool call may run is decided in the core gate, never by
+  middleware: `writeTool<Input>(name, description, allow = { input,
+  context -> ToolDecision.Allow | ToolDecision.Deny(reason) }) {
+  input, context -> }` (allow is required and may suspend, e.g. to
+  ask a person inside the run timeout), and agent-wide
+  `restrictTools(name) { request, context -> ToolDecision }`. The
+  tool's own allow runs first, then each restriction in order; the
+  first Deny stops the call; a throwing check denies. A denied call
+  never runs, never reaches `wrapToolCall`, and the model sees
+  `Error: tool call denied: <reason>`; with `throwOnToolError = true`
+  it throws `ToolDeniedException` (KAIT-E114). Not pause and resume.
 - Write tools use `capability<Input>("name", "description") {
   authorization { input, context -> ... }; approval =
   Approval.Required; approve { input -> ... };
@@ -133,8 +143,8 @@ suspend fun main() {
 - Policy gate: `policy(name) { request, context -> }` on the
   builder returns `PolicyDecision.Allow`, `Deny(reason)`, or
   `AwaitApproval(reason)`. Per tool call it runs after capability
-  authorization and approval, together with every
-  `approvalMiddleware`, deny-overrides, before any `wrapToolCall`;
+  authorization and approval, after every `restrictTools` rule,
+  deny-overrides, before any `wrapToolCall`;
   a rejected call never runs and never counts toward
   `toolCallLimitMiddleware`. Every `KaitException` has a stable
   `code` (`KAIT-E*`) and an `outcome` (`RunOutcome`, e.g.
@@ -200,7 +210,7 @@ endpoint in v0.1.
 Shipped in v0.1 line: createAgent, six hooks, typed tools/output,
 typed context, run scope with idempotency keys, provider attempt
 cap, production middleware (budget, guardrails, tool timeout and
-output limit, approval, listener, summarization), OpenAI Chat
+output limit, listener, summarization), OpenAI Chat
 Completions + Responses, kait-ktor, FakeModel.
 Shipped in Q1 foundations slice: write capabilities
 (capability<...> with required authorization/idempotency),
@@ -220,7 +230,7 @@ APIs; they do not exist yet.
 - examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
 - examples/structured-output — invoke<T>() and handling StructuredOutputException
 - examples/fake-model-testing — offline agent tests with FakeModel
-- examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, approval
+- examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, admin-only cancel writeTool
 - benchmarks/README.md — overhead benchmark methodology
 - AGENTS.md — guidance for coding agents working in this repo
 - llms-full.txt — extended machine-readable reference

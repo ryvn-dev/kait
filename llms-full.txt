@@ -67,7 +67,7 @@ suspend fun main() {
 - `kait-core`: createAgent DSL, six middleware hooks, tools with
   generated JSON schema, structured output, checkpointer interface,
   typed per-run context `Agent<C>`, retry, call limits,
-  `budgetMiddleware`, `approvalMiddleware`.
+  `budgetMiddleware`, `writeTool` checks and `restrictTools`.
 - `kait-middleware` (optional): `inputGuardrailMiddleware`,
   `outputGuardrailMiddleware`, `toolTimeoutMiddleware`,
   `toolOutputLimitMiddleware`, `listenerMiddleware`,
@@ -102,17 +102,27 @@ suspend fun main() {
   `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
   stream() the output check fires after tokens were delivered),
   `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`,
-  `approvalMiddleware { request -> }` (synchronous, not pause and
-  resume), `listenerMiddleware(AgentListener)`,
+  `listenerMiddleware(AgentListener)`,
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no
   second compaction in a run while still over the trigger). Tool
-  limits act at the tool boundary. Budget and approval are in
-  kait-core; the others need the `kait-middleware` artifact.
+  limits act at the tool boundary. Budget is in kait-core; the
+  others need the `kait-middleware` artifact.
+- Whether a tool call may run is decided in the core gate, never by
+  middleware: `writeTool<Input>(name, description, allow = { input,
+  context -> ToolDecision.Allow | ToolDecision.Deny(reason) }) {
+  input, context -> }` (allow is required and may suspend, e.g. to
+  ask a person inside the run timeout), and agent-wide
+  `restrictTools(name) { request, context -> ToolDecision }`. The
+  tool's own allow runs first, then each restriction in order; the
+  first Deny stops the call; a throwing check denies. A denied call
+  never runs, never reaches `wrapToolCall`, and the model sees
+  `Error: tool call denied: <reason>`; with `throwOnToolError = true`
+  it throws `ToolDeniedException` (KAIT-E114). Not pause and resume.
 - Policy gate: `policy(name) { request, context -> }` on the
   builder returns `PolicyDecision.Allow`, `Deny(reason)`, or
   `AwaitApproval(reason)`. Per tool call it runs after capability
-  authorization and approval, together with every
-  `approvalMiddleware`, deny-overrides, before any `wrapToolCall`;
+  authorization and approval, after every `restrictTools` rule,
+  deny-overrides, before any `wrapToolCall`;
   a rejected call never runs and never counts toward
   `toolCallLimitMiddleware`. Every `KaitException` has a stable
   `code` (`KAIT-E*`) and an `outcome` (`RunOutcome`, e.g.
@@ -157,7 +167,7 @@ suspend fun main() {
 Shipped in v0.1 line: createAgent, six hooks, typed tools/output,
 typed context, run scope with idempotency keys, provider attempt
 cap, production middleware (budget, guardrails, tool timeout and
-output limit, approval, listener, summarization), OpenAI Chat
+output limit, listener, summarization), OpenAI Chat
 Completions + Responses, kait-ktor, FakeModel.
 Shipped in Q1 foundations slice: write capabilities
 (capability<...> with required authorization/idempotency),
@@ -177,7 +187,7 @@ APIs; they do not exist yet.
 - examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
 - examples/structured-output — invoke<T>() and handling StructuredOutputException
 - examples/fake-model-testing — offline agent tests with FakeModel
-- examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, approval
+- examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, admin-only cancel writeTool
 - benchmarks/README.md — overhead benchmark methodology
 - AGENTS.md — guidance for coding agents working in this repo
 - llms-full.txt — extended machine-readable reference
@@ -231,7 +241,7 @@ events already delivered cannot be retracted by afterModel.
 
 All are factories registered with use(...); one instance is safe to
 share across concurrent runs (per-run state lives in the KaitRun
-scope). budgetMiddleware and approvalMiddleware ship in kait-core;
+scope). budgetMiddleware ships in kait-core;
 the guardrail, tool timeout, tool output limit, listener, and
 summarization factories need the optional kait-middleware artifact
 (same package, so imports are unchanged).
@@ -245,9 +255,6 @@ middleware {
     })
     use(toolTimeoutMiddleware(10.seconds))
     use(toolOutputLimitMiddleware(maxChars = 8_000))
-    use(approvalMiddleware(appliesTo = { it.name == "issue_refund" }) { _ ->
-        ApprovalDecision.Deny("refunds need a human")
-    })
 }
 ```
 
@@ -278,11 +285,17 @@ onOverflow = TRUNCATE): trims the result the model sees, with a
 notice; ERROR_RESULT replaces it with an error result. Both act at
 the tool boundary, not on model output.
 
-approvalMiddleware(appliesTo, onDeny = ERROR_RESULT) { request ->
-ApprovalDecision.Allow | Deny(reason) }: decided synchronously
-before the tool runs; a denied tool never runs and the model sees
-the denial; THROW raises ToolDeniedException. Not human-in-the-loop
-pause/resume: the run waits inside the invoke timeout.
+There is no approval middleware. A check on one write tool is its
+required allow: writeTool<Input>(name, description, allow = { input,
+context -> ToolDecision.Allow | ToolDecision.Deny(reason) }) { input,
+context -> }. A rule for every tool is restrictTools(name) { request,
+context -> ToolDecision } on the agent builder. Both run in the core
+gate before the wrapToolCall chain: allow first, then restrictions in
+order, first Deny wins, a throwing check denies. A denied tool never
+runs and the model sees "Error: tool call denied: <reason>";
+throwOnToolError = true raises ToolDeniedException instead. allow may
+suspend to ask a person; the wait counts against the invoke timeout.
+Not human-in-the-loop pause/resume.
 
 listenerMiddleware(AgentListener<C>): onRunStart, onModelCall
 (ModelCallRecord: step, duration, usage, finishReason,
@@ -372,8 +385,8 @@ MaxStepsExceededException, LimitExceededException,
 StructuredOutputException, KaitTimeoutException(timeout),
 CheckpointException (carries the completed AgentResult when saving
 history fails). Production middleware adds BudgetExceededException,
-GuardrailTripwireException, ToolTimeoutException, and
-ToolDeniedException; the policy gate adds PolicyRejectedException
+GuardrailTripwireException, and ToolTimeoutException; the gate adds
+ToolDeniedException (KAIT-E114), PolicyRejectedException
 (KAIT-E115) and AwaitingApprovalException (KAIT-E116); a model
 refusal is ModelRefusalException (KAIT-E117, exception.refusal).
 CancellationException always propagates. Default
