@@ -220,4 +220,42 @@ class DropCTest {
         agent.invoke("x")
         assertEquals(1, attempts)
     }
+
+    @Test
+    fun `dynamic system prompt receives context and state and appends`() = runTest {
+        val seen = mutableListOf<String>()
+        val model = FakeModel { request ->
+            seen += request.messages.filterIsInstance<Message.System>()
+                .joinToString("|") { it.text }
+            ModelResponse(Message.Assistant("ok"))
+        }
+        val agent = createAgent<DropCTenant> {
+            this.model = model
+            systemPrompt = "Static."
+            systemPrompt { context, state ->
+                "Tenant ${context.tenantId} step ${state.step}."
+            }
+        }
+        val result = agent.invoke("hi", DropCTenant("t7"))
+        assertEquals(listOf("Static.|Tenant t7 step 0."), seen)
+        assertTrue(result.messages.none {
+            it is Message.System && it.text.contains("Tenant")
+        })
+    }
+
+    @Test
+    fun `blank dynamic system prompt leaves request unchanged`() = runTest {
+        var systems = listOf<String>()
+        val agent = createAgent {
+            model = FakeModel { request ->
+                systems = request.messages.filterIsInstance<Message.System>()
+                    .map { it.text }
+                ModelResponse(Message.Assistant("ok"))
+            }
+            systemPrompt = "Static."
+            systemPrompt { _, _ -> "  " }
+        }
+        agent.invoke("hi")
+        assertEquals(listOf("Static."), systems)
+    }
 }

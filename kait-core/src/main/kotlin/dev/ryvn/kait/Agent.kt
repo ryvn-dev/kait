@@ -30,6 +30,13 @@ public class AgentBuilder<C> internal constructor() {
 
     public var systemPrompt: String? = null
 
+    internal var dynamicSystemPrompt:
+        (suspend (C, AgentState) -> String?)? = null
+
+    public fun systemPrompt(block: suspend (C, AgentState) -> String?) {
+        dynamicSystemPrompt = block
+    }
+
     public var checkpointer: Checkpointer? = null
 
     public var maxSteps: Int = 8
@@ -99,6 +106,7 @@ public class AgentBuilder<C> internal constructor() {
             policies = policies,
             model = model,
             systemPrompt = systemPrompt,
+            dynamicSystemPrompt = dynamicSystemPrompt,
             tools = tools,
             middleware = middleware,
             checkpointer = checkpointer,
@@ -117,6 +125,7 @@ internal class AgentConfig<C>(
     val policies: List<ToolPolicy<C>> = emptyList(),
     val model: ChatModel,
     val systemPrompt: String?,
+    val dynamicSystemPrompt: (suspend (C, AgentState) -> String?)? = null,
     val tools: List<Tool>,
     val middleware: List<AgentMiddleware<C>>,
     val checkpointer: Checkpointer?,
@@ -162,6 +171,7 @@ public open class Agent<C> internal constructor(
 ) {
     private val model: ChatModel = config.model
     private val systemPrompt: String? = config.systemPrompt
+    private val dynamicSystemPrompt = config.dynamicSystemPrompt
     private val tools: List<Tool> = config.tools
     private val middleware: List<AgentMiddleware<C>> = config.middleware
     private val policies: List<ToolPolicy<C>> = config.policies
@@ -393,7 +403,9 @@ public open class Agent<C> internal constructor(
                 val inRepair = repairStartIndex != null
                 val request = ModelRequest(
                     model = model,
-                    messages = requestMessages(messages, structured?.schema),
+                    messages = requestMessages(
+                        messages, structured?.schema, context, snapshot(),
+                    ),
                     tools = if (inRepair) emptyList() else toolSpecs,
                     step = step,
                     temperature = temperature,
@@ -606,12 +618,17 @@ public open class Agent<C> internal constructor(
         return finalResult
     }
 
-    private fun requestMessages(
+    private suspend fun requestMessages(
         messages: List<Message>,
         responseSchema: kotlinx.serialization.json.JsonObject?,
+        context: C,
+        state: AgentState,
     ): List<Message> {
         val prefix = mutableListOf<Message>()
         if (systemPrompt != null) prefix.add(Message.System(systemPrompt))
+        dynamicSystemPrompt?.invoke(context, state)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { prefix.add(Message.System(it)) }
         if (responseSchema != null) {
             prefix.add(
                 Message.System(
