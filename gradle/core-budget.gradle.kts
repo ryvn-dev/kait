@@ -133,3 +133,34 @@ project(":kait-core") {
         tasks.matching { it.name == "check" }.configureEach { dependsOn(checkCoreBudget) }
     }
 }
+
+val middlewareDependencyBudget = coreDependencyBudget + "project :kait-core"
+
+project(":kait-middleware") {
+    pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+        val runtimeArtifacts = configurations.named("runtimeClasspath").flatMap { it.incoming.artifacts.resolvedArtifacts }
+
+        val checkMiddlewareBudget = tasks.register("checkMiddlewareBudget") {
+            group = "verification"
+            description = "Fails when kait-middleware gains a runtime dependency other than kait-core and the core dependency budget."
+            inputs.property("runtimeArtifacts", runtimeArtifacts.map { artifacts -> artifacts.map { describe(it).second }.sorted() })
+            inputs.property("budget", middlewareDependencyBudget.sorted())
+            doLast {
+                val outside = runtimeArtifacts.get().map(::describe).filter { it.first !in middlewareDependencyBudget }.map { it.second }.distinct().sorted()
+                if (outside.isNotEmpty()) {
+                    throw GradleException(
+                        buildString {
+                            appendLine("kait-middleware runtime classpath is over its dependency budget.")
+                            outside.forEach { appendLine("  Not allowed: $it") }
+                            appendLine("kait-middleware may depend only on kait-core and the core dependency budget.")
+                            append("Write the middleware against kait-core's public API only, or move the code that needs these artifacts into its own module.")
+                        },
+                    )
+                }
+                logger.lifecycle("kait-middleware budget: ${runtimeArtifacts.get().size} runtime artifacts within budget.")
+            }
+        }
+
+        tasks.matching { it.name == "check" }.configureEach { dependsOn(checkMiddlewareBudget) }
+    }
+}

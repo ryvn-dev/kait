@@ -9,6 +9,7 @@ val kaitVersion = providers.gradleProperty("kaitVersion").orNull
 
 dependencies {
     testImplementation("io.github.ryvn-dev:kait-core:$kaitVersion")
+    testImplementation("io.github.ryvn-dev:kait-middleware:$kaitVersion")
     testImplementation("io.github.ryvn-dev:kait-test:$kaitVersion")
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)

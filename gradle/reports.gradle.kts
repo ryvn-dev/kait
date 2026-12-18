@@ -7,8 +7,8 @@ import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.w3c.dom.Element
 
-val libraryModules = listOf(":kait-core", ":kait-openai", ":kait-ktor", ":kait-test")
-val reliabilityModules = listOf(":kait-core", ":kait-openai", ":kait-ktor")
+val libraryModules = listOf(":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor", ":kait-test")
+val reliabilityModules = listOf(":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor")
 val reliabilityClassPatterns = listOf("Contract", "Middleware", "Stream", "Retry", "Timeout", "Cancel")
 val matchedOnly = "matched only"
 

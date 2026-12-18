@@ -19,6 +19,7 @@ allprojects {
 
 val publishedModules = mapOf(
     ":kait-core" to "Kotlin-native agent toolkit for JVM backends: createAgent, middleware hooks, typed tools, and structured output.",
+    ":kait-middleware" to "Optional production middleware for Kait: guardrails, tool timeouts and output limits, run listeners, and summarization.",
     ":kait-openai" to "OpenAI and OpenAI-compatible model provider for Kait (Chat Completions and Responses API).",
     ":kait-ktor" to "Ktor server plugin that exposes Kait agents as JSON and SSE chat routes.",
     ":kait-test" to "FakeModel and test helpers for testing Kait agents offline.",
@@ -122,10 +123,11 @@ val preflightConsumer = tasks.register<GradleBuild>("preflightConsumer") {
 
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, ABI dumps of every library module, local publish, and a consumer smoke test."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, ABI dumps of every library module, local publish, and a consumer smoke test."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
     dependsOn(":kait-core:checkCoreBudget")
+    dependsOn(":kait-middleware:checkMiddlewareBudget")
     dependsOn(publishedModules.keys.map { "$it:checkKotlinAbi" })
     dependsOn(preflightConsumer)
 }
