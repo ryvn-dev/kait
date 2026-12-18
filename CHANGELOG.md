@@ -53,6 +53,31 @@ bytecode, Kotlin 2.5.
   `ToolDeniedException`, and `GuardrailTripwireException` report
   `PolicyRejected`; `ToolApprovalDeniedException` reports
   `AwaitingApproval`. The manifest lists `policies`.
+- Idempotency guarantee: a capability's declared key is computed once
+  at the policy gate from the input and per-run context
+  (`idempotencyKey { input, context -> ... }`), is the
+  `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
+  `execute { input, context, key -> ... }`. A blank key fails the call
+  with KAIT-E208 and the tool does not run. Core does not dedupe
+  execution; the default `runId:callId` key changes on a rerun.
+- Model refusals: `ModelResponse.refusal` and `ModelChunk.refusalDelta`
+  carry a provider refusal separately from answer text (Chat
+  Completions and Responses, streaming and non-streaming). The run
+  throws `ModelRefusalException` (KAIT-E117, `RunOutcome.ModelRefusal`,
+  text on `refusal`) without structured repair; kait-ktor answers 422
+  `model_refusal`. `FakeStep.Reply` takes a `refusal`.
+- Tool retry in the tool contract: `ToolRetryPolicy.Never` (default) or
+  `ToolRetryPolicy.Transient(maxAttempts, initialBackoff)`, set with
+  `retry = ...` on a capability or as a `tool<Input>(...)` argument.
+  Retries reuse the same idempotency key; a write capability declaring
+  retry without an idempotency key fails registration with KAIT-E209.
+- Dynamic system prompt: `systemPrompt { context, state -> }` adds a
+  per-request system message after the static `systemPrompt`; it is not
+  saved to history and a blank result adds nothing.
+- Manifest: each tool lists `retryMaxAttempts` and `gatePolicies`;
+  `AgentMiddleware.middlewareName` names middleware entries, DSL hooks
+  report their hook name, and repeated names get a `#n` suffix, as do
+  approval middleware policies.
 - Tool-call outcome: `ToolResult.outcome` and
   `AgentEvent.ToolFinished.outcome` (`ToolCallOutcome.Completed`,
   `Failed`, `Rejected`, `Cancelled`). Every `ToolStarted` gets exactly

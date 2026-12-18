@@ -108,6 +108,35 @@ suspend fun main() {
   second compaction in a run while still over the trigger). Tool
   limits act at the tool boundary. Budget and approval are in
   kait-core; the others need the `kait-middleware` artifact.
+- Policy gate: `policy(name) { request, context -> }` on the
+  builder returns `PolicyDecision.Allow`, `Deny(reason)`, or
+  `AwaitApproval(reason)`. Per tool call it runs after capability
+  authorization and approval, together with every
+  `approvalMiddleware`, deny-overrides, before any `wrapToolCall`;
+  a rejected call never runs and never counts toward
+  `toolCallLimitMiddleware`. Every `KaitException` has a stable
+  `code` (`KAIT-E*`) and an `outcome` (`RunOutcome`, e.g.
+  `PolicyRejected`, `AwaitingApproval`, `ModelRefusal`);
+  `ToolResult.outcome` and `ToolFinished.outcome` are
+  `ToolCallOutcome` (`Completed`, `Failed`, `Rejected`,
+  `Cancelled`).
+- Model refusals arrive as `ModelResponse.refusal`, never as answer
+  text: the run throws `ModelRefusalException` (KAIT-E117,
+  `RunOutcome.ModelRefusal`, text on `exception.refusal`), with no
+  structured repair.
+- Idempotency: a capability's key is computed once at the policy
+  gate (`idempotencyKey { input, context -> ... }`), is the
+  `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
+  `execute { input, context, key -> ... }`; a blank key fails the
+  call with KAIT-E208. Core does not dedupe; the default key
+  `runId:callId` changes on a rerun.
+- Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on a
+  capability or `tool<Input>(name, description, retry = ...)`
+  retries a throwing tool with the same key; a write capability
+  with retry but no idempotency key fails registration (KAIT-E209).
+- Dynamic system prompt: `systemPrompt { context, state -> }` adds a
+  per-request system message after the static `systemPrompt`; it is
+  never saved to history, and a blank result adds nothing.
 - Defaults are production-shaped and overridable in one line:
   bounded steps, 120 s whole-invoke timeout, 3 retries on 429/5xx/network with
   jittered backoff, parallel tool calls with order preserved.
@@ -333,7 +362,10 @@ StructuredOutputException, KaitTimeoutException(timeout),
 CheckpointException (carries the completed AgentResult when saving
 history fails). Production middleware adds BudgetExceededException,
 GuardrailTripwireException, ToolTimeoutException, and
-ToolDeniedException. CancellationException always propagates. Default
+ToolDeniedException; the policy gate adds PolicyRejectedException
+(KAIT-E115) and AwaitingApprovalException (KAIT-E116); a model
+refusal is ModelRefusalException (KAIT-E117, exception.refusal).
+CancellationException always propagates. Default
 retry covers 429, 5xx, and network failures with jittered
 exponential backoff, honoring retryAfter, but never replays a
 stream after its first chunk. Provider error messages name the

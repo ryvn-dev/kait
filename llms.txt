@@ -131,6 +131,35 @@ suspend fun main() {
   (ToolAuthorizationException, KAIT-E109). Every KaitException has
   a stable `code` (E1xx runtime, E2xx config, E3xx provider).
   `agent.manifestJson()` returns the versioned capability manifest.
+- Policy gate: `policy(name) { request, context -> }` on the
+  builder returns `PolicyDecision.Allow`, `Deny(reason)`, or
+  `AwaitApproval(reason)`. Per tool call it runs after capability
+  authorization and approval, together with every
+  `approvalMiddleware`, deny-overrides, before any `wrapToolCall`;
+  a rejected call never runs and never counts toward
+  `toolCallLimitMiddleware`. Every `KaitException` has a stable
+  `code` (`KAIT-E*`) and an `outcome` (`RunOutcome`, e.g.
+  `PolicyRejected`, `AwaitingApproval`, `ModelRefusal`);
+  `ToolResult.outcome` and `ToolFinished.outcome` are
+  `ToolCallOutcome` (`Completed`, `Failed`, `Rejected`,
+  `Cancelled`).
+- Model refusals arrive as `ModelResponse.refusal`, never as answer
+  text: the run throws `ModelRefusalException` (KAIT-E117,
+  `RunOutcome.ModelRefusal`, text on `exception.refusal`), with no
+  structured repair.
+- Idempotency: a capability's key is computed once at the policy
+  gate (`idempotencyKey { input, context -> ... }`), is the
+  `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
+  `execute { input, context, key -> ... }`; a blank key fails the
+  call with KAIT-E208. Core does not dedupe; the default key
+  `runId:callId` changes on a rerun.
+- Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on a
+  capability or `tool<Input>(name, description, retry = ...)`
+  retries a throwing tool with the same key; a write capability
+  with retry but no idempotency key fails registration (KAIT-E209).
+- Dynamic system prompt: `systemPrompt { context, state -> }` adds a
+  per-request system message after the static `systemPrompt`; it is
+  never saved to history, and a blank result adds nothing.
 - Defaults are production-shaped and overridable in one line:
   bounded steps, 120 s whole-invoke timeout
   (`KaitTimeoutException`), 3 retries on 429/5xx/network with
