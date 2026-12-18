@@ -779,13 +779,13 @@ This registers two routes:
   `{"text": "...", "finishReason": "STOP", "usage": {"inputTokens": 10, "outputTokens": 5}}`.
   Check `finishReason`: `"LENGTH"` means the answer was truncated.
 - `POST /chat/stream` — Server-Sent Events. Event names are `token`
-  (`{"text": "..."}`), `tool_started` (`{"id": ..., "name": ...}`),
-  `tool_finished` (`{"id": ..., "name": ..., "isError": false, "outcome": "Completed"}`,
-  where `outcome` is `Completed`, `Failed`, `Rejected`, or `Cancelled`).
-  Tool arguments and raw tool results are hidden by default; set
-  `exposeToolPayloads = true` in `install(Kait)` to include them,
+  (`{"text": "..."}`), `tool_started` (`{"id": "call_1", "name": "get_weather", "arguments": null}`),
+  `tool_finished` (`{"id": "call_1", "name": "get_weather", "result": null, "isError": false, "outcome": "Completed"}`,
+  where `outcome` is `Completed`, `Failed`, `Rejected`, or `Cancelled`),
   `completed` (same shape as the JSON response), and a terminal
-  `error` event (below). `: heartbeat` comment lines are sent every
+  `error` event (below). Tool arguments and results stay on the
+  server (`null`) by default; set `exposeToolPayloads = true` in
+  `install(Kait)` to send them. `: heartbeat` comment lines are sent every
   15 seconds while waiting (`heartbeatInterval` in `install(Kait)`;
   set it to `null` to disable) so proxies do not kill idle streams.
   Client disconnect cancels the model call and any running tools.
@@ -819,7 +819,7 @@ Kait failures are mapped by their `KAIT-E*` code, which the body
 carries in `code`. Types: `bad_request` (400), `unauthorized` (401),
 `rate_limited` (429), `provider_error` (502), `structured_output`
 (502), `timeout` (504), `limit_exceeded` (422), `budget_exceeded`,
-`guardrail_tripwire` (422), `authorization_denied`,
+`guardrail_tripwire`, `model_refusal` (422), `authorization_denied`,
 `approval_denied`, `policy_rejected`, and `awaiting_approval` (403),
 `tool_timeout` (504), `tool_error`, `checkpoint_failed`,
 `configuration_error`, `kait_error`, and `internal_error` (500). On the stream route the same body
