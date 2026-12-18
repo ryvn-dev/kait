@@ -50,7 +50,7 @@ the history.
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait-openai:0.1.0")
+    implementation("io.github.ryvn-dev:kait-openai:0.1.0-alpha.1")
 }
 ```
 
@@ -515,8 +515,8 @@ as `exception.result` instead of silently losing it.
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait-ktor:0.1.0")
-    implementation("io.github.ryvn-dev:kait-openai:0.1.0")
+    implementation("io.github.ryvn-dev:kait-ktor:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait-openai:0.1.0-alpha.1")
 }
 ```
 
@@ -631,7 +631,7 @@ structured-output endpoint in v0.1.
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.1.0")
+    testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
 }
 ```
 

@@ -36,8 +36,8 @@
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait-openai:0.1.0")
-    testImplementation("io.github.ryvn-dev:kait-test:0.1.0")
+    implementation("io.github.ryvn-dev:kait-openai:0.1.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
 }
 ```
 
