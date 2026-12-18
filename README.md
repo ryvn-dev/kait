@@ -734,8 +734,11 @@ Validation has three layers — JSON syntax, schema, and your domain
 rules (the validator below), and domain failures feed the same repair
 turn. The JSON object may sit inside prose or a code fence; it is
 decoded strictly, so unquoted keys or trailing commas count as a
-syntax failure, while unknown keys are ignored. The correction turn names what went wrong: no JSON object,
-invalid syntax, a schema mismatch, your validator's message, or a
+syntax failure, while unknown keys are ignored. A reply with several
+JSON objects (an example next to the answer, say) is never guessed
+at: it is a syntax failure and takes a correction turn. The
+correction turn names what went wrong: no JSON object, several
+objects, invalid syntax, a schema mismatch, your validator's message, or a
 truncated reply. If the provider truncates the reply
 (`finishReason = Length`), that also takes a repair turn, and if the
 reply is still truncated Kait throws `StructuredOutputException`.
@@ -764,7 +767,7 @@ val checked: Sentiment? = try {
 
 When the repair turns run out, `StructuredOutputException` (`KAIT-E105`)
 has `kind = RepairsExhausted`, `attempts` (replies checked), and
-`causeKind` for the last reply: `Parse` (no JSON object, or invalid JSON),
+`causeKind` for the last reply: `Parse` (no JSON object, several, or invalid JSON),
 `Schema` (wrong fields or types), `Domain` (your validator's message, also
 in `message`), or `Truncated`. `field` names the failing field or path
 when the decoder knows it, and `rawReply` holds the model's last reply
