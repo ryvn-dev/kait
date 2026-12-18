@@ -54,8 +54,7 @@ Explicit non-goals (at least before 1.0):
 ### Philosophy: correctness by construction (2027 direction)
 
 Adopted as positioning/roadmap direction 2026-12-18; the constraint
-question below remains an open owner decision. Full record in the
-local harness wiki (ax-philosophy-2027, roadmap-2027).
+question below remains an open owner decision.
 
 - **Constraint-first, not documentation-first.** Correct usage lives
   in code and toolchain: typed context/tools/outputs, middleware
