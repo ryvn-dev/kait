@@ -23,9 +23,11 @@ public class Tool internal constructor(
 public data class ToolCallRequest(
     public val call: ToolCall,
     public val tool: Tool,
+    public val runId: String = "",
 ) {
     public val name: String get() = call.name
     public val arguments: JsonObject get() = call.arguments
+    public val idempotencyKey: String get() = "$runId:${call.id}"
 }
 
 @DslMarker

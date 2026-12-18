@@ -61,12 +61,19 @@ public data class AgentResult(
     public val messages: List<Message>,
     public val usage: Usage,
     public val finishReason: FinishReason,
+    public val runId: String = "",
+    public val providerAttempts: Int = 0,
 )
 
 public sealed interface AgentEvent {
     public data class Token(public val text: String) : AgentEvent
-    public data class ToolStarted(public val name: String, public val arguments: JsonObject) : AgentEvent
+    public data class ToolStarted(
+        public val id: String,
+        public val name: String,
+        public val arguments: JsonObject,
+    ) : AgentEvent
     public data class ToolFinished(
+        public val id: String,
         public val name: String,
         public val result: String,
         public val isError: Boolean,

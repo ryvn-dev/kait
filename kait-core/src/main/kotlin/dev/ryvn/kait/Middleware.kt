@@ -214,17 +214,11 @@ public fun <C> toolCallLimitMiddleware(limit: Int): AgentMiddleware<C> =
 public class ModelCallLimitMiddleware<C>(
     public val limit: Int,
 ) : AgentMiddleware<C> {
-    private val counts = ConcurrentHashMap<RunScope, AtomicInteger>()
+    private val counterName = "modelCalls:" + System.identityHashCode(this)
     private val unscopedCount = AtomicInteger(0)
 
     init {
         require(limit > 0) { "limit must be positive." }
-    }
-
-    override suspend fun beforeAgent(state: AgentState, context: C): AgentState {
-        val scope = currentCoroutineContext()[RunScope]
-        if (scope != null) counts[scope] = AtomicInteger(0) else unscopedCount.set(0)
-        return state
     }
 
     override suspend fun wrapModelCall(
@@ -232,12 +226,8 @@ public class ModelCallLimitMiddleware<C>(
         context: C,
         handler: suspend (ModelRequest) -> ModelResponse,
     ): ModelResponse {
-        val scope = currentCoroutineContext()[RunScope]
-        val count = if (scope != null) {
-            counts.computeIfAbsent(scope) { AtomicInteger(0) }
-        } else {
-            unscopedCount
-        }
+        val run = currentCoroutineContext()[KaitRun]
+        val count = run?.counter(counterName) ?: unscopedCount
         if (count.incrementAndGet() > limit) {
             throw LimitExceededException(
                 "Model call limit of $limit reached for this run. " +
@@ -246,28 +236,17 @@ public class ModelCallLimitMiddleware<C>(
         }
         return handler(request)
     }
-
-    override suspend fun afterAgent(state: AgentState, context: C): AgentState {
-        currentCoroutineContext()[RunScope]?.let { counts.remove(it) }
-        return state
-    }
 }
 
 /** Limits tool calls per run; one instance is safe to share across concurrent runs. */
 public class ToolCallLimitMiddleware<C>(
     public val limit: Int,
 ) : AgentMiddleware<C> {
-    private val counts = ConcurrentHashMap<RunScope, AtomicInteger>()
+    private val counterName = "toolCalls:" + System.identityHashCode(this)
     private val unscopedCount = AtomicInteger(0)
 
     init {
         require(limit > 0) { "limit must be positive." }
-    }
-
-    override suspend fun beforeAgent(state: AgentState, context: C): AgentState {
-        val scope = currentCoroutineContext()[RunScope]
-        if (scope != null) counts[scope] = AtomicInteger(0) else unscopedCount.set(0)
-        return state
     }
 
     override suspend fun wrapToolCall(
@@ -275,12 +254,8 @@ public class ToolCallLimitMiddleware<C>(
         context: C,
         handler: suspend (ToolCallRequest) -> ToolResult,
     ): ToolResult {
-        val scope = currentCoroutineContext()[RunScope]
-        val count = if (scope != null) {
-            counts.computeIfAbsent(scope) { AtomicInteger(0) }
-        } else {
-            unscopedCount
-        }
+        val run = currentCoroutineContext()[KaitRun]
+        val count = run?.counter(counterName) ?: unscopedCount
         if (count.incrementAndGet() > limit) {
             throw LimitExceededException(
                 "Tool call limit of $limit reached for this run. " +
@@ -289,15 +264,19 @@ public class ToolCallLimitMiddleware<C>(
         }
         return handler(request)
     }
-
-    override suspend fun afterAgent(state: AgentState, context: C): AgentState {
-        currentCoroutineContext()[RunScope]?.let { counts.remove(it) }
-        return state
-    }
 }
 
-internal class RunScope : AbstractCoroutineContextElement(RunScope) {
-    companion object Key : CoroutineContext.Key<RunScope>
+/** Per-run scope installed by the agent; read it in middleware and tools via `currentCoroutineContext()[KaitRun]`. */
+public class KaitRun internal constructor(
+    public val id: String,
+) : AbstractCoroutineContextElement(KaitRun) {
+    public val attributes: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
+    internal val providerAttempts = AtomicInteger(0)
+
+    public fun counter(name: String): AtomicInteger =
+        attributes.computeIfAbsent(name) { AtomicInteger(0) } as AtomicInteger
+
+    companion object Key : CoroutineContext.Key<KaitRun>
 }
 
 internal class StreamEmission :

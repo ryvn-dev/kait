@@ -39,6 +39,8 @@ public class AgentBuilder<C> internal constructor() {
 
     public var retries: Int = 3
 
+    public var maxProviderAttempts: Int = 64
+
     public var temperature: Double? = null
 
     public var throwOnToolError: Boolean = false
@@ -94,6 +96,7 @@ public class AgentBuilder<C> internal constructor() {
             throwOnToolError = throwOnToolError,
             structuredRepairAttempts = structuredRepairAttempts,
             cleanupTimeout = cleanupTimeout,
+            maxProviderAttempts = maxProviderAttempts,
     )
 }
 
@@ -110,6 +113,7 @@ internal class AgentConfig<C>(
     val throwOnToolError: Boolean,
     val structuredRepairAttempts: Int,
     val cleanupTimeout: Duration?,
+    val maxProviderAttempts: Int,
 )
 
 /** Creates an [Agent] from a model, tools, and middleware. */
@@ -154,6 +158,7 @@ public open class Agent<C> internal constructor(
     private val throwOnToolError: Boolean = config.throwOnToolError
     private val structuredRepairAttempts: Int = config.structuredRepairAttempts
     private val cleanupTimeout: Duration? = config.cleanupTimeout
+    private val maxProviderAttempts: Int = config.maxProviderAttempts
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val threadLocks = ThreadLocks()
@@ -279,7 +284,8 @@ public open class Agent<C> internal constructor(
                 runLoop(message, threadId, context, structured, emit)
             }
         }
-        val scoped: suspend () -> AgentResult = { withContext(RunScope()) { body() } }
+        val run = KaitRun(java.util.UUID.randomUUID().toString())
+        val scoped: suspend () -> AgentResult = { withContext(run) { body() } }
         if (timeout == null) return scoped()
         return withTimeoutOrNull(timeout) { scoped() }
             ?: throw KaitTimeoutException(timeout)
@@ -510,10 +516,13 @@ public open class Agent<C> internal constructor(
             completedResult.messages.any { it === lastAssistant } -> ""
             else -> lastAssistant.text
         }
+        val run = currentCoroutineContext()[KaitRun]
         val finalResult = completedResult.copy(
             text = finalText,
             messages = messages.toList(),
             usage = usage,
+            runId = run?.id ?: "",
+            providerAttempts = run?.providerAttempts?.get() ?: 0,
         )
         if (threadId != null && checkpointer != null) {
             try {
@@ -556,6 +565,14 @@ public open class Agent<C> internal constructor(
         emit: (suspend (AgentEvent) -> Unit)?,
     ): ModelResponse {
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
+            val run = currentCoroutineContext()[KaitRun]
+            if (run != null && run.providerAttempts.incrementAndGet() > maxProviderAttempts) {
+                throw LimitExceededException(
+                    "Provider attempt limit of $maxProviderAttempts reached for " +
+                        "this run (retries included). Raise maxProviderAttempts " +
+                        "in createAgent { } or reduce retries.",
+                )
+            }
             if (emit == null) {
                 req.model.complete(req)
             } else {
@@ -631,7 +648,7 @@ public open class Agent<C> internal constructor(
         }
         val tool = toolsByName[call.name]
             ?: return toolError(call, "Unknown tool '${call.name}'.", emit)
-        emit?.invoke(AgentEvent.ToolStarted(call.name, call.arguments))
+        emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
 
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
             try {
@@ -665,8 +682,9 @@ public open class Agent<C> internal constructor(
             val next = handler
             handler = { req -> mw.wrapToolCall(req, context, next) }
         }
-        val result = handler(ToolCallRequest(call, tool))
-        emit?.invoke(AgentEvent.ToolFinished(call.name, result.text, result.isError))
+        val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
+        val result = handler(ToolCallRequest(call, tool, runId))
+        emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError))
         return result
     }
 
@@ -676,8 +694,8 @@ public open class Agent<C> internal constructor(
         emit: (suspend (AgentEvent) -> Unit)?,
     ): ToolResult {
         if (throwOnToolError) throw ToolException(call.name, message)
-        emit?.invoke(AgentEvent.ToolStarted(call.name, call.arguments))
-        emit?.invoke(AgentEvent.ToolFinished(call.name, message, isError = true))
+        emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
+        emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, message, isError = true))
         return ToolResult(call.id, "Error: $message", isError = true)
     }
 }
