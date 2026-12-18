@@ -1,0 +1,280 @@
+package dev.ryvn.kait
+
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AgentListenerTest {
+
+    private val city = buildJsonObject { put("city", "A") }
+
+    private class Recorder<C> : AgentListener<C> {
+        val events = mutableListOf<Any>()
+
+        override suspend fun onRunStart(context: C) {
+            synchronized(events) { events += "start" }
+        }
+
+        override suspend fun onModelCall(call: ModelCallRecord, context: C) {
+            synchronized(events) { events += call }
+        }
+
+        override suspend fun onToolCall(call: ToolCallRecord, context: C) {
+            synchronized(events) { events += call }
+        }
+
+        override suspend fun onRunEnd(run: RunSummary, context: C) {
+            synchronized(events) { events += run }
+        }
+
+        fun modelCalls(): List<ModelCallRecord> = synchronized(events) { events.filterIsInstance<ModelCallRecord>() }
+
+        fun toolCalls(): List<ToolCallRecord> = synchronized(events) { events.filterIsInstance<ToolCallRecord>() }
+    }
+
+    private fun lookupThenReply(): FakeModel = FakeModel.ofSteps(
+        FakeStep.ToolCallStep(name = "lookup", arguments = city, id = "call_1"),
+        FakeStep.reply("Done."),
+    )
+
+    @Test
+    fun `records one model call and one tool call with usage and names`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = lookupThenReply()
+            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+        }
+        agent.invoke("go")
+        assertEquals(
+            listOf(
+                "start",
+                ModelCallRecord(0, Duration.ZERO, Usage(10, 5), FinishReason.TOOL_CALLS, 1, null),
+                ToolCallRecord("lookup", "call_1", Duration.ZERO, isError = false, error = null),
+                ModelCallRecord(1, Duration.ZERO, Usage(10, 5), FinishReason.STOP, 0, null),
+                RunSummary(steps = 1, usage = Usage(20, 10)),
+            ),
+            recorder.events,
+        )
+    }
+
+    @Test
+    fun `durations come from the injected time source`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = lookupThenReply()
+            tools {
+                tool<CityInput>("lookup", "Lookup") {
+                    delay(250)
+                    "pong"
+                }
+            }
+            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+        }
+        agent.invoke("go")
+        assertEquals(250.milliseconds, recorder.toolCalls().single().duration)
+        assertEquals(listOf(Duration.ZERO, Duration.ZERO), recorder.modelCalls().map { it.duration })
+    }
+
+    @Test
+    fun `each retry attempt is recorded when the listener is registered last`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.error(ProviderException(503, "unavailable")), FakeStep.reply("ok"))
+            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+        }
+        assertEquals("ok", agent.invoke("go").text)
+        val calls = recorder.modelCalls()
+        assertEquals(2, calls.size)
+        assertEquals(503, assertIs<ProviderException>(calls[0].error).statusCode)
+        assertNull(calls[0].usage)
+        assertNull(calls[1].error)
+        assertEquals(Usage(10, 5), calls[1].usage)
+    }
+
+    @Test
+    fun `failed model call is recorded with its error and rethrown`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.error(ProviderException(400, "bad request")))
+            retries = 0
+            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+        }
+        val error = assertFailsWith<ProviderException> { agent.invoke("go") }
+        assertEquals(400, error.statusCode)
+        val call = recorder.modelCalls().single()
+        assertEquals(400, assertIs<ProviderException>(call.error).statusCode)
+        assertNull(call.finishReason)
+        assertEquals(0, call.toolCallCount)
+        assertEquals(RunSummary(steps = 0, usage = Usage()), recorder.events.last())
+    }
+
+    @Test
+    fun `listener failure on a failed call is added as suppressed`() = runTest {
+        val listener = object : AgentListener<Unit> {
+            override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
+                throw IllegalStateException("sink down")
+            }
+        }
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.error(ProviderException(400, "bad request")))
+            retries = 0
+            middleware { use(listenerMiddleware(listener, testTimeSource)) }
+        }
+        val error = assertFailsWith<ProviderException> { agent.invoke("go") }
+        val suppressed = (error.suppressedExceptions + error.cause?.suppressedExceptions.orEmpty())
+        assertTrue(suppressed.any { it is IllegalStateException && it.message == "sink down" })
+    }
+
+    @Test
+    fun `listener failure on a successful call fails the run`() = runTest {
+        val listener = object : AgentListener<Unit> {
+            override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
+                throw IllegalStateException("sink down")
+            }
+        }
+        val agent = createAgent {
+            model = FakeModel.scripted("Hello.")
+            middleware { use(listenerMiddleware(listener, testTimeSource)) }
+        }
+        val error = assertFailsWith<IllegalStateException> { agent.invoke("go") }
+        assertEquals("sink down", error.message)
+    }
+
+    @Test
+    fun `cancelled tool call is recorded and cancellation propagates`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = lookupThenReply()
+            tools {
+                tool<CityInput>("lookup", "Lookup") {
+                    delay(10_000)
+                    "pong"
+                }
+            }
+            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+        }
+        val failure = CompletableDeferred<Throwable>()
+        val job = launch {
+            try {
+                agent.invoke("go")
+            } catch (e: Throwable) {
+                failure.complete(e)
+                throw e
+            }
+        }
+        delay(1_000)
+        job.cancelAndJoin()
+        assertIs<CancellationException>(failure.await())
+        val call = recorder.toolCalls().single()
+        assertEquals("call_1", call.toolCallId)
+        assertTrue(call.isError)
+        assertIs<CancellationException>(call.error)
+        assertEquals(1_000.milliseconds, call.duration)
+    }
+
+    @Test
+    fun `parallel tool calls are each recorded once`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = FakeModel { request ->
+                if (request.messages.none { it is Message.ToolResult }) {
+                    ModelResponse(
+                        Message.Assistant(
+                            "",
+                            listOf(ToolCall("call_a", "lookup", city), ToolCall("call_b", "lookup", city)),
+                        ),
+                        Usage(1, 1),
+                        FinishReason.TOOL_CALLS,
+                    )
+                } else {
+                    ModelResponse(Message.Assistant("Done."), Usage(1, 1))
+                }
+            }
+            tools {
+                tool<CityInput>("lookup", "Lookup") {
+                    delay(100)
+                    "pong"
+                }
+            }
+            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+        }
+        agent.invoke("go")
+        val calls = recorder.toolCalls()
+        assertEquals(listOf("call_a", "call_b"), calls.map { it.toolCallId }.sorted())
+        assertTrue(calls.all { it.duration == 100.milliseconds && !it.isError })
+    }
+
+    @Test
+    fun `two concurrent runs receive their own contexts`() = runTest {
+        val seen = mutableListOf<String>()
+        val listener = object : AgentListener<RequestContext> {
+            override suspend fun onRunStart(context: RequestContext) {
+                synchronized(seen) { seen += "${context.userId}:start" }
+            }
+
+            override suspend fun onModelCall(call: ModelCallRecord, context: RequestContext) {
+                synchronized(seen) { seen += "${context.userId}:model" }
+            }
+
+            override suspend fun onRunEnd(run: RunSummary, context: RequestContext) {
+                synchronized(seen) { seen += "${context.userId}:end" }
+            }
+        }
+        val agent = createAgent<RequestContext> {
+            model = FakeModel { request ->
+                delay(100)
+                ModelResponse(Message.Assistant("hi ${request.messages.size}"), Usage(1, 1))
+            }
+            middleware { use(listenerMiddleware(listener, testTimeSource)) }
+        }
+        val first = async { agent.invoke("a", RequestContext("u1", "t")) }
+        val second = async { agent.invoke("b", RequestContext("u2", "t")) }
+        first.await()
+        second.await()
+        assertEquals(listOf("u1:start", "u1:model", "u1:end"), seen.filter { it.startsWith("u1:") })
+        assertEquals(listOf("u2:start", "u2:model", "u2:end"), seen.filter { it.startsWith("u2:") })
+    }
+
+    @Test
+    fun `stream produces the same records as invoke`() = runTest {
+        val invokeRecorder = Recorder<Unit>()
+        val invokeAgent = createAgent {
+            model = lookupThenReply()
+            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            middleware { use(listenerMiddleware(invokeRecorder, testTimeSource)) }
+        }
+        invokeAgent.invoke("go")
+
+        val streamRecorder = Recorder<Unit>()
+        val streamAgent = createAgent {
+            model = lookupThenReply()
+            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            middleware { use(listenerMiddleware(streamRecorder, testTimeSource)) }
+        }
+        streamAgent.stream("go").collect()
+
+        assertEquals(invokeRecorder.events, streamRecorder.events)
+        assertEquals(5, streamRecorder.events.size)
+    }
+}
