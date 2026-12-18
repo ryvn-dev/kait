@@ -1,5 +1,6 @@
 package dev.ryvn.kait.examples.streaming
 
+import dev.ryvn.kait.Message
 import dev.ryvn.kait.ktor.ChatResponse
 import dev.ryvn.kait.ktor.ChatToolFinishedEvent
 import dev.ryvn.kait.test.FakeModel
@@ -85,6 +86,8 @@ class OrderAssistantTest {
         assertNull(denial.result)
         assertEquals("completed", events.last().name)
         assertEquals("shipped", orders.status("A-1001"))
+        val seen = model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+        assertTrue("only admins can cancel orders" in seen.text, seen.text)
     }
 
     @Test

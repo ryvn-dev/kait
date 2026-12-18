@@ -1,5 +1,7 @@
 package dev.ryvn.kait.examples.reactchat
 
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -14,6 +16,8 @@ import kotlin.test.assertNotNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 class ReactChatTest {
 
@@ -84,6 +88,34 @@ class ReactChatTest {
         }
         val snapshot = run.snapshot().toString()
         assertContains(snapshot, "\"status\":\"completed\"")
+        assertContains(snapshot, "a human declined the order")
+        assertEquals(false, snapshot.contains("Purchase order created"))
+    }
+
+    @Test
+    fun `an out-of-range quantity is denied without asking a human`() = testApplication {
+        val store = RunStore()
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall(
+                "create_purchase_order",
+                buildJsonObject {
+                    put("storeId", "taipei-1")
+                    put("item", "chicken")
+                    put("quantity", 0)
+                    put("requestId", "r-0")
+                },
+            ),
+            FakeStep.reply("Done."),
+        )
+        val run = store.start("order chicken") { reactAgent(model) }
+        repeat(200) {
+            if (run.snapshot().toString().contains("\"status\":\"completed\"")) return@repeat
+            Thread.sleep(25)
+        }
+        val snapshot = run.snapshot().toString()
+        assertContains(snapshot, "\"status\":\"completed\"")
+        assertContains(snapshot, "quantity must be between 1 and 500")
+        assertEquals(false, snapshot.contains("approval_required"))
         assertEquals(false, snapshot.contains("Purchase order created"))
     }
 
