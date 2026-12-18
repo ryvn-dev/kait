@@ -90,9 +90,11 @@ suspend fun main() {
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
   the per-run context; `agent.invoke(message, conversationId, context)`.
-- `agent.invoke(message, conversationId?)`, `agent.invoke<T>(message)`,
-  `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
-  ToolFinished, Completed).
+- `agent.invoke(message, conversationId?)` returns `AgentResult(text,
+  messages, usage, finishReason, runId, providerAttempts)`;
+  `agent.invoke<T>(message, conversationId?, validator)` returns `T`
+  (see Structured output); `agent.stream(message): Flow<AgentEvent>`
+  (Token, ToolStarted, ToolFinished, Completed).
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
@@ -119,12 +121,15 @@ suspend fun main() {
   `Error: tool call denied: <reason>`; with `throwOnToolError = true`
   it throws `ToolDeniedException` (KAIT-E114). Not pause and resume.
 - Policy gate: `policy(name) { request, context -> }` on the
-  builder returns `PolicyDecision.Allow`, `Deny(reason)`, or
-  `AwaitApproval(reason)`. Per tool call it runs after capability
-  authorization and approval, after every `restrictTools` rule,
-  deny-overrides, before any `wrapToolCall`;
-  a rejected call never runs and never counts toward
-  `toolCallLimitMiddleware`. Every `KaitException` has a stable
+  builder, or a middleware's `policies`, returns
+  `PolicyDecision.Allow`, `Deny(reason)`, or `AwaitApproval(reason)`.
+  Per tool call it runs after capability authorization and approval,
+  after every `restrictTools` rule, deny-overrides, before any
+  `wrapToolCall`; a rejected call never runs and never counts toward
+  `toolCallLimitMiddleware`. Denials: PolicyRejectedException
+  (KAIT-E115), AwaitingApprovalException (KAIT-E116); observers get
+  `onToolRejected(request, error, context)`. AwaitApproval does not
+  pause the run: the model gets an error result and continues. Every `KaitException` has a stable
   `code` (`KAIT-E*`) and an `outcome` (`RunOutcome`, e.g.
   `PolicyRejected`, `AwaitingApproval`, `ModelRefusal`);
   `ToolResult.outcome` and `ToolFinished.outcome` are
@@ -141,26 +146,17 @@ suspend fun main() {
   call with KAIT-E118. Core does not dedupe; the default key
   `runId:callId` changes on a rerun.
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on a
-  capability or `tool<Input>(name, description, retry = ...)`
-  retries a throwing tool with the same key; a write capability
-  with retry but no idempotency key fails registration (KAIT-E209).
+  capability, `readTool`, or `writeTool` (`retry = ...`)
+  retries a throwing tool with the same key; a write capability or
+  writeTool with retry but no idempotency key fails registration
+  (KAIT-E209).
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
   never saved to history, and a blank result adds nothing.
 - Defaults are production-shaped and overridable in one line:
-  bounded steps, 120 s whole-invoke timeout, 3 retries on 429/5xx/network with
-  jittered backoff, parallel tool calls with order preserved.
-
-- Policy gate: `policy("name") { request, context ->
-  PolicyDecision.Allow }` in createAgent, or a middleware
-  contributing `policies`; evaluated in core before wrapToolCall,
-  deny overrides await-approval, rejected tools never execute and
-  middleware cannot bypass. Denials: PolicyRejectedException
-  (KAIT-E115, outcome RunOutcome.PolicyRejected),
-  AwaitingApprovalException (KAIT-E116, outcome
-  RunOutcome.AwaitingApproval), ToolDeniedException (KAIT-E114).
-  Every KaitException exposes `code` and `outcome`; observers get
-  `onToolRejected(request, error, context)` for gate rejections.
+  bounded steps, 120 s whole-run timeout, 3 retries on
+  429/5xx/network with jittered backoff, parallel tool calls with
+  order preserved. See Time limits and retries below.
 
 ## Roadmap status
 
@@ -207,13 +203,15 @@ data class WeatherInput(val city: String)
 val agent = createAgent {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
-        tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+        readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input, _ ->
             weatherService.current(input.city)
         }
     }
 }
 ```
 
+`tool<...>` is deprecated: use readTool for read-only tools and
+writeTool (required allow check) for tools that modify state.
 Tool calls within one step run in parallel (maxParallelTools,
 default 8), results keep call order. Tool exceptions are fed back
 to the model as error results by default; set
@@ -234,8 +232,25 @@ cleanup. Their failures are attached via addSuppressed to the
 primary failure. Hook state is honored: afterModel rewrites
 control result text and tool dispatch (removed tool calls do not
 run, no orphan tool results); afterAgent replacements reach the
-returned text, Completed, and saved history. Streamed Token
-events already delivered cannot be retracted by afterModel.
+returned text, Completed, and saved history. Hooks cannot lower
+usage; the runtime keeps the larger count.
+
+ModelResponse (what handler returns in wrapModelCall): message
+(Message.Assistant: text, toolCalls: List<ToolCall(id, name,
+arguments, argumentsError)>), usage: Usage?, finishReason (Stop,
+ToolCalls, Length, ContentFilter, Unknown), refusal: String?.
+
+Surprises: Token events are delivered before wrapModelCall and
+afterModel see the response, so neither can retract them; buffer
+tokens or use invoke if the client must not see the original text.
+afterModel cannot ask the model again: appended feedback finishes
+the run with the rejected text, a removed answer finishes with "".
+To regenerate, call handler again inside wrapModelCall and add the
+usage of the discarded responses yourself. A middleware that wraps
+another must forward tools and policies, which are read once at
+build time. wrapToolCall may call its handler once (KAIT-E120 on a
+second call); tool retries belong in the tool retry policy. On
+Agent<C>, the second positional invoke argument is the context.
 
 ### Production middleware
 
@@ -276,13 +291,15 @@ runs after the response completes, so its tokens were already
 delivered; the flow throws instead of emitting Completed. Context
 overloads take { text, context -> }.
 
-toolTimeoutMiddleware(timeout, perTool, onTimeout = ERROR_RESULT):
-cancels a slow tool and feeds the model an error result; THROW
-raises ToolTimeoutException. Cancellation is cooperative; effects
+toolTimeoutMiddleware(timeout, perTool, onTimeout =
+ToolTimeoutBehavior.ErrorResult): cancels a slow tool and feeds the
+model an error result; ToolTimeoutBehavior.Throw raises
+ToolTimeoutException. Cancellation is cooperative; effects
 already done are not undone. The run timeout still surfaces as
 KaitTimeoutException. toolOutputLimitMiddleware(maxChars, perTool,
-onOverflow = TRUNCATE): trims the result the model sees, with a
-notice; ERROR_RESULT replaces it with an error result. Both act at
+onOverflow = ToolOutputOverflow.Truncate): trims the result the
+model sees, with a notice; ToolOutputOverflow.ErrorResult replaces
+it with an error result. Both act at
 the tool boundary, not on model output.
 
 There is no approval middleware. A check on one write tool is its
@@ -301,8 +318,10 @@ listenerMiddleware(AgentListener<C>): onRunStart, onModelCall
 (ModelCallRecord: step, duration, usage, finishReason,
 toolCallCount, error), onToolCall (ToolCallRecord), onRunEnd
 (RunSummary, also on failure). Observes only; callbacks run inline.
-A listener failure on a successful call fails the run; on a failed
-call it is added as suppressed.
+One record per model call; built-in retries run inside it. A
+listener failure goes to onListenerError and never changes the run
+(on a failed call it is also added as suppressed) unless
+onListenerFailure = ListenerFailureBehavior.Throw.
 
 summarizationMiddleware(model, triggerTokens, keepMessages = 20,
 estimator, summaryPrompt, retries = 2): before a model call at or
@@ -321,7 +340,7 @@ val agent = createAgent<RequestContext> {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     checkpointer = InMemoryCheckpointer()
     tools {
-        tool<AccountInput>("lookup_account", "Look up an account") { input, context ->
+        readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
             accounts.find(input.accountId, tenantId = context.tenantId)
         }
     }
@@ -346,21 +365,33 @@ val sentiment = agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'")
 Schema sent natively (response_format on Chat Completions,
 text.format on Responses) and described in the prompt; a 400
 rejecting the native format retries once with the prompt schema
-only. Reply parsed with code-fence stripping; one bounded repair
-retry feeds the parse error back, sharing the invoke timeout and
-same-thread lock; then StructuredOutputException (in-loop repair, structuredRepairAttempts, default 1; tools never re-execute, repair turns stripped from history). cleanupTimeout bounds afterAgent cleanup (default 10 s). The repair is a
-turn inside the same run and offers no tools, so tools never run again.
-The JSON object may sit inside prose or a code fence and is decoded
-strictly. Truncated output (finishReason=Length) takes a repair turn,
-then throws StructuredOutputException; raise provider max
-output tokens or shorten the prompt.
+only. The JSON object may sit inside prose or a code fence; it is
+decoded strictly (unquoted keys, trailing commas fail) except that
+unknown keys are ignored. A failed reply gets a correction turn
+inside the same run (structuredRepairAttempts, default 1) that
+offers no tools, so tools never run again; it shares the invoke
+timeout and same-thread lock, and the failed reply and correction
+are stripped from saved history. Truncated output
+(finishReason=Length) also takes a correction turn.
+
+Overloads: on createAgent { }, invoke<T>(message: String,
+conversationId: String? = null, validator: (T) -> String? =
+{ null }): T. On Agent<C>, invoke<T>(message, context: C, validator)
+and invoke<T>(message, conversationId: String?, context: C,
+validator). The validator is not suspend: null accepts, a string
+feeds the correction turn, a throw counts as a schema failure.
+When the turns run out it throws StructuredOutputException
+(KAIT-E105, RunOutcome.InvalidOutput): kind = RepairsExhausted,
+attempts = replies checked, causeKind = Parse | Schema | Domain |
+Truncated for the last reply (a Domain message includes the
+validator's string). invoke<T> returns only T: no usage or runId.
 
 ### Streaming
 
 agent.stream(message, conversationId?, context?) returns
-Flow<AgentEvent>: Token(text), ToolStarted(name, arguments),
-ToolFinished(name, result, isError), Completed(text, usage,
-finishReason). Cold flow; cancelling collection cancels the model
+Flow<AgentEvent>: Token(text), ToolStarted(id, name, arguments),
+ToolFinished(id, name, result, isError, outcome), Completed(text,
+usage, finishReason). Cold flow; cancelling collection cancels the model
 stream and running tools. Failure contract: the flow throws a
 typed KaitException on provider failure, including mid-stream, an
 in-stream error event, and a stream cut before its terminal
@@ -369,6 +400,31 @@ finishReason=Length for truncated output. Retries never replay a
 streaming call after its first chunk, and collector exceptions
 propagate as-is without retry. Tool errors are ToolFinished
 events with isError=true unless throwOnToolError.
+
+### Time limits and retries
+
+timeout (default 120 s) is one deadline for the whole run: waiting
+for a busy conversationId, history load and save, every model call,
+retry, tool, and structured repair; KaitTimeoutException on expiry,
+after afterAgent cleanup (bounded by cleanupTimeout) has run. There
+is no per-model-call timeout setting. To bound one model call:
+wrapModelCall { request, handler -> withTimeoutOrNull(20.seconds)
+{ handler(request) } ?: throw ProviderException(null, "...") }. Do
+not use withTimeout there: TimeoutCancellationException is a
+CancellationException and leaves invoke as a cancellation.
+
+Retries (retries = 3): RateLimitException (429, waits Retry-After up
+to 60 s) and ProviderException with a 5xx status or no status
+(network failure, unreadable response); never other 4xx,
+cancellation, or a stream after its first chunk. Up to retries + 1
+provider requests per model call, backoff from 200 ms doubling to at
+most 5 s, jittered; maxProviderAttempts caps requests per run. The
+built-in retry is the innermost wrapModelCall, so user hooks,
+modelCallLimitMiddleware and listenerMiddleware see one call (one
+listener record). use(retryMiddleware(...)) replaces it at the
+position you register it. When you own a retry loop, set
+retries = 0, or each of your attempts makes up to retries + 1
+requests.
 
 ### Errors
 
@@ -391,10 +447,7 @@ GuardrailTripwireException, and ToolTimeoutException; the gate adds
 ToolDeniedException (KAIT-E114), PolicyRejectedException
 (KAIT-E115) and AwaitingApprovalException (KAIT-E116); a model
 refusal is ModelRefusalException (KAIT-E117, exception.refusal).
-CancellationException always propagates. Default
-retry covers 429, 5xx, and network failures with jittered
-exponential backoff, honoring retryAfter, but never replays a
-stream after its first chunk. Provider error messages name the
+CancellationException always propagates. Provider error messages name the
 endpoint; a configured API key echoed by the provider is redacted.
 Malformed or blank tool-argument JSON never executes
 the tool with invented input: ToolCall.argumentsError is set and
@@ -410,10 +463,9 @@ starts history with an orphaned tool result. Message/ToolCall are
 @Serializable for persistent implementations. Concurrent runs on
 the same conversationId are serialized per agent instance (waiting
 counts toward the invoke timeout); different threads run in
-parallel. v0.1/v0.2 memory is history-only; the contract includes
-loadCheckpoint/saveCheckpoint with a Checkpoint type (messages,
-step, pendingToolCalls) so run-state/human-in-the-loop resume can
-be added later without breaking history-only implementers.
+parallel. Memory is history-only: the interface is
+load(conversationId) and save(conversationId, messages); there is no
+run-state resume.
 
 ### Ktor integration (kait-ktor)
 
@@ -436,18 +488,24 @@ routing {
 Registers POST /chat (JSON {"message", "conversationId"?} ->
 {"text", "finishReason", "usage"}; finishReason "LENGTH" means
 truncated) and POST /chat/stream (SSE). SSE events: token
-{"text"}, tool_started {"name","arguments"}, tool_finished
-{"name","result","isError"}, completed (JSON response shape),
-terminal error {"error":{"type","message","retryable"}} instead of
-completed on failure. `: connected` and `: heartbeat` comment lines
+{"text"}, tool_started {"id","name","arguments"}, tool_finished
+{"id","name","result","isError","outcome"}, completed (JSON
+response shape), terminal error
+{"error":{"type","message","retryable","code"}} instead of completed
+on failure. arguments and result are null unless
+exposeToolPayloads = true in install(Kait), so tool inputs and
+outputs stay on the server by default. `: connected` and `: heartbeat` comment lines
 (heartbeatInterval default 15 s, null disables) keep proxies from
 killing idle streams. Client disconnect cancels the model call and
 running tools. Errors on the JSON route use the same structured
 body with HTTP status: bad_request 400, unauthorized 401,
 rate_limited 429, provider_error 502, structured_output 502,
 timeout 504, limit_exceeded 422, budget_exceeded 422,
-guardrail_tripwire 422, tool_timeout 504, tool_error /
-checkpoint_failed / internal_error 500. Provider internals are not leaked to clients.
+guardrail_tripwire 422, model_refusal 422, authorization_denied /
+approval_denied / policy_rejected / awaiting_approval 403,
+tool_timeout 504, tool_error / checkpoint_failed /
+configuration_error / kait_error / internal_error 500. Provider
+internals are not leaked to clients.
 
 Identity rule: the history thread is derived from the authenticated
 principal via the principalId resolver (return null when
@@ -476,7 +534,7 @@ val agent = createAgent {
         FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Taipei") }),
         FakeStep.reply("It is sunny in Taipei."),
     )
-    tools { tool<WeatherInput>("get_weather", "Get weather") { "Sunny" } }
+    tools { readTool<WeatherInput>("get_weather", "Get weather") { _, _ -> "Sunny" } }
 }
 assertEquals("It is sunny in Taipei.", agent.invoke("Weather?").text)
 ```
@@ -486,8 +544,12 @@ for stateful fakes; requests are recorded for assertions.
 
 ### Provider escape hatches
 
-openAi(apiKey, model, baseUrl, reasoningEffort, extraBody,
-httpClient, configureClient). reasoningEffort = "none" is required
+openAi(apiKey, model, baseUrl, api, reasoningEffort,
+structuredOutputStrict, extraBody, httpClient, configureClient).
+baseUrl is the API root including its version path (default
+https://api.openai.com/v1; http://localhost:11434/v1 for Ollama);
+Kait appends /chat/completions or /responses. reasoningEffort =
+"none" is required
 for tool calling on some reasoning models (for example
 gpt-6-luna). extraBody merges arbitrary JSON fields into the
 request. Inject an HttpClient for proxies or custom engines.

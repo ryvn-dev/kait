@@ -81,7 +81,8 @@ suspend fun main() {
   escape hatches: `reasoningEffort`, `extraBody`, injected
   HttpClient). Two API modes: Chat Completions (default, for
   Ollama/vLLM/OpenRouter) and `api = OpenAiApi.Responses` for
-  Responses-only keys.
+  Responses-only keys. `baseUrl` includes the version path
+  (default `https://api.openai.com/v1`).
 - `kait-test`: `FakeModel` scripted model for offline tests.
 - `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
   conversation history. Package `dev.ryvn.kait.ktor`.
@@ -93,9 +94,10 @@ suspend fun main() {
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
   the per-run context; `agent.invoke(message, conversationId, context)`.
-- `agent.invoke(message, conversationId?)`, `agent.invoke<T>(message)`,
+- `agent.invoke(message, conversationId?)` returns `AgentResult(text,
+  messages, usage, finishReason, runId, providerAttempts)`;
   `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
-  ToolFinished, Completed). Stream failures throw a typed
+  ToolFinished, Completed(text, usage, finishReason)). Stream failures throw a typed
   `KaitException` from the flow, including a stream cut before its
   terminal marker; `Completed` means success and may carry
   `finishReason = Length`. Retries never replay a stream after its
@@ -103,8 +105,18 @@ suspend fun main() {
   tool; the model gets error feedback. Same-thread runs are
   serialized per agent instance, including structured repair
   (in-loop, tools never re-execute, repair turns stripped from
-  saved history; domain validator lambda on invoke<T>). Cleanup
-  hooks bounded by cleanupTimeout (default 10 s).
+  saved history). Cleanup hooks bounded by cleanupTimeout (default
+  10 s).
+- Structured output: `invoke<T>(message, conversationId: String? =
+  null, validator: (T) -> String? = { null }): T` on `createAgent { }`;
+  `invoke<T>(message, context, validator)` and `invoke<T>(message,
+  conversationId, context, validator)` on `Agent<C>`. The validator is
+  not suspend; null accepts, a string feeds the repair turn, a throw
+  counts as a schema failure. The JSON object may sit in prose or a
+  fence; decoding is strict except unknown keys are ignored. Failure:
+  `StructuredOutputException` (KAIT-E105) with `kind =
+  RepairsExhausted`, `attempts`, and `causeKind` (`Parse`, `Schema`,
+  `Domain`, `Truncated`). Returns only `T`, no usage.
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
@@ -135,18 +147,22 @@ suspend fun main() {
   Approval.Required; approve { input -> ... };
   idempotencyKey { input -> ... }; execute { input -> ... } }`.
   Missing authorization/idempotency fails registration with
-  KAIT-E203/KAIT-E204 naming the fix; plain `tool<...>` is a read
-  tool and needs no policies. Denied authorization never executes
+  KAIT-E203/KAIT-E204 naming the fix. Read tools use
+  `readTool<Input>(name, description) { input, context -> }`;
+  `tool<...>` is deprecated. Denied authorization never executes
   (ToolAuthorizationException, KAIT-E109). Every KaitException has
   a stable `code` (E1xx runtime, E2xx config, E3xx provider).
   `agent.manifestJson()` returns the versioned capability manifest.
 - Policy gate: `policy(name) { request, context -> }` on the
-  builder returns `PolicyDecision.Allow`, `Deny(reason)`, or
-  `AwaitApproval(reason)`. Per tool call it runs after capability
-  authorization and approval, after every `restrictTools` rule,
-  deny-overrides, before any `wrapToolCall`;
-  a rejected call never runs and never counts toward
-  `toolCallLimitMiddleware`. Every `KaitException` has a stable
+  builder, or a middleware's `policies`, returns
+  `PolicyDecision.Allow`, `Deny(reason)`, or `AwaitApproval(reason)`.
+  Per tool call it runs after capability authorization and approval,
+  after every `restrictTools` rule, deny-overrides, before any
+  `wrapToolCall`; a rejected call never runs and never counts toward
+  `toolCallLimitMiddleware`. Denials: PolicyRejectedException
+  (KAIT-E115), AwaitingApprovalException (KAIT-E116); observers get
+  `onToolRejected(request, error, context)`. AwaitApproval does not
+  pause the run: the model gets an error result and continues. Every `KaitException` has a stable
   `code` (`KAIT-E*`) and an `outcome` (`RunOutcome`, e.g.
   `PolicyRejected`, `AwaitingApproval`, `ModelRefusal`);
   `ToolResult.outcome` and `ToolFinished.outcome` are
@@ -163,28 +179,31 @@ suspend fun main() {
   call with KAIT-E118. Core does not dedupe; the default key
   `runId:callId` changes on a rerun.
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on a
-  capability or `tool<Input>(name, description, retry = ...)`
-  retries a throwing tool with the same key; a write capability
-  with retry but no idempotency key fails registration (KAIT-E209).
+  capability, `readTool`, or `writeTool` (`retry = ...`)
+  retries a throwing tool with the same key; a write capability or
+  writeTool with retry but no idempotency key fails registration
+  (KAIT-E209).
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
   never saved to history, and a blank result adds nothing.
 - Defaults are production-shaped and overridable in one line:
-  bounded steps, 120 s whole-invoke timeout
-  (`KaitTimeoutException`), 3 retries on 429/5xx/network with
-  jittered backoff, parallel tool calls with order preserved. The
-  default provider HTTP client has no engine request timeout.
-
-- Policy gate: `policy("name") { request, context ->
-  PolicyDecision.Allow }` in createAgent, or a middleware
-  contributing `policies`; evaluated in core before wrapToolCall,
-  deny overrides await-approval, rejected tools never execute and
-  middleware cannot bypass. Denials: PolicyRejectedException
-  (KAIT-E115, outcome RunOutcome.PolicyRejected),
-  AwaitingApprovalException (KAIT-E116, outcome
-  RunOutcome.AwaitingApproval), ToolDeniedException (KAIT-E114).
-  Every KaitException exposes `code` and `outcome`; observers get
-  `onToolRejected(request, error, context)` for gate rejections.
+  bounded steps, 120 s whole-run timeout (`KaitTimeoutException`;
+  covers lock wait, model calls, retries, tools, repair), 3 retries,
+  parallel tool calls with order preserved. The default provider
+  HTTP client has no engine request timeout, and there is no
+  per-model-call timeout setting: wrap `handler` in
+  `withTimeoutOrNull` inside `wrapModelCall` and throw a
+  non-cancellation exception.
+- Retries: `RateLimitException` (429, honours Retry-After up to 60 s)
+  and `ProviderException` with 5xx or no status; up to `retries + 1`
+  provider requests per model call. The built-in retry is the
+  innermost `wrapModelCall`, so hooks and listeners see one model
+  call. Set `retries = 0` when you own the retry loop.
+- Middleware surprises: tokens stream before `wrapModelCall` and
+  `afterModel` see the response; `afterModel` cannot ask the model
+  again (re-call `handler` in `wrapModelCall` instead); a wrapping
+  middleware must forward `tools` and `policies`; on `Agent<C>` the
+  second positional `invoke` argument is the context.
 
 ## Ktor integration
 
@@ -195,13 +214,14 @@ call.principal<UserIdPrincipal>()?.name } }` plus
 `{"text", "finishReason", "usage"}`) and `POST /chat/stream` (SSE
 events token/tool_started/tool_finished/completed, `: heartbeat`
 comments every 15 s, terminal `error` event with
-`{"error":{"type","message","retryable"}}`). History thread is
+`{"error":{"type","message","retryable","code"}}`). History thread is
 namespaced under the authenticated principal; the client
 conversationId never acts as identity (IDOR-safe). Missing principal
 -> 401; registration without a principal resolver fails fast unless
 allowAnonymous = true (local single-user only). Disconnect cancels
-model/tools. SSE tool events hide arguments/results by default;
-exposeToolPayloads = true in install(Kait) opts in. Typed context: `agentWithContext(agent) { call -> ctx }`
+model/tools. SSE tool events carry id, name, isError and outcome;
+`arguments` and `result` are null unless `exposeToolPayloads = true`
+in install(Kait). Typed context: `agentWithContext(agent) { call -> ctx }`
 or route overloads `kaitAgent(path, agent)` /
 `kaitAgent(path, agent) { call -> ctx }`. No structured-output HTTP
 endpoint in v0.1.
