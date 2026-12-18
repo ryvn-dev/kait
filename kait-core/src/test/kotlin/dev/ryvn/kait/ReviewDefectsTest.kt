@@ -64,4 +64,23 @@ class ReviewDefectsTest {
         assertEquals(0, runs.get(), "hidden tool 'delete' executed")
     }
 
+
+    @Test
+    fun hiddenToolDenialUnderThrowOnToolErrorStillFinishesTheToolEvent() = runTest {
+        val runs = AtomicInteger(0)
+        val agent = createAgent {
+            model = FakeModel(listOf(FakeStep.toolCall("delete"), FakeStep.reply("done")))
+            retries = 0
+            throwOnToolError = true
+            tools { readTool<BatchInput>("delete", "Delete") { _, _ -> runs.incrementAndGet(); "deleted" } }
+            middleware { wrapModelCall { request, handler -> handler(hideDelete(request)) } }
+        }
+        val events = mutableListOf<AgentEvent>()
+        assertFailsWith<ToolDeniedException> { agent.stream("go").collect { events += it } }
+        assertEquals(0, runs.get())
+        val started = events.filterIsInstance<AgentEvent.ToolStarted>().map { it.id }
+        val finished = events.filterIsInstance<AgentEvent.ToolFinished>().map { it.id }
+        assertEquals(started, finished, "ToolStarted without ToolFinished: $events")
+    }
+
 }

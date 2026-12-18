@@ -899,14 +899,15 @@ public open class Agent<C> internal constructor(
             for (mw in middleware) {
                 mw.onToolRejected(ToolCallRequest(call, tool), denial, context)
             }
-            if (throwOnToolError) throw denial
-            return finishTool(
+            val rejected = finishTool(
                 call, emit,
                 ToolResult(
-                    call.id, "Error: ${denial.message}", isError = true,
+                    call.id, GateDenial(denial).text, isError = true,
                     outcome = ToolCallOutcome.Rejected,
                 ),
             )
+            if (throwOnToolError) throw denial
+            return rejected
         }
 
         var approved: ToolCallRequest? = null
