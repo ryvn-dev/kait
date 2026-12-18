@@ -394,8 +394,8 @@ public open class Agent<C> internal constructor(
                     val before = snapshot()
                     adopt(mw.afterAgent(before, context), before)
                 } catch (e: Exception) {
-                    if (afterFailure == null) afterFailure = e
-                    else afterFailure!!.addSuppressed(e)
+                    val existing = afterFailure
+                    if (existing == null) afterFailure = e else existing.addSuppressed(e)
                 }
             }
         }

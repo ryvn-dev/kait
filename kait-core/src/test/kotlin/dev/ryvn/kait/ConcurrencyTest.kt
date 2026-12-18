@@ -2,6 +2,7 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
@@ -46,6 +47,7 @@ class ConcurrencyTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `tool calls in one step run in parallel and keep order`() = runTest {
         val agent = createAgent {
@@ -64,6 +66,7 @@ class ConcurrencyTest {
         assertEquals(listOf("result-A", "result-B"), toolResults.map { it.text })
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `maxParallelTools bounds tool concurrency`() = runTest {
         val agent = createAgent {
@@ -103,6 +106,7 @@ class ConcurrencyTest {
         assertTrue(afterAgentRan)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `cancellation runs afterAgent hooks and propagates`() = runTest {
         var afterAgentRan = false
@@ -148,7 +152,10 @@ class ConcurrencyTest {
         messages.add(Message.User("mutated after save"))
         val loaded = checkpointer.load("t1")
         assertEquals(1, loaded.size)
-        runCatching { (loaded as MutableList).add(Message.User("mutated after load")) }
+        val mutation = runCatching {
+            (loaded as MutableList).add(Message.User("mutated after load"))
+        }
+        assertTrue(mutation.isFailure)
         assertEquals(1, checkpointer.load("t1").size)
     }
 

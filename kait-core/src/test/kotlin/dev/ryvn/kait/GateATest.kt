@@ -2,6 +2,7 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -173,6 +174,7 @@ class GateATest {
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `runs on different threads still run in parallel`() = runTest {
         val agent = createAgent {
