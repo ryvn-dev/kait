@@ -14,6 +14,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.engine.cio.endpoint
+import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.preparePost
@@ -101,8 +102,14 @@ public class OpenAiChatModel(
             throw e
         } catch (e: RateLimitException) {
             throw e
+        } catch (e: ResponseException) {
+            throw mapResponseException(e)
         } catch (e: Exception) {
-            throw ProviderException(null, "Could not reach provider at $endpoint: ${e.message}", e)
+            throw ProviderException(
+                null,
+                "Could not reach provider at $endpoint: ${redact(e.message ?: "")}",
+                sanitizedCause(e),
+            )
         }
     }
 
@@ -138,10 +145,11 @@ public class OpenAiChatModel(
             if (e === downstreamFailure) throw e
             when (e) {
                 is CancellationException, is ProviderException, is RateLimitException -> throw e
+                is ResponseException -> throw mapResponseException(e)
                 is Exception -> throw ProviderException(
                     null,
-                    "Could not reach provider at $endpoint: ${e.message}",
-                    e,
+                    "Could not reach provider at $endpoint: ${redact(e.message ?: "")}",
+                    sanitizedCause(e),
                 )
                 else -> throw e
             }
@@ -158,6 +166,9 @@ public class OpenAiChatModel(
         }
     }
 
+    private suspend fun mapResponseException(e: ResponseException): Exception =
+        mapError(e.response, runCatching { e.response.bodyAsText() }.getOrDefault(""))
+
     private fun mapError(response: HttpResponse, bodyText: String): Exception {
         val summary = summarizeError(bodyText)
         return if (response.status.value == 429) {
@@ -165,13 +176,37 @@ public class OpenAiChatModel(
                 ?.toLongOrNull()?.seconds ?: 1.seconds
             RateLimitException(
                 retryAfter = retryAfter,
-                message = "Rate limited by provider (HTTP 429): $summary",
+                message = "Rate limited by provider (HTTP 429) from $endpoint: $summary",
             )
         } else {
+            val hint = if (
+                response.status.value in listOf(401, 403) &&
+                summary.contains("scope", ignoreCase = true)
+            ) {
+                " The key may not grant $endpoint; check the key permissions " +
+                    "for this endpoint or switch the OpenAI API mode."
+            } else {
+                ""
+            }
             ProviderException(
                 statusCode = response.status.value,
-                message = "Provider error (HTTP ${response.status.value}): $summary",
+                message = "Provider error (HTTP ${response.status.value}) " +
+                    "from $endpoint: $summary$hint",
             )
+        }
+    }
+
+    private fun redact(text: String): String {
+        val key = apiKey?.takeIf { it.isNotBlank() } ?: return text
+        return text.replace("Bearer $key", "[redacted]").replace(key, "[redacted]")
+    }
+
+    private fun sanitizedCause(e: Exception): Throwable {
+        val key = apiKey?.takeIf { it.isNotBlank() } ?: return e
+        return if (e.message?.contains(key) == true) {
+            IllegalStateException(redact(e.message ?: ""))
+        } else {
+            e
         }
     }
 
@@ -180,7 +215,7 @@ public class OpenAiChatModel(
         val error = parsed?.get("error")
         val message = error.objectOrNull()?.get("message").stringOrNull()
             ?: error.stringOrNull()
-        return (message ?: bodyText).take(300)
+        return redact((message ?: bodyText).take(300))
     }
 
     private fun providerError(error: JsonElement): ProviderException {
@@ -191,20 +226,21 @@ public class OpenAiChatModel(
         val statusCode = errorObject?.get("code").stringOrNull()?.toIntOrNull()
         return ProviderException(
             statusCode = statusCode,
-            message = "Provider sent an error: $message. " +
+            message = "Provider sent an error from $endpoint: ${redact(message)}. " +
                 "Check the provider status and request, then retry.",
         )
     }
 
     internal fun requestBody(request: ModelRequest, stream: Boolean): JsonObject = buildJsonObject {
-        put("model", model)
-        put("stream", stream)
         if (stream) {
             putJsonObject("stream_options") { put("include_usage", true) }
         }
         request.temperature?.let { put("temperature", it) }
         reasoningEffort?.let { put("reasoning_effort", it) }
+        if (request.tools.isNotEmpty()) put("tool_choice", "auto")
         for ((key, value) in extraBody) put(key, value)
+        put("model", model)
+        put("stream", stream)
         putJsonArray("messages") {
             for (message in request.messages) add(messageJson(message))
         }
@@ -223,7 +259,6 @@ public class OpenAiChatModel(
                     )
                 }
             }
-            put("tool_choice", "auto")
         }
         val responseSchema = request.responseSchema
         if (responseSchema != null) {
@@ -309,7 +344,15 @@ public class OpenAiChatModel(
     }
 
     private fun toolCall(id: String, name: String, rawArguments: String?): ToolCall {
-        if (rawArguments.isNullOrBlank()) return ToolCall(id, name, buildJsonObject { })
+        if (rawArguments.isNullOrBlank()) {
+            return ToolCall(
+                id,
+                name,
+                buildJsonObject { },
+                argumentsError = "provider sent missing or blank JSON arguments " +
+                    "for tool '$name'",
+            )
+        }
         val parsed = runCatching { json.parseToJsonElement(rawArguments) }.getOrNull()
         val arguments = parsed as? JsonObject
         return if (arguments != null) {

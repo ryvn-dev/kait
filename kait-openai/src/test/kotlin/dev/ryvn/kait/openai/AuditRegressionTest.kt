@@ -5,6 +5,8 @@ import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.createAgent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIOEngineConfig
@@ -18,6 +20,9 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -128,6 +133,160 @@ class AuditRegressionTest {
         assertEquals("Hi", response.message.text)
         assertEquals(emptyList(), response.message.toolCalls)
         assertEquals(null, response.usage)
+    }
+
+    @Test
+    fun `missing scope 401 names the endpoint and the fix`() = runBlocking {
+        val body = "{\"error\":{\"message\":\"Missing scopes: model.request\"}}"
+        val engine = MockEngine {
+            respond(
+                content = ByteReadChannel(body),
+                status = HttpStatusCode.Unauthorized,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = "k",
+            model = "m",
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        val error = assertFailsWith<ProviderException> { model.complete(request(model)) }
+        assertEquals(401, error.statusCode)
+        assertTrue(error.message!!.contains("/chat/completions"))
+        assertTrue(error.message!!.contains("Missing scopes: model.request"))
+        assertTrue(error.message!!.contains("switch the OpenAI API mode"))
+    }
+
+    @Test
+    fun `provider error summaries never expose the configured API key`() = runBlocking {
+        val body = "{\"error\":{\"message\":\"bad key qa-synthetic-key Bearer qa-synthetic-key\"}}"
+        val engine = MockEngine {
+            respond(
+                content = ByteReadChannel(body),
+                status = HttpStatusCode.Unauthorized,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = "qa-synthetic-key",
+            model = "m",
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        val error = assertFailsWith<ProviderException> { model.complete(request(model)) }
+        assertTrue(!error.message!!.contains("qa-synthetic-key"))
+        assertTrue(error.message!!.contains("[redacted]"))
+    }
+
+    @Test
+    fun `nonstandard HTTP error envelopes retain typed status errors`() = runBlocking {
+        val bodies = listOf(
+            "{\"error\":\"plain failure\"}",
+            "{\"error\":null}",
+            "{\"error\":{\"message\":{\"detail\":\"nested\"}}}",
+        )
+        for (body in bodies) {
+            val engine = MockEngine {
+                respond(
+                    content = ByteReadChannel(body),
+                    status = HttpStatusCode.BadRequest,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+            val model = OpenAiChatModel(
+                apiKey = "k",
+                model = "m",
+                httpClient = HttpClient(engine) { expectSuccess = false },
+            )
+            val error = assertFailsWith<ProviderException> { model.complete(request(model)) }
+            assertEquals(400, error.statusCode, "body=$body")
+        }
+    }
+
+    @Test
+    fun `injected expectSuccess client preserves status mapping`() = runBlocking {
+        val rateEngine = MockEngine {
+            respond(
+                content = ByteReadChannel("{\"error\":{\"message\":\"Slow down\"}}"),
+                status = HttpStatusCode.TooManyRequests,
+                headers = headersOf(
+                    HttpHeaders.ContentType to listOf("application/json"),
+                    HttpHeaders.RetryAfter to listOf("7"),
+                ),
+            )
+        }
+        val rateModel = OpenAiChatModel(
+            apiKey = "k",
+            model = "m",
+            httpClient = HttpClient(rateEngine) { expectSuccess = true },
+        )
+        val rateError = assertFailsWith<RateLimitException> {
+            rateModel.complete(request(rateModel))
+        }
+        assertEquals(7, rateError.retryAfter.inWholeSeconds)
+
+        val badEngine = MockEngine {
+            respond(
+                content = ByteReadChannel("{\"error\":{\"message\":\"Invalid model\"}}"),
+                status = HttpStatusCode.BadRequest,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val badModel = OpenAiChatModel(
+            apiKey = "k",
+            model = "m",
+            httpClient = HttpClient(badEngine) { expectSuccess = true },
+        )
+        val badError = assertFailsWith<ProviderException> { badModel.complete(request(badModel)) }
+        assertEquals(400, badError.statusCode)
+    }
+
+    @Test
+    fun `missing or blank tool arguments are rejected in both modes`() = runBlocking {
+        val completion = "{\"choices\":[{\"message\":{\"role\":\"assistant\"," +
+            "\"content\":\"\",\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\"," +
+            "\"function\":{\"name\":\"t\",\"arguments\":\"  \"}}]}," +
+            "\"finish_reason\":\"tool_calls\"}]}"
+        val completeModel = mockModel(completion, "application/json")
+        val completeCall = completeModel.complete(request(completeModel))
+            .message.toolCalls.single()
+        assertTrue(completeCall.argumentsError!!.contains("missing or blank"))
+
+        val sse = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0," +
+            "\"id\":\"c1\",\"function\":{\"name\":\"t\"}}]}," +
+            "\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+        val streamModel = mockModel(sse)
+        val streamCall = streamModel.stream(request(streamModel)).toList()
+            .last().toolCalls.single()
+        assertTrue(streamCall.argumentsError!!.contains("missing or blank"))
+    }
+
+    @Test
+    fun `extraBody tool_choice override reaches the provider`() = runBlocking {
+        var capturedBody = ""
+        val engine = MockEngine { req ->
+            capturedBody = (req.body as io.ktor.http.content.TextContent).text
+            respond(
+                content = ByteReadChannel(
+                    "{\"choices\":[{\"message\":{\"content\":\"Hi\"}," +
+                        "\"finish_reason\":\"stop\"}]}",
+                ),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = "k",
+            model = "m",
+            extraBody = buildJsonObject { put("tool_choice", "none") },
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        val toolRequest = request(model).copy(
+            tools = listOf(ToolSpec("t", "t", buildJsonObject { put("type", "object") })),
+        )
+        model.complete(toolRequest)
+        val body = kotlinx.serialization.json.Json
+            .parseToJsonElement(capturedBody) as kotlinx.serialization.json.JsonObject
+        assertEquals("none", body["tool_choice"]?.jsonPrimitive?.content)
     }
 
     @Test
