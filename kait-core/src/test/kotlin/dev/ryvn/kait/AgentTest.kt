@@ -173,8 +173,8 @@ class AgentTest {
         val events = agent.stream("Weather?").toList()
         assertEquals(
             listOf(
-                AgentEvent.ToolStarted("get_weather", buildJsonObject { put("city", "Taipei") }),
-                AgentEvent.ToolFinished("get_weather", "Sunny in Taipei", false),
+                AgentEvent.ToolStarted("call_1", "get_weather", buildJsonObject { put("city", "Taipei") }),
+                AgentEvent.ToolFinished("call_1", "get_weather", "Sunny in Taipei", false),
                 AgentEvent.Token("Sunny "),
                 AgentEvent.Token("in Taipei."),
             ),
