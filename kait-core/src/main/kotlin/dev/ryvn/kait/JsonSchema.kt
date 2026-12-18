@@ -19,6 +19,29 @@ internal object JsonSchema {
     fun from(descriptor: SerialDescriptor): JsonObject =
         schemaFor(descriptor, path = descriptor.serialName, stack = emptySet())
 
+    fun objectRoot(descriptor: SerialDescriptor, what: String): JsonObject {
+        val schema = try {
+            from(descriptor)
+        } catch (e: IllegalArgumentException) {
+            throw KaitConfigurationException(
+                "KAIT-E207",
+                "$what has an unsupported schema root '${descriptor.serialName}': " +
+                    "${e.message} Use a @Serializable data class with named fields.",
+                e,
+            )
+        }
+        val type = (schema["type"] as? JsonPrimitive)?.content
+        if (type != "object") {
+            throw KaitConfigurationException(
+                "KAIT-E207",
+                "$what must be a @Serializable data class (JSON object root), " +
+                    "not '${descriptor.serialName}'. Wrap the value in a data class " +
+                    "with named fields.",
+            )
+        }
+        return schema
+    }
+
     fun signature(descriptor: SerialDescriptor): String =
         signature(descriptor, seen = emptySet())
 

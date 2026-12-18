@@ -106,11 +106,7 @@ internal fun <C, Input> ToolsBuilder<C>.registerCapability(
 ) {
     val builder = CapabilityBuilder<C, Input>(name).apply(block)
     builder.validate()
-    val schema = try {
-        JsonSchema.from(serializer.descriptor)
-    } catch (e: IllegalArgumentException) {
-        throw IllegalArgumentException("Tool '$name': ${e.message}", e)
-    }
+    val schema = JsonSchema.objectRoot(serializer.descriptor, "Capability '$name' input")
     fun decode(arguments: kotlinx.serialization.json.JsonObject): Input = try {
         toolJson.decodeFromJsonElement(serializer, arguments)
     } catch (e: Exception) {

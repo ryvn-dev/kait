@@ -76,7 +76,7 @@ class SchemaTest {
     @Test
     fun `unsupported type fails fast at registration`() {
         val builder = ToolsBuilder<Unit>()
-        val error = assertFailsWith<IllegalArgumentException> {
+        val error = assertFailsWith<KaitConfigurationException> {
             builder.tool<UnsupportedInput>("bad", "Bad") { "ok" }
         }
         assertTrue(error.message!!.contains("bad"))

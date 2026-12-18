@@ -9,6 +9,8 @@ public data class ToolResult(
     public val toolCallId: String,
     public val text: String,
     public val isError: Boolean = false,
+    public val outcome: ToolCallOutcome =
+        if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
 )
 
 public class Tool internal constructor(
@@ -68,11 +70,7 @@ public class ToolsBuilder<C> public constructor() {
     ) {
         require(name.isNotBlank()) { "Tool name must not be blank." }
         require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
-        val schema = try {
-            JsonSchema.from(serializer.descriptor)
-        } catch (e: IllegalArgumentException) {
-            throw IllegalArgumentException("Tool '$name': ${e.message}", e)
-        }
+        val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
         tools += Tool(name, description, schema) { arguments, context ->
             val input = try {
                 toolJson.decodeFromJsonElement(serializer, arguments)

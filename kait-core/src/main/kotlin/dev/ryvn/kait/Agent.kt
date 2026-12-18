@@ -215,7 +215,7 @@ public open class Agent<C> internal constructor(
         validator: (T) -> String? = { null },
     ): T {
         val schema = schemaCache.getOrPut(JsonSchema.signature(serializer.descriptor)) {
-            JsonSchema.from(serializer.descriptor)
+            JsonSchema.objectRoot(serializer.descriptor, "Structured output")
         }
         var decoded: T? = null
         var decodeError: Exception? = null
@@ -231,18 +231,30 @@ public open class Agent<C> internal constructor(
                     )
                     val domainError = validator(value)
                     if (domainError == null) decoded = value
-                    domainError?.let { "domain validation failed: $it" }
+                    domainError?.let {
+                        StructuredValidation(
+                            "domain validation failed: $it",
+                            StructuredOutputFailure.Domain,
+                        )
+                    }
                 } catch (e: Exception) {
                     decodeError = e
-                    e.message ?: e::class.simpleName ?: "invalid JSON"
+                    StructuredValidation(
+                        e.message ?: e::class.simpleName ?: "invalid JSON",
+                        if (e is kotlinx.serialization.MissingFieldException) {
+                            StructuredOutputFailure.Schema
+                        } else {
+                            StructuredOutputFailure.Parse
+                        },
+                    )
                 }
             },
         )
         run(message, threadId, context, structured, emit = null)
         return decoded ?: throw StructuredOutputException(
-            "Could not parse the model reply as ${serializer.descriptor.serialName}: " +
-                "${decodeError?.message}. Reply with only JSON matching the schema, " +
-                "or raise structuredRepairAttempts.",
+            "Structured output did not decode as ${serializer.descriptor.serialName}. " +
+                "Inspect exception.kind and cause, simplify the type, or raise " +
+                "structuredRepairAttempts.",
             decodeError,
         )
     }
@@ -397,15 +409,19 @@ public open class Agent<C> internal constructor(
                         "Model output was truncated (finishReason=LENGTH) before the " +
                             "${structured.typeName} JSON was complete. Raise the " +
                             "provider max output tokens or shorten the prompt, then retry.",
+                        kind = StructuredOutputFailure.Truncated,
                     )
                 }
                 if (toolCalls.isEmpty() || repairStartIndex != null) {
-                    val validationError = when {
+                    val validation = when {
                         structured == null -> null
-                        toolCalls.isNotEmpty() ->
-                            "tool calls are not allowed while repairing structured output"
+                        toolCalls.isNotEmpty() -> StructuredValidation(
+                            "tool calls are not allowed while repairing structured output",
+                            StructuredOutputFailure.Schema,
+                        )
                         else -> structured.validate(effectiveMessage.text)
                     }
+                    val validationError = validation?.error
                     if (validationError == null) {
                         val start = repairStartIndex
                         if (start != null) {
@@ -431,10 +447,13 @@ public open class Agent<C> internal constructor(
                     lastStructuredError = validationError
                     if (repairsUsed >= structuredRepairAttempts) {
                         throw StructuredOutputException(
-                            "Could not parse the model reply as ${structured!!.typeName} " +
-                                "after ${repairsUsed + 1} attempt(s): $validationError. " +
-                                "Reply with only JSON matching the schema, simplify the " +
-                                "type, or raise structuredRepairAttempts.",
+                            "Structured output for ${structured!!.typeName} failed " +
+                                "validation after ${repairsUsed + 1} attempt(s). " +
+                                "Inspect exception.causeKind, simplify the type, " +
+                                "or raise structuredRepairAttempts.",
+                            kind = StructuredOutputFailure.RepairsExhausted,
+                            causeKind = validation!!.kind,
+                            attempts = repairsUsed + 1,
                         )
                     }
                     repairsUsed++
@@ -552,8 +571,10 @@ public open class Agent<C> internal constructor(
                 throw CheckpointException(
                     finalResult,
                     "Run completed but saving history for thread '$threadId' failed: " +
-                        "${e.message}. The answer is in exception.result; fix the " +
-                        "checkpointer before the next run on this thread.",
+                        "${e.message}. The outcome is uncertain: tools may already " +
+                        "have run, so it is not safe to rerun the request blindly. " +
+                        "The answer is in exception.result; fix the checkpointer " +
+                        "before the next run on this thread.",
                     e,
                 )
             }
@@ -699,10 +720,16 @@ public open class Agent<C> internal constructor(
                 throw e
             } catch (e: ToolAuthorizationException) {
                 if (throwOnToolError) throw e
-                ToolResult(call.id, "Error: ${e.message}", isError = true)
+                ToolResult(
+                    call.id, "Error: ${e.message}", isError = true,
+                    outcome = ToolCallOutcome.Rejected,
+                )
             } catch (e: ToolApprovalDeniedException) {
                 if (throwOnToolError) throw e
-                ToolResult(call.id, "Error: ${e.message}", isError = true)
+                ToolResult(
+                    call.id, "Error: ${e.message}", isError = true,
+                    outcome = ToolCallOutcome.Rejected,
+                )
             } catch (e: Exception) {
                 if (throwOnToolError) {
                     throw if (e is ToolException) e
@@ -716,8 +743,32 @@ public open class Agent<C> internal constructor(
             handler = { req -> mw.wrapToolCall(req, context, next) }
         }
         val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
-        val result = handler(ToolCallRequest(call, tool, runId, declaredKey))
-        emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError))
+        val result = try {
+            handler(ToolCallRequest(call, tool, runId, declaredKey))
+        } catch (e: Throwable) {
+            val outcome = when {
+                e is CancellationException -> ToolCallOutcome.Cancelled
+                e is ToolAuthorizationException || e is ToolApprovalDeniedException ||
+                    e::class.simpleName == "ToolDeniedException" ->
+                    ToolCallOutcome.Rejected
+                else -> ToolCallOutcome.Failed
+            }
+            withContext(NonCancellable) {
+                emit?.invoke(
+                    AgentEvent.ToolFinished(
+                        call.id, call.name,
+                        "Error: ${e.message ?: e::class.simpleName}",
+                        isError = true, outcome = outcome,
+                    ),
+                )
+            }
+            throw e
+        }
+        emit?.invoke(
+            AgentEvent.ToolFinished(
+                call.id, call.name, result.text, result.isError, result.outcome,
+            ),
+        )
         return result
     }
 
@@ -726,18 +777,31 @@ public open class Agent<C> internal constructor(
         message: String,
         emit: (suspend (AgentEvent) -> Unit)?,
     ): ToolResult {
-        if (throwOnToolError) throw ToolException(call.name, message)
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
-        emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, message, isError = true))
-        return ToolResult(call.id, "Error: $message", isError = true)
+        emit?.invoke(
+            AgentEvent.ToolFinished(
+                call.id, call.name, message, isError = true,
+                outcome = ToolCallOutcome.Rejected,
+            ),
+        )
+        if (throwOnToolError) throw ToolException(call.name, message)
+        return ToolResult(
+            call.id, "Error: $message", isError = true,
+            outcome = ToolCallOutcome.Rejected,
+        )
     }
 }
+
+private class StructuredValidation(
+    val error: String,
+    val kind: StructuredOutputFailure,
+)
 
 private class StructuredSpec(
     val schema: kotlinx.serialization.json.JsonObject,
     val schemaName: String,
     val typeName: String,
-    val validate: (String) -> String?,
+    val validate: (String) -> StructuredValidation?,
 )
 
 private val schemaCache =

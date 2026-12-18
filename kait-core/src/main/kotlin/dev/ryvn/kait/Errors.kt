@@ -76,15 +76,27 @@ public class CleanupTimeoutException(
     "KAIT-E107",
 )
 
+public enum class StructuredOutputFailure {
+    Parse,
+    Schema,
+    Domain,
+    Truncated,
+    RepairsExhausted,
+}
+
 public class StructuredOutputException(
     message: String,
     cause: Throwable? = null,
+    public val kind: StructuredOutputFailure = StructuredOutputFailure.Parse,
+    public val causeKind: StructuredOutputFailure = kind,
+    public val attempts: Int = 1,
 ) : KaitException(message, cause, RunOutcome.InvalidOutput, "KAIT-E105")
 
 public class CheckpointException(
     public val result: AgentResult,
     message: String,
     cause: Throwable? = null,
+    public val uncertain: Boolean = true,
 ) : KaitException(message, cause, RunOutcome.CheckpointFailure, "KAIT-E106")
 
 public class KaitTimeoutException(

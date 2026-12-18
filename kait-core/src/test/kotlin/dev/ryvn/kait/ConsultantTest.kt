@@ -50,7 +50,7 @@ class ConsultantTest {
             agent.invoke<ConsultantSentiment>("Classify") { "score out of range" }
         }
         assertEquals(RunOutcome.InvalidOutput, error.outcome)
-        assertTrue("domain validation failed" in error.message!!)
+        assertEquals(StructuredOutputFailure.Domain, error.causeKind)
     }
 
     @Test

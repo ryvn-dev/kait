@@ -65,6 +65,13 @@ public data class AgentResult(
     public val providerAttempts: Int = 0,
 )
 
+public enum class ToolCallOutcome {
+    Completed,
+    Failed,
+    Rejected,
+    Cancelled,
+}
+
 public sealed interface AgentEvent {
     public data class Token(public val text: String) : AgentEvent
     public data class ToolStarted(
@@ -77,6 +84,8 @@ public sealed interface AgentEvent {
         public val name: String,
         public val result: String,
         public val isError: Boolean,
+        public val outcome: ToolCallOutcome =
+            if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
     ) : AgentEvent
 
     public data class Completed(
