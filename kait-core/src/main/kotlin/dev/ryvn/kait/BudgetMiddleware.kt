@@ -84,7 +84,7 @@ internal class BudgetMiddleware<C>(
         )
     }
 
-    override suspend fun afterModel(state: AgentState, context: C): AgentState {
+    override suspend fun afterModel(turn: ModelTurn, state: AgentState, context: C): AgentState {
         val last = state.messages.lastOrNull()
         if (last is Message.Assistant && last.toolCalls.isNotEmpty()) checkBudget(state.usage)
         return state

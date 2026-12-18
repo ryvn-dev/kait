@@ -46,7 +46,7 @@ class MiddlewareTest {
                 return result
             }
 
-            override suspend fun afterModel(state: AgentState, context: Unit): AgentState {
+            override suspend fun afterModel(turn: ModelTurn, state: AgentState, context: Unit): AgentState {
                 events += "$name.afterModel"
                 return state
             }
