@@ -99,7 +99,7 @@ class ReadmeExamplesTest {
             )
             systemPrompt = "You are a helpful assistant."
             tools {
-                tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+                readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input, _ ->
                     weatherService.current(input.city)
                 }
             }

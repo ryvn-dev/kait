@@ -232,7 +232,7 @@ val agent = createAgent {
     systemPrompt = "You are a helpful assistant."
 
     tools {
-        tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+        readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input, _ ->
             weatherService.current(input.city)
         }
     }
@@ -243,7 +243,7 @@ val result = agent.invoke("What's the weather in Taipei?")
 // and returns the final answer.
 ```
 
-Plain `tool<...>` registrations are read tools: quiet by default, no
+`readTool<...>` registrations are read tools: quiet by default, no
 policy ceremony. A tool that modifies external state is a **write
 capability**, and Kait makes its safety policies part of registration.
 A write capability without an authorization policy or an idempotency
@@ -620,7 +620,7 @@ data class RequestContext(val userId: String, val tenantId: String)
 val agent = createAgent<RequestContext> {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
-        tool<AccountInput>("lookup_account", "Look up an account") { input, context ->
+        readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
             accounts.find(input.accountId, tenantId = context.tenantId)
         }
     }
@@ -914,7 +914,7 @@ either API.
 | LangChain (Python) | Kait (Kotlin) |
 |---|---|
 | `create_agent(model=..., tools=..., system_prompt=...)` | `createAgent { model = ...; tools { ... }; systemPrompt = ... }` |
-| `@tool` decorator | `tool<Input>("name", "description") { ... }` |
+| `@tool` decorator | `readTool<Input>("name", "description") { input, context -> ... }` |
 | `AgentMiddleware` subclass, sync + async twins | `AgentMiddleware` interface, suspend hooks only |
 | `@before_model` etc. decorators | `middleware { beforeModel { ... } }` lambdas |
 | state dict patches / `Command` | immutable `AgentState`, return the new state |
