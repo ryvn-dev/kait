@@ -648,10 +648,18 @@ public open class Agent<C> internal constructor(
         }
         val tool = toolsByName[call.name]
             ?: return toolError(call, "Unknown tool '${call.name}'.", emit)
+        val declaredKey = try {
+            tool.idempotencyKeyOf?.invoke(call.arguments)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return toolError(call, e.message ?: "Invalid tool arguments.", emit)
+        }
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
 
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
             try {
+                req.tool.guard?.invoke(req.arguments, context)?.let { throw it }
                 ToolResult(call.id, req.tool.execute(req.arguments, context))
             } catch (e: TimeoutCancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
@@ -670,6 +678,12 @@ public open class Agent<C> internal constructor(
                 )
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ToolAuthorizationException) {
+                if (throwOnToolError) throw e
+                ToolResult(call.id, "Error: ${e.message}", isError = true)
+            } catch (e: ToolApprovalDeniedException) {
+                if (throwOnToolError) throw e
+                ToolResult(call.id, "Error: ${e.message}", isError = true)
             } catch (e: Exception) {
                 if (throwOnToolError) {
                     throw if (e is ToolException) e
@@ -683,7 +697,7 @@ public open class Agent<C> internal constructor(
             handler = { req -> mw.wrapToolCall(req, context, next) }
         }
         val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
-        val result = handler(ToolCallRequest(call, tool, runId))
+        val result = handler(ToolCallRequest(call, tool, runId, declaredKey))
         emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError))
         return result
     }

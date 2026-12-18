@@ -15,6 +15,9 @@ public class Tool internal constructor(
     public val name: String,
     public val description: String,
     public val parameters: JsonObject,
+    public val capability: CapabilityMetadata = CapabilityMetadata(),
+    internal val guard: (suspend (JsonObject, Any?) -> KaitException?)? = null,
+    internal val idempotencyKeyOf: ((JsonObject) -> String)? = null,
     internal val execute: suspend (JsonObject, Any?) -> String,
 ) {
     public val spec: ToolSpec = ToolSpec(name, description, parameters)
@@ -24,10 +27,12 @@ public data class ToolCallRequest(
     public val call: ToolCall,
     public val tool: Tool,
     public val runId: String = "",
+    public val declaredIdempotencyKey: String? = null,
 ) {
     public val name: String get() = call.name
     public val arguments: JsonObject get() = call.arguments
-    public val idempotencyKey: String get() = "$runId:${call.id}"
+    public val idempotencyKey: String
+        get() = declaredIdempotencyKey ?: "$runId:${call.id}"
 }
 
 @DslMarker
@@ -79,7 +84,20 @@ public class ToolsBuilder<C> public constructor() {
         }
     }
 
+    public inline fun <reified Input> capability(
+        name: String,
+        description: String,
+        noinline block: CapabilityBuilder<C, Input>.() -> Unit,
+    ) {
+        registerCapability(name, description, serializer<Input>(), block)
+    }
+
     public fun add(tool: Tool) {
+        register(tool)
+    }
+
+    internal fun register(tool: Tool) {
+        require(tool.name.isNotBlank()) { "Tool name must not be blank." }
         require(tools.none { it.name == tool.name }) { "Duplicate tool name: '${tool.name}'." }
         tools += tool
     }
