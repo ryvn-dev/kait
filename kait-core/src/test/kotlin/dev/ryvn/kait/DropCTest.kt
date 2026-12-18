@@ -258,4 +258,36 @@ class DropCTest {
         agent.invoke("hi")
         assertEquals(listOf("Static."), systems)
     }
+    @Test
+    fun `tool call limit does not count gate rejected calls`() = runTest {
+        var executed = 0
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall(
+                    "purchase.create",
+                    buildJsonObject { put("requestId", "bad") },
+                ),
+                FakeStep.toolCall(
+                    "purchase.create",
+                    buildJsonObject { put("requestId", "good") },
+                ),
+                FakeStep.reply("done"),
+            )
+            tools {
+                capability<DropCOrder>("purchase.create", "Create") {
+                    authorization { input -> input.requestId == "good" }
+                    idempotencyKey { input -> input.requestId }
+                    execute {
+                        executed++
+                        "created"
+                    }
+                }
+            }
+            middleware { use(toolCallLimitMiddleware(1)) }
+        }
+        val result = agent.invoke("x")
+        assertEquals(1, executed)
+        assertEquals("done", result.text)
+    }
+
 }

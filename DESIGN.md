@@ -551,6 +551,10 @@ history and the loop adopts the returned state: state is
 authoritative, so removing a tool call in `afterModel` means it
 does not run (fail closed). Listeners observe only.
 
+The policy gate runs before the `wrapToolCall` chain, so calls it
+rejects never reach `toolCallLimitMiddleware` and do not count
+against the tool call limit; only calls that pass the gate count.
+
 Run scope: each run installs a `KaitRun` coroutine context
 element (run id plus per-run attributes) visible to middleware
 and tools; per-run counters live there, never on shared
