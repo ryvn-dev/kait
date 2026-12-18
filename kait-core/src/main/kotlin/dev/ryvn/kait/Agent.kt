@@ -392,7 +392,10 @@ public open class Agent<C> internal constructor(
                 messages.clear()
                 messages.addAll(state.messages)
             }
-            usage = state.usage
+            usage = Usage(
+                maxOf(usage.inputTokens, state.usage.inputTokens),
+                maxOf(usage.outputTokens, state.usage.outputTokens),
+            )
         }
 
         var failure: Throwable? = null
