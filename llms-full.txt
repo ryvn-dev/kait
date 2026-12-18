@@ -411,9 +411,11 @@ timeout (default 120 s) is one deadline for the whole run: waiting
 for a busy conversationId, history load and save, every model call,
 retry, tool, and structured repair; KaitTimeoutException on expiry,
 after afterAgent cleanup (bounded by cleanupTimeout) has run. modelCallTimeout
-(default null) bounds each provider request, streaming included; a
-request over the bound is retried like a network failure, then the
-run throws KaitTimeoutException with perModelCall = true. Do not use
+(default null) bounds each provider request; on a stream it bounds
+the wait for the provider's next chunk, not collector time, so a
+slow consumer cannot trip it. A request over the bound is retried
+like a network failure, then the run throws KaitTimeoutException
+with perModelCall = true. Do not use
 withTimeout inside wrapModelCall or a ChatModel implementation:
 TimeoutCancellationException is a CancellationException, is not
 retried, and leaves invoke as a cancellation.

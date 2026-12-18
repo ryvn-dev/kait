@@ -179,7 +179,8 @@ suspend fun main() {
   covers lock wait, model calls, retries, tools, repair), 3 retries,
   parallel tool calls with order preserved. The default provider
   HTTP client has no engine request timeout: set
-  `modelCallTimeout` to bound each provider request (retried like a
+  `modelCallTimeout` to bound each provider request (on a stream, the
+  wait for each next chunk, not collector time; retried like a
   network failure, then `KaitTimeoutException` with `perModelCall`).
 - Retries: `RateLimitException` (429, honours Retry-After up to 60 s)
   and `ProviderException` with 5xx or no status; up to `retries + 1`
