@@ -232,4 +232,40 @@ class MiddlewareTest {
         }
         assertEquals("Done.", agent.invoke("Weather?").text)
     }
+
+    @Test
+    fun `a retry middleware registered directly replaces the built-in retry but a wrapped one adds to it`() = runTest {
+        fun failingThenOk() = FakeModel.ofSteps(
+            FakeStep.error(ProviderException(503, "unavailable")),
+            FakeStep.error(ProviderException(503, "unavailable")),
+            FakeStep.error(ProviderException(503, "unavailable")),
+            FakeStep.reply("ok"),
+        )
+        val direct = failingThenOk()
+        val replaced = createAgent {
+            model = direct
+            retries = 1
+            middleware { use(retryMiddleware(maxRetries = 1, initialBackoff = 1.milliseconds)) }
+        }
+        assertFailsWith<ProviderException> { replaced.invoke("go") }
+        assertEquals(2, direct.requests.size)
+
+        val inner = retryMiddleware<Unit>(maxRetries = 1, initialBackoff = 1.milliseconds)
+        val wrapped = object : AgentMiddleware<Unit> {
+            override suspend fun wrapModelCall(
+                request: ModelRequest,
+                context: Unit,
+                handler: suspend (ModelRequest) -> ModelResponse,
+            ): ModelResponse = inner.wrapModelCall(request, context, handler)
+        }
+        val nested = failingThenOk()
+        val doubled = createAgent {
+            model = nested
+            retries = 1
+            middleware { use(wrapped) }
+        }
+        val result = doubled.invoke("go")
+        assertEquals("ok", result.text)
+        assertEquals(4, result.providerAttempts)
+    }
 }
