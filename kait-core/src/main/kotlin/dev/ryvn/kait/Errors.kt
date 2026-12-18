@@ -118,6 +118,17 @@ public class KaitConfigurationException(
     cause: Throwable? = null,
 ) : KaitException("$code: $message", cause, RunOutcome.ConfigurationError, code)
 
+public class ToolDeniedException(
+    public val toolName: String,
+    public val reason: String,
+    public val restriction: String? = null,
+) : KaitException(
+    "KAIT-E114: Tool '$toolName' was denied: $reason. The tool was not executed; " +
+        "change the request or the check that denied it, do not retry unchanged.",
+    outcome = RunOutcome.Rejected,
+    code = "KAIT-E114",
+)
+
 public class ModelRefusalException(
     public val refusal: String,
 ) : KaitException(

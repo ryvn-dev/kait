@@ -935,7 +935,7 @@ public open class Agent<C> internal constructor(
             return request to GateDenial(
                 KaitConfigurationException(
                     "KAIT-E118",
-                    Write tool '${request.name}' produced a blank idempotency " +
+                    "Write tool '${request.name}' produced a blank idempotency " +
                         "key, so it was not executed. Return a stable, non-blank " +
                         "key from idempotencyKey { input, context -> ... } for " +
                         "the same logical write.",
