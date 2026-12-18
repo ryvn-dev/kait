@@ -48,7 +48,10 @@ their backend without adopting a whole new programming model:
   compile-time errors over runtime surprises, verbatim-compiling
   examples, `llms.txt` and a public `AGENTS.md` for coding agents.
   Correctness should come from construction, not from reading more
-  documentation.
+  documentation. Design target: even the weakest coding agent can
+  build a highly customised agent easily, by composing constrained,
+  validated building blocks — a goal the roadmap works toward, not
+  a guarantee today.
 
 ## Quickstart
 

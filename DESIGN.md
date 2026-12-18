@@ -81,10 +81,14 @@ local harness wiki (ax-philosophy-2027, roadmap-2027).
   repair rate, patch locality, context/tool cost.
 - **Layering.** Application layer: few, intent-clear, safe-default
   APIs (coding agents' default). Runtime extension layer: deep
-  changes under stricter version contracts. Open question: how
-  constraining should the API become, even at some freedom cost?
-  Working assumption: simple path strongly constrained, advanced
-  extension through explicit capability boundaries.
+  changes under stricter version contracts. Owner ruling
+  2026-12-18 sets the design target: even the weakest coding agent
+  can build a highly customised agent easily; weakest-model success
+  is the criterion, customization through composition of
+  constrained, validated building blocks (capabilities, recipes,
+  factory built-ins), not unrestricted freedom. Design goal and
+  roadmap target, not a current guarantee; AX Bench headline
+  metric is weakest-tier task success.
 
 Revised roadmap: 2027 Q1 foundations (doctor/manifest/recipes),
 Q2 Nursery, Q3 Durable, Q4 AX platform, each with acceptance
