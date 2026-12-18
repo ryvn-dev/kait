@@ -144,7 +144,9 @@ milestones, llms.txt for a machine-readable summary.
   needed. Script replies, tool calls, chunks, and errors.
 - Reliability defaults are already on (timeout 120 s for the whole
   invoke including structured repair, surfacing as
-  `KaitTimeoutException`; 3 retries on 429/5xx/network with
+  `KaitTimeoutException`; optional `modelCallTimeout` bounds each
+  provider attempt (`exception.perModelCall`), at most
+  `retries + 1` attempts per round; 3 retries on 429/5xx/network with
   jittered backoff; maxSteps 8 rounds). The default provider HTTP
   client has no engine request timeout, so the invoke timeout
   governs. Override in the builder only with a reason.

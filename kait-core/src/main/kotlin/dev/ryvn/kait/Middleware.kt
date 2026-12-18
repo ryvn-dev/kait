@@ -216,6 +216,7 @@ public class RetryMiddleware<C>(
     }
 
     private fun isRetryable(e: Exception): Boolean = when (e) {
+        is KaitTimeoutException -> e.perModelCall
         is RateLimitException -> true
         is ProviderException -> e.statusCode == null || e.statusCode >= 500
         else -> false

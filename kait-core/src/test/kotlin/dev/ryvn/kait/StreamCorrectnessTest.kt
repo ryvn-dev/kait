@@ -1,7 +1,10 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.Serializable
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,5 +51,35 @@ class StreamCorrectnessTest {
         assertEquals(StructuredOutputFailure.Domain, error.causeKind)
         assertEquals(raw, error.rawReply)
         assertTrue("score out of range" in error.message!!)
+    }
+
+    @Test
+    fun modelCallTimeoutBoundsEachAttemptAndRetriesAreCounted() = runTest {
+        val attempts = AtomicInteger(0)
+        val model = FakeModel { request ->
+            attempts.incrementAndGet()
+            delay(10.seconds)
+            ModelResponse(Message.Assistant("late"))
+        }
+        val agent = createAgent {
+            this.model = model
+            timeout = null
+            modelCallTimeout = 1.seconds
+            retries = 1
+        }
+        val error = assertFailsWith<KaitTimeoutException> { agent.invoke("Hi") }
+        assertTrue(error.perModelCall)
+        assertEquals(1.seconds, error.timeout)
+        assertEquals(2, attempts.get())
+    }
+
+    @Test
+    fun modelCallTimeoutMustBePositive() = runTest {
+        assertFailsWith<IllegalArgumentException> {
+            createAgent {
+                model = FakeModel.scripted("hi")
+                modelCallTimeout = 0.seconds
+            }
+        }
     }
 }

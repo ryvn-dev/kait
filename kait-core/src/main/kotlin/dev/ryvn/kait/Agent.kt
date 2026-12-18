@@ -46,6 +46,8 @@ public class AgentBuilder<C> internal constructor() {
 
     public var timeout: Duration? = 120.seconds
 
+    public var modelCallTimeout: Duration? = null
+
     public var retries: Int = 3
 
     public var maxProviderAttempts: Int = 64
@@ -115,7 +117,11 @@ public class AgentBuilder<C> internal constructor() {
         tools: List<Tool>,
         middleware: List<AgentMiddleware<C>>,
         policies: List<ToolPolicy<C>> = emptyList(),
-    ): AgentConfig<C> = AgentConfig(
+    ): AgentConfig<C> {
+        require(modelCallTimeout == null || modelCallTimeout!!.isPositive()) {
+            "modelCallTimeout must be positive or null."
+        }
+        return AgentConfig(
             policies = policies,
             restrictions = restrictions.toList(),
             model = model,
@@ -132,7 +138,9 @@ public class AgentBuilder<C> internal constructor() {
             structuredRepairAttempts = structuredRepairAttempts,
             cleanupTimeout = cleanupTimeout,
             maxProviderAttempts = maxProviderAttempts,
-    )
+            modelCallTimeout = modelCallTimeout,
+        )
+    }
 }
 
 internal class AgentConfig<C>(
@@ -152,6 +160,7 @@ internal class AgentConfig<C>(
     val structuredRepairAttempts: Int,
     val cleanupTimeout: Duration?,
     val maxProviderAttempts: Int,
+    val modelCallTimeout: Duration? = null,
 )
 
 /** Creates an [Agent] from a model, tools, and middleware. */
@@ -200,6 +209,7 @@ public open class Agent<C> internal constructor(
     private val structuredRepairAttempts: Int = config.structuredRepairAttempts
     private val cleanupTimeout: Duration? = config.cleanupTimeout
     private val maxProviderAttempts: Int = config.maxProviderAttempts
+    private val modelCallTimeout: Duration? = config.modelCallTimeout
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val threadLocks = ThreadLocks()
@@ -700,10 +710,15 @@ public open class Agent<C> internal constructor(
                         "in createAgent { } or reduce retries.",
                 )
             }
-            if (emit == null) {
-                req.model.complete(req)
+            val call: suspend () -> ModelResponse = {
+                if (emit == null) req.model.complete(req) else collectStream(req, emit)
+            }
+            val bound = modelCallTimeout
+            if (bound == null) {
+                call()
             } else {
-                collectStream(req, emit)
+                withTimeoutOrNull(bound) { call() }
+                    ?: throw KaitTimeoutException(bound, perModelCall = true)
             }
         }
         for (mw in middleware.asReversed()) {

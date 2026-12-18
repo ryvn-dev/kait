@@ -108,9 +108,17 @@ public class CheckpointException(
 public class KaitTimeoutException(
     public val timeout: Duration,
     cause: Throwable? = null,
+    public val perModelCall: Boolean = false,
 ) : KaitException(
-    "Agent run timed out after $timeout. Raise timeout in createAgent " +
-        "{ timeout = ... }, set timeout = null to disable it, or shorten the task.",
+    if (perModelCall) {
+        "Model call timed out after $timeout (modelCallTimeout, per attempt; " +
+            "retries included in the attempt count). Raise modelCallTimeout " +
+            "in createAgent { modelCallTimeout = ... }, set it to null to " +
+            "bound only the whole run, or reduce retries."
+    } else {
+        "Agent run timed out after $timeout. Raise timeout in createAgent " +
+            "{ timeout = ... }, set timeout = null to disable it, or shorten the task."
+    },
     cause,
     RunOutcome.BudgetExceeded,
     "KAIT-E103",
