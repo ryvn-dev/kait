@@ -84,7 +84,7 @@ class GateATest {
             model = FakeModel.ofSteps(
                 FakeStep.Reply(
                     text = "{\"label\":\"positive\",\"sco",
-                    finishReason = FinishReason.LENGTH,
+                    finishReason = FinishReason.Length,
                 ),
             )
         }
@@ -99,12 +99,12 @@ class GateATest {
     fun `plain invoke returns LENGTH finish reason visibly`() = runTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(
-                FakeStep.Reply(text = "partial ans", finishReason = FinishReason.LENGTH),
+                FakeStep.Reply(text = "partial ans", finishReason = FinishReason.Length),
             )
         }
         val result = agent.invoke("Long answer please")
         assertEquals("partial ans", result.text)
-        assertEquals(FinishReason.LENGTH, result.finishReason)
+        assertEquals(FinishReason.Length, result.finishReason)
     }
 
     @Test
@@ -114,13 +114,13 @@ class GateATest {
                 FakeStep.Reply(
                     text = "partial",
                     chunks = listOf("partial"),
-                    finishReason = FinishReason.LENGTH,
+                    finishReason = FinishReason.Length,
                 ),
             )
         }
         val events = agent.stream("Long answer").toList()
         val completed = events.filterIsInstance<AgentEvent.Completed>().single()
-        assertEquals(FinishReason.LENGTH, completed.finishReason)
+        assertEquals(FinishReason.Length, completed.finishReason)
     }
 
     @Test
@@ -131,7 +131,7 @@ class GateATest {
                 FakeStep.ToolCallStep(
                     name = "get_weather",
                     arguments = buildJsonObject { put("city", "Taipei") },
-                    finishReason = FinishReason.LENGTH,
+                    finishReason = FinishReason.Length,
                 ),
                 FakeStep.reply("Truncated."),
             )
@@ -153,12 +153,12 @@ class GateATest {
             model = FakeModel { request ->
                 delay(100)
                 val lastUser = request.messages.filterIsInstance<Message.User>().last().text
-                ModelResponse(Message.Assistant("reply to $lastUser"), Usage(), FinishReason.STOP)
+                ModelResponse(Message.Assistant("reply to $lastUser"), Usage(), FinishReason.Stop)
             }
             this.checkpointer = checkpointer
         }
-        val first = async { agent.invoke("first", threadId = "t1") }
-        val second = async { agent.invoke("second", threadId = "t1") }
+        val first = async { agent.invoke("first", conversationId = "t1") }
+        val second = async { agent.invoke("second", conversationId = "t1") }
         assertEquals("reply to first", first.await().text)
         assertEquals("reply to second", second.await().text)
         val history = checkpointer.load("t1")
@@ -180,13 +180,13 @@ class GateATest {
         val agent = createAgent {
             model = FakeModel {
                 delay(1000)
-                ModelResponse(Message.Assistant("done"), Usage(), FinishReason.STOP)
+                ModelResponse(Message.Assistant("done"), Usage(), FinishReason.Stop)
             }
             checkpointer = InMemoryCheckpointer()
         }
         val start = testScheduler.currentTime
-        val first = async { agent.invoke("a", threadId = "t1") }
-        val second = async { agent.invoke("b", threadId = "t2") }
+        val first = async { agent.invoke("a", conversationId = "t1") }
+        val second = async { agent.invoke("b", conversationId = "t2") }
         first.await()
         second.await()
         assertEquals(1000, testScheduler.currentTime - start)
@@ -235,8 +235,8 @@ class GateATest {
     @Test
     fun `checkpointer save failure throws with the completed answer attached`() = runTest {
         val failingCheckpointer = object : Checkpointer {
-            override suspend fun load(threadId: String): List<Message> = emptyList()
-            override suspend fun save(threadId: String, messages: List<Message>) {
+            override suspend fun load(conversationId: String): List<Message> = emptyList()
+            override suspend fun save(conversationId: String, messages: List<Message>) {
                 throw IllegalStateException("disk full")
             }
         }
@@ -245,7 +245,7 @@ class GateATest {
             checkpointer = failingCheckpointer
         }
         val error = assertFailsWith<CheckpointException> {
-            agent.invoke("Question", threadId = "t1")
+            agent.invoke("Question", conversationId = "t1")
         }
         assertEquals("The answer.", error.result.text)
         assertTrue(error.message!!.contains("saving history"))

@@ -7,8 +7,7 @@
 > explicit at risk), Agent Experience (even the weakest coding
 > agent gets a customised agent right; correctness by
 > construction), thinking-order writing (Execution Model is not
-> Programming Model). It mirrors LangChain
-> Python's `create_agent` + middleware-hooks design, rebuilt with
+> Programming Model). Orchestration stays in ordinary Kotlin:
 > coroutines, Flow, DSLs, and @Serializable data classes. No
 > annotation-driven wiring, no reflection, no code generation, no
 > graph runtime, no framework lock-in. The only annotation you write
@@ -93,13 +92,13 @@ suspend fun main() {
   checkpointer; maxSteps = 8; timeout = 120.seconds; retries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
-  the per-run context; `agent.invoke(message, threadId, context)`.
-- `agent.invoke(message, threadId?)`, `agent.invoke<T>(message)`,
+  the per-run context; `agent.invoke(message, conversationId, context)`.
+- `agent.invoke(message, conversationId?)`, `agent.invoke<T>(message)`,
   `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
   ToolFinished, Completed). Stream failures throw a typed
   `KaitException` from the flow, including a stream cut before its
   terminal marker; `Completed` means success and may carry
-  `finishReason = LENGTH`. Retries never replay a stream after its
+  `finishReason = Length`. Retries never replay a stream after its
   first chunk. Malformed or blank tool arguments never execute the
   tool; the model gets error feedback. Same-thread runs are
   serialized per agent instance, including structured repair
@@ -151,7 +150,7 @@ suspend fun main() {
   gate (`idempotencyKey { input, context -> ... }`), is the
   `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
   `execute { input, context, key -> ... }`; a blank key fails the
-  call with KAIT-E208. Core does not dedupe; the default key
+  call with KAIT-E118. Core does not dedupe; the default key
   `runId:callId` changes on a rerun.
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on a
   capability or `tool<Input>(name, description, retry = ...)`
@@ -165,6 +164,17 @@ suspend fun main() {
   (`KaitTimeoutException`), 3 retries on 429/5xx/network with
   jittered backoff, parallel tool calls with order preserved. The
   default provider HTTP client has no engine request timeout.
+
+- Policy gate: `policy("name") { request, context ->
+  PolicyDecision.Allow }` in createAgent, or a middleware
+  contributing `policies`; evaluated in core before wrapToolCall,
+  deny overrides await-approval, rejected tools never execute and
+  middleware cannot bypass. Denials: PolicyRejectedException
+  (KAIT-E115, outcome RunOutcome.PolicyRejected),
+  AwaitingApprovalException (KAIT-E116, outcome
+  RunOutcome.AwaitingApproval), ToolDeniedException (KAIT-E114).
+  Every KaitException exposes `code` and `outcome`; observers get
+  `onToolRejected(request, error, context)` for gate rejections.
 
 ## Ktor integration
 

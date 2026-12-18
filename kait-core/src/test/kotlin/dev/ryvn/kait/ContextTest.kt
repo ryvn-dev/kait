@@ -68,7 +68,7 @@ class ContextTest {
             model = FakeModel { request ->
                 val last = request.messages.last()
                 if (last is Message.ToolResult) {
-                    ModelResponse(Message.Assistant(last.text), Usage(), FinishReason.STOP)
+                    ModelResponse(Message.Assistant(last.text), Usage(), FinishReason.Stop)
                 } else {
                     ModelResponse(
                         Message.Assistant(
@@ -82,7 +82,7 @@ class ContextTest {
                             ),
                         ),
                         Usage(),
-                        FinishReason.TOOL_CALLS,
+                        FinishReason.ToolCalls,
                     )
                 }
             }
@@ -110,7 +110,7 @@ class ContextTest {
             model = FakeModel.scripted("Hello.")
             checkpointer = memory
         }
-        agent.invoke("Hi", threadId = "thread-1", context = RequestContext("secret-user", "t1"))
+        agent.invoke("Hi", conversationId = "thread-1", context = RequestContext("secret-user", "t1"))
         val history = memory.load("thread-1")
         assertTrue(history.none { it.toString().contains("secret-user") })
     }

@@ -38,12 +38,12 @@ public data class RunSummary(
     public val usage: Usage,
 )
 
-public enum class ListenerFailureBehavior { CONTINUE, THROW }
+public enum class ListenerFailureBehavior { Continue, Throw }
 
 public fun <C> listenerMiddleware(
     listener: AgentListener<C>,
     timeSource: TimeSource = TimeSource.Monotonic,
-    onListenerFailure: ListenerFailureBehavior = ListenerFailureBehavior.CONTINUE,
+    onListenerFailure: ListenerFailureBehavior = ListenerFailureBehavior.Continue,
     onListenerError: (Throwable) -> Unit = {},
 ): AgentMiddleware<C> = ListenerMiddleware(listener, timeSource, onListenerFailure, onListenerError)
 
@@ -114,7 +114,7 @@ internal class ListenerMiddleware<C>(
             throw e
         } catch (e: Exception) {
             onListenerError(e)
-            if (onListenerFailure == ListenerFailureBehavior.THROW) throw e
+            if (onListenerFailure == ListenerFailureBehavior.Throw) throw e
         }
     }
 

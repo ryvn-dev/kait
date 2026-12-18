@@ -2,8 +2,8 @@ package dev.ryvn.kait
 
 
 public interface Checkpointer {
-    public suspend fun load(threadId: String): List<Message>
-    public suspend fun save(threadId: String, messages: List<Message>)
+    public suspend fun load(conversationId: String): List<Message>
+    public suspend fun save(conversationId: String, messages: List<Message>)
 
 }
 
@@ -22,15 +22,15 @@ public class InMemoryCheckpointer(
         require(maxThreads > 0) { "maxThreads must be positive." }
     }
 
-    override suspend fun load(threadId: String): List<Message> =
-        synchronized(threads) { threads[threadId]?.toList() ?: emptyList() }
+    override suspend fun load(conversationId: String): List<Message> =
+        synchronized(threads) { threads[conversationId]?.toList() ?: emptyList() }
 
-    override suspend fun save(threadId: String, messages: List<Message>) {
-        synchronized(threads) { threads[threadId] = trim(messages) }
+    override suspend fun save(conversationId: String, messages: List<Message>) {
+        synchronized(threads) { threads[conversationId] = trim(messages) }
     }
 
-    public fun clear(threadId: String) {
-        synchronized(threads) { threads.remove(threadId) }
+    public fun clear(conversationId: String) {
+        synchronized(threads) { threads.remove(conversationId) }
     }
 
     private fun trim(messages: List<Message>): List<Message> {

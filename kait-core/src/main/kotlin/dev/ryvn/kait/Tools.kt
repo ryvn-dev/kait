@@ -1,5 +1,6 @@
 package dev.ryvn.kait
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -65,6 +66,7 @@ public class ToolsBuilder<C> public constructor() {
 
     public fun build(): List<Tool> = tools.toList()
 
+    @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> tool(
         name: String,
         description: String,
@@ -73,6 +75,7 @@ public class ToolsBuilder<C> public constructor() {
         tool(name, description, serializer<Input>()) { input, _ -> handler(input) }
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> tool(
         name: String,
         description: String,
@@ -120,6 +123,7 @@ public class ToolsBuilder<C> public constructor() {
         }
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> capability(
         name: String,
         description: String,

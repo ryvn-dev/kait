@@ -1,6 +1,6 @@
 package dev.ryvn.kait
 
-public enum class GuardrailStage { INPUT, OUTPUT }
+public enum class GuardrailStage { Input, Output }
 
 public class GuardrailTripwireException(
     public val guardrail: String,

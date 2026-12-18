@@ -3,9 +3,15 @@ package dev.ryvn.kait
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+@RequiresOptIn(
+    message = "This API is experimental and may change before 1.0.",
+    level = RequiresOptIn.Level.ERROR,
+)
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.FUNCTION, AnnotationTarget.CLASS, AnnotationTarget.PROPERTY)
+public annotation class ExperimentalKaitApi
+
 public enum class RunOutcome {
-    Success,
-    Cancelled,
     BudgetExceeded,
     ProviderFailure,
     NeedsHuman,
@@ -16,6 +22,7 @@ public enum class RunOutcome {
     PolicyRejected,
     AwaitingApproval,
     ModelRefusal,
+    ConfigurationError,
 }
 
 public sealed class KaitException(
@@ -116,7 +123,7 @@ public class KaitConfigurationException(
     override val code: String,
     message: String,
     cause: Throwable? = null,
-) : KaitException("$code: $message", cause, RunOutcome.InvalidOutput, code)
+) : KaitException("$code: $message", cause, RunOutcome.ConfigurationError, code)
 
 public class ToolAuthorizationException(
     public val toolName: String,
@@ -137,7 +144,7 @@ public class ToolApprovalDeniedException(
         "so it was not executed. Ask the approver again only with new " +
         "information, or choose a read-only alternative.",
     cause: Throwable? = null,
-) : KaitException("KAIT-E110: $message", cause, RunOutcome.AwaitingApproval, "KAIT-E110")
+) : KaitException("KAIT-E110: $message", cause, RunOutcome.PolicyRejected, "KAIT-E110")
 
 public class ModelRefusalException(
     public val refusal: String,

@@ -121,7 +121,7 @@ class AuditRegressionTest {
         val model = mockModel(sse)
         val chunks = model.stream(request(model)).toList()
         assertEquals("Hi", chunks.joinToString("") { it.textDelta })
-        assertEquals(FinishReason.STOP, chunks.last().finishReason)
+        assertEquals(FinishReason.Stop, chunks.last().finishReason)
         assertEquals(5, chunks.last().usage?.inputTokens)
         assertEquals(1, chunks.last().usage?.outputTokens)
     }
@@ -303,7 +303,7 @@ class AuditRegressionTest {
         val model = mockModel(sse)
         val chunks = model.stream(request(model)).toList()
         assertEquals("Hi", chunks.joinToString("") { it.textDelta })
-        assertEquals(FinishReason.STOP, chunks.last().finishReason)
+        assertEquals(FinishReason.Stop, chunks.last().finishReason)
     }
 
     @Test
@@ -315,7 +315,7 @@ class AuditRegressionTest {
         val model = mockModel(sse)
         val chunks = model.stream(request(model)).toList()
         assertEquals("Hi", chunks.joinToString("") { it.textDelta })
-        assertEquals(FinishReason.STOP, chunks.last().finishReason)
+        assertEquals(FinishReason.Stop, chunks.last().finishReason)
     }
 
     @Test
@@ -453,7 +453,7 @@ class AuditRegressionTest {
             assertEquals("slow ok", completion.await().message.text)
             val chunks = stream.await()
             assertEquals(20, chunks.count { it.textDelta.isNotEmpty() })
-            assertEquals(FinishReason.STOP, chunks.last().finishReason)
+            assertEquals(FinishReason.Stop, chunks.last().finishReason)
             completionModel.close()
             streamModel.close()
         } finally {

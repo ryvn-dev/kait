@@ -22,16 +22,16 @@ public data class ModelRequest(
 public data class ModelResponse(
     public val message: Message.Assistant,
     public val usage: Usage? = null,
-    public val finishReason: FinishReason = FinishReason.STOP,
+    public val finishReason: FinishReason = FinishReason.Stop,
     public val refusal: String? = null,
 )
 
 public data class ModelChunk(
     public val textDelta: String = "",
-    public val refusalDelta: String? = null,
     public val toolCalls: List<ToolCall> = emptyList(),
     public val usage: Usage? = null,
     public val finishReason: FinishReason? = null,
+    public val refusalDelta: String? = null,
 )
 
 public interface ChatModel {

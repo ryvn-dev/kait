@@ -580,12 +580,12 @@ public class OpenAiChatModel(
             ?.get("reason").stringOrNull()
         val finishReason = when {
             status == "incomplete" && incompleteReason == "max_output_tokens" ->
-                FinishReason.LENGTH
+                FinishReason.Length
             status == "incomplete" && incompleteReason == "content_filter" ->
-                FinishReason.CONTENT_FILTER
-            status == "incomplete" -> FinishReason.UNKNOWN
-            toolCalls.isNotEmpty() -> FinishReason.TOOL_CALLS
-            else -> FinishReason.STOP
+                FinishReason.ContentFilter
+            status == "incomplete" -> FinishReason.Unknown
+            toolCalls.isNotEmpty() -> FinishReason.ToolCalls
+            else -> FinishReason.Stop
         }
         return ModelResponse(
             message = Message.Assistant(text.toString(), toolCalls),
@@ -637,11 +637,11 @@ public class OpenAiChatModel(
     }
 
     private fun parseFinishReason(raw: String?): FinishReason = when (raw) {
-        "stop" -> FinishReason.STOP
-        "tool_calls", "function_call" -> FinishReason.TOOL_CALLS
-        "length" -> FinishReason.LENGTH
-        "content_filter" -> FinishReason.CONTENT_FILTER
-        else -> FinishReason.UNKNOWN
+        "stop" -> FinishReason.Stop
+        "tool_calls", "function_call" -> FinishReason.ToolCalls
+        "length" -> FinishReason.Length
+        "content_filter" -> FinishReason.ContentFilter
+        else -> FinishReason.Unknown
     }
 
     internal interface StreamAccumulator {
@@ -723,7 +723,7 @@ public class OpenAiChatModel(
                 toolCalls = calls,
                 usage = usage,
                 finishReason = finishReason
-                    ?: if (calls.isNotEmpty()) FinishReason.TOOL_CALLS else FinishReason.STOP,
+                    ?: if (calls.isNotEmpty()) FinishReason.ToolCalls else FinishReason.Stop,
             )
         }
     }
@@ -822,9 +822,9 @@ public class OpenAiChatModel(
                             finishReason = if (
                                 root["type"].stringOrNull() == "response.incomplete"
                             ) {
-                                FinishReason.LENGTH
+                                FinishReason.Length
                             } else {
-                                FinishReason.STOP
+                                FinishReason.Stop
                             },
                         )
                     }

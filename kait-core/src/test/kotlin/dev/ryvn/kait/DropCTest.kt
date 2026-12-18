@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
@@ -82,7 +84,7 @@ class DropCTest {
         assertEquals(0, executed)
         assertTrue(
             result.messages.filterIsInstance<Message.ToolResult>()
-                .single().text.contains("KAIT-E208"),
+                .single().text.contains("KAIT-E118"),
         )
     }
 
@@ -291,7 +293,7 @@ class DropCTest {
     }
 
     @Test
-    fun `manifest approval reflects gate policies and middleware names are stable`() {
+    fun `manifest approval ignores unrelated gate policies and middleware names are stable`() {
         val agent = createAgent {
             model = FakeModel.scripted("x")
             tools {
@@ -305,7 +307,7 @@ class DropCTest {
             }
         }
         val manifest = agent.manifestJson()
-        assertTrue(manifest.contains("\"approval\": \"required\""))
+        assertTrue(manifest.contains("\"approval\": \"not_required\""))
         assertTrue(manifest.contains("\"gatePolicies\""))
         assertTrue(manifest.contains("\"approval\""))
         assertTrue(manifest.contains("\"name\": \"beforeAgent\""))

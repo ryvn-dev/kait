@@ -71,9 +71,9 @@ class AgentListenerTest {
         assertEquals(
             listOf(
                 "start",
-                ModelCallRecord(0, Duration.ZERO, Usage(10, 5), FinishReason.TOOL_CALLS, 1, null),
+                ModelCallRecord(0, Duration.ZERO, Usage(10, 5), FinishReason.ToolCalls, 1, null),
                 ToolCallRecord("lookup", "call_1", Duration.ZERO, isError = false, error = null),
-                ModelCallRecord(1, Duration.ZERO, Usage(10, 5), FinishReason.STOP, 0, null),
+                ModelCallRecord(1, Duration.ZERO, Usage(10, 5), FinishReason.Stop, 0, null),
                 RunSummary(steps = 1, usage = Usage(20, 10)),
             ),
             recorder.events,
@@ -162,7 +162,7 @@ class AgentListenerTest {
                     listenerMiddleware(
                         listener,
                         testTimeSource,
-                        onListenerFailure = ListenerFailureBehavior.THROW,
+                        onListenerFailure = ListenerFailureBehavior.Throw,
                     ),
                 )
             }
@@ -210,7 +210,7 @@ class AgentListenerTest {
                 use(listenerMiddleware(after, testSource))
             }
         }
-        val result = agent.invoke("go", threadId = "t1")
+        val result = agent.invoke("go", conversationId = "t1")
         return Observed(result, checkpointer.load("t1"), before.events.toList(), after.events.toList())
     }
 
@@ -307,7 +307,7 @@ class AgentListenerTest {
                             listOf(ToolCall("call_a", "lookup", city), ToolCall("call_b", "lookup", city)),
                         ),
                         Usage(1, 1),
-                        FinishReason.TOOL_CALLS,
+                        FinishReason.ToolCalls,
                     )
                 } else {
                     ModelResponse(Message.Assistant("Done."), Usage(1, 1))

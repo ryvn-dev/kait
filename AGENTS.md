@@ -10,10 +10,9 @@ designed for developers and coding agents: correctness by
 construction, simplicity by default, quiet by default and
 explicit at risk. Write capabilities, standardized KAIT-E*
 error codes, and the versioned capability manifest exist.
-Roadmap proposals (middleware roles, kait doctor, Nursery,
-Durable, AX Bench, recipes) do not exist yet; never generate code
-using them.
-`createAgent` + six middleware hooks, coroutines/Flow, typed tools
+Positioning is frozen to what is shipped and what is being
+measured; do not generate code using unshipped proposals.
+Ordinary Kotlin orchestration, coroutines/Flow, typed tools
 and structured output via `@Serializable` data classes, typed
 per-run context `Agent<C>`. Pre-release; API may change before 1.0.
 See README.md for the guide, DESIGN.md for positioning and
@@ -80,9 +79,9 @@ milestones, llms.txt for a machine-readable summary.
 - One agent instance is shareable across requests. Per-request data
   (user, tenant, request id) goes through typed context:
   `createAgent<RequestContext> { ... }` and
-  `agent.invoke(message, threadId, context)`. Never close over
+  `agent.invoke(message, conversationId, context)`. Never close over
   request state in tools or hooks.
-- Conversation history: pass a `threadId` and a `Checkpointer`
+- Conversation history: pass a `conversationId` and a `Checkpointer`
   (`InMemoryCheckpointer` for v0.1, bounded by `maxMessages` and
   LRU `maxThreads`). Context is never stored in history.
 - Structured output: `@Serializable` data class +
@@ -103,7 +102,7 @@ milestones, llms.txt for a machine-readable summary.
   Provider failure throws a typed `KaitException` from the flow,
   including mid-stream and on a stream cut before its terminal
   marker; `AgentEvent.Completed` means success and may carry
-  `finishReason = LENGTH` (truncated — check it). Retries never
+  `finishReason = Length` (truncated — check it). Retries never
   replay a streaming call after its first chunk. Collector
   exceptions propagate as-is, never relabelled or retried. Tool
   errors arrive as `ToolFinished(isError = true)` events.
@@ -130,7 +129,7 @@ milestones, llms.txt for a machine-readable summary.
 - Correctness contracts: malformed tool-argument JSON never
   executes the tool (model gets error feedback); structured
   `invoke<T>` throws `StructuredOutputException` on truncation;
-  same-`threadId` runs serialize per agent instance; a
+  same-`conversationId` runs serialize per agent instance; a
   checkpointer save failure throws `CheckpointException` with the
   answer in `exception.result`.
 - Tools that modify external state must use

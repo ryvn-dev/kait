@@ -107,7 +107,7 @@ class ToolTimeoutMiddlewareTest {
                     "pong"
                 }
             }
-            middleware { use(toolTimeoutMiddleware(1.seconds, onTimeout = ToolTimeoutBehavior.THROW)) }
+            middleware { use(toolTimeoutMiddleware(1.seconds, onTimeout = ToolTimeoutBehavior.Throw)) }
         }
         val error = assertFailsWith<ToolTimeoutException> { agent.invoke("go") }
         assertEquals("lookup", error.toolName)
@@ -181,7 +181,7 @@ class ToolTimeoutMiddlewareTest {
                         listOf(ToolCall("call_slow", "slow", city), ToolCall("call_fast", "fast", city)),
                     ),
                     Usage(1, 1),
-                    FinishReason.TOOL_CALLS,
+                    FinishReason.ToolCalls,
                 )
             } else {
                 ModelResponse(Message.Assistant("Done."), Usage(1, 1))

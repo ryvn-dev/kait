@@ -41,7 +41,7 @@ class StructuredRepairTest {
                 }
             }
         }
-        val result = agent.invoke<RepairSentiment>("Classify Taipei weather", threadId = "t1")
+        val result = agent.invoke<RepairSentiment>("Classify Taipei weather", conversationId = "t1")
         assertEquals("positive", result.label)
         assertEquals(1, toolRuns.get())
         val history = checkpointer.load("t1")
@@ -72,7 +72,7 @@ class StructuredRepairTest {
     @Test
     fun lengthFailsImmediatelyWithoutRepair() = runTest {
         val model = FakeModel.ofSteps(
-            FakeStep.Reply("""{"label":"pos""", finishReason = FinishReason.LENGTH),
+            FakeStep.Reply("""{"label":"pos""", finishReason = FinishReason.Length),
             FakeStep.Reply("""{"label":"positive","score":0.9}"""),
         )
         val agent = createAgent { this.model = model }

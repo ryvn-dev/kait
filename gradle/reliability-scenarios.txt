@@ -39,3 +39,4 @@ class dev.ryvn.kait.ktor.AlphaClosureKtorTest = approval/guardrail/budget
 class dev.ryvn.kait.PolicyGateTest = approval/guardrail/budget
 class dev.ryvn.kait.DropCTest = matched only
 class dev.ryvn.kait.openai.DropCRefusalTest = matched only
+class dev.ryvn.kait.MergeFindingsTest = approval/guardrail/budget

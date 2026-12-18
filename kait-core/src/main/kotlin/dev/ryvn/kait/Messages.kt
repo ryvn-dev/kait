@@ -43,11 +43,11 @@ public data class Usage(
 }
 
 public enum class FinishReason {
-    STOP,
-    TOOL_CALLS,
-    LENGTH,
-    CONTENT_FILTER,
-    UNKNOWN,
+    Stop,
+    ToolCalls,
+    Length,
+    ContentFilter,
+    Unknown,
 }
 
 public data class AgentState(

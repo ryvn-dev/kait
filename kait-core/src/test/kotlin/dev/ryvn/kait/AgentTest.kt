@@ -28,7 +28,7 @@ class AgentTest {
         }
         val result = agent.invoke("Hi")
         assertEquals("Hello from the fake model.", result.text)
-        assertEquals(FinishReason.STOP, result.finishReason)
+        assertEquals(FinishReason.Stop, result.finishReason)
         assertEquals(15, result.usage.totalTokens)
     }
 
@@ -145,16 +145,16 @@ class AgentTest {
     fun `checkpointer keeps thread memory across invokes`() = runTest {
         val fake = FakeModel { request ->
             val history = request.messages.filterIsInstance<Message.User>().joinToString("|") { it.text }
-            ModelResponse(Message.Assistant("saw: $history"), Usage(1, 1), FinishReason.STOP)
+            ModelResponse(Message.Assistant("saw: $history"), Usage(1, 1), FinishReason.Stop)
         }
         val agent = createAgent {
             model = fake
             checkpointer = InMemoryCheckpointer()
         }
-        agent.invoke("My name is Ryvn.", threadId = "user-42")
-        val second = agent.invoke("What's my name?", threadId = "user-42")
+        agent.invoke("My name is Ryvn.", conversationId = "user-42")
+        val second = agent.invoke("What's my name?", conversationId = "user-42")
         assertEquals("saw: My name is Ryvn.|What's my name?", second.text)
-        val other = agent.invoke("What's my name?", threadId = "someone-else")
+        val other = agent.invoke("What's my name?", conversationId = "someone-else")
         assertEquals("saw: What's my name?", other.text)
     }
 
@@ -182,6 +182,6 @@ class AgentTest {
         )
         val completed = events.last() as AgentEvent.Completed
         assertEquals("Sunny in Taipei.", completed.text)
-        assertEquals(FinishReason.STOP, completed.finishReason)
+        assertEquals(FinishReason.Stop, completed.finishReason)
     }
 }

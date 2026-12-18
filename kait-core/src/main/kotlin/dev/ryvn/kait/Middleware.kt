@@ -21,6 +21,14 @@ public interface AgentMiddleware<C> {
     public val tools: List<Tool> get() = emptyList()
 
     public val toolPolicy: ToolPolicy<C>? get() = null
+    public val policies: List<ToolPolicy<C>> get() = emptyList()
+
+    public suspend fun onToolRejected(
+        request: ToolCallRequest,
+        error: KaitException,
+        context: C,
+    ) {
+    }
 
     public suspend fun beforeAgent(state: AgentState, context: C): AgentState = state
 

@@ -22,7 +22,7 @@ class ContractTest {
         val fake = FakeModel.ofSteps(
             FakeStep.ToolCallStep(
                 "get_weather",
-                finishReason = FinishReason.LENGTH,
+                finishReason = FinishReason.Length,
             ),
             FakeStep.reply("recovered"),
         )

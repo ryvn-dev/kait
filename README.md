@@ -31,8 +31,8 @@ code. Three ideas shape it:
   think it — model, tools, prompt, middleware — not in the order a
   graph runtime demands. Execution Model is not Programming Model:
   no nodes, no edges, no state reducers to wire before the first
-  answer. If you know LangChain's `create_agent`, you already know
-  Kait's shape, rebuilt the Kotlin way.
+  answer. Orchestration stays in your Kotlin: `coroutineScope`,
+  `async`, `Flow`, and ordinary functions.
 
 No annotation-driven wiring, no reflection, no code generation, no
 graph runtime, no framework lock-in. The only annotation you write
@@ -45,17 +45,16 @@ is `@Serializable` on your own data classes.
 > policy gate, structured output, streaming, middleware hooks,
 > dynamic system prompts, tool retry in the tool contract, typed
 > model refusals, error codes, and the capability manifest.
-> Roadmap, not shipped: middleware role typing, `kait doctor`,
-> recipes, Nursery, durable execution, AX Bench.
+> What is being measured next: whether plain Kotlin coroutines
+> already express multi-agent orchestration, and how few decisions
+> the common scenario needs. See Roadmap.
 >
 > Kait is an independent project, not affiliated with LangChain.
 
 ## Why Kait?
 
-The JVM already has capable AI frameworks, but they tend to be
-Java-first, Spring-bound, or heavy. Kait is for Kotlin developers
-who want an agent in their backend without adopting a whole new
-programming model:
+Kait is for Kotlin developers who want AI ability inside their
+backend without adopting a whole new programming model:
 
 - **Kotlin-native.** `suspend` hooks (one async form, not sync/async
   twins), `Flow` streaming, immutable state, `@Serializable` data
@@ -140,9 +139,9 @@ malformed tool-argument JSON from the provider: the tool is never
 executed with invented input; the model receives an error result and
 can call again with valid arguments.
 
-If the provider truncates output (`finishReason = LENGTH`), plain
+If the provider truncates output (`finishReason = Length`), plain
 `invoke` returns the partial text with `result.finishReason ==
-FinishReason.LENGTH` — check it before treating the text as complete.
+FinishReason.Length` — check it before treating the text as complete.
 A tool call truncated mid-flight is not executed; the model gets an
 error result instead.
 
@@ -158,7 +157,7 @@ Streaming failure contract: `agent.stream(...)` throws a typed
 `KaitTimeoutException` when the invoke timeout fires) from the flow
 if the provider fails, including mid-stream and on a stream that
 ends before its terminal marker; `AgentEvent.Completed` is emitted
-only on success, and its `finishReason` may be `LENGTH` for
+only on success, and its `finishReason` may be `Length` for
 truncated output. Retries never replay a streaming model call after
 the first chunk has been emitted — tokens already delivered cannot
 be retracted, so a mid-stream failure surfaces instead of
@@ -261,10 +260,12 @@ capability manifest — tools with effect and policy presence,
 middleware, provider kind, and limits — so coding agents and
 tooling can inspect what an agent may do without reading its code.
 
-## Middleware
+## Advanced: middleware hooks
 
-Middleware hooks into every step of the agent loop — the same six hooks as
-LangChain's `create_agent`, as plain suspend lambdas:
+Most applications never need this chapter. When cross-cutting
+behaviour does not fit in ordinary Kotlin around the agent,
+middleware hooks into every step of the agent loop as plain
+suspend lambdas:
 
 ```kotlin
 val agent = createAgent {
@@ -373,9 +374,9 @@ to use them. Their exceptions, `GuardrailTripwireException` and
 | `budgetMiddleware(maxTokens, maxCost, pricing)` | `kait-core` | no default; pass a limit | `BudgetExceededException` |
 | `inputGuardrailMiddleware(name) { text -> }` | `kait-middleware` | — | `GuardrailTripwireException` before any model call |
 | `outputGuardrailMiddleware(name) { text -> }` | `kait-middleware` | — | `GuardrailTripwireException` |
-| `toolTimeoutMiddleware(timeout, perTool)` | `kait-middleware` | `onTimeout = ERROR_RESULT` | error result the model sees, or `ToolTimeoutException` |
-| `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = TRUNCATE` | truncated text with a notice, or an error result |
-| `approvalMiddleware(appliesTo) { request -> }` | `kait-core` | every tool, `onDeny = ERROR_RESULT` | error result the model sees, or `ToolDeniedException` |
+| `toolTimeoutMiddleware(timeout, perTool)` | `kait-middleware` | `onTimeout = ErrorResult` | error result the model sees, or `ToolTimeoutException` |
+| `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result |
+| `approvalMiddleware(appliesTo) { request -> }` | `kait-core` | every tool, `onDeny = ErrorResult` | error result the model sees, or `ToolDeniedException` |
 | `listenerMiddleware(listener)` | `kait-middleware` | — | observes only |
 | `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`, `retries = 2` | older history replaced by one summary |
 
@@ -449,19 +450,19 @@ val agent = createAgent {
 
 These limits act at the tool boundary. A timed-out tool is
 cancelled and the model receives an error result it can react to
-(`onTimeout = ToolTimeoutBehavior.THROW` fails the run with
+(`onTimeout = ToolTimeoutBehavior.Throw` fails the run with
 `ToolTimeoutException` instead); cancellation is cooperative, so
 blocking code must be interruptible, and side effects that already
 happened are not undone. The run `timeout` still bounds the whole
 invoke and surfaces as `KaitTimeoutException`. The output limit
 trims the result the model sees after the tool returns, with a
 notice asking for a narrower request; it does not bound what the
-tool fetches, and `onOverflow = ToolOutputOverflow.ERROR_RESULT`
+tool fetches, and `onOverflow = ToolOutputOverflow.ErrorResult`
 replaces oversized output with an error result.
 
 `approvalMiddleware` calls your `decide` function before each
 matching tool call; a denied call never runs, and the model sees
-the denial as an error result (`onDeny = ApprovalDenyBehavior.THROW`
+the denial as an error result (`onDeny = ApprovalDenyBehavior.Throw`
 fails the run with `ToolDeniedException`). Its decision is evaluated
 by the core policy gate, not by its position in the middleware
 list: capability authorization runs first, so a call it rejects
@@ -509,7 +510,7 @@ recorded, failures included, with its duration, usage, and error. Listeners obse
 only. Callbacks run inline, so keep them fast; a listener failure
 never changes the run (it goes to `onListenerError`, and on a failed
 call it is also attached to the original error as suppressed) unless
-you pass `onListenerFailure = ListenerFailureBehavior.THROW` for a
+you pass `onListenerFailure = ListenerFailureBehavior.Throw` for a
 mandatory audit sink. Cancellation always propagates.
 
 ### Long conversations
@@ -564,7 +565,7 @@ val agent = createAgent<RequestContext> {
 }
 
 // In a Ktor handler, per request:
-val result = agent.invoke(message, threadId = sessionId, context = RequestContext(userId, tenantId))
+val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
 ```
 
 Context is passed per call, reaches every tool and hook, and is never
@@ -591,7 +592,7 @@ parsed, Kait feeds the parse error back as a correction turn
 inside the same run (`structuredRepairAttempts`, default 1), then
 throws `StructuredOutputException`. Repair never re-executes
 tools (the repair turn offers none), shares the invoke `timeout`
-and same-`threadId` lock, and the bad reply plus correction turn
+and same-`conversationId` lock, and the bad reply plus correction turn
 are stripped before history is saved — checkpoint history holds
 one clean turn. Non-object root schemas skip the native format
 and use the prompt schema only; `structuredOutputStrict = false`
@@ -599,14 +600,14 @@ on `openAi(...)` turns strict mode off for compatible endpoints.
 Validation has three layers — JSON syntax, schema, and your domain
 rules: pass a validator lambda to `invoke<T>` returning an error
 string or `null`, and domain failures feed the same repair turn. If the provider truncates the
-reply (`finishReason = LENGTH`), Kait throws
+reply (`finishReason = Length`), Kait throws
 `StructuredOutputException` immediately — truncated JSON is never
 returned as a successful value; raise the provider max output
 tokens or shorten the prompt.
 
 ## Conversation memory
 
-Pass a `threadId` and a checkpointer, and history persists across calls:
+Pass a `conversationId` and a checkpointer, and history persists across calls:
 
 ```kotlin
 val agent = createAgent {
@@ -614,15 +615,15 @@ val agent = createAgent {
     checkpointer = InMemoryCheckpointer()
 }
 
-agent.invoke("My name is Ryvn.", threadId = "user-42")
-val result = agent.invoke("What's my name?", threadId = "user-42") // remembers
+agent.invoke("My name is Ryvn.", conversationId = "user-42")
+val result = agent.invoke("What's my name?", conversationId = "user-42") // remembers
 ```
 
 `InMemoryCheckpointer` bounds memory with `maxMessages` per thread
 (default 100, orphan tool results trimmed) and `maxThreads`
 (default 1000, least-recently-used eviction).
 
-Concurrent runs on the same `threadId` are serialized per agent
+Concurrent runs on the same `conversationId` are serialized per agent
 instance, so history stays coherent — including across a structured
 output repair attempt; runs on different threads proceed in
 parallel. Waiting for a busy thread counts toward the invoke
@@ -746,8 +747,8 @@ route instead: `kaitAgent("/support", supportAgent)` or
 `kaitAgent("/billing", billingAgent) { call -> context }`. The
 installed `principalId` and heartbeat settings apply to every route.
 Structured output over HTTP is your own route calling
-`agent.invoke<MyType>(message, threadId, context)` — derive
-`threadId` from the principal the same way; there is no separate
+`agent.invoke<MyType>(message, conversationId, context)` — derive
+`conversationId` from the principal the same way; there is no separate
 structured-output endpoint in v0.1.
 
 ## Testing without an API key
@@ -817,7 +818,7 @@ either API.
 | `@before_model` etc. decorators | `middleware { beforeModel { ... } }` lambdas |
 | state dict patches / `Command` | immutable `AgentState`, return the new state |
 | `response_format=` | `agent.invoke<T>(...)` |
-| checkpointer + `thread_id` | `checkpointer = ...` + `threadId` |
+| checkpointer + `thread_id` | `checkpointer = ...` + `conversationId` |
 | compiles to a LangGraph graph | a plain coroutine loop you can read in one sitting |
 
 ## When to use Kait — and when not to
@@ -840,15 +841,12 @@ pre-release and the API may still change.
 | Language style | Kotlin-native DSL, coroutines | Java-first, annotations | Java/Spring idioms | Kotlin, graph DSL |
 | Framework coupling | None in core, Ktor-first | None | Spring | None |
 | Agent model | `createAgent` + middleware hooks | AI services / agents | ChatClient + advisors | Strategy graphs |
-| Status (Dec 2026) | Pre-release, v0.1 in development | Mature, large ecosystem | Mature within Spring | Maintained by JetBrains |
 
 ## FAQ
 
-**Is there a LangChain for Kotlin?** LangChain4j targets the JVM with
-a Java-style API. Kait is a Kotlin-native toolkit modeled on
-LangChain Python's `create_agent` + middleware design, rebuilt with
-coroutines, `Flow`, and DSLs. It is an independent project, not
-affiliated with LangChain.
+**Is there a LangChain for Kotlin?** Kait is a Kotlin-native
+toolkit built on coroutines, `Flow`, and DSLs. It is an
+independent project, not affiliated with LangChain.
 
 **How do I build a chatbot with Ktor and an LLM?** Install the
 `kait-ktor` plugin (`install(Kait) { agent = ...; principalId = ... }`)
@@ -890,10 +888,9 @@ tiers, bounded retries and budgets, idempotency keys on tool calls,
 offline `FakeModel` tests, diagnostics that name the fix, write
 capabilities that cannot register without authorization and
 idempotency policies, standardized `KAIT-E*` error codes, and a
-versioned capability manifest (`agent.manifestJson()`). The 2027
-roadmap extends this with a `kait doctor` contract checker,
-verifiable recipes, and a public AX Bench measuring coding-agent
-success — proposals, not yet shipped; see Roadmap.
+experimental capability manifest (`agent.manifestJson()`, opt-in).
+Whether weaker coding agents succeed more often with this surface
+is being measured, not claimed; see Roadmap.
 
 **How fast is it?** Framework overhead is measured against LangChain
 Python and TypeScript with fake models (no API calls) in
@@ -920,44 +917,24 @@ framework.
 
 ## Roadmap
 
-Direction: correctness by construction, simplicity by default —
-predictable, diagnosable, recoverable agent systems for Kotlin
-developers and coding agents, without feature-parity bloat. New
-capabilities ship as opt-in modules and earn public-API promotion
-on evidence.
+Shipped: `createAgent`, six middleware hooks, typed tools and
+write capabilities, the policy gate, structured output, streaming,
+dynamic system prompts, tool retry in the tool contract, typed
+model refusals, standardized error codes, an experimental
+capability manifest, in-memory checkpointer, OpenAI provider
+(Chat Completions and Responses), Ktor integration, production
+middleware, and a fake model for tests. Pre-release; not yet on
+Maven Central.
 
-- **0.1** — `createAgent`, six middleware hooks, tools, structured output,
-  in-memory checkpointer, OpenAI provider (Chat Completions and
-  Responses), Ktor integration, production middleware, fake model for
-  tests. Alpha on Maven Central first, then 0.1.0.
-- **2027 Q1 — Minimal correct runtime.** Shipped so far: write
-  capabilities with required authorization/idempotency, standardized
-  error codes, versioned capability manifest. Next: middleware role
-  separation (Observer/Transformer/Interceptor over the six hooks,
-  safety invariants core-enforced), run/retry/cancellation contract
-  audit, `kait doctor` v1, installable alpha then 0.1.0. Acceptance:
-  doctor measurably raises coding-agent repair rate on a fixed task
-  set; weakest-tier success is the headline metric.
-- **2027 Q2 — Feature system and persistence ecosystem.** Formal
-  feature contract (retry, fallback, redaction, approval);
-  four-state persistence (run, conversation, long-term memory,
-  execution journal) with adapter guarantee declarations and startup
-  compatibility validation; sealed tool retry policies; MCP
-  interoperability (Kotlin-native first, no integration catalog).
-- **2027 Q3 — Nursery (opt-in).** Coroutine-native agent interaction:
-  typed messages/artifacts, structured concurrency, shared budget
-  metering, context isolation. Ships only if it adds semantics
-  beyond raw coroutines; durable workflow stays a separate module.
-- **2027 Q4 — AX Bench and ecosystem.** Public reproducible benchmark
-  across coding-agent capability tiers, including a Change Impact
-  Test: evolve a built agent (retry, provider swap, persistence
-  switch, approval tool) and measure patch locality and breakage.
-- **1.0** — API freeze, documentation site, stable release on Maven Central.
+Being measured before anything else is promised: whether plain
+Kotlin coroutines already express multi-agent orchestration
+(`experiments/no-dsl-orchestration`), how many decisions the common
+Ktor scenario requires, and whether weaker coding agents build
+correct agents more often with a Kotlin-native surface than with a
+framework DSL. New public concepts wait for those results.
 
 Explicit non-goals for core: RAG catalogs, dozens of providers or
-integrations, vector stores, graph designers, hosted UI. Guiding
-principles: don't make the agent remember what the system can
-enforce; a local change should have a local, predictable effect.
+integrations, vector stores, graph designers, hosted UI.
 
 ## Contributing
 

@@ -38,7 +38,7 @@ internal class InputGuardrailMiddleware<C>(
         val input = state.messages.lastOrNull { it is Message.User } as? Message.User ?: return state
         val result = check(input.text, context)
         if (result is GuardrailResult.Tripwire) {
-            throw GuardrailTripwireException(name, GuardrailStage.INPUT, result.reason)
+            throw GuardrailTripwireException(name, GuardrailStage.Input, result.reason)
         }
         return state
     }
@@ -61,7 +61,7 @@ internal class OutputGuardrailMiddleware<C>(
         if (response.message.toolCalls.isNotEmpty()) return response
         val result = check(response.message.text, context)
         if (result is GuardrailResult.Tripwire) {
-            throw GuardrailTripwireException(name, GuardrailStage.OUTPUT, result.reason)
+            throw GuardrailTripwireException(name, GuardrailStage.Output, result.reason)
         }
         return response
     }

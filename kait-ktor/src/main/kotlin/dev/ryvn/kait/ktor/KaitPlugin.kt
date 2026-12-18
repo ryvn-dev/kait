@@ -18,15 +18,15 @@ internal class AgentHandler(
 )
 
 internal fun SimpleAgent.toHandler(): AgentHandler = AgentHandler(
-    invoke = { _, message, threadId -> invoke(message, threadId) },
-    stream = { _, message, threadId -> stream(message, threadId) },
+    invoke = { _, message, conversationId -> invoke(message, conversationId) },
+    stream = { _, message, conversationId -> stream(message, conversationId) },
 )
 
 internal fun <C> Agent<C>.toHandler(
     context: suspend (ApplicationCall) -> C,
 ): AgentHandler = AgentHandler(
-    invoke = { call, message, threadId -> invoke(message, threadId, context(call)) },
-    stream = { call, message, threadId -> stream(message, threadId, context(call)) },
+    invoke = { call, message, conversationId -> invoke(message, conversationId, context(call)) },
+    stream = { call, message, conversationId -> stream(message, conversationId, context(call)) },
 )
 
 /** Configuration for `install(Kait) { ... }`. */

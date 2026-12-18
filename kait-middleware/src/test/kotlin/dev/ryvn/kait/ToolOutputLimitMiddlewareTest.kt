@@ -91,7 +91,7 @@ class ToolOutputLimitMiddlewareTest {
                         listOf(ToolCall("call_big", "big", city), ToolCall("call_small", "small", city)),
                     ),
                     Usage(1, 1),
-                    FinishReason.TOOL_CALLS,
+                    FinishReason.ToolCalls,
                 )
             } else {
                 ModelResponse(Message.Assistant("Done."), Usage(1, 1))
@@ -127,7 +127,7 @@ class ToolOutputLimitMiddlewareTest {
                     "x".repeat(100)
                 }
             }
-            middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ERROR_RESULT)) }
+            middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ErrorResult)) }
         }
         val result = agent.invoke("go")
         assertEquals("Done.", result.text)
@@ -149,7 +149,7 @@ class ToolOutputLimitMiddlewareTest {
         val agent = createAgent {
             this.model = model
             tools { tool<CityInput>("lookup", "Lookup") { error("boom") } }
-            middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ERROR_RESULT)) }
+            middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ErrorResult)) }
         }
         agent.invoke("go")
         assertEquals(Message.ToolResult("call_1", "Error: boom", isError = true), lastToolResult(model))
@@ -179,7 +179,7 @@ class ToolOutputLimitMiddlewareTest {
             this.model = model
             throwOnToolError = true
             tools { tool<CityInput>("lookup", "Lookup") { error("e".repeat(100)) } }
-            middleware { use(toolOutputLimitMiddleware(10, onOverflow = ToolOutputOverflow.ERROR_RESULT)) }
+            middleware { use(toolOutputLimitMiddleware(10, onOverflow = ToolOutputOverflow.ErrorResult)) }
         }
         val error = assertFailsWith<ToolException> { agent.invoke("go") }
         assertEquals("lookup", error.toolName)
@@ -224,7 +224,7 @@ class ToolOutputLimitMiddlewareTest {
                 ModelResponse(
                     Message.Assistant("", listOf(ToolCall("call_$task", "echo", buildJsonObject { put("city", task) }))),
                     Usage(1, 1),
-                    FinishReason.TOOL_CALLS,
+                    FinishReason.ToolCalls,
                 )
             } else {
                 ModelResponse(Message.Assistant(toolResult.text), Usage(1, 1))

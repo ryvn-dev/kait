@@ -197,8 +197,8 @@ class ReadmeExamplesTest {
             model = FakeModel.scripted("Nice to meet you, Ryvn.", "Your name is Ryvn.")
             checkpointer = InMemoryCheckpointer()
         }
-        agent.invoke("My name is Ryvn.", threadId = "user-42")
-        val result = agent.invoke("What's my name?", threadId = "user-42")
+        agent.invoke("My name is Ryvn.", conversationId = "user-42")
+        val result = agent.invoke("What's my name?", conversationId = "user-42")
         assertEquals("Your name is Ryvn.", result.text)
     }
 
@@ -234,9 +234,9 @@ class ReadmeExamplesTest {
             }
         }
         val input = assertFailsWith<GuardrailTripwireException> { agent.invoke("My Password is hunter2") }
-        assertEquals(GuardrailStage.INPUT, input.stage)
+        assertEquals(GuardrailStage.Input, input.stage)
         val output = assertFailsWith<GuardrailTripwireException> { agent.invoke("Where is the build server?") }
-        assertEquals(GuardrailStage.OUTPUT, output.stage)
+        assertEquals(GuardrailStage.Output, output.stage)
         assertEquals("All good.", agent.invoke("Status?").text)
     }
 
@@ -361,7 +361,7 @@ class ReadmeExamplesTest {
                 use(summarizationMiddleware(summarizer, triggerTokens = 60_000))
             }
         }
-        repeat(30) { agent.invoke("q".repeat(10_000), threadId = "t1") }
+        repeat(30) { agent.invoke("q".repeat(10_000), conversationId = "t1") }
         assertEquals(1, summarizer.requests.size)
         val sent = chat.requests.last().messages
         assertEquals(

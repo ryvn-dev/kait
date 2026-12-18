@@ -10,8 +10,8 @@ decision record for maintainers.
 
 One sentence: **a lightweight, Kotlin-native agent toolkit designed for
 developers and coding agents — correctness by construction, simplicity
-by default.** The `create_agent` mental model is the familiar shape;
-the differentiation is that the obvious way to write an agent is the
+by default.** Kotlin is the programming model and orchestration
+language; the differentiation is that the obvious way to write an agent is the
 correct way, with calm defaults and risk made explicit only where it
 matters (quiet by default, explicit at risk).
 
@@ -214,14 +214,14 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 
 - `createAgent { }` DSL: `model`, `systemPrompt`, `tools { }`,
   `middleware { }`, `checkpointer`, `maxSteps` (default 8), `timeout`.
-- `agent.invoke(message, threadId?)` returning
+- `agent.invoke(message, conversationId?)` returning
   `AgentResult(text, messages, usage, finishReason)`.
-- `agent.invoke<T>(message, threadId?)` structured output, validated
+- `agent.invoke<T>(message, conversationId?)` structured output, validated
   against the `@Serializable` type `T`. Parse repair is an in-loop
   correction turn (`structuredRepairAttempts; cleanupTimeout bounds afterAgent cleanup (default 10 s)`, default 1): tools
   never re-execute, repair turns offer no tools, and the bad reply
   plus correction are stripped before history is saved.
-- `agent.stream(message, threadId?): Flow<AgentEvent>`.
+- `agent.stream(message, conversationId?): Flow<AgentEvent>`.
 - Tools: `tool<Input>("name", "description") { input -> ... }`. Supported
   input types: String, Int, Long, Double, Boolean, enums, lists, nested
   data classes, nullables. Unsupported types fail fast at registration
@@ -239,7 +239,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   are fed back to the model as error results by default (configurable to
   throw). Cancellation propagates; the timeout covers the whole invoke.
 - Memory: `Checkpointer` interface + `InMemoryCheckpointer`, keyed by
-  `threadId`, with message-count trimming.
+  `conversationId`, with message-count trimming.
 - Errors: sealed `KaitException` — `ProviderException` (HTTP status and
   response summary), `RateLimitException` (with `retryAfter`),
   `ToolException`, `MaxStepsExceededException`, `LimitExceededException`,
@@ -280,7 +280,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E205 | Capability missing execute block |
   | KAIT-E206 | Approval required but no approval handler |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
-  | KAIT-E208 | Capability produced a blank idempotency key |
+  | KAIT-E118 | Capability produced a blank idempotency key |
   | KAIT-E209 | Write capability declares tool retry without an idempotency key |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
@@ -349,9 +349,9 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 fun createAgent(block: AgentBuilder.() -> Unit): Agent
 
 class Agent internal constructor(/* model, tools, middleware, checkpointer */) {
-    suspend fun invoke(message: String, threadId: String? = null): AgentResult
-    suspend inline fun <reified T> invoke(message: String, threadId: String? = null): T
-    fun stream(message: String, threadId: String? = null): Flow<AgentEvent>
+    suspend fun invoke(message: String, conversationId: String? = null): AgentResult
+    suspend inline fun <reified T> invoke(message: String, conversationId: String? = null): T
+    fun stream(message: String, conversationId: String? = null): Flow<AgentEvent>
 }
 
 data class AgentState(
@@ -466,12 +466,12 @@ but every breaking change lands in the CHANGELOG.
   `ToolCall.argumentsError`, the tool never executes, and the
   model receives tool-error feedback it can correct (bounded by
   maxSteps; `throwOnToolError` makes it a `ToolException`).
-  Truncation (`FinishReason.LENGTH`) never reads as clean
+  Truncation (`FinishReason.Length`) never reads as clean
   success: structured `invoke<T>` throws
   `StructuredOutputException` naming the fix, a truncated tool
   call is not executed, and plain invoke/streaming surface
-  `finishReason = LENGTH` on the result/`Completed` event for
-  the caller to check. Concurrent runs on one threadId are
+  `finishReason = Length` on the result/`Completed` event for
+  the caller to check. Concurrent runs on one conversationId are
   serialized per agent instance (refcounted mutex map, no entry
   leak; waiting counts toward the invoke timeout; different
   threads and different agent instances are not serialized).
@@ -512,7 +512,7 @@ Core does not dedupe execution itself. The exact idempotency
 guarantee: a capability's declared key is computed once at the
 policy gate from the gated arguments and the per-run context
 (`idempotencyKey { input, context -> ... }`), a blank key is
-rejected (`KAIT-E208`, tool not executed), and that same key is
+rejected (`KAIT-E118`, tool not executed), and that same key is
 what middleware sees on `ToolCallRequest.idempotencyKey` and what
 `execute { input, context, key -> ... }` receives, so the tool
 body can pass it to a downstream system that dedupes. The key is

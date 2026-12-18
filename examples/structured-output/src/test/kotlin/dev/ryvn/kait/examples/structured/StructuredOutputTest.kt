@@ -62,7 +62,7 @@ class StructuredOutputTest {
     @Test
     fun `truncated output is never returned as a ticket`() = runTest {
         val model = FakeModel.ofSteps(
-            FakeStep.Reply("""{"category":"BUG","prio""", finishReason = FinishReason.LENGTH),
+            FakeStep.Reply("""{"category":"BUG","prio""", finishReason = FinishReason.Length),
         )
 
         val result = triage(triageAgent(model), "The export button crashes.")

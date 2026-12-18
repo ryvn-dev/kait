@@ -50,7 +50,7 @@ class AuditRegressionTest {
             if (request.messages.last() is Message.ToolResult) {
                 ModelResponse(Message.Assistant("done"))
             } else {
-                ModelResponse(twoCalls(), Usage(), FinishReason.TOOL_CALLS)
+                ModelResponse(twoCalls(), Usage(), FinishReason.ToolCalls)
             }
         }
         tools { tool<CityInput>("t", "t") { "r-${it.city}" } }
@@ -79,7 +79,7 @@ class AuditRegressionTest {
             override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
                 calls++
                 emit(ModelChunk(textDelta = "Hi"))
-                emit(ModelChunk(finishReason = FinishReason.STOP))
+                emit(ModelChunk(finishReason = FinishReason.Stop))
             }
         }
         val agent = createAgent { this.model = model }
@@ -139,7 +139,7 @@ class AuditRegressionTest {
                 calls++
                 if (calls == 1) throw ProviderException(503, "provider unavailable")
                 emit(ModelChunk(textDelta = "Hello world"))
-                emit(ModelChunk(finishReason = FinishReason.STOP))
+                emit(ModelChunk(finishReason = FinishReason.Stop))
             }
         }
         val agent = createAgent { this.model = model }
@@ -202,7 +202,7 @@ class AuditRegressionTest {
         val result = agent.invoke("go")
         assertEquals(false, executed)
         assertEquals("blocked", result.text)
-        assertEquals(FinishReason.STOP, result.finishReason)
+        assertEquals(FinishReason.Stop, result.finishReason)
         assertEquals(1, fake.requests.size)
         assertTrue(result.messages.none { it is Message.ToolResult })
     }
@@ -215,7 +215,7 @@ class AuditRegressionTest {
                 if (request.messages.last() is Message.ToolResult) {
                     ModelResponse(Message.Assistant("done"))
                 } else {
-                    ModelResponse(twoCalls(), Usage(), FinishReason.TOOL_CALLS)
+                    ModelResponse(twoCalls(), Usage(), FinishReason.ToolCalls)
                 }
             }
             tools {
@@ -275,7 +275,7 @@ class AuditRegressionTest {
                 afterModel { state -> state.copy(messages = state.messages.dropLast(1)) }
             }
         }
-        val result = agent.invoke("hi", threadId = "t1")
+        val result = agent.invoke("hi", conversationId = "t1")
         assertEquals("", result.text)
         assertEquals(false, executed)
     }
@@ -300,7 +300,7 @@ class AuditRegressionTest {
                             ),
                         ),
                         Usage(),
-                        FinishReason.TOOL_CALLS,
+                        FinishReason.ToolCalls,
                     )
                 }
             }
@@ -370,7 +370,7 @@ class AuditRegressionTest {
                 }
             }
         }
-        val result = agent.invoke("hi", threadId = "t1")
+        val result = agent.invoke("hi", conversationId = "t1")
         assertEquals("[redacted]", result.text)
         assertEquals(
             "[redacted]",
@@ -387,11 +387,11 @@ class AuditRegressionTest {
     fun `afterAgent cleanup runs when loading history fails`() = runTest {
         var afterAgentRan = false
         val failingCheckpointer = object : Checkpointer {
-            override suspend fun load(threadId: String): List<Message> {
+            override suspend fun load(conversationId: String): List<Message> {
                 throw IllegalStateException("disk unavailable")
             }
 
-            override suspend fun save(threadId: String, messages: List<Message>) = Unit
+            override suspend fun save(conversationId: String, messages: List<Message>) = Unit
         }
         val agent = createAgent {
             model = FakeModel.scripted("answer")
@@ -404,7 +404,7 @@ class AuditRegressionTest {
             }
         }
         val error = assertFailsWith<IllegalStateException> {
-            agent.invoke("hi", threadId = "t1")
+            agent.invoke("hi", conversationId = "t1")
         }
         assertEquals("disk unavailable", error.message)
         assertTrue(afterAgentRan)
@@ -454,11 +454,11 @@ class AuditRegressionTest {
             this.checkpointer = checkpointer
         }
         val structured = async {
-            agent.invoke<RegressionSentiment>("classify", threadId = "t1")
+            agent.invoke<RegressionSentiment>("classify", conversationId = "t1")
         }
         val plain = async {
             delay(50)
-            agent.invoke("other", threadId = "t1")
+            agent.invoke("other", conversationId = "t1")
         }
         assertEquals("p", structured.await().label)
         assertEquals("plain", plain.await().text)

@@ -38,8 +38,8 @@ class SummarizationMiddlewareTest {
         Message.Assistant("a3"),
     )
 
-    private suspend fun checkpointerWith(threadId: String, messages: List<Message>): InMemoryCheckpointer =
-        InMemoryCheckpointer().also { it.save(threadId, messages) }
+    private suspend fun checkpointerWith(conversationId: String, messages: List<Message>): InMemoryCheckpointer =
+        InMemoryCheckpointer().also { it.save(conversationId, messages) }
 
     @Test
     fun `history under the trigger is sent unchanged`() = runTest {
@@ -51,7 +51,7 @@ class SummarizationMiddlewareTest {
             checkpointer = store
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 100, keepMessages = 3, estimator = messageCount)) }
         }
-        agent.invoke("u4", threadId = "t1")
+        agent.invoke("u4", conversationId = "t1")
         assertEquals(history + Message.User("u4"), model.requests.single().messages)
         assertTrue(summarizer.requests.isEmpty())
     }
@@ -66,7 +66,7 @@ class SummarizationMiddlewareTest {
             checkpointer = store
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
-        agent.invoke("u4", threadId = "t1")
+        agent.invoke("u4", conversationId = "t1")
         assertEquals(
             listOf(summaryOf("S1"), Message.User("u3"), Message.Assistant("a3"), Message.User("u4")),
             model.requests.single().messages,
@@ -97,7 +97,7 @@ class SummarizationMiddlewareTest {
             checkpointer = store
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 9, keepMessages = 3, estimator = messageCount)) }
         }
-        agent.invoke("u3", threadId = "t1")
+        agent.invoke("u3", conversationId = "t1")
         val sent = model.requests.single().messages
         assertEquals(summaryOf("S1"), sent[0])
         assertEquals(Message.User("u2"), sent[1])
@@ -118,7 +118,7 @@ class SummarizationMiddlewareTest {
             checkpointer = store
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
-        val result = agent.invoke("u4", threadId = "t1")
+        val result = agent.invoke("u4", conversationId = "t1")
         assertEquals(Usage(110, 25), result.usage)
     }
 
@@ -132,7 +132,7 @@ class SummarizationMiddlewareTest {
             this.checkpointer = checkpointer
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
-        agent.invoke("u4", threadId = "t1")
+        agent.invoke("u4", conversationId = "t1")
         val compacted = listOf(
             summaryOf("S1"),
             Message.User("u3"),
@@ -141,7 +141,7 @@ class SummarizationMiddlewareTest {
             Message.Assistant("r4"),
         )
         assertEquals(compacted, checkpointer.load("t1"))
-        agent.invoke("u5", threadId = "t1")
+        agent.invoke("u5", conversationId = "t1")
         assertEquals(compacted + Message.User("u5"), model.requests[1].messages)
         assertEquals(1, summarizer.requests.size)
     }
@@ -175,7 +175,7 @@ class SummarizationMiddlewareTest {
             this.checkpointer = checkpointer
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
-        val error = assertFailsWith<ProviderException> { agent.invoke("u4", threadId = "t1") }
+        val error = assertFailsWith<ProviderException> { agent.invoke("u4", conversationId = "t1") }
         assertEquals(400, error.statusCode)
         assertEquals(history, checkpointer.load("t1"))
         assertTrue(model.requests.isEmpty())
@@ -191,7 +191,7 @@ class SummarizationMiddlewareTest {
                 use(summarizationMiddleware(FakeModel.scripted("  "), triggerTokens = 7, keepMessages = 3, estimator = messageCount))
             }
         }
-        val error = assertFailsWith<ProviderException> { agent.invoke("u4", threadId = "t1") }
+        val error = assertFailsWith<ProviderException> { agent.invoke("u4", conversationId = "t1") }
         assertNull(error.statusCode)
         assertTrue(error.message!!.contains("summarizationMiddleware"))
         assertEquals(history, checkpointer.load("t1"))
@@ -207,7 +207,7 @@ class SummarizationMiddlewareTest {
             checkpointer = store
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
-        agent.invoke("u4", threadId = "t1")
+        agent.invoke("u4", conversationId = "t1")
         assertEquals(2, summarizer.requests.size)
         assertEquals(summaryOf("S1"), model.requests.single().messages.first())
     }
@@ -236,7 +236,7 @@ class SummarizationMiddlewareTest {
         val failure = CompletableDeferred<Throwable>()
         val job = launch {
             try {
-                agent.invoke("u4", threadId = "t1")
+                agent.invoke("u4", conversationId = "t1")
             } catch (e: Throwable) {
                 failure.complete(e)
                 throw e
@@ -267,8 +267,8 @@ class SummarizationMiddlewareTest {
             this.checkpointer = checkpointer
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
-        val first = async { agent.invoke("t1-u4", threadId = "t1") }
-        val second = async { agent.invoke("t2-u4", threadId = "t2") }
+        val first = async { agent.invoke("t1-u4", conversationId = "t1") }
+        val second = async { agent.invoke("t2-u4", conversationId = "t2") }
         first.await()
         second.await()
         assertEquals(summaryOf("summary of t1-u1"), checkpointer.load("t1").first())
@@ -287,7 +287,7 @@ class SummarizationMiddlewareTest {
                 use(summarizationMiddleware(FakeModel.scripted("SECRET SUMMARY"), triggerTokens = 7, keepMessages = 3, estimator = messageCount))
             }
         }
-        val events = agent.stream("u4", threadId = "t1").toList()
+        val events = agent.stream("u4", conversationId = "t1").toList()
         assertEquals(
             listOf<AgentEvent>(AgentEvent.Token("Hi"), AgentEvent.Token(" there")),
             events.filterIsInstance<AgentEvent.Token>(),
@@ -316,7 +316,7 @@ class SummarizationMiddlewareTest {
             tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 4, keepMessages = 3, estimator = messageCount)) }
         }
-        val result = agent.invoke("u4", threadId = "t1")
+        val result = agent.invoke("u4", conversationId = "t1")
         assertEquals("Done.", result.text)
         assertEquals(1, summarizer.requests.size)
         assertEquals(3, model.requests.size)
@@ -344,7 +344,7 @@ class SummarizationMiddlewareTest {
             tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 4, keepMessages = 3, estimator = messageCount)) }
         }
-        agent.invoke("u4", threadId = "t1")
+        agent.invoke("u4", conversationId = "t1")
         assertEquals(1, summarizer.requests.size)
         val transcript = (summarizer.requests.single().messages[1] as Message.User).text
         assertTrue("old" in transcript)
@@ -366,7 +366,7 @@ class SummarizationMiddlewareTest {
             delay(100)
             val last = request.messages.last()
             if (last is Message.User) {
-                ModelResponse(Message.Assistant("", listOf(ToolCall("c-${last.text}", "lookup", city))), Usage(1, 1), FinishReason.TOOL_CALLS)
+                ModelResponse(Message.Assistant("", listOf(ToolCall("c-${last.text}", "lookup", city))), Usage(1, 1), FinishReason.ToolCalls)
             } else {
                 ModelResponse(Message.Assistant("reply"), Usage(1, 1))
             }
@@ -380,8 +380,8 @@ class SummarizationMiddlewareTest {
             tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 4, keepMessages = 3, estimator = messageCount)) }
         }
-        val first = async { agent.invoke("t1-u4", threadId = "t1") }
-        val second = async { agent.invoke("t2-u4", threadId = "t2") }
+        val first = async { agent.invoke("t1-u4", conversationId = "t1") }
+        val second = async { agent.invoke("t2-u4", conversationId = "t2") }
         first.await()
         second.await()
         assertEquals(2, summarizer.requests.size)
@@ -412,7 +412,7 @@ class SummarizationMiddlewareTest {
             tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 6, keepMessages = 2, estimator = messageCount)) }
         }
-        agent.invoke("u4", threadId = "t1")
+        agent.invoke("u4", conversationId = "t1")
         assertEquals(2, summarizer.requests.size)
         assertEquals(
             listOf(summaryOf("S1"), Message.User("u3"), Message.Assistant("a3"), Message.User("u4")),

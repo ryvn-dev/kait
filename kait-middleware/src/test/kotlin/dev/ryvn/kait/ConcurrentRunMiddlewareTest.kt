@@ -39,7 +39,7 @@ class ConcurrentRunMiddlewareTest {
                 ModelResponse(
                     Message.Assistant("", listOf(ToolCall("c-${last.text}", "lookup", city))),
                     Usage(5, 5),
-                    FinishReason.TOOL_CALLS,
+                    FinishReason.ToolCalls,
                 )
             } else {
                 if (last is Message.ToolResult && last.toolCallId == "c-t1-u4") {
@@ -63,9 +63,9 @@ class ConcurrentRunMiddlewareTest {
             }
         }
 
-        val first = async { agent.invoke("t1-u4", threadId = "t1") }
+        val first = async { agent.invoke("t1-u4", conversationId = "t1") }
         firstParked.await()
-        val second = agent.invoke("t2-u4", threadId = "t2")
+        val second = agent.invoke("t2-u4", conversationId = "t2")
         secondDone.complete(Unit)
         val firstResult = first.await()
 

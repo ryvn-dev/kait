@@ -37,12 +37,12 @@ private fun fakeModel(mode: String, delayMs: Long = 0): FakeModel = FakeModel { 
         mode == "structured" -> ModelResponse(
             Message.Assistant("""{"label":"positive","score":0.9}"""),
             Usage(10, 5),
-            FinishReason.STOP,
+            FinishReason.Stop,
         )
         last is Message.ToolResult -> ModelResponse(
             Message.Assistant("It is sunny in Taipei."),
             Usage(10, 5),
-            FinishReason.STOP,
+            FinishReason.Stop,
         )
         mode == "tool" -> ModelResponse(
             Message.Assistant(
@@ -56,23 +56,23 @@ private fun fakeModel(mode: String, delayMs: Long = 0): FakeModel = FakeModel { 
                 ),
             ),
             Usage(10, 5),
-            FinishReason.TOOL_CALLS,
+            FinishReason.ToolCalls,
         )
         else -> ModelResponse(
             Message.Assistant("Hello from the fake model."),
             Usage(10, 5),
-            FinishReason.STOP,
+            FinishReason.Stop,
         )
     }
 }
 
 private class StreamingFakeModel(private val chunks: Int) : ChatModel {
     override suspend fun complete(request: ModelRequest): ModelResponse =
-        ModelResponse(Message.Assistant("token ".repeat(chunks)), Usage(10, 5), FinishReason.STOP)
+        ModelResponse(Message.Assistant("token ".repeat(chunks)), Usage(10, 5), FinishReason.Stop)
 
     override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
         repeat(chunks) { emit(ModelChunk(textDelta = "token ")) }
-        emit(ModelChunk(usage = Usage(10, 5), finishReason = FinishReason.STOP))
+        emit(ModelChunk(usage = Usage(10, 5), finishReason = FinishReason.Stop))
     }
 }
 

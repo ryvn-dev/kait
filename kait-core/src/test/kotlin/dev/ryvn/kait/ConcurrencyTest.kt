@@ -39,10 +39,10 @@ class ConcurrencyTest {
                         ),
                     ),
                     Usage(10, 5),
-                    FinishReason.TOOL_CALLS,
+                    FinishReason.ToolCalls,
                 )
             } else {
-                ModelResponse(Message.Assistant("done"), Usage(10, 5), FinishReason.STOP)
+                ModelResponse(Message.Assistant("done"), Usage(10, 5), FinishReason.Stop)
             }
         }
     }
@@ -90,7 +90,7 @@ class ConcurrencyTest {
         val agent = createAgent {
             model = FakeModel {
                 delay(10.seconds)
-                ModelResponse(Message.Assistant("late"), Usage(), FinishReason.STOP)
+                ModelResponse(Message.Assistant("late"), Usage(), FinishReason.Stop)
             }
             timeout = 100.milliseconds
             middleware {
@@ -113,7 +113,7 @@ class ConcurrencyTest {
         val agent = createAgent {
             model = FakeModel {
                 delay(10.seconds)
-                ModelResponse(Message.Assistant("late"), Usage(), FinishReason.STOP)
+                ModelResponse(Message.Assistant("late"), Usage(), FinishReason.Stop)
             }
             middleware {
                 afterAgent { state ->

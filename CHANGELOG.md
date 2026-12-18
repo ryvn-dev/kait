@@ -58,7 +58,7 @@ bytecode, Kotlin 2.5.
   (`idempotencyKey { input, context -> ... }`), is the
   `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
   `execute { input, context, key -> ... }`. A blank key fails the call
-  with KAIT-E208 and the tool does not run. Core does not dedupe
+  with KAIT-E118 and the tool does not run. Core does not dedupe
   execution; the default `runId:callId` key changes on a rerun.
 - Model refusals: `ModelResponse.refusal` and `ModelChunk.refusalDelta`
   carry a provider refusal separately from answer text (Chat
@@ -97,7 +97,7 @@ bytecode, Kotlin 2.5.
   provider kind, and limits for tooling and coding agents.
 - Listener failure isolation: a failing `AgentListener` callback no
   longer changes the run by default
-  (`onListenerFailure = ListenerFailureBehavior.CONTINUE`, reported to
+  (`onListenerFailure = ListenerFailureBehavior.Continue`, reported to
   `onListenerError`); `THROW` opts in to failing the run. A listener
   failure after a failed call is attached as suppressed to the
   original error.

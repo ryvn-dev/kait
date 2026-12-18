@@ -36,9 +36,7 @@ internal fun capabilityManifest(
                     put("authorization", tool.capability.hasAuthorization)
                     put(
                         "approval",
-                        if (tool.capability.approval == Approval.Required ||
-                            policies.isNotEmpty()
-                        ) {
+                        if (tool.capability.approval == Approval.Required) {
                             "required"
                         } else {
                             "not_required"
@@ -73,8 +71,8 @@ internal fun capabilityManifest(
         }
     }
     putJsonArray("policies") {
-        for (policy in policies) {
-            add(buildJsonObject { put("name", policy.name) })
+        for (name in disambiguated(policies.map { it.name })) {
+            add(buildJsonObject { put("name", name) })
         }
     }
     putJsonObject("limits") {
@@ -93,6 +91,15 @@ internal fun capabilityManifest(
             put("cleanupTimeoutSeconds", cleanupTimeout.inWholeSeconds)
         }
         put("throwOnToolError", throwOnToolError)
+    }
+}
+
+private fun disambiguated(names: List<String>): List<String> {
+    val seen = mutableMapOf<String, Int>()
+    return names.map { name ->
+        val count = (seen[name] ?: 0) + 1
+        seen[name] = count
+        if (count == 1) name else "$name#$count"
     }
 }
 

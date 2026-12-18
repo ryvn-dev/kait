@@ -106,7 +106,7 @@ class KaitKtorTest {
             chatModule(
                 createAgent {
                     model = FakeModel.ofSteps(
-                        FakeStep.Reply("partial", finishReason = FinishReason.LENGTH),
+                        FakeStep.Reply("partial", finishReason = FinishReason.Length),
                     )
                     retries = 0
                 },
@@ -188,14 +188,14 @@ class KaitKtorTest {
         for (body in listOf(
             """{"message":"  "}""",
             """not json""",
-            """{"message":"hi","threadId":"victim"}""",
+            """{"message":"hi","userId":"victim"}""",
             """{"message":"hi","conversationId":"${"x".repeat(129)}"}""",
         )) {
             val response = postChat(body)
             assertEquals(HttpStatusCode.BadRequest, response.status, body)
             assertTrue(response.bodyAsText().contains(""""type":"bad_request""""), body)
         }
-        val unknown = postChat("""{"message":"hi","threadId":"victim"}""").bodyAsText()
+        val unknown = postChat("""{"message":"hi","userId":"victim"}""").bodyAsText()
         assertTrue(unknown.contains("conversationId"), unknown)
     }
 
@@ -463,9 +463,9 @@ class KaitKtorTest {
 
     @Test
     fun `thread ids cannot collide across principals`() {
-        assertTrue(threadIdFor("a:b", "c") != threadIdFor("a", "b:c"))
-        assertEquals(threadIdFor("alice", null), threadIdFor("alice", "default"))
-        assertTrue(threadIdFor("alice", "shared") != threadIdFor("bob", "shared"))
+        assertTrue(conversationIdFor("a:b", "c") != conversationIdFor("a", "b:c"))
+        assertEquals(conversationIdFor("alice", null), conversationIdFor("alice", "default"))
+        assertTrue(conversationIdFor("alice", "shared") != conversationIdFor("bob", "shared"))
     }
 
     @Test

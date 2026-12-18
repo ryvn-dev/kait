@@ -92,7 +92,7 @@ class AuditLowsTest {
             if (attempts == 1) {
                 throw RateLimitException(3600.seconds, "slow down")
             }
-            ModelResponse(Message.Assistant("ok"), Usage(), FinishReason.STOP)
+            ModelResponse(Message.Assistant("ok"), Usage(), FinishReason.Stop)
         }
         assertEquals("ok", response.message.text)
         assertEquals(2, attempts)

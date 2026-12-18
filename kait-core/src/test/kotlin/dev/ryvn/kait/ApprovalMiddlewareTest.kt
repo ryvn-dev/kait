@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
@@ -133,7 +135,7 @@ class ApprovalMiddlewareTest {
                 }
             }
             middleware {
-                use(approvalMiddleware(onDeny = ApprovalDenyBehavior.THROW) { _ ->
+                use(approvalMiddleware(onDeny = ApprovalDenyBehavior.Throw) { _ ->
                     ApprovalDecision.Deny("user said no")
                 })
             }
@@ -142,7 +144,7 @@ class ApprovalMiddlewareTest {
         assertEquals("delete", error.toolName)
         assertEquals("user said no", error.reason)
         assertEquals(RunOutcome.PolicyRejected, error.outcome)
-        assertTrue("ERROR_RESULT" in error.message!!)
+        assertTrue("ErrorResult" in error.message!!)
         assertEquals(0, runs)
         assertEquals(1, model.requests.size)
     }
@@ -212,7 +214,7 @@ class ApprovalMiddlewareTest {
                 ModelResponse(
                     Message.Assistant("", listOf(ToolCall("call_1", "delete", city))),
                     Usage(1, 1),
-                    FinishReason.TOOL_CALLS,
+                    FinishReason.ToolCalls,
                 )
             } else {
                 ModelResponse(Message.Assistant(toolResult.text), Usage(1, 1))
@@ -252,7 +254,7 @@ class ApprovalMiddlewareTest {
                         listOf(ToolCall("call_lookup", "lookup", city), ToolCall("call_delete", "delete", city)),
                     ),
                     Usage(1, 1),
-                    FinishReason.TOOL_CALLS,
+                    FinishReason.ToolCalls,
                 )
             } else {
                 ModelResponse(Message.Assistant("Done."), Usage(1, 1))
@@ -533,7 +535,7 @@ class ApprovalMiddlewareTest {
                     }
                 }
                 val label = "$shape/$onDeny"
-                if (onDeny == ApprovalDenyBehavior.THROW) {
+                if (onDeny == ApprovalDenyBehavior.Throw) {
                     val error = assertFailsWith<ToolDeniedException>(label) { agent.invoke("go") }
                     assertEquals("KAIT-E114", error.code, label)
                 } else {

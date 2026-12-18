@@ -1,11 +1,11 @@
 package dev.ryvn.kait
 
-public enum class ToolOutputOverflow { TRUNCATE, ERROR_RESULT }
+public enum class ToolOutputOverflow { Truncate, ErrorResult }
 
 public fun <C> toolOutputLimitMiddleware(
     maxChars: Int,
     perTool: Map<String, Int> = emptyMap(),
-    onOverflow: ToolOutputOverflow = ToolOutputOverflow.TRUNCATE,
+    onOverflow: ToolOutputOverflow = ToolOutputOverflow.Truncate,
 ): AgentMiddleware<C> = ToolOutputLimitMiddleware(maxChars, perTool.toMap(), onOverflow)
 
 internal class ToolOutputLimitMiddleware<C>(
@@ -28,7 +28,7 @@ internal class ToolOutputLimitMiddleware<C>(
         val limit = perTool[request.name] ?: maxChars
         val size = result.text.length
         if (size <= limit) return result
-        if (result.isError || onOverflow == ToolOutputOverflow.TRUNCATE) {
+        if (result.isError || onOverflow == ToolOutputOverflow.Truncate) {
             return result.copy(text = truncate(result.text, limit))
         }
         return ToolResult(

@@ -10,7 +10,12 @@ public class ToolPolicy<C> internal constructor(
     public val name: String,
     internal val decide: suspend (ToolCallRequest, C) -> PolicyDecision,
     internal val onDeny: ApprovalDenyBehavior? = null,
-)
+) {
+    public constructor(
+        name: String,
+        decide: suspend (ToolCallRequest, C) -> PolicyDecision,
+    ) : this(name, decide, null)
+}
 
 public object PolicyEvaluator {
     public fun evaluate(decisions: List<PolicyDecision>): PolicyDecision {

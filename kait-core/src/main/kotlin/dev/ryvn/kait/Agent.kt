@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.serializer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -94,7 +95,7 @@ public class AgentBuilder<C> internal constructor() {
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-        return Agent(config(model, tools, middleware, policies + middleware.approvalPolicies(policies)))
+        return Agent(config(model, tools, middleware, policies + middleware.flatMap { it.policies } + middleware.approvalPolicies(policies + middleware.flatMap { it.policies })))
     }
 
     internal fun config(
@@ -163,7 +164,7 @@ internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent {
     val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
     val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
     require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-    return SimpleAgent(config(model, tools, middleware, policies + middleware.approvalPolicies(policies)))
+    return SimpleAgent(config(model, tools, middleware, policies + middleware.flatMap { it.policies } + middleware.approvalPolicies(policies + middleware.flatMap { it.policies })))
 }
 
 public open class Agent<C> internal constructor(
@@ -189,6 +190,7 @@ public open class Agent<C> internal constructor(
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val threadLocks = ThreadLocks()
 
+    @ExperimentalKaitApi
     public fun manifest(): kotlinx.serialization.json.JsonObject = capabilityManifest(
         providerKind = model.providerKind,
         tools = tools,
@@ -203,6 +205,7 @@ public open class Agent<C> internal constructor(
         policies = policies,
     )
 
+    @ExperimentalKaitApi
     public fun manifestJson(): String =
         manifestPrinter.encodeToString(
             kotlinx.serialization.json.JsonObject.serializer(),
@@ -213,11 +216,12 @@ public open class Agent<C> internal constructor(
 
     public suspend fun invoke(
         message: String,
-        threadId: String?,
+        conversationId: String?,
         context: C,
     ): AgentResult =
-        run(message, threadId, context, structured = null, emit = null)
+        run(message, conversationId, context, structured = null, emit = null)
 
+    @OptIn(ExperimentalSerializationApi::class)
     @JvmName("invokeStructured")
     public suspend inline fun <reified T> invoke(
         message: String,
@@ -225,18 +229,20 @@ public open class Agent<C> internal constructor(
         noinline validator: (T) -> String? = { null },
     ): T = invokeStructured(message, null, context, serializer<T>(), validator)
 
+    @OptIn(ExperimentalSerializationApi::class)
     @JvmName("invokeStructuredInThread")
     public suspend inline fun <reified T> invoke(
         message: String,
-        threadId: String?,
+        conversationId: String?,
         context: C,
         noinline validator: (T) -> String? = { null },
-    ): T = invokeStructured(message, threadId, context, serializer<T>(), validator)
+    ): T = invokeStructured(message, conversationId, context, serializer<T>(), validator)
 
+    @OptIn(ExperimentalSerializationApi::class)
     @PublishedApi
     internal suspend fun <T> invokeStructured(
         message: String,
-        threadId: String?,
+        conversationId: String?,
         context: C,
         serializer: kotlinx.serialization.KSerializer<T>,
         validator: (T) -> String? = { null },
@@ -277,7 +283,7 @@ public open class Agent<C> internal constructor(
                 }
             },
         )
-        run(message, threadId, context, structured, emit = null)
+        run(message, conversationId, context, structured, emit = null)
         return decoded ?: throw StructuredOutputException(
             "Structured output did not decode as ${serializer.descriptor.serialName}. " +
                 "Inspect exception.kind and cause, simplify the type, or raise " +
@@ -291,7 +297,7 @@ public open class Agent<C> internal constructor(
 
     public fun stream(
         message: String,
-        threadId: String?,
+        conversationId: String?,
         context: C,
     ): Flow<AgentEvent> = flow {
         coroutineScope {
@@ -301,7 +307,7 @@ public open class Agent<C> internal constructor(
                 try {
                     val result = run(
                         message,
-                        threadId,
+                        conversationId,
                         context,
                         structured = null,
                         emit = { event -> events.send(event) },
@@ -328,18 +334,18 @@ public open class Agent<C> internal constructor(
 
     private suspend fun run(
         message: String,
-        threadId: String?,
+        conversationId: String?,
         context: C,
         structured: StructuredSpec?,
         emit: (suspend (AgentEvent) -> Unit)?,
     ): AgentResult {
         val body: suspend () -> AgentResult = {
-            if (threadId != null && checkpointer != null) {
-                threadLocks.withLock(threadId) {
-                    runLoop(message, threadId, context, structured, emit)
+            if (conversationId != null && checkpointer != null) {
+                threadLocks.withLock(conversationId) {
+                    runLoop(message, conversationId, context, structured, emit)
                 }
             } else {
-                runLoop(message, threadId, context, structured, emit)
+                runLoop(message, conversationId, context, structured, emit)
             }
         }
         val run = KaitRun(java.util.UUID.randomUUID().toString())
@@ -351,7 +357,7 @@ public open class Agent<C> internal constructor(
 
     private suspend fun runLoop(
         message: String,
-        threadId: String?,
+        conversationId: String?,
         context: C,
         structured: StructuredSpec?,
         emit: (suspend (AgentEvent) -> Unit)?,
@@ -378,8 +384,8 @@ public open class Agent<C> internal constructor(
         var failure: Throwable? = null
         var result: AgentResult? = null
         try {
-            val history = if (threadId != null && checkpointer != null) {
-                checkpointer.load(threadId)
+            val history = if (conversationId != null && checkpointer != null) {
+                checkpointer.load(conversationId)
             } else {
                 emptyList()
             }
@@ -436,7 +442,7 @@ public open class Agent<C> internal constructor(
                     lastAssistant
                 }
                 val toolCalls = effectiveMessage.toolCalls
-                if (structured != null && response.finishReason == FinishReason.LENGTH) {
+                if (structured != null && response.finishReason == FinishReason.Length) {
                     throw StructuredOutputException(
                         "Model output was truncated (finishReason=LENGTH) before the " +
                             "${structured.typeName} JSON was complete. Raise the " +
@@ -467,9 +473,9 @@ public open class Agent<C> internal constructor(
                             messages = messages.toList(),
                             usage = usage,
                             finishReason = if (
-                                response.finishReason == FinishReason.TOOL_CALLS
+                                response.finishReason == FinishReason.ToolCalls
                             ) {
-                                FinishReason.STOP
+                                FinishReason.Stop
                             } else {
                                 response.finishReason
                             },
@@ -508,12 +514,12 @@ public open class Agent<C> internal constructor(
                     continue
                 }
 
-                if (step >= maxSteps - 1 && response.finishReason != FinishReason.LENGTH) {
+                if (step >= maxSteps - 1 && response.finishReason != FinishReason.Length) {
                     throw MaxStepsExceededException(
                         maxSteps, usage, messages.toList(), completedToolCalls.toList(),
                     )
                 }
-                val toolResults = if (response.finishReason == FinishReason.LENGTH) {
+                val toolResults = if (response.finishReason == FinishReason.Length) {
                     toolCalls.map { call ->
                         toolError(
                             call,
@@ -599,15 +605,15 @@ public open class Agent<C> internal constructor(
             runId = run?.id ?: "",
             providerAttempts = run?.providerAttempts?.get() ?: 0,
         )
-        if (threadId != null && checkpointer != null) {
+        if (conversationId != null && checkpointer != null) {
             try {
-                checkpointer.save(threadId, finalResult.messages)
+                checkpointer.save(conversationId, finalResult.messages)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 throw CheckpointException(
                     finalResult,
-                    "Run completed but saving history for thread '$threadId' failed: " +
+                    "Run completed but saving history for thread '$conversationId' failed: " +
                         "${e.message}. The outcome is uncertain: tools may already " +
                         "have run, so it is not safe to rerun the request blindly. " +
                         "The answer is in exception.result; fix the checkpointer " +
@@ -680,7 +686,7 @@ public open class Agent<C> internal constructor(
         val refusal = StringBuilder()
         var toolCalls: List<ToolCall> = emptyList()
         var usage: Usage? = null
-        var finishReason = FinishReason.STOP
+        var finishReason = FinishReason.Stop
         request.model.stream(request).collect { chunk ->
             currentCoroutineContext()[StreamEmission]?.emitted?.set(true)
             if (chunk.textDelta.isNotEmpty()) {
@@ -692,8 +698,8 @@ public open class Agent<C> internal constructor(
             if (chunk.usage != null) usage = chunk.usage
             if (chunk.finishReason != null) finishReason = chunk.finishReason
         }
-        if (toolCalls.isNotEmpty() && finishReason == FinishReason.STOP) {
-            finishReason = FinishReason.TOOL_CALLS
+        if (toolCalls.isNotEmpty() && finishReason == FinishReason.Stop) {
+            finishReason = FinishReason.ToolCalls
         }
         return ModelResponse(
             Message.Assistant(text.toString(), toolCalls),
@@ -788,6 +794,7 @@ public open class Agent<C> internal constructor(
         val result = try {
             val (gatedRequest, denial) = enforcePolicyGate(request, tool, context)
             if (denial != null) {
+                for (mw in middleware) mw.onToolRejected(request, denial.exception, context)
                 if (denial.throws ?: throwOnToolError) throw denial.exception
                 return finishTool(call, emit, ToolResult(
                     call.id, denial.text, isError = true,
@@ -841,6 +848,11 @@ public open class Agent<C> internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (e is ToolException &&
+                    e.cause is kotlinx.serialization.SerializationException
+                ) {
+                    throw e
+                }
                 if (attempt >= policy.maxAttempts) throw e
                 delay(policy.initialBackoff * attempt)
             }
@@ -852,6 +864,9 @@ public open class Agent<C> internal constructor(
         tool: Tool,
         context: C,
     ): Pair<ToolCallRequest, GateDenial?> {
+        tool.guard?.invoke(request.arguments, context)?.let {
+            return request to GateDenial(it)
+        }
         val declaredKey = try {
             tool.idempotencyKeyOf?.invoke(request.arguments, context)
         } catch (e: CancellationException) {
@@ -868,7 +883,7 @@ public open class Agent<C> internal constructor(
         if (declaredKey != null && declaredKey.isBlank()) {
             return request to GateDenial(
                 KaitConfigurationException(
-                    "KAIT-E208",
+                    "KAIT-E118",
                     "Capability '${request.name}' produced a blank idempotency " +
                         "key, so it was not executed. Return a stable, non-blank " +
                         "key from idempotencyKey { input, context -> ... } for " +
@@ -877,7 +892,6 @@ public open class Agent<C> internal constructor(
             )
         }
         val gated = request.copy(declaredIdempotencyKey = declaredKey)
-        tool.guard?.invoke(gated.arguments, context)?.let { return gated to GateDenial(it) }
         if (policies.isEmpty()) return gated to null
         val decisions = mutableListOf<PolicyDecision>()
         var denyingPolicy: ToolPolicy<C>? = null
@@ -896,7 +910,7 @@ public open class Agent<C> internal constructor(
                 else -> GateDenial(
                     ToolDeniedException(gated.name, decision.reason),
                     text = "Error: tool call denied: ${decision.reason}",
-                    throws = denyingPolicy.onDeny == ApprovalDenyBehavior.THROW,
+                    throws = denyingPolicy.onDeny == ApprovalDenyBehavior.Throw,
                 )
             }
             is PolicyDecision.AwaitApproval ->
@@ -982,15 +996,15 @@ private class ThreadLocks {
 
     private val entries = HashMap<String, Entry>()
 
-    suspend fun <T> withLock(threadId: String, block: suspend () -> T): T {
+    suspend fun <T> withLock(conversationId: String, block: suspend () -> T): T {
         val entry = synchronized(entries) {
-            entries.getOrPut(threadId) { Entry() }.also { it.refs++ }
+            entries.getOrPut(conversationId) { Entry() }.also { it.refs++ }
         }
         try {
             return entry.mutex.withLock { block() }
         } finally {
             synchronized(entries) {
-                if (--entry.refs == 0) entries.remove(threadId, entry)
+                if (--entry.refs == 0) entries.remove(conversationId, entry)
             }
         }
     }
@@ -999,16 +1013,16 @@ private class ThreadLocks {
 public class SimpleAgent internal constructor(
     config: AgentConfig<Unit>,
 ) : Agent<Unit>(config) {
-    public suspend fun invoke(message: String, threadId: String? = null): AgentResult =
-        invoke(message, threadId, Unit)
+    public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
+        invoke(message, conversationId, Unit)
 
     @JvmName("invokeStructuredSimple")
     public suspend inline fun <reified T> invoke(
         message: String,
-        threadId: String? = null,
+        conversationId: String? = null,
         noinline validator: (T) -> String? = { null },
-    ): T = invoke<T>(message, threadId, Unit, validator)
+    ): T = invoke<T>(message, conversationId, Unit, validator)
 
-    public fun stream(message: String, threadId: String? = null): Flow<AgentEvent> =
-        stream(message, threadId, Unit)
+    public fun stream(message: String, conversationId: String? = null): Flow<AgentEvent> =
+        stream(message, conversationId, Unit)
 }

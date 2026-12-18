@@ -85,13 +85,13 @@ private fun normalizePath(path: String): String {
     return path.trimEnd('/')
 }
 
-internal fun threadIdFor(principalId: String, conversationId: String?): String {
+internal fun conversationIdFor(principalId: String, conversationId: String?): String {
     val conversation = conversationId?.takeIf { it.isNotBlank() } ?: "default"
     return "kait:${principalId.length}:$principalId:$conversation"
 }
 
 private sealed interface Prepared {
-    data class Ready(val request: ChatRequest, val threadId: String) : Prepared
+    data class Ready(val request: ChatRequest, val conversationId: String) : Prepared
     data class Rejected(val status: HttpStatusCode, val error: KaitErrorResponse) : Prepared
 }
 
@@ -176,7 +176,7 @@ private suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepar
             ),
         )
     }
-    return Prepared.Ready(request, threadIdFor(principal, conversationId))
+    return Prepared.Ready(request, conversationIdFor(principal, conversationId))
 }
 
 private fun rejected(status: HttpStatusCode, error: KaitErrorResponse): Prepared.Rejected =
@@ -191,10 +191,10 @@ private suspend fun handleInvoke(
         is Prepared.Rejected -> call.respondError(prepared.status, prepared.error)
         is Prepared.Ready -> {
             try {
-                val result = handler.invoke(call, prepared.request.message, prepared.threadId)
+                val result = handler.invoke(call, prepared.request.message, prepared.conversationId)
                 call.respondText(
                     kaitJson.encodeToString(
-                        ChatResponse(result.text, result.finishReason.name, result.usage),
+                        ChatResponse(result.text, result.finishReason.wireName(), result.usage),
                     ),
                     ContentType.Application.Json,
                     HttpStatusCode.OK,
@@ -218,7 +218,7 @@ private suspend fun handleStream(
         is Prepared.Rejected -> call.respondError(prepared.status, prepared.error)
         is Prepared.Ready -> {
             val flow = try {
-                handler.stream(call, prepared.request.message, prepared.threadId)
+                handler.stream(call, prepared.request.message, prepared.conversationId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -283,7 +283,7 @@ private fun AgentEvent.toSse(): String = when (this) {
     )
     is AgentEvent.Completed -> sseEvent(
         "completed",
-        kaitJson.encodeToString(ChatResponse(text, finishReason.name, usage)),
+        kaitJson.encodeToString(ChatResponse(text, finishReason.wireName(), usage)),
     )
 }
 
@@ -402,4 +402,12 @@ private fun errorResponse(
 
 private val kaitJson = Json {
     encodeDefaults = true
+}
+
+private fun dev.ryvn.kait.FinishReason.wireName(): String = when (this) {
+    dev.ryvn.kait.FinishReason.Stop -> "STOP"
+    dev.ryvn.kait.FinishReason.ToolCalls -> "TOOL_CALLS"
+    dev.ryvn.kait.FinishReason.Length -> "LENGTH"
+    dev.ryvn.kait.FinishReason.ContentFilter -> "CONTENT_FILTER"
+    dev.ryvn.kait.FinishReason.Unknown -> "UNKNOWN"
 }

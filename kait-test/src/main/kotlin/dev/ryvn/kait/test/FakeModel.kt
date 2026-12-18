@@ -20,7 +20,7 @@ public sealed interface FakeStep {
         public val text: String,
         public val usage: Usage = Usage(inputTokens = 10, outputTokens = 5),
         public val chunks: List<String>? = null,
-        public val finishReason: FinishReason = FinishReason.STOP,
+        public val finishReason: FinishReason = FinishReason.Stop,
         public val refusal: String? = null,
     ) : FakeStep
 
@@ -31,7 +31,7 @@ public sealed interface FakeStep {
         public val text: String = "",
         public val usage: Usage = Usage(inputTokens = 10, outputTokens = 5),
         public val argumentsError: String? = null,
-        public val finishReason: FinishReason = FinishReason.TOOL_CALLS,
+        public val finishReason: FinishReason = FinishReason.ToolCalls,
     ) : FakeStep
 
     public data class Error(public val exception: Throwable) : FakeStep

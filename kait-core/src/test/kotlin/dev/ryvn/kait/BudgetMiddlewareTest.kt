@@ -104,7 +104,7 @@ class BudgetMiddlewareTest {
             ModelResponse(
                 Message.Assistant("", listOf(ToolCall("call_$calls", "lookup", city))),
                 usage = null,
-                finishReason = FinishReason.TOOL_CALLS,
+                finishReason = FinishReason.ToolCalls,
             )
         }
         val agent = createAgent {
@@ -160,13 +160,13 @@ class BudgetMiddlewareTest {
                 task == "big" -> ModelResponse(
                     Message.Assistant("", listOf(ToolCall("big_1", "lookup", city))),
                     Usage(50, 50),
-                    FinishReason.TOOL_CALLS,
+                    FinishReason.ToolCalls,
                 )
                 sawTool -> ModelResponse(Message.Assistant("small done"), Usage(5, 5))
                 else -> ModelResponse(
                     Message.Assistant("", listOf(ToolCall("small_1", "lookup", city))),
                     Usage(5, 5),
-                    FinishReason.TOOL_CALLS,
+                    FinishReason.ToolCalls,
                 )
             }
         }

@@ -78,7 +78,7 @@ class OpenAiChatModelTest {
         val response = model.complete(request(model))
 
         assertEquals("Sunny.", response.message.text)
-        assertEquals(FinishReason.STOP, response.finishReason)
+        assertEquals(FinishReason.Stop, response.finishReason)
         assertEquals(11, response.usage?.inputTokens)
         assertEquals(3, response.usage?.outputTokens)
 
@@ -118,7 +118,7 @@ class OpenAiChatModelTest {
         }
         val model = modelWith(engine)
         val response = model.complete(request(model))
-        assertEquals(FinishReason.TOOL_CALLS, response.finishReason)
+        assertEquals(FinishReason.ToolCalls, response.finishReason)
         val call = response.message.toolCalls.single()
         assertEquals("call_1", call.id)
         assertEquals("get_weather", call.name)
@@ -186,7 +186,7 @@ class OpenAiChatModelTest {
         val chunks = model.stream(request(model)).toList()
         assertEquals(listOf("Sun", "ny"), chunks.map { it.textDelta }.filter { it.isNotEmpty() })
         val final = chunks.last()
-        assertEquals(FinishReason.TOOL_CALLS, final.finishReason)
+        assertEquals(FinishReason.ToolCalls, final.finishReason)
         assertEquals(30, final.usage?.inputTokens)
         val call = final.toolCalls.single()
         assertEquals("call_9", call.id)

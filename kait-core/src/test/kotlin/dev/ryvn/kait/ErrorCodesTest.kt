@@ -8,7 +8,7 @@ import kotlin.time.Duration.Companion.seconds
 class ErrorCodesTest {
     @Test
     fun `every exception carries a stable code in its band`() {
-        val result = AgentResult("done", emptyList(), Usage(), FinishReason.STOP)
+        val result = AgentResult("done", emptyList(), Usage(), FinishReason.Stop)
         val codes = listOf(
             MaxStepsExceededException(8),
             LimitExceededException("limit"),
@@ -21,7 +21,7 @@ class ErrorCodesTest {
             ToolAuthorizationException("purchase.create"),
             ToolApprovalDeniedException("purchase.create"),
             BudgetExceededException(Usage(10, 5), 10, null, null),
-            GuardrailTripwireException("pii", GuardrailStage.INPUT, "card number"),
+            GuardrailTripwireException("pii", GuardrailStage.Input, "card number"),
             ToolTimeoutException("lookup", 1.seconds),
             ToolDeniedException("purchase.create", "not allowed"),
             KaitConfigurationException("KAIT-E203", "missing authorization"),
@@ -58,9 +58,10 @@ class ErrorCodesTest {
     fun `run outcomes are only those some run can report`() {
         assertEquals(
             listOf(
-                "Success", "Cancelled", "BudgetExceeded", "ProviderFailure",
+                "BudgetExceeded", "ProviderFailure",
                 "NeedsHuman", "ToolFailure", "InvalidOutput", "CheckpointFailure",
                 "CleanupFailure", "PolicyRejected", "AwaitingApproval", "ModelRefusal",
+                "ConfigurationError",
             ),
             RunOutcome.entries.map { it.name },
         )

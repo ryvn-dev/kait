@@ -96,7 +96,7 @@ class GuardrailMiddlewareTest {
         }
         val error = assertFailsWith<GuardrailTripwireException> { agent.invoke("my password is hunter2") }
         assertEquals(0, model.requests.size)
-        assertEquals(GuardrailStage.INPUT, error.stage)
+        assertEquals(GuardrailStage.Input, error.stage)
         assertEquals("no-secrets", error.guardrail)
         assertEquals("contains password", error.reason)
         assertEquals(RunOutcome.PolicyRejected, error.outcome)
@@ -110,9 +110,9 @@ class GuardrailMiddlewareTest {
             this.checkpointer = checkpointer
             middleware { use(inputGuardrailMiddleware("no-secrets", tripOn("password"))) }
         }
-        agent.invoke("hello", threadId = "t1")
+        agent.invoke("hello", conversationId = "t1")
         val before = checkpointer.load("t1")
-        assertFailsWith<GuardrailTripwireException> { agent.invoke("my password is hunter2", threadId = "t1") }
+        assertFailsWith<GuardrailTripwireException> { agent.invoke("my password is hunter2", conversationId = "t1") }
         assertEquals(before, checkpointer.load("t1"))
         assertEquals(2, before.size)
     }
@@ -125,7 +125,7 @@ class GuardrailMiddlewareTest {
             middleware { use(outputGuardrailMiddleware("no-secrets", tripOn("secret"))) }
         }
         val error = assertFailsWith<GuardrailTripwireException> { agent.invoke("go") }
-        assertEquals(GuardrailStage.OUTPUT, error.stage)
+        assertEquals(GuardrailStage.Output, error.stage)
         assertEquals(1, model.requests.size)
     }
 
@@ -216,7 +216,7 @@ class GuardrailMiddlewareTest {
         val error = assertFailsWith<GuardrailTripwireException> {
             agent.stream("go").collect { events += it }
         }
-        assertEquals(GuardrailStage.OUTPUT, error.stage)
+        assertEquals(GuardrailStage.Output, error.stage)
         assertEquals(
             listOf<AgentEvent>(AgentEvent.Token("the"), AgentEvent.Token(" secret"), AgentEvent.Token(" plan")),
             events,
