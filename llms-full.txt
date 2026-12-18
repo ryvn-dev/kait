@@ -241,12 +241,16 @@ arguments, argumentsError)>), usage: Usage?, finishReason (Stop,
 ToolCalls, Length, ContentFilter, Unknown), refusal: String?.
 
 Surprises: Token events are delivered before wrapModelCall and
-afterModel see the response, so neither can retract them; buffer
-tokens or use invoke if the client must not see the original text.
-afterModel cannot ask the model again: appended feedback finishes
-the run with the rejected text, a removed answer finishes with "".
-To regenerate, call handler again inside wrapModelCall and add the
-usage of the discarded responses yourself. A middleware that wraps
+afterModel see the response, so neither can retract them, unless
+streamOnlyAcceptedText = true holds each answer's text until
+afterModel accepts it (tool events stay live). reask(feedback)
+inside afterModel rejects the answer and asks the model again:
+the rejected answer is not returned, saved, or executed, each
+re-ask costs a step and counts in usage, and after maxReasks
+(default 2) the run fails with AnswerRejectedException
+(KAIT-E121). A reask on a stream without streamOnlyAcceptedText,
+blank feedback, a stale ModelTurn, or an appended user message
+without reask fails with KAIT-E122. A middleware that wraps
 another must forward tools and policies, which are read once at
 build time. wrapToolCall may call its handler once (KAIT-E120 on a
 second call); tool retries belong in the tool retry policy. On

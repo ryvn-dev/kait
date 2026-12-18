@@ -132,6 +132,8 @@ one line in the builder:
 | `retries` (429 / 5xx / network, jittered backoff) | 3 | `retries = 0` to disable |
 | `maxParallelTools` (tool calls per step, order preserved) | 8 | `maxParallelTools = 1` for sequential |
 | `structuredRepairAttempts` (in-loop JSON repair turns) | 1 | `structuredRepairAttempts = 0` to disable |
+| `maxReasks` (answers `afterModel` may reject per run) | 2 | `maxReasks = 0` to disable |
+| `streamOnlyAcceptedText` (hold stream text until `afterModel` accepts it) | `false` | `streamOnlyAcceptedText = true` |
 | `cleanupTimeout` (total `afterAgent` cleanup bound) | 10 seconds | `cleanupTimeout = null` to disable |
 | `maxProviderAttempts` (provider requests per run, retries included) | 64 | `maxProviderAttempts = 16` |
 | `modelCallTimeout` (each provider request, retries included) | none | `modelCallTimeout = 20.seconds` |
@@ -396,21 +398,42 @@ State returned by hooks is honored: an `afterModel` hook that
 rewrites the assistant message controls the result text and which
 tool calls execute (removing tool calls blocks them, with no orphan
 tool results), and an `afterAgent` replacement is what `invoke`
-returns, `Completed` carries, and history saves. One caveat:
-streamed `Token` events are already delivered before `afterModel`
-runs, and before a `wrapModelCall` wrapper sees the response, so
-neither hook can retract them. If the client must never see the
-original text, do not forward `Token` events for that agent: use
-`invoke`, or collect the stream and send only the `Completed` text.
+returns, `Completed` carries, and history saves.
+
+To reject an answer and ask the model again, call `reask` inside
+`afterModel`. The rejected answer never becomes part of the
+conversation: it is not returned or saved, and its tool calls never
+run. Each re-ask costs a step and counts in usage; after
+`maxReasks` (default 2) rejections the run fails with
+`AnswerRejectedException` (`KAIT-E121`).
+
+```kotlin
+middleware {
+    afterModel { state ->
+        val answer = state.messages.lastOrNull() as? Message.Assistant
+        if (answer != null && answer.text.length > 600) {
+            reask("Answer in at most three sentences.")
+        }
+        state
+    }
+}
+```
+
+One caveat: by default streamed `Token` events are delivered
+before `afterModel` runs, so a hook cannot retract them, and a
+`reask` on a stream fails (`KAIT-E122`). Set
+`streamOnlyAcceptedText = true` and each answer's text is sent
+only after `afterModel` accepted it, as the hooks left it; tool
+events stay live. The trade is latency: text arrives when the
+answer is complete instead of word by word.
 
 Things that surprise:
 
 - Tokens reach the client before `wrapModelCall` and `afterModel` see
-  the response (the caveat above).
-- An `afterModel` hook cannot ask the model again: appended feedback ends
-  the run with the rejected text, a removed answer ends it with `""`. To
-  regenerate, call `handler` again in `wrapModelCall`; only the returned
-  response's usage is counted, so add the rest.
+  the response, unless `streamOnlyAcceptedText = true` (above).
+- Appending a user message in `afterModel` without `reask` fails
+  (`KAIT-E122`): it would never be answered. A removed answer ends
+  the run with `""`.
 - A middleware wrapping another must forward its `tools` and `policies`,
   read once at build time; a policy not forwarded silently stops checking.
 - `PolicyDecision.AwaitApproval` does not pause the run: the model gets an

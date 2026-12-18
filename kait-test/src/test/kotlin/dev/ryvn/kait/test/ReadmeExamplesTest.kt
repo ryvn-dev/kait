@@ -384,6 +384,23 @@ class ReadmeExamplesTest {
     }
 
     @Test
+    fun `run reask example`() = runTest {
+        val agent = createAgent {
+            model = FakeModel.scripted("x".repeat(601), "Short answer.")
+            middleware {
+                afterModel { state ->
+                    val answer = state.messages.lastOrNull() as? Message.Assistant
+                    if (answer != null && answer.text.length > 600) {
+                        reask("Answer in at most three sentences.")
+                    }
+                    state
+                }
+            }
+        }
+        assertEquals("Short answer.", agent.invoke("Explain.").text)
+    }
+
+    @Test
     fun `run observability example`() = runTest {
         val recorded = mutableListOf<String>()
         val metrics = object {
