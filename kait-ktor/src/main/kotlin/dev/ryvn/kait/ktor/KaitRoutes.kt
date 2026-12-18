@@ -28,6 +28,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** Registers `POST [path]` (JSON) and `POST [path]/stream` (SSE) for the installed agent. */
 public fun Route.kaitAgent(path: String = "/chat") {
@@ -243,9 +244,16 @@ private suspend fun handleStream(
     }
 }
 
-internal suspend fun writeAgentSse(
+/**
+ * Writes [flow] as server-sent events, the same encoding the built-in
+ * stream route uses: `token`, `tool_started`, `tool_finished`, and
+ * `completed` events, a terminal `error` event on failure, and heartbeat
+ * comments every [heartbeatInterval] (null disables them). Tool arguments
+ * and raw results are hidden unless [exposeToolPayloads] is true.
+ */
+public suspend fun writeAgentSse(
     flow: Flow<AgentEvent>,
-    heartbeatInterval: Duration?,
+    heartbeatInterval: Duration? = 15.seconds,
     exposeToolPayloads: Boolean = false,
     write: suspend (String) -> Unit,
 ) {
@@ -308,10 +316,18 @@ private suspend fun ApplicationCall.respondError(
     respondText(kaitJson.encodeToString(error), ContentType.Application.Json, status)
 }
 
-internal fun Throwable.toHttpError(): Pair<HttpStatusCode, KaitErrorResponse> {
-    if (this is KaitException) return kaitErrorByCode(code, this)
+/**
+ * Maps a run failure to the HTTP status and structured error body the
+ * built-in routes return, keyed by the exception's KAIT code; unknown
+ * failures become a generic 500 without internal detail.
+ */
+public fun kaitHttpError(error: Throwable): Pair<HttpStatusCode, KaitErrorResponse> {
+    if (error is KaitException) return kaitErrorByCode(error.code, error)
     return HttpStatusCode.InternalServerError to internalError()
 }
+
+internal fun Throwable.toHttpError(): Pair<HttpStatusCode, KaitErrorResponse> =
+    kaitHttpError(this)
 
 private fun kaitErrorByCode(
     code: String,
