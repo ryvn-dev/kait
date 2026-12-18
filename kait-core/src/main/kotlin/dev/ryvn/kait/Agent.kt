@@ -94,7 +94,7 @@ public class AgentBuilder<C> internal constructor() {
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-        return Agent(config(model, tools, middleware, policies + middleware.approvalPolicies()))
+        return Agent(config(model, tools, middleware, policies + middleware.approvalPolicies(policies)))
     }
 
     internal fun config(
@@ -163,7 +163,7 @@ internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent {
     val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
     val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
     require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-    return SimpleAgent(config(model, tools, middleware, policies + middleware.approvalPolicies()))
+    return SimpleAgent(config(model, tools, middleware, policies + middleware.approvalPolicies(policies)))
 }
 
 public open class Agent<C> internal constructor(

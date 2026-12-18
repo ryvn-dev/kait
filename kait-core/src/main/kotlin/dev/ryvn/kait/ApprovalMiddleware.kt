@@ -51,5 +51,17 @@ internal class ApprovalMiddleware<C>(
     )
 }
 
-internal fun <C> List<AgentMiddleware<C>>.approvalPolicies(): List<ToolPolicy<C>> =
-    mapNotNull { middleware -> if (middleware is ApprovalMiddleware<C>) middleware.policy else null }
+internal fun <C> List<AgentMiddleware<C>>.approvalPolicies(
+    declared: List<ToolPolicy<C>>,
+): List<ToolPolicy<C>> {
+    val taken = declared.mapTo(mutableSetOf()) { it.name }
+    var ordinal = 0
+    return filterIsInstance<ApprovalMiddleware<C>>().map { middleware ->
+        var name: String
+        do {
+            ordinal++
+            name = if (ordinal == 1) middleware.policy.name else "${middleware.policy.name}#$ordinal"
+        } while (!taken.add(name))
+        ToolPolicy(name, middleware.policy.decide, middleware.policy.onDeny)
+    }
+}

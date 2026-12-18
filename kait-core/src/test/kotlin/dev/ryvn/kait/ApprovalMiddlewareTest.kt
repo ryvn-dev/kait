@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -442,6 +445,28 @@ class ApprovalMiddlewareTest {
                 "approvalFirst=$approvalFirst",
             )
         }
+    }
+
+    @Test
+    fun `manifest names each approval middleware distinctly`() {
+        val agent = createAgent {
+            model = FakeModel.scripted("x")
+            policy("approval") { _, _ -> PolicyDecision.Allow }
+            middleware {
+                use(approvalMiddleware { _ -> ApprovalDecision.Allow })
+                use(approvalMiddleware { _ -> ApprovalDecision.Allow })
+                use(approvalMiddleware { _ -> ApprovalDecision.Allow })
+            }
+        }
+        val manifest = agent.manifest()
+        val middleware = manifest["middleware"]!!.jsonArray
+            .map { it.jsonObject["name"]!!.jsonPrimitive.content }
+        val policies = manifest["policies"]!!.jsonArray
+            .map { it.jsonObject["name"]!!.jsonPrimitive.content }
+        assertEquals(3, middleware.count { it.startsWith("ApprovalMiddleware") }, middleware.toString())
+        assertEquals(middleware.toSet().size, middleware.size, middleware.toString())
+        assertEquals(4, policies.size, policies.toString())
+        assertEquals(policies.toSet().size, policies.size, policies.toString())
     }
 
     private fun lastToolResultOf(model: FakeModel, callId: String): Message.ToolResult =
