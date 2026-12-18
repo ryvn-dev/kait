@@ -469,7 +469,7 @@ class AuditRegressionTest {
     }
 
     @Test
-    fun `model call limit counts retry attempts`() = runTest {
+    fun `model call limit counts logical calls not retry attempts`() = runTest {
         var calls = 0
         val agent = createAgent {
             model = FakeModel {
@@ -480,8 +480,8 @@ class AuditRegressionTest {
             retries = 1
             middleware { use(modelCallLimitMiddleware(limit = 1)) }
         }
-        assertFailsWith<LimitExceededException> { agent.invoke("hi") }
-        assertEquals(1, calls)
+        assertEquals("done", agent.invoke("hi").text)
+        assertEquals(2, calls)
     }
 
     @Test
