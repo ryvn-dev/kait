@@ -1,0 +1,79 @@
+public final class dev/ryvn/kait/test/FakeModel : dev/ryvn/kait/ChatModel {
+	public static final field Companion Ldev/ryvn/kait/test/FakeModel$Companion;
+	public fun <init> (Ljava/util/List;)V
+	public fun <init> (Lkotlin/jvm/functions/Function2;)V
+	public fun complete (Ldev/ryvn/kait/ModelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getRequests ()Ljava/util/List;
+	public fun stream (Ldev/ryvn/kait/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class dev/ryvn/kait/test/FakeModel$Companion {
+	public final fun ofSteps ([Ldev/ryvn/kait/test/FakeStep;)Ldev/ryvn/kait/test/FakeModel;
+	public final fun scripted ([Ljava/lang/String;)Ldev/ryvn/kait/test/FakeModel;
+}
+
+public abstract interface class dev/ryvn/kait/test/FakeStep {
+	public static final field Companion Ldev/ryvn/kait/test/FakeStep$Companion;
+}
+
+public final class dev/ryvn/kait/test/FakeStep$Companion {
+	public final fun error (Ljava/lang/Throwable;)Ldev/ryvn/kait/test/FakeStep;
+	public final fun reply (Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep;
+	public final fun replyChunks ([Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep;
+	public final fun toolCall (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/test/FakeStep;
+	public static synthetic fun toolCall$default (Ldev/ryvn/kait/test/FakeStep$Companion;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/ryvn/kait/test/FakeStep;
+}
+
+public final class dev/ryvn/kait/test/FakeStep$Error : dev/ryvn/kait/test/FakeStep {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun component1 ()Ljava/lang/Throwable;
+	public final fun copy (Ljava/lang/Throwable;)Ldev/ryvn/kait/test/FakeStep$Error;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/test/FakeStep$Error;Ljava/lang/Throwable;ILjava/lang/Object;)Ldev/ryvn/kait/test/FakeStep$Error;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getException ()Ljava/lang/Throwable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/test/FakeStep$Reply : dev/ryvn/kait/test/FakeStep {
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/util/List;Ldev/ryvn/kait/FinishReason;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/util/List;Ldev/ryvn/kait/FinishReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/ryvn/kait/Usage;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ldev/ryvn/kait/FinishReason;
+	public final fun copy (Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/util/List;Ldev/ryvn/kait/FinishReason;)Ldev/ryvn/kait/test/FakeStep$Reply;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/test/FakeStep$Reply;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/util/List;Ldev/ryvn/kait/FinishReason;ILjava/lang/Object;)Ldev/ryvn/kait/test/FakeStep$Reply;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChunks ()Ljava/util/List;
+	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getUsage ()Ldev/ryvn/kait/Usage;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/test/FakeStep$ToolCallStep : dev/ryvn/kait/test/FakeStep {
+	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/lang/String;Ldev/ryvn/kait/FinishReason;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/lang/String;Ldev/ryvn/kait/FinishReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ldev/ryvn/kait/Usage;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ldev/ryvn/kait/FinishReason;
+	public final fun copy (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/lang/String;Ldev/ryvn/kait/FinishReason;)Ldev/ryvn/kait/test/FakeStep$ToolCallStep;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/test/FakeStep$ToolCallStep;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/lang/String;Ldev/ryvn/kait/FinishReason;ILjava/lang/Object;)Ldev/ryvn/kait/test/FakeStep$ToolCallStep;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getArgumentsError ()Ljava/lang/String;
+	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getUsage ()Ldev/ryvn/kait/Usage;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

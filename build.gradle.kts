@@ -1,4 +1,6 @@
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
 
 plugins {
     alias(libs.plugins.kotlin.jvm) apply false
@@ -32,6 +34,13 @@ val cleanPreflightRepository = tasks.register<Delete>("cleanPreflightRepository"
 
 configure(subprojects.filter { it.path in publishedModules }) {
     apply(plugin = "com.vanniktech.maven.publish")
+
+    pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+        configure<KotlinJvmProjectExtension> {
+            @OptIn(ExperimentalAbiValidation::class)
+            abiValidation()
+        }
+    }
 
     configure<MavenPublishBaseExtension> {
         publishToMavenCentral()
@@ -79,6 +88,8 @@ configure(subprojects.filter { it.path in publishedModules }) {
     }
 }
 
+apply(from = "gradle/core-budget.gradle.kts")
+
 val preflightRequested = gradle.startParameter.taskNames.any { it == "preflight" || it.endsWith(":preflight") }
 
 subprojects {
@@ -110,8 +121,10 @@ val preflightConsumer = tasks.register<GradleBuild>("preflightConsumer") {
 
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, local publish, and a consumer smoke test."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, ABI dumps of every library module, local publish, and a consumer smoke test."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
+    dependsOn(":kait-core:checkCoreBudget")
+    dependsOn(publishedModules.keys.map { "$it:checkKotlinAbi" })
     dependsOn(preflightConsumer)
 }

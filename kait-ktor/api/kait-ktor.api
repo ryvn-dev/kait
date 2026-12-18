@@ -1,0 +1,237 @@
+public final class dev/ryvn/kait/ktor/ChatRequest {
+	public static final field Companion Ldev/ryvn/kait/ktor/ChatRequest$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ktor/ChatRequest;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/ChatRequest;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ktor/ChatRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConversationId ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/ryvn/kait/ktor/ChatRequest$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/ryvn/kait/ktor/ChatRequest$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/ryvn/kait/ktor/ChatRequest;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/ryvn/kait/ktor/ChatRequest;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/ChatRequest$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/ChatResponse {
+	public static final field Companion Ldev/ryvn/kait/ktor/ChatResponse$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/ryvn/kait/Usage;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;)Ldev/ryvn/kait/ktor/ChatResponse;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/ChatResponse;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;ILjava/lang/Object;)Ldev/ryvn/kait/ktor/ChatResponse;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFinishReason ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getUsage ()Ldev/ryvn/kait/Usage;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/ryvn/kait/ktor/ChatResponse$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/ryvn/kait/ktor/ChatResponse$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/ryvn/kait/ktor/ChatResponse;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/ryvn/kait/ktor/ChatResponse;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/ChatResponse$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/ChatTokenEvent {
+	public static final field Companion Ldev/ryvn/kait/ktor/ChatTokenEvent$Companion;
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/ktor/ChatTokenEvent;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/ChatTokenEvent;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ktor/ChatTokenEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/ryvn/kait/ktor/ChatTokenEvent$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/ryvn/kait/ktor/ChatTokenEvent$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/ryvn/kait/ktor/ChatTokenEvent;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/ryvn/kait/ktor/ChatTokenEvent;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/ChatTokenEvent$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/ChatToolFinishedEvent {
+	public static final field Companion Ldev/ryvn/kait/ktor/ChatToolFinishedEvent$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ldev/ryvn/kait/ktor/ChatToolFinishedEvent;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/ChatToolFinishedEvent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ldev/ryvn/kait/ktor/ChatToolFinishedEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getResult ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isError ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/ryvn/kait/ktor/ChatToolFinishedEvent$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/ryvn/kait/ktor/ChatToolFinishedEvent$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/ryvn/kait/ktor/ChatToolFinishedEvent;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/ryvn/kait/ktor/ChatToolFinishedEvent;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/ChatToolFinishedEvent$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/ChatToolStartedEvent {
+	public static final field Companion Ldev/ryvn/kait/ktor/ChatToolStartedEvent$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/ktor/ChatToolStartedEvent;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/ChatToolStartedEvent;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/ryvn/kait/ktor/ChatToolStartedEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/ryvn/kait/ktor/ChatToolStartedEvent$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/ryvn/kait/ktor/ChatToolStartedEvent$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/ryvn/kait/ktor/ChatToolStartedEvent;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/ryvn/kait/ktor/ChatToolStartedEvent;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/ChatToolStartedEvent$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/KaitConfig {
+	public fun <init> ()V
+	public final fun agentWithContext (Ldev/ryvn/kait/Agent;Lkotlin/jvm/functions/Function2;)V
+	public final fun getAgent ()Ldev/ryvn/kait/SimpleAgent;
+	public final fun getAllowAnonymous ()Z
+	public final fun getHeartbeatInterval-FghU774 ()Lkotlin/time/Duration;
+	public final fun getPrincipalId ()Lkotlin/jvm/functions/Function2;
+	public final fun setAgent (Ldev/ryvn/kait/SimpleAgent;)V
+	public final fun setAllowAnonymous (Z)V
+	public final fun setHeartbeatInterval-BwNAW2A (Lkotlin/time/Duration;)V
+	public final fun setPrincipalId (Lkotlin/jvm/functions/Function2;)V
+}
+
+public final class dev/ryvn/kait/ktor/KaitError {
+	public static final field Companion Ldev/ryvn/kait/ktor/KaitError$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Z)Ldev/ryvn/kait/ktor/KaitError;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/KaitError;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ldev/ryvn/kait/ktor/KaitError;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getRetryable ()Z
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/ryvn/kait/ktor/KaitError$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/ryvn/kait/ktor/KaitError$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/ryvn/kait/ktor/KaitError;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/ryvn/kait/ktor/KaitError;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/KaitError$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/KaitErrorResponse {
+	public static final field Companion Ldev/ryvn/kait/ktor/KaitErrorResponse$Companion;
+	public fun <init> (Ldev/ryvn/kait/ktor/KaitError;)V
+	public final fun component1 ()Ldev/ryvn/kait/ktor/KaitError;
+	public final fun copy (Ldev/ryvn/kait/ktor/KaitError;)Ldev/ryvn/kait/ktor/KaitErrorResponse;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/KaitErrorResponse;Ldev/ryvn/kait/ktor/KaitError;ILjava/lang/Object;)Ldev/ryvn/kait/ktor/KaitErrorResponse;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Ldev/ryvn/kait/ktor/KaitError;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/ryvn/kait/ktor/KaitErrorResponse$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/ryvn/kait/ktor/KaitErrorResponse$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/ryvn/kait/ktor/KaitErrorResponse;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/ryvn/kait/ktor/KaitErrorResponse;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/KaitErrorResponse$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ktor/KaitPluginKt {
+	public static final fun getKait ()Lio/ktor/server/application/ApplicationPlugin;
+}
+
+public final class dev/ryvn/kait/ktor/KaitRoutesKt {
+	public static final fun kaitAgent (Lio/ktor/server/routing/Route;Ljava/lang/String;)V
+	public static final fun kaitAgent (Lio/ktor/server/routing/Route;Ljava/lang/String;Ldev/ryvn/kait/Agent;Lkotlin/jvm/functions/Function2;)V
+	public static final fun kaitAgent (Lio/ktor/server/routing/Route;Ljava/lang/String;Ldev/ryvn/kait/SimpleAgent;)V
+	public static synthetic fun kaitAgent$default (Lio/ktor/server/routing/Route;Ljava/lang/String;ILjava/lang/Object;)V
+	public static synthetic fun kaitAgent$default (Lio/ktor/server/routing/Route;Ljava/lang/String;Ldev/ryvn/kait/Agent;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static synthetic fun kaitAgent$default (Lio/ktor/server/routing/Route;Ljava/lang/String;Ldev/ryvn/kait/SimpleAgent;ILjava/lang/Object;)V
+}
+
