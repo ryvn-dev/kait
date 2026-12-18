@@ -53,6 +53,8 @@ class ToolPayloadPrivacyTest {
         assertTrue(body.contains("\"outcome\":\"Completed\""), body)
         assertFalse(body.contains("arg-secret"), body)
         assertFalse(body.contains("result-secret"), body)
+        assertTrue(body.contains("\"arguments\":null"), body)
+        assertTrue(body.contains("\"result\":null"), body)
     }
 
     @Test
