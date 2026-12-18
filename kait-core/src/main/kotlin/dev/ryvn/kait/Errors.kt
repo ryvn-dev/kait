@@ -143,6 +143,7 @@ public class ToolApprovalDeniedException(
 public class ToolDeniedException(
     public val toolName: String,
     public val reason: String,
+    public val restriction: String? = null,
 ) : KaitException(
     "KAIT-E114: Tool '$toolName' was denied: $reason. The tool was not executed; " +
         "change the request or the check that denied it, do not retry unchanged.",

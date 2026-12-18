@@ -299,7 +299,7 @@ class DropCTest {
             tools {
                 tool<DropCOrder>("lookup", "Lookup") { "found" }
             }
-            policy("approval") { _, _ -> PolicyDecision.Allow }
+            restrictTools("approval") { _, _ -> ToolDecision.Allow }
             middleware {
                 beforeAgent { state -> state }
                 wrapToolCall { request, handler -> handler(request) }

@@ -19,7 +19,7 @@ internal fun capabilityManifest(
     structuredRepairAttempts: Int,
     cleanupTimeout: Duration?,
     throwOnToolError: Boolean,
-    policies: List<ToolPolicy<*>> = emptyList(),
+    restrictions: List<String> = emptyList(),
 ): JsonObject = buildJsonObject {
     put("schemaVersion", 1)
     put("kind", "kait.capability-manifest")
@@ -49,8 +49,8 @@ internal fun capabilityManifest(
                         (tool.retry as? ToolRetryPolicy.Transient)?.maxAttempts ?: 1,
                     )
                     putJsonArray("gatePolicies") {
-                        for (policy in policies) {
-                            add(kotlinx.serialization.json.JsonPrimitive(policy.name))
+                        for (name in restrictions) {
+                            add(kotlinx.serialization.json.JsonPrimitive(name))
                         }
                     }
                 },
@@ -71,7 +71,7 @@ internal fun capabilityManifest(
         }
     }
     putJsonArray("policies") {
-        for (name in disambiguated(policies.map { it.name })) {
+        for (name in disambiguated(restrictions)) {
             add(buildJsonObject { put("name", name) })
         }
     }

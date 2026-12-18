@@ -18,20 +18,17 @@ private data class MergeInput(val value: String)
 
 class MergeFindingsTest {
     @Test
-    fun `middleware outside core can contribute a policy`() = runTest {
+    fun `a builder extension can add a restriction`() = runTest {
         var executed = 0
-        val contributor = object : AgentMiddleware<Unit> {
-            override val policies: List<ToolPolicy<Unit>> = listOf(
-                ToolPolicy("external-deny") { _, _ -> PolicyDecision.Deny("closed") },
-            )
-        }
+        fun AgentBuilder<Unit>.externalDeny() =
+            restrictTools("external-deny") { _, _ -> ToolDecision.Deny("closed") }
         val agent = createAgent {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall("work", buildJsonObject { put("value", "v") }),
                 FakeStep.reply("done"),
             )
+            externalDeny()
             tools { tool<MergeInput>("work", "Work") { executed++; "ok" } }
-            middleware { use(contributor) }
         }
         agent.invoke("go")
         assertEquals(0, executed)
@@ -61,7 +58,7 @@ class MergeFindingsTest {
                 FakeStep.toolCall("work", buildJsonObject { put("value", "v") }),
                 FakeStep.reply("done"),
             )
-            policy("deny") { _, _ -> PolicyDecision.Deny("closed") }
+            restrictTools("deny") { _, _ -> ToolDecision.Deny("closed") }
             tools { tool<MergeInput>("work", "Work") { "ok" } }
             middleware {
                 use(toolCallLimitMiddleware(1))
@@ -69,16 +66,12 @@ class MergeFindingsTest {
             }
         }
         agent.invoke("go")
-        assertEquals(listOf("work:KAIT-E115"), rejected)
+        assertEquals(listOf("work:KAIT-E114"), rejected)
     }
 
     @Test
-    fun `manifest disambiguates repeated middleware and policy names`() {
-        class Contributor : AgentMiddleware<Unit> {
-            override val policies: List<ToolPolicy<Unit>> = listOf(
-                ToolPolicy("audit") { _, _ -> PolicyDecision.Allow },
-            )
-        }
+    fun `manifest disambiguates repeated middleware names`() {
+        class Contributor : AgentMiddleware<Unit>
         val agent = createAgent {
             model = FakeModel.scripted("x")
             middleware {
@@ -87,8 +80,6 @@ class MergeFindingsTest {
             }
         }
         val json = agent.manifestJson()
-        assertTrue(json.contains("\"audit\""), json)
-        assertTrue(json.contains("\"audit#2\""), json)
         assertTrue(json.contains("\"Contributor#2\""), json)
     }
 }
@@ -105,10 +96,10 @@ class TaxonomyTest {
     }
 
     @Test
-    fun `manifest approval is not required by an unrelated policy`() {
+    fun `manifest approval is not required by an unrelated restriction`() {
         val agent = createAgent {
             model = FakeModel.scripted("x")
-            policy("audit") { _, _ -> PolicyDecision.Allow }
+            restrictTools("audit") { _, _ -> ToolDecision.Allow }
             tools { tool<MergeInput>("work", "Work") { "ok" } }
         }
         assertTrue(agent.manifestJson().contains("\"approval\": \"not_required\""))
