@@ -109,6 +109,16 @@ suspend fun main() {
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no
   second compaction in a run while still over the trigger). Tool
   limits act at the tool boundary.
+- Write tools use `capability<Input>("name", "description") {
+  authorization { input, context -> ... }; approval =
+  Approval.Required; approve { input -> ... };
+  idempotencyKey { input -> ... }; execute { input -> ... } }`.
+  Missing authorization/idempotency fails registration with
+  KAIT-E203/KAIT-E204 naming the fix; plain `tool<...>` is a read
+  tool and needs no policies. Denied authorization never executes
+  (ToolAuthorizationException, KAIT-E109). Every KaitException has
+  a stable `code` (E1xx runtime, E2xx config, E3xx provider).
+  `agent.manifestJson()` returns the versioned capability manifest.
 - Defaults are production-shaped and overridable in one line:
   bounded steps, 120 s whole-invoke timeout
   (`KaitTimeoutException`), 3 retries on 429/5xx/network with
@@ -139,8 +149,11 @@ endpoint in v0.1.
 Shipped in v0.1 line: createAgent, six hooks, typed tools/output,
 typed context, run scope with idempotency keys, provider attempt
 cap, OpenAI Chat Completions + Responses, kait-ktor, FakeModel.
-Roadmap proposals (not shipped): 2027 Q1 kait doctor, capability
-manifest, recipes; Q2 Nursery coroutine-native collaboration;
+Shipped in Q1 foundations slice: write capabilities
+(capability<...> with required authorization/idempotency),
+standardized KAIT-E* error codes, versioned capability manifest
+(agent.manifestJson()). Roadmap proposals (not shipped): kait
+doctor, recipes; Q2 Nursery coroutine-native collaboration;
 Q3 Durable module; Q4 AX platform and AX Bench. Do not generate
 code using doctor/Nursery/recipes APIs; they do not exist yet.
 

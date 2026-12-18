@@ -8,9 +8,10 @@ for integrating Kait into another project.
 A lightweight, Kotlin-native agent toolkit for JVM backends,
 designed for developers and coding agents: correctness by
 construction, simplicity by default, quiet by default and
-explicit at risk. Roadmap proposals (kait doctor, Nursery,
-Durable, AX Bench, recipes) do not exist yet; never generate
-code using them.
+explicit at risk. Write capabilities, standardized KAIT-E*
+error codes, and the versioned capability manifest exist.
+Roadmap proposals (kait doctor, Nursery, Durable, AX Bench,
+recipes) do not exist yet; never generate code using them.
 `createAgent` + six middleware hooks, coroutines/Flow, typed tools
 and structured output via `@Serializable` data classes, typed
 per-run context `Agent<C>`. Pre-release; API may change before 1.0.
@@ -62,6 +63,9 @@ milestones, llms.txt for a machine-readable summary.
   the examples and the example tests in the same commit.
 - Error messages must name the fix (what is wrong, what to pass
   instead), so a developer or coding agent can self-correct.
+  Every KaitException carries a stable code (E1xx runtime, E2xx
+  config/registration, E3xx provider); new exceptions get the
+  next code in their band and a DESIGN.md table row.
 
 ## Integrating Kait into a user project
 
@@ -120,6 +124,13 @@ milestones, llms.txt for a machine-readable summary.
   same-`threadId` runs serialize per agent instance; a
   checkpointer save failure throws `CheckpointException` with the
   answer in `exception.result`.
+- Tools that modify external state must use
+  `capability<Input>(...)` with authorization and idempotencyKey
+  (registration fails KAIT-E203/E204 without them); plain
+  `tool<...>` is read-only by declaration. Never put authorization
+  checks only in the system prompt.
+- `agent.manifestJson()` exposes the versioned capability
+  manifest for tooling and coding agents.
 - Tests: use `FakeModel` from `kait-test`; no network or API key
   needed. Script replies, tool calls, chunks, and errors.
 - Reliability defaults are already on (timeout 120 s for the whole

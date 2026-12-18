@@ -178,6 +178,57 @@ val result = agent.invoke("What's the weather in Taipei?")
 // and returns the final answer.
 ```
 
+Plain `tool<...>` registrations are read tools: quiet by default, no
+policy ceremony. A tool that modifies external state is a **write
+capability**, and Kait makes its safety policies part of registration.
+A write capability without an authorization policy or an idempotency
+declaration fails to register, with a standardized diagnostic code
+(`KAIT-E203` / `KAIT-E204`) naming the fix:
+
+```kotlin
+import dev.ryvn.kait.Approval
+import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.openai.openAi
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class CreateOrder(val storeId: String, val requestId: String)
+
+data class Caller(val canOrder: Boolean)
+
+val agent = createAgent<Caller> {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    tools {
+        capability<CreateOrder>("purchase.create", "Create a purchase order") {
+            authorization { input, caller -> caller.canOrder }
+            approval = Approval.Required
+            approve { input -> input.requestId.isNotBlank() }
+            idempotencyKey { input -> input.requestId }
+            execute { input -> orders.createOnce(input) }
+        }
+    }
+}
+```
+
+Authorization and approval run before `execute`; a denial never
+executes the write and surfaces as a typed outcome
+(`ToolAuthorizationException`, `KAIT-E109`, or
+`ToolApprovalDeniedException`, `KAIT-E110`) — fed back to the model as
+a tool error, or thrown when `throwOnToolError = true`. The declared
+idempotency key replaces the default `runId:callId` key on
+`ToolCallRequest.idempotencyKey`, so middleware and your repository
+can deduplicate retries of the same logical write. Declaring
+`effect = ToolEffect.Read` inside `capability<...>` opts back into
+the quiet path for read-only operations.
+
+Every `KaitException` carries a stable diagnostic `code`:
+`KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
+`KAIT-E3xx` provider (full table in DESIGN.md). And
+`agent.manifestJson()` returns a versioned, machine-readable
+capability manifest — tools with effect and policy presence,
+middleware, provider kind, and limits — so coding agents and
+tooling can inspect what an agent may do without reading its code.
+
 ## Middleware
 
 Middleware hooks into every step of the agent loop — the same six hooks as
@@ -779,11 +830,13 @@ v0.1 as early-adopter software.
 is a design target alongside developer experience: typed context,
 typed tools/outputs, middleware contracts with documented authority
 tiers, bounded retries and budgets, idempotency keys on tool calls,
-offline `FakeModel` tests, and diagnostics that name the fix. The
-2027 roadmap extends this with a `kait doctor` contract checker, a
-machine-readable capability manifest, verifiable recipes, and a
-public AX Bench measuring coding-agent success — all proposals, not
-yet shipped; see Roadmap.
+offline `FakeModel` tests, diagnostics that name the fix, write
+capabilities that cannot register without authorization and
+idempotency policies, standardized `KAIT-E*` error codes, and a
+versioned capability manifest (`agent.manifestJson()`). The 2027
+roadmap extends this with a `kait doctor` contract checker,
+verifiable recipes, and a public AX Bench measuring coding-agent
+success — proposals, not yet shipped; see Roadmap.
 
 **How fast is it?** Framework overhead is measured against LangChain
 Python and TypeScript with fake models (no API calls) in
@@ -819,10 +872,12 @@ on evidence.
   in-memory checkpointer, OpenAI provider (Chat Completions and
   Responses), Ktor integration, production middleware, fake model for
   tests. Alpha on Maven Central first, then 0.1.0.
-- **2027 Q1 — Foundations.** `kait doctor` contract checker v1,
-  standardized error codes, machine-readable capability manifest,
-  three verifiable development recipes. Acceptance: doctor measurably
-  raises coding-agent repair rate on a fixed task set.
+- **2027 Q1 — Foundations.** Shipped so far: write capabilities with
+  required authorization/idempotency, standardized error codes,
+  versioned capability manifest. Next: `kait doctor` contract
+  checker v1 and three verifiable development recipes. Acceptance:
+  doctor measurably raises coding-agent repair rate on a fixed task
+  set.
 - **2027 Q2 — Nursery (opt-in).** Coroutine-native agent collaboration:
   typed messages, structured concurrency, budget propagation, context
   isolation. Ships only if it adds semantics beyond raw coroutines.

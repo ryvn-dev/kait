@@ -109,8 +109,11 @@ suspend fun main() {
 Shipped in v0.1 line: createAgent, six hooks, typed tools/output,
 typed context, run scope with idempotency keys, provider attempt
 cap, OpenAI Chat Completions + Responses, kait-ktor, FakeModel.
-Roadmap proposals (not shipped): 2027 Q1 kait doctor, capability
-manifest, recipes; Q2 Nursery coroutine-native collaboration;
+Shipped in Q1 foundations slice: write capabilities
+(capability<...> with required authorization/idempotency),
+standardized KAIT-E* error codes, versioned capability manifest
+(agent.manifestJson()). Roadmap proposals (not shipped): kait
+doctor, recipes; Q2 Nursery coroutine-native collaboration;
 Q3 Durable module; Q4 AX platform and AX Bench. Do not generate
 code using doctor/Nursery/recipes APIs; they do not exist yet.
 
@@ -299,7 +302,16 @@ events with isError=true unless throwOnToolError.
 
 ### Errors
 
-Sealed KaitException hierarchy: ProviderException(statusCode),
+Sealed KaitException hierarchy; every exception carries a stable
+diagnostic `code` (KAIT-E1xx runtime, KAIT-E2xx
+configuration/registration, KAIT-E3xx provider; table in
+DESIGN.md). Write capabilities: capability<Input>(...) requires
+authorization + idempotencyKey to register (KAIT-E203/E204),
+approve handler when approval = Approval.Required (KAIT-E206);
+denials are ToolAuthorizationException (KAIT-E109) /
+ToolApprovalDeniedException (KAIT-E110) and never execute.
+agent.manifestJson() returns the schemaVersion 1 capability
+manifest. Exceptions: ProviderException(statusCode),
 RateLimitException(retryAfter), ToolException,
 MaxStepsExceededException, LimitExceededException,
 StructuredOutputException, KaitTimeoutException(timeout),

@@ -60,8 +60,10 @@ local harness wiki (ax-philosophy-2027, roadmap-2027).
 - **Constraint-first, not documentation-first.** Correct usage lives
   in code and toolchain: typed context/tools/outputs, middleware
   contracts, bounded defaults, fix-naming errors today; effect-typed
-  write capabilities (authorization/approval/idempotency required to
-  register) are a proposal.
+  write capabilities (authorization/idempotency required to register,
+  approval handler required when approval is declared) shipped in
+  the Q1 foundations slice, with runtime authorization/approval
+  enforcement before execute.
 - **Agent-correctable.** Diagnostics answer where, which contract,
   what to change, how to verify. Proposed `kait doctor` with
   machine-readable, versioned repair recipes; standalone checker
@@ -73,9 +75,12 @@ local harness wiki (ax-philosophy-2027, roadmap-2027).
 - **Calm technology.** Quiet by default, explicit at risk: sane
   defaults hide middleware order/checkpointing/retry safety; deletion,
   payment, cross-service writes, unsafe retry surface actively.
-- **Development infrastructure (proposals).** Versioned capability
-  manifest, verifiable recipes, MCP adapter via standard SDKs;
-  optional modules only, core holds execution model and contracts.
+- **Development infrastructure.** Versioned capability manifest
+  shipped (`agent.manifest()`, schemaVersion 1: tools with effect
+  and policy presence, middleware, provider kind, limits);
+  verifiable recipes and MCP adapter via standard SDKs remain
+  proposals; optional modules only, core holds execution model and
+  contracts.
 - **AX Bench (proposal).** Public reproducible benchmark of
   coding-agent success: task success, unsafe implementation rate,
   repair rate, patch locality, context/tool cost.
@@ -90,7 +95,8 @@ local harness wiki (ax-philosophy-2027, roadmap-2027).
   roadmap target, not a current guarantee; AX Bench headline
   metric is weakest-tier task success.
 
-Revised roadmap: 2027 Q1 foundations (doctor/manifest/recipes),
+Revised roadmap: 2027 Q1 foundations (capabilities, error codes,
+and manifest shipped; doctor/recipes next),
 Q2 Nursery, Q3 Durable, Q4 AX platform, each with acceptance
 criteria and evidence gates; explicit core non-goals: RAG catalogs,
 dozens of providers, vector stores, graph designers, hosted UI.
@@ -193,7 +199,40 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   `BudgetExceededException`, `GuardrailTripwireException`,
   `ToolTimeoutException`, `ToolDeniedException`. Provider exceptions
   never leak raw; a configured API key echoed in a provider error body
-  is redacted before it reaches an exception message.
+  is redacted before it reaches an exception message. Every
+  `KaitException` carries a stable diagnostic `code`; messages name the
+  fix, and configuration/denial messages start with their code so a
+  coding agent can map them to a repair without searching prose:
+
+  | Code | Meaning |
+  |---|---|
+  | KAIT-E100 | Unclassified runtime failure (base default) |
+  | KAIT-E101 | Max steps exceeded (`MaxStepsExceededException`) |
+  | KAIT-E102 | Limit exceeded (`LimitExceededException`) |
+  | KAIT-E103 | Run timeout (`KaitTimeoutException`) |
+  | KAIT-E104 | Tool failure (`ToolException`) |
+  | KAIT-E105 | Structured output invalid (`StructuredOutputException`) |
+  | KAIT-E106 | Checkpoint save failure (`CheckpointException`) |
+  | KAIT-E107 | Cleanup timeout (`CleanupTimeoutException`) |
+  | KAIT-E108 | Human input needed (`NeedsHumanException`) |
+  | KAIT-E109 | Write capability authorization denied |
+  | KAIT-E110 | Write capability approval denied |
+  | KAIT-E203 | Write capability missing authorization policy |
+  | KAIT-E204 | Write capability missing idempotency declaration |
+  | KAIT-E205 | Capability missing execute block |
+  | KAIT-E206 | Approval required but no approval handler |
+  | KAIT-E301 | Provider failure (`ProviderException`) |
+  | KAIT-E302 | Provider rate limit (`RateLimitException`) |
+
+  Bands: E1xx runtime, E2xx configuration/registration, E3xx
+  provider. Codes are stable once shipped; new failures take the
+  next free code in their band. Write capabilities
+  (`capability<Input>(...)`) declare `ToolEffect.Write` by default
+  and cannot register without authorization + idempotency
+  (E203/E204); plain `tool<...>` is `ToolEffect.Read` and stays
+  ceremony-free. `agent.manifest()` / `agent.manifestJson()`
+  expose the schemaVersion 1 capability manifest (tools, policies,
+  middleware, provider kind, limits) for tooling and coding agents.
 - Ktor: `install(Kait) { agent = ...; principalId = ... }` +
   `kaitAgent("/chat")` registers `POST /chat` (JSON) and
   `POST /chat/stream` (SSE: token/tool/completed events, heartbeat
