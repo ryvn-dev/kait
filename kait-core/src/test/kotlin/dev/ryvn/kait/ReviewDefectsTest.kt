@@ -35,4 +35,33 @@ class ReviewDefectsTest {
         assertEquals(words.joinToString(""), events.filterIsInstance<AgentEvent.Completed>().single().text)
     }
 
+
+    @Test
+    fun aToolHiddenByAnOuterWrapperStaysHiddenWhenAnInnerWrapperAnswers() = runTest {
+        val runs = AtomicInteger(0)
+        var served = false
+        val agent = createAgent {
+            model = FakeModel(listOf(FakeStep.reply("done")))
+            retries = 0
+            tools { readTool<BatchInput>("delete", "Delete") { _, _ -> runs.incrementAndGet(); "deleted" } }
+            middleware {
+                wrapModelCall { request, handler -> handler(hideDelete(request)) }
+                wrapModelCall { request, handler ->
+                    if (served) {
+                        handler(request)
+                    } else {
+                        served = true
+                        ModelResponse(
+                            Message.Assistant("", listOf(ToolCall("c1", "delete", buildJsonObject { }))),
+                            Usage(1, 1),
+                            FinishReason.ToolCalls,
+                        )
+                    }
+                }
+            }
+        }
+        assertEquals("done", agent.invoke("go").text)
+        assertEquals(0, runs.get(), "hidden tool 'delete' executed")
+    }
+
 }

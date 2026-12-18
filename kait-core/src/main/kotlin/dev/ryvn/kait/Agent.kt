@@ -785,7 +785,10 @@ public open class Agent<C> internal constructor(
         }
         for (mw in middleware.asReversed()) {
             val next = handler
-            handler = { req -> mw.wrapModelCall(req, context, next) }
+            handler = { req ->
+                onSent(req)
+                mw.wrapModelCall(req, context, next)
+            }
         }
         return if (emit == null) {
             handler(request)
