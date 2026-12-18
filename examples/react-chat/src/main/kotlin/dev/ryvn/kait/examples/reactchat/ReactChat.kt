@@ -1,0 +1,340 @@
+package dev.ryvn.kait.examples.reactchat
+
+import dev.ryvn.kait.Agent
+import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.Approval
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.openai.OpenAiApi
+import dev.ryvn.kait.openai.openAi
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.application.call
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.request.receiveText
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
+import io.ktor.server.response.respondTextWriter
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+@Serializable
+data class SalesInput(val storeId: String)
+
+@Serializable
+data class PurchaseOrderInput(val storeId: String, val item: String, val quantity: Int, val requestId: String)
+
+class RunContext(val runId: String, val store: RunStore)
+
+class RunState(val id: String, val message: String) {
+    val events = MutableSharedFlow<String>(replay = 256, extraBufferCapacity = 256)
+    val steps = mutableListOf<JsonObject>()
+    var status: String = "running"
+    var answer: String = ""
+    var waitingFor: String? = null
+    var pendingApproval: CompletableDeferred<Boolean>? = null
+    var pendingApprovalDetail: JsonObject? = null
+
+    @Synchronized
+    fun record(event: JsonObject) {
+        steps += event
+        when (event["type"]?.jsonPrimitive?.content) {
+            "token" -> answer += event["text"]?.jsonPrimitive?.content ?: ""
+            "approval_required" -> {
+                status = "awaiting_approval"
+                waitingFor = "human approval"
+            }
+            "approval_decided" -> {
+                status = "running"
+                waitingFor = null
+            }
+            "completed" -> {
+                status = "completed"
+                waitingFor = null
+            }
+            "error" -> {
+                status = "failed"
+                waitingFor = null
+            }
+            "tool_started" -> waitingFor = event["name"]?.jsonPrimitive?.content
+            "tool_finished" -> waitingFor = "model"
+            "model_step" -> waitingFor = "model"
+        }
+        events.tryEmit(event.toString())
+    }
+
+    @Synchronized
+    fun snapshot(): JsonObject = buildJsonObject {
+        put("runId", id)
+        put("status", status)
+        put("message", message)
+        put("answer", answer)
+        waitingFor?.let { put("waitingFor", it) }
+        pendingApprovalDetail?.let { put("pendingApproval", it) }
+        putJsonArray("steps") { steps.forEach { add(it) } }
+    }
+}
+
+class RunStore {
+    private val runs = ConcurrentHashMap<String, RunState>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    fun get(id: String): RunState? = runs[id]
+
+    fun latest(): RunState? = runs.values.maxByOrNull { it.steps.size }
+
+    fun start(message: String, agentFor: (String) -> Agent<RunContext>): RunState {
+        val run = RunState(UUID.randomUUID().toString(), message)
+        runs[run.id] = run
+        run.record(step("run_started", "runId" to run.id))
+        scope.launch {
+            try {
+                agentFor(message).stream(message, RunContext(run.id, this@RunStore)).collect { event ->
+                    run.record(event.toStep())
+                }
+            } catch (e: KaitException) {
+                run.record(buildJsonObject {
+                    put("type", "error")
+                    put("code", e.code)
+                    put("message", e.message ?: "run failed")
+                })
+            } catch (e: Exception) {
+                run.record(step("error", "message" to (e.message ?: "run failed")))
+            }
+        }
+        return run
+    }
+
+    suspend fun awaitApproval(runId: String, input: PurchaseOrderInput): Boolean {
+        val run = runs[runId] ?: return false
+        val decision = CompletableDeferred<Boolean>()
+        val detail = buildJsonObject {
+            put("tool", "create_purchase_order")
+            put("storeId", input.storeId)
+            put("item", input.item)
+            put("quantity", input.quantity)
+            put("requestId", input.requestId)
+        }
+        synchronized(run) {
+            run.pendingApproval = decision
+            run.pendingApprovalDetail = detail
+        }
+        run.record(buildJsonObject {
+            put("type", "approval_required")
+            put("approval", detail)
+        })
+        val approved = withTimeoutOrNull(110_000) { decision.await() } ?: false
+        synchronized(run) {
+            run.pendingApproval = null
+            run.pendingApprovalDetail = null
+        }
+        run.record(buildJsonObject {
+            put("type", "approval_decided")
+            put("approved", approved)
+        })
+        return approved
+    }
+
+    fun decide(runId: String, approved: Boolean): Boolean {
+        val run = runs[runId] ?: return false
+        val pending = synchronized(run) { run.pendingApproval } ?: return false
+        return pending.complete(approved)
+    }
+}
+
+fun step(type: String, vararg fields: Pair<String, String>): JsonObject = buildJsonObject {
+    put("type", type)
+    fields.forEach { (key, value) -> put(key, value) }
+}
+
+fun AgentEvent.toStep(): JsonObject = when (this) {
+    is AgentEvent.Token -> step("token", "text" to text)
+    is AgentEvent.ToolStarted -> buildJsonObject {
+        put("type", "tool_started")
+        put("id", id)
+        put("name", name)
+        put("arguments", arguments)
+    }
+    is AgentEvent.ToolFinished -> buildJsonObject {
+        put("type", "tool_finished")
+        put("id", id)
+        put("name", name)
+        put("result", result)
+        put("isError", isError)
+        put("outcome", outcome.name)
+    }
+    is AgentEvent.Completed -> buildJsonObject {
+        put("type", "completed")
+        put("text", text)
+        put("finishReason", finishReason.name)
+        putJsonObject("usage") {
+            put("inputTokens", usage.inputTokens)
+            put("outputTokens", usage.outputTokens)
+        }
+    }
+}
+
+fun reactAgent(model: ChatModel): Agent<RunContext> = createAgent<RunContext> {
+    this.model = model
+    systemPrompt = "You are a restaurant operations assistant. " +
+        "Check sales with get_sales before ordering. " +
+        "Creating a purchase order needs human approval."
+    tools {
+        tool<SalesInput>("get_sales", "Get today's sales and stock signal for a store") { input ->
+            "Store ${input.storeId}: sales up 18% today, chicken stock covers about one day."
+        }
+        capability<PurchaseOrderInput>(
+            "create_purchase_order",
+            "Create a purchase order; requires human approval",
+        ) {
+            authorization { input, _ -> input.quantity in 1..500 }
+            approval = Approval.Required
+            approve { input, context -> context.store.awaitApproval(context.runId, input) }
+            idempotencyKey { input -> input.requestId }
+            execute { input, _, key ->
+                "Purchase order created: ${input.quantity} x ${input.item} for ${input.storeId} (key $key)."
+            }
+        }
+    }
+    middleware {
+        beforeModel { state, context ->
+            context.store.get(context.runId)?.record(
+                step("model_step", "messages" to state.messages.size.toString()),
+            )
+            state
+        }
+        afterModel { state, context ->
+            val last = state.messages.lastOrNull()
+            context.store.get(context.runId)?.record(
+                step("model_responded", "detail" to (last?.toString()?.take(160) ?: "")),
+            )
+            state
+        }
+    }
+}
+
+fun offlineModel(message: String): ChatModel {
+    val wantsOrder = listOf("order", "buy", "purchase", "restock").any { message.contains(it, ignoreCase = true) }
+    if (!wantsOrder) {
+        return FakeModel.ofSteps(
+            FakeStep.replyChunks(
+                "Offline demo model. ",
+                "Ask me to check sales and order more chicken ",
+                "to see tool steps and a human approval prompt.",
+            ),
+        )
+    }
+    return FakeModel.ofSteps(
+        FakeStep.ToolCallStep(
+            name = "get_sales",
+            text = "Checking today's sales first. ",
+            arguments = buildJsonObject { put("storeId", "taipei-1") },
+        ),
+        FakeStep.ToolCallStep(
+            name = "create_purchase_order",
+            text = "Sales are up and stock is low, so I will request approval to order. ",
+            arguments = buildJsonObject {
+                put("storeId", "taipei-1")
+                put("item", "chicken")
+                put("quantity", 40)
+                put("requestId", "demo-${System.nanoTime()}")
+            },
+        ),
+        FakeStep.replyChunks(
+            "Done. ",
+            "The order step above shows whether a human approved it; ",
+            "denied orders never execute.",
+        ),
+    )
+}
+
+fun modelFromEnvironment(message: String): ChatModel {
+    val apiKey = System.getenv("OPENAI_API_KEY")
+    if (apiKey.isNullOrBlank()) return offlineModel(message)
+    val model = System.getenv("OPENAI_MODEL") ?: "gpt-4o-mini"
+    return if (System.getenv("KAIT_API") == "responses") {
+        openAi(apiKey = apiKey, model = model, api = OpenAiApi.Responses)
+    } else {
+        openAi(apiKey = apiKey, model = model)
+    }
+}
+
+fun Application.reactChatModule(store: RunStore = RunStore()) {
+    routing {
+        get("/") {
+            val html = object {}.javaClass.getResourceAsStream("/index.html")!!.readBytes().decodeToString()
+            call.respondText(html, ContentType.Text.Html)
+        }
+        post("/chat") {
+            val body = Json.parseToJsonElement(call.receiveText()).jsonObject
+            val message = body["message"]?.jsonPrimitive?.content ?: ""
+            if (message.isBlank()) {
+                call.respond(HttpStatusCode.BadRequest, "message is required")
+                return@post
+            }
+            val run = store.start(message) { reactAgent(modelFromEnvironment(it)) }
+            call.respondTextWriter(ContentType.Text.EventStream) {
+                run.events.transformWhile { event ->
+                    emit(event)
+                    val type = Json.parseToJsonElement(event).jsonObject["type"]?.jsonPrimitive?.content
+                    type != "completed" && type != "error"
+                }.collect { event ->
+                    write("data: $event\n\n")
+                    flush()
+                }
+            }
+        }
+        get("/runs/{id}") {
+            val run = call.parameters["id"]?.let { store.get(it) }
+            if (run == null) {
+                call.respond(HttpStatusCode.NotFound, "run not found")
+            } else {
+                call.respondText(run.snapshot().toString(), ContentType.Application.Json)
+            }
+        }
+        post("/runs/{id}/approval") {
+            val id = call.parameters["id"] ?: ""
+            val body = Json.parseToJsonElement(call.receiveText()).jsonObject
+            val approved = body["approved"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
+            if (approved == null || !store.decide(id, approved)) {
+                call.respond(HttpStatusCode.Conflict, "no pending approval for this run")
+            } else {
+                call.respondText("""{"ok":true}""", ContentType.Application.Json)
+            }
+        }
+    }
+}
+
+fun main() {
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+    println("ReAct chat example: http://localhost:$port")
+    if (System.getenv("OPENAI_API_KEY").isNullOrBlank()) {
+        println("OPENAI_API_KEY is not set: using the offline demo model.")
+    }
+    embeddedServer(CIO, port = port) { reactChatModule() }.start(wait = true)
+}

@@ -11,3 +11,5 @@ include(":examples:ktor-chat")
 include(":examples:structured-output")
 include(":examples:fake-model-testing")
 include(":examples:ktor-streaming-middleware")
+
+include(":examples:react-chat")
