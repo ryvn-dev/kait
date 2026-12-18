@@ -1,0 +1,89 @@
+package dev.ryvn.kait
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.serializer
+
+public data class ToolResult(
+    public val toolCallId: String,
+    public val text: String,
+    public val isError: Boolean = false,
+)
+
+public class Tool internal constructor(
+    public val name: String,
+    public val description: String,
+    public val parameters: JsonObject,
+    internal val execute: suspend (JsonObject, Any?) -> String,
+) {
+    public val spec: ToolSpec = ToolSpec(name, description, parameters)
+}
+
+public data class ToolCallRequest(
+    public val call: ToolCall,
+    public val tool: Tool,
+) {
+    public val name: String get() = call.name
+    public val arguments: JsonObject get() = call.arguments
+}
+
+@DslMarker
+public annotation class KaitDsl
+
+@KaitDsl
+public class ToolsBuilder<C> public constructor() {
+    internal val tools: MutableList<Tool> = mutableListOf()
+
+    public fun build(): List<Tool> = tools.toList()
+
+    public inline fun <reified Input> tool(
+        name: String,
+        description: String,
+        noinline handler: suspend (Input) -> String,
+    ) {
+        tool(name, description, serializer<Input>()) { input, _ -> handler(input) }
+    }
+
+    public inline fun <reified Input> tool(
+        name: String,
+        description: String,
+        noinline handler: suspend (Input, C) -> String,
+    ) {
+        tool(name, description, serializer<Input>(), handler)
+    }
+
+    public fun <Input> tool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        handler: suspend (Input, C) -> String,
+    ) {
+        require(name.isNotBlank()) { "Tool name must not be blank." }
+        require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
+        val schema = try {
+            JsonSchema.from(serializer.descriptor)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("Tool '$name': ${e.message}", e)
+        }
+        tools += Tool(name, description, schema) { arguments, context ->
+            val input = try {
+                toolJson.decodeFromJsonElement(serializer, arguments)
+            } catch (e: Exception) {
+                throw ToolException(name, "Could not parse arguments for tool '$name': ${e.message}", e)
+            }
+            @Suppress("UNCHECKED_CAST")
+            handler(input, context as C)
+        }
+    }
+
+    public fun add(tool: Tool) {
+        require(tools.none { it.name == tool.name }) { "Duplicate tool name: '${tool.name}'." }
+        tools += tool
+    }
+}
+
+internal val toolJson: Json = Json {
+    ignoreUnknownKeys = true
+    isLenient = true
+}
