@@ -461,13 +461,18 @@ public open class Agent<C> internal constructor(
                     }
                     lastStructuredError = validationError
                     if (repairsUsed >= structuredRepairAttempts) {
+                        val domainReason = if (validation!!.kind == StructuredOutputFailure.Domain) {
+                            ": $validationError"
+                        } else {
+                            ""
+                        }
                         throw StructuredOutputException(
                             "Structured output for ${structured!!.typeName} failed " +
-                                "validation after ${repairsUsed + 1} attempt(s). " +
+                                "validation after ${repairsUsed + 1} attempt(s)$domainReason. " +
                                 "Inspect exception.causeKind, simplify the type, " +
                                 "or raise structuredRepairAttempts.",
                             kind = StructuredOutputFailure.RepairsExhausted,
-                            causeKind = validation!!.kind,
+                            causeKind = validation.kind,
                             attempts = repairsUsed + 1,
                         )
                     }
