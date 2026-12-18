@@ -284,6 +284,51 @@ class KaitKtorTest {
     }
 
     @Test
+    fun `sse with accepted text only sends no rejected text`() = testApplication {
+        application {
+            chatModule(
+                createAgent {
+                    model = FakeModel.scripted("bad answer", "good answer")
+                    retries = 0
+                    streamOnlyAcceptedText = true
+                    middleware {
+                        afterModel { state ->
+                            val answer = state.messages.lastOrNull()
+                                as? dev.ryvn.kait.Message.Assistant
+                            if (answer?.text == "bad answer") reask("again")
+                            state
+                        }
+                    }
+                },
+            )
+        }
+        val body = postChat("""{"message":"Hi"}""", path = "/chat/stream").bodyAsText()
+        assertTrue(!body.contains("bad answer"), body)
+        assertTrue(body.contains("good answer"), body)
+        assertTrue(body.contains("event: completed"), body)
+    }
+
+    @Test
+    fun `sse at the reask bound ends with answer_rejected error`() = testApplication {
+        application {
+            chatModule(
+                createAgent {
+                    model = FakeModel.scripted("bad", "bad", "bad")
+                    retries = 0
+                    streamOnlyAcceptedText = true
+                    middleware {
+                        afterModel { state -> reask("no") }
+                    }
+                },
+            )
+        }
+        val body = postChat("""{"message":"Hi"}""", path = "/chat/stream").bodyAsText()
+        assertTrue(body.contains("event: error"), body)
+        assertTrue(body.contains("answer_rejected"), body)
+        assertTrue(body.contains("KAIT-E121"), body)
+    }
+
+    @Test
     fun `sse provider failure ends with terminal error event`() = testApplication {
         application {
             chatModule(

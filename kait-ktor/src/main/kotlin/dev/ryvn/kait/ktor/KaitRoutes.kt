@@ -363,6 +363,11 @@ private fun kaitErrorByCode(
         "model_refusal", "The model refused the request. Rephrase it.",
         retryable = false, code = code,
     )
+    "KAIT-E121" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+        "answer_rejected",
+        "The model's answer was rejected and no accepted answer was produced.",
+        retryable = false, code = code,
+    )
     "KAIT-E105" -> HttpStatusCode.BadGateway to errorResponse(
         "structured_output",
         "The model did not return valid structured output. Retry.",
