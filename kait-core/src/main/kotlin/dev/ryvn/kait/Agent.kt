@@ -1,0 +1,564 @@
+package dev.ryvn.kait
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+@KaitDsl
+public class AgentBuilder<C> internal constructor() {
+    public var model: ChatModel? = null
+
+    public var systemPrompt: String? = null
+
+    public var checkpointer: Checkpointer? = null
+
+    public var maxSteps: Int = 8
+
+    public var maxParallelTools: Int = 8
+
+    public var timeout: Duration? = 120.seconds
+
+    public var retries: Int = 3
+
+    public var temperature: Double? = null
+
+    public var throwOnToolError: Boolean = false
+
+    internal val toolsBuilder = ToolsBuilder<C>()
+    internal val middlewareBuilder = MiddlewareBuilder<C>()
+
+    public fun tools(block: ToolsBuilder<C>.() -> Unit) {
+        toolsBuilder.block()
+    }
+
+    public fun middleware(block: MiddlewareBuilder<C>.() -> Unit) {
+        middlewareBuilder.block()
+    }
+
+    internal fun build(): Agent<C> {
+        val model = requireNotNull(model) { "createAgent requires a model: model = ..." }
+        require(maxSteps > 0) { "maxSteps must be positive." }
+        require(maxParallelTools > 0) { "maxParallelTools must be positive." }
+        val userMiddleware = middlewareBuilder.middleware.toList()
+        val middleware = if (retries > 0 && userMiddleware.none { it is RetryMiddleware<*> }) {
+            listOf<AgentMiddleware<C>>(RetryMiddleware(retries)) + userMiddleware
+        } else {
+            userMiddleware
+        }
+        val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
+        val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
+        require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
+        return Agent(config(model, tools, middleware))
+    }
+
+    internal fun config(
+        model: ChatModel,
+        tools: List<Tool>,
+        middleware: List<AgentMiddleware<C>>,
+    ): AgentConfig<C> = AgentConfig(
+            model = model,
+            systemPrompt = systemPrompt,
+            tools = tools,
+            middleware = middleware,
+            checkpointer = checkpointer,
+            maxSteps = maxSteps,
+            maxParallelTools = maxParallelTools,
+            timeout = timeout,
+            temperature = temperature,
+            throwOnToolError = throwOnToolError,
+    )
+}
+
+internal class AgentConfig<C>(
+    val model: ChatModel,
+    val systemPrompt: String?,
+    val tools: List<Tool>,
+    val middleware: List<AgentMiddleware<C>>,
+    val checkpointer: Checkpointer?,
+    val maxSteps: Int,
+    val maxParallelTools: Int,
+    val timeout: Duration?,
+    val temperature: Double?,
+    val throwOnToolError: Boolean,
+)
+
+/** Creates an [Agent] from a model, tools, and middleware. */
+public fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
+    AgentBuilder<Unit>().apply(block).buildSimple()
+
+@JvmName("createAgentWithContext")
+public fun <C> createAgent(block: AgentBuilder<C>.() -> Unit): Agent<C> =
+    AgentBuilder<C>().apply(block).build()
+
+internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent {
+    val model = requireNotNull(model) { "createAgent requires a model: model = ..." }
+    require(maxSteps > 0) { "maxSteps must be positive." }
+    require(maxParallelTools > 0) { "maxParallelTools must be positive." }
+    val userMiddleware = middlewareBuilder.middleware.toList()
+    val middleware = if (retries > 0 && userMiddleware.none { it is RetryMiddleware<*> }) {
+        listOf<AgentMiddleware<Unit>>(RetryMiddleware(retries)) + userMiddleware
+    } else {
+        userMiddleware
+    }
+    val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
+    val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
+    require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
+    return SimpleAgent(config(model, tools, middleware))
+}
+
+public open class Agent<C> internal constructor(
+    private val config: AgentConfig<C>,
+) {
+    private val model: ChatModel = config.model
+    private val systemPrompt: String? = config.systemPrompt
+    private val tools: List<Tool> = config.tools
+    private val middleware: List<AgentMiddleware<C>> = config.middleware
+    private val checkpointer: Checkpointer? = config.checkpointer
+    private val maxSteps: Int = config.maxSteps
+    private val maxParallelTools: Int = config.maxParallelTools
+    private val timeout: Duration? = config.timeout
+    private val temperature: Double? = config.temperature
+    private val throwOnToolError: Boolean = config.throwOnToolError
+    private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
+    private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
+    private val threadLocks = ThreadLocks()
+    public suspend fun invoke(message: String, context: C): AgentResult =
+        invoke(message, null, context)
+
+    public suspend fun invoke(
+        message: String,
+        threadId: String?,
+        context: C,
+    ): AgentResult =
+        run(message, threadId, context, responseSchema = null, responseSchemaName = null, emit = null)
+
+    @JvmName("invokeStructured")
+    public suspend inline fun <reified T> invoke(message: String, context: C): T =
+        invokeStructured(message, null, context, serializer<T>())
+
+    @JvmName("invokeStructuredInThread")
+    public suspend inline fun <reified T> invoke(
+        message: String,
+        threadId: String?,
+        context: C,
+    ): T = invokeStructured(message, threadId, context, serializer<T>())
+
+    @PublishedApi
+    internal suspend fun <T> invokeStructured(
+        message: String,
+        threadId: String?,
+        context: C,
+        serializer: kotlinx.serialization.KSerializer<T>,
+    ): T {
+        val schema = schemaCache.getOrPut(serializer.descriptor.serialName) {
+            JsonSchema.from(serializer.descriptor)
+        }
+        val schemaName = serializer.descriptor.serialName.substringAfterLast('.')
+        var prompt = message
+        var lastError: Exception? = null
+        repeat(2) {
+            val result = run(
+                message = prompt,
+                threadId = threadId,
+                context = context,
+                responseSchema = schema,
+                responseSchemaName = schemaName,
+                emit = null,
+            )
+            if (result.finishReason == FinishReason.LENGTH) {
+                throw StructuredOutputException(
+                    "Model output was truncated (finishReason=LENGTH) before the " +
+                        "${serializer.descriptor.serialName} JSON was complete. Raise the " +
+                        "provider max output tokens or shorten the prompt, then retry.",
+                )
+            }
+            try {
+                return structuredJson.decodeFromString(serializer, stripCodeFences(result.text))
+            } catch (e: Exception) {
+                lastError = e
+                prompt = message +
+                    "\n\nYour previous reply could not be parsed as JSON matching the " +
+                    "required schema (${e.message}). Reply with only the JSON object, " +
+                    "no other text."
+            }
+        }
+        throw StructuredOutputException(
+            "Could not parse the model reply as ${serializer.descriptor.serialName}: " +
+                "${lastError?.message}",
+            lastError,
+        )
+    }
+
+    public fun stream(message: String, context: C): Flow<AgentEvent> =
+        stream(message, null, context)
+
+    public fun stream(
+        message: String,
+        threadId: String?,
+        context: C,
+    ): Flow<AgentEvent> = flow {
+        val result = run(
+            message, threadId, context, responseSchema = null, responseSchemaName = null,
+        ) { event ->
+            emit(event)
+        }
+        emit(AgentEvent.Completed(result.text, result.usage, result.finishReason))
+    }
+
+    private suspend fun run(
+        message: String,
+        threadId: String?,
+        context: C,
+        responseSchema: kotlinx.serialization.json.JsonObject?,
+        responseSchemaName: String?,
+        emit: (suspend (AgentEvent) -> Unit)?,
+    ): AgentResult {
+        val body: suspend () -> AgentResult = {
+            if (threadId != null && checkpointer != null) {
+                threadLocks.withLock(threadId) {
+                    runLoop(message, threadId, context, responseSchema, responseSchemaName, emit)
+                }
+            } else {
+                runLoop(message, threadId, context, responseSchema, responseSchemaName, emit)
+            }
+        }
+        return if (timeout != null) withTimeout(timeout) { body() } else body()
+    }
+
+    private suspend fun runLoop(
+        message: String,
+        threadId: String?,
+        context: C,
+        responseSchema: kotlinx.serialization.json.JsonObject?,
+        responseSchemaName: String?,
+        emit: (suspend (AgentEvent) -> Unit)?,
+    ): AgentResult {
+        val history = if (threadId != null && checkpointer != null) {
+            checkpointer.load(threadId)
+        } else {
+            emptyList()
+        }
+        val messages = ArrayList<Message>(history.size + 4)
+        messages.addAll(history)
+        messages.add(Message.User(message))
+        var usage = Usage()
+        var step = 0
+
+        fun snapshot(): AgentState =
+            AgentState(java.util.Collections.unmodifiableList(messages.toList()), step, usage)
+
+        fun adopt(state: AgentState, previous: AgentState) {
+            if (state.messages !== previous.messages) {
+                messages.clear()
+                messages.addAll(state.messages)
+            }
+            usage = state.usage
+        }
+
+        var failure: Throwable? = null
+        var result: AgentResult? = null
+        try {
+            for (mw in middleware) {
+                val before = snapshot()
+                adopt(mw.beforeAgent(before, context), before)
+            }
+
+            while (true) {
+                if (step >= maxSteps) throw MaxStepsExceededException(maxSteps)
+                for (mw in middleware) {
+                    val before = snapshot()
+                    adopt(mw.beforeModel(before, context), before)
+                }
+
+                val request = ModelRequest(
+                    model = model,
+                    messages = requestMessages(messages, responseSchema),
+                    tools = toolSpecs,
+                    step = step,
+                    temperature = temperature,
+                    responseSchema = responseSchema,
+                    responseSchemaName = responseSchemaName,
+                )
+                val response = callModel(request, context, emit)
+                messages.add(response.message)
+                usage += response.usage ?: Usage()
+                for (mw in middleware.asReversed()) {
+                    val before = snapshot()
+                    adopt(mw.afterModel(before, context), before)
+                }
+
+                val toolCalls = response.message.toolCalls
+                if (toolCalls.isEmpty()) {
+                    result = AgentResult(
+                        text = response.message.text,
+                        messages = messages.toList(),
+                        usage = usage,
+                        finishReason = response.finishReason,
+                    )
+                    break
+                }
+
+                val toolResults = if (response.finishReason == FinishReason.LENGTH) {
+                    toolCalls.map { call ->
+                        toolError(
+                            call,
+                            "Model output was truncated (finishReason=LENGTH) during " +
+                                "tool call '${call.name}', so it was not executed. " +
+                                "Call the tool again with complete arguments.",
+                            emit,
+                        )
+                    }
+                } else {
+                    executeTools(toolCalls, context, emit)
+                }
+                for (toolResult in toolResults) {
+                    messages.add(
+                        Message.ToolResult(
+                            toolCallId = toolResult.toolCallId,
+                            text = toolResult.text,
+                            isError = toolResult.isError,
+                        ),
+                    )
+                }
+                step++
+            }
+        } catch (e: Exception) {
+            failure = e
+        }
+
+        var afterFailure: Exception? = null
+        withContext(NonCancellable) {
+            for (mw in middleware.asReversed()) {
+                try {
+                    val before = snapshot()
+                    adopt(mw.afterAgent(before, context), before)
+                } catch (e: Exception) {
+                    if (afterFailure == null) afterFailure = e
+                    else afterFailure!!.addSuppressed(e)
+                }
+            }
+        }
+
+        if (failure != null) {
+            afterFailure?.let { failure.addSuppressed(it) }
+            throw failure
+        }
+        if (afterFailure != null) throw afterFailure
+
+        val finalResult = result!!.copy(messages = messages.toList(), usage = usage)
+        if (threadId != null && checkpointer != null) {
+            try {
+                checkpointer.save(threadId, finalResult.messages)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw CheckpointException(
+                    finalResult,
+                    "Run completed but saving history for thread '$threadId' failed: " +
+                        "${e.message}. The answer is in exception.result; fix the " +
+                        "checkpointer before the next run on this thread.",
+                    e,
+                )
+            }
+        }
+        return finalResult
+    }
+
+    private fun requestMessages(
+        messages: List<Message>,
+        responseSchema: kotlinx.serialization.json.JsonObject?,
+    ): List<Message> {
+        val prefix = mutableListOf<Message>()
+        if (systemPrompt != null) prefix.add(Message.System(systemPrompt))
+        if (responseSchema != null) {
+            prefix.add(
+                Message.System(
+                    "Reply with only a JSON object matching this JSON schema, " +
+                        "no other text: $responseSchema",
+                ),
+            )
+        }
+        return if (prefix.isEmpty()) messages.toList() else prefix + messages
+    }
+
+    private suspend fun callModel(
+        request: ModelRequest,
+        context: C,
+        emit: (suspend (AgentEvent) -> Unit)?,
+    ): ModelResponse {
+        var handler: suspend (ModelRequest) -> ModelResponse = { req ->
+            if (emit == null) {
+                req.model.complete(req)
+            } else {
+                collectStream(req, emit)
+            }
+        }
+        for (mw in middleware.asReversed()) {
+            val next = handler
+            handler = { req -> mw.wrapModelCall(req, context, next) }
+        }
+        return handler(request)
+    }
+
+    private suspend fun collectStream(
+        request: ModelRequest,
+        emit: suspend (AgentEvent) -> Unit,
+    ): ModelResponse {
+        val text = StringBuilder()
+        var toolCalls: List<ToolCall> = emptyList()
+        var usage: Usage? = null
+        var finishReason = FinishReason.STOP
+        request.model.stream(request).collect { chunk ->
+            if (chunk.textDelta.isNotEmpty()) {
+                text.append(chunk.textDelta)
+                emit(AgentEvent.Token(chunk.textDelta))
+            }
+            if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
+            if (chunk.usage != null) usage = chunk.usage
+            if (chunk.finishReason != null) finishReason = chunk.finishReason
+        }
+        if (toolCalls.isNotEmpty() && finishReason == FinishReason.STOP) {
+            finishReason = FinishReason.TOOL_CALLS
+        }
+        return ModelResponse(Message.Assistant(text.toString(), toolCalls), usage, finishReason)
+    }
+
+    private suspend fun executeTools(
+        calls: List<ToolCall>,
+        context: C,
+        emit: (suspend (AgentEvent) -> Unit)?,
+    ): List<ToolResult> {
+        if (calls.size == 1) return listOf(executeTool(calls.single(), context, emit))
+        val emitMutex = Mutex()
+        val guardedEmit: (suspend (AgentEvent) -> Unit)? = emit?.let { target ->
+            { event: AgentEvent -> emitMutex.withLock { target(event) } }
+        }
+        val semaphore = Semaphore(maxParallelTools)
+        return coroutineScope {
+            calls.map { call ->
+                async { semaphore.withPermit { executeTool(call, context, guardedEmit) } }
+            }.awaitAll()
+        }
+    }
+
+    private suspend fun executeTool(
+        call: ToolCall,
+        context: C,
+        emit: (suspend (AgentEvent) -> Unit)?,
+    ): ToolResult {
+        if (call.argumentsError != null) {
+            return toolError(
+                call,
+                "Arguments for tool '${call.name}' were not valid JSON " +
+                    "(${call.argumentsError}), so the tool was not executed. " +
+                    "Call the tool again with arguments matching its schema.",
+                emit,
+            )
+        }
+        val tool = toolsByName[call.name]
+            ?: return toolError(call, "Unknown tool '${call.name}'.", emit)
+        emit?.invoke(AgentEvent.ToolStarted(call.name, call.arguments))
+
+        var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
+            try {
+                ToolResult(call.id, req.tool.execute(req.arguments, context))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (throwOnToolError) {
+                    throw if (e is ToolException) e
+                    else ToolException(call.name, "Tool '${call.name}' failed: ${e.message}", e)
+                }
+                ToolResult(call.id, "Error: ${e.message ?: e::class.simpleName}", isError = true)
+            }
+        }
+        for (mw in middleware.asReversed()) {
+            val next = handler
+            handler = { req -> mw.wrapToolCall(req, context, next) }
+        }
+        val result = handler(ToolCallRequest(call, tool))
+        emit?.invoke(AgentEvent.ToolFinished(call.name, result.text, result.isError))
+        return result
+    }
+
+    private suspend fun toolError(
+        call: ToolCall,
+        message: String,
+        emit: (suspend (AgentEvent) -> Unit)?,
+    ): ToolResult {
+        if (throwOnToolError) throw ToolException(call.name, message)
+        emit?.invoke(AgentEvent.ToolStarted(call.name, call.arguments))
+        emit?.invoke(AgentEvent.ToolFinished(call.name, message, isError = true))
+        return ToolResult(call.id, "Error: $message", isError = true)
+    }
+}
+
+private val schemaCache =
+    java.util.concurrent.ConcurrentHashMap<String, kotlinx.serialization.json.JsonObject>()
+
+private val structuredJson = Json {
+    ignoreUnknownKeys = true
+    isLenient = true
+}
+
+private fun stripCodeFences(text: String): String {
+    val trimmed = text.trim()
+    if (!trimmed.startsWith("```")) return trimmed
+    return trimmed
+        .removePrefix("```json")
+        .removePrefix("```")
+        .removeSuffix("```")
+        .trim()
+}
+
+private class ThreadLocks {
+    private class Entry {
+        val mutex = Mutex()
+        var refs = 0
+    }
+
+    private val entries = HashMap<String, Entry>()
+
+    suspend fun <T> withLock(threadId: String, block: suspend () -> T): T {
+        val entry = synchronized(entries) {
+            entries.getOrPut(threadId) { Entry() }.also { it.refs++ }
+        }
+        try {
+            return entry.mutex.withLock { block() }
+        } finally {
+            synchronized(entries) {
+                if (--entry.refs == 0) entries.remove(threadId, entry)
+            }
+        }
+    }
+}
+
+public class SimpleAgent internal constructor(
+    config: AgentConfig<Unit>,
+) : Agent<Unit>(config) {
+    public suspend fun invoke(message: String, threadId: String? = null): AgentResult =
+        invoke(message, threadId, Unit)
+
+    @JvmName("invokeStructuredSimple")
+    public suspend inline fun <reified T> invoke(
+        message: String,
+        threadId: String? = null,
+    ): T = invoke<T>(message, threadId, Unit)
+
+    public fun stream(message: String, threadId: String? = null): Flow<AgentEvent> =
+        stream(message, threadId, Unit)
+}
