@@ -43,6 +43,7 @@ class MergeFindingsTest {
 
     @Test
     fun `gate rejection notifies observers without counting as tool call`() = runTest {
+        var executed = 0
         val rejected = mutableListOf<String>()
         val observer = object : AgentMiddleware<Unit> {
             override suspend fun onToolRejected(
@@ -55,18 +56,22 @@ class MergeFindingsTest {
         }
         val agent = createAgent {
             model = FakeModel.ofSteps(
+                FakeStep.toolCall("work", buildJsonObject { put("value", "blocked") }),
                 FakeStep.toolCall("work", buildJsonObject { put("value", "v") }),
                 FakeStep.reply("done"),
             )
-            restrictTools("deny") { _, _ -> ToolDecision.Deny("closed") }
-            tools { readTool<MergeInput>("work", "Work") { "ok" } }
+            restrictTools("deny") { request, _ ->
+                if ("blocked" in request.arguments.toString()) ToolDecision.Deny("closed") else ToolDecision.Allow
+            }
+            tools { readTool<MergeInput>("work", "Work") { executed++; "ok" } }
             middleware {
                 use(toolCallLimitMiddleware(1))
                 use(observer)
             }
         }
-        agent.invoke("go")
+        assertEquals("done", agent.invoke("go").text)
         assertEquals(listOf("work:KAIT-E114"), rejected)
+        assertEquals(1, executed)
     }
 
     @Test
@@ -193,7 +198,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<MergeInput>("work", "Work", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
+                writeTool<MergeInput>("work", "Work", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -218,7 +223,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<MergeInput>("work", "Work", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
+                writeTool<MergeInput>("work", "Work", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
             }
         }
         assertEquals("done", agent.invoke("go").text)

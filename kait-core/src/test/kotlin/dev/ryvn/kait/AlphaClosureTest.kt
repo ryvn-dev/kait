@@ -52,7 +52,7 @@ class AlphaClosureTest {
     }
 
     @Test
-    fun `denied capability emits rejected terminal event and does not execute`() = runTest {
+    fun `denied write tool emits rejected terminal event and does not execute`() = runTest {
         var executed = 0
         val agent = createAgent {
             model = FakeModel.ofSteps(
@@ -66,7 +66,7 @@ class AlphaClosureTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<CreateOrder>("purchase.create", "Create", allow = { input, context -> if ((false)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
+                writeTool<CreateOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
                         "created" }
             }
         }
@@ -78,7 +78,7 @@ class AlphaClosureTest {
     }
 
     @Test
-    fun `denied capability with throwOnToolError emits rejected terminal before throwing`() =
+    fun `denied write tool with throwOnToolError emits rejected terminal before throwing`() =
         runTest {
             val agent = createAgent {
                 model = FakeModel.ofSteps(
@@ -93,7 +93,7 @@ class AlphaClosureTest {
                 )
                 throwOnToolError = true
                 tools {
-                    writeTool<CreateOrder>("purchase.create", "Create", allow = { input, context -> if ((false)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
+                    writeTool<CreateOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
                 }
             }
             val events = mutableListOf<AgentEvent>()

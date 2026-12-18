@@ -57,7 +57,7 @@ class CapabilityMiddlewareTest {
         }
 
     @Test
-    fun `write capability denied by its own authorization under budget guardrail and a restriction`() =
+    fun `write tool denied by its own allow check under budget guardrail and a restriction`() =
         runTest {
             val allowedCounters = Counters()
             val allowed = guardedAgent(allowedCounters).invoke("order", Caller(canOrder = true))
@@ -77,7 +77,7 @@ class CapabilityMiddlewareTest {
         }
 
     @Test
-    fun `thrown authorization denial under middleware stays typed and executes nothing`() = runTest {
+    fun `allow denial thrown under middleware stays typed and executes nothing`() = runTest {
         val counters = Counters()
         val error = assertFailsWith<ToolDeniedException> {
             guardedAgent(counters, throwOnError = true).invoke("order", Caller(canOrder = false))

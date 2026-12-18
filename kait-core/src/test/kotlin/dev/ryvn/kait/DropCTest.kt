@@ -33,7 +33,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<DropCOrder>("purchase.create", "Create", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }) { _, _, key -> seenByExecute += key
+                writeTool<DropCOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }) { _, _, key -> seenByExecute += key
                         "created" }
             }
             middleware {
@@ -62,7 +62,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<DropCOrder>("purchase.create", "Create", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> " " }) { _ -> executed++
+                writeTool<DropCOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> " " }) { _ -> executed++
                         "created" }
             }
         }
@@ -146,7 +146,7 @@ class DropCTest {
     }
 
     @Test
-    fun `write capability retry reuses the declared idempotency key`() = runTest {
+    fun `write tool retry reuses the declared idempotency key`() = runTest {
         val keys = mutableListOf<String>()
         val agent = createAgent {
             model = FakeModel.ofSteps(
@@ -157,7 +157,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<DropCOrder>("purchase.create", "Create", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _, _, key -> keys += key
+                writeTool<DropCOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.requestId }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _, _, key -> keys += key
                         if (keys.size < 2) throw IllegalStateException("lost response")
                         "created" }
             }
@@ -172,7 +172,7 @@ class DropCTest {
             createAgent {
                 model = FakeModel.scripted("x")
                 tools {
-                    writeTool<DropCOrder>("purchase.create", "Create", allow = { input, context -> if ((true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _ -> "created" }
+                    writeTool<DropCOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _ -> "created" }
                 }
             }
         }

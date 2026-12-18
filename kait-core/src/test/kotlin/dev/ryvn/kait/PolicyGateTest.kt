@@ -46,7 +46,7 @@ class PolicyGateTest {
     }
 
     @Test
-    fun `capability authorization denial outcome is policy rejected`() = runTest {
+    fun `allow denial under throwOnToolError has outcome rejected`() = runTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall(
@@ -60,7 +60,7 @@ class PolicyGateTest {
             )
             throwOnToolError = true
             tools {
-                writeTool<CreateOrder>("purchase.create", "Create", allow = { input, context -> if ((false)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
+                writeTool<CreateOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
             }
         }
         val error = assertFailsWith<ToolDeniedException> { agent.invoke("go") }
@@ -94,7 +94,7 @@ class PolicyGateTest {
         )
         restrictTools("gate") { _, _ -> decision }
         tools {
-            writeTool<CreateOrder>("purchase.create", "Create", allow = { input, context -> if ((authorized)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executions.incrementAndGet()
+            writeTool<CreateOrder>("purchase.create", "Create", allow = { _, _ -> if (authorized) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executions.incrementAndGet()
                     "created" }
         }
         middleware {
@@ -106,7 +106,7 @@ class PolicyGateTest {
     }
 
     @Test
-    fun `a caching middleware cannot return data for a tool denied by its capability`() = runTest {
+    fun `a caching middleware cannot return data for a tool denied by its allow check`() = runTest {
         val executions = java.util.concurrent.atomic.AtomicInteger(0)
         val cacheHits = java.util.concurrent.atomic.AtomicInteger(0)
         val agent = cachingAgent(executions, cacheHits, authorized = false, ToolDecision.Allow)
