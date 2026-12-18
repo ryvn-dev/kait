@@ -122,4 +122,18 @@ class ReviewDefectsTest {
             events.filterIsInstance<AgentEvent.Token>().joinToString("") { it.text },
         )
     }
+
+    @Test
+    fun anExampleObjectInProseIsNotTakenAsTheAnswer() = runTest {
+        val model = FakeModel.scripted(
+            """For example {"label":"negative","score":0.1} would be wrong. Answer: {"label":"positive","score":0.9}""",
+            """{"label":"positive","score":0.9}""",
+        )
+        val agent = createAgent {
+            this.model = model
+            retries = 0
+        }
+        assertEquals(0.9, agent.invoke<BatchSentiment>("Classify").score)
+    }
+
 }

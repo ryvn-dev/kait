@@ -281,7 +281,14 @@ public open class Agent<C> internal constructor(
             typeName = serializer.descriptor.serialName,
             validate = { text ->
                 val json = extractJsonObject(text)
-                if (json == null) {
+                if (json != null && hasSecondJsonObject(text)) {
+                    lastRawReply = text
+                    StructuredValidation(
+                        "several JSON objects in the reply; reply with one JSON object",
+                        StructuredOutputFailure.Parse,
+                        rawReply = text,
+                    )
+                } else if (json == null) {
                     lastRawReply = text
                     StructuredValidation(
                         "no JSON object found in the reply",
@@ -1173,7 +1180,17 @@ private val structuredJson = Json {
 }
 
 private fun extractJsonObject(text: String): String? {
-    val start = text.indexOf('{')
+    val range = jsonObjectRange(text, 0) ?: return null
+    return text.substring(range)
+}
+
+private fun hasSecondJsonObject(text: String): Boolean {
+    val first = jsonObjectRange(text, 0) ?: return false
+    return jsonObjectRange(text, first.last + 1) != null
+}
+
+private fun jsonObjectRange(text: String, from: Int): IntRange? {
+    val start = text.indexOf('{', from)
     if (start < 0) return null
     var depth = 0
     var inString = false
@@ -1187,11 +1204,11 @@ private fun extractJsonObject(text: String): String? {
             !inString && ch == '{' -> depth++
             !inString && ch == '}' -> {
                 depth--
-                if (depth == 0) return text.substring(start, i + 1)
+                if (depth == 0) return start..i
             }
         }
     }
-    return text.substring(start)
+    return start until text.length
 }
 
 private fun repairMessage(validation: StructuredValidation): String = when {
