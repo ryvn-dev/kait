@@ -14,6 +14,8 @@ public enum class RunOutcome {
     CheckpointFailure,
     CleanupFailure,
     AuthorizationDenied,
+    PolicyRejected,
+    AwaitingApproval,
 }
 
 public sealed class KaitException(
@@ -125,7 +127,7 @@ public class ToolAuthorizationException(
 ) : KaitException(
     "KAIT-E109: $message",
     cause,
-    RunOutcome.AuthorizationDenied,
+    RunOutcome.PolicyRejected,
     "KAIT-E109",
 )
 
@@ -135,4 +137,4 @@ public class ToolApprovalDeniedException(
         "so it was not executed. Ask the approver again only with new " +
         "information, or choose a read-only alternative.",
     cause: Throwable? = null,
-) : KaitException("KAIT-E110: $message", cause, RunOutcome.NeedsHuman, "KAIT-E110")
+) : KaitException("KAIT-E110: $message", cause, RunOutcome.AwaitingApproval, "KAIT-E110")

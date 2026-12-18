@@ -74,7 +74,7 @@ class CapabilityMiddlewareTest {
             val counters = Counters()
             val denied = guardedAgent(counters).invoke("order", Caller(canOrder = false))
             assertEquals(0, counters.executions.get())
-            assertEquals(1, counters.approvals.get())
+            assertEquals(0, counters.approvals.get())
             assertEquals(allowedCounters.guardrailChecks.get(), counters.guardrailChecks.get())
             assertEquals("done", denied.text)
             val toolResult = denied.messages.filterIsInstance<Message.ToolResult>().single()
@@ -91,8 +91,8 @@ class CapabilityMiddlewareTest {
             guardedAgent(counters, throwOnError = true).invoke("order", Caller(canOrder = false))
         }
         assertEquals("KAIT-E109", error.code)
-        assertEquals(RunOutcome.AuthorizationDenied, error.outcome)
+        assertEquals(RunOutcome.PolicyRejected, error.outcome)
         assertEquals(0, counters.executions.get())
-        assertEquals(1, counters.approvals.get())
+        assertEquals(0, counters.approvals.get())
     }
 }

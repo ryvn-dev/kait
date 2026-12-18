@@ -344,6 +344,14 @@ private fun kaitErrorByCode(
         "approval_denied", "The requested action was not approved.",
         retryable = false, code = code,
     )
+    "KAIT-E115" -> HttpStatusCode.Forbidden to errorResponse(
+        "policy_rejected", "The requested action was rejected by policy.",
+        retryable = false, code = code,
+    )
+    "KAIT-E116" -> HttpStatusCode.Forbidden to errorResponse(
+        "awaiting_approval", "The requested action is awaiting approval.",
+        retryable = false, code = code,
+    )
     "KAIT-E108" -> HttpStatusCode.UnprocessableEntity to errorResponse(
         "needs_human", "The request needs human review before it can proceed.",
         retryable = false, code = code,

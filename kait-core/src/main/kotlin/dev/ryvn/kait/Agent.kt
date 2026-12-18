@@ -51,6 +51,16 @@ public class AgentBuilder<C> internal constructor() {
 
     internal val toolsBuilder = ToolsBuilder<C>()
     internal val middlewareBuilder = MiddlewareBuilder<C>()
+    internal val policies: MutableList<ToolPolicy<C>> = mutableListOf()
+
+    public fun policy(
+        name: String,
+        decide: suspend (ToolCallRequest, C) -> PolicyDecision,
+    ) {
+        require(name.isNotBlank()) { "Policy name must not be blank." }
+        require(policies.none { it.name == name }) { "Duplicate policy name: '$name'." }
+        policies += ToolPolicy(name, decide)
+    }
 
     public fun tools(block: ToolsBuilder<C>.() -> Unit) {
         toolsBuilder.block()
@@ -76,14 +86,16 @@ public class AgentBuilder<C> internal constructor() {
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-        return Agent(config(model, tools, middleware))
+        return Agent(config(model, tools, middleware, policies.toList()))
     }
 
     internal fun config(
         model: ChatModel,
         tools: List<Tool>,
         middleware: List<AgentMiddleware<C>>,
+        policies: List<ToolPolicy<C>> = emptyList(),
     ): AgentConfig<C> = AgentConfig(
+            policies = policies,
             model = model,
             systemPrompt = systemPrompt,
             tools = tools,
@@ -101,6 +113,7 @@ public class AgentBuilder<C> internal constructor() {
 }
 
 internal class AgentConfig<C>(
+    val policies: List<ToolPolicy<C>> = emptyList(),
     val model: ChatModel,
     val systemPrompt: String?,
     val tools: List<Tool>,
@@ -140,7 +153,7 @@ internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent {
     val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
     val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
     require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-    return SimpleAgent(config(model, tools, middleware))
+    return SimpleAgent(config(model, tools, middleware, policies.toList()))
 }
 
 public open class Agent<C> internal constructor(
@@ -150,6 +163,7 @@ public open class Agent<C> internal constructor(
     private val systemPrompt: String? = config.systemPrompt
     private val tools: List<Tool> = config.tools
     private val middleware: List<AgentMiddleware<C>> = config.middleware
+    private val policies: List<ToolPolicy<C>> = config.policies
     private val checkpointer: Checkpointer? = config.checkpointer
     private val maxSteps: Int = config.maxSteps
     private val maxParallelTools: Int = config.maxParallelTools
@@ -174,6 +188,7 @@ public open class Agent<C> internal constructor(
         structuredRepairAttempts = structuredRepairAttempts,
         cleanupTimeout = cleanupTimeout,
         throwOnToolError = throwOnToolError,
+        policies = policies,
     )
 
     public fun manifestJson(): String =
@@ -699,7 +714,6 @@ public open class Agent<C> internal constructor(
 
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
             try {
-                req.tool.guard?.invoke(req.arguments, context)?.let { throw it }
                 ToolResult(call.id, req.tool.execute(req.arguments, context))
             } catch (e: TimeoutCancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
@@ -743,12 +757,21 @@ public open class Agent<C> internal constructor(
             handler = { req -> mw.wrapToolCall(req, context, next) }
         }
         val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
+        val request = ToolCallRequest(call, tool, runId, declaredKey)
         val result = try {
-            handler(ToolCallRequest(call, tool, runId, declaredKey))
+            enforcePolicyGate(request, tool, context)?.let { denial ->
+                if (throwOnToolError) throw denial
+                return finishTool(call, emit, ToolResult(
+                    call.id, "Error: ${denial.message}", isError = true,
+                    outcome = ToolCallOutcome.Rejected,
+                ))
+            }
+            handler(request)
         } catch (e: Throwable) {
             val outcome = when {
                 e is CancellationException -> ToolCallOutcome.Cancelled
                 e is ToolAuthorizationException || e is ToolApprovalDeniedException ||
+                    e is PolicyRejectedException || e is AwaitingApprovalException ||
                     e::class.simpleName == "ToolDeniedException" ->
                     ToolCallOutcome.Rejected
                 else -> ToolCallOutcome.Failed
@@ -764,6 +787,36 @@ public open class Agent<C> internal constructor(
             }
             throw e
         }
+        emit?.invoke(
+            AgentEvent.ToolFinished(
+                call.id, call.name, result.text, result.isError, result.outcome,
+            ),
+        )
+        return result
+    }
+
+    private suspend fun enforcePolicyGate(
+        request: ToolCallRequest,
+        tool: Tool,
+        context: C,
+    ): KaitException? {
+        tool.guard?.invoke(request.arguments, context)?.let { return it }
+        if (policies.isEmpty()) return null
+        val decisions = policies.map { it.decide(request, context) }
+        return when (val decision = PolicyEvaluator.evaluate(decisions)) {
+            is PolicyDecision.Allow -> null
+            is PolicyDecision.Deny ->
+                PolicyRejectedException(request.name, decision.reason)
+            is PolicyDecision.AwaitApproval ->
+                AwaitingApprovalException(request.name, decision.reason)
+        }
+    }
+
+    private suspend fun finishTool(
+        call: ToolCall,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        result: ToolResult,
+    ): ToolResult {
         emit?.invoke(
             AgentEvent.ToolFinished(
                 call.id, call.name, result.text, result.isError, result.outcome,

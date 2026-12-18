@@ -157,7 +157,7 @@ class CapabilityTest {
             agent.invoke("order", Caller(canOrder = false))
         }
         assertEquals("KAIT-E109", error.code)
-        assertEquals(RunOutcome.AuthorizationDenied, error.outcome)
+        assertEquals(RunOutcome.PolicyRejected, error.outcome)
         assertEquals(emptyList(), executed)
     }
 }

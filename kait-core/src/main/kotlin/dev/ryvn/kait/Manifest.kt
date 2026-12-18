@@ -19,6 +19,7 @@ internal fun capabilityManifest(
     structuredRepairAttempts: Int,
     cleanupTimeout: Duration?,
     throwOnToolError: Boolean,
+    policies: List<ToolPolicy<*>> = emptyList(),
 ): JsonObject = buildJsonObject {
     put("schemaVersion", 1)
     put("kind", "kait.capability-manifest")
@@ -54,6 +55,11 @@ internal fun capabilityManifest(
                     put("name", entry::class.simpleName ?: "custom")
                 },
             )
+        }
+    }
+    putJsonArray("policies") {
+        for (policy in policies) {
+            add(buildJsonObject { put("name", policy.name) })
         }
     }
     putJsonObject("limits") {

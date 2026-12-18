@@ -87,6 +87,7 @@ class ManifestTest {
                     }
                 ],
                 "middleware": [],
+                "policies": [],
                 "limits": {
                     "maxSteps": 8,
                     "maxParallelTools": 8,

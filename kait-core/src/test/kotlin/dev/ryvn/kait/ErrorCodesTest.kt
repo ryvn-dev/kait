@@ -49,7 +49,7 @@ class ErrorCodesTest {
         assertTrue(config.message!!.startsWith("KAIT-E203: "))
         assertTrue(config.message!!.contains("Add authorization"))
         val denied = ToolAuthorizationException("purchase.create")
-        assertEquals(RunOutcome.AuthorizationDenied, denied.outcome)
+        assertEquals(RunOutcome.PolicyRejected, denied.outcome)
         assertTrue(denied.message!!.startsWith("KAIT-E109: "))
         assertTrue(denied.message!!.contains("not executed"))
     }

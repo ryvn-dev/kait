@@ -271,6 +271,8 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E112 | Guardrail tripwire (`GuardrailTripwireException`) |
   | KAIT-E113 | Tool timeout (`ToolTimeoutException`) |
   | KAIT-E114 | Tool denied by approval middleware (`ToolDeniedException`) |
+  | KAIT-E115 | Tool rejected by policy gate (`PolicyRejectedException`) |
+  | KAIT-E116 | Tool awaiting approval (`AwaitingApprovalException`) |
   | KAIT-E203 | Write capability missing authorization policy |
   | KAIT-E204 | Write capability missing idempotency declaration |
   | KAIT-E205 | Capability missing execute block |
