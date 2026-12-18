@@ -773,14 +773,13 @@ public open class Agent<C> internal constructor(
                         "in createAgent { } or reduce retries.",
                 )
             }
-            val call: suspend () -> ModelResponse = {
-                if (emit == null) req.model.complete(req) else collectStream(req, emit)
-            }
             val bound = modelCallTimeout
-            if (bound == null) {
-                call()
+            if (emit != null) {
+                collectStream(req, emit, bound)
+            } else if (bound == null) {
+                req.model.complete(req)
             } else {
-                withTimeoutOrNull(bound) { call() }
+                withTimeoutOrNull(bound) { req.model.complete(req) }
                     ?: throw KaitTimeoutException(bound, perModelCall = true)
             }
         }
@@ -798,22 +797,46 @@ public open class Agent<C> internal constructor(
     private suspend fun collectStream(
         request: ModelRequest,
         emit: suspend (AgentEvent) -> Unit,
+        bound: Duration?,
     ): ModelResponse {
         val text = StringBuilder()
         val refusal = StringBuilder()
         var toolCalls: List<ToolCall> = emptyList()
         var usage: Usage? = null
         var finishReason = FinishReason.Stop
-        request.model.stream(request).collect { chunk ->
-            currentCoroutineContext()[StreamEmission]?.emitted?.set(true)
-            if (chunk.textDelta.isNotEmpty()) {
-                text.append(chunk.textDelta)
-                if (!streamOnlyAcceptedText) emit(AgentEvent.Token(chunk.textDelta))
+        val chunks = Channel<ModelChunk>(Channel.BUFFERED)
+        coroutineScope {
+            val producer = launch {
+                try {
+                    request.model.stream(request).collect { chunks.send(it) }
+                    chunks.close()
+                } catch (e: Throwable) {
+                    chunks.close(e)
+                }
             }
-            chunk.refusalDelta?.let { refusal.append(it) }
-            if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
-            if (chunk.usage != null) usage = chunk.usage
-            if (chunk.finishReason != null) finishReason = chunk.finishReason
+            try {
+                while (true) {
+                    val received = if (bound == null) {
+                        chunks.receiveCatching()
+                    } else {
+                        withTimeoutOrNull(bound) { chunks.receiveCatching() }
+                            ?: throw KaitTimeoutException(bound, perModelCall = true)
+                    }
+                    received.exceptionOrNull()?.let { throw it }
+                    val chunk = received.getOrNull() ?: break
+                    currentCoroutineContext()[StreamEmission]?.emitted?.set(true)
+                    if (chunk.textDelta.isNotEmpty()) {
+                        text.append(chunk.textDelta)
+                        if (!streamOnlyAcceptedText) emit(AgentEvent.Token(chunk.textDelta))
+                    }
+                    chunk.refusalDelta?.let { refusal.append(it) }
+                    if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
+                    if (chunk.usage != null) usage = chunk.usage
+                    if (chunk.finishReason != null) finishReason = chunk.finishReason
+                }
+            } finally {
+                producer.cancel()
+            }
         }
         if (toolCalls.isNotEmpty() && finishReason == FinishReason.Stop) {
             finishReason = FinishReason.ToolCalls
