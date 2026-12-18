@@ -33,9 +33,8 @@ The gap (observed 2026-12):
 - LangChain4j is the most complete JVM option, but its API is Java-style
   interfaces and annotations.
 - Spring AI is bound to Spring Boot.
-- Koog, JetBrains' Kotlin agent framework, will no longer receive new
-  features; its core ideas move to Spring AI Agent, and Ktor users are
-  pointed at LangChain4j.
+- Koog, JetBrains' Kotlin agent framework, models agents as strategy
+  graphs with their own DSL.
 - "Kotlin-native + lightweight + not Spring-bound" is currently unoccupied.
 
 Kait's differentiation is not feature count. It is **smallness**: the core

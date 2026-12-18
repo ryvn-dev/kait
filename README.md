@@ -840,7 +840,7 @@ pre-release and the API may still change.
 | Language style | Kotlin-native DSL, coroutines | Java-first, annotations | Java/Spring idioms | Kotlin, graph DSL |
 | Framework coupling | None in core, Ktor-first | None | Spring | None |
 | Agent model | `createAgent` + middleware hooks | AI services / agents | ChatClient + advisors | Strategy graphs |
-| Status (Dec 2026) | Pre-release, v0.1 in development | Mature, large ecosystem | Mature within Spring | JetBrains; new features paused per JetBrains' 2026 announcement |
+| Status (Dec 2026) | Pre-release, v0.1 in development | Mature, large ecosystem | Mature within Spring | Maintained by JetBrains |
 
 ## FAQ
 
