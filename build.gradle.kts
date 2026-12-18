@@ -89,6 +89,7 @@ configure(subprojects.filter { it.path in publishedModules }) {
 }
 
 apply(from = "gradle/core-budget.gradle.kts")
+apply(from = "gradle/reports.gradle.kts")
 
 val preflightRequested = gradle.startParameter.taskNames.any { it == "preflight" || it.endsWith(":preflight") }
 
