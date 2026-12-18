@@ -6,19 +6,6 @@ public sealed interface GuardrailResult {
     public data class Tripwire(public val reason: String) : GuardrailResult
 }
 
-public enum class GuardrailStage { INPUT, OUTPUT }
-
-public class GuardrailTripwireException(
-    public val guardrail: String,
-    public val stage: GuardrailStage,
-    public val reason: String,
-) : KaitException(
-    "Guardrail '$guardrail' blocked the ${stage.name.lowercase()}: $reason. " +
-        "Change the ${stage.name.lowercase()} or adjust the '$guardrail' check if this is a false positive.",
-    outcome = RunOutcome.NeedsHuman,
-    code = "KAIT-E112",
-)
-
 public fun <C> inputGuardrailMiddleware(
     name: String,
     check: suspend (String) -> GuardrailResult,

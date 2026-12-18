@@ -21,6 +21,7 @@ application {
 
 dependencies {
     implementation(project(":kait-ktor"))
+    implementation(project(":kait-middleware"))
     implementation(project(":kait-openai"))
     implementation(project(":kait-test"))
     implementation(libs.ktor.server.cio)

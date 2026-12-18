@@ -1,6 +1,7 @@
 rootProject.name = "kait"
 
 include(":kait-core")
+include(":kait-middleware")
 include(":kait-openai")
 include(":kait-ktor")
 include(":kait-test")

@@ -104,25 +104,6 @@ public final class dev/ryvn/kait/AgentKt {
 	public static final fun createAgentWithContext (Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/Agent;
 }
 
-public abstract interface class dev/ryvn/kait/AgentListener {
-	public fun onModelCall (Ldev/ryvn/kait/ModelCallRecord;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun onRunEnd (Ldev/ryvn/kait/RunSummary;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun onRunStart (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun onToolCall (Ldev/ryvn/kait/ToolCallRecord;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class dev/ryvn/kait/AgentListener$DefaultImpls {
-	public static fun onModelCall (Ldev/ryvn/kait/AgentListener;Ldev/ryvn/kait/ModelCallRecord;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun onRunEnd (Ldev/ryvn/kait/AgentListener;Ldev/ryvn/kait/RunSummary;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun onRunStart (Ldev/ryvn/kait/AgentListener;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun onToolCall (Ldev/ryvn/kait/AgentListener;Ldev/ryvn/kait/ToolCallRecord;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class dev/ryvn/kait/AgentListenerKt {
-	public static final fun listenerMiddleware (Ldev/ryvn/kait/AgentListener;Lkotlin/time/TimeSource;Ldev/ryvn/kait/ListenerFailureBehavior;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/AgentMiddleware;
-	public static synthetic fun listenerMiddleware$default (Ldev/ryvn/kait/AgentListener;Lkotlin/time/TimeSource;Ldev/ryvn/kait/ListenerFailureBehavior;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
-}
-
 public abstract interface class dev/ryvn/kait/AgentMiddleware {
 	public fun afterAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun afterModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -315,34 +296,6 @@ public final class dev/ryvn/kait/FinishReason : java/lang/Enum {
 	public static fun values ()[Ldev/ryvn/kait/FinishReason;
 }
 
-public final class dev/ryvn/kait/GuardrailMiddlewareKt {
-	public static final fun inputGuardrailMiddleware (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Ldev/ryvn/kait/AgentMiddleware;
-	public static final fun inputGuardrailMiddleware (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)Ldev/ryvn/kait/AgentMiddleware;
-	public static final fun outputGuardrailMiddleware (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Ldev/ryvn/kait/AgentMiddleware;
-	public static final fun outputGuardrailMiddleware (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)Ldev/ryvn/kait/AgentMiddleware;
-}
-
-public abstract interface class dev/ryvn/kait/GuardrailResult {
-}
-
-public final class dev/ryvn/kait/GuardrailResult$Pass : dev/ryvn/kait/GuardrailResult {
-	public static final field INSTANCE Ldev/ryvn/kait/GuardrailResult$Pass;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/ryvn/kait/GuardrailResult$Tripwire : dev/ryvn/kait/GuardrailResult {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/GuardrailResult$Tripwire;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/GuardrailResult$Tripwire;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/GuardrailResult$Tripwire;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getReason ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class dev/ryvn/kait/GuardrailStage : java/lang/Enum {
 	public static final field INPUT Ldev/ryvn/kait/GuardrailStage;
 	public static final field OUTPUT Ldev/ryvn/kait/GuardrailStage;
@@ -402,14 +355,6 @@ public final class dev/ryvn/kait/KaitTimeoutException : dev/ryvn/kait/KaitExcept
 
 public final class dev/ryvn/kait/LimitExceededException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;)V
-}
-
-public final class dev/ryvn/kait/ListenerFailureBehavior : java/lang/Enum {
-	public static final field CONTINUE Ldev/ryvn/kait/ListenerFailureBehavior;
-	public static final field THROW Ldev/ryvn/kait/ListenerFailureBehavior;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ListenerFailureBehavior;
-	public static fun values ()[Ldev/ryvn/kait/ListenerFailureBehavior;
 }
 
 public final class dev/ryvn/kait/MaxStepsExceededException : dev/ryvn/kait/KaitException {
@@ -580,27 +525,6 @@ public final class dev/ryvn/kait/ModelCallLimitMiddleware : dev/ryvn/kait/AgentM
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class dev/ryvn/kait/ModelCallRecord {
-	public synthetic fun <init> (IJLdev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;ILjava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2-UwyO8pc ()J
-	public final fun component3 ()Ldev/ryvn/kait/Usage;
-	public final fun component4 ()Ldev/ryvn/kait/FinishReason;
-	public final fun component5 ()I
-	public final fun component6 ()Ljava/lang/Throwable;
-	public final fun copy-NcHsxvU (IJLdev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;ILjava/lang/Throwable;)Ldev/ryvn/kait/ModelCallRecord;
-	public static synthetic fun copy-NcHsxvU$default (Ldev/ryvn/kait/ModelCallRecord;IJLdev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;ILjava/lang/Throwable;ILjava/lang/Object;)Ldev/ryvn/kait/ModelCallRecord;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDuration-UwyO8pc ()J
-	public final fun getError ()Ljava/lang/Throwable;
-	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
-	public final fun getStep ()I
-	public final fun getToolCallCount ()I
-	public final fun getUsage ()Ldev/ryvn/kait/Usage;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class dev/ryvn/kait/ModelChunk {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;)V
@@ -711,19 +635,6 @@ public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
 	public static fun values ()[Ldev/ryvn/kait/RunOutcome;
 }
 
-public final class dev/ryvn/kait/RunSummary {
-	public fun <init> (ILdev/ryvn/kait/Usage;)V
-	public final fun component1 ()I
-	public final fun component2 ()Ldev/ryvn/kait/Usage;
-	public final fun copy (ILdev/ryvn/kait/Usage;)Ldev/ryvn/kait/RunSummary;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/RunSummary;ILdev/ryvn/kait/Usage;ILjava/lang/Object;)Ldev/ryvn/kait/RunSummary;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getSteps ()I
-	public final fun getUsage ()Ldev/ryvn/kait/Usage;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -734,11 +645,6 @@ public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
 public final class dev/ryvn/kait/StructuredOutputException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-}
-
-public final class dev/ryvn/kait/SummarizationMiddlewareKt {
-	public static final fun summarizationMiddleware (Ldev/ryvn/kait/ChatModel;IILdev/ryvn/kait/TokenEstimator;Ljava/lang/String;I)Ldev/ryvn/kait/AgentMiddleware;
-	public static synthetic fun summarizationMiddleware$default (Ldev/ryvn/kait/ChatModel;IILdev/ryvn/kait/TokenEstimator;Ljava/lang/String;IILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 }
 
 public abstract interface class dev/ryvn/kait/TokenEstimator {
@@ -830,25 +736,6 @@ public final class dev/ryvn/kait/ToolCallLimitMiddleware : dev/ryvn/kait/AgentMi
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class dev/ryvn/kait/ToolCallRecord {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;JZLjava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3-UwyO8pc ()J
-	public final fun component4 ()Z
-	public final fun component5 ()Ljava/lang/Throwable;
-	public final fun copy-1Y68eR8 (Ljava/lang/String;Ljava/lang/String;JZLjava/lang/Throwable;)Ldev/ryvn/kait/ToolCallRecord;
-	public static synthetic fun copy-1Y68eR8$default (Ldev/ryvn/kait/ToolCallRecord;Ljava/lang/String;Ljava/lang/String;JZLjava/lang/Throwable;ILjava/lang/Object;)Ldev/ryvn/kait/ToolCallRecord;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDuration-UwyO8pc ()J
-	public final fun getError ()Ljava/lang/Throwable;
-	public final fun getName ()Ljava/lang/String;
-	public final fun getToolCallId ()Ljava/lang/String;
-	public fun hashCode ()I
-	public final fun isError ()Z
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class dev/ryvn/kait/ToolCallRequest {
 	public fun <init> (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -890,19 +777,6 @@ public final class dev/ryvn/kait/ToolException : dev/ryvn/kait/KaitException {
 	public final fun getToolName ()Ljava/lang/String;
 }
 
-public final class dev/ryvn/kait/ToolOutputLimitMiddlewareKt {
-	public static final fun toolOutputLimitMiddleware (ILjava/util/Map;Ldev/ryvn/kait/ToolOutputOverflow;)Ldev/ryvn/kait/AgentMiddleware;
-	public static synthetic fun toolOutputLimitMiddleware$default (ILjava/util/Map;Ldev/ryvn/kait/ToolOutputOverflow;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
-}
-
-public final class dev/ryvn/kait/ToolOutputOverflow : java/lang/Enum {
-	public static final field ERROR_RESULT Ldev/ryvn/kait/ToolOutputOverflow;
-	public static final field TRUNCATE Ldev/ryvn/kait/ToolOutputOverflow;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ToolOutputOverflow;
-	public static fun values ()[Ldev/ryvn/kait/ToolOutputOverflow;
-}
-
 public final class dev/ryvn/kait/ToolResult {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -934,23 +808,10 @@ public final class dev/ryvn/kait/ToolSpec {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/ryvn/kait/ToolTimeoutBehavior : java/lang/Enum {
-	public static final field ERROR_RESULT Ldev/ryvn/kait/ToolTimeoutBehavior;
-	public static final field THROW Ldev/ryvn/kait/ToolTimeoutBehavior;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ToolTimeoutBehavior;
-	public static fun values ()[Ldev/ryvn/kait/ToolTimeoutBehavior;
-}
-
 public final class dev/ryvn/kait/ToolTimeoutException : dev/ryvn/kait/KaitException {
 	public synthetic fun <init> (Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getTimeout-UwyO8pc ()J
 	public final fun getToolName ()Ljava/lang/String;
-}
-
-public final class dev/ryvn/kait/ToolTimeoutMiddlewareKt {
-	public static final fun toolTimeoutMiddleware-KLykuaI (JLjava/util/Map;Ldev/ryvn/kait/ToolTimeoutBehavior;)Ldev/ryvn/kait/AgentMiddleware;
-	public static synthetic fun toolTimeoutMiddleware-KLykuaI$default (JLjava/util/Map;Ldev/ryvn/kait/ToolTimeoutBehavior;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 }
 
 public final class dev/ryvn/kait/ToolsBuilder {
