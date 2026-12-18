@@ -100,7 +100,7 @@ public class AgentBuilder<C> internal constructor() {
         }
         val userMiddleware = middlewareBuilder.middleware.toList()
         val middleware = if (retries > 0 && userMiddleware.none { it is RetryMiddleware<*> }) {
-            listOf<AgentMiddleware<C>>(RetryMiddleware(retries)) + userMiddleware
+            userMiddleware + RetryMiddleware<C>(retries)
         } else {
             userMiddleware
         }
@@ -171,7 +171,7 @@ internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent {
     }
     val userMiddleware = middlewareBuilder.middleware.toList()
     val middleware = if (retries > 0 && userMiddleware.none { it is RetryMiddleware<*> }) {
-        listOf<AgentMiddleware<Unit>>(RetryMiddleware(retries)) + userMiddleware
+        userMiddleware + RetryMiddleware<Unit>(retries)
     } else {
         userMiddleware
     }
