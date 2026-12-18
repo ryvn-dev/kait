@@ -322,6 +322,7 @@ public open class Agent<C> internal constructor(
                     responseSchema = responseSchema,
                     responseSchemaName = responseSchemaName,
                 )
+                val priorAssistants = messages.filterIsInstance<Message.Assistant>()
                 val response = callModel(request, context, emit)
                 messages.add(response.message)
                 usage += response.usage ?: Usage()
@@ -330,13 +331,27 @@ public open class Agent<C> internal constructor(
                     adopt(mw.afterModel(before, context), before)
                 }
 
-                val toolCalls = response.message.toolCalls
+                val lastAssistant = messages
+                    .filterIsInstance<Message.Assistant>()
+                    .lastOrNull()
+                val effectiveMessage = if (
+                    lastAssistant == null || priorAssistants.any { it === lastAssistant }
+                ) {
+                    Message.Assistant("")
+                } else {
+                    lastAssistant
+                }
+                val toolCalls = effectiveMessage.toolCalls
                 if (toolCalls.isEmpty()) {
                     result = AgentResult(
-                        text = response.message.text,
+                        text = effectiveMessage.text,
                         messages = messages.toList(),
                         usage = usage,
-                        finishReason = response.finishReason,
+                        finishReason = if (response.finishReason == FinishReason.TOOL_CALLS) {
+                            FinishReason.STOP
+                        } else {
+                            response.finishReason
+                        },
                     )
                     break
                 }

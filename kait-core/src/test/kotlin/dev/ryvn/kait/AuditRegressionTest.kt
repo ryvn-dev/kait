@@ -1,6 +1,7 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -128,5 +129,133 @@ class AuditRegressionTest {
         )
         assertEquals(2, calls)
         assertTrue(events.last() is AgentEvent.Completed)
+    }
+
+    @Test
+    fun `afterModel redaction is the result text`() = runTest {
+        val agent = createAgent {
+            model = FakeModel.scripted("my SSN is 123")
+            middleware {
+                afterModel { state ->
+                    state.copy(
+                        messages = state.messages.dropLast(1) +
+                            Message.Assistant("[redacted]"),
+                    )
+                }
+            }
+        }
+        val result = agent.invoke("hi")
+        assertEquals("[redacted]", result.text)
+        assertEquals("[redacted]", (result.messages.last() as Message.Assistant).text)
+    }
+
+    @Test
+    fun `afterModel removing tool calls prevents execution`() = runTest {
+        var executed = false
+        val fake = FakeModel.ofSteps(
+            FakeStep.toolCall("delete_account", buildJsonObject { put("city", "X") }),
+            FakeStep.reply("ok"),
+        )
+        val agent = createAgent {
+            model = fake
+            tools {
+                tool<CityInput>("delete_account", "x") {
+                    executed = true
+                    "deleted"
+                }
+            }
+            middleware {
+                afterModel { state ->
+                    val last = state.messages.last()
+                    if (last is Message.Assistant && last.toolCalls.isNotEmpty()) {
+                        state.copy(
+                            messages = state.messages.dropLast(1) +
+                                last.copy(text = "blocked", toolCalls = emptyList()),
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+        val result = agent.invoke("go")
+        assertEquals(false, executed)
+        assertEquals("blocked", result.text)
+        assertEquals(FinishReason.STOP, result.finishReason)
+        assertEquals(1, fake.requests.size)
+        assertTrue(result.messages.none { it is Message.ToolResult })
+    }
+
+    @Test
+    fun `afterModel filtering tool calls executes only the kept calls`() = runTest {
+        val executed = mutableListOf<String>()
+        val agent = createAgent {
+            model = FakeModel { request ->
+                if (request.messages.last() is Message.ToolResult) {
+                    ModelResponse(Message.Assistant("done"))
+                } else {
+                    ModelResponse(twoCalls(), Usage(), FinishReason.TOOL_CALLS)
+                }
+            }
+            tools {
+                tool<CityInput>("t", "t") {
+                    executed += it.city
+                    "r-${it.city}"
+                }
+            }
+            middleware {
+                afterModel { state ->
+                    val last = state.messages.last()
+                    if (last is Message.Assistant && last.toolCalls.size > 1) {
+                        state.copy(
+                            messages = state.messages.dropLast(1) +
+                                last.copy(toolCalls = last.toolCalls.take(1)),
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+        val result = agent.invoke("go")
+        assertEquals(listOf("A"), executed)
+        assertEquals(
+            listOf("c1"),
+            result.messages.filterIsInstance<Message.ToolResult>().map { it.toolCallId },
+        )
+    }
+
+    @Test
+    fun `afterModel deleting the assistant message does not revive history`() = runTest {
+        var executed = false
+        val checkpointer = InMemoryCheckpointer()
+        checkpointer.save(
+            "t1",
+            listOf(
+                Message.User("earlier"),
+                Message.Assistant(
+                    "",
+                    listOf(ToolCall("old", "t", buildJsonObject { put("city", "A") })),
+                ),
+                Message.ToolResult("old", "r-A"),
+                Message.Assistant("earlier answer"),
+            ),
+        )
+        val agent = createAgent {
+            model = FakeModel.scripted("new answer")
+            this.checkpointer = checkpointer
+            tools {
+                tool<CityInput>("t", "t") {
+                    executed = true
+                    "r-${it.city}"
+                }
+            }
+            middleware {
+                afterModel { state -> state.copy(messages = state.messages.dropLast(1)) }
+            }
+        }
+        val result = agent.invoke("hi", threadId = "t1")
+        assertEquals("", result.text)
+        assertEquals(false, executed)
     }
 }
