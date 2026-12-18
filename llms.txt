@@ -89,7 +89,8 @@ suspend fun main() {
   tool; the model gets error feedback. Same-thread runs are
   serialized per agent instance, including structured repair
   (in-loop, tools never re-execute, repair turns stripped from
-  saved history).
+  saved history; domain validator lambda on invoke<T>). Cleanup
+  hooks bounded by cleanupTimeout (default 10 s).
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,

@@ -97,6 +97,7 @@ one line in the builder:
 | `retries` (429 / 5xx / network, jittered backoff) | 3 | `retries = 0` to disable |
 | `maxParallelTools` (tool calls per step, order preserved) | 8 | `maxParallelTools = 1` for sequential |
 | `structuredRepairAttempts` (in-loop JSON repair turns) | 1 | `structuredRepairAttempts = 0` to disable |
+| `cleanupTimeout` (total `afterAgent` cleanup bound) | 10 seconds | `cleanupTimeout = null` to disable |
 
 Tool errors are fed back to the model instead of failing the request
 (set `throwOnToolError = true` to change that). That includes
@@ -299,7 +300,10 @@ and same-`threadId` lock, and the bad reply plus correction turn
 are stripped before history is saved — checkpoint history holds
 one clean turn. Non-object root schemas skip the native format
 and use the prompt schema only; `structuredOutputStrict = false`
-on `openAi(...)` turns strict mode off for compatible endpoints. If the provider truncates the
+on `openAi(...)` turns strict mode off for compatible endpoints.
+Validation has three layers — JSON syntax, schema, and your domain
+rules: pass a validator lambda to `invoke<T>` returning an error
+string or `null`, and domain failures feed the same repair turn. If the provider truncates the
 reply (`finishReason = LENGTH`), Kait throws
 `StructuredOutputException` immediately — truncated JSON is never
 returned as a successful value; raise the provider max output

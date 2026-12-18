@@ -180,7 +180,7 @@ text.format on Responses) and described in the prompt; a 400
 rejecting the native format retries once with the prompt schema
 only. Reply parsed with code-fence stripping; one bounded repair
 retry feeds the parse error back, sharing the invoke timeout and
-same-thread lock; then StructuredOutputException (in-loop repair, structuredRepairAttempts default 1; tools never re-execute, repair turns stripped from history). The repair is a
+same-thread lock; then StructuredOutputException (in-loop repair, structuredRepairAttempts; cleanupTimeout bounds afterAgent cleanup (default 10 s) default 1; tools never re-execute, repair turns stripped from history). The repair is a
 second loop run, so first-attempt tools can run again. Truncated output (finishReason=LENGTH)
 throws StructuredOutputException immediately; raise provider max
 output tokens or shorten the prompt.

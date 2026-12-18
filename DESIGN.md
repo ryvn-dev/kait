@@ -109,7 +109,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   `AgentResult(text, messages, usage, finishReason)`.
 - `agent.invoke<T>(message, threadId?)` structured output, validated
   against the `@Serializable` type `T`. Parse repair is an in-loop
-  correction turn (`structuredRepairAttempts`, default 1): tools
+  correction turn (`structuredRepairAttempts; cleanupTimeout bounds afterAgent cleanup (default 10 s)`, default 1): tools
   never re-execute, repair turns offer no tools, and the bad reply
   plus correction are stripped before history is saved.
 - `agent.stream(message, threadId?): Flow<AgentEvent>`.

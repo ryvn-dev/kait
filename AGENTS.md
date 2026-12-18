@@ -70,7 +70,7 @@ milestones, llms.txt for a machine-readable summary.
   LRU `maxThreads`). Context is never stored in history.
 - Structured output: `@Serializable` data class +
   `agent.invoke<MyType>(prompt)`. Parse repair happens inside the
-  same run (`structuredRepairAttempts`, default 1): tools never
+  same run (`structuredRepairAttempts; cleanupTimeout bounds afterAgent cleanup (default 10 s)`, default 1): tools never
   re-execute, the repair turn offers no tools, and the bad reply
   plus correction turn are stripped from saved history.
 - Ktor: `install(Kait) { agent = ...; principalId = { call -> ... } }`
