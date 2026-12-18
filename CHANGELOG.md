@@ -20,6 +20,12 @@ pre-release: the API may change in any 0.x version.
   `KaitTimeoutException` (KAIT-E103, `perModelCall = true`). The
   summary request stays outside the agent's `modelCallTimeout` and
   `maxProviderAttempts`; without it only `timeout` bounds it.
+- kait-ktor helpers for routes you write yourself:
+  `conversationIdFor(principalId, conversationId)` namespaces a
+  client conversation id under the authenticated principal,
+  `writeAgentSse(flow, heartbeatInterval, exposeToolPayloads, write)`
+  writes the built-in SSE events, and `kaitHttpError(error)` returns
+  the built-in status and `KaitErrorResponse` for a failure.
 
 ### Changed
 

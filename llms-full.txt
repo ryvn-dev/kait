@@ -529,8 +529,39 @@ installed principal resolver and heartbeat apply to all routes. The
 module depends on Ktor server core only; engine, authentication
 provider, request-size/rate limits, CORS, and TLS stay with the host
 application. No structured-output HTTP endpoint in v0.1: call
-agent.invoke<T>(...) in your own route with a principal-derived
-conversationId.
+agent.invoke<T>(message, conversationIdFor(principal, conversationId))
+in your own route.
+
+Own routes (no install(Kait) needed) reuse three public helpers:
+conversationIdFor(principalId, conversationId) namespaces the client
+id under the principal exactly as the built-in routes do (null or
+blank -> "default"). writeAgentSse(flow, heartbeatInterval =
+15.seconds, exposeToolPayloads = false) { chunk -> } writes an
+AgentEvent flow as the same SSE events, heartbeat comments, and
+terminal error event; you supply the write (writeStringUtf8 + flush
+inside respondBytesWriter(ContentType.Text.EventStream)).
+kaitHttpError(error) returns Pair<HttpStatusCode, KaitErrorResponse>
+as the built-in routes map it; unknown failures -> 500
+internal_error without detail. Validation (blank message,
+conversationId over 128 chars) is the route's own job.
+
+```kotlin
+post("/support/classify") {
+    val user = call.principal<UserIdPrincipal>()?.name
+        ?: return@post call.respond(HttpStatusCode.Unauthorized)
+    val request = Json.decodeFromString<ChatRequest>(call.receiveText())
+    try {
+        val ticket = agent.invoke<Ticket>(
+            request.message,
+            conversationIdFor(user, request.conversationId),
+        )
+        call.respondText(Json.encodeToString(ticket), ContentType.Application.Json)
+    } catch (e: KaitException) {
+        val (status, body) = kaitHttpError(e)
+        call.respondText(Json.encodeToString(body), ContentType.Application.Json, status)
+    }
+}
+```
 
 ### Testing
 

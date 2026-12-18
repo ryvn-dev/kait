@@ -475,7 +475,8 @@ Things that surprise:
 - On `Agent<C>` the second positional `invoke` argument is the context:
   with `C = String`, `invoke(message, "conv-1")` uses no conversation.
 - A route you write yourself must namespace `conversationId` under the
-  authenticated principal, as `kaitAgent` does internally.
+  authenticated principal with `conversationIdFor(principalId, conversationId)`,
+  as `kaitAgent` does ([Writing your own route](#writing-your-own-route)).
 
 ## Production middleware
 
@@ -913,9 +914,87 @@ route instead: `kaitAgent("/support", supportAgent)` or
 `kaitAgent("/billing", billingAgent) { call -> context }`. The
 installed `principalId` and heartbeat settings apply to every route.
 Structured output over HTTP is your own route calling
-`agent.invoke<MyType>(message, conversationId, context)` — derive
-`conversationId` from the principal the same way; there is no separate
-structured-output endpoint in v0.1.
+`agent.invoke<MyType>(message, conversationIdFor(principal, conversationId))`
+(below); there is no separate structured-output endpoint in v0.1.
+
+### Writing your own route
+
+Three public helpers give a route you write yourself the same
+behaviour as `kaitAgent`, without `install(Kait)`:
+
+- `conversationIdFor(principalId, conversationId)` namespaces the
+  client's conversation id (null or blank means `"default"`) under
+  the authenticated principal, exactly as the built-in routes do.
+- `writeAgentSse(flow, heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk -> }`
+  writes an `AgentEvent` flow as the same SSE events, `: heartbeat`
+  comments, and terminal `error` event; you supply the write.
+- `kaitHttpError(error)` returns the status and `KaitErrorResponse`
+  the built-in routes send for a failure; unknown failures become a
+  `500` with no internal detail.
+
+```kotlin
+import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.ktor.ChatRequest
+import dev.ryvn.kait.ktor.conversationIdFor
+import dev.ryvn.kait.ktor.kaitHttpError
+import dev.ryvn.kait.ktor.writeAgentSse
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.auth.UserIdPrincipal
+import io.ktor.server.auth.principal
+import io.ktor.server.request.receiveText
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytesWriter
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.post
+import io.ktor.utils.io.writeStringUtf8
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class Ticket(val category: String, val urgent: Boolean)
+
+fun Route.supportRoutes(agent: SimpleAgent) {
+    post("/support/classify") {
+        val user = call.principal<UserIdPrincipal>()?.name
+            ?: return@post call.respond(HttpStatusCode.Unauthorized)
+        val request = Json.decodeFromString<ChatRequest>(call.receiveText())
+        try {
+            val ticket = agent.invoke<Ticket>(
+                request.message,
+                conversationIdFor(user, request.conversationId),
+            )
+            call.respondText(Json.encodeToString(ticket), ContentType.Application.Json)
+        } catch (e: KaitException) {
+            val (status, body) = kaitHttpError(e)
+            call.respondText(Json.encodeToString(body), ContentType.Application.Json, status)
+        }
+    }
+    post("/support/stream") {
+        val user = call.principal<UserIdPrincipal>()?.name
+            ?: return@post call.respond(HttpStatusCode.Unauthorized)
+        val request = Json.decodeFromString<ChatRequest>(call.receiveText())
+        val events = agent.stream(request.message, conversationIdFor(user, request.conversationId))
+        call.response.header(HttpHeaders.CacheControl, "no-cache")
+        call.respondBytesWriter(ContentType.Text.EventStream) {
+            writeAgentSse(events) { chunk ->
+                writeStringUtf8(chunk)
+                flush()
+            }
+        }
+    }
+}
+```
+
+Register it inside `authenticate { supportRoutes(agent) }`. On the
+stream, a failure after the `200` arrives as the terminal `error`
+event, so only the JSON route needs `kaitHttpError`. Request
+validation is yours: the built-in routes also reject a blank
+`message` and a `conversationId` over 128 characters.
 
 ## Testing without an API key
 
