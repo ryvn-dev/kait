@@ -20,6 +20,9 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+@kotlinx.serialization.Serializable
+data class RegressionSentiment(val label: String, val score: Double)
+
 class AuditRegressionTest {
 
     private fun twoCalls() = Message.Assistant(
@@ -393,5 +396,63 @@ class AuditRegressionTest {
         }
         assertEquals("disk unavailable", error.message)
         assertTrue(afterAgentRan)
+    }
+
+    @Test
+    fun `structured repair shares the whole invoke deadline`() = runTest {
+        var calls = 0
+        val agent = createAgent {
+            model = FakeModel {
+                delay(80)
+                calls++
+                ModelResponse(
+                    Message.Assistant(
+                        if (calls == 1) "bad" else "{\"label\":\"p\",\"score\":1.0}",
+                    ),
+                )
+            }
+            timeout = 100.milliseconds
+        }
+        assertFailsWith<KaitTimeoutException> {
+            agent.invoke<RegressionSentiment>("classify")
+        }
+    }
+
+    @Test
+    fun `structured repair keeps the thread locked until invoke finishes`() = runTest {
+        val checkpointer = InMemoryCheckpointer()
+        val agent = createAgent {
+            model = FakeModel { request ->
+                delay(100)
+                val lastUser = request.messages
+                    .filterIsInstance<Message.User>()
+                    .last()
+                    .text
+                ModelResponse(
+                    Message.Assistant(
+                        when {
+                            lastUser == "classify" -> "bad json"
+                            lastUser.startsWith("classify") ->
+                                "{\"label\":\"p\",\"score\":1.0}"
+                            else -> "plain"
+                        },
+                    ),
+                )
+            }
+            this.checkpointer = checkpointer
+        }
+        val structured = async {
+            agent.invoke<RegressionSentiment>("classify", threadId = "t1")
+        }
+        val plain = async {
+            delay(50)
+            agent.invoke("other", threadId = "t1")
+        }
+        assertEquals("p", structured.await().label)
+        assertEquals("plain", plain.await().text)
+        val users = checkpointer.load("t1")
+            .filterIsInstance<Message.User>()
+            .map { it.text.take(20) }
+        assertEquals("other", users.last())
     }
 }

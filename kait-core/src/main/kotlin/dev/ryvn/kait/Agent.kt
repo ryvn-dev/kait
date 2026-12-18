@@ -171,39 +171,58 @@ public open class Agent<C> internal constructor(
             JsonSchema.from(serializer.descriptor)
         }
         val schemaName = serializer.descriptor.serialName.substringAfterLast('.')
-        var prompt = message
-        var lastError: Exception? = null
-        repeat(2) {
-            val result = run(
-                message = prompt,
-                threadId = threadId,
-                context = context,
-                responseSchema = schema,
-                responseSchemaName = schemaName,
-                emit = null,
-            )
-            if (result.finishReason == FinishReason.LENGTH) {
-                throw StructuredOutputException(
-                    "Model output was truncated (finishReason=LENGTH) before the " +
-                        "${serializer.descriptor.serialName} JSON was complete. Raise the " +
-                        "provider max output tokens or shorten the prompt, then retry.",
+
+        suspend fun attempts(): T {
+            var prompt = message
+            var lastError: Exception? = null
+            repeat(2) {
+                val result = run(
+                    message = prompt,
+                    threadId = threadId,
+                    context = context,
+                    responseSchema = schema,
+                    responseSchemaName = schemaName,
+                    emit = null,
+                    threadLockHeld = true,
+                    applyTimeout = false,
                 )
+                if (result.finishReason == FinishReason.LENGTH) {
+                    throw StructuredOutputException(
+                        "Model output was truncated (finishReason=LENGTH) before the " +
+                            "${serializer.descriptor.serialName} JSON was complete. Raise the " +
+                            "provider max output tokens or shorten the prompt, then retry.",
+                    )
+                }
+                try {
+                    return structuredJson.decodeFromString(
+                        serializer,
+                        stripCodeFences(result.text),
+                    )
+                } catch (e: Exception) {
+                    lastError = e
+                    prompt = message +
+                        "\n\nYour previous reply could not be parsed as JSON matching the " +
+                        "required schema (${e.message}). Reply with only the JSON object, " +
+                        "no other text."
+                }
             }
-            try {
-                return structuredJson.decodeFromString(serializer, stripCodeFences(result.text))
-            } catch (e: Exception) {
-                lastError = e
-                prompt = message +
-                    "\n\nYour previous reply could not be parsed as JSON matching the " +
-                    "required schema (${e.message}). Reply with only the JSON object, " +
-                    "no other text."
-            }
+            throw StructuredOutputException(
+                "Could not parse the model reply as ${serializer.descriptor.serialName}: " +
+                    "${lastError?.message}",
+                lastError,
+            )
         }
-        throw StructuredOutputException(
-            "Could not parse the model reply as ${serializer.descriptor.serialName}: " +
-                "${lastError?.message}",
-            lastError,
-        )
+
+        suspend fun locked(): T =
+            if (threadId != null && checkpointer != null) {
+                threadLocks.withLock(threadId) { attempts() }
+            } else {
+                attempts()
+            }
+
+        if (timeout == null) return locked()
+        return withTimeoutOrNull(timeout) { locked() }
+            ?: throw KaitTimeoutException(timeout)
     }
 
     public fun stream(message: String, context: C): Flow<AgentEvent> =
@@ -225,9 +244,8 @@ public open class Agent<C> internal constructor(
                         context,
                         responseSchema = null,
                         responseSchemaName = null,
-                    ) { event ->
-                        events.send(event)
-                    }
+                        emit = { event -> events.send(event) },
+                    )
                     events.send(
                         AgentEvent.Completed(result.text, result.usage, result.finishReason),
                     )
@@ -255,9 +273,11 @@ public open class Agent<C> internal constructor(
         responseSchema: kotlinx.serialization.json.JsonObject?,
         responseSchemaName: String?,
         emit: (suspend (AgentEvent) -> Unit)?,
+        threadLockHeld: Boolean = false,
+        applyTimeout: Boolean = true,
     ): AgentResult {
         val body: suspend () -> AgentResult = {
-            if (threadId != null && checkpointer != null) {
+            if (!threadLockHeld && threadId != null && checkpointer != null) {
                 threadLocks.withLock(threadId) {
                     runLoop(message, threadId, context, responseSchema, responseSchemaName, emit)
                 }
@@ -266,7 +286,7 @@ public open class Agent<C> internal constructor(
             }
         }
         val scoped: suspend () -> AgentResult = { withContext(RunScope()) { body() } }
-        if (timeout == null) return scoped()
+        if (!applyTimeout || timeout == null) return scoped()
         return withTimeoutOrNull(timeout) { scoped() }
             ?: throw KaitTimeoutException(timeout)
     }
