@@ -1,0 +1,270 @@
+package dev.ryvn.kait
+
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class ToolOutputLimitMiddlewareTest {
+
+    private val city = buildJsonObject { put("city", "A") }
+
+    private fun lookupThenReply(): FakeModel = FakeModel.ofSteps(
+        FakeStep.ToolCallStep(name = "lookup", arguments = city, id = "call_1"),
+        FakeStep.reply("Done."),
+    )
+
+    private fun lastToolResult(model: FakeModel): Message.ToolResult =
+        model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+
+    private fun truncated(kept: String, original: Int): String =
+        kept + "\n\n[Output truncated: the tool returned $original characters and only the first ${kept.length} " +
+            "are shown. Narrow the request to see the rest.]"
+
+    @Test
+    fun `output within the limit is returned unchanged`() = runTest {
+        val model = lookupThenReply()
+        val agent = createAgent {
+            this.model = model
+            tools { tool<CityInput>("lookup", "Lookup") { "x".repeat(10) } }
+            middleware { use(toolOutputLimitMiddleware(10)) }
+        }
+        val result = agent.invoke("go")
+        assertEquals("Done.", result.text)
+        assertEquals(Message.ToolResult("call_1", "x".repeat(10), isError = false), lastToolResult(model))
+    }
+
+    @Test
+    fun `oversized output is truncated with a notice the model sees`() = runTest {
+        val model = lookupThenReply()
+        var runs = 0
+        val agent = createAgent {
+            this.model = model
+            tools {
+                tool<CityInput>("lookup", "Lookup") {
+                    runs++
+                    "0123456789".repeat(5)
+                }
+            }
+            middleware { use(toolOutputLimitMiddleware(12)) }
+        }
+        agent.invoke("go")
+        assertEquals(1, runs)
+        assertEquals(
+            Message.ToolResult("call_1", truncated("012345678901", 50), isError = false),
+            lastToolResult(model),
+        )
+    }
+
+    @Test
+    fun `truncation does not split a surrogate pair`() = runTest {
+        val model = lookupThenReply()
+        val agent = createAgent {
+            this.model = model
+            tools { tool<CityInput>("lookup", "Lookup") { "ab😀cdef" } }
+            middleware { use(toolOutputLimitMiddleware(3)) }
+        }
+        agent.invoke("go")
+        assertEquals(truncated("ab", 8), lastToolResult(model).text)
+    }
+
+    @Test
+    fun `perTool overrides the default limit`() = runTest {
+        val model = FakeModel { request ->
+            if (request.messages.none { it is Message.ToolResult }) {
+                ModelResponse(
+                    Message.Assistant(
+                        "",
+                        listOf(ToolCall("call_big", "big", city), ToolCall("call_small", "small", city)),
+                    ),
+                    Usage(1, 1),
+                    FinishReason.TOOL_CALLS,
+                )
+            } else {
+                ModelResponse(Message.Assistant("Done."), Usage(1, 1))
+            }
+        }
+        val agent = createAgent {
+            this.model = model
+            tools {
+                tool<CityInput>("big", "Big") { "b".repeat(20) }
+                tool<CityInput>("small", "Small") { "s".repeat(20) }
+            }
+            middleware { use(toolOutputLimitMiddleware(5, perTool = mapOf("big" to 50))) }
+        }
+        agent.invoke("go")
+        assertEquals(
+            listOf(
+                Message.ToolResult("call_big", "b".repeat(20), isError = false),
+                Message.ToolResult("call_small", truncated("sssss", 20), isError = false),
+            ),
+            model.requests.last().messages.filterIsInstance<Message.ToolResult>(),
+        )
+    }
+
+    @Test
+    fun `ERROR_RESULT replaces oversized output with an error the model sees`() = runTest {
+        val model = lookupThenReply()
+        var runs = 0
+        val agent = createAgent {
+            this.model = model
+            tools {
+                tool<CityInput>("lookup", "Lookup") {
+                    runs++
+                    "x".repeat(100)
+                }
+            }
+            middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ERROR_RESULT)) }
+        }
+        val result = agent.invoke("go")
+        assertEquals("Done.", result.text)
+        assertEquals(1, runs)
+        assertEquals(
+            Message.ToolResult(
+                "call_1",
+                "Error: tool 'lookup' returned 100 characters, over the limit of 40. " +
+                    "Call it again with a narrower request.",
+                isError = true,
+            ),
+            lastToolResult(model),
+        )
+    }
+
+    @Test
+    fun `error results within the limit pass through untouched`() = runTest {
+        val model = lookupThenReply()
+        val agent = createAgent {
+            this.model = model
+            tools { tool<CityInput>("lookup", "Lookup") { error("boom") } }
+            middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ERROR_RESULT)) }
+        }
+        agent.invoke("go")
+        assertEquals(Message.ToolResult("call_1", "Error: boom", isError = true), lastToolResult(model))
+    }
+
+    @Test
+    fun `oversized error results are truncated and stay errors in both modes`() = runTest {
+        for (mode in ToolOutputOverflow.entries) {
+            val model = lookupThenReply()
+            val agent = createAgent {
+                this.model = model
+                tools { tool<CityInput>("lookup", "Lookup") { error("e".repeat(30)) } }
+                middleware { use(toolOutputLimitMiddleware(10, onOverflow = mode)) }
+            }
+            agent.invoke("go")
+            assertEquals(
+                Message.ToolResult("call_1", truncated("Error: eee", 37), isError = true),
+                lastToolResult(model),
+            )
+        }
+    }
+
+    @Test
+    fun `tool failure with throwOnToolError propagates unchanged`() = runTest {
+        val model = lookupThenReply()
+        val agent = createAgent {
+            this.model = model
+            throwOnToolError = true
+            tools { tool<CityInput>("lookup", "Lookup") { error("e".repeat(100)) } }
+            middleware { use(toolOutputLimitMiddleware(10, onOverflow = ToolOutputOverflow.ERROR_RESULT)) }
+        }
+        val error = assertFailsWith<ToolException> { agent.invoke("go") }
+        assertEquals("lookup", error.toolName)
+        assertEquals(1, model.requests.size)
+    }
+
+    @Test
+    fun `run cancellation during a tool propagates`() = runTest {
+        val model = lookupThenReply()
+        val agent = createAgent {
+            this.model = model
+            tools {
+                tool<CityInput>("lookup", "Lookup") {
+                    delay(10_000)
+                    "x".repeat(100)
+                }
+            }
+            middleware { use(toolOutputLimitMiddleware(10)) }
+        }
+        val failure = CompletableDeferred<Throwable>()
+        val job = launch {
+            try {
+                agent.invoke("go")
+            } catch (e: Throwable) {
+                failure.complete(e)
+                throw e
+            }
+        }
+        delay(1_000)
+        job.cancelAndJoin()
+        assertIs<CancellationException>(failure.await())
+        assertEquals(1, model.requests.size)
+    }
+
+    @Test
+    fun `two concurrent runs are limited independently`() = runTest {
+        val model = FakeModel { request ->
+            delay(100)
+            val task = request.messages.filterIsInstance<Message.User>().last().text
+            val toolResult = request.messages.filterIsInstance<Message.ToolResult>().lastOrNull()
+            if (toolResult == null) {
+                ModelResponse(
+                    Message.Assistant("", listOf(ToolCall("call_$task", "echo", buildJsonObject { put("city", task) }))),
+                    Usage(1, 1),
+                    FinishReason.TOOL_CALLS,
+                )
+            } else {
+                ModelResponse(Message.Assistant(toolResult.text), Usage(1, 1))
+            }
+        }
+        val agent = createAgent {
+            this.model = model
+            tools {
+                tool<CityInput>("echo", "Echo") { input ->
+                    delay(100)
+                    input.city
+                }
+            }
+            middleware { use(toolOutputLimitMiddleware(5)) }
+        }
+        val long = async { agent.invoke("abcdefghij") }
+        val short = async { agent.invoke("abc") }
+        assertEquals("abc", short.await().text)
+        assertEquals(truncated("abcde", 10), long.await().text)
+    }
+
+    @Test
+    fun `stream emits ToolFinished with the truncated output`() = runTest {
+        val agent = createAgent {
+            model = lookupThenReply()
+            tools { tool<CityInput>("lookup", "Lookup") { "x".repeat(20) } }
+            middleware { use(toolOutputLimitMiddleware(4)) }
+        }
+        val events = agent.stream("go").toList()
+        assertTrue(AgentEvent.ToolFinished("lookup", truncated("xxxx", 20), isError = false) in events)
+        assertIs<AgentEvent.Completed>(events.last())
+    }
+
+    @Test
+    fun `construction fails for non-positive limits`() {
+        assertFailsWith<IllegalArgumentException> { toolOutputLimitMiddleware<Unit>(0) }
+        assertFailsWith<IllegalArgumentException> { toolOutputLimitMiddleware<Unit>(-5) }
+        val error = assertFailsWith<IllegalArgumentException> {
+            toolOutputLimitMiddleware<Unit>(10, perTool = mapOf("lookup" to 0))
+        }
+        assertTrue("lookup" in error.message!!)
+    }
+}
