@@ -44,3 +44,12 @@ public class CheckpointException(
     message: String,
     cause: Throwable? = null,
 ) : KaitException(message, cause)
+
+public class KaitTimeoutException(
+    public val timeout: Duration,
+    cause: Throwable? = null,
+) : KaitException(
+    "Agent run timed out after $timeout. Raise timeout in createAgent " +
+        "{ timeout = ... }, set timeout = null to disable it, or shorten the task.",
+    cause,
+)

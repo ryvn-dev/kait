@@ -2,11 +2,13 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -15,6 +17,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class AuditRegressionTest {
 
@@ -298,5 +302,41 @@ class AuditRegressionTest {
         assertEquals("done", first.await().text)
         assertEquals("done", second.await().text)
         assertEquals("done", agent.invoke("c").text)
+    }
+
+    @Test
+    fun `stream timeout throws typed KaitTimeoutException`() = runTest {
+        val model = object : ChatModel {
+            override suspend fun complete(request: ModelRequest): ModelResponse =
+                error("unused")
+
+            override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+                delay(10.seconds)
+                emit(ModelChunk(textDelta = "late"))
+            }
+        }
+        val agent = createAgent {
+            this.model = model
+            timeout = 100.milliseconds
+        }
+        val error = assertFailsWith<KaitTimeoutException> {
+            agent.stream("hi").toList()
+        }
+        assertEquals(100.milliseconds, error.timeout)
+    }
+
+    @Test
+    fun `inner model timeout is not relabelled as agent timeout`() = runTest {
+        val agent = createAgent {
+            model = FakeModel {
+                withTimeout(50.milliseconds) {
+                    delay(10.seconds)
+                    ModelResponse(Message.Assistant("late"))
+                }
+            }
+            timeout = 10.seconds
+            retries = 0
+        }
+        assertFailsWith<TimeoutCancellationException> { agent.invoke("hi") }
     }
 }

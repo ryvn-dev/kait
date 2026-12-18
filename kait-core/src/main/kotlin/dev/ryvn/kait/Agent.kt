@@ -15,7 +15,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
 import kotlin.time.Duration
@@ -266,7 +266,9 @@ public open class Agent<C> internal constructor(
             }
         }
         val scoped: suspend () -> AgentResult = { withContext(RunScope()) { body() } }
-        return if (timeout != null) withTimeout(timeout) { scoped() } else scoped()
+        if (timeout == null) return scoped()
+        return withTimeoutOrNull(timeout) { scoped() }
+            ?: throw KaitTimeoutException(timeout)
     }
 
     private suspend fun runLoop(

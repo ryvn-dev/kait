@@ -2,7 +2,6 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
@@ -98,7 +97,9 @@ class ConcurrencyTest {
                 }
             }
         }
-        assertFailsWith<TimeoutCancellationException> { agent.invoke("Hi") }
+        val error = assertFailsWith<KaitTimeoutException> { agent.invoke("Hi") }
+        assertEquals(100.milliseconds, error.timeout)
+        assertTrue(error.message!!.contains("timed out after"))
         assertTrue(afterAgentRan)
     }
 
