@@ -23,6 +23,7 @@ class ErrorCodesTest {
             GuardrailTripwireException("pii", GuardrailStage.Input, "card number"),
             ToolTimeoutException("lookup", 1.seconds),
             ToolDeniedException("purchase.create", "not allowed"),
+            AnswerRejectedException("shorter", 3),
             KaitConfigurationException("KAIT-E203", "missing authorization"),
             ProviderException(500, "boom"),
             RateLimitException(),
@@ -31,7 +32,7 @@ class ErrorCodesTest {
             listOf(
                 "KAIT-E101", "KAIT-E102", "KAIT-E103", "KAIT-E104", "KAIT-E105",
                 "KAIT-E106", "KAIT-E107", "KAIT-E109", "KAIT-E110",
-                "KAIT-E111", "KAIT-E112", "KAIT-E113", "KAIT-E114",
+                "KAIT-E111", "KAIT-E112", "KAIT-E113", "KAIT-E114", "KAIT-E121",
                 "KAIT-E203", "KAIT-E301", "KAIT-E302",
             ),
             codes,
