@@ -1,0 +1,241 @@
+package dev.ryvn.kait
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlin.math.min
+import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Hooks run before* in registration order, after* in reverse, wrap* outermost-first. */
+public interface AgentMiddleware<C> {
+    public val tools: List<Tool> get() = emptyList()
+
+    public suspend fun beforeAgent(state: AgentState, context: C): AgentState = state
+
+    public suspend fun beforeModel(state: AgentState, context: C): AgentState = state
+
+    public suspend fun wrapModelCall(
+        request: ModelRequest,
+        context: C,
+        handler: suspend (ModelRequest) -> ModelResponse,
+    ): ModelResponse = handler(request)
+
+    public suspend fun wrapToolCall(
+        request: ToolCallRequest,
+        context: C,
+        handler: suspend (ToolCallRequest) -> ToolResult,
+    ): ToolResult = handler(request)
+
+    public suspend fun afterModel(state: AgentState, context: C): AgentState = state
+
+    public suspend fun afterAgent(state: AgentState, context: C): AgentState = state
+}
+
+@KaitDsl
+public class MiddlewareBuilder<C> internal constructor() {
+    internal val middleware: MutableList<AgentMiddleware<C>> = mutableListOf()
+
+    public fun use(middleware: AgentMiddleware<C>) {
+        this.middleware += middleware
+    }
+
+    public fun beforeAgent(hook: suspend (AgentState) -> AgentState) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun beforeAgent(state: AgentState, context: C): AgentState = hook(state)
+        }
+    }
+
+    public fun beforeAgent(hook: suspend (AgentState, C) -> AgentState) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun beforeAgent(state: AgentState, context: C): AgentState =
+                hook(state, context)
+        }
+    }
+
+    public fun beforeModel(hook: suspend (AgentState) -> AgentState) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun beforeModel(state: AgentState, context: C): AgentState = hook(state)
+        }
+    }
+
+    public fun beforeModel(hook: suspend (AgentState, C) -> AgentState) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun beforeModel(state: AgentState, context: C): AgentState =
+                hook(state, context)
+        }
+    }
+
+    public fun wrapModelCall(
+        hook: suspend (ModelRequest, suspend (ModelRequest) -> ModelResponse) -> ModelResponse,
+    ) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun wrapModelCall(
+                request: ModelRequest,
+                context: C,
+                handler: suspend (ModelRequest) -> ModelResponse,
+            ): ModelResponse = hook(request, handler)
+        }
+    }
+
+    public fun wrapModelCall(
+        hook: suspend (ModelRequest, C, suspend (ModelRequest) -> ModelResponse) -> ModelResponse,
+    ) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun wrapModelCall(
+                request: ModelRequest,
+                context: C,
+                handler: suspend (ModelRequest) -> ModelResponse,
+            ): ModelResponse = hook(request, context, handler)
+        }
+    }
+
+    public fun wrapToolCall(
+        hook: suspend (ToolCallRequest, suspend (ToolCallRequest) -> ToolResult) -> ToolResult,
+    ) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun wrapToolCall(
+                request: ToolCallRequest,
+                context: C,
+                handler: suspend (ToolCallRequest) -> ToolResult,
+            ): ToolResult = hook(request, handler)
+        }
+    }
+
+    public fun wrapToolCall(
+        hook: suspend (ToolCallRequest, C, suspend (ToolCallRequest) -> ToolResult) -> ToolResult,
+    ) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun wrapToolCall(
+                request: ToolCallRequest,
+                context: C,
+                handler: suspend (ToolCallRequest) -> ToolResult,
+            ): ToolResult = hook(request, context, handler)
+        }
+    }
+
+    public fun afterModel(hook: suspend (AgentState) -> AgentState) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun afterModel(state: AgentState, context: C): AgentState = hook(state)
+        }
+    }
+
+    public fun afterModel(hook: suspend (AgentState, C) -> AgentState) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun afterModel(state: AgentState, context: C): AgentState =
+                hook(state, context)
+        }
+    }
+
+    public fun afterAgent(hook: suspend (AgentState) -> AgentState) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun afterAgent(state: AgentState, context: C): AgentState = hook(state)
+        }
+    }
+
+    public fun afterAgent(hook: suspend (AgentState, C) -> AgentState) {
+        middleware += object : AgentMiddleware<C> {
+            override suspend fun afterAgent(state: AgentState, context: C): AgentState =
+                hook(state, context)
+        }
+    }
+}
+
+public class RetryMiddleware<C>(
+    public val maxRetries: Int = 3,
+    public val initialBackoff: Duration = 200.milliseconds,
+    public val maxBackoff: Duration = 5.seconds,
+) : AgentMiddleware<C> {
+    init {
+        require(maxRetries >= 0) { "maxRetries must not be negative." }
+    }
+
+    override suspend fun wrapModelCall(
+        request: ModelRequest,
+        context: C,
+        handler: suspend (ModelRequest) -> ModelResponse,
+    ): ModelResponse {
+        var lastError: Exception? = null
+        repeat(maxRetries + 1) { attempt ->
+            try {
+                return handler(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isRetryable(e) || attempt == maxRetries) throw e
+                lastError = e
+                delay(backoff(e, attempt))
+            }
+        }
+        throw lastError!!
+    }
+
+    private fun isRetryable(e: Exception): Boolean = when (e) {
+        is RateLimitException -> true
+        is ProviderException -> e.statusCode == null || e.statusCode >= 500
+        else -> false
+    }
+
+    private fun backoff(e: Exception, attempt: Int): Duration {
+        if (e is RateLimitException && e.retryAfter > Duration.ZERO) return e.retryAfter
+        val exponential = initialBackoff.inWholeMilliseconds shl min(attempt, 10)
+        val capped = min(exponential, maxBackoff.inWholeMilliseconds)
+        return (capped / 2 + Random.nextLong(capped / 2 + 1)).milliseconds
+    }
+}
+
+public fun <C> retryMiddleware(
+    maxRetries: Int = 3,
+    initialBackoff: Duration = 200.milliseconds,
+    maxBackoff: Duration = 5.seconds,
+): AgentMiddleware<C> = RetryMiddleware(maxRetries, initialBackoff, maxBackoff)
+
+public fun <C> modelCallLimitMiddleware(limit: Int): AgentMiddleware<C> =
+    ModelCallLimitMiddleware(limit)
+
+public fun <C> toolCallLimitMiddleware(limit: Int): AgentMiddleware<C> =
+    ToolCallLimitMiddleware(limit)
+
+public class ModelCallLimitMiddleware<C>(
+    public val limit: Int,
+) : AgentMiddleware<C> {
+    init {
+        require(limit > 0) { "limit must be positive." }
+    }
+
+    override suspend fun beforeModel(state: AgentState, context: C): AgentState {
+        if (state.step >= limit) {
+            throw LimitExceededException("Model call limit of $limit reached.")
+        }
+        return state
+    }
+}
+
+/** Sharing one instance across concurrent runs shares the counter. */
+public class ToolCallLimitMiddleware<C>(
+    public val limit: Int,
+) : AgentMiddleware<C> {
+    private val count = AtomicInteger(0)
+
+    init {
+        require(limit > 0) { "limit must be positive." }
+    }
+
+    override suspend fun beforeAgent(state: AgentState, context: C): AgentState {
+        count.set(0)
+        return state
+    }
+
+    override suspend fun wrapToolCall(
+        request: ToolCallRequest,
+        context: C,
+        handler: suspend (ToolCallRequest) -> ToolResult,
+    ): ToolResult {
+        if (count.incrementAndGet() > limit) {
+            throw LimitExceededException("Tool call limit of $limit reached.")
+        }
+        return handler(request)
+    }
+}
