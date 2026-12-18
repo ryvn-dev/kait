@@ -2,7 +2,7 @@ package dev.ryvn.kait.examples.reactchat
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentEvent
-import dev.ryvn.kait.Approval
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.createAgent
@@ -209,7 +209,7 @@ fun reactAgent(model: ChatModel): Agent<RunContext> = createAgent<RunContext> {
             "Store ${input.storeId}: sales up 18% today, chicken stock covers about one day."
         }
         writeTool<PurchaseOrderInput>("create_purchase_order",
-            "Create a purchase order; requires human approval",, allow = { input, context -> if ((input.quantity in 1..500) && (context.store.awaitApproval(context.runId, input))) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input, _, key -> "Purchase order created: ${input.quantity} x ${input.item} for ${input.storeId} (key $key)." }
+            "Create a purchase order; requires human approval", allow = { input, context -> if ((input.quantity in 1..500) && (context.store.awaitApproval(context.runId, input))) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input, _, key -> "Purchase order created: ${input.quantity} x ${input.item} for ${input.storeId} (key $key)." }
     }
     middleware {
         beforeModel { state, context ->
