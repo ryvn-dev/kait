@@ -290,4 +290,26 @@ class DropCTest {
         assertEquals("done", result.text)
     }
 
-}
+    @Test
+    fun `manifest approval reflects gate policies and middleware names are stable`() {
+        val agent = createAgent {
+            model = FakeModel.scripted("x")
+            tools {
+                tool<DropCOrder>("lookup", "Lookup") { "found" }
+            }
+            policy("approval") { _, _ -> PolicyDecision.Allow }
+            middleware {
+                beforeAgent { state -> state }
+                wrapToolCall { request, handler -> handler(request) }
+                beforeAgent { state -> state }
+            }
+        }
+        val manifest = agent.manifestJson()
+        assertTrue(manifest.contains("\"approval\": \"required\""))
+        assertTrue(manifest.contains("\"gatePolicies\""))
+        assertTrue(manifest.contains("\"approval\""))
+        assertTrue(manifest.contains("\"name\": \"beforeAgent\""))
+        assertTrue(manifest.contains("\"name\": \"wrapToolCall\""))
+        assertTrue(manifest.contains("\"name\": \"beforeAgent#2\""))
+        assertTrue(!manifest.contains("\"custom\""))
+    }}

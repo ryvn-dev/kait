@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Hooks run before* in registration order, after* in reverse, wrap* outermost-first. */
 public interface AgentMiddleware<C> {
+    public val middlewareName: String get() = this::class.simpleName ?: "custom"
+
     public val tools: List<Tool> get() = emptyList()
 
     public suspend fun beforeAgent(state: AgentState, context: C): AgentState = state
@@ -49,12 +51,16 @@ public class MiddlewareBuilder<C> internal constructor() {
 
     public fun beforeAgent(hook: suspend (AgentState) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "beforeAgent"
+
             override suspend fun beforeAgent(state: AgentState, context: C): AgentState = hook(state)
         }
     }
 
     public fun beforeAgent(hook: suspend (AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "beforeAgent"
+
             override suspend fun beforeAgent(state: AgentState, context: C): AgentState =
                 hook(state, context)
         }
@@ -62,12 +68,16 @@ public class MiddlewareBuilder<C> internal constructor() {
 
     public fun beforeModel(hook: suspend (AgentState) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "beforeModel"
+
             override suspend fun beforeModel(state: AgentState, context: C): AgentState = hook(state)
         }
     }
 
     public fun beforeModel(hook: suspend (AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "beforeModel"
+
             override suspend fun beforeModel(state: AgentState, context: C): AgentState =
                 hook(state, context)
         }
@@ -77,6 +87,8 @@ public class MiddlewareBuilder<C> internal constructor() {
         hook: suspend (ModelRequest, suspend (ModelRequest) -> ModelResponse) -> ModelResponse,
     ) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "wrapModelCall"
+
             override suspend fun wrapModelCall(
                 request: ModelRequest,
                 context: C,
@@ -89,6 +101,8 @@ public class MiddlewareBuilder<C> internal constructor() {
         hook: suspend (ModelRequest, C, suspend (ModelRequest) -> ModelResponse) -> ModelResponse,
     ) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "wrapModelCall"
+
             override suspend fun wrapModelCall(
                 request: ModelRequest,
                 context: C,
@@ -101,6 +115,8 @@ public class MiddlewareBuilder<C> internal constructor() {
         hook: suspend (ToolCallRequest, suspend (ToolCallRequest) -> ToolResult) -> ToolResult,
     ) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "wrapToolCall"
+
             override suspend fun wrapToolCall(
                 request: ToolCallRequest,
                 context: C,
@@ -113,6 +129,8 @@ public class MiddlewareBuilder<C> internal constructor() {
         hook: suspend (ToolCallRequest, C, suspend (ToolCallRequest) -> ToolResult) -> ToolResult,
     ) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "wrapToolCall"
+
             override suspend fun wrapToolCall(
                 request: ToolCallRequest,
                 context: C,
@@ -123,12 +141,16 @@ public class MiddlewareBuilder<C> internal constructor() {
 
     public fun afterModel(hook: suspend (AgentState) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "afterModel"
+
             override suspend fun afterModel(state: AgentState, context: C): AgentState = hook(state)
         }
     }
 
     public fun afterModel(hook: suspend (AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "afterModel"
+
             override suspend fun afterModel(state: AgentState, context: C): AgentState =
                 hook(state, context)
         }
@@ -136,12 +158,16 @@ public class MiddlewareBuilder<C> internal constructor() {
 
     public fun afterAgent(hook: suspend (AgentState) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "afterAgent"
+
             override suspend fun afterAgent(state: AgentState, context: C): AgentState = hook(state)
         }
     }
 
     public fun afterAgent(hook: suspend (AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "afterAgent"
+
             override suspend fun afterAgent(state: AgentState, context: C): AgentState =
                 hook(state, context)
         }

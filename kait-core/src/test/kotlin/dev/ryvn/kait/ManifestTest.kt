@@ -83,7 +83,9 @@ class ManifestTest {
                         "authorization": false,
                         "approval": "not_required",
                         "approvalHandler": false,
-                        "idempotencyKey": false
+                        "idempotencyKey": false,
+                        "retryMaxAttempts": 1,
+                        "gatePolicies": []
                     }
                 ],
                 "middleware": [],

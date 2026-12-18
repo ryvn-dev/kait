@@ -36,7 +36,9 @@ internal fun capabilityManifest(
                     put("authorization", tool.capability.hasAuthorization)
                     put(
                         "approval",
-                        if (tool.capability.approval == Approval.Required) {
+                        if (tool.capability.approval == Approval.Required ||
+                            policies.isNotEmpty()
+                        ) {
                             "required"
                         } else {
                             "not_required"
@@ -44,15 +46,28 @@ internal fun capabilityManifest(
                     )
                     put("approvalHandler", tool.capability.hasApprovalHandler)
                     put("idempotencyKey", tool.capability.hasIdempotencyKey)
+                    put(
+                        "retryMaxAttempts",
+                        (tool.retry as? ToolRetryPolicy.Transient)?.maxAttempts ?: 1,
+                    )
+                    putJsonArray("gatePolicies") {
+                        for (policy in policies) {
+                            add(kotlinx.serialization.json.JsonPrimitive(policy.name))
+                        }
+                    }
                 },
             )
         }
     }
     putJsonArray("middleware") {
+        val seen = mutableMapOf<String, Int>()
         for (entry in middleware) {
+            val base = entry.middlewareName
+            val count = (seen[base] ?: 0) + 1
+            seen[base] = count
             add(
                 buildJsonObject {
-                    put("name", entry::class.simpleName ?: "custom")
+                    put("name", if (count == 1) base else "$base#$count")
                 },
             )
         }
