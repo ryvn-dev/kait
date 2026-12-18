@@ -79,4 +79,54 @@ class AuditRegressionTest {
         }
         assertEquals("client disconnected", error.message)
     }
+
+    @Test
+    fun `default retries do not duplicate streamed tokens`() = runTest {
+        var calls = 0
+        val model = object : ChatModel {
+            override suspend fun complete(request: ModelRequest): ModelResponse =
+                error("unused")
+
+            override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+                calls++
+                emit(ModelChunk(textDelta = "Hel"))
+                throw ProviderException(null, "connection reset")
+            }
+        }
+        val agent = createAgent { this.model = model }
+        val events = mutableListOf<AgentEvent>()
+        val error = assertFailsWith<ProviderException> {
+            agent.stream("hi").collect { events += it }
+        }
+        assertEquals("connection reset", error.message)
+        assertEquals(
+            "Hel",
+            events.filterIsInstance<AgentEvent.Token>().joinToString("") { it.text },
+        )
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `streaming retry still applies before the first chunk`() = runTest {
+        var calls = 0
+        val model = object : ChatModel {
+            override suspend fun complete(request: ModelRequest): ModelResponse =
+                error("unused")
+
+            override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+                calls++
+                if (calls == 1) throw ProviderException(503, "provider unavailable")
+                emit(ModelChunk(textDelta = "Hello world"))
+                emit(ModelChunk(finishReason = FinishReason.STOP))
+            }
+        }
+        val agent = createAgent { this.model = model }
+        val events = agent.stream("hi").toList()
+        assertEquals(
+            "Hello world",
+            events.filterIsInstance<AgentEvent.Token>().joinToString("") { it.text },
+        )
+        assertEquals(2, calls)
+        assertTrue(events.last() is AgentEvent.Completed)
+    }
 }

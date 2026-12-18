@@ -1,7 +1,11 @@
 package dev.ryvn.kait
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.min
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -164,7 +168,8 @@ public class RetryMiddleware<C>(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!isRetryable(e) || attempt == maxRetries) throw e
+                val emitted = currentCoroutineContext()[StreamEmission]?.emitted?.get() == true
+                if (emitted || !isRetryable(e) || attempt == maxRetries) throw e
                 lastError = e
                 delay(backoff(e, attempt))
             }
@@ -238,4 +243,11 @@ public class ToolCallLimitMiddleware<C>(
         }
         return handler(request)
     }
+}
+
+internal class StreamEmission :
+    AbstractCoroutineContextElement(StreamEmission) {
+    val emitted = AtomicBoolean(false)
+
+    companion object Key : CoroutineContext.Key<StreamEmission>
 }

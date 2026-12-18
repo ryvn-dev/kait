@@ -5,6 +5,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -439,7 +440,11 @@ public open class Agent<C> internal constructor(
             val next = handler
             handler = { req -> mw.wrapModelCall(req, context, next) }
         }
-        return handler(request)
+        return if (emit == null) {
+            handler(request)
+        } else {
+            withContext(StreamEmission()) { handler(request) }
+        }
     }
 
     private suspend fun collectStream(
@@ -451,6 +456,7 @@ public open class Agent<C> internal constructor(
         var usage: Usage? = null
         var finishReason = FinishReason.STOP
         request.model.stream(request).collect { chunk ->
+            currentCoroutineContext()[StreamEmission]?.emitted?.set(true)
             if (chunk.textDelta.isNotEmpty()) {
                 text.append(chunk.textDelta)
                 emit(AgentEvent.Token(chunk.textDelta))
