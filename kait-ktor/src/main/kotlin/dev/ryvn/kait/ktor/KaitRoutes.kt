@@ -229,7 +229,7 @@ private suspend fun handleStream(
             call.response.header(HttpHeaders.CacheControl, "no-cache")
             call.response.header("X-Accel-Buffering", "no")
             call.respondBytesWriter(ContentType.Text.EventStream, HttpStatusCode.OK) {
-                writeAgentSse(flow, runtime.heartbeatInterval) { chunk ->
+                writeAgentSse(flow, runtime.heartbeatInterval, runtime.exposeToolPayloads) { chunk ->
                     writeStringUtf8(chunk)
                     flush()
                 }
@@ -241,6 +241,7 @@ private suspend fun handleStream(
 internal suspend fun writeAgentSse(
     flow: Flow<AgentEvent>,
     heartbeatInterval: Duration?,
+    exposeToolPayloads: Boolean = false,
     write: suspend (String) -> Unit,
 ) {
     val mutex = Mutex()
@@ -256,7 +257,7 @@ internal suspend fun writeAgentSse(
             }
         }
         try {
-            flow.collect { event -> writeLocked(event.toSse()) }
+            flow.collect { event -> writeLocked(event.toSse(exposeToolPayloads)) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -271,15 +272,21 @@ internal suspend fun writeAgentSse(
 private fun isWriteFailure(e: Exception): Boolean =
     e is java.io.IOException || e::class.simpleName == "ClosedWriteChannelException"
 
-private fun AgentEvent.toSse(): String = when (this) {
+private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) {
     is AgentEvent.Token -> sseEvent("token", kaitJson.encodeToString(ChatTokenEvent(text)))
     is AgentEvent.ToolStarted -> sseEvent(
         "tool_started",
-        kaitJson.encodeToString(ChatToolStartedEvent(id, name, arguments)),
+        kaitJson.encodeToString(
+            ChatToolStartedEvent(id, name, arguments.takeIf { exposeToolPayloads }),
+        ),
     )
     is AgentEvent.ToolFinished -> sseEvent(
         "tool_finished",
-        kaitJson.encodeToString(ChatToolFinishedEvent(id, name, result, isError, outcome.name)),
+        kaitJson.encodeToString(
+            ChatToolFinishedEvent(
+                id, name, result.takeIf { exposeToolPayloads }, isError, outcome.name,
+            ),
+        ),
     )
     is AgentEvent.Completed -> sseEvent(
         "completed",

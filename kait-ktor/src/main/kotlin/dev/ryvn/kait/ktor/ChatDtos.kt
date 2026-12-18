@@ -42,14 +42,14 @@ public data class ChatTokenEvent(
 public data class ChatToolStartedEvent(
     public val id: String,
     public val name: String,
-    public val arguments: JsonObject,
+    public val arguments: JsonObject? = null,
 )
 
 @Serializable
 public data class ChatToolFinishedEvent(
     public val id: String,
     public val name: String,
-    public val result: String,
+    public val result: String? = null,
     public val isError: Boolean,
     public val outcome: String = if (isError) "Failed" else "Completed",
 )

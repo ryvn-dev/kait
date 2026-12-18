@@ -47,6 +47,9 @@ public class KaitConfig {
 
     public var allowAnonymous: Boolean = false
 
+    /** Sends tool arguments and raw tool results over SSE; hidden by default. */
+    public var exposeToolPayloads: Boolean = false
+
     public fun <C> agentWithContext(
         agent: Agent<C>,
         context: suspend (ApplicationCall) -> C,
@@ -61,6 +64,7 @@ internal class KaitRuntime(
     val principalId: (suspend (ApplicationCall) -> String?)?,
     val heartbeatInterval: Duration?,
     val allowAnonymous: Boolean,
+    val exposeToolPayloads: Boolean,
 )
 
 internal val KaitRuntimeKey = AttributeKey<KaitRuntime>("KaitRuntime")
@@ -83,6 +87,7 @@ public val Kait: ApplicationPlugin<KaitConfig> = createApplicationPlugin(
             principalId = config.principalId,
             heartbeatInterval = heartbeat,
             allowAnonymous = config.allowAnonymous,
+            exposeToolPayloads = config.exposeToolPayloads,
         ),
     )
 }

@@ -682,9 +682,11 @@ This registers two routes:
   `{"text": "...", "finishReason": "STOP", "usage": {"inputTokens": 10, "outputTokens": 5}}`.
   Check `finishReason`: `"LENGTH"` means the answer was truncated.
 - `POST /chat/stream` — Server-Sent Events. Event names are `token`
-  (`{"text": "..."}`), `tool_started` (`{"name": ..., "arguments": {...}}`),
-  `tool_finished` (`{"name": ..., "result": ..., "isError": false, "outcome": "Completed"}`,
-  where `outcome` is `Completed`, `Failed`, `Rejected`, or `Cancelled`),
+  (`{"text": "..."}`), `tool_started` (`{"id": ..., "name": ...}`),
+  `tool_finished` (`{"id": ..., "name": ..., "isError": false, "outcome": "Completed"}`,
+  where `outcome` is `Completed`, `Failed`, `Rejected`, or `Cancelled`).
+  Tool arguments and raw tool results are hidden by default; set
+  `exposeToolPayloads = true` in `install(Kait)` to include them,
   `completed` (same shape as the JSON response), and a terminal
   `error` event (below). `: heartbeat` comment lines are sent every
   15 seconds while waiting (`heartbeatInterval` in `install(Kait)`;

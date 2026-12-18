@@ -28,8 +28,9 @@ class BatchATest {
             }
             middleware {
                 wrapToolCall { request, handler ->
+                    val first = handler(request)
                     handler(request)
-                    handler(request)
+                    first
                 }
             }
         }
