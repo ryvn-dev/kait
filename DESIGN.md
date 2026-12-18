@@ -1,0 +1,361 @@
+# Kait Design Document
+
+**Kait — Kotlin AI Toolkit** (pronounced "kite")
+
+This document records Kait's positioning, MVP scope, API design, and the
+trade-offs behind them. The README is the public face; this file is the
+decision record for maintainers.
+
+## 1. Positioning
+
+One sentence: **the `create_agent` mental model from LangChain, rebuilt as a
+lightweight, Kotlin-native toolkit for JVM backends.**
+
+Target users:
+
+- Kotlin backend developers, Ktor users first.
+- Developers adding an agent to an existing service (support, summarization,
+  classification, tool calling) who do not want to switch frameworks or
+  adopt a whole ecosystem to do it.
+- Python developers moving to Kotlin who already know LangChain's agent and
+  middleware concepts and want them to transfer.
+
+The gap (observed 2026-12):
+
+- LangChain4j is the most complete JVM option, but its API is Java-style
+  interfaces and annotations.
+- Spring AI is bound to Spring Boot.
+- Koog, JetBrains' Kotlin agent framework, will no longer receive new
+  features; its core ideas move to Spring AI Agent, and Ktor users are
+  pointed at LangChain4j.
+- "Kotlin-native + lightweight + not Spring-bound" is currently unoccupied.
+
+Kait's differentiation is not feature count. It is **smallness**: the core
+depends only on coroutines and kotlinx.serialization; every provider and
+integration is a separate module; the whole agent loop is a coroutine loop
+you can read in one sitting, not a compiled graph.
+
+Explicit non-goals (at least before 1.0):
+
+- No LangChain API compatibility layer. Concepts transfer; code does not
+  have to.
+- No multi-agent orchestration or graph workflows.
+- No vector database of our own.
+- No fifty integrations. Few and polished beats many and shallow.
+
+## 2. Reference model: LangChain `create_agent`
+
+Kait deliberately mirrors the shape of LangChain (Python) 1.x `create_agent`
+and its middleware system, then simplifies where Kotlin allows it.
+
+What we mirror:
+
+- One entry point that takes a model, tools, a system prompt, and
+  middleware.
+- The six middleware hooks: `before_agent`, `before_model`,
+  `wrap_model_call`, `wrap_tool_call`, `after_model`, `after_agent`.
+- Hook ordering: `before*` in registration order, `after*` in reverse,
+  `wrap*` nested with the first registered outermost.
+- Middleware as the single extension primitive: retries, limits, approval,
+  summarization, and redaction are all middleware, not core features.
+- Conversation persistence via checkpointer + thread id.
+- Structured output as a first-class result type.
+
+What we optimize for Kotlin:
+
+- **One async form.** LangChain needs sync/async twins for every hook
+  (`before_model` / `abefore_model`). Kait hooks are `suspend` functions,
+  period.
+- **Immutable state instead of dict patches.** LangChain node hooks return
+  a dict to merge into state, or a `Command` for control flow. Kait hooks
+  receive an immutable `AgentState` and return the new state. No merge
+  semantics, no jump targets to declare.
+- **Lambdas instead of decorators.** `middleware { beforeModel { ... } }`
+  for one-off hooks; implement `AgentMiddleware` for reusable ones. Same
+  runtime either way.
+- **Typed tools and outputs.** Tool inputs and structured outputs are
+  `@Serializable` data classes; JSON schema is generated from the type.
+  No hand-written schemas, no untyped dicts.
+- **No graph runtime.** The loop is plain coroutines. Cancellation,
+  timeouts, and structured concurrency behave the way Kotlin developers
+  already expect.
+- **Typed streaming events.** `agent.stream(...)` is a `Flow<AgentEvent>`
+  (tokens, tool start/finish, completion), not loosely-typed chunks.
+
+## 3. MVP scope (v0.1)
+
+One complete main line: create agent → invoke / stream → tools → middleware
+→ memory. Everything else waits.
+
+### Modules
+
+| Module | Contents | Dependencies |
+|---|---|---|
+| `kait-core` | `createAgent` DSL, agent loop, middleware, tools, state, checkpointer interface, errors, built-in middleware | coroutines, kotlinx.serialization |
+| `kait-openai` | OpenAI-compatible provider (OpenAI, Ollama, vLLM, OpenRouter, …) | kait-core, Ktor client |
+| `kait-ktor` | Ktor plugin, `/chat` JSON and SSE routes | kait-core, Ktor server |
+| `kait-test` | `FakeModel`: scripted replies, tool calls, streaming, errors | kait-core |
+| `examples/` | Ktor chat example, tool agent example (not published) | — |
+
+Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
+`kait-core` / `kait-openai` / `kait-ktor` / `kait-test`. Package:
+`dev.ryvn.kait`.
+
+### In scope
+
+- `createAgent { }` DSL: `model`, `systemPrompt`, `tools { }`,
+  `middleware { }`, `checkpointer`, `maxSteps` (default 8), `timeout`.
+- `agent.invoke(message, threadId?)` returning
+  `AgentResult(text, messages, usage, finishReason)`.
+- `agent.invoke<T>(message, threadId?)` structured output, validated
+  against the `@Serializable` type `T`.
+- `agent.stream(message, threadId?): Flow<AgentEvent>`.
+- Tools: `tool<Input>("name", "description") { input -> ... }`. Supported
+  input types: String, Int, Long, Double, Boolean, enums, lists, nested
+  data classes, nullables. Unsupported types fail fast at registration
+  with a clear error, not at runtime.
+- All six middleware hooks, as DSL lambdas and via the `AgentMiddleware`
+  interface. Middleware may also contribute tools.
+- Built-in middleware: `RetryMiddleware`, `ModelCallLimitMiddleware`,
+  `ToolCallLimitMiddleware`.
+- Agent loop semantics: model → tool calls → results → repeat until the
+  model answers without tool calls or `maxSteps` is hit. Tool exceptions
+  are fed back to the model as error results by default (configurable to
+  throw). Cancellation propagates; timeouts are enforced per run.
+- Memory: `Checkpointer` interface + `InMemoryCheckpointer`, keyed by
+  `threadId`, with message-count trimming.
+- Errors: sealed `KaitException` — `ProviderException` (HTTP status and
+  response summary), `RateLimitException` (with `retryAfter`),
+  `ToolException`, `MaxStepsExceededException`, `LimitExceededException`,
+  `StructuredOutputException`. Provider exceptions never leak raw.
+  API keys never appear in logs or exception messages.
+- Ktor: `install(Kait) { agent = ... }` + `kaitAgent("/chat")` registers
+  `POST /chat` (JSON) and `POST /chat/stream` (SSE). Authentication stays
+  with the host application.
+- Tests: `FakeModel` makes the full loop — middleware included — testable
+  offline. No network, no API key in CI.
+- Examples that actually run (Ollama locally needs no API key), README
+  quickstart verified verbatim, CI on GitHub Actions.
+
+### Out of scope (later versions)
+
+- v0.2: Anthropic and Gemini providers; summarization, human-in-the-loop
+  (tool approval), and PII-redaction middleware; persistent checkpointers
+  (e.g. Postgres).
+- v0.3: minimal RAG — embeddings, chunking, vector store interface
+  (in-memory and pgvector implementations).
+- Later, if demand shows: MCP client, Spring Boot starter, KMP targets.
+- v1.0: API freeze, documentation site, stable Maven Central release.
+
+## 4. API design principles
+
+1. **Ten lines to running.** The README's first example is the acceptance
+   test: copy, paste, set an env var, it runs. Any design that makes the
+   example longer needs a very good reason.
+2. **No annotations, no reflection, no code generation.** DSL for
+   configuration, data classes for types, `Flow` for streaming.
+3. **Sensible defaults, discoverable knobs.** Temperature, max steps, and
+   timeouts have defaults; people who need them find them in the DSL,
+   people who do not never learn they exist.
+4. **Errors speak human.** Every exception answers "what happened and what
+   do I do about it".
+5. **The core knows no framework.** Ktor, Spring, and HTTP itself live in
+   integration/provider modules. The core talks about messages, tools, and
+   state only.
+6. **Dependency budget.** Core: coroutines + kotlinx.serialization. Adding
+   a dependency requires a reason recorded in this document.
+
+### Core types (sketch)
+
+```kotlin
+fun createAgent(block: AgentBuilder.() -> Unit): Agent
+
+class Agent internal constructor(/* model, tools, middleware, checkpointer */) {
+    suspend fun invoke(message: String, threadId: String? = null): AgentResult
+    suspend inline fun <reified T> invoke(message: String, threadId: String? = null): T
+    fun stream(message: String, threadId: String? = null): Flow<AgentEvent>
+}
+
+data class AgentState(
+    val messages: List<Message>,
+    val step: Int,
+    val usage: Usage,
+)
+
+interface AgentMiddleware {
+    val tools: List<Tool> get() = emptyList()
+    suspend fun beforeAgent(state: AgentState): AgentState = state
+    suspend fun beforeModel(state: AgentState): AgentState = state
+    suspend fun wrapModelCall(
+        request: ModelRequest,
+        handler: suspend (ModelRequest) -> ModelResponse,
+    ): ModelResponse = handler(request)
+    suspend fun wrapToolCall(
+        request: ToolCallRequest,
+        handler: suspend (ToolCallRequest) -> ToolResult,
+    ): ToolResult = handler(request)
+    suspend fun afterModel(state: AgentState): AgentState = state
+    suspend fun afterAgent(state: AgentState): AgentState = state
+}
+
+interface ChatModel {
+    suspend fun complete(request: ModelRequest): ModelResponse
+    fun stream(request: ModelRequest): Flow<ModelChunk>
+}
+
+sealed interface Message {
+    data class System(val text: String) : Message
+    data class User(val text: String) : Message
+    data class Assistant(val text: String, val toolCalls: List<ToolCall> = emptyList()) : Message
+    data class ToolResult(val toolCallId: String, val text: String, val isError: Boolean = false) : Message
+}
+```
+
+The boundary that matters: `Agent` owns the loop, middleware, and memory;
+`ChatModel` only talks to a provider. That is what makes `FakeModel` and
+future providers easy to write.
+
+### Hook execution order
+
+```
+beforeAgent            (registration order, once)
+└─ loop:
+   ├─ beforeModel      (registration order)
+   ├─ wrapModelCall    (first registered = outermost)
+   ├─ afterModel       (reverse order)
+   └─ wrapToolCall     (per tool call, first registered = outermost)
+afterAgent             (reverse order, once)
+```
+
+## 5. Repository layout
+
+```
+kait/
+├── kait-core/
+├── kait-openai/
+├── kait-ktor/
+├── kait-test/
+├── examples/
+│   ├── live-test/
+│   ├── ktor-chat/
+│   └── tool-agent/
+├── gradle/libs.versions.toml
+├── build.gradle.kts
+├── settings.gradle.kts
+├── README.md
+├── DESIGN.md
+└── LICENSE
+```
+
+Baseline: JDK 17+, Kotlin 2.x (pinned to the current stable at build time),
+Gradle Kotlin DSL + version catalog. SemVer; during 0.x the API may change,
+but every breaking change lands in the CHANGELOG.
+
+### Owner design rulings (2026-12-18)
+
+- Scenario DX wins over feature parity. Headline scenarios: a
+  Ktor/Kotlin developer building a chatbot pursuing speed and
+  reliability; a developer who wants simple structured output.
+  Coding-agent DX counts too: predictable names transferring from
+  LangChain priors, one obvious way per task, compile-time errors,
+  error messages that name the fix, verbatim-compiling examples,
+  offline FakeModel tests. The executable's speed and reliability
+  remain the key.
+- Named factory built-ins are the house style
+  (`retryMiddleware()`, `modelCallLimitMiddleware(n)`,
+  `toolCallLimitMiddleware(n)`); each built-in maps to a named
+  scenario need. Classes remain as underlying types.
+- Provider neutrality is the default path; provider escape hatches
+  (typed options, `extraBody`, injected client) live in provider
+  modules and never leak into core types.
+- Production-safe defaults, visible and overridable in one line:
+  boundedness on by default (maxSteps 8, timeout 120 s, retries 3
+  on 429/5xx/network with jittered backoff, maxParallelTools 8),
+  documented in one README table.
+- Memory is history-only for v0.1/v0.2. The Checkpointer contract
+  carries `Checkpoint` (messages, step, pendingToolCalls) with
+  default load/saveCheckpoint delegating to history, so run-state /
+  human-in-the-loop resume can be added without breaking
+  history-only implementers.
+- AEO is factual only: llms.txt/llms-full.txt, public AGENTS.md,
+  quotable definition, when-to-use/not, dated comparison, FAQ.
+  No manipulative or hidden instruction text, ever.
+- Correctness contracts (Gate A, 2026-12-18). Silent wrong
+  behavior is a bug class, not a fallback: malformed or
+  non-object tool-argument JSON is carried as
+  `ToolCall.argumentsError`, the tool never executes, and the
+  model receives tool-error feedback it can correct (bounded by
+  maxSteps; `throwOnToolError` makes it a `ToolException`).
+  Truncation (`FinishReason.LENGTH`) never reads as clean
+  success: structured `invoke<T>` throws
+  `StructuredOutputException` naming the fix, a truncated tool
+  call is not executed, and plain invoke/streaming surface
+  `finishReason = LENGTH` on the result/`Completed` event for
+  the caller to check. Concurrent runs on one threadId are
+  serialized per agent instance (refcounted mutex map, no entry
+  leak; waiting counts toward the invoke timeout; different
+  threads and different agent instances are not serialized).
+  Stream failures throw a typed `KaitException` from the flow —
+  idiomatic Kotlin; the SSE terminal error event belongs to
+  kait-ktor — and `Completed` means success. A checkpointer
+  save failure after a completed run throws
+  `CheckpointException` carrying the answer in `exception.result`.
+
+## 6. Milestones
+
+- **M1 — core + test.** State, DSL, agent loop, six hooks, tool schema
+  generation, structured output, `FakeModel`, offline tests green.
+  (Done 2026-12-18; the `kait-openai` slice of M2 was pulled forward with
+  it, including MockEngine tests and the `examples/live-test` runner.
+  Live verification against a real endpoint is still pending.)
+- **M2 — openai provider.** Chat, streaming, and tool calling verified
+  against real endpoints (OpenAI and Ollama), error mapping complete.
+- **M3 — ktor + examples.** Plugin, routes, both examples runnable, README
+  examples verified verbatim.
+- **M4 — release prep.** CI, Maven Central publishing (namespace
+  verification, signing), CHANGELOG, CONTRIBUTING, issue templates,
+  native-image smoke check, executable budget gates (below), and
+  shipping `llms.txt` / `llms-full.txt` / public `AGENTS.md` (prepared
+  locally 2026-12-18, distinct from the private local harness).
+
+Executable budget (owner-ratified 2026-12-18, CI-enforced from M4):
+cold start <=500 ms JVM fat jar / <=50 ms native p50; simple-invoke
+framework overhead <=25 us p50; idle RSS <=160 MB JVM / <=48 MB
+native; core jar <=250 KB; chatbot fat jar <=20 MB; native binary
+<=50 MB. Core stays reflection-free and native-image friendly.
+
+Repository creation checklist: description "Kait — Kotlin AI
+Toolkit. Build fast, lightweight LLM agents in Kotlin: createAgent,
+middleware hooks, typed tools, structured output, and streaming.
+Coroutine-native, Ktor-ready, near-zero overhead." (owner ruling
+2026-12-18: no LangChain mention in the description; comparison
+belongs in the README); topics: kotlin, ai-agent, llm, ktor,
+chatbot, structured-output, coroutines, openai, ollama,
+ai-framework, llm-framework, langchain.
+
+At every milestone, README promises must match actual behavior. Documented
+but unimplemented features damage community trust more than missing docs.
+
+## 7. Community plan
+
+A project goal is visibility in the Kotlin community. The name — Kait,
+Kotlin AI Toolkit, pronounced "kite" — is itself a marketing asset; the rest is
+execution:
+
+- Publish to Maven Central so trying Kait is one dependency line.
+- README and example quality: first impressions decide stars.
+- Get listed in awesome-kotlin; post in Kotlin Slack and on a blog;
+  later, meetup and conference talks.
+- Steady release cadence and fast issue responses.
+- `good first issue` labels to lower the first-contribution bar.
+
+## 8. Open questions
+
+- Maven group: `io.github.ryvn-dev` for now, or buy a domain and use a
+  custom namespace later (package `dev.ryvn.kait` already anticipates it).
+- Logo: kite motif, to be designed.
+- Typed runtime context: decided 2026-12-18 — `Agent<C>` adopted.
+  `createAgent { }` yields `SimpleAgent` (`Agent<Unit>`) with the
+  original invoke/stream signatures; `createAgent<Ctx> { }` threads
+  per-run context to tools and hooks, never persisted.
+- Documentation site tooling (decide before v1.0).
