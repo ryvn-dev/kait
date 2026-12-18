@@ -1003,7 +1003,11 @@ public open class Agent<C> internal constructor(
 
 private class GateDenial(
     val exception: KaitException,
-    val text: String = "Error: ${exception.message}",
+    val text: String = if (exception is ToolDeniedException) {
+        "Error: tool call denied: ${exception.reason}"
+    } else {
+        "Error: ${exception.message}"
+    },
     val throws: Boolean? = null,
 )
 

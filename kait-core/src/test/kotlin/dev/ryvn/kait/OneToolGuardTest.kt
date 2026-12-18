@@ -49,8 +49,11 @@ class OneToolGuardTest {
     @Test
     fun `writeTool deny never executes`() = runTest {
         val executed = mutableListOf<String>()
-        agent(executed, allow = { _, _ -> ToolDecision.Deny("not your store") }).invoke("cancel")
+        val result = agent(executed, allow = { _, _ -> ToolDecision.Deny("not your store") }).invoke("cancel")
         assertEquals(emptyList(), executed)
+        val denial = result.messages.filterIsInstance<Message.ToolResult>().single()
+        assertEquals("Error: tool call denied: not your store", denial.text)
+        assertTrue(denial.isError)
     }
 
     @Test
@@ -71,13 +74,17 @@ class OneToolGuardTest {
     @Test
     fun `restrictTools denies read and write tools`() = runTest {
         val readExecuted = mutableListOf<String>()
-        agent(
+        val readResult = agent(
             readExecuted,
             allow = { _, _ -> ToolDecision.Allow },
             restrict = { _, _ -> ToolDecision.Deny("frozen") },
             toolName = "get_sales",
         ).invoke("sales")
         assertEquals(emptyList(), readExecuted)
+        assertEquals(
+            "Error: tool call denied: frozen",
+            readResult.messages.filterIsInstance<Message.ToolResult>().single().text,
+        )
         val writeExecuted = mutableListOf<String>()
         agent(
             writeExecuted,
