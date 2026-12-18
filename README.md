@@ -201,7 +201,7 @@ an injected client's own timeouts are yours to configure.
 | `timeout` | One deadline for the whole run, from waiting for a busy `conversationId` to saving history: every model call, retry, tool, and structured repair. On expiry the run throws `KaitTimeoutException`; `afterAgent` cleanup still runs first, so the call can return up to `cleanupTimeout` later. |
 | Retried errors | `RateLimitException` (429; waits `Retry-After`, at most 60 s) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, cancellation, or a stream after its first chunk. |
 | Count | `retries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run; `summarizationMiddleware` requests are not counted. |
-| Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. |
+| Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. Only a retry middleware registered directly replaces it: one wrapped inside your own middleware adds a second retry around the built-in one, so set `retries = 0` then. |
 | Your own retry loop | Set `retries = 0`, or each attempt of your loop makes up to `retries + 1` provider requests. |
 
 ```kotlin
@@ -217,11 +217,12 @@ A request that runs over is retried like a network failure; when the
 retries run out the run throws `KaitTimeoutException` with
 `perModelCall = true`. One model call therefore takes at most
 `(retries + 1) × modelCallTimeout` plus backoff, and `timeout` still
-bounds the whole run. If you bound a call yourself inside
-`wrapModelCall`, use `withTimeoutOrNull` and throw your own exception,
-not `withTimeout`: `TimeoutCancellationException` is a
-`CancellationException`, so `invoke` would end as a cancellation and
-the Ktor routes would skip their error mapping.
+bounds the whole run. If you bound a call yourself, inside
+`wrapModelCall` or inside your own `ChatModel` implementation, use
+`withTimeoutOrNull` and throw your own exception, not `withTimeout`:
+`TimeoutCancellationException` is a `CancellationException`, so it is
+not retried, `invoke` ends as a cancellation, and the Ktor routes
+skip their error mapping.
 
 `summarizationMiddleware` sends its summary request outside the
 agent's model-call chain: the agent's `modelCallTimeout`, `retries`,
@@ -390,6 +391,28 @@ class AuditMiddleware : AgentMiddleware<Unit> {
     }
 }
 ```
+
+Lower-level types a reusable middleware may meet:
+
+- A middleware contributes tools by overriding `tools`; build the
+  list with `ToolsBuilder<C>().apply { readTool<...>(...) }.build()`,
+  or `add(tool)` an already built `Tool`.
+- `ToolCallRequest` (`call`, `tool`, `runId`, `name`, `arguments`,
+  `idempotencyKey`) is what `wrapToolCall` receives. Pass it to
+  `handler` unchanged: a changed copy fails the run with `KAIT-E119`,
+  because the gate approved the original.
+- `currentCoroutineContext()[KaitRun]` is the per-run scope: `id`, a
+  mutable `attributes` map shared by every middleware in the run, and
+  `counter(name)`. Prefix your keys so they cannot collide with
+  another middleware's.
+- `ToolSpec` (`name`, `description`, `parameters` JSON schema) is how
+  a tool appears in `ModelRequest.tools`; `GuardrailStage` (`Input`,
+  `Output`) is `GuardrailTripwireException.stage`;
+  `CleanupTimeoutException` (`KAIT-E107`) is thrown when `afterAgent`
+  cleanup runs past `cleanupTimeout`.
+- `RetryMiddleware`, `ModelCallLimitMiddleware`, and
+  `ToolCallLimitMiddleware` are the classes behind the factories
+  below; use the factories.
 
 Built-in middleware ships as factory functions, each tied to a
 production need: `retryMiddleware()` (429/5xx/network retries with
@@ -613,7 +636,10 @@ only. Callbacks run inline, so keep them fast; a listener failure
 never changes the run (it goes to `onListenerError`, and on a failed
 call it is also attached to the original error as suppressed) unless
 you pass `onListenerFailure = ListenerFailureBehavior.Throw` for a
-mandatory audit sink. Cancellation always propagates.
+mandatory audit sink. Cancellation always propagates; a model or tool
+call cancelled mid-flight is still recorded, with `error` set to the
+`CancellationException`, so filter on it if cancellations should not
+count as failures.
 
 ### Long conversations
 
