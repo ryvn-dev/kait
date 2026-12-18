@@ -95,12 +95,62 @@ local harness wiki (ax-philosophy-2027, roadmap-2027).
   roadmap target, not a current guarantee; AX Bench headline
   metric is weakest-tier task success.
 
-Revised roadmap: 2027 Q1 foundations (capabilities, error codes,
-and manifest shipped; doctor/recipes next),
-Q2 Nursery, Q3 Durable, Q4 AX platform, each with acceptance
-criteria and evidence gates; explicit core non-goals: RAG catalogs,
-dozens of providers, vector stores, graph designers, hosted UI.
-Multi-agent/graph workflow stay outside pre-1.0 core; opt-in
+- **Psychology foundations.** Cognitive load, external cognition,
+  and cognitive dimensions (viscosity, hidden dependencies) ground
+  AX as engineering, not marketing — with scientific caution: an
+  LLM context window is not human working memory. Two principles:
+  don't make the agent remember what the system can enforce; a
+  local change should have a local, predictable effect, or an
+  explicit warning when it cannot. Vision: make the correct path
+  the easiest path, keeping complexity optional, explicit, and
+  verifiable. Research question: can an agent framework reduce
+  implementation errors by moving knowledge from natural-language
+  instructions into executable constraints?
+- **Middleware roles (roadmap).** Keep the six familiar hooks, not
+  their omnipotence: Observer (record), Transformer (modify a
+  declared data boundary), Interceptor (control execution).
+  Authorization, budget, and side-effect approval become
+  core-enforced invariants general middleware cannot bypass;
+  intent-oriented features (`modelRetry`, `modelFallback`) replace
+  hand-rolled interceptors. Today: six hooks with documented
+  authority tiers; write-capability authorization/approval already
+  enforced before execute.
+- **Four persistence states (roadmap).** Run state, conversation
+  state, long-term memory, and execution journal are separate
+  lifecycles, never one giant checkpointer. Adapters declare
+  guarantees (cross-process coordination, version conflicts,
+  atomicity, durability); incompatible feature/store combinations
+  fail at startup with a fix-naming diagnostic. Today: in-memory
+  checkpointer for conversation history.
+- **Tool capability contract.** Tools declare side effects,
+  retryability, parallelizability, permissions, approval; metadata
+  affects runtime scheduling, with sealed retry policies instead
+  of boolean flags. Kotlin-native first, MCP interoperable; no
+  integration catalog. Today: effect-typed write capabilities
+  with required authorization/idempotency.
+- **Discovery, diagnosis, verification (roadmap).** Proposed
+  `kait inspect` / `kait doctor` / `kait verify`: doctor explains
+  why, offers repairs, attaches a verification test; contract
+  tests with fault injection and adapter conformance suites run
+  offline. Today: capability manifest, `KAIT-E*` codes, FakeModel.
+- **Language-first vs runtime-first (open).** Static errors at
+  compile/construction time; runtime-only facts (external
+  idempotency, distributed transactions, business correctness)
+  via doctor, run contracts, fault injection, tracing. Allocation
+  decided per error class, not evenly.
+
+Revised roadmap (sequenced by dependency and irreversibility —
+semantics hard to change once public first): 2027 Q1 minimal
+correct runtime (middleware roles, run/retry/cancellation/streaming
+contracts, doctor v1, installable alpha then 0.1.0; capabilities,
+error codes, manifest already shipped), Q2 feature system +
+persistence ecosystem + compatibility validation, Q3 bounded
+Nursery (typed interaction, shared budget metering), Q4 AX Bench
+including a Change Impact Test (add retry, swap provider, switch
+persistence, add approval tool; measure patch locality and
+breakage). Explicit core non-goals: RAG catalogs, dozens of
+providers/integrations, vector stores, graph designers, hosted
+UI. Multi-agent/graph workflow stay outside pre-1.0 core; opt-in
 modules earn promotion on evidence.
 
 ## 2. Reference model: LangChain `create_agent`
