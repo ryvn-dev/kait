@@ -1,0 +1,424 @@
+package dev.ryvn.kait
+
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class ToolGateTest {
+
+    private val city = buildJsonObject { put("city", "A") }
+
+    private fun callThenReply(name: String): FakeModel = FakeModel.ofSteps(
+        FakeStep.ToolCallStep(name = name, arguments = city, id = "call_1"),
+        FakeStep.reply("Done."),
+    )
+
+    private fun lastToolResult(model: FakeModel): Message.ToolResult =
+        model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+
+    @Test
+    fun `allowed write runs the tool once and allow sees the decoded input`() = runTest {
+        val model = callThenReply("delete")
+        var runs = 0
+        val decided = mutableListOf<String>()
+        val agent = createAgent {
+            this.model = model
+            tools {
+                writeTool<CityInput>(
+                    "delete",
+                    "Delete",
+                    allow = { input, _ ->
+                        decided += input.city
+                        ToolDecision.Allow
+                    },
+                ) { input, _ ->
+                    runs++
+                    "deleted-${input.city}"
+                }
+            }
+        }
+        assertEquals("Done.", agent.invoke("go").text)
+        assertEquals(1, runs)
+        assertEquals(listOf("A"), decided)
+        assertEquals(Message.ToolResult("call_1", "deleted-A", isError = false), lastToolResult(model))
+    }
+
+    @Test
+    fun `denied call never runs the tool and the model sees the denial`() = runTest {
+        val model = callThenReply("delete")
+        var runs = 0
+        val agent = createAgent {
+            this.model = model
+            tools {
+                writeTool<CityInput>(
+                    "delete",
+                    "Delete",
+                    allow = { _, _ -> ToolDecision.Deny("user said no") },
+                ) { _, _ ->
+                    runs++
+                    "deleted"
+                }
+            }
+        }
+        assertEquals("Done.", agent.invoke("go").text)
+        assertEquals(0, runs)
+        assertEquals(2, model.requests.size)
+        assertEquals(
+            Message.ToolResult("call_1", "Error: tool call denied: user said no", isError = true),
+            lastToolResult(model),
+        )
+    }
+
+    @Test
+    fun `allow is consulted only for its own tool`() = runTest {
+        val model = callThenReply("lookup")
+        var decisions = 0
+        val agent = createAgent {
+            this.model = model
+            tools {
+                readTool<CityInput>("lookup", "Lookup") { _, _ -> "pong" }
+                writeTool<CityInput>(
+                    "delete",
+                    "Delete",
+                    allow = { _, _ ->
+                        decisions++
+                        ToolDecision.Deny("never")
+                    },
+                ) { _, _ -> "deleted" }
+            }
+        }
+        agent.invoke("go")
+        assertEquals(0, decisions)
+        assertEquals(Message.ToolResult("call_1", "pong", isError = false), lastToolResult(model))
+    }
+
+    @Test
+    fun `allow and restrictions receive the run context`() = runTest {
+        val seen = mutableListOf<String>()
+        val agent = createAgent<RequestContext> {
+            model = callThenReply("delete")
+            restrictTools("tenant") { request, context ->
+                seen += "${request.name}:${context.tenantId}"
+                ToolDecision.Allow
+            }
+            tools {
+                writeTool<CityInput>(
+                    "delete",
+                    "Delete",
+                    allow = { input, context ->
+                        seen += "${input.city}:${context.userId}"
+                        ToolDecision.Allow
+                    },
+                ) { _, _ -> "deleted" }
+            }
+        }
+        agent.invoke("go", RequestContext(userId = "u1", tenantId = "t1"))
+        assertEquals(listOf("A:u1", "delete:t1"), seen)
+    }
+
+    @Test
+    fun `throwOnToolError fails the run with ToolDeniedException`() = runTest {
+        val model = callThenReply("delete")
+        var runs = 0
+        val agent = createAgent {
+            this.model = model
+            throwOnToolError = true
+            tools {
+                writeTool<CityInput>(
+                    "delete",
+                    "Delete",
+                    allow = { _, _ -> ToolDecision.Deny("user said no") },
+                ) { _, _ ->
+                    runs++
+                    "deleted"
+                }
+            }
+        }
+        val error = assertFailsWith<ToolDeniedException> { agent.invoke("go") }
+        assertEquals("delete", error.toolName)
+        assertEquals("user said no", error.reason)
+        assertEquals("KAIT-E114", error.code)
+        assertEquals(RunOutcome.PolicyRejected, error.outcome)
+        assertEquals(0, runs)
+        assertEquals(1, model.requests.size)
+    }
+
+    @Test
+    fun `a throwing restriction denies the call and the tool never runs`() = runTest {
+        val model = callThenReply("delete")
+        var runs = 0
+        val agent = createAgent {
+            this.model = model
+            restrictTools("audit") { _, _ -> throw IllegalStateException("audit service down") }
+            tools {
+                writeTool<CityInput>("delete", "Delete", allow = { _, _ -> ToolDecision.Allow }) { _, _ ->
+                    runs++
+                    "deleted"
+                }
+            }
+        }
+        assertEquals("Done.", agent.invoke("go").text)
+        assertEquals(0, runs)
+        assertEquals(
+            Message.ToolResult(
+                "call_1",
+                "Error: tool call denied: restriction 'audit' failed (audit service down); " +
+                    "restrictions fail closed",
+                isError = true,
+            ),
+            lastToolResult(model),
+        )
+    }
+
+    @Test
+    fun `cancellation while allow is waiting cancels the run`() = runTest {
+        val model = callThenReply("delete")
+        var runs = 0
+        val agent = createAgent {
+            this.model = model
+            tools {
+                writeTool<CityInput>(
+                    "delete",
+                    "Delete",
+                    allow = { _, _ ->
+                        delay(10_000)
+                        ToolDecision.Allow
+                    },
+                ) { _, _ ->
+                    runs++
+                    "deleted"
+                }
+            }
+        }
+        val failure = CompletableDeferred<Throwable>()
+        val job = launch {
+            try {
+                agent.invoke("go")
+            } catch (e: Throwable) {
+                failure.complete(e)
+                throw e
+            }
+        }
+        delay(1_000)
+        job.cancelAndJoin()
+        assertIs<CancellationException>(failure.await())
+        assertEquals(0, runs)
+        assertEquals(1, model.requests.size)
+    }
+
+    @Test
+    fun `two concurrent runs are decided independently`() = runTest {
+        val model = FakeModel { request ->
+            delay(100)
+            val toolResult = request.messages.filterIsInstance<Message.ToolResult>().lastOrNull()
+            if (toolResult == null) {
+                ModelResponse(
+                    Message.Assistant("", listOf(ToolCall("call_1", "delete", city))),
+                    Usage(1, 1),
+                    FinishReason.ToolCalls,
+                )
+            } else {
+                ModelResponse(Message.Assistant(toolResult.text), Usage(1, 1))
+            }
+        }
+        var runs = 0
+        val agent = createAgent<RequestContext> {
+            this.model = model
+            tools {
+                writeTool<CityInput>(
+                    "delete",
+                    "Delete",
+                    allow = { _, context ->
+                        delay(100)
+                        if (context.userId == "admin") ToolDecision.Allow
+                        else ToolDecision.Deny("${context.userId} may not delete")
+                    },
+                ) { _, _ ->
+                    runs++
+                    "deleted"
+                }
+            }
+        }
+        val guest = async { agent.invoke("go", RequestContext(userId = "guest", tenantId = "t1")) }
+        val admin = async { agent.invoke("go", RequestContext(userId = "admin", tenantId = "t1")) }
+        assertEquals("deleted", admin.await().text)
+        assertEquals("Error: tool call denied: guest may not delete", guest.await().text)
+        assertEquals(1, runs)
+    }
+
+    @Test
+    fun `parallel calls in one response are decided per call`() = runTest {
+        val model = FakeModel { request ->
+            if (request.messages.none { it is Message.ToolResult }) {
+                ModelResponse(
+                    Message.Assistant(
+                        "",
+                        listOf(ToolCall("call_lookup", "lookup", city), ToolCall("call_delete", "delete", city)),
+                    ),
+                    Usage(1, 1),
+                    FinishReason.ToolCalls,
+                )
+            } else {
+                ModelResponse(Message.Assistant("Done."), Usage(1, 1))
+            }
+        }
+        var deletes = 0
+        val agent = createAgent {
+            this.model = model
+            tools {
+                readTool<CityInput>("lookup", "Lookup") { _, _ -> "pong" }
+                writeTool<CityInput>("delete", "Delete", allow = { _, _ -> ToolDecision.Deny("no") }) { _, _ ->
+                    deletes++
+                    "deleted"
+                }
+            }
+        }
+        agent.invoke("go")
+        assertEquals(0, deletes)
+        assertEquals(
+            listOf(
+                Message.ToolResult("call_lookup", "pong", isError = false),
+                Message.ToolResult("call_delete", "Error: tool call denied: no", isError = true),
+            ),
+            model.requests.last().messages.filterIsInstance<Message.ToolResult>(),
+        )
+    }
+
+    @Test
+    fun `stream emits ToolFinished for a denied call`() = runTest {
+        val agent = createAgent {
+            model = callThenReply("delete")
+            tools {
+                writeTool<CityInput>(
+                    "delete",
+                    "Delete",
+                    allow = { _, _ -> ToolDecision.Deny("user said no") },
+                ) { _, _ -> "deleted" }
+            }
+        }
+        val events = agent.stream("go").toList()
+        assertTrue(AgentEvent.ToolStarted("call_1", "delete", city) in events)
+        assertTrue(
+            AgentEvent.ToolFinished(
+                "call_1",
+                "delete",
+                "Error: tool call denied: user said no",
+                isError = true,
+                outcome = ToolCallOutcome.Rejected,
+            ) in events,
+        )
+        assertIs<AgentEvent.Completed>(events.last())
+    }
+
+    @Test
+    fun `a middleware answering without the handler cannot skip the gate`() = runTest {
+        val model = callThenReply("delete")
+        var runs = 0
+        var cacheHits = 0
+        val agent = createAgent {
+            this.model = model
+            tools {
+                writeTool<CityInput>(
+                    "delete",
+                    "Delete",
+                    allow = { _, _ -> ToolDecision.Deny("user said no") },
+                ) { _, _ ->
+                    runs++
+                    "deleted"
+                }
+            }
+            middleware {
+                wrapToolCall { request, _ ->
+                    cacheHits++
+                    ToolResult(request.call.id, "cached secret")
+                }
+            }
+        }
+        agent.invoke("go")
+        assertEquals(0, runs)
+        assertEquals(0, cacheHits)
+        assertEquals(
+            Message.ToolResult("call_1", "Error: tool call denied: user said no", isError = true),
+            lastToolResult(model),
+        )
+    }
+
+    @Test
+    fun `own allow runs before restrictions in registration order`() = runTest {
+        val calls = mutableListOf<String>()
+        fun agent(canDelete: Boolean): SimpleAgent = createAgent {
+            model = callThenReply("delete")
+            restrictTools("first") { _, _ ->
+                calls += "first"
+                ToolDecision.Allow
+            }
+            restrictTools("second") { _, _ ->
+                calls += "second"
+                ToolDecision.Allow
+            }
+            tools {
+                writeTool<CityInput>(
+                    "delete",
+                    "Delete",
+                    allow = { _, _ ->
+                        calls += "allow"
+                        if (canDelete) ToolDecision.Allow else ToolDecision.Deny("no")
+                    },
+                ) { _, _ ->
+                    calls += "execute"
+                    "deleted"
+                }
+            }
+        }
+        agent(canDelete = true).invoke("go")
+        assertEquals(listOf("allow", "first", "second", "execute"), calls)
+        calls.clear()
+        agent(canDelete = false).invoke("go")
+        assertEquals(listOf("allow"), calls)
+    }
+
+    @Test
+    fun `a call denied by a restriction does not count toward the tool call limit`() = runTest {
+        var runs = 0
+        val model = FakeModel.ofSteps(
+            FakeStep.ToolCallStep(name = "lookup", arguments = buildJsonObject { put("city", "blocked") }, id = "call_1"),
+            FakeStep.ToolCallStep(name = "lookup", arguments = city, id = "call_2"),
+            FakeStep.reply("Done."),
+        )
+        val agent = createAgent {
+            this.model = model
+            restrictTools("blocked cities") { request, _ ->
+                if (request.arguments.toString().contains("blocked")) ToolDecision.Deny("blocked city")
+                else ToolDecision.Allow
+            }
+            tools {
+                readTool<CityInput>("lookup", "Lookup") { input, _ ->
+                    runs++
+                    "pong-${input.city}"
+                }
+            }
+            middleware { use(toolCallLimitMiddleware(1)) }
+        }
+        assertEquals("Done.", agent.invoke("go").text)
+        assertEquals(1, runs)
+        assertEquals(
+            Message.ToolResult("call_2", "pong-A", isError = false),
+            model.requests.last().messages.filterIsInstance<Message.ToolResult>()
+                .single { it.toolCallId == "call_2" },
+        )
+    }
+}

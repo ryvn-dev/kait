@@ -20,7 +20,7 @@ class CapabilityMiddlewareTest {
 
     private class Counters {
         val executions = AtomicInteger(0)
-        val approvals = AtomicInteger(0)
+        val restrictions = AtomicInteger(0)
         val guardrailChecks = AtomicInteger(0)
     }
 
@@ -31,6 +31,10 @@ class CapabilityMiddlewareTest {
                 FakeStep.Reply("done", usage = Usage(20, 5)),
             )
             throwOnToolError = throwOnError
+            restrictTools("audit") { _, _ ->
+                counters.restrictions.incrementAndGet()
+                ToolDecision.Allow
+            }
             tools {
                 capability<CreateOrder>("purchase.create", "Create a purchase order") {
                     authorization { _, caller -> caller.canOrder }
@@ -55,17 +59,11 @@ class CapabilityMiddlewareTest {
                         GuardrailResult.Pass
                     },
                 )
-                use(
-                    approvalMiddleware { _ ->
-                        counters.approvals.incrementAndGet()
-                        ApprovalDecision.Allow
-                    },
-                )
             }
         }
 
     @Test
-    fun `write capability denied by its own authorization under budget guardrail and approval middleware`() =
+    fun `write capability denied by its own authorization under budget guardrail and a restriction`() =
         runTest {
             val allowedCounters = Counters()
             val allowed = guardedAgent(allowedCounters).invoke("order", Caller(canOrder = true))
@@ -74,7 +72,7 @@ class CapabilityMiddlewareTest {
             val counters = Counters()
             val denied = guardedAgent(counters).invoke("order", Caller(canOrder = false))
             assertEquals(0, counters.executions.get())
-            assertEquals(0, counters.approvals.get())
+            assertEquals(0, counters.restrictions.get())
             assertEquals(allowedCounters.guardrailChecks.get(), counters.guardrailChecks.get())
             assertEquals("done", denied.text)
             val toolResult = denied.messages.filterIsInstance<Message.ToolResult>().single()
@@ -93,6 +91,6 @@ class CapabilityMiddlewareTest {
         assertEquals("KAIT-E109", error.code)
         assertEquals(RunOutcome.PolicyRejected, error.outcome)
         assertEquals(0, counters.executions.get())
-        assertEquals(0, counters.approvals.get())
+        assertEquals(0, counters.restrictions.get())
     }
 }

@@ -140,6 +140,16 @@ public class ToolApprovalDeniedException(
     cause: Throwable? = null,
 ) : KaitException("KAIT-E110: $message", cause, RunOutcome.PolicyRejected, "KAIT-E110")
 
+public class ToolDeniedException(
+    public val toolName: String,
+    public val reason: String,
+) : KaitException(
+    "KAIT-E114: Tool '$toolName' was denied: $reason. The tool was not executed; " +
+        "change the request or the check that denied it, do not retry unchanged.",
+    outcome = RunOutcome.PolicyRejected,
+    code = "KAIT-E114",
+)
+
 public class ModelRefusalException(
     public val refusal: String,
 ) : KaitException(

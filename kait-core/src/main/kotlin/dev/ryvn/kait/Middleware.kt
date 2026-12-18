@@ -20,7 +20,6 @@ public interface AgentMiddleware<C> {
 
     public val tools: List<Tool> get() = emptyList()
 
-    public val toolPolicy: ToolPolicy<C>? get() = null
     public val policies: List<ToolPolicy<C>> get() = emptyList()
 
     public suspend fun onToolRejected(

@@ -74,16 +74,22 @@ class MergeFindingsTest {
 
     @Test
     fun `manifest disambiguates repeated middleware and policy names`() {
+        class Contributor : AgentMiddleware<Unit> {
+            override val policies: List<ToolPolicy<Unit>> = listOf(
+                ToolPolicy("audit") { _, _ -> PolicyDecision.Allow },
+            )
+        }
         val agent = createAgent {
             model = FakeModel.scripted("x")
             middleware {
-                use(approvalMiddleware<Unit> { ApprovalDecision.Allow })
-                use(approvalMiddleware<Unit> { ApprovalDecision.Allow })
+                use(Contributor())
+                use(Contributor())
             }
         }
         val json = agent.manifestJson()
-        assertTrue(json.contains("\"approval\""), json)
-        assertTrue(json.contains("\"approval#2\""), json)
+        assertTrue(json.contains("\"audit\""), json)
+        assertTrue(json.contains("\"audit#2\""), json)
+        assertTrue(json.contains("\"Contributor#2\""), json)
     }
 }
 
@@ -111,7 +117,7 @@ class TaxonomyTest {
     @Test
     fun `enum entries use PascalCase`() {
         assertEquals("Stop", FinishReason.Stop.name)
-        assertEquals("ErrorResult", ApprovalDenyBehavior.ErrorResult.name)
+        assertEquals("Rejected", ToolCallOutcome.Rejected.name)
         assertEquals("Input", GuardrailStage.Input.name)
     }
 

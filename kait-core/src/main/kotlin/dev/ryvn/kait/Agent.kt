@@ -107,7 +107,7 @@ public class AgentBuilder<C> internal constructor() {
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-        return Agent(config(model, tools, middleware, policies + middleware.flatMap { it.policies } + middleware.approvalPolicies(policies + middleware.flatMap { it.policies })))
+        return Agent(config(model, tools, middleware, policies + middleware.flatMap { it.policies }))
     }
 
     internal fun config(
@@ -178,7 +178,7 @@ internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent {
     val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
     val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
     require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-    return SimpleAgent(config(model, tools, middleware, policies + middleware.flatMap { it.policies } + middleware.approvalPolicies(policies + middleware.flatMap { it.policies })))
+    return SimpleAgent(config(model, tools, middleware, policies + middleware.flatMap { it.policies }))
 }
 
 public open class Agent<C> internal constructor(
@@ -191,7 +191,6 @@ public open class Agent<C> internal constructor(
     private val middleware: List<AgentMiddleware<C>> = config.middleware
     private val policies: List<ToolPolicy<C>> = config.policies
     private val restrictions: List<ToolRestriction<C>> = config.restrictions
-    private val policyGate = PolicyGate(config.policies)
     private val checkpointer: Checkpointer? = config.checkpointer
     private val maxSteps: Int = config.maxSteps
     private val maxParallelTools: Int = config.maxParallelTools
@@ -822,14 +821,14 @@ public open class Agent<C> internal constructor(
             val (gatedRequest, denial) = enforcePolicyGate(request, tool, context)
             if (denial != null) {
                 for (mw in middleware) mw.onToolRejected(request, denial.exception, context)
-                if (denial.throws ?: throwOnToolError) throw denial.exception
+                if (throwOnToolError) throw denial.exception
                 return finishTool(call, emit, ToolResult(
                     call.id, denial.text, isError = true,
                     outcome = ToolCallOutcome.Rejected,
                 ))
             }
             approved = gatedRequest
-            withContext(policyGate) { handler(gatedRequest) }
+            handler(gatedRequest)
         } catch (e: Throwable) {
             val outcome = when {
                 e is CancellationException -> ToolCallOutcome.Cancelled
@@ -943,25 +942,15 @@ public open class Agent<C> internal constructor(
         }
         if (policies.isEmpty()) return gated to null
         val decisions = mutableListOf<PolicyDecision>()
-        var denyingPolicy: ToolPolicy<C>? = null
         for (policy in policies) {
             val decision = policy.decide(gated, context)
             decisions += decision
-            if (decision is PolicyDecision.Deny) {
-                denyingPolicy = policy
-                break
-            }
+            if (decision is PolicyDecision.Deny) break
         }
         val denial = when (val decision = PolicyEvaluator.evaluate(decisions)) {
             is PolicyDecision.Allow -> null
-            is PolicyDecision.Deny -> when (denyingPolicy?.onDeny) {
-                null -> GateDenial(PolicyRejectedException(gated.name, decision.reason))
-                else -> GateDenial(
-                    ToolDeniedException(gated.name, decision.reason),
-                    text = "Error: tool call denied: ${decision.reason}",
-                    throws = denyingPolicy.onDeny == ApprovalDenyBehavior.Throw,
-                )
-            }
+            is PolicyDecision.Deny ->
+                GateDenial(PolicyRejectedException(gated.name, decision.reason))
             is PolicyDecision.AwaitApproval ->
                 GateDenial(AwaitingApprovalException(gated.name, decision.reason))
         }
@@ -1008,7 +997,6 @@ private class GateDenial(
     } else {
         "Error: ${exception.message}"
     },
-    val throws: Boolean? = null,
 )
 
 private class StructuredValidation(
