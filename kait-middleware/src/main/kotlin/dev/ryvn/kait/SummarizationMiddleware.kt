@@ -48,7 +48,7 @@ internal class SummarizationMiddleware<C>(
 
     private val retry: AgentMiddleware<C> = retryMiddleware(retries)
 
-    private val stillOverKey = "summarization:" + System.identityHashCode(this)
+    private val stillOverKey = "summarization:" + java.util.UUID.randomUUID()
 
     override suspend fun beforeModel(state: AgentState, context: C): AgentState {
         val messages = state.messages
