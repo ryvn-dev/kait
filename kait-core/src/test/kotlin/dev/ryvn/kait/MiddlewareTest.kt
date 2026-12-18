@@ -1,0 +1,235 @@
+package dev.ryvn.kait
+
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.milliseconds
+
+class MiddlewareTest {
+
+    private fun recordingMiddleware(name: String, events: MutableList<String>): AgentMiddleware<Unit> =
+        object : AgentMiddleware<Unit> {
+            override suspend fun beforeAgent(state: AgentState, context: Unit): AgentState {
+                events += "$name.beforeAgent"
+                return state
+            }
+
+            override suspend fun beforeModel(state: AgentState, context: Unit): AgentState {
+                events += "$name.beforeModel"
+                return state
+            }
+
+            override suspend fun wrapModelCall(
+                request: ModelRequest,
+                context: Unit,
+                handler: suspend (ModelRequest) -> ModelResponse,
+            ): ModelResponse {
+                events += "$name.wrapModelCall.in"
+                val response = handler(request)
+                events += "$name.wrapModelCall.out"
+                return response
+            }
+
+            override suspend fun wrapToolCall(
+                request: ToolCallRequest,
+                context: Unit,
+                handler: suspend (ToolCallRequest) -> ToolResult,
+            ): ToolResult {
+                events += "$name.wrapToolCall.in"
+                val result = handler(request)
+                events += "$name.wrapToolCall.out"
+                return result
+            }
+
+            override suspend fun afterModel(state: AgentState, context: Unit): AgentState {
+                events += "$name.afterModel"
+                return state
+            }
+
+            override suspend fun afterAgent(state: AgentState, context: Unit): AgentState {
+                events += "$name.afterAgent"
+                return state
+            }
+        }
+
+    @Test
+    fun `six hooks fire in correct order with two middleware`() = runTest {
+        val events = mutableListOf<String>()
+        val fake = FakeModel.ofSteps(
+            FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Taipei") }),
+            FakeStep.reply("Done."),
+        )
+        val agent = createAgent {
+            model = fake
+            tools {
+                tool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
+            }
+            middleware {
+                use(recordingMiddleware("A", events))
+                use(recordingMiddleware("B", events))
+            }
+        }
+        agent.invoke("Weather?")
+        assertEquals(
+            listOf(
+                "A.beforeAgent", "B.beforeAgent",
+                "A.beforeModel", "B.beforeModel",
+                "A.wrapModelCall.in", "B.wrapModelCall.in",
+                "B.wrapModelCall.out", "A.wrapModelCall.out",
+                "B.afterModel", "A.afterModel",
+                "A.wrapToolCall.in", "B.wrapToolCall.in",
+                "B.wrapToolCall.out", "A.wrapToolCall.out",
+                "A.beforeModel", "B.beforeModel",
+                "A.wrapModelCall.in", "B.wrapModelCall.in",
+                "B.wrapModelCall.out", "A.wrapModelCall.out",
+                "B.afterModel", "A.afterModel",
+                "B.afterAgent", "A.afterAgent",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `dsl lambda hooks run`() = runTest {
+        val events = mutableListOf<String>()
+        val agent = createAgent {
+            model = FakeModel.scripted("Hi.")
+            middleware {
+                beforeAgent { state -> events += "beforeAgent"; state }
+                beforeModel { state -> events += "beforeModel"; state }
+                afterModel { state -> events += "afterModel"; state }
+                afterAgent { state -> events += "afterAgent"; state }
+            }
+        }
+        agent.invoke("Hi")
+        assertEquals(listOf("beforeAgent", "beforeModel", "afterModel", "afterAgent"), events)
+    }
+
+    @Test
+    fun `wrapToolCall can audit and block`() = runTest {
+        val audited = mutableListOf<String>()
+        val fake = FakeModel.ofSteps(
+            FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Taipei") }),
+            FakeStep.reply("Blocked, sorry."),
+        )
+        val agent = createAgent {
+            model = fake
+            tools {
+                tool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
+            }
+            middleware {
+                wrapToolCall { request, _ ->
+                    audited += request.name
+                    ToolResult(request.call.id, "Blocked by policy.", isError = true)
+                }
+            }
+        }
+        val result = agent.invoke("Weather?")
+        assertEquals(listOf("get_weather"), audited)
+        val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
+        assertEquals("Blocked by policy.", toolResult.text)
+        assertEquals(true, toolResult.isError)
+    }
+
+    @Test
+    fun `wrapModelCall can swap model`() = runTest {
+        val strong = FakeModel.scripted("from strong")
+        val cheap = FakeModel.scripted("from cheap")
+        val agent = createAgent {
+            model = strong
+            middleware {
+                wrapModelCall { request, handler ->
+                    handler(request.copy(model = cheap))
+                }
+            }
+        }
+        assertEquals("from cheap", agent.invoke("Hi").text)
+        assertEquals(0, strong.requests.size)
+        assertEquals(1, cheap.requests.size)
+    }
+
+    @Test
+    fun `retry middleware retries on rate limit`() = runTest {
+        val fake = FakeModel.ofSteps(
+            FakeStep.error(RateLimitException(retryAfter = 1.milliseconds)),
+            FakeStep.error(RateLimitException(retryAfter = 1.milliseconds)),
+            FakeStep.reply("Finally."),
+        )
+        val agent = createAgent {
+            model = fake
+            middleware { use(RetryMiddleware(maxRetries = 3)) }
+        }
+        assertEquals("Finally.", agent.invoke("Hi").text)
+        assertEquals(3, fake.requests.size)
+    }
+
+    @Test
+    fun `retry middleware gives up after max retries`() = runTest {
+        val fake = FakeModel.ofSteps(
+            FakeStep.error(RateLimitException(retryAfter = 1.milliseconds)),
+            FakeStep.error(RateLimitException(retryAfter = 1.milliseconds)),
+        )
+        val agent = createAgent {
+            model = fake
+            middleware { use(RetryMiddleware(maxRetries = 1)) }
+        }
+        assertFailsWith<RateLimitException> { agent.invoke("Hi") }
+    }
+
+    @Test
+    fun `model call limit stops runaway loop`() = runTest {
+        val fake = FakeModel.ofSteps(
+            FakeStep.toolCall("loop", buildJsonObject { put("city", "X") }),
+            FakeStep.toolCall("loop", buildJsonObject { put("city", "X") }),
+            FakeStep.toolCall("loop", buildJsonObject { put("city", "X") }),
+        )
+        val agent = createAgent {
+            model = fake
+            tools {
+                tool<WeatherInput>("loop", "Loops") { "again" }
+            }
+            middleware { use(ModelCallLimitMiddleware(limit = 2)) }
+        }
+        assertFailsWith<LimitExceededException> { agent.invoke("Go") }
+    }
+
+    @Test
+    fun `tool call limit stops runaway loop`() = runTest {
+        val fake = FakeModel.ofSteps(
+            FakeStep.toolCall("loop", buildJsonObject { put("city", "X") }),
+            FakeStep.toolCall("loop", buildJsonObject { put("city", "X") }),
+            FakeStep.toolCall("loop", buildJsonObject { put("city", "X") }),
+        )
+        val agent = createAgent {
+            model = fake
+            tools {
+                tool<WeatherInput>("loop", "Loops") { "again" }
+            }
+            middleware { use(ToolCallLimitMiddleware(limit = 1)) }
+        }
+        assertFailsWith<LimitExceededException> { agent.invoke("Go") }
+    }
+
+    @Test
+    fun `middleware can contribute tools`() = runTest {
+        val fake = FakeModel.ofSteps(
+            FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Taipei") }),
+            FakeStep.reply("Done."),
+        )
+        val weatherMiddleware = object : AgentMiddleware<Unit> {
+            override val tools: List<Tool> = ToolsBuilder<Unit>().apply {
+                tool<WeatherInput>("get_weather", "Get weather") { "Sunny" }
+            }.build()
+        }
+        val agent = createAgent {
+            model = fake
+            middleware { use(weatherMiddleware) }
+        }
+        assertEquals("Done.", agent.invoke("Weather?").text)
+    }
+}
