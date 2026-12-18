@@ -11,6 +11,7 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelCallRecord
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.RunSummary
 import dev.ryvn.kait.StructuredOutputException
@@ -27,9 +28,12 @@ import dev.ryvn.kait.outputGuardrailMiddleware
 import dev.ryvn.kait.summarizationMiddleware
 import dev.ryvn.kait.toolOutputLimitMiddleware
 import dev.ryvn.kait.toolTimeoutMiddleware
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -231,6 +235,31 @@ class ReadmeExamplesTest {
             throwing.invoke<Sentiment>("Classify") { error("validator bug") }
         }
         assertEquals(StructuredOutputFailure.Schema, failure.causeKind)
+    }
+
+    @Test
+    fun `per model call timeout example`() = runTest {
+        val slow = FakeModel { delay(30.seconds); ModelResponse(Message.Assistant("late")) }
+        val agent = createAgent {
+            model = slow
+            middleware {
+                wrapModelCall { request, handler ->
+                    withTimeoutOrNull(20.seconds) { handler(request) }
+                        ?: throw ProviderException(null, "Model call exceeded 20 seconds.")
+                }
+            }
+        }
+        val error = assertFailsWith<ProviderException> { agent.invoke("Hi") }
+        assertEquals("Model call exceeded 20 seconds.", error.message)
+        assertEquals(1, slow.requests.size)
+
+        val cancelling = createAgent {
+            model = FakeModel { delay(30.seconds); ModelResponse(Message.Assistant("late")) }
+            middleware {
+                wrapModelCall { request, handler -> withTimeout(20.seconds) { handler(request) } }
+            }
+        }
+        assertFailsWith<TimeoutCancellationException> { cancelling.invoke("Hi") }
     }
 
     @Test

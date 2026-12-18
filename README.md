@@ -171,6 +171,51 @@ them fast. The default provider HTTP client sets no engine request
 timeout, so the invoke `timeout` above is the governing deadline;
 an injected client's own timeouts are yours to configure.
 
+### What a call returns
+
+| Type | Field | Notes |
+|---|---|---|
+| `AgentResult` (`invoke`) | `text` | Final answer, after `afterModel` and `afterAgent` hooks |
+| | `messages: List<Message>` | Loaded history plus this run, without system prompts |
+| | `usage: Usage` | Tokens for the run: `inputTokens`, `outputTokens`, `totalTokens` |
+| | `finishReason` | `Stop`, `Length`, `ContentFilter`, or `Unknown`; never `ToolCalls` |
+| | `runId`, `providerAttempts` | Run id; provider requests sent, retries included |
+| `ModelResponse` (`handler` result in `wrapModelCall`) | `message: Message.Assistant` | One model reply |
+| | `usage: Usage?` | `null` when the provider reports none |
+| | `finishReason` | `Stop`, `ToolCalls`, `Length`, `ContentFilter`, or `Unknown` |
+| | `refusal: String?` | Set on a refusal; the run then throws `ModelRefusalException` |
+| `Message.Assistant` | `text`, `toolCalls: List<ToolCall>` | `ToolCall` has `id`, `name`, `arguments: JsonObject`, `argumentsError: String?` |
+| `AgentEvent.Completed` | `text`, `usage`, `finishReason` | Nothing else from `AgentResult` |
+
+### Time limits and retries
+
+| | Behaviour |
+|---|---|
+| `timeout` | One deadline for the whole run, from waiting for a busy `conversationId` to saving history: every model call, retry, tool, and structured repair. On expiry the run throws `KaitTimeoutException`; `afterAgent` cleanup still runs first, so the call can return up to `cleanupTimeout` later. |
+| Retried errors | `RateLimitException` (429; waits `Retry-After`, at most 60 s) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, cancellation, or a stream after its first chunk. |
+| Count | `retries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run. |
+| Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. |
+| Your own retry loop | Set `retries = 0`, or each attempt of your loop makes up to `retries + 1` provider requests. |
+
+```kotlin
+val agent = createAgent {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    middleware {
+        wrapModelCall { request, handler ->
+            withTimeoutOrNull(20.seconds) { handler(request) }
+                ?: throw ProviderException(null, "Model call exceeded 20 seconds.")
+        }
+    }
+}
+```
+
+There is no per-model-call timeout setting; this hook bounds one model
+call including its built-in retries, which do not retry the thrown
+exception, so the run fails with it. Use `withTimeoutOrNull`, not
+`withTimeout`: `TimeoutCancellationException` is a `CancellationException`,
+so `invoke` would end as a cancellation and the Ktor routes would skip
+their error mapping. Tokens streamed before the deadline stay delivered.
+
 ## Tools
 
 The JSON schema is generated from your data class — you never write it by
