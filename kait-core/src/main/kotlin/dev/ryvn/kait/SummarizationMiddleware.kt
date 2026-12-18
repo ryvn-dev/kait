@@ -1,5 +1,7 @@
 package dev.ryvn.kait
 
+import kotlinx.coroutines.currentCoroutineContext
+
 private const val DEFAULT_SUMMARY_PROMPT: String =
     "You compress the earlier part of a conversation between a user and an AI assistant so the " +
         "assistant can continue it. Write a concise summary that keeps the user's goals, decisions " +
@@ -35,11 +37,17 @@ internal class SummarizationMiddleware<C>(
 
     private val retry: AgentMiddleware<C> = retryMiddleware(retries)
 
+    private val stillOverKey = "summarization:" + System.identityHashCode(this)
+
     override suspend fun beforeModel(state: AgentState, context: C): AgentState {
         val messages = state.messages
-        if (estimator.estimate(messages) < triggerTokens) return state
+        val run = currentCoroutineContext()[KaitRun]
+        if (estimator.estimate(messages) < triggerTokens) {
+            run?.attributes?.remove(stillOverKey)
+            return state
+        }
+        if (run?.attributes?.containsKey(stillOverKey) == true) return state
         val cut = cutIndex(messages) ?: return state
-        if (state.step > 0 && previousStepStayedOver(messages)) return state
         val request = ModelRequest(
             model = model,
             messages = listOf(Message.System(summaryPrompt), Message.User(transcript(messages.subList(0, cut)))),
@@ -56,21 +64,13 @@ internal class SummarizationMiddleware<C>(
         }
         val summaryUsage = response.usage
             ?: Usage(estimator.estimate(request.messages), estimator.estimate(listOf(response.message)))
-        return state.copy(
-            messages = listOf(Message.User(SUMMARY_PREFIX + summary)) + messages.subList(cut, messages.size),
-            usage = state.usage + summaryUsage,
-        )
+        val compacted = listOf(Message.User(SUMMARY_PREFIX + summary)) + messages.subList(cut, messages.size)
+        if (estimator.estimate(compacted) >= triggerTokens) run?.attributes?.put(stillOverKey, true)
+        return state.copy(messages = compacted, usage = state.usage + summaryUsage)
     }
 
     private fun cutIndex(messages: List<Message>): Int? =
         (messages.size - keepMessages downTo 1).firstOrNull { messages[it] is Message.User }
-
-    private fun previousStepStayedOver(messages: List<Message>): Boolean {
-        val lastReply = messages.indexOfLast { it is Message.Assistant }
-        if (lastReply < 0) return false
-        val previous = messages.subList(0, lastReply)
-        return cutIndex(previous) != null && estimator.estimate(previous) >= triggerTokens
-    }
 
     private fun transcript(messages: List<Message>): String = messages.joinToString("\n\n") { message ->
         when (message) {
