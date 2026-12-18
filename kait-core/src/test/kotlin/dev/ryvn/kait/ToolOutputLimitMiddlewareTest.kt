@@ -254,7 +254,7 @@ class ToolOutputLimitMiddlewareTest {
             middleware { use(toolOutputLimitMiddleware(4)) }
         }
         val events = agent.stream("go").toList()
-        assertTrue(AgentEvent.ToolFinished("lookup", truncated("xxxx", 20), isError = false) in events)
+        assertTrue(AgentEvent.ToolFinished("call_1", "lookup", truncated("xxxx", 20), isError = false) in events)
         assertIs<AgentEvent.Completed>(events.last())
     }
 

@@ -4,7 +4,6 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
@@ -167,7 +166,7 @@ class ToolTimeoutMiddlewareTest {
             }
             middleware { use(toolTimeoutMiddleware(5.seconds)) }
         }
-        assertFailsWith<TimeoutCancellationException> { agent.invoke("go") }
+        assertFailsWith<KaitTimeoutException> { agent.invoke("go") }
         assertEquals(1, model.requests.size)
     }
 
@@ -228,7 +227,7 @@ class ToolTimeoutMiddlewareTest {
         }
         val events = agent.stream("go").toList()
         assertTrue(
-            AgentEvent.ToolFinished("lookup", "Error: tool 'lookup' timed out after 1s.", isError = true) in events,
+            AgentEvent.ToolFinished("call_1", "lookup", "Error: tool 'lookup' timed out after 1s.", isError = true) in events,
         )
         assertIs<AgentEvent.Completed>(events.last())
     }

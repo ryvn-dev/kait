@@ -285,9 +285,9 @@ class ApprovalMiddlewareTest {
             middleware { use(approvalMiddleware { _ -> ApprovalDecision.Deny("user said no") }) }
         }
         val events = agent.stream("go").toList()
-        assertTrue(AgentEvent.ToolStarted("delete", city) in events)
+        assertTrue(AgentEvent.ToolStarted("call_1", "delete", city) in events)
         assertTrue(
-            AgentEvent.ToolFinished("delete", "Error: tool call denied: user said no", isError = true) in events,
+            AgentEvent.ToolFinished("call_1", "delete", "Error: tool call denied: user said no", isError = true) in events,
         )
         assertIs<AgentEvent.Completed>(events.last())
     }
