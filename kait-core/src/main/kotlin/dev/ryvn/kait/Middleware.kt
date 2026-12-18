@@ -204,17 +204,45 @@ public fun <C> modelCallLimitMiddleware(limit: Int): AgentMiddleware<C> =
 public fun <C> toolCallLimitMiddleware(limit: Int): AgentMiddleware<C> =
     ToolCallLimitMiddleware(limit)
 
+/** Limits model call attempts per run, including retries; safe to share across runs. */
 public class ModelCallLimitMiddleware<C>(
     public val limit: Int,
 ) : AgentMiddleware<C> {
+    private val counts = ConcurrentHashMap<RunScope, AtomicInteger>()
+    private val unscopedCount = AtomicInteger(0)
+
     init {
         require(limit > 0) { "limit must be positive." }
     }
 
-    override suspend fun beforeModel(state: AgentState, context: C): AgentState {
-        if (state.step >= limit) {
-            throw LimitExceededException("Model call limit of $limit reached.")
+    override suspend fun beforeAgent(state: AgentState, context: C): AgentState {
+        val scope = currentCoroutineContext()[RunScope]
+        if (scope != null) counts[scope] = AtomicInteger(0) else unscopedCount.set(0)
+        return state
+    }
+
+    override suspend fun wrapModelCall(
+        request: ModelRequest,
+        context: C,
+        handler: suspend (ModelRequest) -> ModelResponse,
+    ): ModelResponse {
+        val scope = currentCoroutineContext()[RunScope]
+        val count = if (scope != null) {
+            counts.computeIfAbsent(scope) { AtomicInteger(0) }
+        } else {
+            unscopedCount
         }
+        if (count.incrementAndGet() > limit) {
+            throw LimitExceededException(
+                "Model call limit of $limit reached for this run. " +
+                    "Raise modelCallLimitMiddleware(limit) or simplify the task.",
+            )
+        }
+        return handler(request)
+    }
+
+    override suspend fun afterAgent(state: AgentState, context: C): AgentState {
+        currentCoroutineContext()[RunScope]?.let { counts.remove(it) }
         return state
     }
 }

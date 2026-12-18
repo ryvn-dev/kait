@@ -455,4 +455,20 @@ class AuditRegressionTest {
             .map { it.text.take(20) }
         assertEquals("other", users.last())
     }
+
+    @Test
+    fun `model call limit counts retry attempts`() = runTest {
+        var calls = 0
+        val agent = createAgent {
+            model = FakeModel {
+                calls++
+                if (calls == 1) throw ProviderException(503, "provider unavailable")
+                ModelResponse(Message.Assistant("done"))
+            }
+            retries = 1
+            middleware { use(modelCallLimitMiddleware(limit = 1)) }
+        }
+        assertFailsWith<LimitExceededException> { agent.invoke("hi") }
+        assertEquals(1, calls)
+    }
 }
