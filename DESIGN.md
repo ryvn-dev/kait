@@ -259,7 +259,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E100 | Unclassified runtime failure (base default) |
   | KAIT-E101 | Max steps exceeded (`MaxStepsExceededException`) |
   | KAIT-E102 | Limit exceeded (`LimitExceededException`) |
-  | KAIT-E103 | Run timeout (`KaitTimeoutException`) |
+  | KAIT-E103 | Run timeout, or one model call over `modelCallTimeout` (`KaitTimeoutException`; `perModelCall` tells them apart) |
   | KAIT-E104 | Tool failure (`ToolException`) |
   | KAIT-E105 | Structured output invalid (`StructuredOutputException`) |
   | KAIT-E106 | Checkpoint save failure (`CheckpointException`) |
@@ -269,18 +269,21 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E113 | Tool timeout (`ToolTimeoutException`) |
   | KAIT-E114 | Tool call denied at the gate (`ToolDeniedException`) |
   | KAIT-E117 | Model refused the request (`ModelRefusalException`) |
-  | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
-  | KAIT-E118 | Write tool produced a blank idempotency key |
-  | KAIT-E119 | Tool call changed after the policy gate approved it |
-  | KAIT-E120 | wrapToolCall called its handler more than once |
+  | KAIT-E118 | Write tool produced a blank idempotency key (`KaitConfigurationException`) |
+  | KAIT-E119 | Tool call changed after the policy gate approved it (`KaitConfigurationException`) |
+  | KAIT-E120 | wrapToolCall called its handler more than once (`KaitConfigurationException`) |
   | KAIT-E121 | Answer rejected by afterModel, maxReasks exhausted (`AnswerRejectedException`) |
-  | KAIT-E122 | reask misuse: blank feedback, stale turn, stream without streamOnlyAcceptedText, or appended user message |
+  | KAIT-E122 | reask misuse: blank feedback, stale turn, stream without streamOnlyAcceptedText, or appended user message (`KaitConfigurationException`) |
+  | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry without an idempotency key |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
   Bands: E1xx runtime, E2xx configuration/registration, E3xx
-  provider. Codes are stable once shipped; retired codes
+  provider. E118-E120 and E122 are in the runtime band because they
+  are found while a run executes, but they are
+  `KaitConfigurationException` with outcome `ConfigurationError`:
+  the fix is in the agent's code, not in the request. Codes are stable once shipped; retired codes
   (E109, E110, E115, E116, E203-E206) are never reused. Every tool
   states its effect in its registration name: `readTool<...>` or
   `writeTool<...>` with a required `allow` check; there is no bare
@@ -559,7 +562,7 @@ at the terminal model handler, separate from logical steps, and
 capped per run by `maxProviderAttempts` (default 64, retries
 included). `AgentResult` carries `runId` and `providerAttempts`.
 Collecting a stream starts one run; collect once. Per-thread
-serialization is per process.
+serialization is per agent instance.
 
 Production middleware placement: each built-in sits on the hook
 whose authority matches its job. `budgetMiddleware` checks usage in

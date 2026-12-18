@@ -154,9 +154,10 @@ error result instead.
 Collecting a stream starts one run; collect it once — a second
 collection runs the agent (and its tools) again. Tool events carry
 the provider call `id` so parallel calls of one tool can be paired.
-Per-thread serialization is per process: two replicas serving one
-thread can overwrite each other, so route a thread to one instance
-or accept last-write-wins until checkpoint versioning lands.
+Per-thread serialization is per agent instance: two agent instances
+(in one process or on two replicas) serving one thread can overwrite
+each other, so route a thread to one agent instance or accept
+last-write-wins until checkpoint versioning lands.
 
 Streaming failure contract: `agent.stream(...)` throws a typed
 `KaitException` (for example `ProviderException`, or
