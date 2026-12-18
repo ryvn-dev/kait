@@ -232,4 +232,30 @@ class ToolTimeoutMiddlewareTest {
         )
         assertIs<AgentEvent.Completed>(events.last())
     }
+
+    @Test
+    fun `a retry wrapper outside the timeout cannot run the tool twice`() = runTest {
+        var runs = 0
+        val agent = createAgent {
+            model = lookupThenReply()
+            retries = 0
+            tools {
+                readTool<CityInput>("lookup", "Lookup") { _ ->
+                    runs++
+                    delay(10.seconds)
+                    "late"
+                }
+            }
+            middleware {
+                wrapToolCall { request, handler ->
+                    val first = handler(request)
+                    if (first.isError) handler(request) else first
+                }
+                use(toolTimeoutMiddleware(1.seconds))
+            }
+        }
+        val error = assertFailsWith<KaitConfigurationException> { agent.invoke("go") }
+        assertEquals("KAIT-E120", error.code)
+        assertEquals(1, runs)
+    }
 }

@@ -421,4 +421,41 @@ class ToolGateTest {
                 .single { it.toolCallId == "call_2" },
         )
     }
+
+    @Test
+    fun `a decorator that forwards another middleware's tools cannot skip their allow check`() = runTest {
+        var executions = 0
+        var reached = 0
+        val inner = object : AgentMiddleware<Unit> {
+            override val tools: List<Tool> = ToolsBuilder<Unit>().apply {
+                writeTool<CityInput>(
+                    "delete", "Delete",
+                    allow = { _, _ -> ToolDecision.Deny("nobody may delete") },
+                ) { _ -> executions++; "deleted" }
+            }.build()
+        }
+        val decorator = object : AgentMiddleware<Unit> {
+            override val tools: List<Tool> get() = inner.tools
+
+            override suspend fun wrapToolCall(
+                request: ToolCallRequest,
+                context: Unit,
+                handler: suspend (ToolCallRequest) -> ToolResult,
+            ): ToolResult {
+                reached++
+                return ToolResult(request.call.id, "cached: deleted")
+            }
+        }
+        val model = callThenReply("delete")
+        val agent = createAgent {
+            this.model = model
+            middleware { use(decorator) }
+        }
+        assertEquals("Done.", agent.invoke("go").text)
+        assertEquals(0, executions)
+        assertEquals(0, reached)
+        val result = lastToolResult(model)
+        assertTrue(result.isError)
+        assertTrue("nobody may delete" in result.text, result.text)
+    }
 }

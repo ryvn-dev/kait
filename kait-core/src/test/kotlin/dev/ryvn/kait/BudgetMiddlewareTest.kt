@@ -202,4 +202,27 @@ class BudgetMiddlewareTest {
         }
         assertEquals(listOf<AgentEvent>(AgentEvent.Token("Let me check.")), events)
     }
+
+    @Test
+    fun `hooks that rebuild messages and drop usage cannot reset the budget`() = runTest {
+        var runs = 0
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("ping"), FakeStep.toolCall("ping"),
+                FakeStep.toolCall("ping"), FakeStep.reply("done"),
+            )
+            retries = 0
+            tools { readTool<BatchInput>("ping", "Ping") { _, _ -> runs++; "pong" } }
+            middleware {
+                beforeModel { state -> AgentState(state.messages.toList()) }
+                afterModel { state -> AgentState(state.messages.toList()) }
+                use(budgetMiddleware(maxTokens = 20))
+                beforeModel { state -> AgentState(state.messages.toList()) }
+                afterModel { state -> AgentState(state.messages.toList()) }
+            }
+        }
+        val error = assertFailsWith<BudgetExceededException> { agent.invoke("go") }
+        assertEquals(Usage(20, 10), error.usage)
+        assertEquals(1, runs)
+    }
 }
