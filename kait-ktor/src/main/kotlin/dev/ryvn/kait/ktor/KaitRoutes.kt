@@ -85,7 +85,12 @@ private fun normalizePath(path: String): String {
     return path.trimEnd('/')
 }
 
-internal fun conversationIdFor(principalId: String, conversationId: String?): String {
+/**
+ * Namespaces a client [conversationId] under an authenticated [principalId],
+ * the same way the built-in routes do; use it in your own routes so one
+ * principal cannot read another principal's history.
+ */
+public fun conversationIdFor(principalId: String, conversationId: String?): String {
     val conversation = conversationId?.takeIf { it.isNotBlank() } ?: "default"
     return "kait:${principalId.length}:$principalId:$conversation"
 }
