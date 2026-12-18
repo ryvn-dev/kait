@@ -7,6 +7,7 @@ import dev.ryvn.kait.GuardrailResult
 import dev.ryvn.kait.GuardrailStage
 import dev.ryvn.kait.GuardrailTripwireException
 import dev.ryvn.kait.InMemoryCheckpointer
+import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelCallRecord
 import dev.ryvn.kait.ModelRequest
@@ -235,6 +236,20 @@ class ReadmeExamplesTest {
             throwing.invoke<Sentiment>("Classify") { error("validator bug") }
         }
         assertEquals(StructuredOutputFailure.Schema, failure.causeKind)
+    }
+
+    @Test
+    fun `model call timeout setting example`() = runTest {
+        val slow = FakeModel { delay(30.seconds); ModelResponse(Message.Assistant("late")) }
+        val agent = createAgent {
+            model = slow
+            timeout = 60.seconds
+            modelCallTimeout = 20.seconds
+            retries = 1
+        }
+        val error = assertFailsWith<KaitTimeoutException> { agent.invoke("Hi") }
+        assertTrue(error.perModelCall)
+        assertEquals(2, slow.requests.size)
     }
 
     @Test

@@ -134,6 +134,7 @@ one line in the builder:
 | `structuredRepairAttempts` (in-loop JSON repair turns) | 1 | `structuredRepairAttempts = 0` to disable |
 | `cleanupTimeout` (total `afterAgent` cleanup bound) | 10 seconds | `cleanupTimeout = null` to disable |
 | `maxProviderAttempts` (provider requests per run, retries included) | 64 | `maxProviderAttempts = 16` |
+| `modelCallTimeout` (each provider request, retries included) | none | `modelCallTimeout = 20.seconds` |
 
 Tool errors are fed back to the model instead of failing the request
 (set `throwOnToolError = true` to change that). That includes
@@ -202,21 +203,21 @@ an injected client's own timeouts are yours to configure.
 ```kotlin
 val agent = createAgent {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
-    middleware {
-        wrapModelCall { request, handler ->
-            withTimeoutOrNull(20.seconds) { handler(request) }
-                ?: throw ProviderException(null, "Model call exceeded 20 seconds.")
-        }
-    }
+    timeout = 60.seconds
+    modelCallTimeout = 20.seconds
 }
 ```
 
-There is no per-model-call timeout setting; this hook bounds one model
-call including its built-in retries, which do not retry the thrown
-exception, so the run fails with it. Use `withTimeoutOrNull`, not
-`withTimeout`: `TimeoutCancellationException` is a `CancellationException`,
-so `invoke` would end as a cancellation and the Ktor routes would skip
-their error mapping. Tokens streamed before the deadline stay delivered.
+`modelCallTimeout` bounds each provider request, streaming included.
+A request that runs over is retried like a network failure; when the
+retries run out the run throws `KaitTimeoutException` with
+`perModelCall = true`. One model call therefore takes at most
+`(retries + 1) × modelCallTimeout` plus backoff, and `timeout` still
+bounds the whole run. If you bound a call yourself inside
+`wrapModelCall`, use `withTimeoutOrNull` and throw your own exception,
+not `withTimeout`: `TimeoutCancellationException` is a
+`CancellationException`, so `invoke` would end as a cancellation and
+the Ktor routes would skip their error mapping.
 
 ## Tools
 
@@ -701,8 +702,10 @@ When the repair turns run out, `StructuredOutputException` (`KAIT-E105`)
 has `kind = RepairsExhausted`, `attempts` (replies checked), and
 `causeKind` for the last reply: `Parse` (no JSON object, or invalid JSON),
 `Schema` (wrong fields or types), `Domain` (your validator's message, also
-in `message`), or `Truncated`. Other failures throw what plain `invoke`
-throws. `invoke<T>` returns only `T`; read usage in an `afterAgent` hook.
+in `message`), or `Truncated`. `field` names the failing field or path
+when the decoder knows it, and `rawReply` holds the model's last reply
+(it is kept out of `message` so logs stay clean). Other failures throw
+what plain `invoke` throws. `invoke<T>` returns only `T`; read usage in an `afterAgent` hook.
 
 ## Conversation memory
 

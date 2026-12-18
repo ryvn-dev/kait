@@ -86,7 +86,7 @@ suspend fun main() {
 ## Key API
 
 - `createAgent { model; systemPrompt; tools { }; middleware { };
-  checkpointer; maxSteps = 8; timeout = 120.seconds; retries = 3; maxProviderAttempts = 64;
+  checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; retries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
   the per-run context; `agent.invoke(message, conversationId, context)`.
@@ -384,7 +384,8 @@ When the turns run out it throws StructuredOutputException
 (KAIT-E105, RunOutcome.InvalidOutput): kind = RepairsExhausted,
 attempts = replies checked, causeKind = Parse | Schema | Domain |
 Truncated for the last reply (a Domain message includes the
-validator's string). invoke<T> returns only T: no usage or runId.
+validator's string); field = failing field or path when known;
+rawReply = the model's last reply, not in the message. invoke<T> returns only T: no usage or runId.
 
 ### Streaming
 
@@ -406,11 +407,11 @@ events with isError=true unless throwOnToolError.
 timeout (default 120 s) is one deadline for the whole run: waiting
 for a busy conversationId, history load and save, every model call,
 retry, tool, and structured repair; KaitTimeoutException on expiry,
-after afterAgent cleanup (bounded by cleanupTimeout) has run. There
-is no per-model-call timeout setting. To bound one model call:
-wrapModelCall { request, handler -> withTimeoutOrNull(20.seconds)
-{ handler(request) } ?: throw ProviderException(null, "...") }. Do
-not use withTimeout there: TimeoutCancellationException is a
+after afterAgent cleanup (bounded by cleanupTimeout) has run. modelCallTimeout
+(default null) bounds each provider request, streaming included; a
+request over the bound is retried like a network failure, then the
+run throws KaitTimeoutException with perModelCall = true. Do not use
+withTimeout inside wrapModelCall: TimeoutCancellationException is a
 CancellationException and leaves invoke as a cancellation.
 
 Retries (retries = 3): RateLimitException (429, waits Retry-After up

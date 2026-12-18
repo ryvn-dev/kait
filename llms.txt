@@ -90,7 +90,7 @@ suspend fun main() {
 ## Key API
 
 - `createAgent { model; systemPrompt; tools { }; middleware { };
-  checkpointer; maxSteps = 8; timeout = 120.seconds; retries = 3; maxProviderAttempts = 64;
+  checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; retries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
   the per-run context; `agent.invoke(message, conversationId, context)`.
@@ -115,7 +115,7 @@ suspend fun main() {
   counts as a schema failure. The JSON object may sit in prose or a
   fence; decoding is strict except unknown keys are ignored. Failure:
   `StructuredOutputException` (KAIT-E105) with `kind =
-  RepairsExhausted`, `attempts`, and `causeKind` (`Parse`, `Schema`,
+  RepairsExhausted`, `attempts`, `field`, `rawReply`, and `causeKind` (`Parse`, `Schema`,
   `Domain`, `Truncated`). Returns only `T`, no usage.
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
@@ -190,10 +190,9 @@ suspend fun main() {
   bounded steps, 120 s whole-run timeout (`KaitTimeoutException`;
   covers lock wait, model calls, retries, tools, repair), 3 retries,
   parallel tool calls with order preserved. The default provider
-  HTTP client has no engine request timeout, and there is no
-  per-model-call timeout setting: wrap `handler` in
-  `withTimeoutOrNull` inside `wrapModelCall` and throw a
-  non-cancellation exception.
+  HTTP client has no engine request timeout: set
+  `modelCallTimeout` to bound each provider request (retried like a
+  network failure, then `KaitTimeoutException` with `perModelCall`).
 - Retries: `RateLimitException` (429, honours Retry-After up to 60 s)
   and `ProviderException` with 5xx or no status; up to `retries + 1`
   provider requests per model call. The built-in retry is the
