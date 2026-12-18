@@ -53,6 +53,8 @@ public class FakeModel private constructor(
     private val handler: (suspend (ModelRequest) -> ModelResponse)?,
 ) : ChatModel {
 
+    override val providerKind: String = "fake"
+
     public constructor(steps: List<FakeStep>) : this(ConcurrentLinkedQueue(steps), null)
 
     public constructor(handler: suspend (ModelRequest) -> ModelResponse) : this(null, handler)

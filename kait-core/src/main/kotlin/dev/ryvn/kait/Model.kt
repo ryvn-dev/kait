@@ -33,6 +33,8 @@ public data class ModelChunk(
 )
 
 public interface ChatModel {
+    public val providerKind: String get() = "custom"
+
     public suspend fun complete(request: ModelRequest): ModelResponse
     public fun stream(request: ModelRequest): Flow<ModelChunk>
 }

@@ -162,6 +162,25 @@ public open class Agent<C> internal constructor(
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val threadLocks = ThreadLocks()
+
+    public fun manifest(): kotlinx.serialization.json.JsonObject = capabilityManifest(
+        providerKind = model.providerKind,
+        tools = tools,
+        middleware = middleware,
+        maxSteps = maxSteps,
+        maxParallelTools = maxParallelTools,
+        timeout = timeout,
+        maxProviderAttempts = maxProviderAttempts,
+        structuredRepairAttempts = structuredRepairAttempts,
+        cleanupTimeout = cleanupTimeout,
+        throwOnToolError = throwOnToolError,
+    )
+
+    public fun manifestJson(): String =
+        manifestPrinter.encodeToString(
+            kotlinx.serialization.json.JsonObject.serializer(),
+            manifest(),
+        )
     public suspend fun invoke(message: String, context: C): AgentResult =
         invoke(message, null, context)
 

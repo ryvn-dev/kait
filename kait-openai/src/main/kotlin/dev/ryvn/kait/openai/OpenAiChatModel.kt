@@ -84,6 +84,8 @@ public class OpenAiChatModel(
     configureClient: HttpClientConfig<*>.() -> Unit = {},
 ) : ChatModel {
 
+    override val providerKind: String = "openai"
+
     private val endpoint: String = baseUrl.trimEnd('/') + when (api) {
         OpenAiApi.ChatCompletions -> "/chat/completions"
         OpenAiApi.Responses -> "/responses"
