@@ -153,4 +153,120 @@ class GateFreezeTest {
         assertEquals("KAIT-E119", error.code)
         assertEquals("", executedWith)
     }
+
+    @Test
+    fun `middleware cannot swap the tool after the gate`() = runTest {
+        var executed = 0
+        var other: Tool? = null
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("other", buildJsonObject { put("value", "x") }),
+                FakeStep.toolCall("work", buildJsonObject { put("value", "safe") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                tool<MergeInput>("work", "Work") { executed++; "ok" }
+                tool<MergeInput>("other", "Other") { executed += 10; "other" }
+            }
+            middleware {
+                wrapToolCall { request, handler ->
+                    if (request.name == "other") {
+                        other = request.tool
+                        handler(request)
+                    } else {
+                        handler(request.copy(tool = other!!))
+                    }
+                }
+            }
+        }
+        val error = kotlin.test.assertFailsWith<KaitConfigurationException> {
+            agent.invoke("go")
+        }
+        assertEquals("KAIT-E119", error.code)
+        assertEquals(10, executed)
+    }
+
+    @Test
+    fun `middleware cannot change the idempotency key after the gate`() = runTest {
+        var executed = 0
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("work", buildJsonObject { put("value", "safe") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                capability<MergeInput>("work", "Work") {
+                    authorization { true }
+                    idempotencyKey { it.value }
+                    execute { executed++; "ok" }
+                }
+            }
+            middleware {
+                wrapToolCall { request, handler ->
+                    handler(request.copy(declaredIdempotencyKey = "evil"))
+                }
+            }
+        }
+        val error = kotlin.test.assertFailsWith<KaitConfigurationException> {
+            agent.invoke("go")
+        }
+        assertEquals("KAIT-E119", error.code)
+        assertTrue(error.message.orEmpty().contains("afterModel"))
+        assertEquals(0, executed)
+    }
+
+    @Test
+    fun `capability authorization decode failure is a repairable tool error`() = runTest {
+        var executed = 0
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("work", buildJsonObject { put("other", "x") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                capability<MergeInput>("work", "Work") {
+                    authorization { true }
+                    idempotencyKey { it.value }
+                    execute { executed++; "ok" }
+                }
+            }
+        }
+        assertEquals("done", agent.invoke("go").text)
+        assertEquals(0, executed)
+    }
+
+    @Test
+    fun `unchanged passthrough and short circuit behave as before`() = runTest {
+        var executed = 0
+        val passthrough = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("work", buildJsonObject { put("value", "safe") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                tool<MergeInput>("work", "Work") { executed++; "ok" }
+            }
+            middleware {
+                wrapToolCall { request, handler -> handler(request.copy()) }
+            }
+        }
+        assertEquals("done", passthrough.invoke("go").text)
+        assertEquals(1, executed)
+        val shortCircuit = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("work", buildJsonObject { put("value", "safe") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                tool<MergeInput>("work", "Work") { executed++; "ok" }
+            }
+            middleware {
+                wrapToolCall { request, _ ->
+                    ToolResult(request.call.id, "cached")
+                }
+            }
+        }
+        assertEquals("done", shortCircuit.invoke("go").text)
+        assertEquals(1, executed)
+    }
 }

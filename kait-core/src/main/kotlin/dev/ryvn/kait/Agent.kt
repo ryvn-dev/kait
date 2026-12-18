@@ -748,7 +748,7 @@ public open class Agent<C> internal constructor(
         var approved: ToolCallRequest? = null
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
             val gate = approved
-            if (gate != null && (req.tool !== gate.tool || req.arguments != gate.arguments)) {
+            if (gate != null && req != gate) {
                 throw KaitConfigurationException(
                     "KAIT-E119",
                     "Tool '${call.name}' was changed after the policy gate " +
@@ -757,7 +757,7 @@ public open class Agent<C> internal constructor(
                 )
             }
             try {
-                ToolResult(call.id, executeWithRetry(req, context))
+                ToolResult(call.id, executeWithRetry(gate ?: req, context))
             } catch (e: TimeoutCancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
                 if (throwOnToolError) {
