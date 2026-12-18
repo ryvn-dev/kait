@@ -282,11 +282,11 @@ private fun AgentEvent.toSse(): String = when (this) {
     is AgentEvent.Token -> sseEvent("token", kaitJson.encodeToString(ChatTokenEvent(text)))
     is AgentEvent.ToolStarted -> sseEvent(
         "tool_started",
-        kaitJson.encodeToString(ChatToolStartedEvent(name, arguments)),
+        kaitJson.encodeToString(ChatToolStartedEvent(id, name, arguments)),
     )
     is AgentEvent.ToolFinished -> sseEvent(
         "tool_finished",
-        kaitJson.encodeToString(ChatToolFinishedEvent(name, result, isError)),
+        kaitJson.encodeToString(ChatToolFinishedEvent(id, name, result, isError)),
     )
     is AgentEvent.Completed -> sseEvent(
         "completed",
@@ -340,13 +340,28 @@ internal fun Throwable.toHttpError(): Pair<HttpStatusCode, KaitErrorResponse> = 
         "A tool failed while handling the request.",
         retryable = false,
     )
-    is KaitException -> HttpStatusCode.InternalServerError to errorResponse(
-        "kait_error",
-        "The agent run failed.",
-        retryable = false,
-    )
-    else -> HttpStatusCode.InternalServerError to internalError()
+    else -> gateCErrorOrNull() ?: if (this is KaitException) {
+        HttpStatusCode.InternalServerError to errorResponse(
+            "kait_error", "The agent run failed.", retryable = false,
+        )
+    } else {
+        HttpStatusCode.InternalServerError to internalError()
+    }
 }
+
+private fun Throwable.gateCErrorOrNull(): Pair<HttpStatusCode, KaitErrorResponse>? =
+    when (this::class.simpleName) {
+        "BudgetExceededException" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+            "budget_exceeded", "The agent exceeded its configured budget.", retryable = false,
+        )
+        "GuardrailTripwireException" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+            "guardrail_tripwire", "The request was blocked by a guardrail.", retryable = false,
+        )
+        "ToolTimeoutException" -> HttpStatusCode.GatewayTimeout to errorResponse(
+            "tool_timeout", "A tool timed out. Retry or simplify the request.", retryable = true,
+        )
+        else -> null
+    }
 
 private fun internalError(): KaitErrorResponse = errorResponse(
     "internal_error",

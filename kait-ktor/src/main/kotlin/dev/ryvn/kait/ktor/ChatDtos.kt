@@ -39,12 +39,14 @@ public data class ChatTokenEvent(
 
 @Serializable
 public data class ChatToolStartedEvent(
+    public val id: String,
     public val name: String,
     public val arguments: JsonObject,
 )
 
 @Serializable
 public data class ChatToolFinishedEvent(
+    public val id: String,
     public val name: String,
     public val result: String,
     public val isError: Boolean,
