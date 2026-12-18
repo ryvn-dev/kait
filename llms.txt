@@ -200,7 +200,8 @@ namespaced under the authenticated principal; the client
 conversationId never acts as identity (IDOR-safe). Missing principal
 -> 401; registration without a principal resolver fails fast unless
 allowAnonymous = true (local single-user only). Disconnect cancels
-model/tools. Typed context: `agentWithContext(agent) { call -> ctx }`
+model/tools. SSE tool events hide arguments/results by default;
+exposeToolPayloads = true in install(Kait) opts in. Typed context: `agentWithContext(agent) { call -> ctx }`
 or route overloads `kaitAgent(path, agent)` /
 `kaitAgent(path, agent) { call -> ctx }`. No structured-output HTTP
 endpoint in v0.1.

@@ -94,7 +94,8 @@ milestones, llms.txt for a machine-readable summary.
   SSE chat routes. History is namespaced under the authenticated
   principal; the client `conversationId` is never identity. Typed
   context via `agentWithContext(agent) { call -> ... }` or route
-  overloads. SSE has heartbeat comments and a terminal structured
+  overloads. SSE tool events hide arguments/results by default
+  (exposeToolPayloads = true opts in); heartbeat comments and a terminal structured
   `error` event; disconnect cancels the run.
 - Streaming: collect `agent.stream(...)`; cancelling collection
   (client disconnect) cancels the model call and running tools.
