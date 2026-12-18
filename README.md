@@ -506,8 +506,10 @@ val agent = createAgent {
 
 `AgentListener` has four no-op callbacks: `onRunStart`,
 `onModelCall`, `onToolCall`, and `onRunEnd`, which also runs when the
-run fails. With the built-in retries, every model-call attempt is
-recorded, failures included, with its duration, usage, and error. Listeners observe
+run fails. Each model call is recorded once, with its duration, usage,
+and error. The built-in retries run inside that call: an attempt that
+fails and is retried successfully is not recorded on its own, and the
+duration covers every attempt. Listeners observe
 only. Callbacks run inline, so keep them fast; a listener failure
 never changes the run (it goes to `onListenerError`, and on a failed
 call it is also attached to the original error as suppressed) unless
@@ -589,7 +591,7 @@ The JSON schema is sent natively (`response_format` on Chat
 Completions, `text.format` on Responses) and also described in the
 prompt; if an endpoint rejects the native format with a 400, Kait
 retries once with the prompt schema only. If the reply cannot be
-parsed, Kait feeds the parse error back as a correction turn
+used, Kait feeds the reason back as a correction turn
 inside the same run (`structuredRepairAttempts`, default 1), then
 throws `StructuredOutputException`. Repair never re-executes
 tools (the repair turn offers none), shares the invoke `timeout`
@@ -600,11 +602,16 @@ and use the prompt schema only; `structuredOutputStrict = false`
 on `openAi(...)` turns strict mode off for compatible endpoints.
 Validation has three layers — JSON syntax, schema, and your domain
 rules: pass a validator lambda to `invoke<T>` returning an error
-string or `null`, and domain failures feed the same repair turn. If the provider truncates the
-reply (`finishReason = Length`), Kait throws
-`StructuredOutputException` immediately — truncated JSON is never
-returned as a successful value; raise the provider max output
-tokens or shorten the prompt.
+string or `null`, and domain failures feed the same repair turn. The
+JSON object may sit inside prose or a code fence; it is decoded
+strictly, so unquoted keys or trailing commas count as a syntax
+failure. The correction turn names what went wrong: no JSON object,
+invalid syntax, a schema mismatch, your validator's message, or a
+truncated reply. If the provider truncates the reply
+(`finishReason = Length`), that also takes a repair turn, and if the
+reply is still truncated Kait throws `StructuredOutputException`.
+Truncated JSON is never returned as a successful value; raise the
+provider max output tokens or shorten the prompt.
 
 ## Conversation memory
 

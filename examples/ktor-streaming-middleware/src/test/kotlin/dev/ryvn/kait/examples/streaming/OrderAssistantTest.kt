@@ -20,6 +20,7 @@ import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class OrderAssistantTest {
@@ -61,7 +62,7 @@ class OrderAssistantTest {
         val events = parseSse(response.bodyAsText())
         assertEquals(listOf("tool_started", "tool_finished", "token", "token", "completed"), events.map { it.name })
         val lookup = Json.decodeFromString<ChatToolFinishedEvent>(events[1].data)
-        assertEquals("Order A-1001 is shipped", lookup.result)
+        assertNull(lookup.result)
         assertFalse(lookup.isError)
         assertEquals("Order A-1001 has shipped.", Json.decodeFromString<ChatResponse>(events.last().data).text)
     }
@@ -80,7 +81,8 @@ class OrderAssistantTest {
         val events = parseSse(response.bodyAsText())
         val denial = Json.decodeFromString<ChatToolFinishedEvent>(events.single { it.name == "tool_finished" }.data)
         assertTrue(denial.isError)
-        assertTrue(denial.result.contains("only admins can cancel orders"), denial.result)
+        assertEquals("Rejected", denial.outcome)
+        assertNull(denial.result)
         assertEquals("completed", events.last().name)
         assertEquals("shipped", orders.status("A-1001"))
     }

@@ -337,7 +337,6 @@ class ReadmeExamplesTest {
         assertEquals("Sunny.", agent.invoke("Weather?").text)
         assertEquals(
             listOf(
-                "model failed=true usage=null",
                 "model failed=false usage=${Usage(10, 5)}",
                 "tool get_weather isError=false",
                 "model failed=false usage=${Usage(10, 5)}",
