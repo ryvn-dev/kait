@@ -8,8 +8,12 @@ decision record for maintainers.
 
 ## 1. Positioning
 
-One sentence: **the `create_agent` mental model from LangChain, rebuilt as a
-lightweight, Kotlin-native toolkit for JVM backends.**
+One sentence: **a lightweight, Kotlin-native agent toolkit designed for
+developers and coding agents — correctness by construction, simplicity
+by default.** The `create_agent` mental model is the familiar shape;
+the differentiation is that the obvious way to write an agent is the
+correct way, with calm defaults and risk made explicit only where it
+matters (quiet by default, explicit at risk).
 
 Target users:
 
@@ -19,6 +23,10 @@ Target users:
   adopt a whole ecosystem to do it.
 - Python developers moving to Kotlin who already know LangChain's agent and
   middleware concepts and want them to transfer.
+- Coding agents integrating Kait into a user's project: predictable
+  names, one obvious way per task, compile-time errors, diagnostics
+  that name the fix, offline tests. Agent experience (AX) is a design
+  target alongside DX.
 
 The gap (observed 2026-12):
 
@@ -42,6 +50,48 @@ Explicit non-goals (at least before 1.0):
 - No multi-agent orchestration or graph workflows.
 - No vector database of our own.
 - No fifty integrations. Few and polished beats many and shallow.
+
+### Philosophy: correctness by construction (2027 direction)
+
+Adopted as positioning/roadmap direction 2026-12-18; the constraint
+question below remains an open owner decision. Full record in the
+local harness wiki (ax-philosophy-2027, roadmap-2027).
+
+- **Constraint-first, not documentation-first.** Correct usage lives
+  in code and toolchain: typed context/tools/outputs, middleware
+  contracts, bounded defaults, fix-naming errors today; effect-typed
+  write capabilities (authorization/approval/idempotency required to
+  register) are a proposal.
+- **Agent-correctable.** Diagnostics answer where, which contract,
+  what to change, how to verify. Proposed `kait doctor` with
+  machine-readable, versioned repair recipes; standalone checker
+  before any compiler plugin.
+- **Structured interaction, not graph-first.** Short-lived
+  collaboration via structured concurrency (proposed Nursery,
+  opt-in); durable workflow only where persistence is required.
+  No shared mutable agent state; typed messages, explicit owners.
+- **Calm technology.** Quiet by default, explicit at risk: sane
+  defaults hide middleware order/checkpointing/retry safety; deletion,
+  payment, cross-service writes, unsafe retry surface actively.
+- **Development infrastructure (proposals).** Versioned capability
+  manifest, verifiable recipes, MCP adapter via standard SDKs;
+  optional modules only, core holds execution model and contracts.
+- **AX Bench (proposal).** Public reproducible benchmark of
+  coding-agent success: task success, unsafe implementation rate,
+  repair rate, patch locality, context/tool cost.
+- **Layering.** Application layer: few, intent-clear, safe-default
+  APIs (coding agents' default). Runtime extension layer: deep
+  changes under stricter version contracts. Open question: how
+  constraining should the API become, even at some freedom cost?
+  Working assumption: simple path strongly constrained, advanced
+  extension through explicit capability boundaries.
+
+Revised roadmap: 2027 Q1 foundations (doctor/manifest/recipes),
+Q2 Nursery, Q3 Durable, Q4 AX platform, each with acceptance
+criteria and evidence gates; explicit core non-goals: RAG catalogs,
+dozens of providers, vector stores, graph designers, hosted UI.
+Multi-agent/graph workflow stay outside pre-1.0 core; opt-in
+modules earn promotion on evidence.
 
 ## 2. Reference model: LangChain `create_agent`
 
@@ -424,14 +474,14 @@ framework overhead <=25 us p50; idle RSS <=160 MB JVM / <=48 MB
 native; core jar <=250 KB; chatbot fat jar <=20 MB; native binary
 <=50 MB. Core stays reflection-free and native-image friendly.
 
-Repository creation checklist: description "Kait — Kotlin AI
-Toolkit. Build fast, lightweight LLM agents in Kotlin: createAgent,
-middleware hooks, typed tools, structured output, and streaming.
-Coroutine-native, Ktor-ready, near-zero overhead." (owner ruling
-2026-12-18: no LangChain mention in the description; comparison
-belongs in the README); topics: kotlin, ai-agent, llm, ktor,
-chatbot, structured-output, coroutines, openai, ollama,
-ai-framework, llm-framework, langchain.
+Repository description (proposed 2026-12-18 AX reframe, owner to
+apply on GitHub): "Kait — Kotlin AI Toolkit. LLM agents designed
+for developers and coding agents: typed tools, structured output,
+middleware, streaming. Correctness by construction, calm defaults,
+near-zero overhead." (owner ruling 2026-12-18: no LangChain mention
+in the description; comparison belongs in the README); topics:
+kotlin, ai-agent, llm, ktor, chatbot, structured-output,
+coroutines, openai, ollama, ai-framework, llm-framework, langchain.
 
 At every milestone, README promises must match actual behavior. Documented
 but unimplemented features damage community trust more than missing docs.
