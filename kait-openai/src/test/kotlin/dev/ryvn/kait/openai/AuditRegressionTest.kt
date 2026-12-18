@@ -33,6 +33,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
+@kotlinx.serialization.Serializable
+data class RegressionCityInput(val city: String)
+
 class AuditRegressionTest {
 
     private fun mockModel(
@@ -287,6 +290,52 @@ class AuditRegressionTest {
         val body = kotlinx.serialization.json.Json
             .parseToJsonElement(capturedBody) as kotlinx.serialization.json.JsonObject
         assertEquals("none", body["tool_choice"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `SSE data lines within an event are joined before parsing`() = runBlocking {
+        val sse = ": heartbeat\r\n" +
+            "event: message\r\n" +
+            "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\r\n" +
+            "data: \"finish_reason\":\"stop\"}]}\r\n" +
+            "\r\n" +
+            "data: [DONE]\r\n\r\n"
+        val model = mockModel(sse)
+        val chunks = model.stream(request(model)).toList()
+        assertEquals("Hi", chunks.joinToString("") { it.textDelta })
+        assertEquals(FinishReason.STOP, chunks.last().finishReason)
+    }
+
+    @Test
+    fun `DONE stops consumption and trailing data is ignored`() = runBlocking {
+        val sse = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}," +
+            "\"finish_reason\":\"stop\"}]}\n\n" +
+            "data: [DONE]\n\n" +
+            "data: {not json}\n\n"
+        val model = mockModel(sse)
+        val chunks = model.stream(request(model)).toList()
+        assertEquals("Hi", chunks.joinToString("") { it.textDelta })
+        assertEquals(FinishReason.STOP, chunks.last().finishReason)
+    }
+
+    @Test
+    fun `EOF before terminal chunk never executes unfinished tool call`() = runBlocking {
+        var executed = false
+        val sse = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0," +
+            "\"id\":\"c1\",\"function\":{\"name\":\"t\"," +
+            "\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\n\n"
+        val agent = createAgent {
+            model = mockModel(sse)
+            retries = 0
+            tools {
+                tool<RegressionCityInput>("t", "t") {
+                    executed = true
+                    "ran"
+                }
+            }
+        }
+        assertFailsWith<ProviderException> { agent.stream("go").toList() }
+        assertEquals(false, executed)
     }
 
     @Test

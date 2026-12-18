@@ -134,11 +134,23 @@ public class OpenAiChatModel(
                 }
                 val accumulator = StreamAccumulator()
                 val channel = response.bodyAsChannel()
-                while (!accumulator.isDone) {
-                    val line = channel.readLine() ?: break
-                    val chunk = accumulator.accept(line) ?: continue
-                    emitDownstream(chunk)
+                val dataLines = mutableListOf<String>()
+                suspend fun dispatchEvent() {
+                    if (dataLines.isEmpty()) return
+                    val data = dataLines.joinToString("\n")
+                    dataLines.clear()
+                    accumulator.acceptEvent(data)?.let { emitDownstream(it) }
                 }
+                while (!accumulator.isDone) {
+                    val line = channel.readLine()?.trimEnd('\r') ?: break
+                    when {
+                        line.isEmpty() -> dispatchEvent()
+                        line.startsWith("data:") ->
+                            dataLines += line.removePrefix("data:").removePrefix(" ")
+                        else -> Unit
+                    }
+                }
+                if (!accumulator.isDone) dispatchEvent()
                 accumulator.finish()?.let { emitDownstream(it) }
             }
         } catch (e: Throwable) {
@@ -393,19 +405,17 @@ public class OpenAiChatModel(
         var isDone: Boolean = false
             private set
 
-        fun accept(line: String): ModelChunk? {
+        fun acceptEvent(data: String): ModelChunk? {
             if (isDone) return null
-            val trimmed = line.trim()
-            if (!trimmed.startsWith("data:")) return null
-            val data = trimmed.removePrefix("data:").trim()
-            if (data == "[DONE]") {
+            val trimmedData = data.trim()
+            if (trimmedData == "[DONE]") {
                 isDone = true
                 return finalChunk()
             }
-            val root = runCatching { json.parseToJsonElement(data) }.getOrNull().objectOrNull()
+            val root = runCatching { json.parseToJsonElement(trimmedData) }.getOrNull().objectOrNull()
                 ?: throw ProviderException(
                     null,
-                    "Provider sent a malformed streaming chunk: ${data.take(300)}",
+                    "Provider sent a malformed streaming chunk: ${trimmedData.take(300)}",
                 )
             root["error"]?.takeUnless { it is JsonNull }
                 ?.let { throw providerError(it) }
