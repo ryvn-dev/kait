@@ -601,17 +601,43 @@ one clean turn. Non-object root schemas skip the native format
 and use the prompt schema only; `structuredOutputStrict = false`
 on `openAi(...)` turns strict mode off for compatible endpoints.
 Validation has three layers — JSON syntax, schema, and your domain
-rules: pass a validator lambda to `invoke<T>` returning an error
-string or `null`, and domain failures feed the same repair turn. The
-JSON object may sit inside prose or a code fence; it is decoded
-strictly, so unquoted keys or trailing commas count as a syntax
-failure. The correction turn names what went wrong: no JSON object,
+rules (the validator below), and domain failures feed the same repair
+turn. The JSON object may sit inside prose or a code fence; it is
+decoded strictly, so unquoted keys or trailing commas count as a
+syntax failure, while unknown keys are ignored. The correction turn names what went wrong: no JSON object,
 invalid syntax, a schema mismatch, your validator's message, or a
 truncated reply. If the provider truncates the reply
 (`finishReason = Length`), that also takes a repair turn, and if the
 reply is still truncated Kait throws `StructuredOutputException`.
 Truncated JSON is never returned as a successful value; raise the
 provider max output tokens or shorten the prompt.
+
+| Agent | Overloads |
+|---|---|
+| `createAgent { }` | `invoke<T>(message: String, conversationId: String? = null, validator: (T) -> String? = { null }): T` |
+| `createAgent<C> { }` | `invoke<T>(message, context: C, validator)`, `invoke<T>(message, conversationId: String?, context: C, validator)` |
+
+The validator is a plain (not `suspend`) function called on each
+decoded reply: return `null` to accept it, or a message for the
+correction turn. A validator that throws counts as a schema failure.
+
+```kotlin
+val checked: Sentiment? = try {
+    agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'") { s ->
+        if (s.score in 0.0..1.0) null else "score must be between 0 and 1"
+    }
+} catch (e: StructuredOutputException) {
+    println("${e.causeKind} after ${e.attempts} replies: ${e.message}")
+    null
+}
+```
+
+When the repair turns run out, `StructuredOutputException` (`KAIT-E105`)
+has `kind = RepairsExhausted`, `attempts` (replies checked), and
+`causeKind` for the last reply: `Parse` (no JSON object, or invalid JSON),
+`Schema` (wrong fields or types), `Domain` (your validator's message, also
+in `message`), or `Truncated`. Other failures throw what plain `invoke`
+throws. `invoke<T>` returns only `T`; read usage in an `afterAgent` hook.
 
 ## Conversation memory
 

@@ -13,6 +13,8 @@ import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.RunSummary
+import dev.ryvn.kait.StructuredOutputException
+import dev.ryvn.kait.StructuredOutputFailure
 import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.ToolCallRecord
 import dev.ryvn.kait.ToolDecision
@@ -34,6 +36,7 @@ import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -186,6 +189,48 @@ class ReadmeExamplesTest {
         }
         val sentiment = agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'")
         assertEquals("positive", sentiment.label)
+    }
+
+    @Test
+    fun `structured output validator example`() = runTest {
+        val printed = mutableListOf<String>()
+        fun println(line: String) {
+            printed += line
+        }
+        val agent = createAgent {
+            model = FakeModel.scripted(
+                """{"label":"positive","score":1.5}""",
+                """Sure: {"label":"positive","score":2.0}""",
+            )
+        }
+        val checked: Sentiment? = try {
+            agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'") { s ->
+                if (s.score in 0.0..1.0) null else "score must be between 0 and 1"
+            }
+        } catch (e: StructuredOutputException) {
+            println("${e.causeKind} after ${e.attempts} replies: ${e.message}")
+            assertEquals(StructuredOutputFailure.RepairsExhausted, e.kind)
+            null
+        }
+        assertNull(checked)
+        assertTrue(printed.single().startsWith("Domain after 2 replies:"), printed.single())
+        assertTrue("score must be between 0 and 1" in printed.single())
+
+        val passing = createAgent {
+            model = FakeModel.scripted("""Here: {"label":"positive","score":0.9,"extra":1}""")
+        }
+        val sentiment = passing.invoke<Sentiment>("Classify") { s ->
+            if (s.score in 0.0..1.0) null else "score must be between 0 and 1"
+        }
+        assertEquals(0.9, sentiment.score)
+
+        val throwing = createAgent {
+            model = FakeModel.scripted("""{"label":"a","score":0.1}""", """{"label":"a","score":0.1}""")
+        }
+        val failure = assertFailsWith<StructuredOutputException> {
+            throwing.invoke<Sentiment>("Classify") { error("validator bug") }
+        }
+        assertEquals(StructuredOutputFailure.Schema, failure.causeKind)
     }
 
     @Test
