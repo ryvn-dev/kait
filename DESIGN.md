@@ -275,6 +275,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E204 | Write capability missing idempotency declaration |
   | KAIT-E205 | Capability missing execute block |
   | KAIT-E206 | Approval required but no approval handler |
+  | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

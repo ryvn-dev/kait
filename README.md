@@ -198,6 +198,12 @@ data class CreateOrder(val storeId: String, val requestId: String)
 
 data class Caller(val canOrder: Boolean)
 
+class Orders {
+    fun createOnce(order: CreateOrder): String = "created ${order.requestId}"
+}
+
+val orders = Orders()
+
 val agent = createAgent<Caller> {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
     tools {
