@@ -3,6 +3,8 @@ package dev.ryvn.kait.ktor
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.KaitTimeoutException
+import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.SimpleAgent
 import io.ktor.http.ContentType
@@ -109,9 +111,10 @@ private suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepar
     } catch (e: Exception) {
         return rejected(HttpStatusCode.InternalServerError, internalError())
     }
+    val anonymous = principalId.isNullOrBlank() && runtime.allowAnonymous
     val principal = when {
         !principalId.isNullOrBlank() -> principalId
-        runtime.allowAnonymous -> "anonymous"
+        anonymous -> "anonymous"
         else -> return rejected(
             HttpStatusCode.Unauthorized,
             errorResponse("unauthorized", "Authentication is required.", retryable = false),
@@ -182,7 +185,14 @@ private suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepar
             ),
         )
     }
-    return Prepared.Ready(request, conversationIdFor(principal, conversationId))
+    return Prepared.Ready(
+        request,
+        if (anonymous) {
+            "kait:anon:" + (conversationId?.takeIf { it.isNotBlank() } ?: "default")
+        } else {
+            conversationIdFor(principal, conversationId)
+        },
+    )
 }
 
 private fun rejected(status: HttpStatusCode, error: KaitErrorResponse): Prepared.Rejected =
@@ -344,7 +354,12 @@ private fun kaitErrorByCode(
         code = code,
     )
     "KAIT-E103" -> HttpStatusCode.GatewayTimeout to errorResponse(
-        "timeout", "The agent run timed out. Retry or send a shorter message.",
+        "timeout",
+        if ((error as? KaitTimeoutException)?.perModelCall == true) {
+            "The model call timed out. Retry or send a shorter message."
+        } else {
+            "The agent run timed out. Retry or send a shorter message."
+        },
         retryable = true, code = code,
     )
     "KAIT-E113" -> HttpStatusCode.GatewayTimeout to errorResponse(
@@ -390,7 +405,7 @@ private fun kaitErrorByCode(
         "tool_error", "A tool failed while handling the request.",
         retryable = false, code = code,
     )
-    else -> if (code.startsWith("KAIT-E2")) {
+    else -> if (error.outcome == RunOutcome.ConfigurationError) {
         HttpStatusCode.InternalServerError to errorResponse(
             "configuration_error",
             "The agent is misconfigured. Check the server configuration.",

@@ -476,6 +476,27 @@ class KaitKtorTest {
     }
 
     @Test
+    fun `anonymous namespace cannot collide with a principal named anonymous`() = testApplication {
+        val model = FakeModel.scripted("first", "second")
+        application {
+            install(Kait) {
+                agent = createAgent {
+                    this.model = model
+                    checkpointer = InMemoryCheckpointer()
+                    retries = 0
+                }
+                principalId = { call -> call.request.headers["X-User"] }
+                allowAnonymous = true
+            }
+            routing { kaitAgent("/chat") }
+        }
+        postChat("""{"message":"secret first","conversationId":"shared"}""", user = null)
+        postChat("""{"message":"hello","conversationId":"shared"}""", user = "anonymous")
+        val secondRequest = model.requests[1].messages.joinToString { it.toString() }
+        assertTrue("secret first" !in secondRequest, secondRequest)
+    }
+
+    @Test
     fun `misconfiguration errors name the fix`() = testApplication {
         application {
             val noPlugin = assertFailsWith<IllegalArgumentException> {

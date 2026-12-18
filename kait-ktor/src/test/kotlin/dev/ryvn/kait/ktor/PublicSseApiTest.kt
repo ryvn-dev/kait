@@ -3,6 +3,8 @@ package dev.ryvn.kait.ktor
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.Usage
 import io.ktor.http.HttpStatusCode
@@ -13,6 +15,7 @@ import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class PublicSseApiTest {
     @Test
@@ -47,5 +50,20 @@ class PublicSseApiTest {
         assertEquals(HttpStatusCode.InternalServerError, unknownStatus)
         assertEquals("internal_error", unknownBody.error.type)
         assertTrue("boom" !in unknownBody.error.message)
+    }
+
+    @Test
+    fun perCallTimeoutAndConfigurationCodesMapByOutcome() {
+        val (timeoutStatus, timeoutBody) =
+            kaitHttpError(KaitTimeoutException(1.seconds, perModelCall = true))
+        assertEquals(HttpStatusCode.GatewayTimeout, timeoutStatus)
+        assertEquals("timeout", timeoutBody.error.type)
+        assertTrue("model call" in timeoutBody.error.message, timeoutBody.error.message)
+        for (code in listOf("KAIT-E118", "KAIT-E119", "KAIT-E120")) {
+            val (status, body) = kaitHttpError(KaitConfigurationException(code, "bad"))
+            assertEquals(HttpStatusCode.InternalServerError, status, code)
+            assertEquals("configuration_error", body.error.type, code)
+            assertEquals(code, body.error.code)
+        }
     }
 }
