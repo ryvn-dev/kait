@@ -400,6 +400,24 @@ neither hook can retract them. If the client must never see the
 original text, do not forward `Token` events for that agent: use
 `invoke`, or collect the stream and send only the `Completed` text.
 
+Things that surprise:
+
+- Tokens reach the client before `wrapModelCall` and `afterModel` see
+  the response (the caveat above).
+- An `afterModel` hook cannot ask the model again: appended feedback ends
+  the run with the rejected text, a removed answer ends it with `""`. To
+  regenerate, call `handler` again in `wrapModelCall`; only the returned
+  response's usage is counted, so add the rest.
+- A middleware wrapping another must forward its `tools` and `policies`,
+  read once at build time; a policy not forwarded silently stops checking.
+- `PolicyDecision.AwaitApproval` does not pause the run: the model gets an
+  error result and continues (`AwaitingApprovalException` with
+  `throwOnToolError = true`).
+- On `Agent<C>` the second positional `invoke` argument is the context:
+  with `C = String`, `invoke(message, "conv-1")` uses no conversation.
+- A route you write yourself must namespace `conversationId` under the
+  authenticated principal, as `kaitAgent` does internally.
+
 ## Production middleware
 
 The guardrails a production chatbot needs ship as more factory
