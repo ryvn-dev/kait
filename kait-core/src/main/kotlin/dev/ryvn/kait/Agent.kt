@@ -279,14 +279,7 @@ public open class Agent<C> internal constructor(
         responseSchemaName: String?,
         emit: (suspend (AgentEvent) -> Unit)?,
     ): AgentResult {
-        val history = if (threadId != null && checkpointer != null) {
-            checkpointer.load(threadId)
-        } else {
-            emptyList()
-        }
-        val messages = ArrayList<Message>(history.size + 4)
-        messages.addAll(history)
-        messages.add(Message.User(message))
+        val messages = ArrayList<Message>()
         var usage = Usage()
         var step = 0
 
@@ -304,6 +297,13 @@ public open class Agent<C> internal constructor(
         var failure: Throwable? = null
         var result: AgentResult? = null
         try {
+            val history = if (threadId != null && checkpointer != null) {
+                checkpointer.load(threadId)
+            } else {
+                emptyList()
+            }
+            messages.addAll(history)
+            messages.add(Message.User(message))
             for (mw in middleware) {
                 val before = snapshot()
                 adopt(mw.beforeAgent(before, context), before)
@@ -406,7 +406,22 @@ public open class Agent<C> internal constructor(
         }
         if (afterFailure != null) throw afterFailure
 
-        val finalResult = result!!.copy(messages = messages.toList(), usage = usage)
+        val completedResult = result!!
+        val lastAssistant = messages.filterIsInstance<Message.Assistant>().lastOrNull()
+        val resultAssistant = completedResult.messages
+            .filterIsInstance<Message.Assistant>()
+            .lastOrNull()
+        val finalText = when {
+            lastAssistant == null -> ""
+            lastAssistant === resultAssistant -> completedResult.text
+            completedResult.messages.any { it === lastAssistant } -> ""
+            else -> lastAssistant.text
+        }
+        val finalResult = completedResult.copy(
+            text = finalText,
+            messages = messages.toList(),
+            usage = usage,
+        )
         if (threadId != null && checkpointer != null) {
             try {
                 checkpointer.save(threadId, finalResult.messages)

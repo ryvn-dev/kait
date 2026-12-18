@@ -339,4 +339,59 @@ class AuditRegressionTest {
         }
         assertFailsWith<TimeoutCancellationException> { agent.invoke("hi") }
     }
+
+    @Test
+    fun `afterAgent replacement reaches answer and persisted history`() = runTest {
+        val checkpointer = InMemoryCheckpointer()
+        val agent = createAgent {
+            model = FakeModel.scripted("my SSN is 123", "my SSN is 123")
+            this.checkpointer = checkpointer
+            middleware {
+                afterAgent { state ->
+                    state.copy(
+                        messages = state.messages.dropLast(1) +
+                            Message.Assistant("[redacted]"),
+                    )
+                }
+            }
+        }
+        val result = agent.invoke("hi", threadId = "t1")
+        assertEquals("[redacted]", result.text)
+        assertEquals(
+            "[redacted]",
+            (checkpointer.load("t1").last() as Message.Assistant).text,
+        )
+        val events = agent.stream("hi again").toList()
+        assertEquals(
+            "[redacted]",
+            events.filterIsInstance<AgentEvent.Completed>().single().text,
+        )
+    }
+
+    @Test
+    fun `afterAgent cleanup runs when loading history fails`() = runTest {
+        var afterAgentRan = false
+        val failingCheckpointer = object : Checkpointer {
+            override suspend fun load(threadId: String): List<Message> {
+                throw IllegalStateException("disk unavailable")
+            }
+
+            override suspend fun save(threadId: String, messages: List<Message>) = Unit
+        }
+        val agent = createAgent {
+            model = FakeModel.scripted("answer")
+            checkpointer = failingCheckpointer
+            middleware {
+                afterAgent { state ->
+                    afterAgentRan = true
+                    state
+                }
+            }
+        }
+        val error = assertFailsWith<IllegalStateException> {
+            agent.invoke("hi", threadId = "t1")
+        }
+        assertEquals("disk unavailable", error.message)
+        assertTrue(afterAgentRan)
+    }
 }
