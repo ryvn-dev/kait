@@ -31,15 +31,11 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -82,23 +78,36 @@ public class OpenAiChatModel(
     }
 
     override suspend fun complete(request: ModelRequest): ModelResponse {
-        val response = try {
-            client.post(endpoint) {
+        try {
+            val response = client.post(endpoint) {
                 authorize()
                 contentType(ContentType.Application.Json)
                 setBody(requestBody(request, stream = false).toString())
             }
+            val bodyText = response.bodyAsText()
+            if (!response.status.isSuccess()) throw mapError(response, bodyText)
+            return parseCompletion(bodyText)
         } catch (e: CancellationException) {
+            throw e
+        } catch (e: ProviderException) {
+            throw e
+        } catch (e: RateLimitException) {
             throw e
         } catch (e: Exception) {
             throw ProviderException(null, "Could not reach provider at $endpoint: ${e.message}", e)
         }
-        val bodyText = response.bodyAsText()
-        if (!response.status.isSuccess()) throw mapError(response, bodyText)
-        return parseCompletion(bodyText)
     }
 
     override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+        var downstreamFailure: Throwable? = null
+        suspend fun emitDownstream(chunk: ModelChunk) {
+            try {
+                emit(chunk)
+            } catch (e: Throwable) {
+                downstreamFailure = e
+                throw e
+            }
+        }
         try {
             client.preparePost(endpoint) {
                 authorize()
@@ -110,21 +119,24 @@ public class OpenAiChatModel(
                 }
                 val accumulator = StreamAccumulator()
                 val channel = response.bodyAsChannel()
-                while (true) {
+                while (!accumulator.isDone) {
                     val line = channel.readLine() ?: break
                     val chunk = accumulator.accept(line) ?: continue
-                    emit(chunk)
+                    emitDownstream(chunk)
                 }
-                accumulator.finish()?.let { emit(it) }
+                accumulator.finish()?.let { emitDownstream(it) }
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: ProviderException) {
-            throw e
-        } catch (e: RateLimitException) {
-            throw e
-        } catch (e: Exception) {
-            throw ProviderException(null, "Could not reach provider at $endpoint: ${e.message}", e)
+        } catch (e: Throwable) {
+            if (e === downstreamFailure) throw e
+            when (e) {
+                is CancellationException, is ProviderException, is RateLimitException -> throw e
+                is Exception -> throw ProviderException(
+                    null,
+                    "Could not reach provider at $endpoint: ${e.message}",
+                    e,
+                )
+                else -> throw e
+            }
         }
     }
 
@@ -156,9 +168,24 @@ public class OpenAiChatModel(
     }
 
     private fun summarizeError(bodyText: String): String {
-        val parsed = runCatching { json.parseToJsonElement(bodyText).jsonObject }.getOrNull()
-        val message = parsed?.get("error")?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+        val parsed = runCatching { json.parseToJsonElement(bodyText) }.getOrNull().objectOrNull()
+        val error = parsed?.get("error")
+        val message = error.objectOrNull()?.get("message").stringOrNull()
+            ?: error.stringOrNull()
         return (message ?: bodyText).take(300)
+    }
+
+    private fun providerError(error: JsonElement): ProviderException {
+        val errorObject = error.objectOrNull()
+        val message = errorObject?.get("message").stringOrNull()
+            ?: error.stringOrNull()
+            ?: error.toString().take(300)
+        val statusCode = errorObject?.get("code").stringOrNull()?.toIntOrNull()
+        return ProviderException(
+            statusCode = statusCode,
+            message = "Provider sent an error: $message. " +
+                "Check the provider status and request, then retry.",
+        )
     }
 
     internal fun requestBody(request: ModelRequest, stream: Boolean): JsonObject = buildJsonObject {
@@ -241,27 +268,35 @@ public class OpenAiChatModel(
 
     internal fun parseCompletion(bodyText: String): ModelResponse {
         val root = try {
-            json.parseToJsonElement(bodyText).jsonObject
+            json.parseToJsonElement(bodyText).objectOrNull()
+                ?: throw ProviderException(
+                    null,
+                    "Provider returned invalid JSON: ${bodyText.take(300)}",
+                )
+        } catch (e: ProviderException) {
+            throw e
         } catch (e: Exception) {
             throw ProviderException(null, "Provider returned invalid JSON: ${bodyText.take(300)}", e)
         }
-        val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+        root["error"]?.takeUnless { it is JsonNull }
+            ?.let { throw providerError(it) }
+        val choice = root["choices"].arrayOrNull()?.firstOrNull().objectOrNull()
             ?: throw ProviderException(null, "Provider response had no choices: ${bodyText.take(300)}")
-        val message = choice["message"]?.jsonObject ?: buildJsonObject { }
-        val text = message["content"]?.jsonPrimitive?.contentOrNull ?: ""
-        val toolCalls = message["tool_calls"]?.jsonArray?.map { element ->
-            val call = element.jsonObject
-            val function = call["function"]?.jsonObject
+        val message = choice["message"].objectOrNull() ?: buildJsonObject { }
+        val text = message["content"].stringOrNull() ?: ""
+        val toolCalls = message["tool_calls"].arrayOrNull()?.mapNotNull { element ->
+            val call = element.objectOrNull() ?: return@mapNotNull null
+            val function = call["function"].objectOrNull()
             toolCall(
-                id = call["id"]?.jsonPrimitive?.contentOrNull ?: "",
-                name = function?.get("name")?.jsonPrimitive?.contentOrNull ?: "",
-                rawArguments = function?.get("arguments")?.jsonPrimitive?.contentOrNull,
+                id = call["id"].stringOrNull() ?: "",
+                name = function?.get("name").stringOrNull() ?: "",
+                rawArguments = function?.get("arguments").stringOrNull(),
             )
         } ?: emptyList()
         return ModelResponse(
             message = Message.Assistant(text, toolCalls),
-            usage = parseUsage(root["usage"]?.jsonObject),
-            finishReason = parseFinishReason(choice["finish_reason"]?.jsonPrimitive?.contentOrNull),
+            usage = parseUsage(root["usage"].objectOrNull()),
+            finishReason = parseFinishReason(choice["finish_reason"].stringOrNull()),
         )
     }
 
@@ -285,8 +320,8 @@ public class OpenAiChatModel(
     private fun parseUsage(usage: JsonObject?): Usage? {
         if (usage == null) return null
         return Usage(
-            inputTokens = usage["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: 0,
-            outputTokens = usage["completion_tokens"]?.jsonPrimitive?.intOrNull ?: 0,
+            inputTokens = usage["prompt_tokens"].intOrNullValue() ?: 0,
+            outputTokens = usage["completion_tokens"].intOrNullValue() ?: 0,
         )
     }
 
@@ -304,44 +339,66 @@ public class OpenAiChatModel(
         private var finishReason: FinishReason? = null
         private var emittedFinal = false
 
+        var isDone: Boolean = false
+            private set
+
         fun accept(line: String): ModelChunk? {
+            if (isDone) return null
             val trimmed = line.trim()
             if (!trimmed.startsWith("data:")) return null
             val data = trimmed.removePrefix("data:").trim()
-            if (data == "[DONE]") return finish()
-            val root = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull()
+            if (data == "[DONE]") {
+                isDone = true
+                return finalChunk()
+            }
+            val root = runCatching { json.parseToJsonElement(data) }.getOrNull().objectOrNull()
                 ?: throw ProviderException(
                     null,
                     "Provider sent a malformed streaming chunk: ${data.take(300)}",
                 )
-            parseUsage(root["usage"]?.jsonObject)?.let { usage = it }
-            val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
-            choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.let {
+            root["error"]?.takeUnless { it is JsonNull }
+                ?.let { throw providerError(it) }
+            parseUsage(root["usage"].objectOrNull())?.let { usage = it }
+            val choice = root["choices"].arrayOrNull()?.firstOrNull().objectOrNull()
+                ?: return null
+            choice["finish_reason"].stringOrNull()?.let {
                 finishReason = parseFinishReason(it)
             }
-            val delta = choice["delta"]?.jsonObject ?: return null
-            delta["tool_calls"]?.jsonArray?.forEach { element ->
-                val call = element.jsonObject
-                val index = call["index"]?.jsonPrimitive?.intOrNull ?: 0
+            val delta = choice["delta"].objectOrNull() ?: return null
+            delta["tool_calls"].arrayOrNull()?.forEach { element ->
+                val call = element.objectOrNull() ?: return@forEach
+                val index = call["index"].intOrNullValue() ?: 0
                 val partial = toolCalls.getOrPut(index) { PartialToolCall() }
-                call["id"]?.jsonPrimitive?.contentOrNull?.let { partial.id = it }
-                val function = call["function"]?.jsonObject
-                function?.get("name")?.jsonPrimitive?.contentOrNull?.let { partial.name += it }
-                function?.get("arguments")?.jsonPrimitive?.contentOrNull?.let {
+                call["id"].stringOrNull()?.let { partial.id = it }
+                val function = call["function"].objectOrNull()
+                function?.get("name").stringOrNull()?.let { partial.name += it }
+                function?.get("arguments").stringOrNull()?.let {
                     partial.arguments.append(it)
                 }
             }
-            val text = delta["content"]?.jsonPrimitive?.contentOrNull ?: ""
+            val text = delta["content"].stringOrNull() ?: ""
             return if (text.isNotEmpty()) ModelChunk(textDelta = text) else null
         }
 
         fun finish(): ModelChunk? {
             if (emittedFinal) return null
+            if (!isDone && finishReason == null) {
+                throw ProviderException(
+                    null,
+                    "Provider stream ended before a finish_reason or [DONE] was " +
+                        "received, so the reply may be incomplete. Retry the " +
+                        "request; if it repeats, check the provider connection.",
+                )
+            }
+            return finalChunk()
+        }
+
+        private fun finalChunk(): ModelChunk? {
+            if (emittedFinal) return null
             emittedFinal = true
             val calls = toolCalls.values.map { partial ->
                 toolCall(partial.id, partial.name, partial.arguments.toString())
             }
-            if (calls.isEmpty() && usage == null && finishReason == null) return null
             return ModelChunk(
                 toolCalls = calls,
                 usage = usage,
@@ -386,3 +443,12 @@ private class PartialToolCall(
     var name: String = "",
     val arguments: StringBuilder = StringBuilder(),
 )
+
+private fun JsonElement?.objectOrNull(): JsonObject? = this as? JsonObject
+
+private fun JsonElement?.arrayOrNull(): JsonArray? = this as? JsonArray
+
+private fun JsonElement?.stringOrNull(): String? =
+    (this as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
+
+private fun JsonElement?.intOrNullValue(): Int? = stringOrNull()?.toIntOrNull()
