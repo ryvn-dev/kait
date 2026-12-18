@@ -45,6 +45,8 @@ public class AgentBuilder<C> internal constructor() {
 
     public var structuredRepairAttempts: Int = 1
 
+    public var cleanupTimeout: Duration? = 10.seconds
+
     internal val toolsBuilder = ToolsBuilder<C>()
     internal val middlewareBuilder = MiddlewareBuilder<C>()
 
@@ -91,6 +93,7 @@ public class AgentBuilder<C> internal constructor() {
             temperature = temperature,
             throwOnToolError = throwOnToolError,
             structuredRepairAttempts = structuredRepairAttempts,
+            cleanupTimeout = cleanupTimeout,
     )
 }
 
@@ -106,6 +109,7 @@ internal class AgentConfig<C>(
     val temperature: Double?,
     val throwOnToolError: Boolean,
     val structuredRepairAttempts: Int,
+    val cleanupTimeout: Duration?,
 )
 
 /** Creates an [Agent] from a model, tools, and middleware. */
@@ -149,6 +153,7 @@ public open class Agent<C> internal constructor(
     private val temperature: Double? = config.temperature
     private val throwOnToolError: Boolean = config.throwOnToolError
     private val structuredRepairAttempts: Int = config.structuredRepairAttempts
+    private val cleanupTimeout: Duration? = config.cleanupTimeout
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val threadLocks = ThreadLocks()
@@ -163,15 +168,19 @@ public open class Agent<C> internal constructor(
         run(message, threadId, context, structured = null, emit = null)
 
     @JvmName("invokeStructured")
-    public suspend inline fun <reified T> invoke(message: String, context: C): T =
-        invokeStructured(message, null, context, serializer<T>())
+    public suspend inline fun <reified T> invoke(
+        message: String,
+        context: C,
+        noinline validator: (T) -> String? = { null },
+    ): T = invokeStructured(message, null, context, serializer<T>(), validator)
 
     @JvmName("invokeStructuredInThread")
     public suspend inline fun <reified T> invoke(
         message: String,
         threadId: String?,
         context: C,
-    ): T = invokeStructured(message, threadId, context, serializer<T>())
+        noinline validator: (T) -> String? = { null },
+    ): T = invokeStructured(message, threadId, context, serializer<T>(), validator)
 
     @PublishedApi
     internal suspend fun <T> invokeStructured(
@@ -179,6 +188,7 @@ public open class Agent<C> internal constructor(
         threadId: String?,
         context: C,
         serializer: kotlinx.serialization.KSerializer<T>,
+        validator: (T) -> String? = { null },
     ): T {
         val schema = schemaCache.getOrPut(JsonSchema.signature(serializer.descriptor)) {
             JsonSchema.from(serializer.descriptor)
@@ -191,11 +201,13 @@ public open class Agent<C> internal constructor(
             typeName = serializer.descriptor.serialName,
             validate = { text ->
                 try {
-                    decoded = structuredJson.decodeFromString(
+                    val value = structuredJson.decodeFromString(
                         serializer,
                         stripCodeFences(text),
                     )
-                    null
+                    val domainError = validator(value)
+                    if (domainError == null) decoded = value
+                    domainError?.let { "domain validation failed: $it" }
                 } catch (e: Exception) {
                     decodeError = e
                     e.message ?: e::class.simpleName ?: "invalid JSON"
@@ -286,6 +298,7 @@ public open class Agent<C> internal constructor(
         var repairsUsed = 0
         var repairStartIndex: Int? = null
         var lastStructuredError: String? = null
+        val completedToolCalls = mutableListOf<String>()
 
         fun snapshot(): AgentState =
             AgentState(java.util.Collections.unmodifiableList(messages.toList()), step, usage)
@@ -314,7 +327,11 @@ public open class Agent<C> internal constructor(
             }
 
             while (true) {
-                if (step >= maxSteps) throw MaxStepsExceededException(maxSteps)
+                if (step >= maxSteps) {
+                    throw MaxStepsExceededException(
+                        maxSteps, usage, messages.toList(), completedToolCalls.toList(),
+                    )
+                }
                 for (mw in middleware) {
                     val before = snapshot()
                     adopt(mw.beforeModel(before, context), before)
@@ -411,7 +428,9 @@ public open class Agent<C> internal constructor(
                 }
 
                 if (step >= maxSteps - 1 && response.finishReason != FinishReason.LENGTH) {
-                    throw MaxStepsExceededException(maxSteps)
+                    throw MaxStepsExceededException(
+                        maxSteps, usage, messages.toList(), completedToolCalls.toList(),
+                    )
                 }
                 val toolResults = if (response.finishReason == FinishReason.LENGTH) {
                     toolCalls.map { call ->
@@ -426,6 +445,7 @@ public open class Agent<C> internal constructor(
                 } else {
                     executeTools(toolCalls, context, emit)
                 }
+                completedToolCalls += toolCalls.map { it.name }
                 for (toolResult in toolResults) {
                     messages.add(
                         Message.ToolResult(
@@ -443,13 +463,32 @@ public open class Agent<C> internal constructor(
 
         var afterFailure: Exception? = null
         withContext(NonCancellable) {
-            for (mw in middleware.asReversed()) {
-                try {
-                    val before = snapshot()
-                    adopt(mw.afterAgent(before, context), before)
-                } catch (e: Exception) {
-                    val existing = afterFailure
-                    if (existing == null) afterFailure = e else existing.addSuppressed(e)
+            val cleanup: suspend () -> Unit = {
+                for (mw in middleware.asReversed()) {
+                    try {
+                        val before = snapshot()
+                        adopt(mw.afterAgent(before, context), before)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val existing = afterFailure
+                        if (existing == null) {
+                            afterFailure = e
+                        } else {
+                            existing.addSuppressed(e)
+                        }
+                    }
+                }
+            }
+            if (cleanupTimeout == null) {
+                cleanup()
+            } else if (withTimeoutOrNull(cleanupTimeout) { cleanup() } == null) {
+                val timeoutFailure = CleanupTimeoutException(cleanupTimeout)
+                val existing = afterFailure
+                if (existing == null) {
+                    afterFailure = timeoutFailure
+                } else {
+                    existing.addSuppressed(timeoutFailure)
                 }
             }
         }
@@ -700,7 +739,8 @@ public class SimpleAgent internal constructor(
     public suspend inline fun <reified T> invoke(
         message: String,
         threadId: String? = null,
-    ): T = invoke<T>(message, threadId, Unit)
+        noinline validator: (T) -> String? = { null },
+    ): T = invoke<T>(message, threadId, Unit, validator)
 
     public fun stream(message: String, threadId: String? = null): Flow<AgentEvent> =
         stream(message, threadId, Unit)
