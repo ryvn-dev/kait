@@ -13,7 +13,6 @@ public enum class RunOutcome {
     InvalidOutput,
     CheckpointFailure,
     CleanupFailure,
-    AuthorizationDenied,
     PolicyRejected,
     AwaitingApproval,
     ModelRefusal,

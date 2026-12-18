@@ -53,4 +53,16 @@ class ErrorCodesTest {
         assertTrue(denied.message!!.startsWith("KAIT-E109: "))
         assertTrue(denied.message!!.contains("not executed"))
     }
+
+    @Test
+    fun `run outcomes are only those some run can report`() {
+        assertEquals(
+            listOf(
+                "Success", "Cancelled", "BudgetExceeded", "ProviderFailure",
+                "NeedsHuman", "ToolFailure", "InvalidOutput", "CheckpointFailure",
+                "CleanupFailure", "PolicyRejected", "AwaitingApproval", "ModelRefusal",
+            ),
+            RunOutcome.entries.map { it.name },
+        )
+    }
 }
