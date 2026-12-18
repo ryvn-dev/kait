@@ -2,6 +2,7 @@ package dev.ryvn.kait.examples
 
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.openai.OpenAiApi
 import dev.ryvn.kait.openai.openAi
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.ProxyBuilder
@@ -24,6 +25,15 @@ fun main() = runBlocking {
         ?: "https://api.openai.com/v1"
     val proxy = (System.getenv("HTTPS_PROXY") ?: System.getenv("https_proxy"))
         ?.takeIf { it.isNotBlank() }
+    val api = when (System.getenv("KAIT_API")?.trim()?.lowercase()) {
+        null, "", "chat", "chat_completions", "chat-completions" ->
+            OpenAiApi.ChatCompletions
+        "responses" -> OpenAiApi.Responses
+        else -> error(
+            "KAIT_API must be 'chat' or 'responses', " +
+                "got '${System.getenv("KAIT_API")}'.",
+        )
+    }
 
     val httpClient = HttpClient(CIO) {
         expectSuccess = false
@@ -38,12 +48,14 @@ fun main() = runBlocking {
         apiKey = apiKey,
         model = modelId,
         baseUrl = baseUrl,
+        api = api,
         reasoningEffort = "none", // gpt-6-luna requires this for function calling
 
         httpClient = httpClient,
     )
 
     println("Model: $modelId")
+    println("API: $api")
     println("Base URL: $baseUrl")
     println("Proxy: ${if (proxy != null) "configured" else "none"}")
     println()
