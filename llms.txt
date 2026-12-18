@@ -69,7 +69,8 @@ suspend fun main() {
   Ollama/vLLM/OpenRouter) and `api = OpenAiApi.Responses` for
   Responses-only keys.
 - `kait-test`: `FakeModel` scripted model for offline tests.
-- `kait-ktor`: Ktor plugin and routes (planned, not yet implemented).
+- `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
+  conversation history. Package `dev.ryvn.kait.ktor`.
 
 ## Key API
 
@@ -96,6 +97,25 @@ suspend fun main() {
   (`KaitTimeoutException`), 3 retries on 429/5xx/network with
   jittered backoff, parallel tool calls with order preserved. The
   default provider HTTP client has no engine request timeout.
+
+## Ktor integration
+
+`install(Kait) { agent = createAgent { ... }; principalId = { call ->
+call.principal<UserIdPrincipal>()?.name } }` plus
+`routing { authenticate { kaitAgent("/chat") } }` registers
+`POST /chat` (JSON `{"message", "conversationId"?}` ->
+`{"text", "finishReason", "usage"}`) and `POST /chat/stream` (SSE
+events token/tool_started/tool_finished/completed, `: heartbeat`
+comments every 15 s, terminal `error` event with
+`{"error":{"type","message","retryable"}}`). History thread is
+namespaced under the authenticated principal; the client
+conversationId never acts as identity (IDOR-safe). Missing principal
+-> 401; registration without a principal resolver fails fast unless
+allowAnonymous = true (local single-user only). Disconnect cancels
+model/tools. Typed context: `agentWithContext(agent) { call -> ctx }`
+or route overloads `kaitAgent(path, agent)` /
+`kaitAgent(path, agent) { call -> ctx }`. No structured-output HTTP
+endpoint in v0.1.
 
 ## Links
 

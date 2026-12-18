@@ -95,7 +95,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-openai` | OpenAI-compatible provider (OpenAI, Ollama, vLLM, OpenRouter, …) | kait-core, Ktor client |
 | `kait-ktor` | Ktor plugin, `/chat` JSON and SSE routes | kait-core, Ktor server |
 | `kait-test` | `FakeModel`: scripted replies, tool calls, streaming, errors | kait-core |
-| `examples/` | Ktor chat example, tool agent example (not published) | — |
+| `examples/` | live-test and benchmark runners (not published) | — |
 
 Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 `kait-core` / `kait-openai` / `kait-ktor` / `kait-test`. Package:
@@ -131,9 +131,19 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   `CheckpointException`. Provider exceptions never leak raw; a
   configured API key echoed in a provider error body is redacted
   before it reaches an exception message.
-- Ktor: `install(Kait) { agent = ... }` + `kaitAgent("/chat")` registers
-  `POST /chat` (JSON) and `POST /chat/stream` (SSE). Authentication stays
-  with the host application.
+- Ktor: `install(Kait) { agent = ...; principalId = ... }` +
+  `kaitAgent("/chat")` registers `POST /chat` (JSON) and
+  `POST /chat/stream` (SSE: token/tool/completed events, heartbeat
+  comments, terminal structured `error` event, disconnect cancels the
+  run). Authentication stays with the host application; the history
+  thread is namespaced under the authenticated principal and the
+  client-supplied `conversationId` only selects a conversation within
+  that namespace (IDOR-safe by construction; anonymous access is an
+  explicit opt-in). Typed-context agents bind via
+  `agentWithContext(agent) { call -> ... }` or the route overloads.
+  No structured-output HTTP endpoint in v0.1: hosts call
+  `invoke<T>` in their own route. The module depends on Ktor server
+  core only — engine and auth provider stay host choices.
 - Tests: `FakeModel` makes the full loop — middleware included — testable
   offline. No network, no API key in CI.
 - Examples that actually run (Ollama locally needs no API key), README
@@ -239,8 +249,7 @@ kait/
 ├── kait-test/
 ├── examples/
 │   ├── live-test/
-│   ├── ktor-chat/
-│   └── tool-agent/
+│   └── benchmark/
 ├── gradle/libs.versions.toml
 ├── build.gradle.kts
 ├── settings.gradle.kts
@@ -324,7 +333,10 @@ but every breaking change lands in the CHANGELOG.
 - **M2 — openai provider.** Chat, streaming, and tool calling verified
   against real endpoints (OpenAI and Ollama), error mapping complete.
 - **M3 — ktor + examples.** Plugin, routes, both examples runnable, README
-  examples verified verbatim.
+  examples verified verbatim. (Plugin and routes done 2026-12-18:
+  `kait-ktor` with auth-namespaced threads, SSE heartbeat/error/
+  disconnect semantics, README example covered by a test; standalone
+  example apps still pending.)
 - **M4 — release prep.** CI, Maven Central publishing (namespace
   verification, signing), CHANGELOG, CONTRIBUTING, issue templates,
   native-image smoke check, executable budget gates (below), and

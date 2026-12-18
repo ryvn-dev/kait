@@ -20,9 +20,8 @@ milestones, llms.txt for a machine-readable summary.
 ```
 
 - JDK 17 target, Kotlin 2.5.0, Gradle wrapper pinned in the repo.
-- Modules: `kait-core`, `kait-openai`, `kait-test`,
-  `examples/live-test`, `examples/benchmark`. `kait-ktor` is planned
-  (M3) and does not exist yet — do not reference it as implemented.
+- Modules: `kait-core`, `kait-openai`, `kait-ktor`, `kait-test`,
+  `examples/live-test`, `examples/benchmark`.
 - `examples/live-test` needs a real API key via `OPENAI_API_KEY`
   env; never commit keys, never print them.
 - Benchmarks: see `benchmarks/README.md`. Do not publish benchmark
@@ -71,6 +70,13 @@ milestones, llms.txt for a machine-readable summary.
   history.
 - Structured output: `@Serializable` data class +
   `agent.invoke<MyType>(prompt)`.
+- Ktor: `install(Kait) { agent = ...; principalId = { call -> ... } }`
+  + `kaitAgent("/chat")` inside `authenticate { ... }` gives JSON and
+  SSE chat routes. History is namespaced under the authenticated
+  principal; the client `conversationId` is never identity. Typed
+  context via `agentWithContext(agent) { call -> ... }` or route
+  overloads. SSE has heartbeat comments and a terminal structured
+  `error` event; disconnect cancels the run.
 - Streaming: collect `agent.stream(...)`; cancelling collection
   (client disconnect) cancels the model call and running tools.
   `afterAgent` hooks still run for cleanup — keep them fast.
@@ -105,5 +111,5 @@ milestones, llms.txt for a machine-readable summary.
   client has no engine request timeout, so the invoke timeout
   governs. Override in the builder only with a reason.
 - Honest limits to tell users: pre-release API, no RAG/multi-agent/
-  human-in-the-loop in v0.1, Ktor plugin planned not shipped,
+  human-in-the-loop in v0.1, no structured-output HTTP endpoint,
   artifacts not yet on Maven Central.

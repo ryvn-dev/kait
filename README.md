@@ -33,8 +33,8 @@ their backend without adopting a whole new programming model:
   kotlinx.serialization. Providers and integrations are separate modules —
   you only pull in what you use.
 - **Framework-agnostic core, Ktor-first integration.** Use Kait from any JVM
-  backend; a Ktor plugin with ready-made agent endpoints is planned
-  for 0.1.
+  backend, or install the `kait-ktor` plugin for ready-made JSON and
+  SSE agent endpoints with auth-namespaced conversation history.
 - **Testable.** A fake model ships with the toolkit, so your tests never need
   a network connection or an API key.
 
@@ -321,35 +321,120 @@ parallel. Waiting for a busy thread counts toward the invoke
 Kait throws `CheckpointException` with the finished answer attached
 as `exception.result` instead of silently losing it.
 
-## Ktor integration (planned for 0.1, not yet implemented)
+## Ktor integration
 
 ```kotlin
 dependencies {
     implementation("io.github.ryvn-dev:kait-ktor:0.1.0")
+    implementation("io.github.ryvn-dev:kait-openai:0.1.0")
 }
 ```
 
+`kait-ktor` depends on Ktor server core only; your application keeps
+its own engine (CIO, Netty, ...) and its own authentication. Install
+your `Authentication` provider as usual, then Kait:
+
 ```kotlin
+import dev.ryvn.kait.InMemoryCheckpointer
+import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.ktor.Kait
+import dev.ryvn.kait.ktor.kaitAgent
+import dev.ryvn.kait.openai.openAi
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.auth.UserIdPrincipal
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
+import io.ktor.server.routing.routing
+
 fun Application.module() {
+    // install(Authentication) { ... } — your existing auth, unchanged
     install(Kait) {
         agent = createAgent {
             model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
             systemPrompt = "You are a helpful assistant."
+            checkpointer = InMemoryCheckpointer()
         }
+        principalId = { call -> call.principal<UserIdPrincipal>()?.name }
     }
     routing {
-        kaitAgent("/chat")
+        authenticate {
+            kaitAgent("/chat")
+        }
     }
 }
 ```
 
-This registers:
+This registers two routes:
 
-- `POST /chat` — JSON in, JSON out: `{"message": "...", "threadId": "..."}`
-  → `{"text": "...", "usage": {...}}`
-- `POST /chat/stream` — Server-Sent Events for tokens and tool events.
+- `POST /chat` — JSON in, JSON out:
+  `{"message": "...", "conversationId": "support-1"}` →
+  `{"text": "...", "finishReason": "STOP", "usage": {"inputTokens": 10, "outputTokens": 5}}`.
+  Check `finishReason`: `"LENGTH"` means the answer was truncated.
+- `POST /chat/stream` — Server-Sent Events. Event names are `token`
+  (`{"text": "..."}`), `tool_started` (`{"name": ..., "arguments": {...}}`),
+  `tool_finished` (`{"name": ..., "result": ..., "isError": false}`),
+  `completed` (same shape as the JSON response), and a terminal
+  `error` event (below). `: heartbeat` comment lines are sent every
+  15 seconds while waiting (`heartbeatInterval` in `install(Kait)`;
+  set it to `null` to disable) so proxies do not kill idle streams.
+  Client disconnect cancels the model call and any running tools.
 
-Authentication is left to your application, where it belongs.
+### Conversation ids are not identity
+
+The thread that history is stored under is derived from the
+authenticated principal, never from the request body. The client's
+`conversationId` only selects a conversation *within* that
+principal: two users sending the same `conversationId` get isolated
+histories, and guessing another user's `conversationId` reveals
+nothing. Omitting `conversationId` uses one default conversation per
+principal. This is the IDOR-safe shape: do not key history by a
+client-supplied id alone, and do not derive `principalId` from a
+request header or body field — return your authenticated principal's
+stable id (user id, tenant + user, API-key id), or `null` when
+unauthenticated, which returns `401`. Registration fails fast if no
+`principalId` resolver is set; `allowAnonymous = true` opts into one
+shared anonymous namespace for local single-user apps only.
+
+### Errors
+
+Failures return a structured body, with provider internals kept
+server-side:
+
+```json
+{"error": {"type": "provider_error", "message": "The model provider request failed. Retry later.", "retryable": true}}
+```
+
+Types: `bad_request` (400), `unauthorized` (401), `rate_limited`
+(429), `provider_error` (502), `structured_output` (502), `timeout`
+(504), `limit_exceeded` (422), `tool_error`, `checkpoint_failed`,
+and `internal_error` (500). On the stream route the same body
+arrives as the terminal `error` event instead of `completed`, since
+the `200` and earlier tokens are already sent. Request-size and
+rate limits stay with your application (Ktor plugins or your
+gateway), as do CORS and TLS.
+
+### Typed context and multiple agents
+
+For `Agent<C>`, resolve the per-request context from the call:
+
+```kotlin
+install(Kait) {
+    agentWithContext(agent) { call ->
+        ChatContext(userId = call.principal<UserIdPrincipal>()!!.name)
+    }
+    principalId = { call -> call.principal<UserIdPrincipal>()?.name }
+}
+```
+
+To serve several agents from one application, pass the agent at the
+route instead: `kaitAgent("/support", supportAgent)` or
+`kaitAgent("/billing", billingAgent) { call -> context }`. The
+installed `principalId` and heartbeat settings apply to every route.
+Structured output over HTTP is your own route calling
+`agent.invoke<MyType>(message, threadId, context)` — derive
+`threadId` from the principal the same way; there is no separate
+structured-output endpoint in v0.1.
 
 ## Testing without an API key
 
@@ -430,12 +515,13 @@ LangChain Python's `create_agent` + middleware design, rebuilt with
 coroutines, `Flow`, and DSLs. It is an independent project, not
 affiliated with LangChain.
 
-**How do I build a chatbot with Ktor and an LLM?** Create one agent
-with `createAgent<RequestContext>`, pass user/tenant context per
-request, keep conversation history with a checkpointer keyed by
-session id, and stream `agent.stream(...)` events to the client as
-SSE or WebSocket frames. Cancelling on client disconnect propagates
-to the model call.
+**How do I build a chatbot with Ktor and an LLM?** Install the
+`kait-ktor` plugin (`install(Kait) { agent = ...; principalId = ... }`)
+and register `kaitAgent("/chat")` inside your `authenticate` block.
+You get a JSON endpoint and an SSE streaming endpoint; conversation
+history is namespaced under the authenticated principal, heartbeats
+keep proxies from killing idle streams, and client disconnect
+cancels the model call and running tools.
 
 **How do I get structured output from an LLM in Kotlin?** Define a
 `@Serializable` data class and call `agent.invoke<MyType>(prompt)`.
@@ -475,7 +561,7 @@ framework.
 |---|---|
 | `kait-core` | `createAgent`, middleware, tools, state, checkpointer interface |
 | `kait-openai` | OpenAI provider: Chat Completions (Ollama, vLLM, …) and Responses API modes |
-| `kait-ktor` | Ktor plugin and agent routes (planned, M3) |
+| `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history |
 | `kait-test` | `FakeModel` for offline tests |
 
 ## Requirements

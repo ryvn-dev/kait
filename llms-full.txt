@@ -69,7 +69,8 @@ suspend fun main() {
   Ollama/vLLM/OpenRouter) and `api = OpenAiApi.Responses` for
   Responses-only keys; Responses sends `store = false` by default.
 - `kait-test`: `FakeModel` scripted model for offline tests.
-- `kait-ktor`: Ktor plugin and routes (planned, not yet implemented).
+- `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
+  conversation history. Package `dev.ryvn.kait.ktor`.
 
 ## Key API
 
@@ -229,6 +230,58 @@ parallel. v0.1/v0.2 memory is history-only; the contract includes
 loadCheckpoint/saveCheckpoint with a Checkpoint type (messages,
 step, pendingToolCalls) so run-state/human-in-the-loop resume can
 be added later without breaking history-only implementers.
+
+### Ktor integration (kait-ktor)
+
+```kotlin
+install(Kait) {
+    agent = createAgent {
+        model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+        systemPrompt = "You are a helpful assistant."
+        checkpointer = InMemoryCheckpointer()
+    }
+    principalId = { call -> call.principal<UserIdPrincipal>()?.name }
+}
+routing {
+    authenticate {
+        kaitAgent("/chat")
+    }
+}
+```
+
+Registers POST /chat (JSON {"message", "conversationId"?} ->
+{"text", "finishReason", "usage"}; finishReason "LENGTH" means
+truncated) and POST /chat/stream (SSE). SSE events: token
+{"text"}, tool_started {"name","arguments"}, tool_finished
+{"name","result","isError"}, completed (JSON response shape),
+terminal error {"error":{"type","message","retryable"}} instead of
+completed on failure. `: connected` and `: heartbeat` comment lines
+(heartbeatInterval default 15 s, null disables) keep proxies from
+killing idle streams. Client disconnect cancels the model call and
+running tools. Errors on the JSON route use the same structured
+body with HTTP status: bad_request 400, unauthorized 401,
+rate_limited 429, provider_error 502, structured_output 502,
+timeout 504, limit_exceeded 422, tool_error / checkpoint_failed /
+internal_error 500. Provider internals are not leaked to clients.
+
+Identity rule: the history thread is derived from the authenticated
+principal via the principalId resolver (return null when
+unauthenticated -> 401). The client-supplied conversationId only
+selects a conversation within that principal's namespace; two
+principals using the same conversationId are isolated, and omitting
+it uses one default conversation per principal. Never derive
+principalId from a request header/body. Registration fails fast
+when no resolver is set; allowAnonymous = true opts into one shared
+anonymous namespace for local single-user apps. Typed context:
+agentWithContext(agent) { call -> context } in install(Kait), or
+route overloads kaitAgent(path, agent) and
+kaitAgent(path, agent) { call -> context } for multiple agents; the
+installed principal resolver and heartbeat apply to all routes. The
+module depends on Ktor server core only; engine, authentication
+provider, request-size/rate limits, CORS, and TLS stay with the host
+application. No structured-output HTTP endpoint in v0.1: call
+agent.invoke<T>(...) in your own route with a principal-derived
+threadId.
 
 ### Testing
 
