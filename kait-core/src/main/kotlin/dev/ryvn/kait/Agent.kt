@@ -167,7 +167,7 @@ public open class Agent<C> internal constructor(
         context: C,
         serializer: kotlinx.serialization.KSerializer<T>,
     ): T {
-        val schema = schemaCache.getOrPut(serializer.descriptor.serialName) {
+        val schema = schemaCache.getOrPut(JsonSchema.signature(serializer.descriptor)) {
             JsonSchema.from(serializer.descriptor)
         }
         val schemaName = serializer.descriptor.serialName.substringAfterLast('.')

@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
 import kotlin.test.Test
@@ -22,6 +24,16 @@ import kotlin.time.Duration.Companion.seconds
 
 @kotlinx.serialization.Serializable
 data class RegressionSentiment(val label: String, val score: Double)
+
+@kotlinx.serialization.Serializable
+data class RegressionBox<T>(val value: T)
+
+@JvmInline
+@kotlinx.serialization.Serializable
+value class RegressionAccountId(val value: String)
+
+@kotlinx.serialization.Serializable
+data class RegressionVcInput(val id: RegressionAccountId)
 
 class AuditRegressionTest {
 
@@ -470,5 +482,33 @@ class AuditRegressionTest {
         }
         assertFailsWith<LimitExceededException> { agent.invoke("hi") }
         assertEquals(1, calls)
+    }
+
+    @Test
+    fun `schema cache distinguishes generic type arguments`() = runTest {
+        val fake = FakeModel.scripted("{\"value\":1}", "{\"value\":\"a\"}")
+        val agent = createAgent { model = fake }
+        agent.invoke<RegressionBox<Int>>("x")
+        agent.invoke<RegressionBox<String>>("y")
+        val type = fake.requests[1].responseSchema!!["properties"]!!
+            .jsonObject["value"]!!.jsonObject["type"]!!.jsonPrimitive.content
+        assertEquals("string", type)
+    }
+
+    @Test
+    fun `finite nesting of generic data classes is not recursive`() = runTest {
+        val fake = FakeModel.scripted("{\"value\":{\"value\":\"a\"}}")
+        val agent = createAgent { model = fake }
+        val result = agent.invoke<RegressionBox<RegressionBox<String>>>("x")
+        assertEquals("a", result.value.value)
+    }
+
+    @Test
+    fun `value class fields use their underlying wire schema`() {
+        val builder = ToolsBuilder<Unit>()
+        builder.tool<RegressionVcInput>("v", "v") { "ok" }
+        val id = builder.build().single().parameters["properties"]!!
+            .jsonObject["id"]!!.jsonObject
+        assertEquals("string", id["type"]?.jsonPrimitive?.content)
     }
 }

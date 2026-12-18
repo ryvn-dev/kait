@@ -19,6 +19,33 @@ internal object JsonSchema {
     fun from(descriptor: SerialDescriptor): JsonObject =
         schemaFor(descriptor, path = descriptor.serialName, stack = emptySet())
 
+    fun signature(descriptor: SerialDescriptor): String =
+        signature(descriptor, seen = emptySet())
+
+    private fun signature(descriptor: SerialDescriptor, seen: Set<String>): String {
+        val nullableSuffix = if (descriptor.isNullable) "?" else ""
+        val base = when (descriptor.kind) {
+            StructureKind.CLASS, StructureKind.OBJECT -> {
+                if (descriptor.serialName in seen) {
+                    descriptor.serialName
+                } else {
+                    val elements = (0 until descriptor.elementsCount).joinToString(",") { i ->
+                        descriptor.getElementName(i) + ":" +
+                            signature(
+                                descriptor.getElementDescriptor(i),
+                                seen + descriptor.serialName,
+                            )
+                    }
+                    "${descriptor.serialName}<$elements>"
+                }
+            }
+            StructureKind.LIST ->
+                "List<${signature(descriptor.getElementDescriptor(0), seen)}>"
+            else -> descriptor.serialName
+        }
+        return base + nullableSuffix
+    }
+
     private fun schemaFor(descriptor: SerialDescriptor, path: String, stack: Set<String>): JsonObject {
         val base = baseSchemaFor(descriptor, path, stack)
         if (!descriptor.isNullable) return base
@@ -31,6 +58,9 @@ internal object JsonSchema {
     }
 
     private fun baseSchemaFor(descriptor: SerialDescriptor, path: String, stack: Set<String>): JsonObject {
+        if (descriptor.isInline) {
+            return schemaFor(descriptor.getElementDescriptor(0), path, stack)
+        }
         return when (val kind = descriptor.kind) {
             PrimitiveKind.STRING, PrimitiveKind.CHAR -> type("string")
             PrimitiveKind.INT, PrimitiveKind.LONG, PrimitiveKind.SHORT, PrimitiveKind.BYTE -> type("integer")
@@ -49,10 +79,15 @@ internal object JsonSchema {
                 put("items", schemaFor(descriptor.getElementDescriptor(0), "$path[]", stack))
             }
             StructureKind.CLASS, StructureKind.OBJECT -> {
-                if (descriptor.serialName in stack) {
-                    fail(path, "recursive type '${descriptor.serialName}' is not supported")
+                val descriptorSignature = signature(descriptor)
+                if (descriptorSignature in stack) {
+                    fail(
+                        path,
+                        "recursive type '${descriptor.serialName}' is not supported; " +
+                            "use a bounded nested data class instead",
+                    )
                 }
-                val nextStack = stack + descriptor.serialName
+                val nextStack = stack + descriptorSignature
                 buildJsonObject {
                     put("type", "object")
                     putJsonObject("properties") {
@@ -68,8 +103,8 @@ internal object JsonSchema {
                     put("additionalProperties", false)
                 }
             }
-            StructureKind.MAP -> fail(path, "maps are not supported; use a data class instead")
-            is PolymorphicKind -> fail(path, "polymorphic types are not supported")
+            StructureKind.MAP -> fail(path, "maps are not supported; use a data class with named fields instead")
+            is PolymorphicKind -> fail(path, "polymorphic types are not supported; use a concrete data class instead")
             else -> fail(path, "unsupported type kind '$kind' (${descriptor.serialName})")
         }
     }
