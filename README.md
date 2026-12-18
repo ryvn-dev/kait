@@ -349,9 +349,10 @@ tool calls execute (removing tool calls blocks them, with no orphan
 tool results), and an `afterAgent` replacement is what `invoke`
 returns, `Completed` carries, and history saves. One caveat:
 streamed `Token` events are already delivered before `afterModel`
-runs, so redaction there cannot retract them — redact in
-`wrapModelCall` or buffer tokens if the client must never see the
-original text.
+runs, and before a `wrapModelCall` wrapper sees the response, so
+neither hook can retract them. If the client must never see the
+original text, do not forward `Token` events for that agent: use
+`invoke`, or collect the stream and send only the `Completed` text.
 
 ## Production middleware
 
