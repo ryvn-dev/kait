@@ -469,6 +469,129 @@ class ApprovalMiddlewareTest {
         assertEquals(policies.toSet().size, policies.size, policies.toString())
     }
 
+    private class Delegated<C>(inner: AgentMiddleware<C>) : AgentMiddleware<C> by inner
+
+    private class Forwarding<C>(private val inner: AgentMiddleware<C>) : AgentMiddleware<C> {
+        var beforeModelCalls = 0
+
+        override val middlewareName: String get() = inner.middlewareName
+
+        override val tools: List<Tool> get() = inner.tools
+
+        override suspend fun beforeAgent(state: AgentState, context: C): AgentState =
+            inner.beforeAgent(state, context)
+
+        override suspend fun beforeModel(state: AgentState, context: C): AgentState {
+            beforeModelCalls++
+            return inner.beforeModel(state, context)
+        }
+
+        override suspend fun wrapModelCall(
+            request: ModelRequest,
+            context: C,
+            handler: suspend (ModelRequest) -> ModelResponse,
+        ): ModelResponse = inner.wrapModelCall(request, context, handler)
+
+        override suspend fun wrapToolCall(
+            request: ToolCallRequest,
+            context: C,
+            handler: suspend (ToolCallRequest) -> ToolResult,
+        ): ToolResult = inner.wrapToolCall(request, context, handler)
+
+        override suspend fun afterModel(state: AgentState, context: C): AgentState =
+            inner.afterModel(state, context)
+
+        override suspend fun afterAgent(state: AgentState, context: C): AgentState =
+            inner.afterAgent(state, context)
+    }
+
+    private val wrappers: Map<String, (AgentMiddleware<Unit>) -> AgentMiddleware<Unit>> = mapOf(
+        "delegated" to { Delegated(it) },
+        "forwarding" to { Forwarding(it) },
+    )
+
+    @Test
+    fun `wrapped approval middleware still denies and consults the approver once`() = runTest {
+        for ((shape, wrap) in wrappers) {
+            for (onDeny in ApprovalDenyBehavior.entries) {
+                val model = callThenReply("delete")
+                var runs = 0
+                var consulted = 0
+                val agent = createAgent {
+                    this.model = model
+                    tools {
+                        tool<CityInput>("delete", "Delete") {
+                            runs++
+                            "deleted"
+                        }
+                    }
+                    middleware {
+                        use(wrap(approvalMiddleware(onDeny = onDeny) { _ ->
+                            consulted++
+                            ApprovalDecision.Deny("user said no")
+                        }))
+                    }
+                }
+                val label = "$shape/$onDeny"
+                if (onDeny == ApprovalDenyBehavior.THROW) {
+                    val error = assertFailsWith<ToolDeniedException>(label) { agent.invoke("go") }
+                    assertEquals("KAIT-E114", error.code, label)
+                } else {
+                    assertEquals("Done.", agent.invoke("go").text, label)
+                    assertEquals(
+                        Message.ToolResult("call_1", "Error: tool call denied: user said no", isError = true),
+                        lastToolResult(model),
+                        label,
+                    )
+                }
+                assertEquals(0, runs, label)
+                assertEquals(1, consulted, label)
+            }
+        }
+    }
+
+    @Test
+    fun `wrapped approval middleware that allows runs the tool once and consults once`() = runTest {
+        for ((shape, wrap) in wrappers) {
+            val model = callThenReply("lookup")
+            var runs = 0
+            var consulted = 0
+            val agent = createAgent {
+                this.model = model
+                tools {
+                    tool<CityInput>("lookup", "Lookup") {
+                        runs++
+                        "pong"
+                    }
+                }
+                middleware {
+                    use(wrap(approvalMiddleware { _ ->
+                        consulted++
+                        ApprovalDecision.Allow
+                    }))
+                }
+            }
+            assertEquals("Done.", agent.invoke("go").text, shape)
+            assertEquals(1, runs, shape)
+            assertEquals(1, consulted, shape)
+        }
+    }
+
+    @Test
+    fun `approval wrapped by interface delegation stays in the policy gate and manifest`() {
+        val agent = createAgent {
+            model = FakeModel.scripted("x")
+            policy("approval") { _, _ -> PolicyDecision.Allow }
+            middleware {
+                use(Delegated(approvalMiddleware { _ -> ApprovalDecision.Allow }))
+                use(approvalMiddleware { _ -> ApprovalDecision.Allow })
+            }
+        }
+        val policies = agent.manifest()["policies"]!!.jsonArray
+            .map { it.jsonObject["name"]!!.jsonPrimitive.content }
+        assertEquals(listOf("approval", "approval#2", "approval#3"), policies)
+    }
+
     private fun lastToolResultOf(model: FakeModel, callId: String): Message.ToolResult =
         model.requests.last().messages.filterIsInstance<Message.ToolResult>()
             .single { it.toolCallId == callId }

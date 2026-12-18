@@ -573,8 +573,10 @@ guardrail runs in `wrapModelCall` on final answers, so under
 streaming it fires after tokens were delivered. Tool timeout and
 output limit are `wrapToolCall` interceptors that act at the tool
 boundary. `approvalMiddleware` contributes its decision to the core
-policy gate instead of intercepting: it is a synchronous decision,
-not a pause/resume. `listenerMiddleware` observes only.
+policy gate through `AgentMiddleware.toolPolicy`, which a wrapper
+must forward (interface delegation does); a wrapper that forwards
+only `wrapToolCall` still enforces it there. It is a synchronous
+decision, not a pause/resume. `listenerMiddleware` observes only.
 `summarizationMiddleware` compacts in `beforeModel` with an explicit
 model and records in the run scope that the kept tail is still over
 the trigger, so it does not compact again in that run until history

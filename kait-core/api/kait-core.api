@@ -115,6 +115,7 @@ public abstract interface class dev/ryvn/kait/AgentMiddleware {
 	public fun beforeAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -126,6 +127,7 @@ public final class dev/ryvn/kait/AgentMiddleware$DefaultImpls {
 	public static fun beforeAgent (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun beforeModel (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMiddlewareName (Ldev/ryvn/kait/AgentMiddleware;)Ljava/lang/String;
+	public static fun getToolPolicy (Ldev/ryvn/kait/AgentMiddleware;)Ldev/ryvn/kait/ToolPolicy;
 	public static fun getTools (Ldev/ryvn/kait/AgentMiddleware;)Ljava/util/List;
 	public static fun wrapModelCall (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun wrapToolCall (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -541,6 +543,7 @@ public final class dev/ryvn/kait/ModelCallLimitMiddleware : dev/ryvn/kait/AgentM
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getLimit ()I
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -688,6 +691,7 @@ public final class dev/ryvn/kait/RetryMiddleware : dev/ryvn/kait/AgentMiddleware
 	public final fun getMaxRetries ()I
 	public final fun getMaxRetryAfter-UwyO8pc ()J
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -823,6 +827,7 @@ public final class dev/ryvn/kait/ToolCallLimitMiddleware : dev/ryvn/kait/AgentMi
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getLimit ()I
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

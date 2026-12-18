@@ -20,6 +20,8 @@ public interface AgentMiddleware<C> {
 
     public val tools: List<Tool> get() = emptyList()
 
+    public val toolPolicy: ToolPolicy<C>? get() = null
+
     public suspend fun beforeAgent(state: AgentState, context: C): AgentState = state
 
     public suspend fun beforeModel(state: AgentState, context: C): AgentState = state

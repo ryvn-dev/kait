@@ -1,5 +1,9 @@
 package dev.ryvn.kait
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
 public sealed interface ApprovalDecision {
     public data object Allow : ApprovalDecision
 
@@ -32,10 +36,10 @@ public fun <C> approvalMiddleware(
 
 internal class ApprovalMiddleware<C>(
     appliesTo: (ToolCallRequest) -> Boolean,
-    onDeny: ApprovalDenyBehavior,
+    private val onDeny: ApprovalDenyBehavior,
     decide: suspend (ToolCallRequest, C) -> ApprovalDecision,
 ) : AgentMiddleware<C> {
-    val policy: ToolPolicy<C> = ToolPolicy(
+    override val toolPolicy: ToolPolicy<C> = ToolPolicy(
         name = "approval",
         decide = { request, context ->
             if (!appliesTo(request)) {
@@ -49,6 +53,31 @@ internal class ApprovalMiddleware<C>(
         },
         onDeny = onDeny,
     )
+
+    override suspend fun wrapToolCall(
+        request: ToolCallRequest,
+        context: C,
+        handler: suspend (ToolCallRequest) -> ToolResult,
+    ): ToolResult {
+        val gated = currentCoroutineContext()[PolicyGate]?.policies
+            ?.any { it.decide === toolPolicy.decide } == true
+        if (gated) return handler(request)
+        val decision = toolPolicy.decide(request, context)
+        if (decision !is PolicyDecision.Deny) return handler(request)
+        if (onDeny == ApprovalDenyBehavior.THROW) throw ToolDeniedException(request.name, decision.reason)
+        return ToolResult(
+            request.call.id,
+            "Error: tool call denied: ${decision.reason}",
+            isError = true,
+            outcome = ToolCallOutcome.Rejected,
+        )
+    }
+}
+
+internal class PolicyGate(
+    val policies: List<ToolPolicy<*>>,
+) : AbstractCoroutineContextElement(PolicyGate) {
+    companion object Key : CoroutineContext.Key<PolicyGate>
 }
 
 internal fun <C> List<AgentMiddleware<C>>.approvalPolicies(
@@ -56,12 +85,12 @@ internal fun <C> List<AgentMiddleware<C>>.approvalPolicies(
 ): List<ToolPolicy<C>> {
     val taken = declared.mapTo(mutableSetOf()) { it.name }
     var ordinal = 0
-    return filterIsInstance<ApprovalMiddleware<C>>().map { middleware ->
+    return mapNotNull { it.toolPolicy }.map { policy ->
         var name: String
         do {
             ordinal++
-            name = if (ordinal == 1) middleware.policy.name else "${middleware.policy.name}#$ordinal"
+            name = if (ordinal == 1) policy.name else "${policy.name}#$ordinal"
         } while (!taken.add(name))
-        ToolPolicy(name, middleware.policy.decide, middleware.policy.onDeny)
+        ToolPolicy(name, policy.decide, policy.onDeny)
     }
 }

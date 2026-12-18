@@ -175,6 +175,7 @@ public open class Agent<C> internal constructor(
     private val tools: List<Tool> = config.tools
     private val middleware: List<AgentMiddleware<C>> = config.middleware
     private val policies: List<ToolPolicy<C>> = config.policies
+    private val policyGate = PolicyGate(config.policies)
     private val checkpointer: Checkpointer? = config.checkpointer
     private val maxSteps: Int = config.maxSteps
     private val maxParallelTools: Int = config.maxParallelTools
@@ -793,7 +794,7 @@ public open class Agent<C> internal constructor(
                     outcome = ToolCallOutcome.Rejected,
                 ))
             }
-            handler(gatedRequest)
+            withContext(policyGate) { handler(gatedRequest) }
         } catch (e: Throwable) {
             val outcome = when {
                 e is CancellationException -> ToolCallOutcome.Cancelled
