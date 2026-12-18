@@ -119,8 +119,8 @@ public final class dev/ryvn/kait/AgentListener$DefaultImpls {
 }
 
 public final class dev/ryvn/kait/AgentListenerKt {
-	public static final fun listenerMiddleware (Ldev/ryvn/kait/AgentListener;Lkotlin/time/TimeSource;)Ldev/ryvn/kait/AgentMiddleware;
-	public static synthetic fun listenerMiddleware$default (Ldev/ryvn/kait/AgentListener;Lkotlin/time/TimeSource;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
+	public static final fun listenerMiddleware (Ldev/ryvn/kait/AgentListener;Lkotlin/time/TimeSource;Ldev/ryvn/kait/ListenerFailureBehavior;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/AgentMiddleware;
+	public static synthetic fun listenerMiddleware$default (Ldev/ryvn/kait/AgentListener;Lkotlin/time/TimeSource;Ldev/ryvn/kait/ListenerFailureBehavior;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 }
 
 public abstract interface class dev/ryvn/kait/AgentMiddleware {
@@ -402,6 +402,14 @@ public final class dev/ryvn/kait/KaitTimeoutException : dev/ryvn/kait/KaitExcept
 
 public final class dev/ryvn/kait/LimitExceededException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/ryvn/kait/ListenerFailureBehavior : java/lang/Enum {
+	public static final field CONTINUE Ldev/ryvn/kait/ListenerFailureBehavior;
+	public static final field THROW Ldev/ryvn/kait/ListenerFailureBehavior;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ListenerFailureBehavior;
+	public static fun values ()[Ldev/ryvn/kait/ListenerFailureBehavior;
 }
 
 public final class dev/ryvn/kait/MaxStepsExceededException : dev/ryvn/kait/KaitException {

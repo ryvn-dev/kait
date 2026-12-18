@@ -1,5 +1,6 @@
 package dev.ryvn.kait
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
@@ -37,18 +38,24 @@ public data class RunSummary(
     public val usage: Usage,
 )
 
+public enum class ListenerFailureBehavior { CONTINUE, THROW }
+
 public fun <C> listenerMiddleware(
     listener: AgentListener<C>,
     timeSource: TimeSource = TimeSource.Monotonic,
-): AgentMiddleware<C> = ListenerMiddleware(listener, timeSource)
+    onListenerFailure: ListenerFailureBehavior = ListenerFailureBehavior.CONTINUE,
+    onListenerError: (Throwable) -> Unit = {},
+): AgentMiddleware<C> = ListenerMiddleware(listener, timeSource, onListenerFailure, onListenerError)
 
 internal class ListenerMiddleware<C>(
     private val listener: AgentListener<C>,
     private val timeSource: TimeSource,
+    private val onListenerFailure: ListenerFailureBehavior,
+    private val onListenerError: (Throwable) -> Unit,
 ) : AgentMiddleware<C> {
 
     override suspend fun beforeAgent(state: AgentState, context: C): AgentState {
-        listener.onRunStart(context)
+        deliver { listener.onRunStart(context) }
         return state
     }
 
@@ -73,7 +80,7 @@ internal class ListenerMiddleware<C>(
             toolCallCount = response.message.toolCalls.size,
             error = null,
         )
-        listener.onModelCall(record, context)
+        deliver { listener.onModelCall(record, context) }
         return response
     }
 
@@ -90,16 +97,25 @@ internal class ListenerMiddleware<C>(
             deliverAfterFailure(e) { listener.onToolCall(record, context) }
             throw e
         }
-        listener.onToolCall(
-            ToolCallRecord(request.name, request.call.id, start.elapsedNow(), result.isError, null),
-            context,
-        )
+        val record = ToolCallRecord(request.name, request.call.id, start.elapsedNow(), result.isError, null)
+        deliver { listener.onToolCall(record, context) }
         return result
     }
 
     override suspend fun afterAgent(state: AgentState, context: C): AgentState {
-        listener.onRunEnd(RunSummary(state.step, state.usage), context)
+        deliver { listener.onRunEnd(RunSummary(state.step, state.usage), context) }
         return state
+    }
+
+    private suspend fun deliver(callback: suspend () -> Unit) {
+        try {
+            callback()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onListenerError(e)
+            if (onListenerFailure == ListenerFailureBehavior.THROW) throw e
+        }
     }
 
     private suspend fun deliverAfterFailure(failure: Throwable, deliver: suspend () -> Unit) {
@@ -107,7 +123,10 @@ internal class ListenerMiddleware<C>(
             try {
                 deliver()
             } catch (e: Exception) {
-                if (e !== failure) failure.addSuppressed(e)
+                if (e !== failure) {
+                    failure.addSuppressed(e)
+                    onListenerError(e)
+                }
             }
         }
     }

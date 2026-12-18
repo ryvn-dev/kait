@@ -22,6 +22,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AgentListenerTest {
@@ -147,7 +149,7 @@ class AgentListenerTest {
     }
 
     @Test
-    fun `listener failure on a successful call fails the run`() = runTest {
+    fun `listener failure fails the run when the listener is mandatory`() = runTest {
         val listener = object : AgentListener<Unit> {
             override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
                 throw IllegalStateException("sink down")
@@ -155,10 +157,110 @@ class AgentListenerTest {
         }
         val agent = createAgent {
             model = FakeModel.scripted("Hello.")
-            middleware { use(listenerMiddleware(listener, testTimeSource)) }
+            middleware {
+                use(
+                    listenerMiddleware(
+                        listener,
+                        testTimeSource,
+                        onListenerFailure = ListenerFailureBehavior.THROW,
+                    ),
+                )
+            }
         }
         val error = assertFailsWith<IllegalStateException> { agent.invoke("go") }
         assertEquals("sink down", error.message)
+    }
+
+    private class ThrowingListener<C>(
+        private val callback: String,
+        private val error: () -> Exception,
+    ) : AgentListener<C> {
+        override suspend fun onRunStart(context: C) {
+            if (callback == "onRunStart") throw error()
+        }
+
+        override suspend fun onModelCall(call: ModelCallRecord, context: C) {
+            if (callback == "onModelCall") throw error()
+        }
+
+        override suspend fun onToolCall(call: ToolCallRecord, context: C) {
+            if (callback == "onToolCall") throw error()
+        }
+
+        override suspend fun onRunEnd(run: RunSummary, context: C) {
+            if (callback == "onRunEnd") throw error()
+        }
+    }
+
+    private val callbacks = listOf("onRunStart", "onModelCall", "onToolCall", "onRunEnd")
+
+    private class Observed(val result: AgentResult, val history: List<Message>, val before: List<Any>, val after: List<Any>)
+
+    private suspend fun runObserved(extra: AgentMiddleware<Unit>?): Observed {
+        val before = Recorder<Unit>()
+        val after = Recorder<Unit>()
+        val checkpointer = InMemoryCheckpointer()
+        val agent = createAgent {
+            model = lookupThenReply()
+            this.checkpointer = checkpointer
+            tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+            middleware {
+                use(listenerMiddleware(before, testSource))
+                if (extra != null) use(extra)
+                use(listenerMiddleware(after, testSource))
+            }
+        }
+        val result = agent.invoke("go", threadId = "t1")
+        return Observed(result, checkpointer.load("t1"), before.events.toList(), after.events.toList())
+    }
+
+    private val testSource = object : TimeSource {
+        override fun markNow(): TimeMark = object : TimeMark {
+            override fun elapsedNow(): Duration = Duration.ZERO
+        }
+    }
+
+    @Test
+    fun `a throwing callback does not change the run or starve other listeners`() = runTest {
+        val baseline = runObserved(null)
+        for (callback in callbacks) {
+            val reported = mutableListOf<Throwable>()
+            val observed = runObserved(
+                listenerMiddleware(
+                    ThrowingListener(callback) { IllegalStateException("sink down in $callback") },
+                    testSource,
+                    onListenerError = { reported += it },
+                ),
+            )
+            assertEquals(baseline.result.text, observed.result.text, callback)
+            assertEquals(baseline.result.messages, observed.result.messages, callback)
+            assertEquals(baseline.result.usage, observed.result.usage, callback)
+            assertEquals(baseline.result.finishReason, observed.result.finishReason, callback)
+            assertEquals(
+                baseline.result.messages.filterIsInstance<Message.ToolResult>(),
+                observed.result.messages.filterIsInstance<Message.ToolResult>(),
+                callback,
+            )
+            assertEquals(baseline.history, observed.history, callback)
+            assertEquals(baseline.before, observed.before, callback)
+            assertEquals(baseline.after, observed.after, callback)
+            assertTrue(reported.isNotEmpty(), callback)
+            assertTrue(reported.all { it.message == "sink down in $callback" }, callback)
+        }
+    }
+
+    @Test
+    fun `cancellation thrown by a callback still propagates`() = runTest {
+        for (callback in callbacks) {
+            val agent = createAgent {
+                model = lookupThenReply()
+                tools { tool<CityInput>("lookup", "Lookup") { "pong" } }
+                middleware {
+                    use(listenerMiddleware(ThrowingListener(callback) { CancellationException("stop $callback") }, testSource))
+                }
+            }
+            assertFailsWith<CancellationException>(callback) { agent.invoke("go") }
+        }
     }
 
     @Test
