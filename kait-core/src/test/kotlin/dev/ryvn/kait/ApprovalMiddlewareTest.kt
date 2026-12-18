@@ -138,6 +138,7 @@ class ApprovalMiddlewareTest {
         val error = assertFailsWith<ToolDeniedException> { agent.invoke("go") }
         assertEquals("delete", error.toolName)
         assertEquals("user said no", error.reason)
+        assertEquals(RunOutcome.NeedsHuman, error.outcome)
         assertTrue("ERROR_RESULT" in error.message!!)
         assertEquals(0, runs)
         assertEquals(1, model.requests.size)

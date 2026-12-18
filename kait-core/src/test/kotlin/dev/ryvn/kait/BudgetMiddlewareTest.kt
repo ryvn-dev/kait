@@ -68,6 +68,7 @@ class BudgetMiddlewareTest {
         assertFalse(executed)
         assertEquals(1.0, error.cost)
         assertEquals(1.0, error.maxCost)
+        assertEquals(RunOutcome.BudgetExceeded, error.outcome)
         assertNull(error.maxTokens)
         assertTrue(error.message!!.contains("maxCost"))
     }

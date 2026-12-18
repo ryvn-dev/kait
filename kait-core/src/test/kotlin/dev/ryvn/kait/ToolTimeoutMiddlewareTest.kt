@@ -112,6 +112,7 @@ class ToolTimeoutMiddlewareTest {
         val error = assertFailsWith<ToolTimeoutException> { agent.invoke("go") }
         assertEquals("lookup", error.toolName)
         assertEquals(1.seconds, error.timeout)
+        assertEquals(RunOutcome.ToolFailure, error.outcome)
         assertTrue(error.message!!.contains("perTool"))
         assertEquals(1, model.requests.size)
     }

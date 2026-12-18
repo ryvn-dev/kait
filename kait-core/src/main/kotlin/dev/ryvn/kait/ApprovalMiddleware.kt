@@ -14,6 +14,7 @@ public class ToolDeniedException(
 ) : KaitException(
     "Tool '$toolName' was denied: $reason. Change the approval rule, or pass " +
         "onDeny = ApprovalDenyBehavior.ERROR_RESULT to let the model see the denial and continue.",
+    outcome = RunOutcome.NeedsHuman,
 )
 
 public fun <C> approvalMiddleware(
