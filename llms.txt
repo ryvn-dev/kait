@@ -75,7 +75,7 @@ suspend fun main() {
 ## Key API
 
 - `createAgent { model; systemPrompt; tools { }; middleware { };
-  checkpointer; maxSteps = 8; timeout = 120.seconds; retries = 3;
+  checkpointer; maxSteps = 8; timeout = 120.seconds; retries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
   the per-run context; `agent.invoke(message, threadId, context)`.

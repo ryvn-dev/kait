@@ -286,11 +286,11 @@ but every breaking change lands in the CHANGELOG.
   boundedness on by default (maxSteps 8, timeout 120 s, retries 3
   on 429/5xx/network with jittered backoff, maxParallelTools 8),
   documented in one README table.
-- Memory is history-only for v0.1/v0.2. The Checkpointer contract
-  carries `Checkpoint` (messages, step, pendingToolCalls) with
-  default load/saveCheckpoint delegating to history, so run-state /
-  human-in-the-loop resume can be added without breaking
-  history-only implementers.
+- Memory is history-only for v0.1/v0.2: `Checkpointer` load/save of
+  message history, written once per completed run. Conversation
+  memory is not durable execution; run-state types stay out of the
+  0.1 public surface until the SessionStore/ExecutionStore split is
+  designed from prior art.
 - AEO is factual only: llms.txt/llms-full.txt, public AGENTS.md,
   quotable definition, when-to-use/not, dated comparison, FAQ.
   No manipulative or hidden instruction text, ever.
@@ -325,6 +325,55 @@ but every breaking change lands in the CHANGELOG.
   engine request timeout of its own. A checkpointer save failure
   after a completed run throws `CheckpointException` carrying the
   answer in `exception.result`.
+
+
+### Run state machine contracts (owner ruling 2026-12-18)
+
+| State | Enters when | Side effect | If it fails here | Committed so far |
+|---|---|---|---|---|
+| Loading | run starts, lock held | read history | fail typed, afterAgent still runs | nothing |
+| BeforeModel | history ready or tools done | none | fail | prior steps only |
+| CallingModel | request built | paid request | retry only while nothing was emitted | nothing new |
+| ModelDone | response complete and well formed | none | a truncated or errored stream never reaches this state | usage |
+| ExecutingTools | response has tool calls and policy allows | external effects | per tool: error result or fail, by configuration | effects already happened are not undone |
+| Saving | final answer | write history | CheckpointException; effects already happened | history if the write lands |
+| Done / Failed | terminal | emit Completed, or throw | n/a | everything saved |
+
+A side effect is never repeated without a new decision by the
+model, and nothing is reported as success that the provider did
+not finish. Tools may run again after a failed run (at-least-once);
+side-effecting tools dedupe on `ToolCallRequest.idempotencyKey`
+(`runId:callId`).
+
+Streaming rules: (1) tokens of one response arrive in provider
+order; (2) `ToolStarted` for every call of a step is emitted in
+declaration order before any tool of that step runs; (3)
+`ToolFinished` is emitted in completion order while the model
+receives results in declaration order; (4) every `ToolStarted`
+has exactly one `ToolFinished`, including on error and timeout,
+unless the run is cancelled; (5) a slow collector suspends the
+producer, no event is dropped, the buffer is bounded; (6)
+`Completed` is emitted exactly once and last, and on failure the
+flow throws after already-produced events are delivered. Tool
+events carry the provider call `id`.
+
+Hook authority tiers: interceptors (`wrapModelCall`,
+`wrapToolCall`) decide — they may change, skip, replace, or
+throw, and are the policy enforcement point. State hooks
+(`beforeAgent`, `beforeModel`, `afterModel`, `afterAgent`) edit
+history and the loop adopts the returned state: state is
+authoritative, so removing a tool call in `afterModel` means it
+does not run (fail closed). Listeners observe only.
+
+Run scope: each run installs a `KaitRun` coroutine context
+element (run id plus per-run attributes) visible to middleware
+and tools; per-run counters live there, never on shared
+middleware instances. Provider attempts are counted in the core
+at the terminal model handler, separate from logical steps, and
+capped per run by `maxProviderAttempts` (default 64, retries
+included). `AgentResult` carries `runId` and `providerAttempts`.
+Collecting a stream starts one run; collect once. Per-thread
+serialization is per process.
 
 ## 6. Milestones
 
