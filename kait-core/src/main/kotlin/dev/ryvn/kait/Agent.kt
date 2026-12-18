@@ -467,14 +467,14 @@ public open class Agent<C> internal constructor(
                 )
                 val priorAssistants = messages.filterIsInstance<Message.Assistant>()
                 var visibleTools: Set<String>? = null
-                val response = callModel(request, context, emit) { sent ->
+                val (response, providerUsage) = callModel(request, context, emit) { sent ->
                     visibleTools = sent.tools.map { it.name }.toSet()
                 }
                 response.refusal?.takeIf { it.isNotBlank() }?.let {
                     throw ModelRefusalException(it)
                 }
                 messages.add(response.message)
-                usage += response.usage ?: Usage()
+                usage += providerUsage ?: response.usage ?: Usage()
                 val preHookMessages = messages.toList()
                 val turn = ModelTurn()
                 for (mw in middleware.asReversed()) {
@@ -762,7 +762,8 @@ public open class Agent<C> internal constructor(
         context: C,
         emit: (suspend (AgentEvent) -> Unit)?,
         onSent: (ModelRequest) -> Unit = {},
-    ): ModelResponse {
+    ): Pair<ModelResponse, Usage?> {
+        var providerUsage: Usage? = null
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
             val run = currentCoroutineContext()[KaitRun]
@@ -774,7 +775,7 @@ public open class Agent<C> internal constructor(
                 )
             }
             val bound = modelCallTimeout
-            if (emit != null) {
+            val response = if (emit != null) {
                 collectStream(req, emit, bound)
             } else if (bound == null) {
                 req.model.complete(req)
@@ -782,6 +783,8 @@ public open class Agent<C> internal constructor(
                 withTimeoutOrNull(bound) { req.model.complete(req) }
                     ?: throw KaitTimeoutException(bound, perModelCall = true)
             }
+            response.usage?.let { providerUsage = (providerUsage ?: Usage()) + it }
+            response
         }
         for (mw in middleware.asReversed()) {
             val next = handler
@@ -790,11 +793,12 @@ public open class Agent<C> internal constructor(
                 mw.wrapModelCall(req, context, next)
             }
         }
-        return if (emit == null) {
+        val response = if (emit == null) {
             handler(request)
         } else {
             withContext(StreamEmission()) { handler(request) }
         }
+        return response to providerUsage
     }
 
     private suspend fun collectStream(

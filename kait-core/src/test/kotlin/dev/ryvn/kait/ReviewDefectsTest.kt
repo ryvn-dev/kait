@@ -83,4 +83,43 @@ class ReviewDefectsTest {
         assertEquals(started, finished, "ToolStarted without ToolFinished: $events")
     }
 
+
+    @Test
+    fun aRegeneratedAnswerCountsBothProviderResponses() = runTest {
+        val agent = createAgent {
+            model = FakeModel(listOf(FakeStep.reply("rejected answer"), FakeStep.reply("better answer")))
+            retries = 0
+            middleware {
+                wrapModelCall { request, handler ->
+                    val first = handler(request)
+                    if (first.message.text == "rejected answer") handler(request) else first
+                }
+            }
+        }
+        val result = agent.invoke("go")
+        assertEquals(2, result.providerAttempts)
+        assertEquals(Usage(20, 10), result.usage)
+    }
+
+
+    @Test
+    fun regenerateWithStreamOnlyAcceptedTextReleasesOnlyReturnedText() = runTest {
+        val agent = createAgent {
+            model = FakeModel(listOf(FakeStep.reply("rejected answer"), FakeStep.reply("better answer")))
+            retries = 0
+            streamOnlyAcceptedText = true
+            middleware {
+                wrapModelCall { request, handler ->
+                    val first = handler(request)
+                    if (first.message.text == "rejected answer") handler(request) else first
+                }
+            }
+        }
+        val events = agent.stream("go").toList()
+        assertEquals("better answer", events.filterIsInstance<AgentEvent.Completed>().single().text)
+        assertEquals(
+            "better answer",
+            events.filterIsInstance<AgentEvent.Token>().joinToString("") { it.text },
+        )
+    }
 }
