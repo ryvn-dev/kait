@@ -1,0 +1,23 @@
+# Local harness (brain, wiki, QA notes) — never tracked, never pushed
+.local/
+
+# Gradle / Kotlin
+.gradle/
+build/
+out/
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+
+# OS
+.DS_Store
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Node (benchmarks)
+node_modules/
