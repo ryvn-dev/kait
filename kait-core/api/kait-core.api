@@ -115,8 +115,10 @@ public abstract interface class dev/ryvn/kait/AgentMiddleware {
 	public fun beforeAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getPolicies ()Ljava/util/List;
 	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
+	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -127,8 +129,10 @@ public final class dev/ryvn/kait/AgentMiddleware$DefaultImpls {
 	public static fun beforeAgent (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun beforeModel (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMiddlewareName (Ldev/ryvn/kait/AgentMiddleware;)Ljava/lang/String;
+	public static fun getPolicies (Ldev/ryvn/kait/AgentMiddleware;)Ljava/util/List;
 	public static fun getToolPolicy (Ldev/ryvn/kait/AgentMiddleware;)Ldev/ryvn/kait/ToolPolicy;
 	public static fun getTools (Ldev/ryvn/kait/AgentMiddleware;)Ljava/util/List;
+	public static fun onToolRejected (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun wrapModelCall (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun wrapToolCall (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -201,8 +205,8 @@ public final class dev/ryvn/kait/ApprovalDecision$Deny : dev/ryvn/kait/ApprovalD
 }
 
 public final class dev/ryvn/kait/ApprovalDenyBehavior : java/lang/Enum {
-	public static final field ERROR_RESULT Ldev/ryvn/kait/ApprovalDenyBehavior;
-	public static final field THROW Ldev/ryvn/kait/ApprovalDenyBehavior;
+	public static final field ErrorResult Ldev/ryvn/kait/ApprovalDenyBehavior;
+	public static final field Throw Ldev/ryvn/kait/ApprovalDenyBehavior;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDenyBehavior;
 	public static fun values ()[Ldev/ryvn/kait/ApprovalDenyBehavior;
@@ -307,20 +311,23 @@ public final class dev/ryvn/kait/CleanupTimeoutException : dev/ryvn/kait/KaitExc
 	public final fun getTimeout-UwyO8pc ()J
 }
 
+public abstract interface annotation class dev/ryvn/kait/ExperimentalKaitApi : java/lang/annotation/Annotation {
+}
+
 public final class dev/ryvn/kait/FinishReason : java/lang/Enum {
-	public static final field CONTENT_FILTER Ldev/ryvn/kait/FinishReason;
-	public static final field LENGTH Ldev/ryvn/kait/FinishReason;
-	public static final field STOP Ldev/ryvn/kait/FinishReason;
-	public static final field TOOL_CALLS Ldev/ryvn/kait/FinishReason;
-	public static final field UNKNOWN Ldev/ryvn/kait/FinishReason;
+	public static final field ContentFilter Ldev/ryvn/kait/FinishReason;
+	public static final field Length Ldev/ryvn/kait/FinishReason;
+	public static final field Stop Ldev/ryvn/kait/FinishReason;
+	public static final field ToolCalls Ldev/ryvn/kait/FinishReason;
+	public static final field Unknown Ldev/ryvn/kait/FinishReason;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/FinishReason;
 	public static fun values ()[Ldev/ryvn/kait/FinishReason;
 }
 
 public final class dev/ryvn/kait/GuardrailStage : java/lang/Enum {
-	public static final field INPUT Ldev/ryvn/kait/GuardrailStage;
-	public static final field OUTPUT Ldev/ryvn/kait/GuardrailStage;
+	public static final field Input Ldev/ryvn/kait/GuardrailStage;
+	public static final field Output Ldev/ryvn/kait/GuardrailStage;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/GuardrailStage;
 	public static fun values ()[Ldev/ryvn/kait/GuardrailStage;
@@ -543,23 +550,25 @@ public final class dev/ryvn/kait/ModelCallLimitMiddleware : dev/ryvn/kait/AgentM
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getLimit ()I
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getPolicies ()Ljava/util/List;
 	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
+	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/ModelChunk {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/util/List;
-	public final fun component4 ()Ldev/ryvn/kait/Usage;
-	public final fun component5 ()Ldev/ryvn/kait/FinishReason;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;)Ldev/ryvn/kait/ModelChunk;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ModelChunk;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;ILjava/lang/Object;)Ldev/ryvn/kait/ModelChunk;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ldev/ryvn/kait/Usage;
+	public final fun component4 ()Ldev/ryvn/kait/FinishReason;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;)Ldev/ryvn/kait/ModelChunk;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ModelChunk;Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ModelChunk;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
 	public final fun getRefusalDelta ()Ljava/lang/String;
@@ -615,11 +624,6 @@ public final class dev/ryvn/kait/ModelResponse {
 	public final fun getUsage ()Ldev/ryvn/kait/Usage;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/ryvn/kait/NeedsHumanException : dev/ryvn/kait/KaitException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
 public abstract interface class dev/ryvn/kait/PolicyDecision {
@@ -691,8 +695,10 @@ public final class dev/ryvn/kait/RetryMiddleware : dev/ryvn/kait/AgentMiddleware
 	public final fun getMaxRetries ()I
 	public final fun getMaxRetryAfter-UwyO8pc ()J
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getPolicies ()Ljava/util/List;
 	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
+	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -700,15 +706,13 @@ public final class dev/ryvn/kait/RetryMiddleware : dev/ryvn/kait/AgentMiddleware
 public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
 	public static final field AwaitingApproval Ldev/ryvn/kait/RunOutcome;
 	public static final field BudgetExceeded Ldev/ryvn/kait/RunOutcome;
-	public static final field Cancelled Ldev/ryvn/kait/RunOutcome;
 	public static final field CheckpointFailure Ldev/ryvn/kait/RunOutcome;
 	public static final field CleanupFailure Ldev/ryvn/kait/RunOutcome;
+	public static final field ConfigurationError Ldev/ryvn/kait/RunOutcome;
 	public static final field InvalidOutput Ldev/ryvn/kait/RunOutcome;
 	public static final field ModelRefusal Ldev/ryvn/kait/RunOutcome;
-	public static final field NeedsHuman Ldev/ryvn/kait/RunOutcome;
 	public static final field PolicyRejected Ldev/ryvn/kait/RunOutcome;
 	public static final field ProviderFailure Ldev/ryvn/kait/RunOutcome;
-	public static final field Success Ldev/ryvn/kait/RunOutcome;
 	public static final field ToolFailure Ldev/ryvn/kait/RunOutcome;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/RunOutcome;
@@ -827,8 +831,10 @@ public final class dev/ryvn/kait/ToolCallLimitMiddleware : dev/ryvn/kait/AgentMi
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getLimit ()I
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getPolicies ()Ljava/util/List;
 	public fun getToolPolicy ()Ldev/ryvn/kait/ToolPolicy;
 	public fun getTools ()Ljava/util/List;
+	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -885,6 +891,7 @@ public final class dev/ryvn/kait/ToolException : dev/ryvn/kait/KaitException {
 }
 
 public final class dev/ryvn/kait/ToolPolicy {
+	public fun <init> (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
 	public final fun getName ()Ljava/lang/String;
 }
 

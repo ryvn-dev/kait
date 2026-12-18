@@ -46,8 +46,8 @@ public final class dev/ryvn/kait/GuardrailResult$Tripwire : dev/ryvn/kait/Guardr
 }
 
 public final class dev/ryvn/kait/ListenerFailureBehavior : java/lang/Enum {
-	public static final field CONTINUE Ldev/ryvn/kait/ListenerFailureBehavior;
-	public static final field THROW Ldev/ryvn/kait/ListenerFailureBehavior;
+	public static final field Continue Ldev/ryvn/kait/ListenerFailureBehavior;
+	public static final field Throw Ldev/ryvn/kait/ListenerFailureBehavior;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ListenerFailureBehavior;
 	public static fun values ()[Ldev/ryvn/kait/ListenerFailureBehavior;
@@ -117,16 +117,16 @@ public final class dev/ryvn/kait/ToolOutputLimitMiddlewareKt {
 }
 
 public final class dev/ryvn/kait/ToolOutputOverflow : java/lang/Enum {
-	public static final field ERROR_RESULT Ldev/ryvn/kait/ToolOutputOverflow;
-	public static final field TRUNCATE Ldev/ryvn/kait/ToolOutputOverflow;
+	public static final field ErrorResult Ldev/ryvn/kait/ToolOutputOverflow;
+	public static final field Truncate Ldev/ryvn/kait/ToolOutputOverflow;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ToolOutputOverflow;
 	public static fun values ()[Ldev/ryvn/kait/ToolOutputOverflow;
 }
 
 public final class dev/ryvn/kait/ToolTimeoutBehavior : java/lang/Enum {
-	public static final field ERROR_RESULT Ldev/ryvn/kait/ToolTimeoutBehavior;
-	public static final field THROW Ldev/ryvn/kait/ToolTimeoutBehavior;
+	public static final field ErrorResult Ldev/ryvn/kait/ToolTimeoutBehavior;
+	public static final field Throw Ldev/ryvn/kait/ToolTimeoutBehavior;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ToolTimeoutBehavior;
 	public static fun values ()[Ldev/ryvn/kait/ToolTimeoutBehavior;
