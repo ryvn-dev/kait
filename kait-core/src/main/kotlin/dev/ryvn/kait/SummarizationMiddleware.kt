@@ -1,0 +1,80 @@
+package dev.ryvn.kait
+
+private const val DEFAULT_SUMMARY_PROMPT: String =
+    "You compress the earlier part of a conversation between a user and an AI assistant so the " +
+        "assistant can continue it. Write a concise summary that keeps the user's goals, decisions " +
+        "made, facts and figures established, tool results that still matter, and open questions. " +
+        "Reply with the summary only."
+
+private const val SUMMARY_PREFIX: String = "Here is a summary of the conversation to date:\n\n"
+
+public fun <C> summarizationMiddleware(
+    model: ChatModel,
+    triggerTokens: Int,
+    keepMessages: Int = 20,
+    estimator: TokenEstimator = TokenEstimator.Approximate,
+    summaryPrompt: String = DEFAULT_SUMMARY_PROMPT,
+    retries: Int = 2,
+): AgentMiddleware<C> =
+    SummarizationMiddleware(model, triggerTokens, keepMessages, estimator, summaryPrompt, retries)
+
+internal class SummarizationMiddleware<C>(
+    private val model: ChatModel,
+    private val triggerTokens: Int,
+    private val keepMessages: Int,
+    private val estimator: TokenEstimator,
+    private val summaryPrompt: String,
+    retries: Int,
+) : AgentMiddleware<C> {
+    init {
+        require(triggerTokens > 0) { "triggerTokens must be positive." }
+        require(keepMessages > 0) { "keepMessages must be positive." }
+        require(retries >= 0) { "retries must not be negative." }
+        require(summaryPrompt.isNotBlank()) { "summaryPrompt must not be blank." }
+    }
+
+    private val retry: AgentMiddleware<C> = retryMiddleware(retries)
+
+    override suspend fun beforeModel(state: AgentState, context: C): AgentState {
+        val messages = state.messages
+        if (estimator.estimate(messages) < triggerTokens) return state
+        val cut = (messages.size - keepMessages downTo 1).firstOrNull { messages[it] is Message.User }
+            ?: return state
+        val request = ModelRequest(
+            model = model,
+            messages = listOf(Message.System(summaryPrompt), Message.User(transcript(messages.subList(0, cut)))),
+            step = state.step,
+        )
+        val response = retry.wrapModelCall(request, context) { it.model.complete(it) }
+        val summary = response.message.text.trim()
+        if (summary.isEmpty()) {
+            throw ProviderException(
+                statusCode = null,
+                message = "The summarization model returned an empty summary. Check the model and " +
+                    "summaryPrompt passed to summarizationMiddleware.",
+            )
+        }
+        val summaryUsage = response.usage
+            ?: Usage(estimator.estimate(request.messages), estimator.estimate(listOf(response.message)))
+        return state.copy(
+            messages = listOf(Message.User(SUMMARY_PREFIX + summary)) + messages.subList(cut, messages.size),
+            usage = state.usage + summaryUsage,
+        )
+    }
+
+    private fun transcript(messages: List<Message>): String = messages.joinToString("\n\n") { message ->
+        when (message) {
+            is Message.System -> "System: ${message.text}"
+            is Message.User -> "User: ${message.text}"
+            is Message.Assistant -> buildString {
+                append("Assistant: ${message.text}")
+                for (call in message.toolCalls) append("\nAssistant called tool ${call.name} with ${call.arguments}")
+            }
+            is Message.ToolResult -> if (message.isError) {
+                "Tool error: ${message.text}"
+            } else {
+                "Tool result: ${message.text}"
+            }
+        }
+    }
+}
