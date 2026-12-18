@@ -4,14 +4,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
@@ -211,12 +213,38 @@ public open class Agent<C> internal constructor(
         threadId: String?,
         context: C,
     ): Flow<AgentEvent> = flow {
-        val result = run(
-            message, threadId, context, responseSchema = null, responseSchemaName = null,
-        ) { event ->
-            emit(event)
+        coroutineScope {
+            val events = Channel<AgentEvent>(Channel.BUFFERED)
+            val producerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+            val producer = launch {
+                try {
+                    val result = run(
+                        message,
+                        threadId,
+                        context,
+                        responseSchema = null,
+                        responseSchemaName = null,
+                    ) { event ->
+                        events.send(event)
+                    }
+                    events.send(
+                        AgentEvent.Completed(result.text, result.usage, result.finishReason),
+                    )
+                } catch (e: Throwable) {
+                    producerFailure.set(e)
+                } finally {
+                    events.close()
+                }
+            }
+            try {
+                for (event in events) emit(event)
+            } catch (e: Throwable) {
+                producer.cancel()
+                throw e
+            }
+            producer.join()
+            producerFailure.get()?.let { throw it }
         }
-        emit(AgentEvent.Completed(result.text, result.usage, result.finishReason))
     }
 
     private suspend fun run(
