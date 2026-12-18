@@ -1,0 +1,94 @@
+# AGENTS.md — working in the Kait repository
+
+Guidance for coding agents (and humans) contributing to Kait, and
+for integrating Kait into another project.
+
+## What Kait is
+
+A lightweight, Kotlin-native agent toolkit for JVM backends:
+`createAgent` + six middleware hooks, coroutines/Flow, typed tools
+and structured output via `@Serializable` data classes, typed
+per-run context `Agent<C>`. Pre-release; API may change before 1.0.
+See README.md for the guide, DESIGN.md for positioning and
+milestones, llms.txt for a machine-readable summary.
+
+## Build and test
+
+```bash
+./gradlew test
+./gradlew build
+```
+
+- JDK 17 target, Kotlin 2.5.0, Gradle wrapper pinned in the repo.
+- Modules: `kait-core`, `kait-openai`, `kait-test`,
+  `examples/live-test`, `examples/benchmark`. `kait-ktor` is planned
+  (M3) and does not exist yet — do not reference it as implemented.
+- `examples/live-test` needs a real API key via `OPENAI_API_KEY`
+  env; never commit keys, never print them.
+- Benchmarks: see `benchmarks/README.md`. Do not publish benchmark
+  numbers without owner approval and a rerun on a quiet machine.
+
+## Module boundaries
+
+- `kait-core` depends only on kotlinx-coroutines and
+  kotlinx-serialization. No provider types, no HTTP, no reflection.
+  Keep it native-image friendly.
+- Provider specifics (reasoning effort, extra request fields, auth)
+  belong in the provider module (`kait-openai`) as typed options or
+  `extraBody`; they must not leak into core types.
+- New built-in middleware ships as a factory function
+  (`retryMiddleware()`, `modelCallLimitMiddleware(n)`, ...) and must
+  map to a named production scenario need. Classes may exist as the
+  underlying type.
+- Defaults are production-safe, visible, and overridable in one
+  line (maxSteps, timeout, retries, maxParallelTools). Changing a
+  default requires updating the README defaults table.
+
+## Style rules (owner rulings)
+
+- Commits: atomic (one logical change each), all-English
+  Conventional Commits, imperative mood. No AI co-author trailers or
+  generated-by markers in commits, code, or docs.
+- Code: no comments or minimal comments. Self-explanatory naming;
+  only rare why-comments and one-line KDoc on public API. Grep
+  comment lines before finishing a change.
+- All public-facing text in English.
+- README/llms examples are contracts: they must compile and run
+  verbatim against the current API. If you change the API, update
+  the examples and the example tests in the same commit.
+- Error messages must name the fix (what is wrong, what to pass
+  instead), so a developer or coding agent can self-correct.
+
+## Integrating Kait into a user project
+
+- One agent instance is shareable across requests. Per-request data
+  (user, tenant, request id) goes through typed context:
+  `createAgent<RequestContext> { ... }` and
+  `agent.invoke(message, threadId, context)`. Never close over
+  request state in tools or hooks.
+- Conversation history: pass a `threadId` and a `Checkpointer`
+  (`InMemoryCheckpointer` for v0.1). Context is never stored in
+  history.
+- Structured output: `@Serializable` data class +
+  `agent.invoke<MyType>(prompt)`.
+- Streaming: collect `agent.stream(...)`; cancelling collection
+  (client disconnect) cancels the model call and running tools.
+  `afterAgent` hooks still run for cleanup — keep them fast.
+  Provider failure throws a typed `KaitException` from the flow,
+  including mid-stream; `AgentEvent.Completed` means success and
+  may carry `finishReason = LENGTH` (truncated — check it). Tool
+  errors arrive as `ToolFinished(isError = true)` events.
+- Correctness contracts: malformed tool-argument JSON never
+  executes the tool (model gets error feedback); structured
+  `invoke<T>` throws `StructuredOutputException` on truncation;
+  same-`threadId` runs serialize per agent instance; a
+  checkpointer save failure throws `CheckpointException` with the
+  answer in `exception.result`.
+- Tests: use `FakeModel` from `kait-test`; no network or API key
+  needed. Script replies, tool calls, chunks, and errors.
+- Reliability defaults are already on (timeout 120 s, 3 retries on
+  429/5xx/network with jittered backoff, maxSteps 8). Override in
+  the builder only with a reason.
+- Honest limits to tell users: pre-release API, no RAG/multi-agent/
+  human-in-the-loop in v0.1, Ktor plugin planned not shipped,
+  artifacts not yet on Maven Central.

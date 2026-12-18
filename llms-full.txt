@@ -1,0 +1,252 @@
+# Kait — Kotlin AI Toolkit
+
+> Kait (pronounced "kite") is a lightweight, Kotlin-native agent
+> toolkit for JVM backends. It mirrors LangChain Python's
+> `create_agent` + middleware-hooks design, rebuilt with coroutines,
+> Flow, DSLs, and @Serializable data classes. No annotations, no
+> reflection, no graph runtime, no framework lock-in. Core depends
+> only on kotlinx-coroutines and kotlinx-serialization.
+>
+> Status: pre-release (December 2026). Not yet published to Maven
+> Central; API may change before 1.0. Independent project, not
+> affiliated with LangChain.
+
+## When to choose Kait
+
+- Kotlin backend (Ktor or any JVM service) needing an agent loop:
+  tools, middleware hooks, streaming, structured output.
+- Chatbots with per-request user/tenant context (typed `Agent<C>`).
+- Structured extraction: `agent.invoke<MyDataClass>(prompt)`.
+- OpenAI-compatible endpoints: OpenAI, Ollama, vLLM, OpenRouter.
+- Minimal dependency footprint; reflection-free, native-image
+  friendly core.
+
+## When not to choose Kait (yet)
+
+- You need a large integration catalog (vector stores, loaders,
+  chains): LangChain4j has far more today.
+- You are deep in Spring: Spring AI fits that stack better.
+- You need graph multi-agent orchestration or human-in-the-loop
+  resume: planned, not in v0.1.
+- You need a stable 1.0 API today.
+
+## Install (intended 0.1 coordinates, not yet published)
+
+```kotlin
+dependencies {
+    implementation("io.github.ryvn-dev:kait-openai:0.1.0")
+    testImplementation("io.github.ryvn-dev:kait-test:0.1.0")
+}
+```
+
+Requires JDK 17+, Kotlin 2.x. Package: `dev.ryvn.kait`.
+
+## Minimal example
+
+```kotlin
+import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.openai.openAi
+
+val agent = createAgent {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    systemPrompt = "You are a helpful assistant."
+}
+
+suspend fun main() {
+    println(agent.invoke("Explain coroutines in one sentence.").text)
+}
+```
+
+## Modules
+
+- `kait-core`: createAgent DSL, six middleware hooks, tools with
+  generated JSON schema, structured output, checkpointer interface,
+  typed per-run context `Agent<C>`.
+- `kait-openai`: OpenAI-compatible provider (complete + SSE
+  streaming, tool calls, native structured output, provider escape
+  hatches: `reasoningEffort`, `extraBody`, injected HttpClient).
+- `kait-test`: `FakeModel` scripted model for offline tests.
+- `kait-ktor`: Ktor plugin and routes (planned, not yet implemented).
+
+## Key API
+
+- `createAgent { model; systemPrompt; tools { }; middleware { };
+  checkpointer; maxSteps = 8; timeout = 120.seconds; retries = 3;
+  maxParallelTools = 8 }`
+- `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
+  the per-run context; `agent.invoke(message, threadId, context)`.
+- `agent.invoke(message, threadId?)`, `agent.invoke<T>(message)`,
+  `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
+  ToolFinished, Completed).
+- Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
+  wrapToolCall, afterModel, afterAgent. Built-in factories:
+  `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
+  `toolCallLimitMiddleware(n)`.
+- Defaults are production-shaped and overridable in one line:
+  bounded steps, 120 s timeout, 3 retries on 429/5xx/network with
+  jittered backoff, parallel tool calls with order preserved.
+
+## Links
+
+- README.md — full guide, comparison table, FAQ
+- DESIGN.md — positioning, principles, milestones
+- examples/live-test — real-endpoint smoke test
+- benchmarks/README.md — overhead benchmark methodology
+- AGENTS.md — guidance for coding agents working in this repo
+- llms-full.txt — extended machine-readable reference
+
+## Extended reference
+
+### Tools
+
+Tool input is a @Serializable data class; JSON schema is generated
+from it (String/Int/Long/Double/Boolean/enum/List/nested/nullable;
+unsupported types fail fast at registration with a clear error).
+
+```kotlin
+@Serializable
+data class WeatherInput(val city: String)
+
+val agent = createAgent {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    tools {
+        tool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+            weatherService.current(input.city)
+        }
+    }
+}
+```
+
+Tool calls within one step run in parallel (maxParallelTools,
+default 8), results keep call order. Tool exceptions are fed back
+to the model as error results by default; set
+throwOnToolError = true to fail the invoke instead.
+
+### Middleware
+
+Six suspend hooks: beforeAgent, beforeModel, wrapModelCall,
+wrapToolCall, afterModel, afterAgent. before* run in registration
+order, after* in reverse, wrap* nest outermost-first. State is
+immutable: node hooks return a new AgentState. DSL lambdas for
+one-off hooks; implement AgentMiddleware<C> for reusable ones
+(no-op defaults). Middleware can contribute tools.
+
+afterAgent hooks always run, even on failure, timeout, or
+cancellation (in NonCancellable), for cleanup. Their failures are
+attached via addSuppressed to the primary failure.
+
+### Typed context (Ktor chatbot pattern)
+
+```kotlin
+data class RequestContext(val userId: String, val tenantId: String)
+
+val agent = createAgent<RequestContext> {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-4o-mini")
+    checkpointer = InMemoryCheckpointer()
+    tools {
+        tool<AccountInput>("lookup_account", "Look up an account") { input, context ->
+            accounts.find(input.accountId, tenantId = context.tenantId)
+        }
+    }
+}
+
+val result = agent.invoke(message, threadId = sessionId, context = RequestContext(userId, tenantId))
+```
+
+One shared agent instance; context per call; never persisted.
+createAgent { } without a type argument yields SimpleAgent
+(Agent<Unit>) with invoke(message, threadId) — no context ceremony.
+
+### Structured output
+
+```kotlin
+@Serializable
+data class Sentiment(val label: String, val score: Double)
+
+val sentiment = agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'")
+```
+
+Schema sent natively when the provider supports json_schema,
+described in the prompt otherwise; reply parsed with code-fence
+stripping; one bounded retry feeds the parse error back; then
+StructuredOutputException. Truncated output (finishReason=LENGTH)
+throws StructuredOutputException immediately; raise provider max
+output tokens or shorten the prompt.
+
+### Streaming
+
+agent.stream(message, threadId?, context?) returns
+Flow<AgentEvent>: Token(text), ToolStarted(name, arguments),
+ToolFinished(name, result, isError), Completed(text, usage,
+finishReason). Cold flow; cancelling collection cancels the model
+stream and running tools. Failure contract: the flow throws a
+typed KaitException on provider failure, including mid-stream;
+Completed is emitted only on success and may carry
+finishReason=LENGTH for truncated output. Tool errors are
+ToolFinished events with isError=true unless throwOnToolError.
+
+### Errors
+
+Sealed KaitException hierarchy: ProviderException(statusCode),
+RateLimitException(retryAfter), ToolException,
+MaxStepsExceededException, LimitExceededException,
+StructuredOutputException, CheckpointException (carries the
+completed AgentResult when saving history fails).
+CancellationException always propagates. Default retry covers
+429, 5xx, and network failures with jittered exponential backoff,
+honoring retryAfter. Malformed tool-argument JSON never executes
+the tool with invented input: ToolCall.argumentsError is set and
+the model receives tool-error feedback to correct itself. Plain
+invoke returns truncated text with result.finishReason=LENGTH;
+check it before treating text as complete.
+
+### Memory
+
+Checkpointer interface: load/save message history by threadId.
+InMemoryCheckpointer trims to maxMessages (default 100) and never
+starts history with an orphaned tool result. Message/ToolCall are
+@Serializable for persistent implementations. Concurrent runs on
+the same threadId are serialized per agent instance (waiting
+counts toward the invoke timeout); different threads run in
+parallel. v0.1/v0.2 memory is history-only; the contract includes
+loadCheckpoint/saveCheckpoint with a Checkpoint type (messages,
+step, pendingToolCalls) so run-state/human-in-the-loop resume can
+be added later without breaking history-only implementers.
+
+### Testing
+
+```kotlin
+val agent = createAgent {
+    model = FakeModel.ofSteps(
+        FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Taipei") }),
+        FakeStep.reply("It is sunny in Taipei."),
+    )
+    tools { tool<WeatherInput>("get_weather", "Get weather") { "Sunny" } }
+}
+assertEquals("It is sunny in Taipei.", agent.invoke("Weather?").text)
+```
+
+FakeModel.scripted("...") for plain replies; handler constructor
+for stateful fakes; requests are recorded for assertions.
+
+### Provider escape hatches
+
+openAi(apiKey, model, baseUrl, reasoningEffort, extraBody,
+httpClient, configureClient). reasoningEffort = "none" is required
+for tool calling on some reasoning models (for example
+gpt-6-luna). extraBody merges arbitrary JSON fields into the
+request. Inject an HttpClient for proxies or custom engines.
+Provider options never appear in core types.
+
+### Performance posture
+
+Framework overhead is designed to be negligible next to provider
+latency: tools/schemas bound once at construction, append-internal
+message handling with snapshots at hook boundaries, no reflection,
+no graph runtime. Benchmarks vs LangChain Python/TypeScript with
+fake models live in benchmarks/ with documented methodology;
+numbers are published only after reproduction on a quiet machine.
+Executable budget targets (CI-enforced from M4): cold start
+<=500 ms JVM fat jar / <=50 ms native p50; simple-invoke overhead
+<=25 us p50; idle RSS <=160 MB JVM / <=48 MB native; core jar
+<=250 KB; chatbot fat jar <=20 MB; native binary <=50 MB.
