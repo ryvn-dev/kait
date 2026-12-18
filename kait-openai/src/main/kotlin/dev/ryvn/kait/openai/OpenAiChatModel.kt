@@ -1,0 +1,388 @@
+package dev.ryvn.kait.openai
+
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelChunk
+import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.Usage
+import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readLine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import kotlin.time.Duration.Companion.seconds
+
+/** OpenAI-compatible model. Some reasoning models need reasoningEffort = "none" for tool calling. */
+public fun openAi(
+    apiKey: String? = null,
+    model: String,
+    baseUrl: String = "https://api.openai.com/v1",
+    reasoningEffort: String? = null,
+    extraBody: JsonObject = JsonObject(emptyMap()),
+    httpClient: HttpClient? = null,
+    configureClient: HttpClientConfig<*>.() -> Unit = {},
+): ChatModel = OpenAiChatModel(
+    apiKey = apiKey,
+    model = model,
+    baseUrl = baseUrl,
+    reasoningEffort = reasoningEffort,
+    extraBody = extraBody,
+    httpClient = httpClient,
+    configureClient = configureClient,
+)
+
+public class OpenAiChatModel(
+    private val apiKey: String?,
+    private val model: String,
+    baseUrl: String = "https://api.openai.com/v1",
+    private val reasoningEffort: String? = null,
+    private val extraBody: JsonObject = JsonObject(emptyMap()),
+    httpClient: HttpClient? = null,
+    configureClient: HttpClientConfig<*>.() -> Unit = {},
+) : ChatModel {
+
+    private val endpoint: String = baseUrl.trimEnd('/') + "/chat/completions"
+    private val ownsClient: Boolean = httpClient == null
+    private val client: HttpClient = httpClient ?: HttpClient(CIO) {
+        expectSuccess = false
+        configureClient()
+    }
+
+    override suspend fun complete(request: ModelRequest): ModelResponse {
+        val response = try {
+            client.post(endpoint) {
+                authorize()
+                contentType(ContentType.Application.Json)
+                setBody(requestBody(request, stream = false).toString())
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw ProviderException(null, "Could not reach provider at $endpoint: ${e.message}", e)
+        }
+        val bodyText = response.bodyAsText()
+        if (!response.status.isSuccess()) throw mapError(response, bodyText)
+        return parseCompletion(bodyText)
+    }
+
+    override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+        try {
+            client.preparePost(endpoint) {
+                authorize()
+                contentType(ContentType.Application.Json)
+                setBody(requestBody(request, stream = true).toString())
+            }.execute { response ->
+                if (!response.status.isSuccess()) {
+                    throw mapError(response, response.bodyAsText())
+                }
+                val accumulator = StreamAccumulator()
+                val channel = response.bodyAsChannel()
+                while (true) {
+                    val line = channel.readLine() ?: break
+                    val chunk = accumulator.accept(line) ?: continue
+                    emit(chunk)
+                }
+                accumulator.finish()?.let { emit(it) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ProviderException) {
+            throw e
+        } catch (e: RateLimitException) {
+            throw e
+        } catch (e: Exception) {
+            throw ProviderException(null, "Could not reach provider at $endpoint: ${e.message}", e)
+        }
+    }
+
+    public fun close() {
+        if (ownsClient) client.close()
+    }
+
+    private fun io.ktor.client.request.HttpRequestBuilder.authorize() {
+        if (!apiKey.isNullOrBlank()) {
+            header(HttpHeaders.Authorization, "Bearer $apiKey")
+        }
+    }
+
+    private fun mapError(response: HttpResponse, bodyText: String): Exception {
+        val summary = summarizeError(bodyText)
+        return if (response.status.value == 429) {
+            val retryAfter = response.headers[HttpHeaders.RetryAfter]
+                ?.toLongOrNull()?.seconds ?: 1.seconds
+            RateLimitException(
+                retryAfter = retryAfter,
+                message = "Rate limited by provider (HTTP 429): $summary",
+            )
+        } else {
+            ProviderException(
+                statusCode = response.status.value,
+                message = "Provider error (HTTP ${response.status.value}): $summary",
+            )
+        }
+    }
+
+    private fun summarizeError(bodyText: String): String {
+        val parsed = runCatching { json.parseToJsonElement(bodyText).jsonObject }.getOrNull()
+        val message = parsed?.get("error")?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+        return (message ?: bodyText).take(300)
+    }
+
+    internal fun requestBody(request: ModelRequest, stream: Boolean): JsonObject = buildJsonObject {
+        put("model", model)
+        put("stream", stream)
+        if (stream) {
+            putJsonObject("stream_options") { put("include_usage", true) }
+        }
+        request.temperature?.let { put("temperature", it) }
+        reasoningEffort?.let { put("reasoning_effort", it) }
+        for ((key, value) in extraBody) put(key, value)
+        putJsonArray("messages") {
+            for (message in request.messages) add(messageJson(message))
+        }
+        if (request.tools.isNotEmpty()) {
+            putJsonArray("tools") {
+                for (tool in request.tools) {
+                    add(
+                        buildJsonObject {
+                            put("type", "function")
+                            putJsonObject("function") {
+                                put("name", tool.name)
+                                put("description", tool.description)
+                                put("parameters", tool.parameters)
+                            }
+                        },
+                    )
+                }
+            }
+            put("tool_choice", "auto")
+        }
+        val responseSchema = request.responseSchema
+        if (responseSchema != null) {
+            putJsonObject("response_format") {
+                put("type", "json_schema")
+                putJsonObject("json_schema") {
+                    put("name", request.responseSchemaName ?: "response")
+                    put("strict", true)
+                    put("schema", strictSchema(responseSchema))
+                }
+            }
+        }
+    }
+
+    private fun messageJson(message: Message): JsonObject = when (message) {
+        is Message.System -> buildJsonObject {
+            put("role", "system")
+            put("content", message.text)
+        }
+        is Message.User -> buildJsonObject {
+            put("role", "user")
+            put("content", message.text)
+        }
+        is Message.Assistant -> buildJsonObject {
+            put("role", "assistant")
+            put("content", message.text)
+            if (message.toolCalls.isNotEmpty()) {
+                putJsonArray("tool_calls") {
+                    for (call in message.toolCalls) {
+                        add(
+                            buildJsonObject {
+                                put("id", call.id)
+                                put("type", "function")
+                                putJsonObject("function") {
+                                    put("name", call.name)
+                                    put("arguments", call.arguments.toString())
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        is Message.ToolResult -> buildJsonObject {
+            put("role", "tool")
+            put("tool_call_id", message.toolCallId)
+            put("content", message.text)
+        }
+    }
+
+    internal fun parseCompletion(bodyText: String): ModelResponse {
+        val root = try {
+            json.parseToJsonElement(bodyText).jsonObject
+        } catch (e: Exception) {
+            throw ProviderException(null, "Provider returned invalid JSON: ${bodyText.take(300)}", e)
+        }
+        val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?: throw ProviderException(null, "Provider response had no choices: ${bodyText.take(300)}")
+        val message = choice["message"]?.jsonObject ?: buildJsonObject { }
+        val text = message["content"]?.jsonPrimitive?.contentOrNull ?: ""
+        val toolCalls = message["tool_calls"]?.jsonArray?.map { element ->
+            val call = element.jsonObject
+            val function = call["function"]?.jsonObject
+            toolCall(
+                id = call["id"]?.jsonPrimitive?.contentOrNull ?: "",
+                name = function?.get("name")?.jsonPrimitive?.contentOrNull ?: "",
+                rawArguments = function?.get("arguments")?.jsonPrimitive?.contentOrNull,
+            )
+        } ?: emptyList()
+        return ModelResponse(
+            message = Message.Assistant(text, toolCalls),
+            usage = parseUsage(root["usage"]?.jsonObject),
+            finishReason = parseFinishReason(choice["finish_reason"]?.jsonPrimitive?.contentOrNull),
+        )
+    }
+
+    private fun toolCall(id: String, name: String, rawArguments: String?): ToolCall {
+        if (rawArguments.isNullOrBlank()) return ToolCall(id, name, buildJsonObject { })
+        val parsed = runCatching { json.parseToJsonElement(rawArguments) }.getOrNull()
+        val arguments = parsed as? JsonObject
+        return if (arguments != null) {
+            ToolCall(id, name, arguments)
+        } else {
+            ToolCall(
+                id,
+                name,
+                buildJsonObject { },
+                argumentsError = "provider sent malformed or non-object JSON " +
+                    "arguments: ${rawArguments.take(120)}",
+            )
+        }
+    }
+
+    private fun parseUsage(usage: JsonObject?): Usage? {
+        if (usage == null) return null
+        return Usage(
+            inputTokens = usage["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: 0,
+            outputTokens = usage["completion_tokens"]?.jsonPrimitive?.intOrNull ?: 0,
+        )
+    }
+
+    private fun parseFinishReason(raw: String?): FinishReason = when (raw) {
+        "stop" -> FinishReason.STOP
+        "tool_calls", "function_call" -> FinishReason.TOOL_CALLS
+        "length" -> FinishReason.LENGTH
+        "content_filter" -> FinishReason.CONTENT_FILTER
+        else -> FinishReason.UNKNOWN
+    }
+
+    internal inner class StreamAccumulator {
+        private val toolCalls = sortedMapOf<Int, PartialToolCall>()
+        private var usage: Usage? = null
+        private var finishReason: FinishReason? = null
+        private var emittedFinal = false
+
+        fun accept(line: String): ModelChunk? {
+            val trimmed = line.trim()
+            if (!trimmed.startsWith("data:")) return null
+            val data = trimmed.removePrefix("data:").trim()
+            if (data == "[DONE]") return finish()
+            val root = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull()
+                ?: throw ProviderException(
+                    null,
+                    "Provider sent a malformed streaming chunk: ${data.take(300)}",
+                )
+            parseUsage(root["usage"]?.jsonObject)?.let { usage = it }
+            val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
+            choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.let {
+                finishReason = parseFinishReason(it)
+            }
+            val delta = choice["delta"]?.jsonObject ?: return null
+            delta["tool_calls"]?.jsonArray?.forEach { element ->
+                val call = element.jsonObject
+                val index = call["index"]?.jsonPrimitive?.intOrNull ?: 0
+                val partial = toolCalls.getOrPut(index) { PartialToolCall() }
+                call["id"]?.jsonPrimitive?.contentOrNull?.let { partial.id = it }
+                val function = call["function"]?.jsonObject
+                function?.get("name")?.jsonPrimitive?.contentOrNull?.let { partial.name += it }
+                function?.get("arguments")?.jsonPrimitive?.contentOrNull?.let {
+                    partial.arguments.append(it)
+                }
+            }
+            val text = delta["content"]?.jsonPrimitive?.contentOrNull ?: ""
+            return if (text.isNotEmpty()) ModelChunk(textDelta = text) else null
+        }
+
+        fun finish(): ModelChunk? {
+            if (emittedFinal) return null
+            emittedFinal = true
+            val calls = toolCalls.values.map { partial ->
+                toolCall(partial.id, partial.name, partial.arguments.toString())
+            }
+            if (calls.isEmpty() && usage == null && finishReason == null) return null
+            return ModelChunk(
+                toolCalls = calls,
+                usage = usage,
+                finishReason = finishReason
+                    ?: if (calls.isNotEmpty()) FinishReason.TOOL_CALLS else FinishReason.STOP,
+            )
+        }
+    }
+
+    private companion object {
+        val json = Json { ignoreUnknownKeys = true }
+    }
+}
+
+// Strict structured-output mode requires every property to be required.
+internal fun strictSchema(schema: JsonObject): JsonObject {
+    val result = LinkedHashMap<String, JsonElement>()
+    for ((key, value) in schema) {
+        result[key] = when {
+            key == "properties" && value is JsonObject -> JsonObject(
+                value.mapValues { (_, propertySchema) ->
+                    (propertySchema as? JsonObject)?.let { strictSchema(it) } ?: propertySchema
+                },
+            )
+            key == "items" && value is JsonObject -> strictSchema(value)
+            key == "anyOf" && value is JsonArray -> JsonArray(
+                value.map { (it as? JsonObject)?.let { obj -> strictSchema(obj) } ?: it },
+            )
+            else -> value
+        }
+    }
+    val properties = result["properties"] as? JsonObject
+    if (properties != null) {
+        result["required"] = JsonArray(properties.keys.map { JsonPrimitive(it) })
+        result["additionalProperties"] = JsonPrimitive(false)
+    }
+    return JsonObject(result)
+}
+
+private class PartialToolCall(
+    var id: String = "",
+    var name: String = "",
+    val arguments: StringBuilder = StringBuilder(),
+)
