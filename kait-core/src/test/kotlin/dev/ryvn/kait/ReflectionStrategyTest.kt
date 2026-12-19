@@ -17,22 +17,31 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @Serializable
-data class Critique(val approved: Boolean, val feedback: String)
+private data class ReflectionCritique(val approved: Boolean, val feedback: String)
+
+@Serializable
+private data class ReflectionOrderInput(val item: String)
+
+private data class ReflectionCaller(val canPublish: Boolean)
 
 class ReflectionStrategyTest {
 
     private suspend fun reflect(
-        writer: Agent<Caller>,
-        critic: Agent<Caller>,
-        publisher: Agent<Caller>,
+        writer: Agent<ReflectionCaller>,
+        critic: Agent<ReflectionCaller>,
+        publisher: Agent<ReflectionCaller>,
         topic: String,
-        caller: Caller,
+        caller: ReflectionCaller,
         maxRounds: Int = 3,
     ): Pair<String, Usage> {
         var draft = writer.invoke("Draft: $topic", caller)
         var usage = draft.usage
         repeat(maxRounds) {
-            val critique = critic.invoke<Critique>("Critique: ${draft.text}", caller)
+            val reviewed = critic.invokeStructured<ReflectionCritique>(
+                "Critique: ${draft.text}", caller,
+            )
+            usage += reviewed.usage
+            val critique = reviewed.value
             if (critique.approved) {
                 val published = publisher.invoke("Publish: ${draft.text}", caller)
                 return published.text to usage + published.usage
@@ -43,16 +52,16 @@ class ReflectionStrategyTest {
         return draft.text to usage
     }
 
-    private fun agent(model: FakeModel, published: MutableList<String>? = null): Agent<Caller> =
-        createAgent<Caller> {
+    private fun agent(model: FakeModel, published: MutableList<String>? = null): Agent<ReflectionCaller> =
+        createAgent<ReflectionCaller> {
             this.model = model
             if (published != null) {
                 tools {
-                    writeTool<OrderInput>(
+                    writeTool<ReflectionOrderInput>(
                         "publish",
                         "Publish the draft",
                         allow = { _, caller ->
-                            if (caller.canOrder) ToolDecision.Allow
+                            if (caller.canPublish) ToolDecision.Allow
                             else ToolDecision.Deny("caller may not publish")
                         },
                     ) { input -> published += input.item; "published ${input.item}" }
@@ -77,10 +86,10 @@ class ReflectionStrategyTest {
             ),
             published,
         )
-        val (answer, usage) = reflect(writer, critic, publisher, "restock note", Caller(true))
+        val (answer, usage) = reflect(writer, critic, publisher, "restock note", ReflectionCaller(true))
         assertEquals("published draft two", answer)
         assertEquals(listOf("draft two"), published)
-        assertEquals(Usage(40, 20), usage)
+        assertEquals(Usage(60, 30), usage)
     }
 
     @Test
@@ -93,10 +102,12 @@ class ReflectionStrategyTest {
                 """{"approved":false,"feedback":"still no"}""",
             ),
         )
-        val publisher = agent(FakeModel.scripted("unreachable"), published)
-        val (answer, _) = reflect(writer, critic, publisher, "note", Caller(true), maxRounds = 2)
+        val publisherModel = FakeModel.scripted("unreachable")
+        val publisher = agent(publisherModel, published)
+        val (answer, _) = reflect(writer, critic, publisher, "note", ReflectionCaller(true), maxRounds = 2)
         assertEquals("draft three", answer)
         assertTrue(published.isEmpty())
+        assertTrue(publisherModel.requests.isEmpty())
     }
 
     @Test
@@ -111,7 +122,7 @@ class ReflectionStrategyTest {
             ),
             published,
         )
-        val (answer, _) = reflect(writer, critic, publisher, "note", Caller(false))
+        val (answer, _) = reflect(writer, critic, publisher, "note", ReflectionCaller(false))
         assertEquals("cannot publish", answer)
         assertTrue(published.isEmpty())
     }
@@ -122,13 +133,13 @@ class ReflectionStrategyTest {
         var completed = false
         val writer = agent(FakeModel.scripted("draft one"))
         val critic = agent(FakeModel.scripted("""{"approved":true,"feedback":""}"""))
-        val publisher = createAgent<Caller> {
+        val publisher = createAgent<ReflectionCaller> {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall("publish", buildJsonObject { put("item", "draft one") }),
                 FakeStep.reply("unreachable"),
             )
             tools {
-                writeTool<OrderInput>(
+                writeTool<ReflectionOrderInput>(
                     "publish",
                     "Publish the draft",
                     allow = { _, _ -> ToolDecision.Allow },
@@ -140,7 +151,7 @@ class ReflectionStrategyTest {
                 }
             }
         }
-        val job = async { reflect(writer, critic, publisher, "note", Caller(true)) }
+        val job = async { reflect(writer, critic, publisher, "note", ReflectionCaller(true)) }
         started.await()
         job.cancel()
         assertFailsWith<CancellationException> { job.await() }
