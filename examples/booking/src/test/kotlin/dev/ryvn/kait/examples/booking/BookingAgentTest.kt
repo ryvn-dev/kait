@@ -16,7 +16,7 @@ class BookingAgentTest {
         FakeStep.toolCall("search_hotels", buildJsonObject {
             put("city", "Taipei"); put("checkIn", "2027-01-10"); put("checkOut", "2027-01-12")
         }),
-        FakeStep.toolCall("booking.create", buildJsonObject {
+        FakeStep.toolCall("create_booking", buildJsonObject {
             put("hotelId", "hotel-1"); put("requestId", "req-1")
         }),
         FakeStep.reply("""{"hotelId":"hotel-1","bookingId":"booking-1","status":"confirmed"}"""),
@@ -37,7 +37,7 @@ class BookingAgentTest {
     fun `unconfirmed booking is denied and never executed`() = runTest {
         val bookings = Bookings()
         val model = FakeModel.ofSteps(
-            FakeStep.toolCall("booking.create", buildJsonObject {
+            FakeStep.toolCall("create_booking", buildJsonObject {
                 put("hotelId", "hotel-1"); put("requestId", "req-1")
             }),
             FakeStep.reply("""{"hotelId":"hotel-1","bookingId":"none","status":"denied"}"""),

@@ -630,7 +630,7 @@ class ReadmeExamplesTest {
                 FakeStep.toolCall("search_hotels", buildJsonObject {
                     put("city", "Taipei"); put("checkIn", "2027-01-10"); put("checkOut", "2027-01-12")
                 }),
-                FakeStep.toolCall("booking.create", buildJsonObject {
+                FakeStep.toolCall("create_booking", buildJsonObject {
                     put("hotelId", "hotel-1"); put("requestId", "req-1")
                 }),
                 FakeStep.reply("Booked hotel-1."),
@@ -640,7 +640,7 @@ class ReadmeExamplesTest {
                     hotels.search(input)
                 }
                 writeTool<CreateBooking>(
-                    "booking.create", "Create a booking after the user confirms",
+                    "create_booking", "Create a booking after the user confirms",
                     allow = { input, caller ->
                         if (caller.confirmed && input.requestId.isNotBlank()) {
                             ToolDecision.Allow

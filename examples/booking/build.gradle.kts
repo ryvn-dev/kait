@@ -20,8 +20,7 @@ application {
 }
 
 dependencies {
-    implementation(project(":kait-core"))
-    implementation(project(":kait-openai"))
+    implementation(project(":kait"))
     implementation(project(":kait-test"))
 
     testImplementation(libs.kotlin.test.junit5)

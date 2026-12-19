@@ -39,13 +39,12 @@
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait-openai:0.1.0-alpha.1")
-    implementation("io.github.ryvn-dev:kait-middleware:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
     testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
 }
 ```
 
-Requires JDK 17+, Kotlin 2.x. Package: `dev.ryvn.kait`.
+Requires JDK 17+, Kotlin 2.x. Apply the Kotlin serialization plugin (`kotlin("plugin.serialization")`) for `@Serializable` tool inputs and structured output. Package: `dev.ryvn.kait`.
 
 ## Minimal example
 

@@ -225,7 +225,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | Module | Contents | Dependencies |
 |---|---|---|
 | `kait-core` | `createAgent` DSL, agent loop, middleware hooks, read/write tools and restrictions, experimental manifest, state, checkpointer interface, errors, retry, call limits, budget | coroutines, kotlinx.serialization |
-| `kait-middleware` | Optional middleware written against the public API: guardrails, tool timeout, tool output limit, listener, summarization | kait-core |
+| `kait-middleware` | Optional middleware (compiled as a friend module of kait-core for the budget-scope entry; otherwise public API): guardrails, tool timeout, tool output limit, listener, summarization | kait-core |
 | `kait-openai` | OpenAI-compatible provider (OpenAI, Ollama, vLLM, OpenRouter, …) | kait-core, Ktor client |
 | `kait-ktor` | Ktor plugin, `/chat` JSON and SSE routes | kait-core, Ktor server |
 | `kait-test` | `FakeModel`: scripted replies, tool calls, streaming, errors | kait-core |

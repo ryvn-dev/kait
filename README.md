@@ -115,7 +115,7 @@ capabilities at three depths — not three runtimes:
                hotels.search(input)
            }
            writeTool<CreateBooking>(
-               "booking.create", "Create a booking after the user confirms",
+               "create_booking", "Create a booking after the user confirms",
                allow = { input, caller ->
                    if (caller.confirmed && input.requestId.isNotBlank()) {
                        ToolDecision.Allow
@@ -181,11 +181,13 @@ such as `http://localhost:11434/v1` for Ollama (default
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait-openai:0.1.0-alpha.1")
-    // Optional: guardrails, tool timeouts and output limits, listeners, summarization
-    implementation("io.github.ryvn-dev:kait-middleware:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
 }
 ```
+
+Typed tools and structured output use `@Serializable` data classes, so
+apply the Kotlin serialization plugin in your build
+(`kotlin("plugin.serialization")`) alongside the Kotlin JVM plugin.
 
 Create an agent:
 
@@ -540,10 +542,15 @@ stored in agent state or conversation history. Without
 
 ```kotlin
 dependencies {
+    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
     implementation("io.github.ryvn-dev:kait-ktor:0.1.0-alpha.1")
-    implementation("io.github.ryvn-dev:kait-openai:0.1.0-alpha.1")
 }
 ```
+
+Without a checkpointer on the agent, a Ktor route keeps no history:
+each request starts a fresh conversation. Add
+`checkpointer = InMemoryCheckpointer()` (as below) for multi-turn
+history namespaced under the authenticated principal.
 
 `kait-ktor` depends on Ktor server core only; your application keeps
 its own engine (CIO, Netty, ...) and its own authentication. Install
