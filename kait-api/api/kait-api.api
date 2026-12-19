@@ -14,6 +14,7 @@ public abstract class dev/ryvn/kait/Agent {
 public final class dev/ryvn/kait/AgentBuilder {
 	public final fun getCheckpointer ()Ldev/ryvn/kait/Checkpointer;
 	public final fun getCleanupTimeout-FghU774 ()Lkotlin/time/Duration;
+	public final fun getClock ()Ljava/time/Clock;
 	public final fun getMaxParallelTools ()I
 	public final fun getMaxProviderAttempts ()I
 	public final fun getMaxReasks ()I
@@ -31,6 +32,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun restrictTools (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
 	public final fun setCheckpointer (Ldev/ryvn/kait/Checkpointer;)V
 	public final fun setCleanupTimeout-BwNAW2A (Lkotlin/time/Duration;)V
+	public final fun setClock (Ljava/time/Clock;)V
 	public final fun setMaxParallelTools (I)V
 	public final fun setMaxProviderAttempts (I)V
 	public final fun setMaxReasks (I)V
@@ -213,6 +215,7 @@ public abstract interface class dev/ryvn/kait/AgentRuntime {
 public final class dev/ryvn/kait/AgentSpec {
 	public final fun getCheckpointer ()Ldev/ryvn/kait/Checkpointer;
 	public final fun getCleanupTimeout-FghU774 ()Lkotlin/time/Duration;
+	public final fun getClock ()Ljava/time/Clock;
 	public final fun getDynamicSystemPrompt ()Lkotlin/jvm/functions/Function3;
 	public final fun getMaxParallelTools ()I
 	public final fun getMaxProviderAttempts ()I
@@ -277,6 +280,19 @@ public final class dev/ryvn/kait/ApprovalBinding {
 	public final fun getToolName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/ryvn/kait/ApprovalCall {
+}
+
+public final class dev/ryvn/kait/ApprovalCall$Done : dev/ryvn/kait/ApprovalCall {
+	public fun <init> (Ldev/ryvn/kait/ToolResult;)V
+	public final fun getResult ()Ldev/ryvn/kait/ToolResult;
+}
+
+public final class dev/ryvn/kait/ApprovalCall$Waiting : dev/ryvn/kait/ApprovalCall {
+	public fun <init> (Ldev/ryvn/kait/ApprovalRecord;)V
+	public final fun getApproval ()Ldev/ryvn/kait/ApprovalRecord;
 }
 
 public final class dev/ryvn/kait/ApprovalRecord {
@@ -523,6 +539,7 @@ public final class dev/ryvn/kait/KaitRun$Key : kotlin/coroutines/CoroutineContex
 
 public abstract class dev/ryvn/kait/KaitRunScope {
 	public fun <init> ()V
+	public abstract fun callAfterApproval (Ljava/lang/String;ILjava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun child (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun durableStep (Ljava/lang/String;ILkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getModel ()Ldev/ryvn/kait/ModelPort;
