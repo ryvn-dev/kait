@@ -199,13 +199,10 @@ an injected client's own timeouts are yours to configure.
 
 ### Time limits and retries
 
-| | Behaviour |
-|---|---|
-| `timeout` | One deadline for the whole run, from waiting for a busy `conversationId` to saving history: every model call, retry, tool, and structured repair. On expiry the run throws `KaitTimeoutException`; `afterAgent` cleanup still runs first, so the call can return up to `cleanupTimeout` later. |
-| Retried errors | `RateLimitException` (429; waits `Retry-After`, at most 60 s) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, cancellation, or a stream after its first `Token` (held text under `streamOnlyAcceptedText` can still retry). |
-| Count | `retries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run; `summarizationMiddleware` requests are not counted. |
-| Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. Only a retry middleware registered directly replaces it: one wrapped inside your own middleware adds a second retry around the built-in one, so set `retries = 0` then. |
-| Your own retry loop | Set `retries = 0`, or each attempt of your loop makes up to `retries + 1` provider requests. |
+`timeout` bounds the whole run (model calls, retries, tools, structured
+repair) and throws `KaitTimeoutException` on expiry; `modelCallTimeout`
+bounds each provider request, and one that runs over is retried;
+`retries` retries 429, 5xx, and network failures with jittered backoff.
 
 ```kotlin
 val agent = createAgent {
@@ -215,23 +212,8 @@ val agent = createAgent {
 }
 ```
 
-`modelCallTimeout` bounds each provider request. On a stream it
-bounds the wait for the provider's next chunk, not the time your
-collector spends on each event, so a slow client cannot fail a fast
-provider. A request that runs over is retried like a network failure;
-when the retries run out the run throws `KaitTimeoutException` with
-`perModelCall = true`. `timeout` still bounds the whole run. If you
-bound a call yourself, inside `wrapModelCall` or inside your own
-`ChatModel` implementation, use `withTimeoutOrNull` and throw your own
-exception, not `withTimeout`: `TimeoutCancellationException` is a
-`CancellationException`, so it is not retried, `invoke` ends as a
-cancellation, and the Ktor routes skip their error mapping.
-
-`summarizationMiddleware` sends its summary request outside the
-agent's model-call chain: the agent's `modelCallTimeout`, `retries`,
-and `maxProviderAttempts` do not apply to it, and `providerAttempts`
-does not count it. Only `timeout` bounds it unless you pass the
-middleware its own `modelCallTimeout`.
+Which errors are retried, where the retry sits among your middleware,
+and timeouts you write yourself: [docs/production.md](docs/production.md#time-limits-and-retries).
 
 ## Tools
 
@@ -324,415 +306,6 @@ agent manifest (experimental, opt-in) — tools with `writes`/`allow`
 presence and restriction names,
 middleware, provider kind, and limits — so coding agents and
 tooling can inspect what an agent may do without reading its code.
-
-## Advanced: middleware hooks
-
-Most applications never need this chapter. When cross-cutting
-behaviour does not fit in ordinary Kotlin around the agent,
-middleware hooks into every step of the agent loop as plain
-suspend lambdas:
-
-```kotlin
-val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
-    systemPrompt = "You are a helpful assistant."
-    tools { /* ... */ }
-
-    middleware {
-        // Once per run, before the loop starts.
-        beforeAgent { state ->
-            state.copy(messages = state.messages.takeLast(20)
-                .dropWhile { it is Message.ToolResult })
-        }
-
-        // Before every model call. Return the (possibly updated) state.
-        beforeModel { state ->
-            logger.info("step ${state.step}, ${state.messages.size} messages")
-            state
-        }
-
-        // Around every model call. Swap models, retry, fall back, cache.
-        wrapModelCall { request, handler ->
-            handler(request.copy(model = if (request.step == 0) strongModel else cheapModel))
-        }
-
-        // Around every tool execution. Audit, time out, redact.
-        wrapToolCall { request, handler ->
-            auditLog.record(request.name, request.arguments)
-            handler(request)
-        }
-
-        // After every model response.
-        afterModel { state -> state }
-
-        // Once per run, after the loop ends.
-        afterAgent { state ->
-            metrics.record(state.usage)
-            state
-        }
-    }
-}
-```
-
-Ordering follows the convention you would expect: `before*` hooks run in
-registration order, `after*` hooks in reverse, and `wrap*` hooks nest with
-the first registered outermost.
-
-Usage accounting follows what the run actually spent. Every provider
-response behind a `wrapModelCall` counts, however many times the wrapper
-calls its handler, and usage a wrapper adds to the response it returns
-(for its own side call, say) counts too: per field, the run is charged
-the larger of the provider total and the returned usage, so a wrapper
-cannot hide provider tokens by returning less. A cached response returned
-without calling the handler is charged exactly the usage it carries, so
-return `usage = null` (or `Usage()`) for a cache hit that should cost
-nothing.
-
-For reusable middleware, implement the `AgentMiddleware` interface instead —
-every hook has a no-op default, so you override only what you need:
-
-```kotlin
-class AuditMiddleware : AgentMiddleware<Unit> {
-    override suspend fun wrapModelCall(
-        request: ModelRequest,
-        context: Unit,
-        handler: suspend (ModelRequest) -> ModelResponse,
-    ): ModelResponse {
-        val started = System.nanoTime()
-        val response = handler(request)
-        metrics.recordModelCall(System.nanoTime() - started, response.usage)
-        return response
-    }
-}
-```
-
-Lower-level types a reusable middleware may meet:
-
-- A middleware contributes tools by overriding `tools`; build the
-  list with `ToolsBuilder<C>().apply { readTool<...>(...) }.build()`,
-  or `add(tool)` an already built `Tool`.
-- `ToolCallRequest` (`call`, `tool`, `runId`, `name`, `arguments`,
-  `idempotencyKey`) is what `wrapToolCall` receives. Pass it to
-  `handler` unchanged: a changed copy fails the run with `KAIT-E119`,
-  because the gate approved the original.
-- `currentCoroutineContext()[KaitRun]` is the per-run scope: `id`, a
-  mutable `attributes` map shared by every middleware in the run, and
-  `counter(name)`. Prefix your keys so they cannot collide with
-  another middleware's.
-- `ToolSpec` (`name`, `description`, `parameters` JSON schema) is how
-  a tool appears in `ModelRequest.tools`; `GuardrailStage` (`Input`,
-  `Output`) is `GuardrailTripwireException.stage`;
-  `CleanupTimeoutException` (`KAIT-E107`) is thrown when `afterAgent`
-  cleanup runs past `cleanupTimeout`.
-- `RetryMiddleware`, `ModelCallLimitMiddleware`, and
-  `ToolCallLimitMiddleware` are the classes behind the factories
-  below; use the factories.
-
-Built-in middleware ships as factory functions, each tied to a
-production need: `retryMiddleware()` (429/5xx/network retries with
-jittered backoff — already on by default via `retries`; never
-replays a stream after its first `Token`),
-`modelCallLimitMiddleware(limit)` (cost guardrail; counts every
-logical model call per run; built-in retries repeat
-only the provider call inside it, capped by `maxProviderAttempts`), and
-`toolCallLimitMiddleware(limit)` (runaway-loop guardrail; counted
-per run, so one shared instance is safe across concurrent
-requests). Register them with `middleware { use(retryMiddleware()) }`.
-Budgets, guardrails, tool limits, write checks, listeners, and
-summarization are covered in [Production middleware](#production-middleware).
-
-State returned by hooks is honored: an `afterModel` hook that
-rewrites the assistant message controls the result text and which
-tool calls execute (removing tool calls blocks them, with no orphan
-tool results), and an `afterAgent` replacement is what `invoke`
-returns, `Completed` carries, and history saves.
-
-To reject an answer and ask the model again, call `reask` inside
-`afterModel` (experimental, opt-in; see [API stability](#api-stability)). The rejected answer never becomes part of the
-conversation: it is not returned or saved, and its tool calls never
-run. Each re-ask costs a step and counts in usage; after
-`maxReasks` (default 2) rejections the run fails with
-`AnswerRejectedException` (`KAIT-E121`).
-
-```kotlin
-middleware {
-    afterModel { state ->
-        val answer = state.messages.lastOrNull() as? Message.Assistant
-        if (answer != null && answer.text.length > 600) {
-            reask("Answer in at most three sentences.")
-        }
-        state
-    }
-}
-```
-
-One caveat: by default streamed `Token` events are delivered
-before `afterModel` runs, so a hook cannot retract them, and a
-`reask` on a stream fails (`KAIT-E122`). Set
-`streamOnlyAcceptedText = true` and each answer's text is sent
-only after `afterModel` accepted it, as the hooks left it; tool
-events stay live. An `afterAgent` rewrite is never streamed:
-`Completed` and saved history carry it, but tokens already sent
-do not, so redact in `afterModel`, not `afterAgent`. The trade is latency: text arrives when the
-answer is complete instead of word by word.
-
-Things that surprise:
-
-- Tokens reach the client before `wrapModelCall` and `afterModel` see
-  the response, unless `streamOnlyAcceptedText = true` (above).
-- Appending a user message in `afterModel` without `reask` fails
-  (`KAIT-E122`): it would never be answered. A removed answer ends
-  the run with `""`.
-- A middleware wrapping another must forward its `tools`, read once at
-  build time; a tool not forwarded is silently missing.
-- A `Deny` from `allow` or `restrictTools` does not pause the run: the
-  model gets an error result and continues (`ToolDeniedException` with
-  `throwOnToolError = true`).
-- On `Agent<C>` the second positional `invoke` argument is the context:
-  with `C = String`, `invoke(message, "conv-1")` uses no conversation.
-- A route you write yourself must namespace `conversationId` under the
-  authenticated principal with `conversationIdFor(principalId, conversationId)`,
-  as `kaitAgent` does ([Writing your own route](#writing-your-own-route)).
-
-## Production middleware
-
-The guardrails a production chatbot needs ship as more factory
-functions. Each one is ordinary middleware: register it with
-`use(...)`, combine as many as you need, and share one instance
-across requests — per-run state lives in the run, never on the
-instance.
-
-`budgetMiddleware` is in `kait-core`. The
-others are written against the public API and live in the optional
-`kait-middleware` artifact (same `dev.ryvn.kait` package, so imports
-do not change); add
-`implementation("io.github.ryvn-dev:kait-middleware:0.1.0-alpha.1")`
-to use them. Their exceptions, `GuardrailTripwireException` and
-`ToolTimeoutException`, stay in `kait-core`.
-
-| Factory | Module | Default | On a hit |
-|---|---|---|---|
-| `budgetMiddleware(maxTokens, maxCost, pricing)` | `kait-core` | no default; pass a limit | `BudgetExceededException` |
-| `inputGuardrailMiddleware(name) { text -> }` | `kait-middleware` | — | `GuardrailTripwireException` before any model call |
-| `outputGuardrailMiddleware(name) { text -> }` | `kait-middleware` | — | `GuardrailTripwireException` |
-| `toolTimeoutMiddleware(timeout, perTool)` | `kait-middleware` | `onTimeout = ErrorResult` | error result the model sees, or `ToolTimeoutException` |
-| `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result |
-| `listenerMiddleware(listener)` | `kait-middleware` | — | observes only |
-| `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`, `retries = 2`, `modelCallTimeout = null` | older history replaced by one summary |
-
-### Cost and content guardrails
-
-```kotlin
-val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
-    systemPrompt = "You are a helpful assistant."
-
-    middleware {
-        use(budgetMiddleware(
-            maxTokens = 50_000,
-            maxCost = 0.25,
-            pricing = TokenPricing(inputPerMillionTokens = 0.15, outputPerMillionTokens = 0.60),
-        ))
-        use(inputGuardrailMiddleware("no-credentials") { text ->
-            if ("password" in text.lowercase()) GuardrailResult.Tripwire("message contains a credential")
-            else GuardrailResult.Pass
-        })
-        use(outputGuardrailMiddleware("no-internal-hosts") { text ->
-            if ("corp.internal" in text) GuardrailResult.Tripwire("answer names an internal host")
-            else GuardrailResult.Pass
-        })
-    }
-}
-```
-
-`budgetMiddleware` counts the run's usage against `maxTokens`,
-`maxCost` (priced by `TokenPricing`), or both. The budget is a soft
-ceiling: it is checked before each model call and before tools run,
-so the call that crosses the limit completes and a run can overshoot
-by one model call. A final answer that crosses the limit is still
-returned. When a provider reports no usage, the call is estimated
-with `TokenEstimator.Approximate` (about four characters per token).
-
-To cap a strategy that composes several invokes, wrap it in
-`withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }`:
-every invoke inside, including parallel children and nested scopes,
-charges one shared meter (nested limits both apply). It is the same
-soft ceiling — checked before each provider call, charged after, so
-calls already in flight can overshoot — and it composes with
-per-invoke `budgetMiddleware` limits; either can stop the work.
-
-The input guardrail checks the latest user message once, before the
-first model call; a tripwire throws and saves nothing to history.
-The output guardrail checks every final answer (responses that call
-tools are skipped) and is never retried. Under `invoke` a blocked
-answer is never returned. Under `stream()` the check runs after the
-response is complete, so its tokens were already delivered: the
-flow then throws instead of emitting `Completed`. If a client must
-never see blocked text, set `streamOnlyAcceptedText = true`: text is
-held until the check passes, so a blocked answer sends no `Token`.
-Exception messages name the
-guardrail and your reason, never the checked text.
-
-### Tool timeouts, output limits, and write checks
-
-```kotlin
-val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
-    tools {
-        readTool<OrderQuery>("search_orders", "Search a customer's orders") { input, _ ->
-            orders.search(input.customerId)
-        }
-        writeTool<RefundInput>(
-            "issue_refund",
-            "Refund an order",
-            allow = { input, _ ->
-                if (refundPolicy.allows(input)) ToolDecision.Allow
-                else ToolDecision.Deny("refunds over the limit need a human")
-            },
-        ) { input, _ -> payments.refund(input.orderId) }
-    }
-
-    middleware {
-        use(toolTimeoutMiddleware(10.seconds, perTool = mapOf("search_orders" to 30.seconds)))
-        use(toolOutputLimitMiddleware(maxChars = 8_000))
-    }
-}
-```
-
-These limits act at the tool boundary. A timed-out tool is
-cancelled and the model receives an error result it can react to
-(`onTimeout = ToolTimeoutBehavior.Throw` fails the run with
-`ToolTimeoutException` instead); cancellation is cooperative, so
-blocking code must be interruptible, and side effects that already
-happened are not undone. The run `timeout` still bounds the whole
-invoke and surfaces as `KaitTimeoutException`. The output limit
-trims the result the model sees after the tool returns, with a
-notice asking for a narrower request; it does not bound what the
-tool fetches, and `onOverflow = ToolOutputOverflow.ErrorResult`
-replaces oversized output with an error result.
-
-Middleware does not decide whether a tool call may run.
-A `writeTool` must pass `allow`, which receives the decoded input
-and the run context and returns `ToolDecision.Allow` or
-`ToolDecision.Deny(reason)`. A rule for every tool goes on the
-agent: `restrictTools("name") { request, context -> ToolDecision.Allow }`.
-Both run in the core gate before any `wrapToolCall` middleware: the
-tool's own `allow` first, then each `restrictTools` rule in
-registration order, and the first `Deny` stops the call. A denied
-call never runs, never reaches the middleware chain (a caching
-middleware cannot answer it, and `toolCallLimitMiddleware` does not
-count it), and the model sees `Error: tool call denied: <reason>`;
-with `throwOnToolError = true` the run fails with
-`ToolDeniedException` instead. An `allow` or rule that throws
-denies the call. `allow` is a `suspend` function, so it can ask a
-person and wait for the answer; the wait counts against the run
-`timeout` (120 seconds by default). A run cannot be paused, stored,
-and continued later. Side-effecting tools can dedupe retried runs on
-`ToolCallRequest.idempotencyKey`.
-
-### Run observability
-
-```kotlin
-class MetricsListener : AgentListener<Unit> {
-    override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
-        metrics.recordModelCall(call.duration, call.usage, failed = call.error != null)
-    }
-
-    override suspend fun onToolCall(call: ToolCallRecord, context: Unit) {
-        metrics.recordToolCall(call.name, call.duration, call.isError)
-    }
-
-    override suspend fun onRunEnd(run: RunSummary, context: Unit) {
-        metrics.recordRun(run.steps, run.usage)
-    }
-}
-
-val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
-    middleware { use(listenerMiddleware(MetricsListener())) }
-}
-```
-
-`AgentListener` has four no-op callbacks: `onRunStart`,
-`onModelCall`, `onToolCall`, and `onRunEnd`, which also runs when the
-run fails; `RunSummary.end` is `RunEnd.Completed`, `Failed(error)`,
-or `Cancelled`. Middleware `afterAgent { state, end, context -> ... }` sees
-the same `RunEnd`; state replacements are adopted only on completion. Each model call is recorded once, with its duration, usage,
-and error. The built-in retries run inside that call: an attempt that
-fails and is retried successfully is not recorded on its own;
-`call.attempts` counts the provider attempts behind the call
-(retries and the final attempt included), and the duration covers
-every attempt. Listeners observe
-only. Callbacks run inline, so keep them fast; a listener failure
-never changes the run (it goes to `onListenerError`, and on a failed
-call it is also attached to the original error as suppressed) unless
-you pass `onListenerFailure = ListenerFailureBehavior.Throw` for a
-mandatory audit sink. Cancellation always propagates and is not
-recorded as a failed model or tool call; `onRunEnd` still reports
-`RunEnd.Cancelled`.
-
-### Long conversations
-
-```kotlin
-val summarizer = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
-
-val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
-    checkpointer = InMemoryCheckpointer()
-    middleware {
-        use(summarizationMiddleware(summarizer, triggerTokens = 60_000))
-    }
-}
-```
-
-Before each model call, if the estimated history reaches
-`triggerTokens`, older messages are replaced by one summary and at
-least the last `keepMessages` (default 20) are kept, starting at a user
-message so tool calls stay paired with their results. The summary
-comes from the model you pass explicitly; it is never streamed as
-tokens, its usage is added to the run, and the compacted history is
-what the checkpointer saves. A summary call that fails fails the run
-and leaves stored history untouched. The summary call has its own
-`retries` (default 2) and `modelCallTimeout` (default `null`: only
-the run `timeout` bounds it); an attempt over `modelCallTimeout` is
-retried, then the run throws `KaitTimeoutException` with
-`perModelCall = true`. If the kept messages alone are
-still over the trigger, the run does not compact again while it
-stays over; it compacts again once history drops under and grows
-back. Token counts are estimates (`TokenEstimator.Approximate` by
-default); pass your own `estimator` for an exact tokenizer.
-
-## Typed per-request context
-
-One agent instance should serve every request. Pass per-run context —
-user, tenant, request id — as a typed value instead of closing over
-request state in tools and hooks:
-
-```kotlin
-data class RequestContext(val userId: String, val tenantId: String)
-
-val agent = createAgent<RequestContext> {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
-    tools {
-        readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
-            accounts.find(input.accountId, tenantId = context.tenantId)
-        }
-    }
-    middleware {
-        beforeAgent { state, context ->
-            audit.log(context.userId, state.messages.size)
-            state
-        }
-    }
-}
-
-// In a Ktor handler, per request:
-val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
-```
-
-Context is passed per call, reaches every tool and hook, and is never
-stored in agent state or conversation history. Without
-`createAgent<Ctx>`, everything works exactly as in the quickstart.
 
 ## Structured output
 
@@ -833,6 +406,38 @@ parallel. Waiting for a busy thread counts toward the invoke
 `timeout`. If saving history fails after a run completes,
 Kait throws `CheckpointException` with the finished answer attached
 as `exception.result` instead of silently losing it.
+
+## Typed per-request context
+
+One agent instance should serve every request. Pass per-run context —
+user, tenant, request id — as a typed value instead of closing over
+request state in tools and hooks:
+
+```kotlin
+data class RequestContext(val userId: String, val tenantId: String)
+
+val agent = createAgent<RequestContext> {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    tools {
+        readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
+            accounts.find(input.accountId, tenantId = context.tenantId)
+        }
+    }
+    middleware {
+        beforeAgent { state, context ->
+            audit.log(context.userId, state.messages.size)
+            state
+        }
+    }
+}
+
+// In a Ktor handler, per request:
+val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
+```
+
+Context is passed per call, reaches every tool and hook, and is never
+stored in agent state or conversation history. Without
+`createAgent<Ctx>`, everything works exactly as in the quickstart.
 
 ## Ktor integration
 
@@ -1035,6 +640,18 @@ stream, a failure after the `200` arrives as the terminal `error`
 event, so only the JSON route needs `kaitHttpError`. Request
 validation is yours: the built-in routes also reject a blank
 `message` and a `conversationId` over 128 characters.
+
+## Production controls
+
+Opt in to each control in the builder; [docs/production.md](docs/production.md) has the full contract.
+
+- **Budgets:** `budgetMiddleware` caps a run's tokens or cost, and `withBudget { }` caps several invokes together ([details](docs/production.md#cost-and-content-guardrails)).
+- **Call limits:** `modelCallLimitMiddleware(limit)` and `toolCallLimitMiddleware(limit)` stop runaway loops ([details](docs/production.md#advanced-middleware-hooks)).
+- **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](docs/production.md#cost-and-content-guardrails)).
+- **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](docs/production.md#tool-timeouts-output-limits-and-write-checks)).
+- **Run observability:** `listenerMiddleware` reports every model call, tool call, and run end to your `AgentListener` ([details](docs/production.md#run-observability)).
+- **Summarization:** `summarizationMiddleware` replaces older history with one summary from a model you pass ([details](docs/production.md#long-conversations)).
+- **Custom hooks:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`, and `afterAgent` cover anything else ([details](docs/production.md#advanced-middleware-hooks)).
 
 ## Testing without an API key
 
