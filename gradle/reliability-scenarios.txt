@@ -105,3 +105,6 @@ class dev.ryvn.kait.ApprovalAndBudgetContractTest = matched only
 class dev.ryvn.kait.ktor.ChatDtoContractTest = matched only
 class dev.ryvn.kait.middleware.MiddlewareValidationTest = matched only
 class dev.ryvn.kait.test.FakeModelContractTest = matched only
+class dev.ryvn.kait.ApprovalCallBorrowTest = approval/guardrail/budget
+class dev.ryvn.kait.ContentAndEventRoundTripTest = matched only
+class dev.ryvn.kait.RetryCapAndUnmanagedPortTest = retry
