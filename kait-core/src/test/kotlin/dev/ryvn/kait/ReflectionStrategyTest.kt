@@ -17,40 +17,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @Serializable
-private data class ReflectionCritique(val approved: Boolean, val feedback: String)
-
-@Serializable
 private data class ReflectionOrderInput(val item: String)
 
 private data class ReflectionCaller(val canPublish: Boolean)
 
 class ReflectionStrategyTest {
-
-    private suspend fun reflect(
-        writer: Agent<ReflectionCaller>,
-        critic: Agent<ReflectionCaller>,
-        publisher: Agent<ReflectionCaller>,
-        topic: String,
-        caller: ReflectionCaller,
-        maxRounds: Int = 3,
-    ): Pair<String, Usage> {
-        var draft = writer.invoke("Draft: $topic", caller)
-        var usage = draft.usage
-        repeat(maxRounds) {
-            val reviewed = critic.invokeStructured<ReflectionCritique>(
-                "Critique: ${draft.text}", caller,
-            )
-            usage += reviewed.usage
-            val critique = reviewed.value
-            if (critique.approved) {
-                val published = publisher.invoke("Publish: ${draft.text}", caller)
-                return published.text to usage + published.usage
-            }
-            draft = writer.invoke("Revise: ${draft.text}. Feedback: ${critique.feedback}", caller)
-            usage += draft.usage
-        }
-        return draft.text to usage
-    }
 
     private fun agent(model: FakeModel, published: MutableList<String>? = null): Agent<ReflectionCaller> =
         createAgent<ReflectionCaller> {
@@ -86,7 +57,7 @@ class ReflectionStrategyTest {
             ),
             published,
         )
-        val (answer, usage) = reflect(writer, critic, publisher, "restock note", ReflectionCaller(true))
+        val (answer, usage) = reflectionStrategy(writer, critic, publisher, "restock note", ReflectionCaller(true))
         assertEquals("published draft two", answer)
         assertEquals(listOf("draft two"), published)
         assertEquals(Usage(60, 30), usage)
@@ -104,7 +75,7 @@ class ReflectionStrategyTest {
         )
         val publisherModel = FakeModel.scripted("unreachable")
         val publisher = agent(publisherModel, published)
-        val (answer, _) = reflect(writer, critic, publisher, "note", ReflectionCaller(true), maxRounds = 2)
+        val (answer, _) = reflectionStrategy(writer, critic, publisher, "note", ReflectionCaller(true), maxRounds = 2)
         assertEquals("draft three", answer)
         assertTrue(published.isEmpty())
         assertTrue(publisherModel.requests.isEmpty())
@@ -122,7 +93,7 @@ class ReflectionStrategyTest {
             ),
             published,
         )
-        val (answer, _) = reflect(writer, critic, publisher, "note", ReflectionCaller(false))
+        val (answer, _) = reflectionStrategy(writer, critic, publisher, "note", ReflectionCaller(false))
         assertEquals("cannot publish", answer)
         assertTrue(published.isEmpty())
     }
@@ -151,7 +122,7 @@ class ReflectionStrategyTest {
                 }
             }
         }
-        val job = async { reflect(writer, critic, publisher, "note", ReflectionCaller(true)) }
+        val job = async { reflectionStrategy(writer, critic, publisher, "note", ReflectionCaller(true)) }
         started.await()
         job.cancel()
         assertFailsWith<CancellationException> { job.await() }

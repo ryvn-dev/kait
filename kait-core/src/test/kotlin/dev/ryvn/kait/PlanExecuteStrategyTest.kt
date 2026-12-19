@@ -17,35 +17,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @Serializable
-private data class PlanExecuteStep(val action: String, val item: String)
-
-@Serializable
-private data class PlanExecutePlan(val steps: List<PlanExecuteStep>)
-
-@Serializable
 private data class PlanExecuteOrderInput(val item: String)
 
 private data class PlanExecuteCaller(val canOrder: Boolean)
 
 class PlanExecuteStrategyTest {
-
-    private suspend fun planAndExecute(
-        planner: Agent<PlanExecuteCaller>,
-        executor: Agent<PlanExecuteCaller>,
-        goal: String,
-        caller: PlanExecuteCaller,
-    ): Pair<String, Usage> {
-        val planned = planner.invokeStructured<PlanExecutePlan>("Plan: $goal", caller)
-        val plan = planned.value
-        var usage = planned.usage
-        val outcomes = mutableListOf<String>()
-        for (step in plan.steps) {
-            val result = executor.invoke("Do ${step.action} for ${step.item}", caller)
-            usage += result.usage
-            outcomes += result.text
-        }
-        return outcomes.joinToString("; ") to usage
-    }
 
     private fun planner(vararg replies: String): Agent<PlanExecuteCaller> = createAgent<PlanExecuteCaller> {
         model = FakeModel.scripted(*replies)
@@ -85,7 +61,7 @@ class PlanExecuteStrategyTest {
             ),
             executed,
         )
-        val (answer, usage) = planAndExecute(planner, executor, "restock", PlanExecuteCaller(true))
+        val (answer, usage) = planExecuteStrategy(planner, executor, "restock", PlanExecuteCaller(true))
         assertEquals("ordered chicken", answer)
         assertEquals(listOf("chicken"), executed)
         assertEquals(Usage(30, 15), usage)
@@ -105,10 +81,10 @@ class PlanExecuteStrategyTest {
         )
         val executor = executor(executorModel, executed)
         val caller = PlanExecuteCaller(false)
-        val (first, _) = planAndExecute(planner, executor, "restock", caller)
+        val (first, _) = planExecuteStrategy(planner, executor, "restock", caller)
         assertEquals("cannot order", first)
         assertTrue(executed.isEmpty())
-        val (second, _) = planAndExecute(planner, executor, "restock without ordering", caller)
+        val (second, _) = planExecuteStrategy(planner, executor, "restock without ordering", caller)
         assertEquals("", second)
         assertTrue(executed.isEmpty())
         assertEquals(2, plannerModel.requests.size)
@@ -139,7 +115,7 @@ class PlanExecuteStrategyTest {
             executed,
             maxTokens = 40,
         )
-        val (_, usage) = planAndExecute(planner, executor, "restock", PlanExecuteCaller(true))
+        val (_, usage) = planExecuteStrategy(planner, executor, "restock", PlanExecuteCaller(true))
         assertEquals(listOf("a", "b"), executed)
         assertEquals(Usage(50, 25), usage)
         assertEquals(75, usage.totalTokens)
@@ -168,7 +144,7 @@ class PlanExecuteStrategyTest {
             }
         }
         val planner = planner("""{"steps":[{"action":"order","item":"a"}]}""")
-        val job = async { planAndExecute(planner, executor, "restock", PlanExecuteCaller(true)) }
+        val job = async { planExecuteStrategy(planner, executor, "restock", PlanExecuteCaller(true)) }
         started.await()
         job.cancel()
         assertFailsWith<CancellationException> { job.await() }

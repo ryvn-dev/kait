@@ -1,0 +1,56 @@
+package dev.ryvn.kait
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+internal data class PlanExecuteStep(val action: String, val item: String)
+
+@Serializable
+internal data class PlanExecutePlan(val steps: List<PlanExecuteStep>)
+
+@Serializable
+internal data class ReflectionCritique(val approved: Boolean, val feedback: String)
+
+internal suspend fun <C> planExecuteStrategy(
+    planner: Agent<C>,
+    executor: Agent<C>,
+    goal: String,
+    caller: C,
+): Pair<String, Usage> {
+    val planned = planner.invokeStructured<PlanExecutePlan>("Plan: $goal", caller)
+    val plan = planned.value
+    var usage = planned.usage
+    val outcomes = mutableListOf<String>()
+    for (step in plan.steps) {
+        val result = executor.invoke("Do ${step.action} for ${step.item}", caller)
+        usage += result.usage
+        outcomes += result.text
+    }
+    return outcomes.joinToString("; ") to usage
+}
+
+internal suspend fun <C> reflectionStrategy(
+    writer: Agent<C>,
+    critic: Agent<C>,
+    publisher: Agent<C>,
+    topic: String,
+    caller: C,
+    maxRounds: Int = 3,
+): Pair<String, Usage> {
+    var draft = writer.invoke("Draft: $topic", caller)
+    var usage = draft.usage
+    repeat(maxRounds) {
+        val reviewed = critic.invokeStructured<ReflectionCritique>(
+            "Critique: ${draft.text}", caller,
+        )
+        usage += reviewed.usage
+        val critique = reviewed.value
+        if (critique.approved) {
+            val published = publisher.invoke("Publish: ${draft.text}", caller)
+            return published.text to usage + published.usage
+        }
+        draft = writer.invoke("Revise: ${draft.text}. Feedback: ${critique.feedback}", caller)
+        usage += draft.usage
+    }
+    return draft.text to usage
+}
