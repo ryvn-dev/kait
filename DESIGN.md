@@ -325,6 +325,7 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E211 | External side-effecting tool registered without allow (`KaitConfigurationException`) |
   | KAIT-E212 | Content part the provider cannot send; refused instead of dropped (`KaitConfigurationException`) |
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
+  | KAIT-E214 | Retry backoff (`initialBackoff`, `maxBackoff`) zero or negative; retry middleware not built (`KaitConfigurationException`) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

@@ -1,6 +1,7 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.LimitExceededException
@@ -27,9 +28,9 @@ import java.util.concurrent.atomic.AtomicInteger
 public class RetryMiddleware<C>(
     /** Maximum retries after the first attempt; default 3. */
     public val maxRetries: Int = 3,
-    /** First retry delay before jitter; default 200 milliseconds. */
+    /** First retry delay before jitter; default 200 milliseconds, must be positive (else KAIT-E214). */
     public val initialBackoff: Duration = 200.milliseconds,
-    /** Cap on retry delay; default 5 seconds. */
+    /** Cap on retry delay; default 5 seconds, must be positive (else KAIT-E214). */
     public val maxBackoff: Duration = 5.seconds,
     /** Cap honoured for provider retry-after hints; default 60 seconds. */
     public val maxRetryAfter: Duration = 60.seconds,
@@ -37,6 +38,17 @@ public class RetryMiddleware<C>(
     init {
         require(maxRetries >= 0) { "maxRetries must not be negative." }
         require(maxRetryAfter >= Duration.ZERO) { "maxRetryAfter must not be negative." }
+        requirePositiveBackoff("initialBackoff", initialBackoff)
+        requirePositiveBackoff("maxBackoff", maxBackoff)
+    }
+
+    private fun requirePositiveBackoff(name: String, value: Duration) {
+        if (value > Duration.ZERO) return
+        throw KaitConfigurationException(
+            "KAIT-E214",
+            "Retry $name must be positive, but was $value, so the retry middleware was not built. " +
+                "Pass a positive duration such as 200.milliseconds, or retries = 0 to turn retries off.",
+        )
     }
 
     override suspend fun wrapModelCall(
@@ -77,7 +89,7 @@ public class RetryMiddleware<C>(
     }
 }
 
-/** Creates retry middleware with the given bounds. */
+/** Creates retry middleware with the given bounds; a zero or negative backoff fails with KAIT-E214. */
 public fun <C> retryMiddleware(
     maxRetries: Int = 3,
     initialBackoff: Duration = 200.milliseconds,

@@ -17,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -38,6 +39,24 @@ class RetryCapAndUnmanagedPortTest {
         assertFailsWith<IllegalArgumentException> { RetryMiddleware<Unit>(maxRetries = -1) }
         assertFailsWith<IllegalArgumentException> {
             RetryMiddleware<Unit>(maxRetryAfter = (-1).milliseconds)
+        }
+    }
+
+    @Test
+    fun `zero or negative retry backoff is rejected with KAIT-E214 by the class and the factory`() {
+        val builds = listOf<Pair<String, () -> Any>>(
+            "initialBackoff" to { RetryMiddleware<Unit>(initialBackoff = Duration.ZERO) },
+            "initialBackoff" to { RetryMiddleware<Unit>(initialBackoff = (-1).milliseconds) },
+            "maxBackoff" to { RetryMiddleware<Unit>(maxBackoff = Duration.ZERO) },
+            "maxBackoff" to { RetryMiddleware<Unit>(maxBackoff = (-1).milliseconds) },
+            "initialBackoff" to { retryMiddleware<Unit>(initialBackoff = Duration.ZERO) },
+            "maxBackoff" to { retryMiddleware<Unit>(maxBackoff = (-5).seconds) },
+        )
+        for ((name, build) in builds) {
+            val error = assertFailsWith<KaitConfigurationException> { build() }
+            assertEquals("KAIT-E214", error.code)
+            assertEquals(RunOutcome.ConfigurationError, error.outcome)
+            assertTrue(name in error.message.orEmpty(), error.message.orEmpty())
         }
     }
 
