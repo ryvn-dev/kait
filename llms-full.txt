@@ -168,9 +168,22 @@ KaitRun.attributes, Ktor helpers conversationIdFor/writeAgentSse/
 kaitHttpError. Library modules compile with explicitApi(). Roadmap proposals (not shipped): Q1
 middleware roles (Observer/Transformer/Interceptor) and kait
 doctor; Q2 feature system and four-state persistence; Q3 Nursery
-coroutine-native interaction; Q4 AX Bench; recipes. Do not
-generate code using doctor, Nursery, recipes, or middleware-role
-APIs; they do not exist yet.
+coroutine-native interaction; Q4 AX Bench; recipes. Also roadmap:
+ready-made strategies beyond the built-in loop, recipe registry,
+task-oriented coding-agent skills, capability manifest of absent
+features, labs research implementations. Do not generate code
+using doctor, Nursery, recipes, strategy, skill, or middleware-role
+APIs; they do not exist yet. Positioning: build agents at the
+speed of thought, in Kotlin. Product metric: Time to First Correct
+Agent — a hypothesis being measured (booking-agent AX benchmark,
+five cumulative stages, competitors with full official tooling),
+not a comparative claim. The three philosophies stand — Calm
+Technology, Agent Experience, thinking-order writing; speed of
+thought and TTFC express and measure them, not replace them.
+Three levels over one capability set:
+ready-to-use, composable recipes, Kotlin primitives; maturity
+labelled stable / recipes / labs. Discovery shipped: README
+compiling examples, AGENTS.md, llms files, experimental manifest.
 
 ## Links
 

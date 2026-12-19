@@ -5,10 +5,22 @@ for integrating Kait into another project.
 
 ## What Kait is
 
-A lightweight, Kotlin-native agent toolkit for JVM backends,
-designed for developers and coding agents: correctness by
-construction, simplicity by default, quiet by default and
-explicit at risk. Write tools with required allow checks, standardized KAIT-E*
+Build agents at the speed of thought, in Kotlin. A lightweight,
+Kotlin-native agent toolkit for JVM backends, designed for
+developers and coding agents: correctness by construction,
+simplicity by default, quiet by default and explicit at risk.
+The three philosophies stand: Calm Technology, Agent Experience,
+thinking-order writing. Speed of thought expresses them; Time to
+First Correct Agent (requirement to first passing agent, in time
+and repair rounds) measures them. TTFC is a hypothesis
+being measured, never a comparative claim in public text. Three
+levels over one capability set (ready-to-use, composable recipes,
+Kotlin primitives); feature maturity is labelled stable / recipes /
+labs. Shipped discovery: README examples, this file, llms.txt,
+llms-full.txt, experimental manifest. Roadmap only: strategies
+beyond the built-in loop, recipe registry, coding-agent skills,
+capability manifest of absent features, labs — do not generate
+code using them. Write tools with required allow checks, standardized KAIT-E*
 error codes, and the versioned agent manifest exist.
 Positioning is frozen to what is shipped and what is being
 measured; do not generate code using unshipped proposals.

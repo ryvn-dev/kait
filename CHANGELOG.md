@@ -13,6 +13,15 @@ bytecode, Kotlin 2.5.
 
 ### Added
 
+- Positioning and docs: "build agents at the speed of thought, in
+  Kotlin"; Time to First Correct Agent as the product metric under
+  measurement (hypothesis, not a comparative claim); three levels
+  (ready-to-use, composable recipes, Kotlin primitives) and feature
+  maturity labels (stable, recipes, labs) in README, DESIGN,
+  AGENTS, and llms files, with shipped vs roadmap stated for
+  discovery surfaces. Booking-agent example in the README, mirrored
+  in tests. No API change.
+
 - Library modules compile with Kotlin `explicitApi()`. The manifest,
   re-ask (`reask` / `maxReasks` / `streamOnlyAcceptedText`),
   `KaitRun.attributes`, and the Ktor route helpers

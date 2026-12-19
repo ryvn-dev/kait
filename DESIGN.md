@@ -8,9 +8,20 @@ decision record for maintainers.
 
 ## 1. Positioning
 
-One sentence: **a lightweight, Kotlin-native agent toolkit designed for
+One sentence: **Kait — build agents at the speed of thought, in
+Kotlin.** A lightweight, Kotlin-native agent toolkit designed for
 developers and coding agents — correctness by construction, simplicity
-by default.** Kotlin is the programming model and orchestration
+by default. The core product metric is Time to First Correct Agent:
+natural-language requirement to first executable agent passing its
+behaviour tests, in time and repair rounds (compile success,
+first-test pass, boilerplate, tool-contract violations). It is a
+hypothesis under measurement, not a claim: no comparative result
+exists yet, and public text must keep it that way until the booking
+AX benchmark (five cumulative stages, competitors with full official
+tooling) reads out. The three philosophies stand unchanged — Calm
+Technology, Agent Experience, thinking-order writing; speed of
+thought and TTFC express and measure them, they do not replace them.
+Kotlin is the programming model and orchestration
 language; the differentiation is that the obvious way to write an agent is the
 correct way, with calm defaults and risk made explicit only where it
 matters (quiet by default, explicit at risk).
@@ -37,10 +48,21 @@ The gap (observed 2026-12):
   graphs with their own DSL.
 - "Kotlin-native + lightweight + not Spring-bound" is currently unoccupied.
 
-Kait's differentiation is not feature count. It is **smallness**: the core
-depends only on coroutines and kotlinx.serialization; every provider and
-integration is a separate module; the whole agent loop is a coroutine loop
-you can read in one sitting, not a compiled graph.
+Kait's differentiation is not feature count alone, and it is not
+smallness alone. Rich, composable features lower coding-agent error
+(a missing capability gets reinvented inconsistently), while a small
+stable core keeps the contract learnable: the core depends only on
+coroutines and kotlinx.serialization; every provider and integration
+is a separate module; the whole agent loop is a coroutine loop you can
+read in one sitting, not a compiled graph. Three levels over one
+capability set — ready-to-use components, composable recipes, Kotlin
+execution primitives — with feature maturity labelled stable /
+recipes / labs. Discovery (skills, recipe registry, capability
+manifest including absent features) is a product surface, roadmap
+except the shipped manifest, AGENTS.md, llms files, and compiling
+examples. Two tracks proceed in parallel: runtime correctness, and
+visible strategies/features/recipes/labs; real-write integrations
+must pass core safety contracts before promotion.
 
 Explicit non-goals (at least before 1.0):
 
