@@ -336,16 +336,24 @@ val agent = createAgent {
 These limits act at the tool boundary. A timed-out tool is
 cancelled and the model receives an error result it can react to
 (`onTimeout = ToolTimeoutBehavior.Throw` fails the run with
-`ToolTimeoutException` instead); cancellation is cooperative, so
+`ToolTimeoutException` instead). For a write tool the outcome is
+unknown either way: `Throw` surfaces
+`UnknownToolOutcomeException` (KAIT-E123) and the error result
+carries `outcome = Unknown`, telling the model not to retry under
+a new identity. Cancellation is cooperative, so
 blocking code must be interruptible, and side effects that already
 happened are not undone. The run `timeout` still bounds the whole
 invoke and surfaces as `KaitTimeoutException`. The output limit
 trims the result the model sees after the tool returns, with a
 notice asking for a narrower request; it does not bound what the
 tool fetches, and `onOverflow = ToolOutputOverflow.ErrorResult`
-replaces oversized output with an error result.
+replaces oversized output with an error result. Error results are
+always truncated, in both modes, and the truncation notice itself
+can push the text past `maxChars`.
 
-Middleware does not decide whether a tool call may run.
+The gate, not middleware, is the authorization boundary: a
+`wrapToolCall` can short-circuit a call it was allowed to see, but
+it can never approve a call the gate denied.
 A `writeTool` must pass `allow`, which receives the decoded input
 and the run context and returns `ToolDecision.Allow` or
 `ToolDecision.Deny(reason)`. A rule for every tool goes on the
@@ -353,16 +361,20 @@ agent: `restrictTools("name") { request, context -> ToolDecision.Allow }`.
 Both run in the core gate before any `wrapToolCall` middleware: the
 tool's own `allow` first, then each `restrictTools` rule in
 registration order, and the first `Deny` stops the call. A denied
-call never runs, never reaches the middleware chain (a caching
+call never runs and never reaches `wrapToolCall` (a caching
 middleware cannot answer it, and `toolCallLimitMiddleware` does not
-count it), and the model sees `Error: tool call denied: <reason>`;
+count it; `onToolRejected` hooks still observe it), and the model sees `Error: tool call denied: <reason>`;
 with `throwOnToolError = true` the run fails with
 `ToolDeniedException` instead. An `allow` or rule that throws
 denies the call. `allow` is a `suspend` function, so it can ask a
 person and wait for the answer; the wait counts against the run
-`timeout` (120 seconds by default). A run cannot be paused, stored,
-and continued later. Side-effecting tools can dedupe retried runs on
-`ToolCallRequest.idempotencyKey`.
+`timeout` (120 seconds by default), and `toolTimeoutMiddleware`
+does not bound that wait. The built-in loop cannot be paused,
+stored, and continued later; the experimental durable step
+(docs/durable-steps.md) is the resumable boundary. Side-effecting
+tools can dedupe retried runs on a declared
+`ToolCallRequest.idempotencyKey`; the default fallback key is the
+operation id, which changes every run.
 
 ### Run observability
 
