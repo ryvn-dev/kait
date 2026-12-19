@@ -175,6 +175,7 @@ APIs; they do not exist yet.
 ## Links
 
 - README.md — full guide, comparison table, FAQ
+- docs/production.md — retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
 - DESIGN.md — positioning, principles, milestones
 - examples/live-test — real-endpoint smoke test
 - examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
