@@ -225,7 +225,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | Module | Contents | Dependencies |
 |---|---|---|
 | `kait-core` | `createAgent` DSL, agent loop, middleware hooks, read/write tools and restrictions, experimental manifest, state, checkpointer interface, errors, retry, call limits, budget | coroutines, kotlinx.serialization |
-| `kait-middleware` | Optional middleware (compiled as a friend module of kait-core for the budget-scope entry; otherwise public API): guardrails, tool timeout, tool output limit, listener, summarization | kait-core |
+| `kait-middleware` | Optional middleware, public API only: guardrails, tool timeout, tool output limit, listener, summarization | kait-core |
 | `kait-openai` | OpenAI-compatible provider (OpenAI, Ollama, vLLM, OpenRouter, …) | kait-core, Ktor client |
 | `kait-ktor` | Ktor plugin, `/chat` JSON and SSE routes | kait-core, Ktor server |
 | `kait-test` | `FakeModel`: scripted replies, tool calls, streaming, errors | kait-core |
@@ -303,6 +303,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E122 | reask misuse: blank feedback, stale turn, stream without streamOnlyAcceptedText, or appended user message (`KaitConfigurationException`) |
   | KAIT-E123 | Write outcome unknown; reconcile intent identity before retry (`UnknownToolOutcomeException`) |
   | KAIT-E124 | Conversation version conflict; stale save rejected, turn not re-run (`ConversationVersionConflictException`) |
+  | KAIT-E125 | `KaitRun.callModel` called after its run ended; model not called (`KaitConfigurationException`) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry without an idempotency key |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost |
@@ -624,6 +625,19 @@ boundary. `listenerMiddleware` observes only.
 model and records in the run scope that the kept tail is still over
 the trigger, so it does not compact again in that run until history
 drops under it.
+
+Every model call made during a run goes through one metered path.
+Middleware and tools call another model with `KaitRun.callModel`
+(experimental), whatever the model instance: the call takes the same
+terminal as the agent's own calls, so provider attempts, the budget
+scope, `modelCallTimeout` and `retries` apply, and its usage is added
+to the run usage before the next hook or check reads it. It skips the
+other `wrapModelCall` middleware, so an output guardrail that asks a
+judge model does not re-enter itself and `modelCallLimitMiddleware`
+counts only the agent's calls. `budgetMiddleware` stays a soft
+ceiling: a call made after its check in the same step is seen at the
+next check. A direct `ChatModel.complete` call bypasses all of this and
+is not metered. After the run ends `callModel` fails with KAIT-E125.
 
 ## 6. Milestones
 

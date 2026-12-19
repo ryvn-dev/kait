@@ -167,11 +167,13 @@ section at tag time (RELEASING.md).
   `streamOnlyAcceptedText = true`, which holds each answer's text
   until `afterModel` accepts it. `AgentMiddleware.afterModel` now
   takes a `ModelTurn` first parameter; DSL lambdas are unchanged.
-- `summarizationMiddleware(modelCallTimeout = ...)` bounds each
-  summary attempt; an attempt over it is retried, then the run throws
-  `KaitTimeoutException` (KAIT-E103, `perModelCall = true`). The
-  summary request stays outside the agent's `modelCallTimeout` and
-  `maxProviderAttempts`; without it only `timeout` bounds it.
+- Experimental `KaitRun.callModel(request)`: middleware and tools
+  call any model during a run through the agent's own metered path,
+  so usage, `withBudget`, `budgetMiddleware`, `maxProviderAttempts`,
+  `modelCallTimeout`, and `retries` count it; other `wrapModelCall`
+  middleware does not run on it. A direct `ChatModel.complete` call is
+  not metered. Called after its run ended it throws
+  `KaitConfigurationException` (KAIT-E125) without calling the model.
 - kait-ktor helpers for routes you write yourself:
   `conversationIdFor(principalId, conversationId)` namespaces a
   client conversation id under the authenticated principal,
@@ -207,6 +209,11 @@ section at tag time (RELEASING.md).
 - The `kait-middleware` declarations now live in package
   `dev.ryvn.kait.middleware`, so `kait-core` and `kait-middleware` no
   longer share a package and both jars work on the Java module path.
+- `summarizationMiddleware` sends its summary request through
+  `KaitRun.callModel`: the agent's `retries`, `modelCallTimeout`, and
+  `maxProviderAttempts` now govern it and `providerAttempts` counts
+  it. Its own `retries` and `modelCallTimeout` parameters are removed,
+  and `kait-middleware` is no longer a friend module of `kait-core`.
 
 ### Known limitations
 

@@ -115,7 +115,8 @@ suspend fun main() {
   `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`,
   `listenerMiddleware(AgentListener)`,
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no
-  second compaction in a run while still over the trigger). Tool
+  second compaction in a run while still over the trigger; its
+  request goes through `KaitRun.callModel`). Tool
   limits act at the tool boundary. Budget is in kait-core; the
   others need the `kait-middleware` artifact.
 - Whether a tool call may run is decided in the core gate, never by
@@ -172,7 +173,7 @@ standardized KAIT-E* error codes, versioned agent manifest
 (agent.manifestJson()).
 Experimental opt-in (@OptIn(ExperimentalKaitApi::class), may change
 before 1.0): manifest, reask/maxReasks/streamOnlyAcceptedText,
-KaitRun.attributes, Ktor helpers conversationIdFor/writeAgentSse/
+KaitRun.attributes, KaitRun.callModel, Ktor helpers conversationIdFor/writeAgentSse/
 kaitHttpError. Library modules compile with explicitApi(). Roadmap proposals (not shipped): Q1
 middleware roles (Observer/Transformer/Interceptor) and kait
 doctor; Q2 feature system and four-state persistence; Q3 Nursery
@@ -366,17 +367,28 @@ is recorded as failed (error is the TimeoutCancellationException),
 and onRunEnd and afterAgent see RunEnd.Failed(KaitTimeoutException).
 
 summarizationMiddleware(model, triggerTokens, keepMessages = 20,
-estimator, summaryPrompt, retries = 2, modelCallTimeout = null):
-before a model call at or over triggerTokens, older history becomes
+estimator, summaryPrompt): before a model call at or over
+triggerTokens, older history becomes
 one summary from the explicit model; at least keepMessages recent messages are kept,
 starting at a user message. Summary usage is added to the run; the
 summary is never streamed; compacted history is what is saved. No
 second compaction in a run while still over the trigger. The summary
-request is outside the agent's model-call chain: the agent's
-modelCallTimeout, retries and maxProviderAttempts do not apply and
-providerAttempts does not count it. Only timeout bounds it unless you
-pass modelCallTimeout here; an attempt over it is retried, then the
-run throws KaitTimeoutException with perModelCall = true.
+request goes through KaitRun.callModel: the agent's modelCallTimeout,
+retries, maxProviderAttempts and withBudget apply and
+providerAttempts counts it; an attempt over modelCallTimeout is
+retried, then the run throws KaitTimeoutException with
+perModelCall = true.
+
+KaitRun.callModel(request) (experimental): a model call made by
+middleware or a tool during a run, any model instance, read from
+currentCoroutineContext()[KaitRun]. It takes the agent's own metered
+path: usage is added to the run usage (budgetMiddleware sees it at its
+next check), withBudget is charged, maxProviderAttempts and
+providerAttempts count it, modelCallTimeout and retries apply. Other
+wrapModelCall middleware does not run on it, so an output guardrail
+asking a judge does not re-enter itself. A direct ChatModel.complete
+call is not metered. After the run ends it throws
+KaitConfigurationException KAIT-E125 and the model is not called.
 
 ### Typed context (Ktor chatbot pattern)
 
@@ -472,7 +484,7 @@ to 60 s) and ProviderException with a 5xx status or no status
 cancellation, or a stream after its first chunk. Up to retries + 1
 provider requests per model call, backoff from 200 ms doubling to at
 most 5 s, jittered; maxProviderAttempts caps requests per run
-(summarizationMiddleware requests are not counted). The
+(including KaitRun.callModel requests such as the summary call). The
 built-in retry is the innermost wrapModelCall, so user hooks,
 modelCallLimitMiddleware and listenerMiddleware see one call (one
 listener record). use(retryMiddleware(...)) replaces it at the

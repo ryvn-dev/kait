@@ -59,10 +59,8 @@ machine-readable summary.
   public API without explicit visibility and return types.
 - `kait-middleware` holds middleware that can be written against
   kait-core's public API (guardrails, tool timeout and output limit,
-  listener, summarization). It depends only on kait-core and uses no
-  `internal` member except the budget-scope entry
-  (`checkBudgetScope`/`chargeBudgetScope`, friend module) so
-  summarization model calls obey `withBudget`; exceptions stay in kait-core because
+  listener, summarization). It depends only on kait-core's public API,
+  with no friend module; exceptions stay in kait-core because
   `KaitException` is sealed. Package `dev.ryvn.kait.middleware`, never
   `dev.ryvn.kait`: two jars that share a package fail on the Java module path.
 - Provider specifics (reasoning effort, extra request fields, auth)
@@ -140,9 +138,15 @@ machine-readable summary.
   `listenerMiddleware(AgentListener)` (observes only), and
   `summarizationMiddleware(model, triggerTokens)` (explicit model;
   no second compaction in a run while still over the trigger; its
-  request is bounded only by `timeout` unless you pass its own
-  `modelCallTimeout`, and is not counted in `maxProviderAttempts`).
-  One instance is safe to share; keep per-run state in `KaitRun`.
+  request goes through `KaitRun.callModel`, so the run's usage,
+  budget, `maxProviderAttempts`, `modelCallTimeout` and `retries`
+  apply). One instance is safe to share; keep per-run state in `KaitRun`.
+- A model call made by middleware or a tool during a run goes through
+  `currentCoroutineContext()[KaitRun]!!.callModel(request)` (experimental),
+  any model instance: usage, budget, provider attempts, `modelCallTimeout`
+  and `retries` count; `wrapModelCall` middleware does not run on it.
+  A direct `ChatModel.complete` call is not metered. After the run ends
+  it fails with KAIT-E125.
 - Hook state is honored: `afterModel` rewrites control result text
   and tool dispatch (removed tool calls do not run);
   `afterAgent` replacements reach the returned text, `Completed`,
