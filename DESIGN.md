@@ -304,6 +304,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E123 | Write outcome unknown; reconcile intent identity before retry (`UnknownToolOutcomeException`) |
   | KAIT-E124 | Conversation version conflict; stale save rejected, turn not re-run (`ConversationVersionConflictException`) |
   | KAIT-E125 | `KaitRun.callModel` called after its run ended; model not called (`KaitConfigurationException`) |
+  | KAIT-E126 | Execution store change refused; nothing written, reload the run before deciding again (`ExecutionConflictException`) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry without an idempotency key |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost |

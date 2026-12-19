@@ -401,6 +401,11 @@ private fun kaitErrorByCode(
         "Another writer saved this conversation first; this turn was not saved and was not re-run. Reload the conversation before deciding whether to apply it again.",
         retryable = false, code = code,
     )
+    "KAIT-E126" -> HttpStatusCode.Conflict to errorResponse(
+        "execution_conflict",
+        "The stored run changed first and this change was not applied. Reload the run before deciding again; never repeat a step whose outcome you cannot see.",
+        retryable = false, code = code,
+    )
     "KAIT-E111" -> HttpStatusCode.UnprocessableEntity to errorResponse(
         "budget_exceeded", "The agent exceeded its configured budget.",
         retryable = false, code = code,

@@ -24,6 +24,7 @@ Explicit mappings by KAIT code:
 | KAIT-E121 | 422 | answer_rejected | false |
 | KAIT-E123 | 409 | unknown_outcome | false |
 | KAIT-E124 | 409 | conversation_version_conflict | false |
+| KAIT-E126 | 409 | execution_conflict | false |
 | KAIT-E301 | 502 | provider_error | depends |
 | KAIT-E302 | 429 | rate_limited | true |
 
