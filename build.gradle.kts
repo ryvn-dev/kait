@@ -34,6 +34,41 @@ val cleanPreflightRepository = tasks.register<Delete>("cleanPreflightRepository"
     delete(preflightRepository)
 }
 
+// Signing material comes only from -P or ORG_GRADLE_PROJECT_ variables at run time.
+val signingConfigured = !providers.gradleProperty("signingInMemoryKey").orNull.isNullOrBlank()
+val runTimeOnlyProperties = listOf(
+    "signingInMemoryKey",
+    "signingInMemoryKeyPassword",
+    "signingInMemoryKeyId",
+    "mavenCentralUsername",
+    "mavenCentralPassword",
+)
+
+gradle.taskGraph.whenReady {
+    val storedInRepository = file("gradle.properties").takeIf { it.isFile }
+        ?.let { file -> java.util.Properties().apply { file.reader().use { load(it) } } }
+        ?.stringPropertyNames()
+        ?.filter { it in runTimeOnlyProperties }
+        .orEmpty()
+    if (storedInRepository.isNotEmpty()) {
+        throw GradleException(
+            "gradle.properties in the repository sets ${storedInRepository.sorted().joinToString()}. " +
+                "Remove it and pass credentials at run time as ORG_GRADLE_PROJECT_<name> variables (RELEASING.md).",
+        )
+    }
+    val remotePublishes = allTasks.filterIsInstance<PublishToMavenRepository>()
+        .filter { it.repository.name != "preflight" }
+    if (remotePublishes.isNotEmpty() && !signingConfigured) {
+        val repositories = remotePublishes.map { it.repository.name }.distinct().sorted().joinToString()
+        throw GradleException(
+            "Publishing to $repositories needs a signing key, and none is set. " +
+                "Set ORG_GRADLE_PROJECT_signingInMemoryKey (and ORG_GRADLE_PROJECT_signingInMemoryKeyPassword) " +
+                "in the publishing shell, see RELEASING.md step 4. " +
+                "Unsigned publishing is only allowed to build/preflight-repo (publishAllPublicationsToPreflightRepository).",
+        )
+    }
+}
+
 configure(subprojects.filter { it.path in publishedModules }) {
     apply(plugin = "com.vanniktech.maven.publish")
 
@@ -47,7 +82,7 @@ configure(subprojects.filter { it.path in publishedModules }) {
 
     configure<MavenPublishBaseExtension> {
         publishToMavenCentral()
-        if (providers.gradleProperty("signingInMemoryKey").isPresent) {
+        if (signingConfigured) {
             signAllPublications()
         }
         pom {
