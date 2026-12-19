@@ -17,18 +17,23 @@ import io.ktor.server.application.call
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.receiveText
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.response.respondTextWriter
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
@@ -42,6 +47,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 @Serializable
 data class SalesInput(val storeId: String)
@@ -51,7 +58,9 @@ data class PurchaseOrderInput(val storeId: String, val item: String, val quantit
 
 class RunContext(val runId: String, val store: RunStore)
 
-class RunState(val id: String, val message: String) {
+const val APPROVAL_TOKEN_HEADER = "X-Approval-Token"
+
+class RunState(val id: String, val message: String, val approvalToken: String = newApprovalToken()) {
     val events = MutableSharedFlow<String>(replay = 256, extraBufferCapacity = 256)
     val steps = mutableListOf<JsonObject>()
     var status: String = "running"
@@ -88,6 +97,9 @@ class RunState(val id: String, val message: String) {
         events.tryEmit(event.toString())
     }
 
+    fun acceptsApprovalToken(token: String?): Boolean =
+        token != null && MessageDigest.isEqual(token.toByteArray(), approvalToken.toByteArray())
+
     @Synchronized
     fun snapshot(): JsonObject = buildJsonObject {
         put("runId", id)
@@ -100,7 +112,12 @@ class RunState(val id: String, val message: String) {
     }
 }
 
-class RunStore {
+fun newApprovalToken(): String {
+    val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+}
+
+class RunStore(private val finishedRetention: Duration = 5.minutes) {
     private val runs = ConcurrentHashMap<String, RunState>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -118,14 +135,18 @@ class RunStore {
                     run.record(event.toStep())
                 }
             } catch (e: KaitException) {
+                System.err.println("Run ${run.id} failed: ${e.message}")
                 run.record(buildJsonObject {
                     put("type", "error")
                     put("code", e.code)
-                    put("message", e.message ?: "run failed")
+                    put("message", "The run failed.")
                 })
             } catch (e: Exception) {
-                run.record(step("error", "message" to (e.message ?: "run failed")))
+                System.err.println("Run ${run.id} failed: $e")
+                run.record(step("error", "message" to "The run failed."))
             }
+            delay(finishedRetention)
+            runs.remove(run.id, run)
         }
         return run
     }
@@ -298,6 +319,7 @@ fun Application.reactChatModule(store: RunStore = RunStore()) {
                 return@post
             }
             val run = store.start(message) { reactAgent(modelFromEnvironment(it)) }
+            call.response.header(APPROVAL_TOKEN_HEADER, run.approvalToken)
             call.respondTextWriter(ContentType.Text.EventStream) {
                 run.events.transformWhile { event ->
                     emit(event)
@@ -318,10 +340,15 @@ fun Application.reactChatModule(store: RunStore = RunStore()) {
             }
         }
         post("/runs/{id}/approval") {
-            val id = call.parameters["id"] ?: ""
-            val body = Json.parseToJsonElement(call.receiveText()).jsonObject
-            val approved = body["approved"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
-            if (approved == null || !store.decide(id, approved)) {
+            val run = call.parameters["id"]?.let { store.get(it) }
+            if (run == null || !run.acceptsApprovalToken(call.request.headers[APPROVAL_TOKEN_HEADER])) {
+                call.respond(HttpStatusCode.Forbidden, "missing or wrong approval token")
+                return@post
+            }
+            val approved = runCatching {
+                Json.parseToJsonElement(call.receiveText()).jsonObject["approved"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
+            }.getOrNull()
+            if (approved == null || !store.decide(run.id, approved)) {
                 call.respond(HttpStatusCode.Conflict, "no pending approval for this run")
             } else {
                 call.respondText("""{"ok":true}""", ContentType.Application.Json)
@@ -332,9 +359,10 @@ fun Application.reactChatModule(store: RunStore = RunStore()) {
 
 fun main() {
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
-    println("ReAct chat example: http://localhost:$port")
+    val host = System.getenv("HOST") ?: "127.0.0.1"
+    println("ReAct chat example (local demo only): http://$host:$port")
     if (System.getenv("OPENAI_API_KEY").isNullOrBlank()) {
         println("OPENAI_API_KEY is not set: using the offline demo model.")
     }
-    embeddedServer(CIO, port = port) { reactChatModule() }.start(wait = true)
+    embeddedServer(CIO, port = port, host = host) { reactChatModule() }.start(wait = true)
 }

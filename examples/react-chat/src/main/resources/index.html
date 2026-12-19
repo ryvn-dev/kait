@@ -47,6 +47,7 @@ const steps = document.getElementById('steps');
 const statusEl = document.getElementById('status');
 const approvalBox = document.getElementById('approval');
 let runId = null;
+let approvalToken = null;
 
 function bubble(role, text) {
   const el = document.createElement('div');
@@ -70,7 +71,7 @@ async function decide(approved) {
   approvalBox.style.display = 'none';
   await fetch('/runs/' + runId + '/approval', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Approval-Token': approvalToken },
     body: JSON.stringify({ approved })
   });
 }
@@ -92,6 +93,7 @@ document.getElementById('composer').onsubmit = async (e) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message })
   });
+  approvalToken = response.headers.get('X-Approval-Token');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';

@@ -177,7 +177,7 @@ APIs; they do not exist yet.
 - examples/structured-output — invoke<T>() and handling StructuredOutputException
 - examples/fake-model-testing — offline agent tests with FakeModel
 - examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, admin-only cancel writeTool
-- examples/react-chat — ChatGPT-like ReAct chat API + frontend: streaming answer, visible steps, run snapshot, human approval before a write tool
+- examples/react-chat — local demo only (no login, not for deployment): ReAct chat API + frontend: streaming answer, visible steps, run snapshot, human approval before a write tool
 - benchmarks/README.md — overhead benchmark methodology
 - AGENTS.md — guidance for coding agents working in this repo
 - llms-full.txt — extended machine-readable reference

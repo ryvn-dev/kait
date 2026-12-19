@@ -1072,8 +1072,8 @@ a real model; without it they say so and fall back to a fake one.
 - [`ktor-streaming-middleware`](examples/ktor-streaming-middleware) —
   an SSE order assistant with a budget, a tool timeout, and a cancel
   tool only admins may run.
-- [`react-chat`](examples/react-chat) — a ChatGPT-like ReAct chat
-  API with a frontend: streaming answer, visible model/tool steps,
+- [`react-chat`](examples/react-chat) — a local demo (no login;
+  not for deployment) of a ReAct chat API with a frontend: streaming answer, visible model/tool steps,
   run snapshot, and a human approval prompt before a write tool
   executes.
 
