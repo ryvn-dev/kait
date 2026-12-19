@@ -18,6 +18,7 @@ allprojects {
 }
 
 val publishedModules = mapOf(
+    ":kait" to "Default Kait dependency: kait-core, kait-middleware, and kait-openai in one artifact. Add kait-ktor for Ktor routes and kait-test for tests.",
     ":kait-core" to "Kotlin-native agent toolkit for JVM backends: createAgent, middleware hooks, typed tools, and structured output.",
     ":kait-middleware" to "Optional production middleware for Kait: guardrails, tool timeouts and output limits, run listeners, and summarization.",
     ":kait-openai" to "OpenAI and OpenAI-compatible model provider for Kait (Chat Completions and Responses API).",
