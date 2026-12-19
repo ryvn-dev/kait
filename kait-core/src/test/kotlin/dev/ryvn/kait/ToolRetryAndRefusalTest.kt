@@ -82,8 +82,8 @@ class ToolRetryAndRefusalTest {
             model = FakeModel {
                 ModelResponse(
                     Message.Assistant(""),
-                    refusal = "I cannot help with that.",
                 )
+                    .withRefusal("I cannot help with that.")
             }
         }
         val error = assertFailsWith<ModelRefusalException> { agent.invoke("x") }
@@ -96,7 +96,7 @@ class ToolRetryAndRefusalTest {
     fun `stream refusal emits no token and throws typed exception`() = runTest {
         val agent = createAgent {
             model = FakeModel {
-                ModelResponse(Message.Assistant(""), refusal = "No.")
+                ModelResponse(Message.Assistant("")).withRefusal("No.")
             }
         }
         val events = mutableListOf<AgentEvent>()
@@ -114,7 +114,7 @@ class ToolRetryAndRefusalTest {
         val agent = createAgent {
             model = FakeModel {
                 calls++
-                ModelResponse(Message.Assistant(""), refusal = "No.")
+                ModelResponse(Message.Assistant("")).withRefusal("No.")
             }
         }
         assertFailsWith<ModelRefusalException> {

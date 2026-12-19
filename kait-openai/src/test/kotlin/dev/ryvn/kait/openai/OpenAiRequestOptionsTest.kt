@@ -42,13 +42,14 @@ class OpenAiRequestOptionsTest {
     ) = ModelRequest(
         model = model,
         messages = listOf(Message.User("hi")),
-        tools = listOf(
-            ToolSpec("t", "tool", buildJsonObject { put("type", "object") }),
-        ),
-        step = 0,
-        responseSchema = schema,
-        responseSchemaName = "Out",
     )
+        .withTools(
+            listOf(
+                ToolSpec("t", "tool", buildJsonObject { put("type", "object") }),
+            ),
+        )
+        .withStep(0)
+        .withResponseSchema(schema, "Out")
 
     private suspend fun captureBody(
         api: OpenAiApi = OpenAiApi.ChatCompletions,

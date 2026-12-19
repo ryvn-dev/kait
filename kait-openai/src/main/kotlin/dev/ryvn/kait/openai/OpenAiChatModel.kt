@@ -124,7 +124,7 @@ public class OpenAiChatModel(
         } catch (e: ProviderException) {
             if (!shouldFallbackToPromptSchema(request, e)) throw e
             return completeOnce(
-                request.copy(responseSchema = null, responseSchemaName = null),
+                request.withResponseSchema(null, null),
             )
         }
     }
@@ -578,8 +578,8 @@ public class OpenAiChatModel(
             message = Message.Assistant(text, toolCalls),
             usage = parseUsage(root["usage"].objectOrNull()),
             finishReason = parseFinishReason(choice["finish_reason"].stringOrNull()),
-            refusal = refusal,
         )
+            .withRefusal(refusal)
     }
 
     internal fun parseResponses(bodyText: String): ModelResponse {
@@ -653,8 +653,8 @@ public class OpenAiChatModel(
             message = Message.Assistant(text.toString(), toolCalls),
             usage = parseResponsesUsage(root["usage"].objectOrNull()),
             finishReason = finishReason,
-            refusal = refusal.toString().takeIf { it.isNotEmpty() },
         )
+            .withRefusal(refusal.toString().takeIf { it.isNotEmpty() })
     }
 
     private fun parseResponsesUsage(usage: JsonObject?): Usage? {
@@ -760,8 +760,8 @@ public class OpenAiChatModel(
             val text = delta["content"].stringOrNull() ?: ""
             val refusal = delta["refusal"].stringOrNull()
             return when {
-                text.isNotEmpty() -> ModelChunk(textDelta = text, refusalDelta = refusal)
-                refusal != null -> ModelChunk(refusalDelta = refusal)
+                text.isNotEmpty() -> ModelChunk(textDelta = text).withRefusalDelta(refusal)
+                refusal != null -> ModelChunk().withRefusalDelta(refusal)
                 !toolCallDeltas.isNullOrEmpty() -> ModelChunk()
                 else -> null
             }
@@ -824,7 +824,7 @@ public class OpenAiChatModel(
                 "response.refusal.delta" -> {
                     val delta = root["delta"].stringOrNull() ?: ""
                     if (delta.isNotEmpty()) sawRefusalDelta = true
-                    if (delta.isNotEmpty()) ModelChunk(refusalDelta = delta) else null
+                    if (delta.isNotEmpty()) ModelChunk().withRefusalDelta(delta) else null
                 }
                 "response.output_text.delta" -> {
                     val delta = root["delta"].stringOrNull() ?: ""
@@ -879,11 +879,11 @@ public class OpenAiChatModel(
                         val parsed = responsesModelResponse(response, trimmedData)
                         ModelChunk(
                             textDelta = if (sawTextDelta) "" else parsed.message.text,
-                            refusalDelta = if (sawRefusalDelta) null else parsed.refusal,
                             toolCalls = parsed.message.toolCalls,
                             usage = parsed.usage,
                             finishReason = parsed.finishReason,
                         )
+                            .withRefusalDelta(if (sawRefusalDelta) null else parsed.refusal)
                     } else {
                         ModelChunk(
                             toolCalls = partialCalls.values.map { partial ->

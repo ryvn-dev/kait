@@ -149,7 +149,7 @@ class MiddlewareTest {
             model = strong
             middleware {
                 wrapModelCall { request, handler ->
-                    handler(request.copy(model = cheap))
+                    handler(request.withModel(cheap))
                 }
             }
         }

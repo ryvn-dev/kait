@@ -104,8 +104,8 @@ public class FakeModel private constructor(
                 Message.Assistant(step.text),
                 step.usage,
                 step.finishReason,
-                refusal = step.refusal,
             )
+                .withRefusal(step.refusal)
             is FakeStep.ToolCallStep -> ModelResponse(
                 Message.Assistant(step.text, listOf(step.toToolCall())),
                 step.usage,
@@ -123,7 +123,7 @@ public class FakeModel private constructor(
             if (response.message.text.isNotEmpty()) {
                 emit(ModelChunk(textDelta = response.message.text))
             }
-            response.refusal?.let { emit(ModelChunk(refusalDelta = it)) }
+            response.refusal?.let { emit(ModelChunk().withRefusalDelta(it)) }
             emit(
                 ModelChunk(
                     toolCalls = response.message.toolCalls,
@@ -137,7 +137,7 @@ public class FakeModel private constructor(
             is FakeStep.Reply -> {
                 val chunks = step.chunks ?: defaultChunks(step.text)
                 for (chunk in chunks) emit(ModelChunk(textDelta = chunk))
-                step.refusal?.let { emit(ModelChunk(refusalDelta = it)) }
+                step.refusal?.let { emit(ModelChunk().withRefusalDelta(it)) }
                 emit(ModelChunk(usage = step.usage, finishReason = step.finishReason))
             }
             is FakeStep.ToolCallStep -> {

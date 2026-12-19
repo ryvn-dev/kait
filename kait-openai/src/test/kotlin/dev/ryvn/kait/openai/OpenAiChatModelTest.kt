@@ -42,20 +42,22 @@ class OpenAiChatModelTest {
     private fun request(model: OpenAiChatModel): ModelRequest = ModelRequest(
         model = model,
         messages = listOf(Message.System("Be brief."), Message.User("Weather in Taipei?")),
-        tools = listOf(
-            ToolSpec(
-                name = "get_weather",
-                description = "Get weather",
-                parameters = buildJsonObject {
-                    put("type", "object")
-                    put("properties", buildJsonObject {
-                        put("city", buildJsonObject { put("type", "string") })
-                    })
-                },
-            ),
-        ),
-        step = 0,
     )
+        .withTools(
+            listOf(
+                ToolSpec(
+                    name = "get_weather",
+                    description = "Get weather",
+                    parameters = buildJsonObject {
+                        put("type", "object")
+                        put("properties", buildJsonObject {
+                            put("city", buildJsonObject { put("type", "string") })
+                        })
+                    },
+                ),
+            ),
+        )
+        .withStep(0)
 
     @Test
     fun `complete sends chat completions request shape`() = runTest {
@@ -149,7 +151,7 @@ class OpenAiChatModelTest {
             })
             put("required", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("label"))))
         }
-        model.complete(request(model).copy(responseSchema = schema, responseSchemaName = "Sentiment"))
+        model.complete(request(model).withResponseSchema(schema, "Sentiment"))
         val body = Json.parseToJsonElement(capturedBody).jsonObject
         val format = body["response_format"]!!.jsonObject
         assertEquals("json_schema", format["type"]?.jsonPrimitive?.content)

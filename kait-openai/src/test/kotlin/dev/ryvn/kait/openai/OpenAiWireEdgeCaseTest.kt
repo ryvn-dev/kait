@@ -283,8 +283,8 @@ class OpenAiWireEdgeCaseTest {
             extraBody = buildJsonObject { put("tool_choice", "none") },
             httpClient = HttpClient(engine) { expectSuccess = false },
         )
-        val toolRequest = request(model).copy(
-            tools = listOf(ToolSpec("t", "t", buildJsonObject { put("type", "object") })),
+        val toolRequest = request(model).withTools(
+            listOf(ToolSpec("t", "t", buildJsonObject { put("type", "object") })),
         )
         model.complete(toolRequest)
         val body = kotlinx.serialization.json.Json
@@ -394,17 +394,19 @@ class OpenAiWireEdgeCaseTest {
                         ),
                         Message.User("classify"),
                     ),
-                    responseSchema = buildJsonObject {
-                        put("type", "object")
-                        put(
-                            "properties",
-                            buildJsonObject {
-                                put("label", buildJsonObject { put("type", "string") })
-                            },
-                        )
-                    },
-                    responseSchemaName = "Sentiment",
                 )
+                    .withResponseSchema(
+                        buildJsonObject {
+                            put("type", "object")
+                            put(
+                                "properties",
+                                buildJsonObject {
+                                    put("label", buildJsonObject { put("type", "string") })
+                                },
+                            )
+                        },
+                        "Sentiment",
+                    )
                 val response = model.complete(structuredRequest)
                 assertEquals(2, requests, "api=$api")
                 assertTrue(response.message.text.contains("positive"), "api=$api")

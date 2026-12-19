@@ -97,9 +97,9 @@ private class UnmanagedModelPort(
             ModelRequest(
                 model = model,
                 messages = messages,
-                step = step.getAndIncrement(),
-                temperature = temperature,
-            ),
+            )
+                .withStep(step.getAndIncrement())
+                .withTemperature(temperature),
         )
 }
 

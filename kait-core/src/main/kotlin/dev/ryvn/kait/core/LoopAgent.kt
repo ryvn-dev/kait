@@ -256,10 +256,10 @@ internal class LoopAgent<C>(
                         messages, null, context,
                         AgentState(messages, step.get(), scopeUsage()),
                     ),
-                    tools = toolSpecs,
-                    step = step.getAndIncrement(),
-                    temperature = temperature,
                 )
+                    .withTools(toolSpecs)
+                    .withStep(step.getAndIncrement())
+                    .withTemperature(temperature)
                 val (response, providerUsage) = callModel(request, context, emit = null)
                 usage.updateAndGet { it + (providerUsage ?: response.usage ?: Usage()) }
                 response
@@ -442,12 +442,11 @@ internal class LoopAgent<C>(
                     messages = requestMessages(
                         messages, structured?.schema, context, snapshot(),
                     ),
-                    tools = if (inRepair) emptyList() else toolSpecs,
-                    step = step,
-                    temperature = temperature,
-                    responseSchema = structured?.schema,
-                    responseSchemaName = structured?.schemaName,
                 )
+                    .withTools(if (inRepair) emptyList() else toolSpecs)
+                    .withStep(step)
+                    .withTemperature(temperature)
+                    .withResponseSchema(structured?.schema, structured?.schemaName)
                 val priorAssistants = messages.filterIsInstance<Message.Assistant>()
                 val visibleTools = java.util.concurrent.atomic.AtomicReference<Set<String>?>(null)
                 val (response, providerUsage) = callModel(request, context, emit) { sent ->
@@ -953,8 +952,8 @@ internal class LoopAgent<C>(
             Message.Assistant(text.toString(), toolCalls),
             usage,
             finishReason,
-            refusal = refusal.toString().takeIf { it.isNotEmpty() },
         )
+            .withRefusal(refusal.toString().takeIf { it.isNotEmpty() })
     }
 
     private suspend fun executeTools(

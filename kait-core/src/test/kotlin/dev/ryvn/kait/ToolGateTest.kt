@@ -467,7 +467,7 @@ class ToolGateTest {
     }
 
     private fun hideDelete(request: ModelRequest) =
-        request.copy(tools = request.tools.filter { it.name != "delete" })
+        request.withTools(request.tools.filter { it.name != "delete" })
 
     @Test
     fun `a tool hidden by an outer wrapper stays hidden when an inner wrapper answers`() = runTest {

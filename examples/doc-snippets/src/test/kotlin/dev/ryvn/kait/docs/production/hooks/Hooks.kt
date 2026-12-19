@@ -43,7 +43,7 @@ val agent = createAgent {
 
         // Around every model call. Swap models, retry, fall back, cache.
         wrapModelCall { request, handler ->
-            handler(request.copy(model = if (request.step == 0) strongModel else cheapModel))
+            handler(request.withModel(if (request.step == 0) strongModel else cheapModel))
         }
 
         // Around every tool execution. Audit, time out, redact.

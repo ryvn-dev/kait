@@ -162,7 +162,7 @@ class ReadmeExamplesTest {
                     state
                 }
                 wrapModelCall { request, handler ->
-                    handler(request.copy(model = if (request.step == 0) strongModel else cheapModel))
+                    handler(request.withModel(if (request.step == 0) strongModel else cheapModel))
                 }
                 wrapToolCall { request, handler ->
                     audit += request.name

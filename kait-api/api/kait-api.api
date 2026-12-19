@@ -708,16 +708,8 @@ public final class dev/ryvn/kait/MiddlewareBuilder {
 }
 
 public final class dev/ryvn/kait/ModelChunk {
-	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/util/List;
-	public final fun component3 ()Ldev/ryvn/kait/Usage;
-	public final fun component4 ()Ldev/ryvn/kait/FinishReason;
-	public final fun component5 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;)Ldev/ryvn/kait/ModelChunk;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ModelChunk;Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ModelChunk;
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
 	public final fun getRefusalDelta ()Ljava/lang/String;
@@ -726,6 +718,11 @@ public final class dev/ryvn/kait/ModelChunk {
 	public final fun getUsage ()Ldev/ryvn/kait/Usage;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withFinishReason (Ldev/ryvn/kait/FinishReason;)Ldev/ryvn/kait/ModelChunk;
+	public final fun withRefusalDelta (Ljava/lang/String;)Ldev/ryvn/kait/ModelChunk;
+	public final fun withTextDelta (Ljava/lang/String;)Ldev/ryvn/kait/ModelChunk;
+	public final fun withToolCalls (Ljava/util/List;)Ldev/ryvn/kait/ModelChunk;
+	public final fun withUsage (Ldev/ryvn/kait/Usage;)Ldev/ryvn/kait/ModelChunk;
 }
 
 public abstract interface class dev/ryvn/kait/ModelPort {
@@ -744,17 +741,7 @@ public final class dev/ryvn/kait/ModelRefusalException : dev/ryvn/kait/KaitExcep
 }
 
 public final class dev/ryvn/kait/ModelRequest {
-	public fun <init> (Ldev/ryvn/kait/ChatModel;Ljava/util/List;Ljava/util/List;ILjava/lang/Double;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;)V
-	public synthetic fun <init> (Ldev/ryvn/kait/ChatModel;Ljava/util/List;Ljava/util/List;ILjava/lang/Double;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ldev/ryvn/kait/ChatModel;
-	public final fun component2 ()Ljava/util/List;
-	public final fun component3 ()Ljava/util/List;
-	public final fun component4 ()I
-	public final fun component5 ()Ljava/lang/Double;
-	public final fun component6 ()Lkotlinx/serialization/json/JsonObject;
-	public final fun component7 ()Ljava/lang/String;
-	public final fun copy (Ldev/ryvn/kait/ChatModel;Ljava/util/List;Ljava/util/List;ILjava/lang/Double;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;)Ldev/ryvn/kait/ModelRequest;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ModelRequest;Ldev/ryvn/kait/ChatModel;Ljava/util/List;Ljava/util/List;ILjava/lang/Double;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ModelRequest;
+	public fun <init> (Ldev/ryvn/kait/ChatModel;Ljava/util/List;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMessages ()Ljava/util/List;
 	public final fun getModel ()Ldev/ryvn/kait/ChatModel;
@@ -765,17 +752,17 @@ public final class dev/ryvn/kait/ModelRequest {
 	public final fun getTools ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withMessages (Ljava/util/List;)Ldev/ryvn/kait/ModelRequest;
+	public final fun withModel (Ldev/ryvn/kait/ChatModel;)Ldev/ryvn/kait/ModelRequest;
+	public final fun withResponseSchema (Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;)Ldev/ryvn/kait/ModelRequest;
+	public final fun withStep (I)Ldev/ryvn/kait/ModelRequest;
+	public final fun withTemperature (Ljava/lang/Double;)Ldev/ryvn/kait/ModelRequest;
+	public final fun withTools (Ljava/util/List;)Ldev/ryvn/kait/ModelRequest;
 }
 
 public final class dev/ryvn/kait/ModelResponse {
-	public fun <init> (Ldev/ryvn/kait/Message$Assistant;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;)V
-	public synthetic fun <init> (Ldev/ryvn/kait/Message$Assistant;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ldev/ryvn/kait/Message$Assistant;
-	public final fun component2 ()Ldev/ryvn/kait/Usage;
-	public final fun component3 ()Ldev/ryvn/kait/FinishReason;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (Ldev/ryvn/kait/Message$Assistant;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;)Ldev/ryvn/kait/ModelResponse;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ModelResponse;Ldev/ryvn/kait/Message$Assistant;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ModelResponse;
+	public fun <init> (Ldev/ryvn/kait/Message$Assistant;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;)V
+	public synthetic fun <init> (Ldev/ryvn/kait/Message$Assistant;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
 	public final fun getMessage ()Ldev/ryvn/kait/Message$Assistant;
@@ -783,6 +770,10 @@ public final class dev/ryvn/kait/ModelResponse {
 	public final fun getUsage ()Ldev/ryvn/kait/Usage;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withFinishReason (Ldev/ryvn/kait/FinishReason;)Ldev/ryvn/kait/ModelResponse;
+	public final fun withMessage (Ldev/ryvn/kait/Message$Assistant;)Ldev/ryvn/kait/ModelResponse;
+	public final fun withRefusal (Ljava/lang/String;)Ldev/ryvn/kait/ModelResponse;
+	public final fun withUsage (Ldev/ryvn/kait/Usage;)Ldev/ryvn/kait/ModelResponse;
 }
 
 public abstract interface class dev/ryvn/kait/ModelTurn {

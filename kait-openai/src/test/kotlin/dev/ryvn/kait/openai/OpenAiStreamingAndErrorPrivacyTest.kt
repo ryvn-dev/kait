@@ -63,8 +63,8 @@ private fun openAiPrivacyModel(
 private fun openAiPrivacyRequest(model: OpenAiChatModel): ModelRequest = ModelRequest(
     model = model,
     messages = listOf(Message.User("hello")),
-    step = 0,
 )
+    .withStep(0)
 
 private fun openAiPrivacyAssertNoLeak(error: Throwable) {
     var current: Throwable? = error

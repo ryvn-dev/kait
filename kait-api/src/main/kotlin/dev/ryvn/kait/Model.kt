@@ -13,49 +13,169 @@ public data class ToolSpec(
     public val parameters: JsonObject,
 )
 
-/** One logical model call as seen by middleware and providers. */
-public data class ModelRequest(
+/** One logical model call as seen by middleware and providers; options are set, and changed copies derived, with the `with` functions. */
+public class ModelRequest private constructor(
     /** Model this request is addressed to. */
     public val model: ChatModel,
     /** Conversation messages for this state, result, or failure. */
     public val messages: List<Message>,
     /** Tools offered to the model; empty by default. */
-    public val tools: List<ToolSpec> = emptyList(),
+    public val tools: List<ToolSpec>,
     /** Current model round, starting at 0. */
-    public val step: Int = 0,
+    public val step: Int,
     /** Sampling temperature passed to the model; default null leaves the provider default. */
-    public val temperature: Double? = null,
+    public val temperature: Double?,
     /** JSON schema constraining the reply, or null for free text. */
-    public val responseSchema: JsonObject? = null,
+    public val responseSchema: JsonObject?,
     /** Name for [responseSchema], or null when unconstrained. */
-    public val responseSchemaName: String? = null,
-)
+    public val responseSchemaName: String?,
+) {
+    /** Request with no tools, step 0, the provider's default temperature, and a free-text reply. */
+    public constructor(model: ChatModel, messages: List<Message>) : this(
+        model, messages, tools = emptyList(), step = 0, temperature = null, responseSchema = null, responseSchemaName = null,
+    )
+
+    /** Returns a copy addressed to [model]. */
+    public fun withModel(model: ChatModel): ModelRequest =
+        ModelRequest(model, messages, tools, step, temperature, responseSchema, responseSchemaName)
+
+    /** Returns a copy with [messages] replaced. */
+    public fun withMessages(messages: List<Message>): ModelRequest =
+        ModelRequest(model, messages, tools, step, temperature, responseSchema, responseSchemaName)
+
+    /** Returns a copy offering [tools]. */
+    public fun withTools(tools: List<ToolSpec>): ModelRequest =
+        ModelRequest(model, messages, tools, step, temperature, responseSchema, responseSchemaName)
+
+    /** Returns a copy with [step] replaced. */
+    public fun withStep(step: Int): ModelRequest =
+        ModelRequest(model, messages, tools, step, temperature, responseSchema, responseSchemaName)
+
+    /** Returns a copy with [temperature] replaced; null leaves the provider default. */
+    public fun withTemperature(temperature: Double?): ModelRequest =
+        ModelRequest(model, messages, tools, step, temperature, responseSchema, responseSchemaName)
+
+    /** Returns a copy whose reply must match [schema] named [name]; pass null for both to allow free text. */
+    public fun withResponseSchema(schema: JsonObject?, name: String?): ModelRequest =
+        ModelRequest(model, messages, tools, step, temperature, schema, name)
+
+    override fun equals(other: Any?): Boolean =
+        other is ModelRequest &&
+            model == other.model &&
+            messages == other.messages &&
+            tools == other.tools &&
+            step == other.step &&
+            temperature == other.temperature &&
+            responseSchema == other.responseSchema &&
+            responseSchemaName == other.responseSchemaName
+
+    override fun hashCode(): Int =
+        listOf(model, messages, tools, step, temperature, responseSchema, responseSchemaName).hashCode()
+
+    override fun toString(): String =
+        "ModelRequest(model=$model, messages=$messages, tools=$tools, step=$step, temperature=$temperature, " +
+            "responseSchema=$responseSchema, responseSchemaName=$responseSchemaName)"
+}
 
 /** One provider response: assistant message, usage, and finish reason. */
-public data class ModelResponse(
+public class ModelResponse private constructor(
     /** Assistant message returned by the model. */
     public val message: Message.Assistant,
     /** Usage reported by the provider, or null when unreported. */
-    public val usage: Usage? = null,
+    public val usage: Usage?,
     /** Why the final model response finished; check for Length truncation. */
-    public val finishReason: FinishReason = FinishReason.Stop,
+    public val finishReason: FinishReason,
     /** Refusal text from the model, or null when the model did not refuse. */
-    public val refusal: String? = null,
-)
+    public val refusal: String?,
+) {
+    /** Response without a refusal; set one with [withRefusal]. */
+    public constructor(
+        message: Message.Assistant,
+        usage: Usage? = null,
+        finishReason: FinishReason = FinishReason.Stop,
+    ) : this(message, usage, finishReason, refusal = null)
+
+    /** Returns a copy with [message] replaced. */
+    public fun withMessage(message: Message.Assistant): ModelResponse =
+        ModelResponse(message, usage, finishReason, refusal)
+
+    /** Returns a copy with [usage] replaced. */
+    public fun withUsage(usage: Usage?): ModelResponse = ModelResponse(message, usage, finishReason, refusal)
+
+    /** Returns a copy with [finishReason] replaced. */
+    public fun withFinishReason(finishReason: FinishReason): ModelResponse =
+        ModelResponse(message, usage, finishReason, refusal)
+
+    /** Returns a copy with [refusal] replaced; null means the model did not refuse. */
+    public fun withRefusal(refusal: String?): ModelResponse = ModelResponse(message, usage, finishReason, refusal)
+
+    override fun equals(other: Any?): Boolean =
+        other is ModelResponse &&
+            message == other.message &&
+            usage == other.usage &&
+            finishReason == other.finishReason &&
+            refusal == other.refusal
+
+    override fun hashCode(): Int = listOf(message, usage, finishReason, refusal).hashCode()
+
+    override fun toString(): String =
+        "ModelResponse(message=$message, usage=$usage, finishReason=$finishReason, refusal=$refusal)"
+}
 
 /** One streamed provider chunk; empty chunks are heartbeats. */
-public data class ModelChunk(
+public class ModelChunk private constructor(
     /** Streamed text fragment; empty by default. */
-    public val textDelta: String = "",
+    public val textDelta: String,
     /** Tool calls carried by this message or chunk; empty by default. */
-    public val toolCalls: List<ToolCall> = emptyList(),
+    public val toolCalls: List<ToolCall>,
     /** Usage reported by the provider, or null when unreported. */
-    public val usage: Usage? = null,
+    public val usage: Usage?,
     /** Why the final model response finished; check for Length truncation. */
-    public val finishReason: FinishReason? = null,
+    public val finishReason: FinishReason?,
     /** Streamed refusal fragment, or null when not refusing. */
-    public val refusalDelta: String? = null,
-)
+    public val refusalDelta: String?,
+) {
+    /** Chunk without a refusal fragment; set one with [withRefusalDelta]. */
+    public constructor(
+        textDelta: String = "",
+        toolCalls: List<ToolCall> = emptyList(),
+        usage: Usage? = null,
+        finishReason: FinishReason? = null,
+    ) : this(textDelta, toolCalls, usage, finishReason, refusalDelta = null)
+
+    /** Returns a copy with [textDelta] replaced. */
+    public fun withTextDelta(textDelta: String): ModelChunk =
+        ModelChunk(textDelta, toolCalls, usage, finishReason, refusalDelta)
+
+    /** Returns a copy with [toolCalls] replaced. */
+    public fun withToolCalls(toolCalls: List<ToolCall>): ModelChunk =
+        ModelChunk(textDelta, toolCalls, usage, finishReason, refusalDelta)
+
+    /** Returns a copy with [usage] replaced. */
+    public fun withUsage(usage: Usage?): ModelChunk = ModelChunk(textDelta, toolCalls, usage, finishReason, refusalDelta)
+
+    /** Returns a copy with [finishReason] replaced. */
+    public fun withFinishReason(finishReason: FinishReason?): ModelChunk =
+        ModelChunk(textDelta, toolCalls, usage, finishReason, refusalDelta)
+
+    /** Returns a copy with [refusalDelta] replaced. */
+    public fun withRefusalDelta(refusalDelta: String?): ModelChunk =
+        ModelChunk(textDelta, toolCalls, usage, finishReason, refusalDelta)
+
+    override fun equals(other: Any?): Boolean =
+        other is ModelChunk &&
+            textDelta == other.textDelta &&
+            toolCalls == other.toolCalls &&
+            usage == other.usage &&
+            finishReason == other.finishReason &&
+            refusalDelta == other.refusalDelta
+
+    override fun hashCode(): Int = listOf(textDelta, toolCalls, usage, finishReason, refusalDelta).hashCode()
+
+    override fun toString(): String =
+        "ModelChunk(textDelta=$textDelta, toolCalls=$toolCalls, usage=$usage, finishReason=$finishReason, " +
+            "refusalDelta=$refusalDelta)"
+}
 
 /** Provider interface: complete and stream model calls. */
 public interface ChatModel {

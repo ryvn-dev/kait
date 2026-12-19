@@ -62,8 +62,8 @@ internal class SummarizationMiddleware<C>(
         val request = ModelRequest(
             model = model,
             messages = listOf(Message.System(summaryPrompt), Message.User(transcript(messages.subList(0, cut)))),
-            step = state.step,
         )
+            .withStep(state.step)
         val response = run?.callModel(request) ?: model.complete(request)
         val summary = response.message.text.trim()
         if (summary.isEmpty()) {

@@ -1,5 +1,9 @@
 package dev.ryvn.kait
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 
 class PublicValueTypesTest {
@@ -48,6 +52,72 @@ class PublicValueTypesTest {
                 "value" to base.withValue("other"),
                 "usage" to base.withUsage(Usage(3, 4)),
                 "runId" to base.withRunId("run-2"),
+            ),
+        )
+    }
+
+    private class NamedModel(val name: String) : ChatModel {
+        override suspend fun complete(request: ModelRequest): ModelResponse = ModelResponse(Message.Assistant(name))
+        override fun stream(request: ModelRequest): Flow<ModelChunk> = emptyFlow()
+    }
+
+    private val call = ToolCall("call_1", "lookup", JsonObject(emptyMap()))
+    private val schema = JsonObject(mapOf("type" to JsonPrimitive("object")))
+
+    @Test
+    fun `ModelRequest keeps value semantics and each with function changes one field`() {
+        val model = NamedModel("a")
+        val base = ModelRequest(model, messages)
+            .withTools(listOf(ToolSpec("t", "tool", schema)))
+            .withStep(1)
+            .withTemperature(0.5)
+            .withResponseSchema(schema, "Out")
+        assertValueContract(
+            base,
+            same = ModelRequest(model, listOf(Message.User("hi")))
+                .withTools(listOf(ToolSpec("t", "tool", schema)))
+                .withStep(1)
+                .withTemperature(0.5)
+                .withResponseSchema(schema, "Out"),
+            variants = mapOf(
+                "model" to base.withModel(NamedModel("b")),
+                "messages" to base.withMessages(emptyList()),
+                "tools" to base.withTools(emptyList()),
+                "step" to base.withStep(2),
+                "temperature" to base.withTemperature(null),
+                "responseSchema" to base.withResponseSchema(JsonObject(emptyMap()), "Out"),
+                "responseSchemaName" to base.withResponseSchema(schema, "Other"),
+            ),
+        )
+    }
+
+    @Test
+    fun `ModelResponse keeps value semantics and each with function changes one field`() {
+        val base = ModelResponse(Message.Assistant("ok"), Usage(1, 2), FinishReason.Stop).withRefusal("no")
+        assertValueContract(
+            base,
+            same = ModelResponse(Message.Assistant("ok"), Usage(1, 2), FinishReason.Stop).withRefusal("no"),
+            variants = mapOf(
+                "message" to base.withMessage(Message.Assistant("other")),
+                "usage" to base.withUsage(null),
+                "finishReason" to base.withFinishReason(FinishReason.Length),
+                "refusal" to base.withRefusal(null),
+            ),
+        )
+    }
+
+    @Test
+    fun `ModelChunk keeps value semantics and each with function changes one field`() {
+        val base = ModelChunk("t", listOf(call), Usage(1, 2), FinishReason.Stop).withRefusalDelta("no")
+        assertValueContract(
+            base,
+            same = ModelChunk("t", listOf(call), Usage(1, 2), FinishReason.Stop).withRefusalDelta("no"),
+            variants = mapOf(
+                "textDelta" to base.withTextDelta("u"),
+                "toolCalls" to base.withToolCalls(emptyList()),
+                "usage" to base.withUsage(null),
+                "finishReason" to base.withFinishReason(null),
+                "refusalDelta" to base.withRefusalDelta(null),
             ),
         )
     }

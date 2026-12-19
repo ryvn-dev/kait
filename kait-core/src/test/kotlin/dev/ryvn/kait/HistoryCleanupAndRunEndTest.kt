@@ -112,7 +112,7 @@ class HistoryCleanupAndRunEndTest {
                 wrapModelCall { request, handler ->
                     handler(request)
                     val second = handler(request)
-                    second.copy(usage = (second.usage ?: Usage()) + Usage(100, 100))
+                    second.withUsage((second.usage ?: Usage()) + Usage(100, 100))
                 }
             }
         }

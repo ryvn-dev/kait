@@ -48,8 +48,8 @@ internal class BudgetMiddleware<C>(
     ): ModelResponse {
         val response = handler(request)
         if (response.usage != null) return response
-        return response.copy(
-            usage = Usage(estimator.estimate(request.messages), estimator.estimate(listOf(response.message))),
+        return response.withUsage(
+            Usage(estimator.estimate(request.messages), estimator.estimate(listOf(response.message))),
         )
     }
 

@@ -70,32 +70,36 @@ class ResponsesApiTest {
             Message.ToolResult("call_1", "Sunny"),
             Message.User("Thanks"),
         ),
-        tools = listOf(
-            ToolSpec(
-                name = "get_weather",
-                description = "Get weather",
-                parameters = buildJsonObject {
-                    put("type", "object")
-                    put(
-                        "properties",
-                        buildJsonObject {
-                            put("city", buildJsonObject { put("type", "string") })
-                        },
-                    )
-                },
-            ),
-        ),
-        responseSchema = buildJsonObject {
-            put("type", "object")
-            put(
-                "properties",
-                buildJsonObject {
-                    put("label", buildJsonObject { put("type", "string") })
-                },
-            )
-        },
-        responseSchemaName = "Sentiment",
     )
+        .withTools(
+            listOf(
+                ToolSpec(
+                    name = "get_weather",
+                    description = "Get weather",
+                    parameters = buildJsonObject {
+                        put("type", "object")
+                        put(
+                            "properties",
+                            buildJsonObject {
+                                put("city", buildJsonObject { put("type", "string") })
+                            },
+                        )
+                    },
+                ),
+            ),
+        )
+        .withResponseSchema(
+            buildJsonObject {
+                put("type", "object")
+                put(
+                    "properties",
+                    buildJsonObject {
+                        put("label", buildJsonObject { put("type", "string") })
+                    },
+                )
+            },
+            "Sentiment",
+        )
 
     @Test
     fun `request mapping uses instructions input tools and text format`() = runBlocking {

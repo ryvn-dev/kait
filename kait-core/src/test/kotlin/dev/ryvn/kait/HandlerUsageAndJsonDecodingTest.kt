@@ -86,7 +86,7 @@ class HandlerUsageAndJsonDecodingTest {
                         context: Unit,
                         handler: suspend (ModelRequest) -> ModelResponse,
                     ): ModelResponse =
-                        handler(request.copy(tools = request.tools.filter { it.name != "delete" }))
+                        handler(request.withTools(request.tools.filter { it.name != "delete" }))
 
                     override suspend fun onToolRejected(
                         request: ToolCallRequest,

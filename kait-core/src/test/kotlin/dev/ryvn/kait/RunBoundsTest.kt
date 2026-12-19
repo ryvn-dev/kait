@@ -87,9 +87,9 @@ class RunBoundsTest {
         val request = ModelRequest(
             model = FakeModel.scripted("ok"),
             messages = emptyList(),
-            tools = emptyList(),
-            step = 0,
         )
+            .withTools(emptyList())
+            .withStep(0)
         val response = middleware.wrapModelCall(request, Unit) {
             attempts++
             if (attempts == 1) {

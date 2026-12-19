@@ -21,7 +21,7 @@ class UsageAccountingTest {
             middleware {
                 wrapModelCall { request, handler ->
                     val response = handler(request)
-                    response.copy(usage = (response.usage ?: Usage()) + Usage(100, 100))
+                    response.withUsage((response.usage ?: Usage()) + Usage(100, 100))
                 }
             }
         }
@@ -35,7 +35,7 @@ class UsageAccountingTest {
             retries = 0
             middleware {
                 wrapModelCall { request, handler ->
-                    handler(request).copy(usage = Usage(1, 50))
+                    handler(request).withUsage(Usage(1, 50))
                 }
             }
         }
