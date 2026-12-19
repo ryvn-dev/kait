@@ -41,11 +41,7 @@ public sealed interface Message {
         public val text: String,
         /** True when this result or event represents a failure. */
         public val isError: Boolean = false,
-        /**
-         * Name of the tool the model called, or null when not recorded. The
-         * loop fills it; results built by hand or loaded from history saved
-         * before names were recorded have none. Omitted from JSON when null.
-         */
+        /** Name of the tool the model called; the loop fills it, and null is omitted from JSON. */
         @EncodeDefault(EncodeDefault.Mode.NEVER)
         public val toolName: String? = null,
     ) : Message

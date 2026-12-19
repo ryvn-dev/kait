@@ -5,24 +5,14 @@ package dev.ryvn.kait
 import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Experimental: what a port enforces on each call, one flag per check, so
- * a port that runs only some checks can say exactly which.
- */
+/** Experimental: what a port enforces on each call, one flag per check; a plain class. */
 @ExperimentalKaitApi
 public class ExecutionGuarantees(
     /** Usage counts toward the run's usage and enclosing withBudget scopes. */
     public val metered: Boolean,
-    /**
-     * Tool ports: the tool's own admission ([Tool.admit]: argument decoding,
-     * a write tool's allow check, its idempotency key) runs before each call.
-     * Model ports call no tools; ignore this flag there.
-     */
+    /** Tool ports: [Tool.admit] (decoding, allow check, idempotency key) runs first; model ports ignore it. */
     public val admission: Boolean,
-    /**
-     * Tool ports: the agent's restrictTools rules run before each call and
-     * fail closed. Model ports call no tools; ignore this flag there.
-     */
+    /** Tool ports: the agent's restrictTools rules run first and fail closed; model ports ignore it. */
     public val restrictions: Boolean,
     /** Middleware runs: wrapToolCall on a tool port, wrapModelCall on a model port. */
     public val middleware: Boolean,
