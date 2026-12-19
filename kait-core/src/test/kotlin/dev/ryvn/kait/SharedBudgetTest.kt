@@ -53,7 +53,7 @@ class SharedBudgetTest {
         )
         val agent = createAgent {
             this.model = model
-            tools { readTool<HeldAnswer>("lookup", "Lookup") { "pong" } }
+            tools { readTool<ResultAnswer>("lookup", "Lookup") { "pong" } }
             middleware { use(budgetMiddleware(maxTokens = 15)) }
         }
         assertFailsWith<BudgetExceededException> {

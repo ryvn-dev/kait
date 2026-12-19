@@ -29,7 +29,7 @@ class ExecutionTrapsTest {
             this.model = model
             retries = 0
         }
-        agent.invoke<BatchSentiment>("Classify")
+        agent.invoke<DecodedSentiment>("Classify")
         assertTrue(
             "\"additionalProperties\":false" in model.requests.first().responseSchema.toString(),
             model.requests.first().responseSchema.toString(),
@@ -45,7 +45,7 @@ class ExecutionTrapsTest {
         val agent = createAgent {
             model = FakeModel(listOf(FakeStep.toolCall("ping"), FakeStep.reply("done")))
             retries = 0
-            tools { readTool<BatchInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
+            tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
             middleware {
                 wrapToolCall { request, handler ->
                     kept = handler
@@ -73,7 +73,7 @@ class ExecutionTrapsTest {
             )
             retries = 0
             tools {
-                readTool<BatchInput>(
+                readTool<PingInput>(
                     "denied", "Denied",
                     retry = ToolRetryPolicy.Transient(3, 1.milliseconds),
                 ) { _, _ ->
@@ -88,7 +88,7 @@ class ExecutionTrapsTest {
             model = FakeModel(listOf(FakeStep.toolCall("misconfigured"), FakeStep.reply("done")))
             retries = 0
             tools {
-                readTool<BatchInput>(
+                readTool<PingInput>(
                     "misconfigured", "Misconfigured",
                     retry = ToolRetryPolicy.Transient(3, 1.milliseconds),
                 ) { _, _ ->

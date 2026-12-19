@@ -11,12 +11,12 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @Serializable
-data class BatchInput(val value: String = "")
+data class PingInput(val value: String = "")
 
 @Serializable
-data class BatchSentiment(val label: String, val score: Double)
+data class DecodedSentiment(val label: String, val score: Double)
 
-class BatchATest {
+class HandlerUsageAndJsonDecodingTest {
     @Test
     fun secondHandlerCallFailsAndToolRunsOnce() = runTest {
         val runs = AtomicInteger(0)
@@ -24,7 +24,7 @@ class BatchATest {
             model = FakeModel(listOf(FakeStep.toolCall("ping"), FakeStep.reply("done")))
             retries = 0
             tools {
-                readTool<BatchInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" }
+                readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -74,7 +74,7 @@ class BatchATest {
             )
             retries = 0
             tools {
-                readTool<BatchInput>("delete", "Delete") { _, _ ->
+                readTool<PingInput>("delete", "Delete") { _, _ ->
                     runs.incrementAndGet(); "deleted"
                 }
             }
@@ -113,7 +113,7 @@ class BatchATest {
             )
             retries = 0
         }
-        assertEquals(0.9, agent.invoke<BatchSentiment>("Classify").score)
+        assertEquals(0.9, agent.invoke<DecodedSentiment>("Classify").score)
     }
 
     @Test
@@ -124,7 +124,7 @@ class BatchATest {
             )
             retries = 0
         }
-        assertEquals("positive", agent.invoke<BatchSentiment>("Classify").label)
+        assertEquals("positive", agent.invoke<DecodedSentiment>("Classify").label)
     }
 
     @Test
@@ -137,7 +137,7 @@ class BatchATest {
             this.model = model
             retries = 0
         }
-        assertEquals(0.9, agent.invoke<BatchSentiment>("Classify").score)
+        assertEquals(0.9, agent.invoke<DecodedSentiment>("Classify").score)
         val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
         assertTrue("not valid JSON" in repair, repair)
     }
@@ -152,7 +152,7 @@ class BatchATest {
             this.model = model
             retries = 0
         }
-        agent.invoke<BatchSentiment>("Classify")
+        agent.invoke<DecodedSentiment>("Classify")
         val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
         assertTrue("no JSON object" in repair, repair)
     }
@@ -167,7 +167,7 @@ class BatchATest {
             this.model = model
             retries = 0
         }
-        agent.invoke<BatchSentiment>("Classify")
+        agent.invoke<DecodedSentiment>("Classify")
         val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
         assertTrue("schema" in repair, repair)
     }
@@ -187,7 +187,7 @@ class BatchATest {
             this.model = model
             retries = 0
         }
-        assertEquals(0.9, agent.invoke<BatchSentiment>("Classify").score)
+        assertEquals(0.9, agent.invoke<DecodedSentiment>("Classify").score)
         val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
         assertTrue("truncated" in repair, repair)
     }

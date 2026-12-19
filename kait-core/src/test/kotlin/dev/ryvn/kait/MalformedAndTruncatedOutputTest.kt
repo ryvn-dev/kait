@@ -18,9 +18,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @Serializable
-data class GateSentiment(val label: String, val score: Double)
+data class TruncatedSentiment(val label: String, val score: Double)
 
-class GateATest {
+class MalformedAndTruncatedOutputTest {
 
     @Test
     fun `malformed tool arguments never execute the tool and feed back an error`() = runTest {
@@ -90,7 +90,7 @@ class GateATest {
             )
         }
         val error = assertFailsWith<StructuredOutputException> {
-            agent.invoke<GateSentiment>("Classify")
+            agent.invoke<TruncatedSentiment>("Classify")
         }
         assertTrue(error.message!!.contains("truncated"))
         assertTrue(error.message!!.contains("max output tokens"))

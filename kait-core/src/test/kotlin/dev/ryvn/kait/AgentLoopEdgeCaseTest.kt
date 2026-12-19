@@ -35,7 +35,7 @@ value class RegressionAccountId(val value: String)
 @kotlinx.serialization.Serializable
 data class RegressionVcInput(val id: RegressionAccountId)
 
-class AuditRegressionTest {
+class AgentLoopEdgeCaseTest {
 
     private fun twoCalls() = Message.Assistant(
         "",

@@ -15,16 +15,16 @@ import kotlin.test.assertFailsWith
 import kotlinx.coroutines.flow.toList
 
 @Serializable
-data class DropCOrder(val requestId: String)
+data class IdempotentOrder(val requestId: String)
 
-data class DropCTenant(val tenantId: String)
+data class TenantContext(val tenantId: String)
 
-class DropCTest {
+class ToolRetryAndRefusalTest {
     @Test
     fun `declared idempotency key reaches execute and is stable across reruns`() = runTest {
         val seenByExecute = mutableListOf<String>()
         val seenByMiddleware = mutableListOf<String>()
-        fun agent() = createAgent<DropCTenant> {
+        fun agent() = createAgent<TenantContext> {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall(
                     "purchase.create",
@@ -33,7 +33,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<DropCOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }) { _, _, key -> seenByExecute += key
+                writeTool<IdempotentOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }) { _, _, key -> seenByExecute += key
                         "created" }
             }
             middleware {
@@ -43,8 +43,8 @@ class DropCTest {
                 }
             }
         }
-        val first = agent().invoke("buy", DropCTenant("t1"))
-        val second = agent().invoke("buy", DropCTenant("t1"))
+        val first = agent().invoke("buy", TenantContext("t1"))
+        val second = agent().invoke("buy", TenantContext("t1"))
         assertTrue(first.runId != second.runId)
         assertEquals(listOf("t1:req-9", "t1:req-9"), seenByExecute)
         assertEquals(seenByExecute, seenByMiddleware)
@@ -62,7 +62,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<DropCOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> " " }) { _ -> executed++
+                writeTool<IdempotentOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> " " }) { _ -> executed++
                         "created" }
             }
         }
@@ -116,7 +116,7 @@ class DropCTest {
             }
         }
         assertFailsWith<ModelRefusalException> {
-            agent.invoke<DropCOrder>("x")
+            agent.invoke<IdempotentOrder>("x")
         }
         assertEquals(1, calls)
     }
@@ -130,7 +130,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                readTool<DropCOrder>(
+                readTool<IdempotentOrder>(
                     "lookup", "Lookup",
                     retry = ToolRetryPolicy.Transient(maxAttempts = 3),
                 ) {
@@ -157,7 +157,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<DropCOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.requestId }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _, _, key -> keys += key
+                writeTool<IdempotentOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.requestId }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _, _, key -> keys += key
                         if (keys.size < 2) throw IllegalStateException("lost response")
                         "created" }
             }
@@ -172,7 +172,7 @@ class DropCTest {
             createAgent {
                 model = FakeModel.scripted("x")
                 tools {
-                    writeTool<DropCOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _ -> "created" }
+                    writeTool<IdempotentOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _ -> "created" }
                 }
             }
         }
@@ -188,7 +188,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                readTool<DropCOrder>("lookup", "Lookup") {
+                readTool<IdempotentOrder>("lookup", "Lookup") {
                     attempts++
                     throw IllegalStateException("down")
                 }
@@ -206,14 +206,14 @@ class DropCTest {
                 .joinToString("|") { it.text }
             ModelResponse(Message.Assistant("ok"))
         }
-        val agent = createAgent<DropCTenant> {
+        val agent = createAgent<TenantContext> {
             this.model = model
             systemPrompt = "Static."
             systemPrompt { context, state ->
                 "Tenant ${context.tenantId} step ${state.step}."
             }
         }
-        val result = agent.invoke("hi", DropCTenant("t7"))
+        val result = agent.invoke("hi", TenantContext("t7"))
         assertEquals(listOf("Static.|Tenant t7 step 0."), seen)
         assertTrue(result.messages.none {
             it is Message.System && it.text.contains("Tenant")
@@ -251,7 +251,7 @@ class DropCTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<DropCOrder>("purchase.create", "Create", allow = { input, context -> if ((input.requestId == "good")) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
+                writeTool<IdempotentOrder>("purchase.create", "Create", allow = { input, context -> if ((input.requestId == "good")) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
                         "created" }
             }
             middleware { use(toolCallLimitMiddleware(1)) }
@@ -266,7 +266,7 @@ class DropCTest {
         val agent = createAgent {
             model = FakeModel.scripted("x")
             tools {
-                readTool<DropCOrder>("lookup", "Lookup") { "found" }
+                readTool<IdempotentOrder>("lookup", "Lookup") { "found" }
             }
             restrictTools("approval") { _, _ -> ToolDecision.Allow }
             middleware {

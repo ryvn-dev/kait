@@ -15,7 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class DropCRefusalTest {
+class OpenAiRefusalTest {
     private fun model(body: String, api: OpenAiApi, type: String = "application/json") =
         OpenAiChatModel(
             apiKey = "test",

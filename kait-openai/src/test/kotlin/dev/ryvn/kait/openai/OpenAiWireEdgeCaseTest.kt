@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
 @kotlinx.serialization.Serializable
 data class RegressionCityInput(val city: String)
 
-class AuditRegressionTest {
+class OpenAiWireEdgeCaseTest {
 
     private fun mockModel(
         body: String,

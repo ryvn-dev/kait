@@ -7,7 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class AlphaClosureKtorTest {
+class ErrorStatusMappingTest {
     @Test
     fun `tool denial maps by code to 403 with KAIT code`() {
         val (status, body) = ToolDeniedException("purchase.create", "no").toHttpError()

@@ -474,7 +474,7 @@ class ToolGateTest {
         val agent = createAgent {
             model = FakeModel(listOf(FakeStep.reply("done")))
             retries = 0
-            tools { readTool<BatchInput>("delete", "Delete") { _, _ -> runs.incrementAndGet(); "deleted" } }
+            tools { readTool<PingInput>("delete", "Delete") { _, _ -> runs.incrementAndGet(); "deleted" } }
             middleware {
                 wrapModelCall { request, handler -> handler(hideDelete(request)) }
                 wrapModelCall { request, handler ->
@@ -502,7 +502,7 @@ class ToolGateTest {
             model = FakeModel(listOf(FakeStep.toolCall("delete"), FakeStep.reply("done")))
             retries = 0
             throwOnToolError = true
-            tools { readTool<BatchInput>("delete", "Delete") { _, _ -> runs.incrementAndGet(); "deleted" } }
+            tools { readTool<PingInput>("delete", "Delete") { _, _ -> runs.incrementAndGet(); "deleted" } }
             middleware { wrapModelCall { request, handler -> handler(hideDelete(request)) } }
         }
         val events = mutableListOf<AgentEvent>()

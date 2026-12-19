@@ -13,9 +13,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @Serializable
-data class HeldAnswer(val label: String)
+data class ResultAnswer(val label: String)
 
-class HeldItemsTest {
+class StructuredResultTest {
 
     @Test
     fun structuredResultCarriesValueUsageAndRunId() = runTest {
@@ -28,11 +28,11 @@ class HeldItemsTest {
                 ),
             )
         }
-        val result = agent.invokeStructured<HeldAnswer>("classify")
+        val result = agent.invokeStructured<ResultAnswer>("classify")
         assertEquals("ok", result.value.label)
         assertEquals(Usage(30, 12), result.usage)
         assertTrue(result.runId.isNotBlank())
-        assertEquals("ok", agent.invoke<HeldAnswer>("again").label)
+        assertEquals("ok", agent.invoke<ResultAnswer>("again").label)
     }
 
 }

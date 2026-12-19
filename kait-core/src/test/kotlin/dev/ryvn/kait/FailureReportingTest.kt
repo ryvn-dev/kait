@@ -17,15 +17,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @Serializable
-data class AlphaInput(val value: String = "x")
+data class ReportingInput(val value: String = "x")
 
 @Serializable
-data class AlphaOutput(val label: String)
+data class ReportingOutput(val label: String)
 
-class AlphaClosureTest {
+class FailureReportingTest {
     private fun toolAgent(
         throwOnError: Boolean = false,
-        handler: suspend (AlphaInput) -> String,
+        handler: suspend (ReportingInput) -> String,
     ): SimpleAgent = createAgent {
         model = FakeModel.ofSteps(
             FakeStep.toolCall("work", buildJsonObject { put("value", "v") }),
@@ -33,7 +33,7 @@ class AlphaClosureTest {
         )
         throwOnToolError = throwOnError
         tools {
-            readTool<AlphaInput>("work", "Work") { input -> handler(input) }
+            readTool<ReportingInput>("work", "Work") { input -> handler(input) }
         }
     }
 
@@ -116,7 +116,7 @@ class AlphaClosureTest {
             )
             timeout = kotlin.time.Duration.parse("50ms")
             tools {
-                readTool<AlphaInput>("work", "Work") {
+                readTool<ReportingInput>("work", "Work") {
                     entered.complete(Unit)
                     delay(60_000)
                     "late"
@@ -187,7 +187,7 @@ class AlphaClosureTest {
             structuredRepairAttempts = 1
         }
         val error = assertFailsWith<StructuredOutputException> {
-            agent.invoke<AlphaOutput>("classify")
+            agent.invoke<ReportingOutput>("classify")
         }
         assertEquals("KAIT-E105", error.code)
         assertEquals(StructuredOutputFailure.RepairsExhausted, error.kind)
@@ -206,7 +206,7 @@ class AlphaClosureTest {
             structuredRepairAttempts = 1
         }
         val error = assertFailsWith<StructuredOutputException> {
-            agent.invoke<AlphaOutput>("classify") { value ->
+            agent.invoke<ReportingOutput>("classify") { value ->
                 if (value.label == "bad") "label not allowed" else null
             }
         }
@@ -229,7 +229,7 @@ class AlphaClosureTest {
             )
             checkpointer = failing
             tools {
-                readTool<AlphaInput>("work", "Work") {
+                readTool<ReportingInput>("work", "Work") {
                     executed++
                     "ok"
                 }

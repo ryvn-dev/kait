@@ -14,12 +14,12 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable
-data class ConsultantSentiment(val label: String, val score: Double)
+data class ValidatedSentiment(val label: String, val score: Double)
 
 @Serializable
-data class ConsultantCity(val city: String)
+data class LoopCity(val city: String)
 
-class ConsultantTest {
+class BoundedFailureTest {
     @Test
     fun domainValidatorTriggersRepair() = runTest {
         val model = FakeModel.scripted(
@@ -27,7 +27,7 @@ class ConsultantTest {
             """{"label":"positive","score":0.5}""",
         )
         val agent = createAgent { this.model = model }
-        val result = agent.invoke<ConsultantSentiment>("Classify") { value ->
+        val result = agent.invoke<ValidatedSentiment>("Classify") { value ->
             if (value.score in 0.0..1.0) null else "score must be within 0.0..1.0"
         }
         assertEquals(0.5, result.score)
@@ -47,7 +47,7 @@ class ConsultantTest {
         )
         val agent = createAgent { this.model = model }
         val error = assertFailsWith<StructuredOutputException> {
-            agent.invoke<ConsultantSentiment>("Classify") { "score out of range" }
+            agent.invoke<ValidatedSentiment>("Classify") { "score out of range" }
         }
         assertEquals(RunOutcome.InvalidOutput, error.outcome)
         assertEquals(StructuredOutputFailure.Domain, error.causeKind)
@@ -63,7 +63,7 @@ class ConsultantTest {
             this.model = model
             maxSteps = 2
             tools {
-                readTool<ConsultantCity>("loop", "Loops") { "again" }
+                readTool<LoopCity>("loop", "Loops") { "again" }
             }
         }
         val error = assertFailsWith<MaxStepsExceededException> { agent.invoke("Go") }

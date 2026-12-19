@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.seconds
 @Serializable
 data class LowCity(val city: String)
 
-class AuditLowsTest {
+class RunBoundsTest {
     @Test
     fun toolsOnFinalStepDoNotExecute() = runTest {
         val runs = AtomicInteger(0)

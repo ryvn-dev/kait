@@ -21,7 +21,7 @@ class SingleUseToolHandlerTest {
         val agent = createAgent {
             model = pingThenDone()
             retries = 0
-            tools { readTool<BatchInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
+            tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
             middleware {
                 wrapToolCall { request, handler ->
                     val first = handler(request)
@@ -41,7 +41,7 @@ class SingleUseToolHandlerTest {
         val agent = createAgent {
             model = pingThenDone()
             retries = 0
-            tools { readTool<BatchInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
+            tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
             middleware {
                 wrapToolCall { request, handler ->
                     coroutineScope {
@@ -64,7 +64,7 @@ class SingleUseToolHandlerTest {
             this.model = model
             retries = 0
             tools {
-                readTool<BatchInput>(
+                readTool<PingInput>(
                     "flaky", "Flaky", retry = ToolRetryPolicy.Transient(3, 1.milliseconds),
                 ) { _, _ -> if (runs.incrementAndGet() < 3) error("transient") else "ok" }
             }

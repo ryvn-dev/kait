@@ -19,7 +19,7 @@ class RegeneratedAnswerTest {
         val agent = createAgent {
             this.model = model
             retries = 0
-            tools { readTool<BatchInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
+            tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
             middleware {
                 wrapModelCall { request, handler ->
                     val first = handler(request)
@@ -38,7 +38,7 @@ class RegeneratedAnswerTest {
         val agent = createAgent {
             model = FakeModel(listOf(FakeStep.toolCall("ping"), FakeStep.reply("accepted")))
             retries = 0
-            tools { readTool<BatchInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
+            tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
             middleware {
                 wrapModelCall { request, handler ->
                     val first = handler(request)

@@ -14,9 +14,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @Serializable
-private data class MergeInput(val value: String)
+private data class RestrictionInput(val value: String)
 
-class MergeFindingsTest {
+class ToolRestrictionTest {
     @Test
     fun `a builder extension can add a restriction`() = runTest {
         var executed = 0
@@ -28,7 +28,7 @@ class MergeFindingsTest {
                 FakeStep.reply("done"),
             )
             externalDeny()
-            tools { readTool<MergeInput>("work", "Work") { executed++; "ok" } }
+            tools { readTool<RestrictionInput>("work", "Work") { executed++; "ok" } }
         }
         agent.invoke("go")
         assertEquals(0, executed)
@@ -63,7 +63,7 @@ class MergeFindingsTest {
             restrictTools("deny") { request, _ ->
                 if ("blocked" in request.arguments.toString()) ToolDecision.Deny("closed") else ToolDecision.Allow
             }
-            tools { readTool<MergeInput>("work", "Work") { executed++; "ok" } }
+            tools { readTool<RestrictionInput>("work", "Work") { executed++; "ok" } }
             middleware {
                 use(toolCallLimitMiddleware(1))
                 use(observer)
@@ -105,7 +105,7 @@ class TaxonomyTest {
         val agent = createAgent {
             model = FakeModel.scripted("x")
             restrictTools("audit") { _, _ -> ToolDecision.Allow }
-            tools { readTool<MergeInput>("work", "Work") { "ok" } }
+            tools { readTool<RestrictionInput>("work", "Work") { "ok" } }
         }
         assertTrue(agent.manifestJson().contains("\"restrictions\""))
         assertTrue(!agent.manifestJson().contains("\"approval\""))
@@ -136,7 +136,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                readTool<MergeInput>("work", "Work") { executedWith = it.value; "ok" }
+                readTool<RestrictionInput>("work", "Work") { executedWith = it.value; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -168,8 +168,8 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                readTool<MergeInput>("work", "Work") { executed++; "ok" }
-                readTool<MergeInput>("other", "Other") { executed += 10; "other" }
+                readTool<RestrictionInput>("work", "Work") { executed++; "ok" }
+                readTool<RestrictionInput>("other", "Other") { executed += 10; "other" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -198,7 +198,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<MergeInput>("work", "Work", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
+                writeTool<RestrictionInput>("work", "Work", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -223,7 +223,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<MergeInput>("work", "Work", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
+                writeTool<RestrictionInput>("work", "Work", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
             }
         }
         assertEquals("done", agent.invoke("go").text)
@@ -239,7 +239,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                readTool<MergeInput>("work", "Work") { executed++; "ok" }
+                readTool<RestrictionInput>("work", "Work") { executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler -> handler(request.copy()) }
@@ -253,7 +253,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                readTool<MergeInput>("work", "Work") { executed++; "ok" }
+                readTool<RestrictionInput>("work", "Work") { executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, _ ->

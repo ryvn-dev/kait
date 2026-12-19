@@ -224,7 +224,7 @@ class GuardrailMiddlewareTest {
     }
 
     @Test
-    fun `stream with streamOnlyAcceptedText sends no blocked token`() = runTest {
+    fun `stream with streamOnlyAcceptedText sends no token before an output tripwire`() = runTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(FakeStep.replyChunks("the", " secret", " plan"))
             streamOnlyAcceptedText = true
