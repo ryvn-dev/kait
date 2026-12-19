@@ -458,7 +458,7 @@ private fun errorResponse(
     code: String? = null,
 ): KaitErrorResponse = KaitErrorResponse(KaitError(type, message, retryable, code))
 
-private val kaitJson = Json {
+internal val kaitJson: Json = Json {
     encodeDefaults = true
 }
 
