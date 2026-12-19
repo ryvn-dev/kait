@@ -102,8 +102,8 @@ suspend fun main() {
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
   the per-run context; `agent.invoke(message, conversationId, context)`.
-- `agent.invoke(message, conversationId?)` returns `AgentResult(text,
-  messages, usage, finishReason, runId, providerAttempts)`;
+- `agent.invoke(message, conversationId?)` returns `AgentResult` (`text`,
+  `messages`, `usage`, `finishReason`, `runId`, `providerAttempts`);
   `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
   ToolFinished, Completed(text, usage, finishReason)); every event carries runId, eventId, sequence, schemaVersion=2 (docs/events.md: de-duplicate on eventId, no replay or resume; re-collecting starts a new run). Stream failures throw a typed
   `KaitException` from the flow, including a stream cut before its
@@ -125,7 +125,7 @@ suspend fun main() {
   several JSON objects is a `Parse` failure and gets a repair turn. Failure:
   `StructuredOutputException` (KAIT-E105) with `kind =
   RepairsExhausted`, `attempts`, `field`, `rawReply`, and `causeKind` (`Parse`, `Schema`,
-  `Domain`, `Truncated`). Returns only `T`; invokeStructured<T> returns StructuredResult(value, usage, runId).
+  `Domain`, `Truncated`). Returns only `T`; invokeStructured<T> returns StructuredResult (value, usage, runId).
 - Experimental durable steps: agent.runScope(store, runId) { durableStep<T>("book-room", 1) { ... } } records intent before the block and its result or failure after; a completed step returns the stored result without re-running, a failed step rethrows DurableStepFailedException (KAIT-E127), a step left started is unknown outcome (KAIT-E126) and never re-runs, and cancellation mid-block leaves it started. Bump the step version when the step means something new; a bumped version runs again. See docs/durable-steps.md.
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:

@@ -385,7 +385,7 @@ class ReaskTest {
             model = FakeModel.scripted("bad")
             middleware {
                 afterModel { state ->
-                    state.copy(messages = state.messages + Message.User("try again"))
+                    state.withMessages(state.messages + Message.User("try again"))
                 }
             }
         }
@@ -540,8 +540,8 @@ class ReaskStreamTest {
             streamOnlyAcceptedText = true
             middleware {
                 afterModel { state ->
-                    state.copy(
-                        messages = state.messages.map {
+                    state.withMessages(
+                        state.messages.map {
                             if (it is Message.Assistant) Message.Assistant("redacted") else it
                         },
                     )

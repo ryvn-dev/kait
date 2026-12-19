@@ -87,8 +87,7 @@ private class ToyAgent<C>(private val spec: AgentSpec<C>) : Agent<C>() {
             messages = result.messages,
             usage = result.usage,
             finishReason = result.finishReason,
-            runId = UUID.randomUUID().toString(),
-        )
+        ).withRunId(UUID.randomUUID().toString())
     }
 
     override fun stream(message: String, conversationId: String?, context: C): Flow<AgentEvent> = flow {

@@ -75,8 +75,8 @@ internal class SummarizationMiddleware<C>(
         }
         val compacted = listOf(Message.User(SUMMARY_PREFIX + summary)) + messages.subList(cut, messages.size)
         if (estimator.estimate(compacted) >= triggerTokens) run?.attributes?.put(stillOverKey, true)
-        if (run != null) return state.copy(messages = compacted)
-        return state.copy(messages = compacted, usage = state.usage + (response.usage ?: Usage()))
+        if (run != null) return state.withMessages(compacted)
+        return state.withMessages(compacted).withUsage(state.usage + (response.usage ?: Usage()))
     }
 
     private fun cutIndex(messages: List<Message>): Int? =

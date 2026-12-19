@@ -59,7 +59,7 @@ class HandlerUsageAndJsonDecodingTest {
             model = FakeModel.scripted("hello")
             retries = 0
             middleware {
-                afterModel { state -> state.copy(usage = state.usage + Usage(100, 0)) }
+                afterModel { state -> state.withUsage(state.usage + Usage(100, 0)) }
             }
         }
         assertEquals(Usage(110, 5), agent.invoke("go").usage)

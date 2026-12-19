@@ -85,18 +85,34 @@ public enum class FinishReason {
     Unknown,
 }
 
-/** Mutable-by-copy run state passed through middleware hooks. */
-public data class AgentState(
+/** Immutable run state passed through middleware hooks; a hook returns a changed state built with the `with` functions. */
+public class AgentState(
     /** Conversation messages for this state, result, or failure. */
     public val messages: List<Message>,
     /** Current model round, starting at 0. */
     public val step: Int = 0,
     /** Token usage recorded for the run or call. */
     public val usage: Usage = Usage(),
-)
+) {
+    /** Returns a copy with [messages] replaced. */
+    public fun withMessages(messages: List<Message>): AgentState = AgentState(messages, step, usage)
+
+    /** Returns a copy with [step] replaced. */
+    public fun withStep(step: Int): AgentState = AgentState(messages, step, usage)
+
+    /** Returns a copy with [usage] replaced. */
+    public fun withUsage(usage: Usage): AgentState = AgentState(messages, step, usage)
+
+    override fun equals(other: Any?): Boolean =
+        other is AgentState && messages == other.messages && step == other.step && usage == other.usage
+
+    override fun hashCode(): Int = listOf(messages, step, usage).hashCode()
+
+    override fun toString(): String = "AgentState(messages=$messages, step=$step, usage=$usage)"
+}
 
 /** Final result of a completed run. */
-public data class AgentResult(
+public class AgentResult private constructor(
     /** Text content of this message, result, or event. */
     public val text: String,
     /** Conversation messages for this state, result, or failure. */
@@ -106,20 +122,86 @@ public data class AgentResult(
     /** Why the final model response finished; check for Length truncation. */
     public val finishReason: FinishReason,
     /** Id of the run that produced this result; empty when not assigned. */
-    public val runId: String = "",
+    public val runId: String,
     /** Provider attempts spent by the run; default 0. */
-    public val providerAttempts: Int = 0,
-)
+    public val providerAttempts: Int,
+) {
+    /** Result with no run id and 0 provider attempts; runtimes set them with [withRunId] and [withProviderAttempts]. */
+    public constructor(
+        text: String,
+        messages: List<Message>,
+        usage: Usage,
+        finishReason: FinishReason,
+    ) : this(text, messages, usage, finishReason, runId = "", providerAttempts = 0)
+
+    /** Returns a copy with [text] replaced. */
+    public fun withText(text: String): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    /** Returns a copy with [messages] replaced. */
+    public fun withMessages(messages: List<Message>): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    /** Returns a copy with [usage] replaced. */
+    public fun withUsage(usage: Usage): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    /** Returns a copy with [finishReason] replaced. */
+    public fun withFinishReason(finishReason: FinishReason): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    /** Returns a copy with [runId] replaced. */
+    public fun withRunId(runId: String): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    /** Returns a copy with [providerAttempts] replaced. */
+    public fun withProviderAttempts(providerAttempts: Int): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    override fun equals(other: Any?): Boolean =
+        other is AgentResult &&
+            text == other.text &&
+            messages == other.messages &&
+            usage == other.usage &&
+            finishReason == other.finishReason &&
+            runId == other.runId &&
+            providerAttempts == other.providerAttempts
+
+    override fun hashCode(): Int = listOf(text, messages, usage, finishReason, runId, providerAttempts).hashCode()
+
+    override fun toString(): String =
+        "AgentResult(text=$text, messages=$messages, usage=$usage, finishReason=$finishReason, " +
+            "runId=$runId, providerAttempts=$providerAttempts)"
+}
 
 /** [value] is the validated model output; an `afterAgent` rewrite changes result text only, not saved history or [value]. */
-public data class StructuredResult<T>(
+public class StructuredResult<T> private constructor(
     /** The parsed structured value. */
     public val value: T,
     /** Token usage recorded for the run or call. */
     public val usage: Usage,
     /** Id of the run that produced this result; empty when not assigned. */
     public val runId: String,
-)
+) {
+    /** Result with no run id; runtimes set it with [withRunId]. */
+    public constructor(value: T, usage: Usage) : this(value, usage, runId = "")
+
+    /** Returns a copy with [value] replaced. */
+    public fun withValue(value: T): StructuredResult<T> = StructuredResult(value, usage, runId)
+
+    /** Returns a copy with [usage] replaced. */
+    public fun withUsage(usage: Usage): StructuredResult<T> = StructuredResult(value, usage, runId)
+
+    /** Returns a copy with [runId] replaced. */
+    public fun withRunId(runId: String): StructuredResult<T> = StructuredResult(value, usage, runId)
+
+    override fun equals(other: Any?): Boolean =
+        other is StructuredResult<*> && value == other.value && usage == other.usage && runId == other.runId
+
+    override fun hashCode(): Int = listOf(value, usage, runId).hashCode()
+
+    override fun toString(): String = "StructuredResult(value=$value, usage=$usage, runId=$runId)"
+}
 
 /** How a tool call ended: completed, failed, rejected, or cancelled. */
 public enum class ToolCallOutcome {

@@ -94,7 +94,7 @@ class ContractTest {
                             message
                         }
                     }
-                    state.copy(messages = messages)
+                    state.withMessages(messages)
                 }
             }
         }

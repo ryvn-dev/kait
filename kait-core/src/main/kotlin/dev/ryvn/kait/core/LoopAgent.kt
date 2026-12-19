@@ -178,7 +178,7 @@ internal class LoopAgent<C>(
             field = lastField,
             rawReply = lastRawReply,
         )
-        return StructuredResult(value, result.usage, result.runId)
+        return StructuredResult<T>(value, result.usage).withRunId(result.runId)
     }
 
     override fun stream(
@@ -683,12 +683,11 @@ internal class LoopAgent<C>(
         var commitFailure: Throwable? = null
         var committedResult: AgentResult? = null
         if (failure == null) {
-            committedResult = result!!.copy(
-                messages = messages.toList(),
-                usage = usage,
-                runId = run?.id ?: "",
-                providerAttempts = run?.providerAttemptCount() ?: 0,
-            )
+            committedResult = result!!
+                .withMessages(messages.toList())
+                .withUsage(usage)
+                .withRunId(run?.id ?: "")
+                .withProviderAttempts(run?.providerAttemptCount() ?: 0)
             if (conversationId != null && checkpointer != null) {
                 try {
                     when (val cp = checkpointer) {
@@ -803,13 +802,12 @@ internal class LoopAgent<C>(
             )
         }
         countModelCalls()
-        val finalResult = completedResult.copy(
-            text = finalText,
-            messages = messages.toList(),
-            usage = usage,
-            runId = run?.id ?: "",
-            providerAttempts = run?.providerAttemptCount() ?: 0,
-        )
+        val finalResult = completedResult
+            .withText(finalText)
+            .withMessages(messages.toList())
+            .withUsage(usage)
+            .withRunId(run?.id ?: "")
+            .withProviderAttempts(run?.providerAttemptCount() ?: 0)
         return finalResult
     }
 

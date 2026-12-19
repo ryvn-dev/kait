@@ -57,8 +57,8 @@ class HistoryCleanupAndRunEndTest {
             this.checkpointer = checkpointer
             middleware {
                 beforeModel { state ->
-                    state.copy(
-                        messages = state.messages.map { m ->
+                    state.withMessages(
+                        state.messages.map { m ->
                             if (m is Message.Assistant) Message.Assistant(m.text, m.toolCalls) else m
                         },
                     )
@@ -79,8 +79,8 @@ class HistoryCleanupAndRunEndTest {
             maxReasks = 1
             middleware {
                 beforeModel { state ->
-                    state.copy(
-                        messages = state.messages.map { m ->
+                    state.withMessages(
+                        state.messages.map { m ->
                             when (m) {
                                 is Message.User -> Message.User(m.text)
                                 is Message.Assistant -> Message.Assistant(m.text, m.toolCalls)

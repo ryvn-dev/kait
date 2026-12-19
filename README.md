@@ -496,7 +496,7 @@ when the decoder knows it, and `rawReply` holds the model's last reply
 (it is kept out of `message` so logs stay clean). Other failures throw
 what plain `invoke` throws. `invoke<T>` returns only `T`;
 `invokeStructured<T>(...)` (same arguments) returns
-`StructuredResult(value, usage, runId)` when you need the run's usage.
+a `StructuredResult` (`value`, `usage`, `runId`) when you need the run's usage.
 
 ## Conversation memory
 

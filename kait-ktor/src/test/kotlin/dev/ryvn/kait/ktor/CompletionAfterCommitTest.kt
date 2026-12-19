@@ -55,7 +55,7 @@ class CompletionAfterCommitTest {
             middleware {
                 afterAgent { state, end, _ ->
                     runEnds += end
-                    state.copy(messages = state.messages.map { if (it is Message.User) Message.User("[redacted]") else it })
+                    state.withMessages(state.messages.map { if (it is Message.User) Message.User("[redacted]") else it })
                 }
             }
         }

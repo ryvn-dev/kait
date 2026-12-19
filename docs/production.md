@@ -60,7 +60,7 @@ val agent = createAgent {
     middleware {
         // Once per run, before the loop starts.
         beforeAgent { state ->
-            state.copy(messages = state.messages.takeLast(20)
+            state.withMessages(state.messages.takeLast(20)
                 .dropWhile { it is Message.ToolResult })
         }
 

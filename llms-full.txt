@@ -105,8 +105,8 @@ suspend fun main() {
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
   the per-run context; `agent.invoke(message, conversationId, context)`.
-- `agent.invoke(message, conversationId?)` returns `AgentResult(text,
-  messages, usage, finishReason, runId, providerAttempts)`;
+- `agent.invoke(message, conversationId?)` returns `AgentResult` (`text`,
+  `messages`, `usage`, `finishReason`, `runId`, `providerAttempts`);
   `agent.invoke<T>(message, conversationId?, validator)` returns `T`
   (see Structured output); `agent.stream(message): Flow<AgentEvent>`
   (Token, ToolStarted, ToolFinished, Completed).
@@ -460,7 +460,7 @@ attempts = replies checked, causeKind = Parse | Schema | Domain |
 Truncated for the last reply (a Domain message includes the
 validator's string); field = failing field or path when known;
 rawReply = the model's last reply, not in the message. invoke<T> returns only T;
-invokeStructured<T>(same arguments) returns StructuredResult(value, usage, runId).
+invokeStructured<T>(same arguments) returns StructuredResult (value, usage, runId).
 
 ### Streaming
 

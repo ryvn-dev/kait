@@ -163,8 +163,8 @@ class AgentLoopEdgeCaseTest {
             model = FakeModel.scripted("my SSN is 123")
             middleware {
                 afterModel { state ->
-                    state.copy(
-                        messages = state.messages.dropLast(1) +
+                    state.withMessages(
+                        state.messages.dropLast(1) +
                             Message.Assistant("[redacted]"),
                     )
                 }
@@ -194,8 +194,8 @@ class AgentLoopEdgeCaseTest {
                 afterModel { state ->
                     val last = state.messages.last()
                     if (last is Message.Assistant && last.toolCalls.isNotEmpty()) {
-                        state.copy(
-                            messages = state.messages.dropLast(1) +
+                        state.withMessages(
+                            state.messages.dropLast(1) +
                                 last.copy(text = "blocked", toolCalls = emptyList()),
                         )
                     } else {
@@ -233,8 +233,8 @@ class AgentLoopEdgeCaseTest {
                 afterModel { state ->
                     val last = state.messages.last()
                     if (last is Message.Assistant && last.toolCalls.size > 1) {
-                        state.copy(
-                            messages = state.messages.dropLast(1) +
+                        state.withMessages(
+                            state.messages.dropLast(1) +
                                 last.copy(toolCalls = last.toolCalls.take(1)),
                         )
                     } else {
@@ -277,7 +277,7 @@ class AgentLoopEdgeCaseTest {
                 }
             }
             middleware {
-                afterModel { state -> state.copy(messages = state.messages.dropLast(1)) }
+                afterModel { state -> state.withMessages(state.messages.dropLast(1)) }
             }
         }
         val error = assertFailsWith<KaitConfigurationException> {
@@ -370,8 +370,8 @@ class AgentLoopEdgeCaseTest {
             this.checkpointer = checkpointer
             middleware {
                 afterAgent { state ->
-                    state.copy(
-                        messages = state.messages.dropLast(1) +
+                    state.withMessages(
+                        state.messages.dropLast(1) +
                             Message.Assistant("[redacted]"),
                     )
                 }

@@ -63,7 +63,7 @@ class ReaskHistoryTest {
             this.checkpointer = checkpointer
             middleware {
                 beforeModel { state ->
-                    state.copy(messages = state.messages.map { message ->
+                    state.withMessages(state.messages.map { message ->
                         when (message) {
                             is Message.User -> Message.User(message.text)
                             is Message.Assistant -> Message.Assistant(message.text, message.toolCalls)

@@ -28,7 +28,7 @@ class ExplicitHistoryAndAnswerTest {
             model = FakeModel.ofSteps(FakeStep.reply("real answer"))
             middleware {
                 afterModel { state ->
-                    state.copy(messages = state.messages.dropLast(1))
+                    state.withMessages(state.messages.dropLast(1))
                 }
             }
         }
@@ -43,8 +43,8 @@ class ExplicitHistoryAndAnswerTest {
             middleware {
                 afterAgent { state: AgentState, end: RunEnd, _: Unit ->
                     if (end is RunEnd.Completed) {
-                        state.copy(
-                            messages = state.messages.map {
+                        state.withMessages(
+                            state.messages.map {
                                 if (it is Message.Assistant) it.copy(text = "") else it
                             },
                         )

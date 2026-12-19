@@ -172,8 +172,8 @@ section at tag time (RELEASING.md).
 - `withBudget(maxTokens, maxCost, pricing) { ... }` caps the total
   across every invoke in the block, parallel children and nested
   scopes included; soft ceiling, composes with `budgetMiddleware`.
-- `invokeStructured<T>(...)` returns `StructuredResult(value, usage,
-  runId)`; `invoke<T>` is unchanged.
+- `invokeStructured<T>(...)` returns `StructuredResult` (`value`,
+  `usage`, `runId`); `invoke<T>` is unchanged.
 - `reask(feedback)` inside `afterModel` rejects the model's answer
   and asks again; the rejected answer is not returned, saved, or
   executed. Bounded by `maxReasks` (default 2), then
@@ -233,6 +233,30 @@ section at tag time (RELEASING.md).
   experimental `Tool.admit`: a blank idempotency key fails with
   KAIT-E118 and an exception from the key function surfaces as
   `ToolException`. In both cases the tool does not run.
+- Public types that will gain fields are ordinary final classes
+  instead of data classes, so adding a field later does not break
+  binary compatibility: they have no `copy` or `componentN`, and keep
+  value `equals`, `hashCode` and `toString`. Their public constructor
+  takes the base fields and never gains a parameter; every other
+  field is set, and a changed copy derived, with a `withX(...)`
+  function. Converted: `AgentState`, `AgentResult`,
+  `StructuredResult`.
+
+### Upgrading
+
+Source changes needed when moving from a pre-release build:
+
+- `state.copy(messages = m)` becomes `state.withMessages(m)`;
+  likewise `withStep(n)` and `withUsage(u)`. Chain them to change
+  several fields.
+- `AgentResult(text, messages, usage, finishReason, runId = id,
+  providerAttempts = n)` becomes `AgentResult(text, messages, usage,
+  finishReason).withRunId(id).withProviderAttempts(n)`;
+  `result.copy(runId = id)` becomes `result.withRunId(id)`.
+- `StructuredResult(value, usage, runId)` becomes
+  `StructuredResult(value, usage).withRunId(runId)`.
+- Destructuring a converted type (`val (text, messages) = result`)
+  no longer compiles; read the properties instead.
 
 ### Fixed
 

@@ -235,7 +235,7 @@ class AgentListenerTest {
     private fun normalized(events: List<Any>): List<Any> = events.map { event ->
         val end = (event as? RunSummary)?.end
         if (event is RunSummary && end is RunEnd.Completed) {
-            event.copy(end = RunEnd.Completed(end.result.copy(runId = "")))
+            event.copy(end = RunEnd.Completed(end.result.withRunId("")))
         } else {
             event
         }
