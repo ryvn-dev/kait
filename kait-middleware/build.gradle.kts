@@ -6,11 +6,6 @@ plugins {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        freeCompilerArgs.add(
-            "-Xfriend-paths=" +
-                project(":kait-core").layout.buildDirectory
-                    .dir("classes/kotlin/main").get().asFile.absolutePath,
-        )
     }
 }
 
@@ -25,6 +20,11 @@ dependencies {
     testImplementation(project(":kait-test"))
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// kait-core internals stay internal: this module is compiled as its friend.
+tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin") {
+    friendPaths.from(project(":kait-core").tasks.named("jar"))
 }
 
 tasks.test {
