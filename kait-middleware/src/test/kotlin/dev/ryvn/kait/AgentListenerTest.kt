@@ -110,6 +110,7 @@ class AgentListenerTest {
         assertEquals(1, calls.size)
         assertNull(calls[0].error)
         assertEquals(Usage(10, 5), calls[0].usage)
+        assertEquals(2, calls[0].attempts)
     }
 
     @Test
@@ -126,6 +127,7 @@ class AgentListenerTest {
         assertEquals(400, assertIs<ProviderException>(call.error).statusCode)
         assertNull(call.finishReason)
         assertEquals(0, call.toolCallCount)
+        assertEquals(1, call.attempts)
         assertEquals(RunSummary(steps = 0, usage = Usage()), recorder.events.last())
     }
 

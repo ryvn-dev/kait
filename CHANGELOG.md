@@ -8,6 +8,9 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- `ModelCallRecord.attempts` counts provider attempts behind the
+  logical call, retries and the final attempt included.
+
 - `withBudget(maxTokens, maxCost, pricing) { ... }` caps the total
   across every invoke in the block, parallel children and nested
   scopes included; soft ceiling, composes with `budgetMiddleware`.

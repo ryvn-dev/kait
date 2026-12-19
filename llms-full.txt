@@ -318,7 +318,7 @@ Not human-in-the-loop pause/resume.
 
 listenerMiddleware(AgentListener<C>): onRunStart, onModelCall
 (ModelCallRecord: step, duration, usage, finishReason,
-toolCallCount, error), onToolCall (ToolCallRecord), onRunEnd
+toolCallCount, error, attempts incl. retries), onToolCall (ToolCallRecord), onRunEnd
 (RunSummary, also on failure). Observes only; callbacks run inline.
 One record per model call; built-in retries run inside it. A
 listener failure goes to onListenerError and never changes the run

@@ -640,8 +640,10 @@ val agent = createAgent {
 `onModelCall`, `onToolCall`, and `onRunEnd`, which also runs when the
 run fails. Each model call is recorded once, with its duration, usage,
 and error. The built-in retries run inside that call: an attempt that
-fails and is retried successfully is not recorded on its own, and the
-duration covers every attempt. Listeners observe
+fails and is retried successfully is not recorded on its own;
+`call.attempts` counts the provider attempts behind the call
+(retries and the final attempt included), and the duration covers
+every attempt. Listeners observe
 only. Callbacks run inline, so keep them fast; a listener failure
 never changes the run (it goes to `onListenerError`, and on a failed
 call it is also attached to the original error as suppressed) unless

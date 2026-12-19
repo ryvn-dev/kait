@@ -318,6 +318,8 @@ public class KaitRun internal constructor(
     public val attributes: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
     internal val providerAttempts = AtomicInteger(0)
 
+    public fun providerAttemptCount(): Int = providerAttempts.get()
+
     public fun counter(name: String): AtomicInteger =
         attributes.computeIfAbsent(name) { AtomicInteger(0) } as AtomicInteger
 

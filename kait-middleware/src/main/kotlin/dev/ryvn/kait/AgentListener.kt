@@ -2,6 +2,7 @@ package dev.ryvn.kait
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -23,6 +24,7 @@ public data class ModelCallRecord(
     public val finishReason: FinishReason?,
     public val toolCallCount: Int,
     public val error: Throwable?,
+    public val attempts: Int = 1,
 )
 
 public data class ToolCallRecord(
@@ -65,10 +67,11 @@ internal class ListenerMiddleware<C>(
         handler: suspend (ModelRequest) -> ModelResponse,
     ): ModelResponse {
         val start = timeSource.markNow()
+        val attemptsBefore = currentCoroutineContext()[KaitRun]?.providerAttemptCount() ?: 0
         val response = try {
             handler(request)
         } catch (e: Exception) {
-            val record = ModelCallRecord(request.step, start.elapsedNow(), null, null, 0, e)
+            val record = ModelCallRecord(request.step, start.elapsedNow(), null, null, 0, e, attemptsSince(attemptsBefore))
             deliverAfterFailure(e) { listener.onModelCall(record, context) }
             throw e
         }
@@ -79,10 +82,15 @@ internal class ListenerMiddleware<C>(
             finishReason = response.finishReason,
             toolCallCount = response.message.toolCalls.size,
             error = null,
+            attempts = attemptsSince(attemptsBefore),
         )
         deliver { listener.onModelCall(record, context) }
         return response
     }
+
+    private suspend fun attemptsSince(before: Int): Int =
+        ((currentCoroutineContext()[KaitRun]?.providerAttemptCount() ?: before) - before)
+            .coerceAtLeast(1)
 
     override suspend fun wrapToolCall(
         request: ToolCallRequest,
