@@ -8,11 +8,12 @@ import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.w3c.dom.Element
 
 val libraryModules = listOf(":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor", ":kait-test")
-val reliabilityModules = listOf(":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor")
+val reliabilityModules = listOf(":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor", ":kait-mcp")
 val reliabilityClassPatterns = listOf("Contract", "Middleware", "Stream", "Retry", "Timeout", "Cancel")
 val matchedOnly = "matched only"
+val characterizationPrefix = "current behaviour"
 
-data class TestCase(val module: String, val className: String, val name: String)
+data class TestCase(val module: String, val className: String, val name: String, val skipped: Boolean)
 
 data class TestTotals(val tests: Int, val failures: Int, val skipped: Int)
 
@@ -42,7 +43,12 @@ fun testCases(module: Project): List<TestCase> =
         val cases = parseXml(file).getElementsByTagName("testcase")
         (0 until cases.length).map { index ->
             val case = cases.item(index) as Element
-            TestCase(module.name, case.getAttribute("classname"), case.getAttribute("name").removeSuffix("()"))
+            TestCase(
+                module.name,
+                case.getAttribute("classname"),
+                case.getAttribute("name").removeSuffix("()"),
+                skipped = case.getElementsByTagName("skipped").length > 0,
+            )
         }
     }
 
@@ -151,7 +157,7 @@ tasks.register("scorecard") {
 
 tasks.register("reliabilityTable") {
     group = "reporting"
-    description = "Writes build/reports/reliability.md: contract and failure-mode tests grouped by scenario, using gradle/reliability-scenarios.txt."
+    description = "Writes build/reports/reliability.md: contract and failure-mode tests grouped by scenario, using gradle/reliability-scenarios.txt. Disabled tests are listed as known gaps and 'current behaviour' tests are left out: neither is a guarantee."
     val mappingFile = layout.projectDirectory.file("gradle/reliability-scenarios.txt")
     val report = layout.buildDirectory.file("reports/reliability.md")
     val modules = reliabilityModules.map { project(it) }
@@ -191,7 +197,9 @@ tasks.register("reliabilityTable") {
         if (stale.isNotEmpty()) {
             throw GradleException("gradle/reliability-scenarios.txt maps test classes that have no test results: ${stale.joinToString()}. Remove or rename those lines.")
         }
-        val rows = cases.filter { it.className in classes }.mapNotNull { case ->
+        val mapped = cases.filter { it.className in classes }
+        val gaps = mapped.filter { it.skipped }.sortedWith(compareBy({ it.className }, { it.name }))
+        val rows = mapped.filter { !it.skipped && !it.name.startsWith(characterizationPrefix) }.mapNotNull { case ->
             val text = guarantee(case.name)
             val scenario = scenarios.entries.firstOrNull { it.value.containsMatchIn(text) }?.key
                 ?: classes.getValue(case.className).takeIf { it != matchedOnly }
@@ -214,11 +222,23 @@ tasks.register("reliabilityTable") {
                 if (list.isEmpty()) appendLine("| $scenario | no test | - |")
                 list.forEach { appendLine("| ${it.first} | ${it.second.replace("|", "\\|")} | ${it.third} |") }
             }
+            appendLine()
+            appendLine("## Known gaps")
+            appendLine()
+            appendLine("Disabled tests: the decided behaviour, not yet true. They are not counted above.")
+            appendLine()
+            if (gaps.isEmpty()) {
+                appendLine("None.")
+            } else {
+                appendLine("| Test | Test class |")
+                appendLine("|---|---|")
+                gaps.forEach { appendLine("| ${guarantee(it.name).replace("|", "\\|")} | ${it.className.substringAfterLast('.')} (${it.module}) |") }
+            }
         }
         val out = report.get().asFile
         out.parentFile.mkdirs()
         out.writeText(markdown)
         logger.lifecycle(grouped.entries.joinToString("\n") { "${it.key}: ${it.value.size}" })
-        logger.lifecycle("Reliability table written to ${out.relativeTo(rootDir).invariantSeparatorsPath} (${rows.size} rows)")
+        logger.lifecycle("Reliability table written to ${out.relativeTo(rootDir).invariantSeparatorsPath} (${rows.size} rows, ${gaps.size} known gaps)")
     }
 }
