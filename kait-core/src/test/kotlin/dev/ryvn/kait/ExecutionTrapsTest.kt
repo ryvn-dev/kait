@@ -152,6 +152,9 @@ class ExecutionTrapsTest {
     @Test
     fun perCallTimeoutMessageNamesBothBounds() {
         val message = KaitTimeoutException(1.seconds, perModelCall = true).message!!
+        assertTrue("each provider request" in message, message)
+        assertTrue("wait for each stream chunk" in message, message)
         assertTrue("summarizationMiddleware" in message, message)
     }
+
 }
