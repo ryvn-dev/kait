@@ -267,6 +267,7 @@ labelled stable / recipes / labs.
 - examples/structured-output — invoke<T>() and handling StructuredOutputException
 - examples/fake-model-testing — offline agent tests with FakeModel
 - examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, admin-only cancel writeTool
+- examples/evaluate-then-grow — Labs DAGent evaluate-then-grow concept reproduction, plain Kotlin, fixed-plan baseline tool-call counts
 - examples/plan-and-execute — plain-Kotlin plan-and-execute: typed plan via structured output, executor with an allow-gated writeTool, bounded replan, one withBudget
 - examples/react-chat — local demo only (no login, not for deployment): ReAct chat API + frontend: streaming answer, visible steps, run snapshot, human approval before a write tool
 - benchmarks/README.md — overhead benchmark methodology

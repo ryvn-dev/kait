@@ -800,6 +800,10 @@ a real model; without it they say so and fall back to a fake one.
 - [`plan-and-execute`](examples/plan-and-execute) — plan-and-execute as
   one plain Kotlin function: typed plan, gated write tool, bounded
   replanning, one shared budget.
+- [`evaluate-then-grow`](examples/evaluate-then-grow) — Labs concept
+  reproduction of DAGent evaluate-then-grow planning in plain Kotlin,
+  with a fixed-plan baseline and tool-call counts (not the paper's
+  training or benchmark results).
 - [`react-chat`](examples/react-chat) — a local demo (no login;
   not for deployment) of a ReAct chat API with a frontend: streaming answer, visible model/tool steps,
   run snapshot, and a human approval prompt before a write tool
