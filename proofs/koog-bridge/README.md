@@ -101,8 +101,9 @@ adds `admission`. `ExecutionGuaranteesTest` asserts each value.
   offered tools and `LLMParams` are fixed when the port is built.
 - `ToolPort.call` returns a result or throws, so a cancelled write
   cannot be reported as `Unknown`; it is rethrown.
-- `Tool` and `ToolAdmission` have internal constructors, so the bridge
-  registers each Koog tool through `ToolsBuilder.externalTool`.
+- `Tool` and `ToolAdmission` keep internal constructors by design (the
+  `ToolPort` KDoc says so), so the bridge registers each Koog tool
+  through `ToolsBuilder.externalTool`.
 - `asUnmanagedPort` maps a write that throws to `Failed`; this bridge
   maps it to `Unknown`, as the Kait loop does.
 

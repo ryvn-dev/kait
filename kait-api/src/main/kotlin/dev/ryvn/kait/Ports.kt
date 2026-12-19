@@ -71,6 +71,8 @@ public interface ModelPort {
  * The caller names each call: the result answers [ToolCall.id], and the operation id
  * `runId:step:index` (a write's idempotency key unless the tool declares one) comes from the
  * caller's step and index, so a replayed run repeats it. Ports mint no ids.
+ * [Tool] and [ToolAdmission] constructors stay internal: a port over another framework's tools
+ * registers each one with [ToolsBuilder.externalTool] and calls [Tool.admit] before running it.
  */
 @ExperimentalKaitApi
 public interface ToolPort {
