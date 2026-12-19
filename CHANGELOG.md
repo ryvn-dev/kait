@@ -14,6 +14,20 @@ section at tag time (RELEASING.md).
 
 ### Added
 
+- Experimental approval that survives a restart
+  (`KaitRunScope.callAfterApproval`, `ApprovalCall`, `clock` on the
+  agent builder, docs/stores.md): on a store-backed run scope a write
+  tool runs only once a person approved exactly that call. The first
+  call records a pending approval bound to run, step, tool, argument
+  hash, principal, tenant, domain version and expiry, saves the run as
+  waiting and returns `ApprovalCall.Waiting`. Any process that resumes
+  the run id re-checks the tool's allow check and restrictions with
+  its own context, runs the tool once if the approval still permits
+  the current call, and records the result; a denial is final; an
+  expired approval or changed arguments, principal, tenant or domain
+  version asks for a new approval. A tool that ran without a saved
+  result throws `ExecutionConflictException` (`StepOutcomeUnknown`) on
+  resume.
 - Conversation version conflicts surface end to end: the agent holds
   the loaded version, saves once per successful run against it (the
   default in-memory checkpointer is version-checked too), and a stale
@@ -33,9 +47,8 @@ section at tag time (RELEASING.md).
   version; a stale write throws `ExecutionConflictException`
   (KAIT-E126). Payloads are opaque JSON in a versioned envelope.
   `ExecutionStoreContract` in kait-test checks any implementation.
-  The experimental `KaitRunScope.durableStep` writes step records
-  to it (docs/durable-steps.md); run status and pending approvals
-  are still driven by the application.
+  `durableStep` and `callAfterApproval` on a store-backed run scope
+  write to it (docs/durable-steps.md); the built-in loop does not.
 - Experimental managed run scope (`Agent.runScope` /
   `SimpleAgent.runScope`): plain Kotlin strategies call managed model
   and tool operations with the same gate, budget, timeout, retry, and
@@ -378,8 +391,9 @@ Behaviour breaks (same code, different result):
 
 ### Known limitations
 
-- No RAG, multi-agent, or pause-and-resume human-in-the-loop; tool
-  approval is a synchronous decision.
+- No RAG or multi-agent. Pause-and-resume approval exists only in a
+  store-backed run scope (`callAfterApproval`, experimental); in the
+  built-in loop tool approval is a synchronous decision.
 - No structured-output HTTP endpoint in `kait-ktor`.
 - The JDBC conversation and execution stores are experimental and
   unpublished for the alpha; the in-memory checkpointer is the
