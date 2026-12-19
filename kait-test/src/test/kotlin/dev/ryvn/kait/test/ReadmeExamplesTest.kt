@@ -58,6 +58,16 @@ data class OrderQuery(val customerId: String)
 @Serializable
 data class RefundInput(val orderId: String)
 
+@Serializable
+data class CreateOrder(val storeId: String, val requestId: String)
+
+data class Caller(val canOrder: Boolean)
+
+@Serializable
+data class AccountInput(val accountId: String)
+
+data class RequestContext(val userId: String, val tenantId: String)
+
 class ReadmeExamplesTest {
 
     @Test
@@ -472,5 +482,122 @@ class ReadmeExamplesTest {
             sent.first(),
         )
         assertTrue(sent.size < 60)
+    }
+
+    @Test
+    fun `write tool with allow check and idempotency key example`() = runTest {
+        val created = mutableListOf<String>()
+
+        class Orders {
+            fun createOnce(order: CreateOrder, key: String): String =
+                "created ${order.requestId} ($key)".also { created += it }
+        }
+
+        val orders = Orders()
+
+        fun agentWith(model: FakeModel) = createAgent<Caller> {
+            this.model = model
+            tools {
+                writeTool<CreateOrder>(
+                    "purchase.create", "Create a purchase order",
+                    allow = { input, caller ->
+                        if (caller.canOrder && input.requestId.isNotBlank()) {
+                            ToolDecision.Allow
+                        } else {
+                            ToolDecision.Deny("caller may not create orders")
+                        }
+                    },
+                    idempotencyKey = { input, _ -> input.requestId },
+                ) { input, _, key -> orders.createOnce(input, key) }
+            }
+        }
+
+        val order = buildJsonObject {
+            put("storeId", "s1")
+            put("requestId", "r-1")
+        }
+        val allowed = FakeModel.ofSteps(FakeStep.toolCall("purchase.create", order), FakeStep.reply("Ordered."))
+        assertEquals("Ordered.", agentWith(allowed).invoke("Buy", Caller(canOrder = true)).text)
+        assertEquals(listOf("created r-1 (r-1)"), created)
+
+        val denied = FakeModel.ofSteps(FakeStep.toolCall("purchase.create", order), FakeStep.reply("Not allowed."))
+        assertEquals("Not allowed.", agentWith(denied).invoke("Buy", Caller(canOrder = false)).text)
+        assertEquals(listOf("created r-1 (r-1)"), created)
+        val denial = denied.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+        assertEquals("Error: tool call denied: caller may not create orders", denial.text)
+    }
+
+    @Test
+    fun `reusable middleware class example`() = runTest {
+        val recorded = mutableListOf<Pair<Long, Usage?>>()
+        val metrics = object {
+            fun recordModelCall(nanos: Long, usage: Usage?) {
+                recorded += nanos to usage
+            }
+        }
+
+        class AuditMiddleware : AgentMiddleware<Unit> {
+            override suspend fun wrapModelCall(
+                request: ModelRequest,
+                context: Unit,
+                handler: suspend (ModelRequest) -> ModelResponse,
+            ): ModelResponse {
+                val started = System.nanoTime()
+                val response = handler(request)
+                metrics.recordModelCall(System.nanoTime() - started, response.usage)
+                return response
+            }
+        }
+
+        val agent = createAgent {
+            model = FakeModel.scripted("Hi.")
+            middleware { use(AuditMiddleware()) }
+        }
+        assertEquals("Hi.", agent.invoke("Hello").text)
+        val (nanos, usage) = recorded.single()
+        assertTrue(nanos >= 0)
+        assertEquals(Usage(10, 5), usage)
+    }
+
+    @Test
+    fun `typed per-request context example`() = runTest {
+        val accounts = object {
+            fun find(accountId: String, tenantId: String): String = "account $accountId in $tenantId"
+        }
+        val logged = mutableListOf<String>()
+        val audit = object {
+            fun log(userId: String, messages: Int) {
+                logged += "$userId:$messages"
+            }
+        }
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("lookup_account", buildJsonObject { put("accountId", "a-1") }),
+            FakeStep.reply("Found it."),
+        )
+
+        val agent = createAgent<RequestContext> {
+            this.model = model
+            tools {
+                readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
+                    accounts.find(input.accountId, tenantId = context.tenantId)
+                }
+            }
+            middleware {
+                beforeAgent { state, context ->
+                    audit.log(context.userId, state.messages.size)
+                    state
+                }
+            }
+        }
+
+        val message = "Show account a-1"
+        val sessionId = "session-1"
+        val userId = "user-1"
+        val tenantId = "tenant-1"
+        val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
+        assertEquals("Found it.", result.text)
+        val toolResult = model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+        assertEquals("account a-1 in tenant-1", toolResult.text)
+        assertEquals(listOf("user-1:1"), logged)
     }
 }

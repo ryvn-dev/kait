@@ -925,7 +925,8 @@ Kait failures are mapped by their `KAIT-E*` code, which the body
 carries in `code`. Types: `bad_request` (400), `unauthorized` (401),
 `rate_limited` (429), `provider_error` (502), `structured_output`
 (502), `timeout` (504), `limit_exceeded` (422), `budget_exceeded`,
-`guardrail_tripwire`, `model_refusal` (422), `tool_denied` (403),
+`guardrail_tripwire`, `model_refusal`, `answer_rejected` (422),
+`tool_denied` (403),
 `tool_timeout` (504), `tool_error`, `checkpoint_failed`,
 `configuration_error`, `kait_error`, and `internal_error` (500). On the stream route the same body
 arrives as the terminal `error` event instead of `completed`, since

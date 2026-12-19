@@ -526,7 +526,8 @@ running tools. Errors on the JSON route use the same structured
 body with HTTP status: bad_request 400, unauthorized 401,
 rate_limited 429, provider_error 502, structured_output 502,
 timeout 504, limit_exceeded 422, budget_exceeded 422,
-guardrail_tripwire 422, model_refusal 422, tool_denied 403,
+guardrail_tripwire 422, model_refusal 422, answer_rejected 422,
+tool_denied 403,
 tool_timeout 504, tool_error / checkpoint_failed /
 configuration_error / kait_error / internal_error 500. Provider
 internals are not leaked to clients.

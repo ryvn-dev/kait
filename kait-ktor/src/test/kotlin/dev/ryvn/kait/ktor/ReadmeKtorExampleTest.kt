@@ -2,9 +2,11 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.InMemoryCheckpointer
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
 import io.ktor.client.request.basicAuth
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -165,5 +167,64 @@ class ReadmeKtorExampleTest {
         val body = failed.bodyAsText()
         assertTrue("\"type\":\"structured_output\"" in body, body)
         assertTrue("KAIT-E105" in body, body)
+    }
+
+    @Test
+    fun `readme typed context install example`() = testApplication {
+        val seen = mutableListOf<String>()
+        val agent = createAgent<ChatContext> {
+            model = FakeModel.scripted("Hello, typed.")
+            middleware {
+                beforeAgent { state, context ->
+                    seen += context.userId
+                    state
+                }
+            }
+        }
+        application {
+            install(Authentication) { testBasic() }
+            install(Kait) {
+                agentWithContext(agent) { call ->
+                    ChatContext(userId = call.principal<UserIdPrincipal>()!!.name)
+                }
+                principalId = { call -> call.principal<UserIdPrincipal>()?.name }
+            }
+            routing { authenticate { kaitAgent("/chat") } }
+        }
+        val response = client.post("/chat") {
+            contentType(ContentType.Application.Json)
+            basicAuth("alice", "secret")
+            setBody("""{"message":"Hi"}""")
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue("Hello, typed." in response.bodyAsText())
+        assertEquals(listOf("alice"), seen)
+    }
+
+    @Test
+    fun `readme error body example`() = testApplication {
+        application {
+            install(Authentication) { testBasic() }
+            install(Kait) {
+                agent = createAgent {
+                    model = FakeModel.ofSteps(FakeStep.error(ProviderException(503, "upstream detail")))
+                    retries = 0
+                }
+                principalId = { call -> call.principal<UserIdPrincipal>()?.name }
+            }
+            routing { authenticate { kaitAgent("/chat") } }
+        }
+        val response = client.post("/chat") {
+            contentType(ContentType.Application.Json)
+            basicAuth("alice", "secret")
+            setBody("""{"message":"Hi"}""")
+        }
+        assertEquals(HttpStatusCode.BadGateway, response.status)
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"error": {"type": "provider_error", "message": "The model provider request failed. Retry later.", "retryable": true, "code": "KAIT-E301"}}""",
+            ),
+            Json.parseToJsonElement(response.bodyAsText()),
+        )
     }
 }
