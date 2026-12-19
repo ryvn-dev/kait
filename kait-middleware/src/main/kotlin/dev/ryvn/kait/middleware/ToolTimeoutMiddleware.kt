@@ -1,9 +1,11 @@
 package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolTimeoutException
+import dev.ryvn.kait.UnknownToolOutcomeException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
