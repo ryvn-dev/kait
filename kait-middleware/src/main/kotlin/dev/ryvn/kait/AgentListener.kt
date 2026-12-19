@@ -38,6 +38,9 @@ public data class ToolCallRecord(
 public data class RunSummary(
     public val steps: Int,
     public val usage: Usage,
+    public val end: RunEnd = RunEnd.Completed(
+        AgentResult("", emptyList(), usage, FinishReason.Stop),
+    ),
 )
 
 public enum class ListenerFailureBehavior { Continue, Throw }
@@ -110,8 +113,12 @@ internal class ListenerMiddleware<C>(
         return result
     }
 
-    override suspend fun afterAgent(state: AgentState, context: C): AgentState {
-        deliver { listener.onRunEnd(RunSummary(state.step, state.usage), context) }
+    override suspend fun afterAgent(
+        state: AgentState,
+        end: RunEnd,
+        context: C,
+    ): AgentState {
+        deliver { listener.onRunEnd(RunSummary(state.step, state.usage, end), context) }
         return state
     }
 

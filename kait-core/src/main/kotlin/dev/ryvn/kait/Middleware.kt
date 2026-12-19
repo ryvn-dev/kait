@@ -14,6 +14,12 @@ import kotlin.time.Duration.Companion.seconds
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
+public sealed interface RunEnd {
+    public data class Completed(public val result: AgentResult) : RunEnd
+    public data class Failed(public val error: Throwable) : RunEnd
+    public data object Cancelled : RunEnd
+}
+
 /** Hooks run before* in registration order, after* in reverse, wrap* outermost-first. */
 public interface AgentMiddleware<C> {
     public val middlewareName: String get() = this::class.simpleName ?: "custom"
@@ -50,6 +56,13 @@ public interface AgentMiddleware<C> {
     ): AgentState = state
 
     public suspend fun afterAgent(state: AgentState, context: C): AgentState = state
+
+    /** State replacements are adopted only when [end] is [RunEnd.Completed]. */
+    public suspend fun afterAgent(
+        state: AgentState,
+        end: RunEnd,
+        context: C,
+    ): AgentState = afterAgent(state, context)
 }
 
 @KaitDsl
@@ -188,6 +201,19 @@ public class MiddlewareBuilder<C> internal constructor() {
 
             override suspend fun afterAgent(state: AgentState, context: C): AgentState =
                 hook(state, context)
+        }
+    }
+
+
+    public fun afterAgent(hook: suspend (AgentState, RunEnd, C) -> AgentState) {
+        middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "afterAgent"
+
+            override suspend fun afterAgent(
+                state: AgentState,
+                end: RunEnd,
+                context: C,
+            ): AgentState = hook(state, end, context)
         }
     }
 }

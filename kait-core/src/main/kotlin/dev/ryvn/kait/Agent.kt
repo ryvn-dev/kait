@@ -684,13 +684,27 @@ public open class Agent<C> internal constructor(
             failure = e
         }
 
+        val end: RunEnd = when {
+            failure == null -> RunEnd.Completed(
+                result!!.copy(
+                    messages = messages.toList(),
+                    usage = usage,
+                    runId = currentCoroutineContext()[KaitRun]?.id ?: "",
+                    providerAttempts =
+                        currentCoroutineContext()[KaitRun]?.providerAttemptCount() ?: 0,
+                ),
+            )
+            failure is CancellationException -> RunEnd.Cancelled
+            else -> RunEnd.Failed(failure)
+        }
         var afterFailure: Exception? = null
         withContext(NonCancellable) {
             val cleanup: suspend () -> Unit = {
                 for (mw in middleware.asReversed()) {
                     try {
                         val before = snapshot()
-                        adopt(mw.afterAgent(before, context), before)
+                        val replacement = mw.afterAgent(before, end, context)
+                        if (end is RunEnd.Completed) adopt(replacement, before)
                     } catch (e: TimeoutCancellationException) {
                         if (!currentCoroutineContext().isActive) throw e
                         val hookFailure = IllegalStateException(

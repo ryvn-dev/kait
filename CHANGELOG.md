@@ -8,6 +8,10 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- `RunEnd` (`Completed` / `Failed` / `Cancelled`) reaches
+  `afterAgent { state, end, context -> ... }` and `RunSummary.end`; state
+  replacements are adopted only on completion.
+
 - `ModelCallRecord.attempts` counts provider attempts behind the
   logical call, retries and the final attempt included.
 

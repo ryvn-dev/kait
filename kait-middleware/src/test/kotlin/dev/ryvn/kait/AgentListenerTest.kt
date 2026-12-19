@@ -74,10 +74,13 @@ class AgentListenerTest {
                 ModelCallRecord(0, Duration.ZERO, Usage(10, 5), FinishReason.ToolCalls, 1, null),
                 ToolCallRecord("lookup", "call_1", Duration.ZERO, isError = false, error = null),
                 ModelCallRecord(1, Duration.ZERO, Usage(10, 5), FinishReason.Stop, 0, null),
-                RunSummary(steps = 1, usage = Usage(20, 10)),
             ),
-            recorder.events,
+            recorder.events.dropLast(1),
         )
+        val summary = recorder.events.last() as RunSummary
+        assertEquals(1, summary.steps)
+        assertEquals(Usage(20, 10), summary.usage)
+        assertTrue(summary.end is RunEnd.Completed)
     }
 
     @Test
@@ -128,7 +131,9 @@ class AgentListenerTest {
         assertNull(call.finishReason)
         assertEquals(0, call.toolCallCount)
         assertEquals(1, call.attempts)
-        assertEquals(RunSummary(steps = 0, usage = Usage()), recorder.events.last())
+        val summary = recorder.events.last() as RunSummary
+        assertEquals(0, summary.steps)
+        assertTrue(summary.end is RunEnd.Failed)
     }
 
     @Test
@@ -214,6 +219,15 @@ class AgentListenerTest {
         return Observed(result, checkpointer.load("t1"), before.events.toList(), after.events.toList())
     }
 
+    private fun normalized(events: List<Any>): List<Any> = events.map { event ->
+        val end = (event as? RunSummary)?.end
+        if (event is RunSummary && end is RunEnd.Completed) {
+            event.copy(end = RunEnd.Completed(end.result.copy(runId = "")))
+        } else {
+            event
+        }
+    }
+
     private val testSource = object : TimeSource {
         override fun markNow(): TimeMark = object : TimeMark {
             override fun elapsedNow(): Duration = Duration.ZERO
@@ -242,8 +256,8 @@ class AgentListenerTest {
                 callback,
             )
             assertEquals(baseline.history, observed.history, callback)
-            assertEquals(baseline.before, observed.before, callback)
-            assertEquals(baseline.after, observed.after, callback)
+            assertEquals(normalized(baseline.before), normalized(observed.before), callback)
+            assertEquals(normalized(baseline.after), normalized(observed.after), callback)
             assertTrue(reported.isNotEmpty(), callback)
             assertTrue(reported.all { it.message == "sink down in $callback" }, callback)
         }
@@ -376,7 +390,7 @@ class AgentListenerTest {
         }
         streamAgent.stream("go").collect()
 
-        assertEquals(invokeRecorder.events, streamRecorder.events)
+        assertEquals(normalized(invokeRecorder.events), normalized(streamRecorder.events))
         assertEquals(5, streamRecorder.events.size)
     }
 }

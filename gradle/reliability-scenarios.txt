@@ -48,3 +48,4 @@ class dev.ryvn.kait.PlanExecuteStrategyTest = approval/guardrail/budget
 class dev.ryvn.kait.ReflectionStrategyTest = approval/guardrail/budget
 class dev.ryvn.kait.HeldItemsTest = approval/guardrail/budget
 class dev.ryvn.kait.SharedBudgetTest = approval/guardrail/budget
+class dev.ryvn.kait.RunEndTest = hook authority
