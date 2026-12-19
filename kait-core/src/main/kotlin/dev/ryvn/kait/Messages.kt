@@ -65,6 +65,12 @@ public data class AgentResult(
     public val providerAttempts: Int = 0,
 )
 
+public data class StructuredResult<T>(
+    public val value: T,
+    public val usage: Usage,
+    public val runId: String,
+)
+
 public enum class ToolCallOutcome {
     Completed,
     Failed,

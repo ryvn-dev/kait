@@ -239,31 +239,49 @@ public open class Agent<C> internal constructor(
         run(message, conversationId, context, structured = null, emit = null)
 
     @OptIn(ExperimentalSerializationApi::class)
-    @JvmName("invokeStructured")
+    @JvmName("invokeStructuredValue")
     public suspend inline fun <reified T> invoke(
         message: String,
         context: C,
         noinline validator: (T) -> String? = { null },
-    ): T = invokeStructured(message, null, context, serializer<T>(), validator)
+    ): T = decodeStructured(message, null, context, serializer<T>(), validator).value
 
     @OptIn(ExperimentalSerializationApi::class)
-    @JvmName("invokeStructuredInThread")
+    @JvmName("invokeStructuredValueInThread")
     public suspend inline fun <reified T> invoke(
         message: String,
         conversationId: String?,
         context: C,
         noinline validator: (T) -> String? = { null },
-    ): T = invokeStructured(message, conversationId, context, serializer<T>(), validator)
+    ): T = decodeStructured(message, conversationId, context, serializer<T>(), validator).value
+
+    @OptIn(ExperimentalSerializationApi::class)
+    public suspend inline fun <reified T> invokeStructured(
+        message: String,
+        context: C,
+        noinline validator: (T) -> String? = { null },
+    ): StructuredResult<T> =
+        decodeStructured(message, null, context, serializer<T>(), validator)
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @JvmName("invokeStructuredResultInThread")
+    public suspend inline fun <reified T> invokeStructured(
+        message: String,
+        conversationId: String?,
+        context: C,
+        noinline validator: (T) -> String? = { null },
+    ): StructuredResult<T> =
+        decodeStructured(message, conversationId, context, serializer<T>(), validator)
 
     @OptIn(ExperimentalSerializationApi::class)
     @PublishedApi
-    internal suspend fun <T> invokeStructured(
+    internal suspend fun <T> decodeStructured(
         message: String,
         conversationId: String?,
         context: C,
         serializer: kotlinx.serialization.KSerializer<T>,
         validator: (T) -> String? = { null },
-    ): T {
+    ): StructuredResult<T> {
         val schema = schemaCache.getOrPut(JsonSchema.signature(serializer.descriptor)) {
             JsonSchema.objectRoot(serializer.descriptor, "Structured output")
         }
@@ -325,8 +343,8 @@ public open class Agent<C> internal constructor(
                 }
             },
         )
-        run(message, conversationId, context, structured, emit = null)
-        return decoded ?: throw StructuredOutputException(
+        val result = run(message, conversationId, context, structured, emit = null)
+        val value = decoded ?: throw StructuredOutputException(
             "Structured output did not decode as ${serializer.descriptor.serialName}. " +
                 "Inspect exception.kind and cause, simplify the type, or raise " +
                 "structuredRepairAttempts.",
@@ -334,6 +352,7 @@ public open class Agent<C> internal constructor(
             field = lastField,
             rawReply = lastRawReply,
         )
+        return StructuredResult(value, result.usage, result.runId)
     }
 
     /**
@@ -1296,12 +1315,19 @@ public class SimpleAgent internal constructor(
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
         invoke(message, conversationId, Unit)
 
-    @JvmName("invokeStructuredSimple")
+    @JvmName("invokeStructuredValueSimple")
     public suspend inline fun <reified T> invoke(
         message: String,
         conversationId: String? = null,
         noinline validator: (T) -> String? = { null },
     ): T = invoke<T>(message, conversationId, Unit, validator)
+
+    @JvmName("invokeStructuredResultSimple")
+    public suspend inline fun <reified T> invokeStructured(
+        message: String,
+        conversationId: String? = null,
+        noinline validator: (T) -> String? = { null },
+    ): StructuredResult<T> = invokeStructured<T>(message, conversationId, Unit, validator)
 
     public fun stream(message: String, conversationId: String? = null): Flow<AgentEvent> =
         stream(message, conversationId, Unit)

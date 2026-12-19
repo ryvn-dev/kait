@@ -46,3 +46,4 @@ class dev.ryvn.kait.ktor.PublicSseApiTest = matched only
 class dev.ryvn.kait.ExecutionTrapsTest = matched only
 class dev.ryvn.kait.PlanExecuteStrategyTest = approval/guardrail/budget
 class dev.ryvn.kait.ReflectionStrategyTest = approval/guardrail/budget
+class dev.ryvn.kait.HeldItemsTest = approval/guardrail/budget

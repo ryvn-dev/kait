@@ -8,6 +8,9 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- `invokeStructured<T>(...)` returns `StructuredResult(value, usage,
+  runId)`; `invoke<T>` is unchanged.
+
 - `reask(feedback)` inside `afterModel` rejects the model's answer
   and asks again; the rejected answer is not returned, saved, or
   executed. Bounded by `maxReasks` (default 2), then
