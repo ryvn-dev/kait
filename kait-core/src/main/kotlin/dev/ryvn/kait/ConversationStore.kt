@@ -97,9 +97,9 @@ public class InMemoryConversationStore(
 }
 
 /**
- * [Checkpointer] over a [ConversationStore] so today's agent gets compare-and-set saves: each save expects the version
- * the same run last loaded or saved and throws [ConversationVersionConflictException] rather than overwrite, which the
- * agent currently reports as a [CheckpointException] (KAIT-E106) whose cause is the conflict; versions are remembered per
+ * [Checkpointer] over a [ConversationStore] so today's agent gets compare-and-set saves: the agent holds the version it
+ * loaded for the run, saves once against that version, and surfaces a conflict as the typed
+ * [ConversationVersionConflictException] (KAIT-E124) itself, never wrapped or re-run; versions are remembered per
  * run for at most [maxTrackedRuns] runs, and a save whose run was evicted expects [VersionedConversation.NO_VERSION], so it
  * conflicts instead of overwriting.
  */

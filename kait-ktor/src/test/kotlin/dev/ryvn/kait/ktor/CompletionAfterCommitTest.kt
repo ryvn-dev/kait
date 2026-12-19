@@ -27,9 +27,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A run saves history before its run-end hooks, and again after them when a hook rewrote it;
- * that second save is the commit that makes the finished run durable. This store accepts the
- * first and fails the second.
+ * A run saves history once, after its run-end hooks; that save is the commit that makes the
+ * finished run durable. This store fails it.
  */
 private class FinalCommitFails : Checkpointer {
     private val saved = ConcurrentHashMap<String, List<Message>>()
@@ -38,16 +37,16 @@ private class FinalCommitFails : Checkpointer {
     override suspend fun load(conversationId: String): List<Message> = saved[conversationId].orEmpty()
 
     override suspend fun save(conversationId: String, messages: List<Message>) {
-        if (saves.incrementAndGet() % 2 == 0) throw IllegalStateException("database unavailable")
-        saved[conversationId] = messages
+        saves.incrementAndGet()
+        throw IllegalStateException("database unavailable")
     }
 }
 
 class CompletionAfterCommitTest {
 
     /**
-     * Serves an agent whose run-end hook redacts the user's message, so the run commits again
-     * after the hooks, and that final commit fails; [runEnds] records what run-end hooks were told.
+     * Serves an agent whose run-end hook redacts the user's message, and whose single history
+     * commit after the hooks fails; [runEnds] records what run-end hooks were told.
      */
     private fun ApplicationTestBuilder.serve(runEnds: MutableList<RunEnd> = CopyOnWriteArrayList()) {
         val agent = createAgent {
@@ -99,7 +98,7 @@ class CompletionAfterCommitTest {
     }
 
     @Test
-    @Ignore("When a run-end hook rewrites history, hooks are told Completed before the commit after them, which can still fail.")
+    @Ignore("Run-end hooks are told Completed before the single history commit after them, which can still fail.")
     fun `run-end hooks that notify frontends are not told the run completed when the final history commit fails`() = testApplication {
         val runEnds = CopyOnWriteArrayList<RunEnd>()
         serve(runEnds)

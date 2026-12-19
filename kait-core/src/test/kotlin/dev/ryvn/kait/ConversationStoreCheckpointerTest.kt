@@ -120,11 +120,10 @@ class ConversationStoreCheckpointerTest {
         gate.complete(Unit)
         val failure = slowRun.await().exceptionOrNull()
 
-        val checkpointFailure = assertIs<CheckpointException>(failure)
-        val conflict = assertIs<ConversationVersionConflictException>(checkpointFailure.cause)
+        val conflict = assertIs<ConversationVersionConflictException>(failure)
+        assertEquals("KAIT-E124", conflict.code)
         assertEquals(VersionedConversation.NO_VERSION, conflict.expectedVersion)
         assertEquals(store.load("c1").version, conflict.actualVersion)
-        assertEquals("slow answer", checkpointFailure.result.text)
         assertEquals(1, toolRuns.get())
         assertEquals(2, slowModel.requests.size)
         assertEquals(

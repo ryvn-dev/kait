@@ -302,6 +302,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E121 | Answer rejected by afterModel, maxReasks exhausted (`AnswerRejectedException`) |
   | KAIT-E122 | reask misuse: blank feedback, stale turn, stream without streamOnlyAcceptedText, or appended user message (`KaitConfigurationException`) |
   | KAIT-E123 | Write outcome unknown; reconcile intent identity before retry (`UnknownToolOutcomeException`) |
+  | KAIT-E124 | Conversation version conflict; stale save rejected, turn not re-run (`ConversationVersionConflictException`) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry without an idempotency key |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost |

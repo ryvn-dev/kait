@@ -385,6 +385,11 @@ private fun kaitErrorByCode(
         "The action may already have taken effect. Reconcile its intent identity before retrying.",
         retryable = false, code = code,
     )
+    "KAIT-E124" -> HttpStatusCode.Conflict to errorResponse(
+        "conversation_version_conflict",
+        "Another writer saved this conversation first; this turn was not saved and was not re-run. Reload the conversation before deciding whether to apply it again.",
+        retryable = false, code = code,
+    )
     "KAIT-E111" -> HttpStatusCode.UnprocessableEntity to errorResponse(
         "budget_exceeded", "The agent exceeded its configured budget.",
         retryable = false, code = code,

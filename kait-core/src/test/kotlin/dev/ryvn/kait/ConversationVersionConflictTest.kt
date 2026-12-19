@@ -9,11 +9,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertTrue
 
 @Serializable
 private data class SeatInput(val seat: String)
@@ -70,17 +68,16 @@ class ConversationVersionConflictTest {
         return Outcome(failures, turns)
     }
 
+    @OptIn(ExperimentalKaitApi::class)
     @Test
-    @Ignore("The default checkpointer has no version, so a stale save silently overwrites; only the versioned store bridge reports the conflict.")
     fun `two agents saving from one conversation version get an explicit conflict and no run is redone`() = runTest {
         val race = Race()
         val outcome = twoAgentsOnOneVersion(race)
         assertEquals(2, race.booked.get(), "each run books once; resolving the conflict must not re-run either")
-        assertTrue(
-            outcome.failures.isNotEmpty() || outcome.savedTurns.containsAll(listOf("first", "second")),
-            "a stale save was accepted silently; saved turns: ${outcome.savedTurns}",
-        )
-        outcome.failures.forEach { assertIs<KaitException>(it) }
+        assertEquals(1, outcome.failures.size, "exactly one run loses; failures: ${outcome.failures}")
+        val conflict = assertIs<ConversationVersionConflictException>(outcome.failures.single())
+        assertEquals("KAIT-E124", conflict.code)
+        assertEquals(1, outcome.savedTurns.size, "the winner's turn is kept intact; saved turns: ${outcome.savedTurns}")
     }
 
     @OptIn(ExperimentalKaitApi::class)
@@ -90,16 +87,9 @@ class ConversationVersionConflictTest {
         val outcome = twoAgentsOnOneVersion(race, ConversationStoreCheckpointer(InMemoryConversationStore()))
         assertEquals(2, race.booked.get(), "each run books once; the conflict must not re-run either")
         assertEquals(1, outcome.failures.size, "exactly one run loses; failures: ${outcome.failures}")
-        assertIs<KaitException>(outcome.failures.single())
+        assertIs<ConversationVersionConflictException>(outcome.failures.single())
         assertEquals(1, outcome.savedTurns.size, "the winner's turn is kept intact; saved turns: ${outcome.savedTurns}")
     }
 
-    @Test
-    fun `current behaviour - two agents on one conversation version, the last save wins and the other turn is dropped`() = runTest {
-        val race = Race()
-        val outcome = twoAgentsOnOneVersion(race)
-        assertEquals(2, race.booked.get())
-        assertEquals(emptyList(), outcome.failures)
-        assertEquals(1, outcome.savedTurns.size, "saved turns: ${outcome.savedTurns}")
-    }
+
 }

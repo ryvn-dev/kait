@@ -14,6 +14,14 @@ section at tag time (RELEASING.md).
 
 ### Added
 
+- Conversation version conflicts surface end to end: the agent holds
+  the loaded version, saves once per successful run against it (the
+  default in-memory checkpointer is version-checked too), and a stale
+  save throws the typed `ConversationVersionConflictException`
+  (KAIT-E124, Ktor 409 `conversation_version_conflict`, not
+  retryable) instead of overwriting another run's turn or wrapping
+  the conflict as an uncertain checkpoint failure. The turn is never
+  re-run.
 - Experimental managed run scope (`Agent.runScope` /
   `SimpleAgent.runScope`): plain Kotlin strategies call managed model
   and tool operations with the same gate, budget, timeout, retry, and

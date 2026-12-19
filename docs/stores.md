@@ -80,8 +80,7 @@ fails with an error that names the format; it is never guessed.
 
 - A conversation that was never saved is at version 0
   (`VersionedConversation.NO_VERSION`). Each save returns a greater
-  version. Treat versions as opaque: one agent turn may advance the
-  version by more than one.
+  version. Treat versions as opaque.
 - `save(conversationId, messages, expectedVersion)` writes only when
   the stored version equals `expectedVersion`. In SQL that is a
   single `UPDATE ... WHERE version = ?`, or
@@ -93,11 +92,13 @@ fails with an error that names the format; it is never guessed.
 - Kait never retries, merges, or re-runs a turn whose save
   conflicted: its tools may already have run. Load the conversation
   again and decide.
-- Through an agent today, the conflict surfaces as
-  `CheckpointException` (KAIT-E106) whose `cause` is the conflict.
-  The answer is on `exception.result`, and the losing turn is not in
-  the stored history. That exception's message calls the outcome
-  uncertain; for a conflict, nothing was saved.
+- Through an agent, the conflict surfaces as the typed
+  `ConversationVersionConflictException` (KAIT-E124) itself, not
+  wrapped as an uncertain checkpoint failure: nothing was saved,
+  the losing turn is not in the stored history, and the turn is
+  never re-run. The agent holds the version it loaded and saves
+  once per successful run against that version; the default
+  in-memory checkpointer is version-checked the same way.
 - A save cancelled while its SQL is running may or may not have
   committed. Load again to find out.
 

@@ -622,9 +622,16 @@ public open class Agent<C> internal constructor(
 
         var failure: Throwable? = null
         var result: AgentResult? = null
+        var loadedVersion: Long? = null
         try {
             val history = if (conversationId != null && checkpointer != null) {
-                checkpointer.load(conversationId)
+                when (val cp = checkpointer) {
+                    is ConversationStoreCheckpointer -> cp.store.load(conversationId)
+                        .also { loadedVersion = it.version }.messages
+                    is InMemoryCheckpointer -> cp.loadVersioned(conversationId)
+                        .also { loadedVersion = it.version }.messages
+                    else -> cp.load(conversationId)
+                }
             } else {
                 emptyList()
             }
@@ -912,27 +919,6 @@ public open class Agent<C> internal constructor(
             else -> RunEnd.Failed(failure)
         }
         var afterFailure: Throwable? = null
-        var checkpointFailure: CheckpointException? = null
-        var savedMessages: List<Message>? = null
-        if (failure == null && conversationId != null && checkpointer != null) {
-            try {
-                savedMessages = messages.toList()
-                checkpointer.save(conversationId, savedMessages)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                checkpointFailure = CheckpointException(
-                    result!!.copy(messages = messages.toList(), usage = usage),
-                    "Run completed but saving history for thread '$conversationId' failed: " +
-                        "${e.message}. The outcome is uncertain: tools may already " +
-                        "have run, so it is not safe to rerun the request blindly. " +
-                        "The answer is in exception.result; fix the checkpointer " +
-                        "before the next run on this thread.",
-                    e,
-                )
-                end = RunEnd.Failed(checkpointFailure)
-            }
-        }
         withContext(NonCancellable) {
             val cleanup: suspend () -> Unit = {
                 for (mw in middleware.asReversed()) {
@@ -984,10 +970,6 @@ public open class Agent<C> internal constructor(
             afterFailure?.let { failure.addSuppressed(it) }
             throw failure
         }
-        if (checkpointFailure != null) {
-            afterFailure?.let { checkpointFailure.addSuppressed(it) }
-            throw checkpointFailure
-        }
         if (afterFailure != null) throw afterFailure
 
         val completedResult = result!!
@@ -1018,12 +1000,18 @@ public open class Agent<C> internal constructor(
             runId = run?.id ?: "",
             providerAttempts = run?.providerAttempts?.get() ?: 0,
         )
-        if (conversationId != null && checkpointer != null &&
-            finalResult.messages != savedMessages
-        ) {
+        if (conversationId != null && checkpointer != null) {
             try {
-                checkpointer.save(conversationId, finalResult.messages)
+                when (val cp = checkpointer) {
+                    is ConversationStoreCheckpointer ->
+                        cp.store.save(conversationId, finalResult.messages, loadedVersion!!)
+                    is InMemoryCheckpointer ->
+                        cp.saveVersioned(conversationId, finalResult.messages, loadedVersion!!)
+                    else -> cp.save(conversationId, finalResult.messages)
+                }
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: ConversationVersionConflictException) {
                 throw e
             } catch (e: Exception) {
                 throw CheckpointException(

@@ -7,6 +7,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.ToolDeniedException
@@ -54,6 +55,17 @@ class PublicSseApiTest {
         assertEquals(HttpStatusCode.InternalServerError, unknownStatus)
         assertEquals("internal_error", unknownBody.error.type)
         assertTrue("boom" !in unknownBody.error.message)
+    }
+
+    @Test
+    fun conversationVersionConflictMapsTo409NotRetryable() {
+        val (status, body) = kaitHttpError(
+            ConversationVersionConflictException("c1", expectedVersion = 1, actualVersion = 2),
+        )
+        assertEquals(HttpStatusCode.Conflict, status)
+        assertEquals("conversation_version_conflict", body.error.type)
+        assertEquals("KAIT-E124", body.error.code)
+        assertEquals(false, body.error.retryable)
     }
 
     @Test
