@@ -310,33 +310,37 @@ public open class Agent<C> internal constructor(
                         rawReply = text,
                     )
                 } else try {
-                    val value = structuredJson.decodeFromString(serializer, json)
-                    val domainError = validator(value)
-                    if (domainError == null) decoded = value
-                    domainError?.let {
+                    val element = structuredJson.parseToJsonElement(json)
+                    try {
+                        val value = structuredJson.decodeFromJsonElement(serializer, element)
+                        val domainError = validator(value)
+                        if (domainError == null) decoded = value
+                        domainError?.let {
+                            lastRawReply = text
+                            StructuredValidation(
+                                "domain validation failed: $it",
+                                StructuredOutputFailure.Domain,
+                                rawReply = text,
+                            )
+                        }
+                    } catch (e: Exception) {
+                        decodeError = e
+                        lastField = structuredFieldOf(e)
                         lastRawReply = text
                         StructuredValidation(
-                            "domain validation failed: $it",
-                            StructuredOutputFailure.Domain,
+                            cleanDecoderMessage(e.message),
+                            StructuredOutputFailure.Schema,
+                            field = lastField,
                             rawReply = text,
                         )
                     }
                 } catch (e: Exception) {
                     decodeError = e
-                    val syntax = e is kotlinx.serialization.json.JsonDecodingException
                     lastField = structuredFieldOf(e)
                     lastRawReply = text
                     StructuredValidation(
-                        if (syntax) {
-                            "not valid JSON: ${e.message}"
-                        } else {
-                            "does not match the schema: ${e.message}"
-                        },
-                        if (syntax) {
-                            StructuredOutputFailure.Parse
-                        } else {
-                            StructuredOutputFailure.Schema
-                        },
+                        cleanDecoderMessage(e.message),
+                        StructuredOutputFailure.Parse,
                         field = lastField,
                         rawReply = text,
                     )
@@ -1249,11 +1253,32 @@ private class StructuredValidation(
     val rawReply: String? = null,
 )
 
+private fun cleanDecoderMessage(message: String?): String {
+    val cleaned = (message ?: "the reply could not be decoded")
+        .substringBefore("\nJSON input:")
+        .replace(Regex("""\s*Use '[^']*' in 'Json \{\}' builder[^.]*\."""), "")
+        .lines()
+        .filterNot { line ->
+            listOf(
+                "ignoreUnknownKeys", "JsonIgnoreUnknownKeys", "coerceInputValues",
+                "allowTrailingComma", "Json {}",
+            ).any { it in line }
+        }
+        .joinToString("\n")
+        .trim()
+    return cleaned.ifEmpty { "the reply could not be decoded" }
+}
+
 private fun structuredFieldOf(error: Exception): String? {
     if (error is kotlinx.serialization.MissingFieldException) {
         error.missingFields.firstOrNull()?.let { return it }
     }
     val message = error.message ?: return null
+    Regex("""unknown key '([^']+)'(?: at path: \$((?:\.[A-Za-z_][A-Za-z0-9_]*|\[\d+])*))?""")
+        .find(message)?.let { match ->
+            val parent = match.groupValues[2].removePrefix(".")
+            return if (parent.isEmpty()) match.groupValues[1] else "$parent.${match.groupValues[1]}"
+        }
     Regex("""at path: \$((?:\.[A-Za-z_][A-Za-z0-9_]*|\[\d+])+)""")
         .find(message)?.let { return it.groupValues[1].removePrefix(".") }
     return Regex("""[Ff]ield '([^']+)'""").find(message)?.groupValues?.get(1)

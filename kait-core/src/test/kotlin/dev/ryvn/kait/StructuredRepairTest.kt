@@ -9,6 +9,7 @@ import kotlinx.serialization.json.put
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -17,6 +18,9 @@ data class RepairSentiment(val label: String, val score: Double)
 
 @Serializable
 data class RepairCity(val city: String)
+
+@Serializable
+private data class SchemaLabel(val label: String, val score: Double)
 
 class StructuredRepairTest {
     @Test
@@ -117,5 +121,52 @@ class StructuredRepairTest {
         assertEquals(2, model.requests.size)
         val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
         assertTrue("several JSON objects" in repair, repair)
+    }
+
+    @Test
+    fun unknownKeyIsASchemaFailure() = runTest {
+        val agent = createAgent {
+            model = FakeModel.scripted(
+                """{"label":"positive","score":0.9,"confidence":"high"}""",
+            )
+            retries = 0
+            structuredRepairAttempts = 0
+        }
+        val error = assertFailsWith<StructuredOutputException> {
+            agent.invoke<SchemaLabel>("Classify")
+        }
+        assertEquals(StructuredOutputFailure.Schema, error.causeKind, error.message)
+        assertEquals("confidence", error.field)
+    }
+
+    @Test
+    fun unknownKeyRepairMessageNamesTheKeyWithoutCallingItInvalidJson() = runTest {
+        val model = FakeModel.scripted(
+            """{"label":"positive","score":0.9,"confidence":"high"}""",
+            """{"label":"positive","score":0.9}""",
+        )
+        val agent = createAgent {
+            this.model = model
+            retries = 0
+        }
+        agent.invoke<SchemaLabel>("Classify")
+        val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
+        assertTrue("confidence" in repair, repair)
+        assertFalse("not valid JSON" in repair, repair)
+        assertFalse("ignoreUnknownKeys" in repair, repair)
+        assertFalse("Json {}" in repair, repair)
+    }
+
+    @Test
+    fun wrongTypeIsASchemaFailure() = runTest {
+        val agent = createAgent {
+            model = FakeModel.scripted("""{"label":"positive","score":"high"}""")
+            retries = 0
+            structuredRepairAttempts = 0
+        }
+        val error = assertFailsWith<StructuredOutputException> {
+            agent.invoke<SchemaLabel>("Classify")
+        }
+        assertEquals(StructuredOutputFailure.Schema, error.causeKind, error.message)
     }
 }
