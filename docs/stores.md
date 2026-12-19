@@ -1,4 +1,4 @@
-# Conversation stores
+# Conversation and execution stores
 
 Experimental: every type on this page needs
 `@OptIn(ExperimentalKaitApi::class)` and may change before 1.0.
@@ -110,5 +110,195 @@ fails with an error that names the format; it is never guessed.
 - Migrations. Kait gives you the DDL, not a migration framework.
 - Pools, retention, deletion. Bring your own `DataSource`; delete or
   expire rows with SQL.
-- Execution state. The store holds messages only, not runs in
-  flight, pending approvals or tool outcomes.
+- Execution state in the conversation store. It holds messages
+  only; runs in flight, step outcomes and pending approvals belong
+  in the execution store below, which no agent API writes to yet.
+
+## Execution store
+
+Experimental, and nothing in the agent runtime writes to it yet. An
+execution store records a run in flight so that another process can
+resume it: the run's own state, the intent and outcome of each
+external step, and pending approvals. It never re-runs a completed
+step, and it never lets a resumed process start a step again whose
+outcome it does not know.
+
+| Deployment | Store |
+|---|---|
+| Tests, one process that may lose runs on restart | `InMemoryExecutionStore` in kait-core: at most `maxRuns` (1000), `maxStepsPerRun` (1000) and `maxApprovalsPerRun` (100); only finished runs are evicted, least recently used first, and a store full of unfinished runs refuses a new one |
+| One machine | `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)` in kait-store-jdbc |
+| Several application instances | `JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql)` in kait-store-jdbc |
+
+### Runs and versions
+
+- `saveRun(runId, status, state, RunSnapshot.NO_VERSION)` creates a
+  run at version 1. Every change to the run (a save, a step, an
+  approval request) names the version it started from and returns
+  the next one. Treat versions as opaque.
+- A change from a stale version records nothing and throws
+  `ExecutionConflictException` (KAIT-E126). Its `reason` says why:
+  `StaleVersion`, `RunFinished`, `StepOutcomeUnknown`,
+  `StepCompleted`, `StepFailed`, `ApprovalExists`,
+  `ApprovalDecided` or `ApprovalExpired`.
+- A run is `Running`, `Waiting` or `Finished`. A finished run never
+  changes again. `listResumableRuns(limit, afterRunId)` pages through
+  the others by run id.
+
+### Steps
+
+A step is a `StepKey(id, version)`. Raise the version when the step
+means something new, so an old record is never mistaken for it.
+
+```kotlin
+val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)
+store.createSchema()
+
+val book = StepKey("book-room", 1)
+var version = store.saveRun("run-7", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+version = store.startStep("run-7", book, intent, version)
+val confirmation = hotel.book(request) // the external call
+version = store.completeStep("run-7", book, confirmation, version)
+```
+
+1. `startStep` persists the intent before the call. Put the
+   idempotency key you send to the other system in it.
+2. Make the call.
+3. Record `completeStep` with its result, or `failStep` when the
+   application confirmed the call had no effect.
+
+On resume, `loadRun(runId)` returns every step's record:
+
+- `StepRecord.Completed`: use `result`; never call again.
+- `StepRecord.Failed`: the call had no effect.
+- `StepRecord.Started`: outcome unknown. The call may or may not
+  have happened. `startStep` on it throws (`StepOutcomeUnknown`), so
+  a fresh start can never overwrite it. Ask the other system with the
+  key in `intent`, then record `completeStep` or `failStep`.
+  `StoredRun.outcomeUnknown` lists these steps.
+- No record: the step was never started.
+
+Recording an identical `completeStep` or `failStep` again returns
+the version that recorded it; a different result conflicts.
+
+### Approvals
+
+`requestApproval(approvalId, binding, expiresAt, version)` records a
+pending approval. `ApprovalBinding` names exactly what it allows: the
+run, the step, the tool, `canonicalArgumentsHash(arguments)`, the
+principal, the tenant and a domain version, such as the version of
+the quote the approver saw.
+
+- `decideApproval(runId, approvalId, approved, decidedBy)` is a
+  compare-and-set on the pending approval: of two approvers exactly
+  one wins, and the other gets `ApprovalDecided`.
+- Deciding at or after `expiresAt` throws `ApprovalExpired`, and the
+  approval stays expired. A pending approval past its expiry reads
+  as `Expired`.
+- Before running the tool, check `record.permits(binding, now)`. It
+  is true only for an approved, unexpired approval whose binding
+  equals the call about to run.
+
+### Payloads
+
+State, intent, result and error are opaque `JsonElement`s. Each row
+stores them in an envelope, `{"format":1,...}`, and a row in another
+format fails with an error that names the format; it is never
+guessed. No public Kait class is serialized, so upgrading Kait never
+changes stored rows. Version your own payloads inside them.
+
+### Cancellation
+
+A change cancelled while its SQL is running may or may not have
+committed: the JDBC call is not interrupted, so the transaction can
+commit after the caller saw the cancellation. Load the run to find
+out.
+
+- Repeating an identical `completeStep` or `failStep` is safe.
+- A cancelled `startStep` that committed shows as
+  `StepRecord.Started` although no call was made. The store cannot
+  tell that apart from a crash after the call, so reconcile it like
+  any unknown outcome.
+- A cancelled `saveRun` or `requestApproval` that committed makes
+  its retry conflict with `StaleVersion` or `ApprovalExists`.
+
+### Execution schema
+
+Three tables: `<prefix>runs`, `<prefix>steps` and
+`<prefix>approvals`. `createSchema()` runs the statements below in
+one transaction; to manage them yourself, take them from
+`store.schema`. The default prefix is `kait_`; pass `tablePrefix`
+for another one or a schema-qualified one such as `app.kait_`. Each
+change is one transaction that starts with an
+`UPDATE ... WHERE version = ?` on the run row.
+
+SQLite:
+
+```sql
+CREATE TABLE IF NOT EXISTS kait_runs (
+    run_id TEXT NOT NULL PRIMARY KEY,
+    version INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
+
+CREATE TABLE IF NOT EXISTS kait_steps (
+    run_id TEXT NOT NULL,
+    step_id TEXT NOT NULL,
+    step_version INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    run_version INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (run_id, step_id, step_version)
+);
+
+CREATE TABLE IF NOT EXISTS kait_approvals (
+    run_id TEXT NOT NULL,
+    approval_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    decided_by TEXT,
+    decided_at TEXT,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (run_id, approval_id)
+);
+```
+
+PostgreSQL:
+
+```sql
+CREATE TABLE IF NOT EXISTS kait_runs (
+    run_id TEXT NOT NULL PRIMARY KEY,
+    version BIGINT NOT NULL,
+    status TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
+
+CREATE TABLE IF NOT EXISTS kait_steps (
+    run_id TEXT NOT NULL,
+    step_id TEXT NOT NULL,
+    step_version INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    run_version BIGINT NOT NULL,
+    payload TEXT NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (run_id, step_id, step_version)
+);
+
+CREATE TABLE IF NOT EXISTS kait_approvals (
+    run_id TEXT NOT NULL,
+    approval_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    decided_by TEXT,
+    decided_at TEXT,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (run_id, approval_id)
+);
+```

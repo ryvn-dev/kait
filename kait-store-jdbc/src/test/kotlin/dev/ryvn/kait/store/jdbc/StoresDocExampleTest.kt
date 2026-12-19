@@ -5,9 +5,16 @@ package dev.ryvn.kait.store.jdbc
 import dev.ryvn.kait.ConversationStoreCheckpointer
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.RunSnapshot
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -55,8 +62,41 @@ class StoresDocExampleTest {
             listOf(
                 JdbcConversationStore(dataSource, JdbcDialect.Sqlite).schema,
                 JdbcConversationStore(dataSource, JdbcDialect.PostgreSql).schema,
+                JdbcExecutionStore(dataSource, JdbcDialect.Sqlite).schema.joinToString(";\n\n", postfix = ";"),
+                JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql).schema.joinToString(";\n\n", postfix = ";"),
             ),
             documented,
         )
+    }
+
+    @Test
+    fun `stores doc execution example leaves a completed step that a new store reads back`() = runBlocking {
+        val databaseUrl = "jdbc:sqlite:${File(directory, "kait.db").path}"
+        val state = JsonObject(mapOf("hotel" to JsonPrimitive("hotel-1")))
+        val intent = JsonObject(mapOf("idempotencyKey" to JsonPrimitive("run-7/book-room/1")))
+        val hotel = object {
+            fun book(request: String): JsonElement = JsonObject(mapOf("confirmation" to JsonPrimitive("C-$request")))
+        }
+        val request = "42"
+        val dataSource = SQLiteDataSource().apply { url = databaseUrl }
+
+        val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)
+        store.createSchema()
+
+        val book = StepKey("book-room", 1)
+        var version = store.saveRun("run-7", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        version = store.startStep("run-7", book, intent, version)
+        val confirmation = hotel.book(request) // the external call
+        version = store.completeStep("run-7", book, confirmation, version)
+
+        listOf(
+            "val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)",
+            "var version = store.saveRun(\"run-7\", RunStatus.Running, state, RunSnapshot.NO_VERSION)",
+            "version = store.startStep(\"run-7\", book, intent, version)",
+            "version = store.completeStep(\"run-7\", book, confirmation, version)",
+        ).forEach { assertTrue(doc.contains(it), it) }
+        val reopened = JdbcExecutionStore(SQLiteDataSource().apply { url = databaseUrl }, JdbcDialect.Sqlite).loadRun("run-7")!!
+        assertEquals(StepRecord.Completed(book, intent, confirmation, version), reopened.step(book))
+        assertEquals(version, reopened.run.version)
     }
 }
