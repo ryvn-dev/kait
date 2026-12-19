@@ -22,6 +22,18 @@ section at tag time (RELEASING.md).
   retryable) instead of overwriting another run's turn or wrapping
   the conflict as an uncertain checkpoint failure. The turn is never
   re-run.
+- Experimental execution store (`ExecutionStore`,
+  `InMemoryExecutionStore`, `JdbcExecutionStore` for SQLite and
+  PostgreSQL, docs/stores.md): versioned run snapshots, step records
+  whose intent is persisted before the external call (a started step
+  reads as an unknown outcome and is never started again), and
+  pending approvals bound to run, step, tool, canonical argument
+  hash, principal, tenant, expiry and domain version, decided
+  exactly once. Every change is a compare-and-set on the run
+  version; a stale write throws `ExecutionConflictException`
+  (KAIT-E126). Payloads are opaque JSON in a versioned envelope.
+  `ExecutionStoreContract` in kait-test checks any implementation.
+  No agent API writes to it yet.
 - Experimental managed run scope (`Agent.runScope` /
   `SimpleAgent.runScope`): plain Kotlin strategies call managed model
   and tool operations with the same gate, budget, timeout, retry, and
