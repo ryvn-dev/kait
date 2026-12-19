@@ -28,4 +28,8 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    inputs.property(
+        "postgresContractEnabled",
+        providers.environmentVariable("KAIT_TEST_POSTGRES_URL").map { it.isNotBlank() }.orElse(false),
+    )
 }
