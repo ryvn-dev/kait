@@ -96,7 +96,8 @@ internal suspend fun KaitRunScope<Traveller>.bookHotel(traveller: Traveller, quo
         tools.call(ToolCall("search", "search_hotels", buildJsonObject { put("city", "Lisbon") }), step = 0, index = 0).text
     }
     val plan = durableStep<JsonObject>("plan", 1) {
-        model.complete("Book $hotel at the quoted price.").message.toolCalls.single().arguments
+        model.complete(ModelPortRequest(listOf(Message.User("Book $hotel at the quoted price."))).withTools(tools.tools))
+            .message.toolCalls.single().arguments
     }
     val arguments = buildJsonObject {
         put("hotel", plan.getValue("hotel").jsonPrimitive.content)

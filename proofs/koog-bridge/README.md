@@ -22,7 +22,8 @@ val tools = koogToolPort(context = user, runId = run.id, toolTimeout = 30.second
     read(WeatherTool())
     write(BookTool(), allow = { args, user -> if (user.canBook) ToolDecision.Allow else ToolDecision.Deny("no booking rights") })
 }
-val model = KoogModelPort(executor, llModel, tools = tools.tools)
+val model = KoogModelPort(executor, llModel)
+val reply = model.complete(ModelPortRequest(conversation).withTools(tools.tools))
 ```
 
 `executor` is any Koog `PromptExecutorAPI` and `llModel` a Koog `LLModel`. A Koog tool that extends
@@ -62,7 +63,9 @@ Transitive dependencies of note:
 | Input and output token counts | `Usage` | Only when Koog reports both; otherwise `usage` is null. A total alone is not split. |
 | Raw provider finish reason | `FinishReason` | OpenAI and Anthropic stop, tool, length and filter strings map; anything else, or none, is `Unknown`. |
 | Refusal | none | Koog 1.4.0's assistant message has no refusal field, so `refusal` is always null. |
-| `ToolSpec` JSON schema | `ToolDescriptor` | Objects, arrays, strings, string enums, integers, numbers, booleans and `anyOf`. Any other keyword fails when the port is built instead of being dropped. |
+| `ModelPortRequest.tools` | `tools` of `execute` | Each call offers exactly its request's tools. |
+| `ModelPortRequest.temperature` | `LLMParams.temperature` | Overrides the port's `params` for that call; null keeps them. |
+| `ToolSpec` JSON schema | `ToolDescriptor` | Objects, arrays, strings, string enums, integers, numbers, booleans and `anyOf`. Any other keyword fails before the Koog call instead of being dropped. |
 | `ToolDescriptor` | `ToolSpec` JSON schema | Clean, round trip tested. |
 | Provider failure | `ProviderException`, `RateLimitException` | The HTTP status is read from `KoogHttpClientException` in the cause chain. 429 is a `RateLimitException` with `retryAfter = null` (unknown), because Koog 1.4.0 does not expose `Retry-After`; Kait's retry then uses its normal backoff. The Koog exception stays as the cause. |
 | Streaming | `executeStreaming` | Not used: `ModelPort` has no streaming member. |
@@ -98,8 +101,9 @@ adds `admission`. `ExecutionGuaranteesTest` asserts each value.
 
 ## What the ports could not carry
 
-- `ModelPort.complete` takes no tools or parameters per call, so the
-  offered tools and `LLMParams` are fixed when the port is built.
+- `ModelPortRequest` carries tools and temperature only; other
+  `LLMParams` (such as `maxTokens` or a response schema) are fixed when
+  the port is built.
 - `Tool` and `ToolAdmission` keep internal constructors by design (the
   `ToolPort` KDoc says so), so the bridge registers each Koog tool
   through `ToolsBuilder.externalTool`.

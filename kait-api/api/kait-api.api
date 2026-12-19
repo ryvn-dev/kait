@@ -757,13 +757,20 @@ public final class dev/ryvn/kait/ModelChunk {
 }
 
 public abstract interface class dev/ryvn/kait/ModelPort {
-	public fun complete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun complete (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun complete (Ldev/ryvn/kait/ModelPortRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getGuarantees ()Ldev/ryvn/kait/ExecutionGuarantees;
 }
 
-public final class dev/ryvn/kait/ModelPort$DefaultImpls {
-	public static fun complete (Ldev/ryvn/kait/ModelPort;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+public final class dev/ryvn/kait/ModelPortRequest {
+	public fun <init> (Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessages ()Ljava/util/List;
+	public final fun getTemperature ()Ljava/lang/Double;
+	public final fun getTools ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withTemperature (Ljava/lang/Double;)Ldev/ryvn/kait/ModelPortRequest;
+	public final fun withTools (Ljava/util/List;)Ldev/ryvn/kait/ModelPortRequest;
 }
 
 public final class dev/ryvn/kait/ModelRefusalException : dev/ryvn/kait/KaitException {

@@ -60,18 +60,47 @@ public class ExecutionGuarantees(
     }
 }
 
+/**
+ * Experimental: one call through a [ModelPort]; a plain class. It offers no tools and uses the
+ * port's temperature until [withTools] and [withTemperature] say otherwise.
+ */
+@ExperimentalKaitApi
+public class ModelPortRequest private constructor(
+    /** Conversation sent to the model. */
+    public val messages: List<Message>,
+    /** Tools offered to the model on this call; empty by default. */
+    public val tools: List<ToolSpec>,
+    /** Sampling temperature for this call, or null for the port's own. */
+    public val temperature: Double?,
+) {
+    /** Request for [messages] with no tools and the port's temperature. */
+    public constructor(messages: List<Message>) : this(messages, tools = emptyList(), temperature = null)
+
+    /** Returns a copy offering [tools]. */
+    public fun withTools(tools: List<ToolSpec>): ModelPortRequest = ModelPortRequest(messages, tools, temperature)
+
+    /** Returns a copy with [temperature]; null uses the port's own. */
+    public fun withTemperature(temperature: Double?): ModelPortRequest = ModelPortRequest(messages, tools, temperature)
+
+    override fun equals(other: Any?): Boolean =
+        other is ModelPortRequest &&
+            messages == other.messages &&
+            tools == other.tools &&
+            temperature == other.temperature
+
+    override fun hashCode(): Int = listOf(messages, tools, temperature).hashCode()
+
+    override fun toString(): String = "ModelPortRequest(messages=$messages, tools=$tools, temperature=$temperature)"
+}
+
 /** Experimental: model operations a capability calls; [guarantees] says what the runtime enforces. */
 @ExperimentalKaitApi
 public interface ModelPort {
     /** What this port enforces on each call. */
     public val guarantees: ExecutionGuarantees
 
-    /** One model call with [messages]. */
-    public suspend fun complete(messages: List<Message>): ModelResponse
-
-    /** One model call with a single user [prompt]. */
-    public suspend fun complete(prompt: String): ModelResponse =
-        complete(listOf(Message.User(prompt)))
+    /** One model call offering exactly [ModelPortRequest.tools]. */
+    public suspend fun complete(request: ModelPortRequest): ModelResponse
 }
 
 /**
@@ -121,7 +150,10 @@ public class InterruptedWriteRecorder(
     public companion object Key : CoroutineContext.Key<InterruptedWriteRecorder>
 }
 
-/** Experimental: plain Kotlin model port with no run; each call sends the next step number. */
+/**
+ * Experimental: plain Kotlin model port with no run; each call sends the next step number, and
+ * [temperature] when the request sets none.
+ */
 @ExperimentalKaitApi
 public fun ChatModel.asUnmanagedPort(temperature: Double? = null): ModelPort =
     UnmanagedModelPort(this, temperature)
@@ -143,14 +175,12 @@ private class UnmanagedModelPort(
 
     override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Unmanaged
 
-    override suspend fun complete(messages: List<Message>): ModelResponse =
+    override suspend fun complete(request: ModelPortRequest): ModelResponse =
         model.complete(
-            ModelRequest(
-                model = model,
-                messages = messages,
-            )
+            ModelRequest(model = model, messages = request.messages)
+                .withTools(request.tools)
                 .withStep(step.getAndIncrement())
-                .withTemperature(temperature),
+                .withTemperature(request.temperature ?: temperature),
         )
 }
 

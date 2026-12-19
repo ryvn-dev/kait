@@ -13,6 +13,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelPort
+import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.StructuredOutput
 import dev.ryvn.kait.StructuredResult
 import dev.ryvn.kait.ToolPort
@@ -44,7 +45,7 @@ suspend fun answerWithTools(
     val conversation = messages.toMutableList()
     var usage = Usage()
     repeat(maxSteps) { step ->
-        val response = model.complete(conversation)
+        val response = model.complete(ModelPortRequest(conversation.toList()).withTools(tools.tools))
         usage += response.usage ?: Usage()
         conversation += response.message
         if (response.message.toolCalls.isEmpty()) {

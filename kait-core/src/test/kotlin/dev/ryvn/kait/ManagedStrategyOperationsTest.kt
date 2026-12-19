@@ -41,9 +41,9 @@ class ManagedStrategyOperationsTest {
         withBudget(maxTokens = 25) {
             agent.runScope {
                 val managed = this
-                managed.model.complete("one")
-                managed.model.complete("two")
-                assertFailsWith<BudgetExceededException> { managed.model.complete("three") }
+                managed.model.ask("one")
+                managed.model.ask("two")
+                assertFailsWith<BudgetExceededException> { managed.model.ask("three") }
                 assertEquals(2, model.requests.size)
                 val denied = tools.call(ToolCall("w1", "write", buildJsonObject { put("id", "1") }), step = 2, index = 0)
                 assertEquals(ToolCallOutcome.Rejected, denied.outcome)

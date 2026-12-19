@@ -17,6 +17,10 @@ import kotlin.test.assertTrue
 @Serializable
 private data class PortOrder(val id: String)
 
+/** One model call with a single user [prompt], offering no tools. */
+internal suspend fun ModelPort.ask(prompt: String): ModelResponse =
+    complete(ModelPortRequest(listOf(Message.User(prompt))))
+
 class ExecutionPortTest {
     private val order = buildJsonObject { put("id", "7") }
 
@@ -169,10 +173,61 @@ class ExecutionPortTest {
         val model = FakeModel.scripted("one", "two")
         val port = model.asUnmanagedPort(temperature = 0.2)
         assertEquals(ExecutionGuarantees.Unmanaged, port.guarantees)
-        port.complete("first")
-        port.complete(listOf(Message.User("second")))
+        port.ask("first")
+        port.complete(ModelPortRequest(listOf(Message.User("second"))))
         assertEquals(listOf(0, 1), model.requests.map { it.step })
         assertEquals(listOf(0.2, 0.2), model.requests.map { it.temperature })
+    }
+
+    @Test
+    fun `model port request offers no tools and the port's temperature unless set, and compares by value`() {
+        val spec = portTools().first().spec
+        val plain = ModelPortRequest(listOf(Message.User("hi")))
+        assertEquals(emptyList(), plain.tools)
+        assertEquals(null, plain.temperature)
+        val tuned = plain.withTools(listOf(spec)).withTemperature(0.7)
+        assertEquals(listOf(spec), tuned.tools)
+        assertEquals(0.7, tuned.temperature)
+        assertEquals(listOf(Message.User("hi")), tuned.messages)
+        assertEquals(plain.withTools(listOf(spec)).withTemperature(0.7), tuned)
+        assertEquals(tuned.hashCode(), plain.withTemperature(0.7).withTools(listOf(spec)).hashCode())
+        assertFalse(plain == tuned)
+        assertEquals(
+            "ModelPortRequest(messages=[${Message.User("hi")}], tools=[], temperature=null)",
+            plain.toString(),
+        )
+    }
+
+    @Test
+    fun `unmanaged model port sends each request's tools and temperature, else its own temperature`() = runTest {
+        val model = FakeModel.scripted("one", "two")
+        val port = model.asUnmanagedPort(temperature = 0.2)
+        val spec = portTools().first().spec
+
+        port.complete(ModelPortRequest(listOf(Message.User("first"))).withTools(listOf(spec)).withTemperature(0.9))
+        port.complete(ModelPortRequest(listOf(Message.User("second"))))
+
+        assertEquals(listOf(listOf(spec), emptyList()), model.requests.map { it.tools })
+        assertEquals(listOf(0.9, 0.2), model.requests.map { it.temperature })
+    }
+
+    @Test
+    fun `run scope model port offers exactly the request's tools and its temperature, else the agent's`() = runTest {
+        val fake = FakeModel.scripted("one", "two")
+        val agent = createAgent {
+            model = fake
+            temperature = 0.3
+            tools { readTool<PortOrder>("lookup", "Lookup") { "found ${it.id}" } }
+        }
+
+        agent.runScope {
+            model.complete(ModelPortRequest(listOf(Message.User("a"))).withTools(tools.tools).withTemperature(0.7))
+            model.ask("b")
+        }
+
+        assertEquals(listOf(listOf("lookup"), emptyList()), fake.requests.map { request -> request.tools.map { it.name } })
+        assertEquals(listOf(0.7, 0.3), fake.requests.map { it.temperature })
+        assertEquals(listOf(0, 1), fake.requests.map { it.step })
     }
 
     @Test

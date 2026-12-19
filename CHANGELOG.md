@@ -459,6 +459,13 @@ pre-release build; see also Upgrading below):
   and `List<Tool>.asUnmanagedPort(context, runId)` takes the run id.
   A call whose arguments were not valid JSON is rejected without
   running, as in the loop.
+- `ModelPort.complete` takes a `ModelPortRequest` (messages, then
+  `withTools` and `withTemperature`) instead of messages or a prompt,
+  so a capability picks the tools and temperature of each call. A
+  request offers no tools until `withTools`; before, the run scope's
+  port offered every agent tool on every call and
+  `ChatModel.asUnmanagedPort` offered none. A null temperature uses the
+  port's own: the agent's, or the one passed to `asUnmanagedPort`.
 - Every tool port reports an interrupted write as `Unknown`, as the
   loop does. `List<Tool>.asUnmanagedPort` now reports a write that
   crashed or timed out inside the tool as `Unknown` instead of
@@ -564,6 +571,11 @@ Source breaks (code must change):
   middleware, deadline, cancellation)`; `guarantees.gated` becomes
   `guarantees.admission && guarantees.restrictions &&
   guarantees.middleware`, or the one check you rely on.
+- `model.complete("plan")` becomes
+  `model.complete(ModelPortRequest(listOf(Message.User("plan"))))`,
+  and `model.complete(messages)` becomes
+  `model.complete(ModelPortRequest(messages).withTools(tools.tools))`
+  when the model may call the run's tools.
 - `tools.call("lookup", arguments)` becomes
   `tools.call(ToolCall(callId, "lookup", arguments), step, index)`,
   usually `tools.call(call, step, index)` with the model's call;

@@ -9,6 +9,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelPort
+import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolPort
@@ -26,7 +27,7 @@ suspend fun answerWithTools(model: ModelPort, tools: ToolPort, prompt: String, r
     val conversation = mutableListOf<Message>(Message.User(prompt))
     var usage = Usage()
     repeat(maxSteps) { step ->
-        val response = model.complete(conversation)
+        val response = model.complete(ModelPortRequest(conversation.toList()).withTools(tools.tools))
         usage += response.usage ?: Usage()
         conversation += response.message
         if (response.message.toolCalls.isEmpty()) {
@@ -62,7 +63,7 @@ class StrategyOverKoogTest {
             ),
             reply(MessagePart.Text("Sunny in Taipei; booking is closed."), finishReason = "stop", inputTokens = 55, outputTokens = 9),
         )
-        val model = KoogModelPort(executor, testModel, tools = tools.tools)
+        val model = KoogModelPort(executor, testModel)
 
         val events = answerWithTools(model, tools, "Weather in Taipei, and book BR198?", runId = "run-1")
 

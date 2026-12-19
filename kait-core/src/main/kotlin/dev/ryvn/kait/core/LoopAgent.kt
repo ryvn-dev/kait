@@ -34,6 +34,7 @@ import dev.ryvn.kait.MaxStepsExceededException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
 import dev.ryvn.kait.ModelPort
+import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.ModelRefusalException
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
@@ -286,7 +287,8 @@ internal class LoopAgent<C>(
         val step = java.util.concurrent.atomic.AtomicInteger(0)
         val scope = LoopRunScope<C>(
             runId = id,
-            model = managedModelPort { messages ->
+            model = managedModelPort { portRequest ->
+                val messages = portRequest.messages
                 val request = ModelRequest(
                     model = model,
                     messages = requestMessages(
@@ -294,9 +296,9 @@ internal class LoopAgent<C>(
                         AgentState(messages, step.get(), scopeUsage()),
                     ),
                 )
-                    .withTools(toolSpecs)
+                    .withTools(portRequest.tools)
                     .withStep(step.getAndIncrement())
-                    .withTemperature(temperature)
+                    .withTemperature(portRequest.temperature ?: temperature)
                 val (response, providerUsage) = callModel(request, context, emit = null)
                 usage.updateAndGet { it + (providerUsage ?: response.usage ?: Usage()) }
                 response
@@ -1547,10 +1549,10 @@ internal class LoopRunScope<C>(
 }
 
 @OptIn(ExperimentalKaitApi::class)
-private fun managedModelPort(send: suspend (List<Message>) -> ModelResponse): ModelPort =
+private fun managedModelPort(send: suspend (ModelPortRequest) -> ModelResponse): ModelPort =
     object : ModelPort {
         override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Managed
-        override suspend fun complete(messages: List<Message>): ModelResponse = send(messages)
+        override suspend fun complete(request: ModelPortRequest): ModelResponse = send(request)
     }
 
 @OptIn(ExperimentalKaitApi::class)

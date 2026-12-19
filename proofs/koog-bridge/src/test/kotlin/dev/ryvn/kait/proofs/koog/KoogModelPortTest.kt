@@ -9,6 +9,9 @@ import ai.koog.prompt.params.LLMParams
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelPort
+import dev.ryvn.kait.ModelPortRequest
+import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.ToolCall
@@ -33,6 +36,10 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import ai.koog.prompt.message.Message as KoogMessage
 
+private suspend fun ModelPort.ask(prompt: String): ModelResponse = complete(ModelPortRequest(listOf(Message.User(prompt))))
+
+private suspend fun ModelPort.send(messages: List<Message>): ModelResponse = complete(ModelPortRequest(messages))
+
 class KoogModelPortTest {
     @Test
     fun textReplyMapsTextUsageAndFinishReason() = runTest {
@@ -41,7 +48,7 @@ class KoogModelPortTest {
         )
         val port = KoogModelPort(executor, testModel, params = LLMParams(temperature = 0.2))
 
-        val response = port.complete("Hi")
+        val response = port.ask("Hi")
 
         assertEquals(Message.Assistant("Hello."), response.message)
         assertEquals(Usage(12, 3), response.usage)
@@ -61,7 +68,7 @@ class KoogModelPortTest {
         val port = KoogModelPort(executor, testModel)
         val arguments = buildJsonObject { put("city", "Taipei") }
 
-        port.complete(
+        port.send(
             listOf(
                 Message.System("Answer briefly."),
                 Message.User("Weather in Taipei?"),
@@ -88,7 +95,7 @@ class KoogModelPortTest {
             ),
         )
 
-        val response = KoogModelPort(executor, testModel).complete("Weather?")
+        val response = KoogModelPort(executor, testModel).ask("Weather?")
 
         assertEquals("Checking.", response.message.text)
         assertEquals(
@@ -105,7 +112,7 @@ class KoogModelPortTest {
     fun malformedToolArgumentsArriveAsAnArgumentsErrorNotAnExecutableCall() = runTest {
         val executor = ScriptedPromptExecutor(reply(MessagePart.Tool.Call("call-1", "weather", """{"city": """)))
 
-        val call = KoogModelPort(executor, testModel).complete("Weather?").message.toolCalls.single()
+        val call = KoogModelPort(executor, testModel).ask("Weather?").message.toolCalls.single()
 
         assertEquals(JsonObject(emptyMap()), call.arguments)
         assertTrue(call.argumentsError!!.isNotBlank())
@@ -120,9 +127,9 @@ class KoogModelPortTest {
         )
         val port = KoogModelPort(executor, testModel)
 
-        val none = port.complete("1")
-        val totalOnly = port.complete("2")
-        val truncated = port.complete("3")
+        val none = port.ask("1")
+        val totalOnly = port.ask("2")
+        val truncated = port.ask("3")
 
         assertNull(none.usage)
         assertEquals(FinishReason.Unknown, none.finishReason)
@@ -142,10 +149,10 @@ class KoogModelPortTest {
             testModel,
         )
 
-        val server = assertFailsWith<ProviderException> { port.complete("1") }
-        val limit = assertFailsWith<RateLimitException> { port.complete("2") }
-        val lost = assertFailsWith<ProviderException> { port.complete("3") }
-        val other = assertFailsWith<ProviderException> { port.complete("4") }
+        val server = assertFailsWith<ProviderException> { port.ask("1") }
+        val limit = assertFailsWith<RateLimitException> { port.ask("2") }
+        val lost = assertFailsWith<ProviderException> { port.ask("3") }
+        val other = assertFailsWith<ProviderException> { port.ask("4") }
 
         assertEquals(502, server.statusCode)
         assertSame(serverError, server.cause)
@@ -161,7 +168,7 @@ class KoogModelPortTest {
     fun cancellationIsNotWrappedAsAProviderFailure() = runTest {
         val port = KoogModelPort(ScriptedPromptExecutor(fails(CancellationException("caller left"))), testModel)
 
-        assertFailsWith<CancellationException> { port.complete("Hi") }
+        assertFailsWith<CancellationException> { port.ask("Hi") }
     }
 
     @Test
@@ -175,11 +182,47 @@ class KoogModelPortTest {
             }
         })
 
-        val call = async(start = CoroutineStart.UNDISPATCHED) { KoogModelPort(executor, testModel).complete("Hi") }
+        val call = async(start = CoroutineStart.UNDISPATCHED) { KoogModelPort(executor, testModel).ask("Hi") }
         call.cancel()
 
         assertFailsWith<CancellationException> { call.await() }
         assertTrue(cancelled)
+    }
+
+    @Test
+    fun eachCallOffersItsOwnToolsAndTemperatureElseThePortParams() = runTest {
+        val executor = ScriptedPromptExecutor(reply(MessagePart.Text("a")), reply(MessagePart.Text("b")))
+        val port = KoogModelPort(executor, testModel, params = LLMParams(temperature = 0.2, maxTokens = 50))
+        val spec = ToolSpec("weather", "Current weather for a city", buildJsonObject { put("type", "object") })
+
+        port.complete(ModelPortRequest(listOf(Message.User("Hi"))).withTools(listOf(spec)).withTemperature(0.9))
+        port.complete(ModelPortRequest(listOf(Message.User("Again"))))
+
+        val (first, second) = executor.calls
+        assertEquals(listOf("weather"), first.tools.map { it.name })
+        assertEquals(0.9, first.prompt.params.temperature)
+        assertEquals(50, first.prompt.params.maxTokens)
+        assertEquals(emptyList(), second.tools)
+        assertEquals(0.2, second.prompt.params.temperature)
+        assertEquals(50, second.prompt.params.maxTokens)
+    }
+
+    @Test
+    fun aToolSchemaKoogCannotCarryFailsBeforeAnyKoogCall() = runTest {
+        val executor = ScriptedPromptExecutor()
+        val spec = ToolSpec(
+            "weather",
+            "Current weather for a city",
+            buildJsonObject {
+                put("type", "object")
+                put("properties", buildJsonObject { put("city", buildJsonObject { put("type", "string"); put("pattern", "^[A-Z]") }) })
+            },
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            KoogModelPort(executor, testModel).complete(ModelPortRequest(listOf(Message.User("Hi"))).withTools(listOf(spec)))
+        }
+        assertTrue(executor.calls.isEmpty())
     }
 
     @Test
@@ -196,7 +239,7 @@ class KoogModelPortTest {
             },
         )
 
-        KoogModelPort(executor, testModel, tools = listOf(spec)).complete("Hi")
+        KoogModelPort(executor, testModel).complete(ModelPortRequest(listOf(Message.User("Hi"))).withTools(listOf(spec)))
 
         val descriptor = executor.calls.single().tools.single()
         assertEquals("weather", descriptor.name)
@@ -210,8 +253,8 @@ class KoogModelPortTest {
         val executor = ScriptedPromptExecutor(reply(reasoning, MessagePart.Text("Answer.")), reply(MessagePart.Text("Again.")))
         val port = KoogModelPort(executor, testModel)
 
-        val first = port.complete("Q")
-        port.complete(listOf(Message.User("Q"), first.message, Message.User("Again?")))
+        val first = port.ask("Q")
+        port.send(listOf(Message.User("Q"), first.message, Message.User("Again?")))
 
         val part = first.message.parts.single()
         assertIs<UnknownContentPart>(part)
@@ -226,7 +269,7 @@ class KoogModelPortTest {
         val call = ToolCall("call-9", "weather", buildJsonObject { })
 
         val error = assertFailsWith<IllegalArgumentException> {
-            KoogModelPort(executor, testModel).complete(
+            KoogModelPort(executor, testModel).send(
                 listOf(Message.User("Q"), Message.Assistant("", listOf(call)), Message.ToolResult("call-9", "x")),
             )
         }
@@ -240,7 +283,7 @@ class KoogModelPortTest {
     fun aToolResultCarriesItsOwnToolName() = runTest {
         val executor = ScriptedPromptExecutor(reply(MessagePart.Text("Done.")))
 
-        KoogModelPort(executor, testModel).complete(
+        KoogModelPort(executor, testModel).send(
             listOf(Message.User("Q"), Message.ToolResult("call-9", "x", toolName = "weather")),
         )
 

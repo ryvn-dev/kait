@@ -8,6 +8,8 @@ import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
@@ -75,12 +77,11 @@ class DurablePayouts(
     suspend fun propose(runId: String, invoice: Invoice, principal: String, tenant: String): PayoutDraft {
         val draft = agent.runScope(store, runId) {
             durableStep<PayoutDraft>("draft-payout", 1) {
-                val reply = model.complete(
-                    "Draft a payout for invoice ${invoice.id}: pay ${invoice.amountUsd} USD to " +
-                        "${invoice.payee}. Reply with JSON only: " +
-                        """{"invoiceId":"${invoice.id}","payee":"${invoice.payee}",""" +
-                        """"amountUsd":${invoice.amountUsd},"memo":"<short memo>"}""",
-                ).message.text
+                val prompt = "Draft a payout for invoice ${invoice.id}: pay ${invoice.amountUsd} USD to " +
+                    "${invoice.payee}. Reply with JSON only: " +
+                    """{"invoiceId":"${invoice.id}","payee":"${invoice.payee}",""" +
+                    """"amountUsd":${invoice.amountUsd},"memo":"<short memo>"}"""
+                val reply = model.complete(ModelPortRequest(listOf(Message.User(prompt)))).message.text
                 Json.decodeFromString<PayoutDraft>(reply).also { proposed ->
                     require(
                         proposed.invoiceId == invoice.id &&

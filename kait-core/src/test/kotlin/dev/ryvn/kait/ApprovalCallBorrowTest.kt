@@ -92,7 +92,7 @@ class ApprovalCallBorrowTest {
         val limited = agent(maxProviderAttempts = 1)
         val first = limited.runScope(store, "borrow-limits") {
             val quote = tools.call(ToolCall("quote", "quote_charge", buildJsonObject { put("amount", 40) }), step = 0, index = 0)
-            val plan = model.complete("plan the charge").message.text
+            val plan = model.ask("plan the charge").message.text
             quote.text to plan
         }
         assertEquals("quoted 40" to "planned", first)
@@ -102,7 +102,7 @@ class ApprovalCallBorrowTest {
         store.decideApproval("borrow-limits", approval.approvalId, approved = true, decidedBy = "bob")
 
         val resumed = limited.runScope(store, "borrow-limits") {
-            val secondPlan = runCatching { model.complete("plan again") }
+            val secondPlan = runCatching { model.ask("plan again") }
             val call = callAfterApproval(
                 id = "charge",
                 version = 1,

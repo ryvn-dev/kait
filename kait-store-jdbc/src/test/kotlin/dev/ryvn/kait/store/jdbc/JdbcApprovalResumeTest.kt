@@ -11,6 +11,8 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRunScope
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCall
@@ -306,7 +308,8 @@ private suspend fun KaitRunScope<String>.book(quote: Quote): ApprovalCall {
         tools.call(ToolCall("search", "search_hotels", buildJsonObject { put("city", "Lisbon") }), step = 0, index = 0).text
     }
     val plan = durableStep<JsonObject>("plan", 1) {
-        model.complete("Book $hotel at the quoted price.").message.toolCalls.single().arguments
+        model.complete(ModelPortRequest(listOf(Message.User("Book $hotel at the quoted price."))).withTools(tools.tools))
+            .message.toolCalls.single().arguments
     }
     return callAfterApproval(
         id = BOOK.id,
