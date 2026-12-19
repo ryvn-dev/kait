@@ -1460,7 +1460,17 @@ public open class Agent<C> internal constructor(
             request.tool.execute(
                 request.arguments, context, request.idempotencyKey,
             )
-        } catch (e: java.io.IOException) {
+        } catch (e: ToolException) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: UnknownToolOutcomeException) {
+            throw e
+        } catch (e: ToolDeniedException) {
+            throw e
+        } catch (e: KaitConfigurationException) {
+            throw e
+        } catch (e: Exception) {
             if (request.tool.writes) {
                 throw UnknownToolOutcomeException(
                     request.name, request.idempotencyKey, cause = e,

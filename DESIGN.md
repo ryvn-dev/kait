@@ -308,9 +308,18 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   | KAIT-E209 | Write tool declares tool retry without an idempotency key |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost |
   | KAIT-E211 | External side-effecting tool registered without allow (`KaitConfigurationException`) |
-| KAIT-E212 | Content part the provider cannot send; refused instead of dropped (`KaitConfigurationException`) |
+  | KAIT-E212 | Content part the provider cannot send; refused instead of dropped (`KaitConfigurationException`) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
+
+  Write-tool outcome mapping: a handler returning normally is
+  `Completed`; a gate denial is `Rejected` (`KAIT-E114`, handler never
+  ran); a handler throwing `ToolException` asserts nothing happened
+  and is `Failed` (`KAIT-E104`); any other exception, timeout, or
+  cancellation after a write handler started is `Unknown`
+  (`KAIT-E123`), is never retried by a transient retry policy, and
+  must be reconciled by intent identity before any re-attempt.
+  Read-tool failures are `Failed`.
 
   Bands: E1xx runtime, E2xx configuration/registration, E3xx
   provider. E118-E120 and E122 are in the runtime band because they
@@ -322,7 +331,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   `writeTool<...>` with a required `allow` check; there is no bare
   `tool`. Agent-wide rules use `restrictTools(name) { ... }`.
   `agent.manifest()` / `agent.manifestJson()` (experimental,
-  opt-in) expose the schemaVersion 1 agent manifest (per tool `writes`, `allow`,
+  opt-in) expose the schemaVersion 1 agent manifest (per tool `writes`, `parallel`, `allow`,
   `idempotencyKey`, `retryMaxAttempts`; top-level `restrictions`
   names in evaluation order; middleware, provider kind, limits)
   for tooling and coding agents.

@@ -158,7 +158,7 @@ class ToolRetryAndRefusalTest {
             )
             tools {
                 writeTool<IdempotentOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.requestId }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _, _, key -> keys += key
-                        if (keys.size < 2) throw IllegalStateException("lost response")
+                        if (keys.size < 2) throw ToolException("purchase.create", "not created yet")
                         "created" }
             }
         }
