@@ -127,7 +127,7 @@ class ContractTest {
         val result = agent.invoke("weather?")
         assertTrue(result.runId.isNotBlank())
         assertEquals(result.runId, seenRunId)
-        assertEquals(listOf("${result.runId}:call_1"), keys)
+        assertEquals(listOf("${result.runId}:0:0"), keys)
         assertEquals(3, result.providerAttempts)
     }
 
