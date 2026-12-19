@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonObject
 public data class ChatRequest(
     /** User message for this turn; must not be blank. */
     public val message: String,
-    /** Client conversation id, namespaced under the principal; null or blank uses `default`. */
+    /** Client conversation id, namespaced under the principal; null or blank runs stateless with no history. */
     public val conversationId: String? = null,
 )
 

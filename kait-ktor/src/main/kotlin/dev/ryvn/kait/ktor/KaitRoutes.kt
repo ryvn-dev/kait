@@ -37,7 +37,7 @@ import kotlinx.serialization.json.put
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** Registers `POST [path]` (JSON) and `POST [path]/stream` (SSE) for the installed agent. */
+/** Registers `POST [path]` (JSON) and `POST [path]/stream` (SSE) for the installed agent inside your authenticate block; throws IllegalArgumentException at registration when the plugin, agent, or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
 public fun Route.kaitAgent(path: String = "/chat") {
     val runtime = kaitRuntime()
     val handler = requireNotNull(runtime.handler) {
@@ -48,12 +48,12 @@ public fun Route.kaitAgent(path: String = "/chat") {
     registerKaitRoutes(path, runtime, handler)
 }
 
-/** Registers chat routes for [agent], using the installed principal resolver and SSE settings. */
+/** Registers chat routes for [agent], using the installed principal resolver and SSE settings inside your authenticate block; throws IllegalArgumentException at registration when the plugin or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
 public fun Route.kaitAgent(path: String = "/chat", agent: SimpleAgent) {
     registerKaitRoutes(path, kaitRuntime(), agent.toHandler())
 }
 
-/** Registers chat routes for a typed-context [agent]; [context] is resolved per request. */
+/** Registers chat routes for a typed-context [agent]; [context] is resolved per request, its exceptions become a 500 error response, registration throws IllegalArgumentException when the plugin or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
 public fun <C> Route.kaitAgent(
     path: String = "/chat",
     agent: Agent<C>,
@@ -93,11 +93,7 @@ private fun normalizePath(path: String): String {
     return path.trimEnd('/')
 }
 
-/**
- * Namespaces a client [conversationId] under an authenticated [principalId],
- * the same way the built-in routes do; use it in your own routes so one
- * principal cannot read another principal's history.
- */
+/** Namespaces a client [conversationId] (null or blank means default) under an authenticated [principalId], as the built-in routes do; throws IllegalArgumentException for a blank [principalId]. */
 @ExperimentalKaitApi
 public fun conversationIdFor(principalId: String, conversationId: String?): String {
     require(principalId.isNotBlank()) {
@@ -264,13 +260,7 @@ private suspend fun handleStream(
     }
 }
 
-/**
- * Writes [flow] as server-sent events, the same encoding the built-in
- * stream route uses: `token`, `tool_started`, `tool_finished`, and
- * `completed` events, a terminal `error` event on failure, and heartbeat
- * comments every [heartbeatInterval] (null disables them). Tool arguments
- * and raw results are hidden unless [exposeToolPayloads] is true.
- */
+/** Writes [flow] as SSE (`token`, `tool_started`, `tool_finished`, `custom`, `completed`, a terminal `error` event on flow failure, heartbeats when [heartbeatInterval] is positive, null disables them); [write] is called serially, write IOExceptions and cancellation propagate, and tool payloads stay hidden unless [exposeToolPayloads]. */
 @ExperimentalKaitApi
 public suspend fun writeAgentSse(
     flow: Flow<AgentEvent>,
@@ -351,11 +341,7 @@ private suspend fun ApplicationCall.respondError(
     respondText(kaitJson.encodeToString(error), ContentType.Application.Json, status)
 }
 
-/**
- * Maps a run failure to the HTTP status and structured error body the
- * built-in routes return, keyed by the exception's KAIT code; unknown
- * failures become a generic 500 without internal detail.
- */
+/** Maps a run failure to the HTTP status and structured error body the built-in routes return, keyed by the exception's KAIT code; unknown failures become a generic 500 without internal detail. Never throws; rethrow CancellationException before calling, as it would map to a generic 500. */
 @ExperimentalKaitApi
 public fun kaitHttpError(error: Throwable): Pair<HttpStatusCode, KaitErrorResponse> {
     if (error is KaitException) return kaitErrorByCode(error.code, error)

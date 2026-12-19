@@ -15,57 +15,87 @@ import kotlinx.serialization.json.buildJsonObject
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
+/** One scripted model outcome, consumed in order by [FakeModel] complete/stream calls. */
 public sealed interface FakeStep {
+    /** Scripted assistant reply; streamed as [chunks] when given, else word by word. */
     public data class Reply(
+        /** Full reply text returned by complete and joined from streamed chunks. */
         public val text: String,
+        /** Token usage reported with this reply. */
         public val usage: Usage = Usage(inputTokens = 10, outputTokens = 5),
+        /** Explicit stream chunks; null splits [text] by word, empty emits no text chunk. */
         public val chunks: List<String>? = null,
+        /** Finish reason reported with this reply. */
         public val finishReason: FinishReason = FinishReason.Stop,
+        /** Refusal text reported alongside [text], or null for none. */
         public val refusal: String? = null,
     ) : FakeStep
 
+    /** Scripted assistant turn issuing one tool call. */
     public data class ToolCallStep(
+        /** Name of the tool the model calls. */
         public val name: String,
+        /** Tool-call arguments as a JSON object. */
         public val arguments: JsonObject = buildJsonObject { },
+        /** Tool-call id; null generates call_N. */
         public val id: String? = null,
+        /** Assistant text accompanying the tool call. */
         public val text: String = "",
+        /** Token usage reported with this turn. */
         public val usage: Usage = Usage(inputTokens = 10, outputTokens = 5),
+        /** Simulates malformed tool arguments with this parse error, or null for valid arguments. */
         public val argumentsError: String? = null,
+        /** Finish reason reported with this turn. */
         public val finishReason: FinishReason = FinishReason.ToolCalls,
     ) : FakeStep
 
-    public data class Error(public val exception: Throwable) : FakeStep
+    /** Scripted failure: [exception] is thrown as-is from complete, or from stream on collection. */
+    public data class Error(
+        /** Throwable thrown when this step is consumed. */
+        public val exception: Throwable,
+    ) : FakeStep
 
+    /** Factories for common [FakeStep]s. */
     public companion object {
+        /** A [Reply] with default usage and finish reason. */
         public fun reply(text: String): FakeStep = Reply(text)
+
+        /** A [Reply] streamed as exactly [chunks], with their concatenation as its text. */
         public fun replyChunks(vararg chunks: String): FakeStep =
             Reply(chunks.joinToString(""), chunks = chunks.toList())
 
+        /** A [ToolCallStep] for [name] with [arguments] and a generated id. */
         public fun toolCall(name: String, arguments: JsonObject = buildJsonObject { }): FakeStep =
             ToolCallStep(name, arguments)
 
+        /** An [Error] step throwing [exception]. */
         public fun error(exception: Throwable): FakeStep = Error(exception)
     }
 }
 
-/** Scripted [ChatModel] for offline tests; records every request in [requests]. */
+/** Scripted [ChatModel] for offline tests; records every request in [requests]. Safe to share across concurrent calls, but scripted steps are then assigned in arrival order and a handler may run concurrently. */
 public class FakeModel private constructor(
     private val steps: ConcurrentLinkedQueue<FakeStep>?,
     private val handler: (suspend (ModelRequest) -> ModelResponse)?,
 ) : ChatModel {
 
+    /** Provider kind reported in the agent manifest; always `fake`. */
     override val providerKind: String = "fake"
 
+    /** Model consuming [steps] in order, one per complete call or stream collection, across both. */
     public constructor(steps: List<FakeStep>) : this(ConcurrentLinkedQueue(steps), null)
 
+    /** Model answering every call with [handler]; stream derives its chunks from the handler response. */
     public constructor(handler: suspend (ModelRequest) -> ModelResponse) : this(null, handler)
 
     private val recorded = mutableListOf<ModelRequest>()
     private val callCounter = AtomicInteger(0)
 
+    /** Snapshot copy of every request received so far, including failed and exhausted calls; safe to read from any thread. */
     public val requests: List<ModelRequest>
         get() = synchronized(recorded) { recorded.toList() }
 
+    /** Records [request], then returns the next scripted step or handler response; throws the scripted exception as-is, or IllegalStateException when the script is exhausted. */
     override suspend fun complete(request: ModelRequest): ModelResponse {
         record(request)
         handler?.let { return it(request) }
@@ -85,6 +115,7 @@ public class FakeModel private constructor(
         }
     }
 
+    /** Cold flow: records [request] and consumes one step (or invokes the handler) per collection; cancelling collection does not refund the step. */
     override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
         record(request)
         if (handler != null) {
@@ -149,10 +180,13 @@ public class FakeModel private constructor(
         }
     }
 
+    /** Factories for scripted [FakeModel]s. */
     public companion object {
+        /** Model replying with [replies] in order, one per call. */
         public fun scripted(vararg replies: String): FakeModel =
             FakeModel(replies.map { FakeStep.Reply(it) })
 
+        /** Model consuming [steps] in order, one per call. */
         public fun ofSteps(vararg steps: FakeStep): FakeModel =
             FakeModel(steps.toList())
     }
