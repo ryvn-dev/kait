@@ -435,7 +435,7 @@ public open class Agent<C> internal constructor(
         var repairsUsed = 0
         var reasksUsed = 0
         val discarded = mutableListOf<Message>()
-        var repairStartIndex: Int? = null
+        var repairStartMessage: Message? = null
         var lastStructuredError: String? = null
         val completedToolCalls = mutableListOf<String>()
 
@@ -479,7 +479,7 @@ public open class Agent<C> internal constructor(
                     adopt(mw.beforeModel(before, context), before)
                 }
 
-                val inRepair = repairStartIndex != null
+                val inRepair = repairStartMessage != null
                 val request = ModelRequest(
                     model = model,
                     messages = requestMessages(
@@ -578,7 +578,7 @@ public open class Agent<C> internal constructor(
                 ) {
                     emit(AgentEvent.Token(effectiveMessage.text))
                 }
-                if (toolCalls.isEmpty() || repairStartIndex != null ||
+                if (toolCalls.isEmpty() || repairStartMessage != null ||
                     (structured != null && response.finishReason == FinishReason.Length)
                 ) {
                     val validation = when {
@@ -599,10 +599,12 @@ public open class Agent<C> internal constructor(
                         if (discarded.isNotEmpty()) {
                             messages.removeAll { m -> discarded.any { it === m } }
                         }
-                        val start = repairStartIndex
-                        if (start != null) {
+                        val startMessage = repairStartMessage
+                        if (startMessage != null) {
                             val finalIndex = messages.lastIndexOf(effectiveMessage)
-                            if (finalIndex > start) {
+                            var start = messages.indexOfFirst { it === startMessage }
+                            if (start < 0) start = messages.indexOf(startMessage)
+                            if (start >= 0 && finalIndex > start) {
                                 messages.subList(start, finalIndex).clear()
                             }
                         }
@@ -642,9 +644,8 @@ public open class Agent<C> internal constructor(
                         )
                     }
                     repairsUsed++
-                    if (repairStartIndex == null) {
-                        repairStartIndex = messages.lastIndexOf(effectiveMessage)
-                            .takeIf { it >= 0 } ?: messages.lastIndex
+                    if (repairStartMessage == null) {
+                        repairStartMessage = effectiveMessage
                     }
                     messages.add(Message.User(repairMessage(validation)))
                     continue
