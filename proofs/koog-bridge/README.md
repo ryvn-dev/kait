@@ -79,7 +79,8 @@ Tool outcomes:
 | Write threw Kait `ToolException` (nothing took effect) | `Failed` |
 | Write threw anything else, including Koog's `ToolException.ValidationFailure` | `Unknown` |
 | Write ran past `toolTimeout` | `Unknown` |
-| Caller cancelled | `CancellationException` is rethrown |
+| Caller cancelled a started write | `Unknown`, handed to the caller's `InterruptedWriteRecorder`; the `CancellationException` is rethrown |
+| Caller cancelled a read | `CancellationException` is rethrown, nothing recorded |
 
 ## Declared guarantees
 
@@ -99,13 +100,9 @@ adds `admission`. `ExecutionGuaranteesTest` asserts each value.
 
 - `ModelPort.complete` takes no tools or parameters per call, so the
   offered tools and `LLMParams` are fixed when the port is built.
-- `ToolPort.call` returns a result or throws, so a cancelled write
-  cannot be reported as `Unknown`; it is rethrown.
 - `Tool` and `ToolAdmission` keep internal constructors by design (the
   `ToolPort` KDoc says so), so the bridge registers each Koog tool
   through `ToolsBuilder.externalTool`.
-- `asUnmanagedPort` maps a write that throws to `Failed`; this bridge
-  maps it to `Unknown`, as the Kait loop does.
 
 ## Tests
 

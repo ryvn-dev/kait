@@ -459,6 +459,14 @@ pre-release build; see also Upgrading below):
   and `List<Tool>.asUnmanagedPort(context, runId)` takes the run id.
   A call whose arguments were not valid JSON is rejected without
   running, as in the loop.
+- Every tool port reports an interrupted write as `Unknown`, as the
+  loop does. `List<Tool>.asUnmanagedPort` now reports a write that
+  crashed or timed out inside the tool as `Unknown` instead of
+  `Failed`; only `ToolException` means nothing took effect. A started
+  write cancelled with its caller is handed, as an `Unknown` result, to
+  the new experimental `InterruptedWriteRecorder` in the caller's
+  coroutine context, and then the cancellation is rethrown. Reads keep
+  their mapping.
 
 ### Fixed
 
@@ -628,6 +636,10 @@ Behaviour breaks (same code, different result):
 - `RateLimitException()` without a delay, and an OpenAI 429 without
   a readable `Retry-After`, now retry after the normal backoff
   (200 ms doubling to at most 5 s, jittered) instead of 1 s.
+- A write tool that throws anything but `ToolException` through
+  `asUnmanagedPort` returns an `Unknown` result whose text names the
+  idempotency key (KAIT-E123) instead of a `Failed` one; throw
+  `ToolException` when nothing took effect.
 - Tool results the loop adds to history carry `toolName`, so they are
   no longer equal to a `Message.ToolResult(id, text, isError)` built
   without a name; compare with `toolName = "..."` or compare fields.

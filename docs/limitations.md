@@ -53,9 +53,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 
 - Write tools requested in the same model step run in parallel. There
   is no policy that runs writes one at a time (`ParallelToolEffectsTest`).
-- A started write that is cancelled because a sibling tool failed is
-  reported as `Cancelled`, not as an unknown outcome
-  (`ParallelToolEffectsTest`).
+- A started write that is cancelled is reported as an unknown outcome,
+  never as `Cancelled` (`ParallelToolEffectsTest`). Through a tool port
+  the caller sees it only with an `InterruptedWriteRecorder` in its
+  coroutine context; without one the port just rethrows the
+  cancellation (`PortCancellationTest`).
 - There are no runtime-owned child runs and no ownership policy for
   them; only child work the caller starts and owns is cancelled with
   its parent (`ChildRunCancellationTest`).

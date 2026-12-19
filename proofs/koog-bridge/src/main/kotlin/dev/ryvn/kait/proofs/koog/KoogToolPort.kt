@@ -9,6 +9,7 @@ import ai.koog.serialization.kotlinx.KotlinxSerializer
 import ai.koog.serialization.kotlinx.toKoogJSONObject
 import dev.ryvn.kait.ExecutionGuarantees
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.InterruptedWriteRecorder
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
@@ -98,13 +99,17 @@ public class KoogToolPort internal constructor(
         return try {
             ToolResult(id, withContext(KoogCall(operationId)) { bounded { admitted.execute(key) } })
         } catch (e: TimeoutCancellationException) {
-            if (!currentCoroutineContext().isActive) throw e
+            if (!currentCoroutineContext().isActive) {
+                recordIfWrite(tool, call, key, e)
+                throw e
+            }
             if (tool.writes) {
                 unknown(id, UnknownToolOutcomeException(name, key, cause = e))
             } else {
                 ToolResult(id, "Error: Tool '$name' timed out after $toolTimeout; it is a read, so it may be retried.", isError = true)
             }
         } catch (e: CancellationException) {
+            recordIfWrite(tool, call, key, e)
             throw e
         } catch (e: UnknownToolOutcomeException) {
             unknown(id, e)
@@ -121,6 +126,12 @@ public class KoogToolPort internal constructor(
                 ToolResult(id, "Error: Tool '$name' failed: ${e.message ?: e::class.simpleName}", isError = true)
             }
         }
+    }
+
+    private suspend fun recordIfWrite(tool: Tool, call: ToolCall, key: String, cancellation: CancellationException) {
+        if (!tool.writes) return
+        val recorder = currentCoroutineContext()[InterruptedWriteRecorder] ?: return
+        recorder.record(call, unknown(call.id, UnknownToolOutcomeException(tool.name, key, cause = cancellation)), cancellation)
     }
 
     private suspend fun bounded(block: suspend () -> String): String =
@@ -197,7 +208,8 @@ public class KoogToolsBuilder<C> internal constructor(private val serializer: JS
 /**
  * Builds a [KoogToolPort] whose calls run with [context] for the caller's run [runId]. Operation ids are
  * `runId:step:index` from each call; a write running past [toolTimeout] or throwing anything but Kait's
- * [ToolException] has an unknown outcome.
+ * [ToolException] has an unknown outcome, and one cancelled with its caller goes to the caller's
+ * [InterruptedWriteRecorder] as unknown before the cancellation is rethrown.
  */
 public fun <C> koogToolPort(
     context: C,

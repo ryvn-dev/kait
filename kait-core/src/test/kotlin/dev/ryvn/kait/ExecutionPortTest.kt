@@ -204,15 +204,34 @@ class ExecutionPortTest {
     }
 
     @Test
-    fun `unmanaged tool port returns error results for unknown tools and handler failures`() = runTest {
+    fun `unmanaged tool port rejects unknown tools and reports a crashed write as unknown, never failed`() = runTest {
         val port = portTools(failWrite = true).asUnmanagedPort(context = null, runId = "run-1")
         val unknown = port.call(ToolCall("call_r", "refund", order), step = 0, index = 0)
         assertEquals(ToolCallOutcome.Rejected, unknown.outcome)
         assertEquals("Error: Unknown tool 'refund'.", unknown.text)
 
-        val failed = port.call(ToolCall("call_c", "cancel", order), step = 0, index = 1)
-        assertTrue(failed.isError)
-        assertEquals(ToolCallOutcome.Failed, failed.outcome)
-        assertTrue("upstream refused" in failed.text, failed.text)
+        val crashed = port.call(ToolCall("call_c", "cancel", order), step = 0, index = 1)
+        assertTrue(crashed.isError)
+        assertEquals(ToolCallOutcome.Unknown, crashed.outcome)
+        assertEquals("call_c", crashed.toolCallId)
+        assertTrue("KAIT-E123" in crashed.text && "cancel-7" in crashed.text, crashed.text)
+    }
+
+    @Test
+    fun `unmanaged tool port reports a write that threw ToolException, or a read that crashed, as failed`() = runTest {
+        val port = ToolsBuilder<Any?>().apply {
+            readTool<PortOrder>("lookup", "Lookup") { error("index offline") }
+            writeTool<PortOrder>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }) {
+                throw ToolException("cancel", "order ${it.id} is already shipped, nothing changed")
+            }
+        }.build().asUnmanagedPort(context = null, runId = "run-1")
+
+        val read = port.call(ToolCall("call_l", "lookup", order), step = 0, index = 0)
+        val write = port.call(ToolCall("call_c", "cancel", order), step = 0, index = 1)
+
+        assertEquals(ToolCallOutcome.Failed, read.outcome)
+        assertTrue("index offline" in read.text, read.text)
+        assertEquals(ToolCallOutcome.Failed, write.outcome)
+        assertTrue("already shipped" in write.text, write.text)
     }
 }

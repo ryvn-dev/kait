@@ -2,7 +2,15 @@
 
 package dev.ryvn.kait
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /** Experimental: what a port enforces on each call, one flag per check; a plain class. */
 @ExperimentalKaitApi
@@ -82,8 +90,35 @@ public interface ToolPort {
     /** Specs of the tools callable through this port. */
     public val tools: List<ToolSpec>
 
-    /** Runs [call] as the [index]th tool call (from 0) of model step [step] (from 0). */
+    /**
+     * Runs [call] as the [index]th tool call (from 0) of model step [step] (from 0). A write that
+     * started and then crashed or timed out returns a [ToolCallOutcome.Unknown] result; one cancelled
+     * with its caller goes to the [InterruptedWriteRecorder] in the caller's context as Unknown, and
+     * the cancellation is rethrown.
+     */
     public suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult
+}
+
+/**
+ * Experimental: receives the [ToolCallOutcome.Unknown] result of a write a [ToolPort] started and
+ * that was then cancelled, before the port rethrows the cancellation. Add it to the caller's
+ * coroutine context; without it the cancellation still propagates and nothing is recorded.
+ */
+@ExperimentalKaitApi
+public class InterruptedWriteRecorder(
+    private val onInterrupted: suspend (call: ToolCall, result: ToolResult) -> Unit,
+) : AbstractCoroutineContextElement(Key) {
+    /** Hands [result] for [call] over though the caller is cancelled; a failure is suppressed into [cancellation]. */
+    public suspend fun record(call: ToolCall, result: ToolResult, cancellation: CancellationException) {
+        try {
+            withContext(NonCancellable) { onInterrupted(call, result) }
+        } catch (e: Throwable) {
+            if (e !== cancellation) cancellation.addSuppressed(e)
+        }
+    }
+
+    /** Coroutine-context key for the recorder. */
+    public companion object Key : CoroutineContext.Key<InterruptedWriteRecorder>
 }
 
 /** Experimental: plain Kotlin model port with no run; each call sends the next step number. */
@@ -166,14 +201,37 @@ private class UnmanagedToolPort(
             }
             is ToolAdmission.Admitted -> admission
         }
+        val key = admitted.declaredIdempotencyKey ?: "$runId:$step:$index"
         return try {
-            ToolResult(id, admitted.execute(admitted.declaredIdempotencyKey ?: "$runId:$step:$index"))
-        } catch (e: kotlinx.coroutines.CancellationException) {
+            ToolResult(id, admitted.execute(key))
+        } catch (e: TimeoutCancellationException) {
+            if (!tool.writes || !currentCoroutineContext().isActive) {
+                recordIfWrite(tool, call, key, e)
+                throw e
+            }
+            unknown(id, UnknownToolOutcomeException(tool.name, key, cause = e))
+        } catch (e: CancellationException) {
+            recordIfWrite(tool, call, key, e)
             throw e
         } catch (e: UnknownToolOutcomeException) {
-            ToolResult(id, "Error: ${e.message}", isError = true).withOutcome(ToolCallOutcome.Unknown)
+            unknown(id, e)
+        } catch (e: ToolException) {
+            ToolResult(id, "Error: ${e.message}", isError = true)
         } catch (e: Exception) {
-            ToolResult(id, "Error: ${e.message ?: e::class.simpleName}", isError = true)
+            if (tool.writes) {
+                unknown(id, UnknownToolOutcomeException(tool.name, key, cause = e))
+            } else {
+                ToolResult(id, "Error: ${e.message ?: e::class.simpleName}", isError = true)
+            }
         }
     }
+
+    private suspend fun recordIfWrite(tool: Tool, call: ToolCall, key: String, cancellation: CancellationException) {
+        if (!tool.writes) return
+        val recorder = currentCoroutineContext()[InterruptedWriteRecorder] ?: return
+        recorder.record(call, unknown(call.id, UnknownToolOutcomeException(tool.name, key, cause = cancellation)), cancellation)
+    }
+
+    private fun unknown(id: String, error: UnknownToolOutcomeException): ToolResult =
+        ToolResult(id, "Error: ${error.message}", isError = true).withOutcome(ToolCallOutcome.Unknown)
 }

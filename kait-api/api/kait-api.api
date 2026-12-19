@@ -512,6 +512,15 @@ public final class dev/ryvn/kait/GuardrailTripwireException : dev/ryvn/kait/Kait
 	public final fun getStage ()Ldev/ryvn/kait/GuardrailStage;
 }
 
+public final class dev/ryvn/kait/InterruptedWriteRecorder : kotlin/coroutines/AbstractCoroutineContextElement {
+	public static final field Key Ldev/ryvn/kait/InterruptedWriteRecorder$Key;
+	public fun <init> (Lkotlin/jvm/functions/Function3;)V
+	public final fun record (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/ToolResult;Ljava/util/concurrent/CancellationException;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/InterruptedWriteRecorder$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
 public final class dev/ryvn/kait/KaitConfigurationException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

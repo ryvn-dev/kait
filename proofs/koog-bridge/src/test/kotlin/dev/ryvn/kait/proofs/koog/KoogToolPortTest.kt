@@ -4,6 +4,7 @@ package dev.ryvn.kait.proofs.koog
 
 import ai.koog.agents.core.tools.ToolException.ValidationFailure
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.InterruptedWriteRecorder
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
@@ -196,17 +197,28 @@ class KoogToolPortTest {
     }
 
     @Test
-    fun cancellingTheCallerCancelsTheKoogToolInsteadOfReturningAResult() = runTest {
-        var started = false
+    fun cancellingTheCallerCancelsTheKoogToolAndRecordsAStartedWriteAsUnknown() = runTest {
+        var started = 0
         val port = koogToolPort(Unit, runId = "run-1") {
-            write(bookTool { started = true; awaitCancellation() }, allow = { _, _ -> ToolDecision.Allow })
+            write(bookTool { started++; awaitCancellation() }, allow = { _, _ -> ToolDecision.Allow })
+            read(weatherTool { started++; awaitCancellation() })
         }
+        val recorded = mutableListOf<Pair<ToolCall, ToolResult>>()
+        val recorder = InterruptedWriteRecorder { call, result -> recorded += call to result }
 
-        val call = async(start = CoroutineStart.UNDISPATCHED) { port.callTool("book", booking) }
-        call.cancel()
+        val write = async(recorder, start = CoroutineStart.UNDISPATCHED) { port.callTool("book", booking, step = 1, index = 0) }
+        write.cancel()
+        val read = async(recorder, start = CoroutineStart.UNDISPATCHED) { port.callTool("weather", taipei, step = 1, index = 1) }
+        read.cancel()
 
-        assertTrue(started)
-        assertFailsWith<CancellationException> { call.await() }
+        assertEquals(2, started)
+        assertFailsWith<CancellationException> { write.await() }
+        assertFailsWith<CancellationException> { read.await() }
+        val (call, result) = recorded.single()
+        assertEquals("call-book", call.id)
+        assertEquals("call-book", result.toolCallId)
+        assertEquals(ToolCallOutcome.Unknown, result.outcome)
+        assertTrue("KAIT-E123" in result.text && "run-1:1:0" in result.text, result.text)
     }
 
     @Test

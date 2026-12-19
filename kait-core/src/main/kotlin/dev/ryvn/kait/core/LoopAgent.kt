@@ -23,6 +23,7 @@ import dev.ryvn.kait.ExecutionGuarantees
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.InterruptedWriteRecorder
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitRun
@@ -307,6 +308,7 @@ internal class LoopAgent<C>(
                     emit = null,
                     visibleTools = toolsByName.keys,
                     operationId = operationIdFor(id, callStep, index),
+                    recordInterrupted = true,
                 )
             },
             usageOf = ::scopeUsage,
@@ -1076,6 +1078,7 @@ internal class LoopAgent<C>(
         operationId: String = "",
         throwErrors: Boolean = throwOnToolError,
         beforeRun: (suspend (ToolCallRequest) -> ToolResult?)? = null,
+        recordInterrupted: Boolean = false,
     ): ToolResult {
         if (call.argumentsError != null) {
             return toolError(
@@ -1228,6 +1231,16 @@ internal class LoopAgent<C>(
                         "Error: ${e.message ?: e::class.simpleName}",
                         isError = true, outcome = outcome,
                     ),
+                )
+            }
+            val started = approved
+            if (recordInterrupted && e is CancellationException && tool.writes && started != null) {
+                val unknown = UnknownToolOutcomeException(call.name, started.request.idempotencyKey, cause = e)
+                currentCoroutineContext()[InterruptedWriteRecorder]?.record(
+                    call,
+                    ToolResult(call.id, "Error: ${unknown.message}", isError = true)
+                        .withOutcome(ToolCallOutcome.Unknown),
+                    e,
                 )
             }
             throw e
