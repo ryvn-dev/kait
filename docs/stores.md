@@ -149,6 +149,7 @@ outcome it does not know.
 A step is a `StepKey(id, version)`. Raise the version when the step
 means something new, so an old record is never mistaken for it.
 
+<!-- illustrative: shows the call order a durable step will use; the agent does not call the execution store yet, so there is no compiled caller to mirror. -->
 ```kotlin
 val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)
 store.createSchema()
