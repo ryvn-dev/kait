@@ -7,7 +7,7 @@ import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.openai.OpenAiApi
-import dev.ryvn.kait.openai.openAi
+import dev.ryvn.kait.openai.OpenAiChatModel
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import io.ktor.http.ContentType
@@ -16,6 +16,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.application.call
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -427,14 +428,28 @@ fun offlineModel(message: String): ChatModel {
     )
 }
 
-fun modelFromEnvironment(message: String): ChatModel {
-    val apiKey = System.getenv("OPENAI_API_KEY")
-    if (apiKey.isNullOrBlank()) return offlineModel(message)
-    val model = System.getenv("OPENAI_MODEL") ?: "gpt-6-luna"
-    return if (System.getenv("KAIT_API") == "responses") {
-        openAi(apiKey = apiKey, model = model, api = OpenAiApi.Responses, reasoningEffort = "none")
-    } else {
-        openAi(apiKey = apiKey, model = model, reasoningEffort = "none")
+/**
+ * Picks each run's model. With `OPENAI_API_KEY` set, every run shares one OpenAI model, and
+ * so one HTTP client, for the app's lifetime; [close] releases it when the app stops.
+ */
+class ModelSource(env: (String) -> String? = System::getenv) : AutoCloseable {
+    private val openAiModel: OpenAiChatModel? = env("OPENAI_API_KEY")?.takeIf { it.isNotBlank() }?.let { apiKey ->
+        OpenAiChatModel(
+            apiKey = apiKey,
+            model = env("OPENAI_MODEL") ?: "gpt-6-luna",
+            api = if (env("KAIT_API") == "responses") OpenAiApi.Responses else OpenAiApi.ChatCompletions,
+            reasoningEffort = "none",
+        )
+    }
+
+    var isClosed: Boolean = false
+        private set
+
+    fun modelFor(message: String): ChatModel = openAiModel ?: offlineModel(message)
+
+    override fun close() {
+        isClosed = true
+        openAiModel?.close()
     }
 }
 
@@ -461,7 +476,12 @@ fun allowedHosts(port: Int, override: String? = System.getenv("ALLOWED_HOSTS")):
         ?.takeIf { it.isNotEmpty() }
         ?: localHosts(port)
 
-fun Application.reactChatModule(store: RunStore = RunStore(), allowedHosts: Set<String> = localHosts(8080)) {
+fun Application.reactChatModule(
+    store: RunStore = RunStore(),
+    allowedHosts: Set<String> = localHosts(8080),
+    models: ModelSource = ModelSource(),
+) {
+    monitor.subscribe(ApplicationStopped) { models.close() }
     // Binding to 127.0.0.1 is not enough: a page on another site can point its own domain
     // at 127.0.0.1 (DNS rebinding). Its requests still carry that domain in `Host`.
     intercept(ApplicationCallPipeline.Plugins) {
@@ -482,7 +502,7 @@ fun Application.reactChatModule(store: RunStore = RunStore(), allowedHosts: Set<
                 call.respond(HttpStatusCode.BadRequest, "message is required")
                 return@post
             }
-            val run = store.start(message) { reactAgent(modelFromEnvironment(it)) }
+            val run = store.start(message) { reactAgent(models.modelFor(it)) }
             call.response.header(APPROVAL_TOKEN_HEADER, run.approvalToken)
             call.response.header(RUN_ID_HEADER, run.id)
             call.streamEvents(run, from = 0)

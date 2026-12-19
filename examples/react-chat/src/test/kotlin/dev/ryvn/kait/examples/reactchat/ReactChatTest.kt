@@ -21,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -393,5 +394,19 @@ class ReactChatTest {
     fun `ALLOWED_HOSTS replaces the default host list`() {
         assertEquals(setOf("localhost:8080", "127.0.0.1:8080", "[::1]:8080"), allowedHosts(8080, override = null))
         assertEquals(setOf("demo.internal:8080", "10.0.0.5:8080"), allowedHosts(8080, override = " demo.internal:8080, 10.0.0.5:8080 ,"))
+    }
+
+    @Test
+    fun `runs share one OpenAI model and the app closes it on shutdown`() {
+        val models = ModelSource { name -> if (name == "OPENAI_API_KEY") "sk-test" else null }
+        assertSame(models.modelFor("check sales"), models.modelFor("order chicken"))
+        testApplication {
+            application { reactChatModule(RunStore(), TEST_HOSTS, models) }
+            startApplication()
+            assertEquals(false, models.isClosed)
+        }
+        assertEquals(true, models.isClosed)
+        val offline = ModelSource { null }
+        assertEquals("fake", offline.modelFor("hello").providerKind)
     }
 }

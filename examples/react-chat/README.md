@@ -104,6 +104,8 @@ logged.
 
 - `agent.stream(...)` provides tokens and tool lifecycle events.
 - `beforeModel`/`afterModel` middleware records each ReAct step.
+- With a key set, all runs share one OpenAI model and its HTTP
+  client, which the app closes when it stops.
 - The write tool is a `writeTool` with an `allow` check and an
   idempotency key. `allow` denies an out-of-range quantity first,
   then pauses for the human decision, fed by typed per-run context
