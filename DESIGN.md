@@ -316,6 +316,9 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E125 | `KaitRun.callModel` called after its run ended; model not called (`KaitConfigurationException`) |
   | KAIT-E126 | Execution store change refused; nothing written, reload the run before deciding again (`ExecutionConflictException`) |
   | KAIT-E127 | Durable step already failed with no effect; not run again, use a new step id or version (`DurableStepFailedException`, experimental) |
+  | KAIT-E128 | Observer needs run events no longer kept; nothing skipped, the first missing sequence is named (`RunEventGapException`, experimental) |
+  | KAIT-E129 | Run id already started with a different request; this request not run (`RunStartConflictException`, experimental) |
+  | KAIT-E130 | Run cancelled before it finished; started tools may have taken effect (`RunCancelledException`, experimental) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry without an idempotency key |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost |
