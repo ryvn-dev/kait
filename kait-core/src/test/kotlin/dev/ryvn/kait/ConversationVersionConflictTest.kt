@@ -59,8 +59,10 @@ class ConversationVersionConflictTest {
     private class Outcome(val failures: List<Throwable>, val savedTurns: List<String>)
 
     /** Two agents sharing one store run a turn each on conversation c1 from the same loaded version. */
-    private suspend fun TestScope.twoAgentsOnOneVersion(race: Race): Outcome {
-        val checkpointer = InMemoryCheckpointer()
+    private suspend fun TestScope.twoAgentsOnOneVersion(
+        race: Race,
+        checkpointer: Checkpointer = InMemoryCheckpointer(),
+    ): Outcome {
         val first = async { runCatching { agent(race, checkpointer).invoke("first", "c1") } }
         val second = async { runCatching { agent(race, checkpointer).invoke("second", "c1") } }
         val failures = listOf(first.await(), second.await()).mapNotNull { it.exceptionOrNull() }
@@ -69,7 +71,7 @@ class ConversationVersionConflictTest {
     }
 
     @Test
-    @Ignore("The conversation store has no version, so a concurrent save from a stale version silently overwrites instead of raising a conflict.")
+    @Ignore("The default checkpointer has no version, so a stale save silently overwrites; only the versioned store bridge reports the conflict.")
     fun `two agents saving from one conversation version get an explicit conflict and no run is redone`() = runTest {
         val race = Race()
         val outcome = twoAgentsOnOneVersion(race)
@@ -79,6 +81,17 @@ class ConversationVersionConflictTest {
             "a stale save was accepted silently; saved turns: ${outcome.savedTurns}",
         )
         outcome.failures.forEach { assertIs<KaitException>(it) }
+    }
+
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun `two agents on one version of a versioned store - the stale save fails and no run is redone`() = runTest {
+        val race = Race()
+        val outcome = twoAgentsOnOneVersion(race, ConversationStoreCheckpointer(InMemoryConversationStore()))
+        assertEquals(2, race.booked.get(), "each run books once; the conflict must not re-run either")
+        assertEquals(1, outcome.failures.size, "exactly one run loses; failures: ${outcome.failures}")
+        assertIs<KaitException>(outcome.failures.single())
+        assertEquals(1, outcome.savedTurns.size, "the winner's turn is kept intact; saved turns: ${outcome.savedTurns}")
     }
 
     @Test
