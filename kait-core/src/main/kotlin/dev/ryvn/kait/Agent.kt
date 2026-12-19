@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -79,7 +80,10 @@ public class KaitRunScope<C> internal constructor(
         val child = KaitRunScope<C>(
             java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls,
         )
-        return withContext(KaitRun(child.runId, modelCalls)) { child.block() }
+        val parentAttempts = currentCoroutineContext()[KaitRun]?.providerAttempts
+        return withContext(
+            KaitRun(child.runId, modelCalls, parentAttempts ?: java.util.concurrent.atomic.AtomicInteger(0)),
+        ) { child.block() }
     }
 
     /** Bounds [block] by [timeout]; expiry throws [KaitTimeoutException]. */
@@ -87,8 +91,12 @@ public class KaitRunScope<C> internal constructor(
     public suspend fun <T> withDeadline(
         timeout: kotlin.time.Duration,
         block: suspend KaitRunScope<C>.() -> T,
-    ): T = withTimeoutOrNull(timeout) { block() }
-        ?: throw KaitTimeoutException(timeout)
+    ): T = try {
+        withTimeout(timeout) { block() }
+    } catch (e: TimeoutCancellationException) {
+        if (!currentCoroutineContext().isActive) throw e
+        throw KaitTimeoutException(timeout)
+    }
 }
 
 @KaitDsl
@@ -515,7 +523,7 @@ public open class Agent<C> internal constructor(
         val usage = java.util.concurrent.atomic.AtomicReference(Usage())
         val modelCalls = runModelCalls(context)
         fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
-        var step = 0
+        val step = java.util.concurrent.atomic.AtomicInteger(0)
         val scope = KaitRunScope<C>(
             runId = id,
             model = ManagedModel { messages ->
@@ -523,10 +531,10 @@ public open class Agent<C> internal constructor(
                     model = model,
                     messages = requestMessages(
                         messages, null, context,
-                        AgentState(messages, step, scopeUsage()),
+                        AgentState(messages, step.get(), scopeUsage()),
                     ),
                     tools = toolSpecs,
-                    step = step++,
+                    step = step.getAndIncrement(),
                     temperature = temperature,
                 )
                 val (response, providerUsage) = callModel(request, context, emit = null)
@@ -556,8 +564,12 @@ public open class Agent<C> internal constructor(
             }
         }
         if (timeout == null) return body()
-        return withTimeoutOrNull(timeout) { body() }
-            ?: throw KaitTimeoutException(timeout)
+        return try {
+            withTimeout(timeout) { body() }
+        } catch (e: TimeoutCancellationException) {
+            if (!currentCoroutineContext().isActive) throw e
+            throw KaitTimeoutException(timeout)
+        }
     }
 
     private fun runModelCalls(context: C): RunModelCalls = RunModelCalls { request ->

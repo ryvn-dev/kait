@@ -3,6 +3,9 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
@@ -61,5 +64,45 @@ class RunScopeTest {
                 withDeadline(10.milliseconds) { delay(1_000) }
             }
         }
+    }
+
+    @Test fun `null result is not reported as a timeout`() = runTest {
+        val agent = createAgent { model = FakeModel.scripted("x") }
+        val scoped: String? = agent.runScope { null }
+        assertEquals(null, scoped)
+        val bounded: String? = agent.runScope {
+            withDeadline(1_000.milliseconds) { null }
+        }
+        assertEquals(null, bounded)
+    }
+
+    @Test fun `child scope shares the provider attempt cap`() = runTest {
+        val agent = createAgent {
+            model = FakeModel.scripted("x", "y")
+            maxProviderAttempts = 1
+            retries = 0
+        }
+        assertFailsWith<LimitExceededException> {
+            agent.runScope {
+                model.complete("x")
+                child { model.complete("y") }
+            }
+        }
+    }
+
+    @Test fun `parallel managed model calls get distinct steps`() = runTest {
+        val steps = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+        val agent = createAgent {
+            model = FakeModel { request ->
+                steps += request.step
+                ModelResponse(Message.Assistant("x"), Usage(1, 1))
+            }
+        }
+        agent.runScope {
+            coroutineScope {
+                (1..16).map { async { model.complete("x") } }.awaitAll()
+            }
+        }
+        assertEquals((0..15).toSet(), steps)
     }
 }

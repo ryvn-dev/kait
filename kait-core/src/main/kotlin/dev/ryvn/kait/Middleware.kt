@@ -381,11 +381,11 @@ public class KaitRun internal constructor(
     /** Unique id of this call, tool event, or run. */
     public val id: String,
     private val modelCalls: RunModelCalls? = null,
+    internal val providerAttempts: AtomicInteger = AtomicInteger(0),
 ) : AbstractCoroutineContextElement(KaitRun) {
     @ExperimentalKaitApi
     /** Experimental: per-run attribute bag for middleware state. */
     public val attributes: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
-    internal val providerAttempts = AtomicInteger(0)
     private val counters = ConcurrentHashMap<String, AtomicInteger>()
 
     @ExperimentalKaitApi
