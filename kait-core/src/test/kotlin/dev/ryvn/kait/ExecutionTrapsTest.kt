@@ -159,7 +159,7 @@ class ExecutionTrapsTest {
 
     @Test
     fun limitCountersAreNotStoredInPublicAttributes() {
-        val run = KaitRun("run-1")
+        val run = LoopRun("run-1")
         run.attributes["modelCalls:1"] = "junk"
         assertEquals(1, run.counter("modelCalls:1").incrementAndGet())
         assertEquals(2, run.counter("modelCalls:1").incrementAndGet())

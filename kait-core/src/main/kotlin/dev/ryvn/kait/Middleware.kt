@@ -376,12 +376,11 @@ public class ToolCallLimitMiddleware<C>(
     }
 }
 
-/** Per-run scope installed by the agent; read it in middleware and tools via `currentCoroutineContext()[KaitRun]`. */
-public class KaitRun internal constructor(
+/** Per-run scope installed by the runtime; read it in middleware and tools via `currentCoroutineContext()[KaitRun]`. */
+@SubclassOptInRequired(ExperimentalKaitApi::class)
+public abstract class KaitRun(
     /** Unique id of this call, tool event, or run. */
     public val id: String,
-    private val modelCalls: RunModelCalls? = null,
-    internal val providerAttempts: AtomicInteger = AtomicInteger(0),
 ) : AbstractCoroutineContextElement(KaitRun) {
     @ExperimentalKaitApi
     /** Experimental: per-run attribute bag for middleware state. */
@@ -390,11 +389,10 @@ public class KaitRun internal constructor(
 
     @ExperimentalKaitApi
     /** Experimental: calls [ModelRequest.model] as part of this run, so usage, budget, provider attempts, modelCallTimeout and retries count; wrapModelCall middleware does not run. */
-    public suspend fun callModel(request: ModelRequest): ModelResponse =
-        (modelCalls ?: throw RunModelCalls.outsideRun(id)).call(request, id)
+    public abstract suspend fun callModel(request: ModelRequest): ModelResponse
 
     /** Provider attempts spent so far in this run. */
-    public fun providerAttemptCount(): Int = providerAttempts.get()
+    public abstract fun providerAttemptCount(): Int
 
     /** Returns the named per-run counter, creating it at zero when absent. */
     public fun counter(name: String): AtomicInteger =
@@ -402,6 +400,19 @@ public class KaitRun internal constructor(
 
     /** Coroutine-context key for this element. */
     public companion object Key : CoroutineContext.Key<KaitRun>
+}
+
+@OptIn(ExperimentalKaitApi::class)
+internal class LoopRun(
+    id: String,
+    private val modelCalls: RunModelCalls? = null,
+    val providerAttempts: AtomicInteger = AtomicInteger(0),
+) : KaitRun(id) {
+    @ExperimentalKaitApi
+    override suspend fun callModel(request: ModelRequest): ModelResponse =
+        (modelCalls ?: throw RunModelCalls.outsideRun(id)).call(request, id)
+
+    override fun providerAttemptCount(): Int = providerAttempts.get()
 }
 
 internal class RunModelCalls(
@@ -447,14 +458,21 @@ internal class StreamEmission :
 
 @KaitDsl
 /** Handle for rejecting the current answer from afterModel. */
-public class ModelTurn internal constructor() {
-    internal var feedback: String? = null
-    internal var misuse: String? = null
-    internal var closed: Boolean = false
-
+@SubclassOptInRequired(ExperimentalKaitApi::class)
+public interface ModelTurn {
     @ExperimentalKaitApi
     /** Experimental: rejects this answer with [feedback] and asks the model again. */
-    public fun reask(feedback: String): Nothing {
+    public fun reask(feedback: String): Nothing
+}
+
+@OptIn(ExperimentalKaitApi::class)
+internal class LoopTurn : ModelTurn {
+    var feedback: String? = null
+    var misuse: String? = null
+    var closed: Boolean = false
+
+    @ExperimentalKaitApi
+    override fun reask(feedback: String): Nothing {
         if (closed) {
             throw KaitConfigurationException(
                 "KAIT-E122",

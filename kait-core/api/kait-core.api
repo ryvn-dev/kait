@@ -510,13 +510,14 @@ public abstract class dev/ryvn/kait/KaitException : java/lang/Exception {
 	public fun getOutcome ()Ldev/ryvn/kait/RunOutcome;
 }
 
-public final class dev/ryvn/kait/KaitRun : kotlin/coroutines/AbstractCoroutineContextElement {
+public abstract class dev/ryvn/kait/KaitRun : kotlin/coroutines/AbstractCoroutineContextElement {
 	public static final field Key Ldev/ryvn/kait/KaitRun$Key;
-	public final fun callModel (Ldev/ryvn/kait/ModelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun <init> (Ljava/lang/String;)V
+	public abstract fun callModel (Ldev/ryvn/kait/ModelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun counter (Ljava/lang/String;)Ljava/util/concurrent/atomic/AtomicInteger;
 	public final fun getAttributes ()Ljava/util/concurrent/ConcurrentHashMap;
 	public final fun getId ()Ljava/lang/String;
-	public final fun providerAttemptCount ()I
+	public abstract fun providerAttemptCount ()I
 }
 
 public final class dev/ryvn/kait/KaitRun$Key : kotlin/coroutines/CoroutineContext$Key {
@@ -806,8 +807,8 @@ public final class dev/ryvn/kait/ModelResponse {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/ryvn/kait/ModelTurn {
-	public final fun reask (Ljava/lang/String;)Ljava/lang/Void;
+public abstract interface class dev/ryvn/kait/ModelTurn {
+	public abstract fun reask (Ljava/lang/String;)Ljava/lang/Void;
 }
 
 public final class dev/ryvn/kait/ProviderException : dev/ryvn/kait/KaitException {

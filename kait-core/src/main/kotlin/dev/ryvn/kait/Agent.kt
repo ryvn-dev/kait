@@ -87,9 +87,9 @@ public class KaitRunScope<C> internal constructor(
         val child = KaitRunScope<C>(
             java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable,
         )
-        val parentAttempts = currentCoroutineContext()[KaitRun]?.providerAttempts
+        val parentAttempts = (currentCoroutineContext()[KaitRun] as? LoopRun)?.providerAttempts
         return withContext(
-            KaitRun(child.runId, modelCalls, parentAttempts ?: java.util.concurrent.atomic.AtomicInteger(0)),
+            LoopRun(child.runId, modelCalls, parentAttempts ?: java.util.concurrent.atomic.AtomicInteger(0)),
         ) { child.block() }
     }
 
@@ -659,7 +659,7 @@ public open class Agent<C> internal constructor(
         )
         val body: suspend () -> T = {
             try {
-                withContext(KaitRun(id, modelCalls)) { scope.block() }
+                withContext(LoopRun(id, modelCalls)) { scope.block() }
             } finally {
                 modelCalls.close()
             }
@@ -707,7 +707,7 @@ public open class Agent<C> internal constructor(
                 runLoop(message, conversationId, context, structured, emit, modelCalls)
             }
         }
-        val run = KaitRun(runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls)
+        val run = LoopRun(runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls)
         val scoped: suspend () -> AgentResult = {
             try {
                 withContext(run) { body() }
@@ -836,7 +836,7 @@ public open class Agent<C> internal constructor(
                 messages.add(response.message)
                 usage += providerUsage ?: response.usage ?: Usage()
                 val preHookMessages = messages.toList()
-                val turn = ModelTurn()
+                val turn = LoopTurn()
                 for (mw in middleware.asReversed()) {
                     val before = snapshot()
                     try {
@@ -1184,7 +1184,7 @@ public open class Agent<C> internal constructor(
             messages = messages.toList(),
             usage = usage,
             runId = run?.id ?: "",
-            providerAttempts = run?.providerAttempts?.get() ?: 0,
+            providerAttempts = run?.providerAttemptCount() ?: 0,
         )
         return finalResult
     }
@@ -1223,7 +1223,7 @@ public open class Agent<C> internal constructor(
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
             RunBudget.check()
-            val run = currentCoroutineContext()[KaitRun]
+            val run = currentCoroutineContext()[KaitRun] as? LoopRun
             if (run != null && run.providerAttempts.incrementAndGet() > maxProviderAttempts) {
                 throw LimitExceededException(
                     "Provider attempt limit of $maxProviderAttempts reached for " +
