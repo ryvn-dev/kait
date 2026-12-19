@@ -443,6 +443,11 @@ public open class Agent<C> internal constructor(
         var lastStructuredError: String? = null
         val completedToolCalls = mutableListOf<String>()
 
+        fun visibleMessages(extraDiscarded: Message? = null): List<Message> =
+            messages.filter { message ->
+                message !== extraDiscarded && discarded.none { it === message }
+            }
+
         fun snapshot(): AgentState =
             AgentState(java.util.Collections.unmodifiableList(messages.toList()), step, usage)
 
@@ -475,7 +480,7 @@ public open class Agent<C> internal constructor(
             while (true) {
                 if (step >= maxSteps) {
                     throw MaxStepsExceededException(
-                        maxSteps, usage, messages.toList(), completedToolCalls.toList(),
+                        maxSteps, usage, visibleMessages(), completedToolCalls.toList(),
                     )
                 }
                 for (mw in middleware) {
@@ -550,7 +555,8 @@ public open class Agent<C> internal constructor(
                     }
                     if (reasksUsed >= maxReasks) {
                         throw AnswerRejectedException(
-                            feedback, reasksUsed + 1, messages.toList(),
+                            feedback, reasksUsed + 1,
+                            visibleMessages(effectiveMessage),
                         )
                     }
                     reasksUsed++
@@ -670,7 +676,7 @@ public open class Agent<C> internal constructor(
 
                 if (step >= maxSteps - 1 && response.finishReason != FinishReason.Length) {
                     throw MaxStepsExceededException(
-                        maxSteps, usage, messages.toList(), completedToolCalls.toList(),
+                        maxSteps, usage, visibleMessages(), completedToolCalls.toList(),
                     )
                 }
                 val toolResults = if (response.finishReason == FinishReason.Length) {

@@ -133,8 +133,9 @@ public class AnswerRejectedException(
     public val attempts: Int,
     public val messages: List<Message> = emptyList(),
 ) : KaitException(
-    "KAIT-E121: The model's answer was rejected $attempts time(s) and " +
-        "maxReasks is exhausted. Last feedback: $feedback. Raise maxReasks " +
+    "The model's answer was rejected $attempts time(s) and " +
+        "maxReasks is exhausted; the last feedback is on " +
+        "exception.feedback. Raise maxReasks " +
         "in createAgent { maxReasks = ... }, loosen the afterModel check, " +
         "or handle AnswerRejectedException with a fallback answer.",
     outcome = RunOutcome.InvalidOutput,

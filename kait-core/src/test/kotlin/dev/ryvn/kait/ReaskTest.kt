@@ -175,6 +175,42 @@ class ReaskTest {
     }
 
     @Test
+    fun `exhausted reask payload strips rejected turns and keeps feedback off the message`() = runTest {
+        val agent = createAgent {
+            model = FakeModel.scripted("bad one", "bad two")
+            maxReasks = 1
+            middleware {
+                afterModel { state ->
+                    val answer = state.messages.lastOrNull() as? Message.Assistant
+                    if (answer?.text?.startsWith("bad") == true) reask("feedback-secret")
+                    state
+                }
+            }
+        }
+        val error = assertFailsWith<AnswerRejectedException> { agent.invoke("q") }
+        assertEquals("feedback-secret", error.feedback)
+        assertFalse("feedback-secret" in error.message!!, error.message)
+        assertEquals(listOf(Message.User("q")), error.messages)
+    }
+
+    @Test
+    fun `max steps payload strips rejected turns`() = runTest {
+        val agent = createAgent {
+            model = FakeModel.scripted("bad one", "bad two")
+            maxSteps = 2
+            middleware {
+                afterModel { state ->
+                    val answer = state.messages.lastOrNull() as? Message.Assistant
+                    if (answer?.text?.startsWith("bad") == true) reask("again")
+                    state
+                }
+            }
+        }
+        val error = assertFailsWith<MaxStepsExceededException> { agent.invoke("q") }
+        assertEquals(listOf(Message.User("q")), error.messages)
+    }
+
+    @Test
     fun `maxReasks zero fails on the first reask`() = runTest {
         val model = FakeModel.scripted("bad", "good")
         val agent = createAgent {
