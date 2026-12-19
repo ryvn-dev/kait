@@ -14,6 +14,11 @@ its HTTP layer as is:
   and read a run's snapshot if they know its id.
 - The server binds to `127.0.0.1` by default. Setting `HOST` to
   another address exposes the unauthenticated API to that network.
+- Requests whose `Host` header is not `localhost`, `127.0.0.1` or
+  `[::1]` with the server's port get `403`, so a web page that
+  points its own domain at your machine (DNS rebinding) cannot use
+  the API. `ALLOWED_HOSTS` (comma-separated `host:port` values)
+  replaces that list, for example when `HOST` is set.
 - The approval endpoint only checks a per-run random token. The
   token is sent to the client that started the run, in the
   `X-Approval-Token` response header of `POST /chat`, and never
@@ -48,8 +53,9 @@ order`, or `quantity must be between 1 and 500` before any human is
 asked). With a key set, the same agent runs on OpenAI
 (default model `gpt-6-luna`, `OPENAI_MODEL` to override,
 `KAIT_API=responses` for the Responses API when a key grants only
-that endpoint). `PORT` overrides the port and `HOST` the bind
-address (default `127.0.0.1`).
+that endpoint). `PORT` overrides the port, `HOST` the bind
+address (default `127.0.0.1`), and `ALLOWED_HOSTS` the accepted
+`Host` headers.
 
 ## API
 

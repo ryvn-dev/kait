@@ -5,13 +5,16 @@ import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
+import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -34,6 +37,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+/** [localClient] sends `Host: localhost`, which means port 80. */
+private val TEST_HOSTS = localHosts(80)
+
+/** The test engine sends no `Host` header, which the app refuses, so tests send one like a browser does. */
+private fun ApplicationTestBuilder.localClient() = createClient {
+    defaultRequest { header(HttpHeaders.Host, "localhost") }
+}
 
 /** Polls [probe] until it returns a value; fails with [what] when [timeoutMillis] passes first. */
 private fun <T : Any> pollFor(what: String, timeoutMillis: Long = 5_000, probe: () -> T?): T {
@@ -61,8 +72,9 @@ class ReactChatTest {
     @Test
     fun `chat streams tokens and middle state steps`() = testApplication {
         val store = RunStore()
-        application { reactChatModule(store) }
-        val response = client.post("/chat") {
+        application { reactChatModule(store, TEST_HOSTS) }
+        val http = localClient()
+        val response = http.post("/chat") {
             contentType(ContentType.Application.Json)
             setBody("""{"message":"hello"}""")
         }
@@ -80,9 +92,10 @@ class ReactChatTest {
     @Test
     fun `approval flow pauses then executes after approve`() = testApplication {
         val store = RunStore()
-        application { reactChatModule(store) }
+        application { reactChatModule(store, TEST_HOSTS) }
+        val http = localClient()
         val chat = CoroutineScope(Dispatchers.Default).async {
-            client.post("/chat") {
+            http.post("/chat") {
                 contentType(ContentType.Application.Json)
                 setBody("""{"message":"check sales and order more chicken"}""")
             }.bodyAsText()
@@ -91,7 +104,7 @@ class ReactChatTest {
             store.latest()?.takeIf { it.snapshot().toString().contains("awaiting_approval") }
         }
         val runId = run.id
-        val snapshot = client.get("/runs/$runId").bodyAsText()
+        val snapshot = http.get("/runs/$runId").bodyAsText()
         assertContains(snapshot, "\"status\":\"awaiting_approval\"")
         assertContains(snapshot, "create_purchase_order")
         assertContains(snapshot, "\"inspect\"")
@@ -100,7 +113,7 @@ class ReactChatTest {
         assertContains(snapshot, "\"toolCalls\":2")
         assertContains(snapshot, "\"pendingApprovals\":1")
         val approvalId = run.pendingApprovalIds().single()
-        val decided = client.post("/runs/$runId/approvals/$approvalId") {
+        val decided = http.post("/runs/$runId/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             header(APPROVAL_TOKEN_HEADER, run.approvalToken)
             setBody("""{"approved":true}""")
@@ -113,7 +126,7 @@ class ReactChatTest {
         assertContains(body, "approval_decided")
         assertContains(body, "\"name\":\"create_purchase_order\",\"outcome\":\"Completed\"")
         assertContains(body, "\"type\":\"completed\"")
-        val final = client.get("/runs/$runId").bodyAsText()
+        val final = http.get("/runs/$runId").bodyAsText()
         assertContains(final, "\"status\":\"completed\"")
         assertContains(final, "\"where\":\"finished\"")
         assertContains(final, "\"modelCalls\":3")
@@ -159,8 +172,9 @@ class ReactChatTest {
 
     @Test
     fun `index page serves the chat ui`() = testApplication {
-        application { reactChatModule() }
-        val body = client.get("/").bodyAsText()
+        application { reactChatModule(allowedHosts = TEST_HOSTS) }
+        val http = localClient()
+        val body = http.get("/").bodyAsText()
         assertContains(body, "Kait ReAct Chat")
         assertContains(body, "Middle state")
         assertContains(body, "Human approval required")
@@ -169,25 +183,26 @@ class ReactChatTest {
     @Test
     fun `approval endpoint rejects a missing or wrong token`() = testApplication {
         val store = RunStore()
-        application { reactChatModule(store) }
+        application { reactChatModule(store, TEST_HOSTS) }
+        val http = localClient()
         val run = store.start("order chicken") { reactAgent(offlineModel(it)) }
         pollUntil("the run awaits approval") { run.snapshot().toString().contains("awaiting_approval") }
         assertContains(run.snapshot().toString(), "awaiting_approval")
         assertEquals(false, run.snapshot().toString().contains(run.approvalToken))
         val approvalId = run.pendingApprovalIds().single()
 
-        val missing = client.post("/runs/${run.id}/approvals/$approvalId") {
+        val missing = http.post("/runs/${run.id}/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             setBody("""{"approved":true}""")
         }
         assertEquals(403, missing.status.value)
-        val wrong = client.post("/runs/${run.id}/approvals/$approvalId") {
+        val wrong = http.post("/runs/${run.id}/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             header(APPROVAL_TOKEN_HEADER, newApprovalToken())
             setBody("""{"approved":true}""")
         }
         assertEquals(403, wrong.status.value)
-        val unknownRun = client.post("/runs/not-a-run/approvals/$approvalId") {
+        val unknownRun = http.post("/runs/not-a-run/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             header(APPROVAL_TOKEN_HEADER, run.approvalToken)
             setBody("""{"approved":true}""")
@@ -196,7 +211,7 @@ class ReactChatTest {
         assertContains(run.snapshot().toString(), "awaiting_approval")
         assertEquals(false, run.snapshot().toString().contains("Purchase order created"))
 
-        val denied = client.post("/runs/${run.id}/approvals/$approvalId") {
+        val denied = http.post("/runs/${run.id}/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             header(APPROVAL_TOKEN_HEADER, run.approvalToken)
             setBody("""{"approved":false}""")
@@ -240,13 +255,14 @@ class ReactChatTest {
     @Test
     fun `a client that reconnects replays the stream from any index`() = testApplication {
         val store = RunStore()
-        application { reactChatModule(store) }
+        application { reactChatModule(store, TEST_HOSTS) }
+        val http = localClient()
         val run = store.start("hello") { reactAgent(offlineModel(it)) }
         pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
-        val all = client.get("/runs/${run.id}/events").bodyAsText()
+        val all = http.get("/runs/${run.id}/events").bodyAsText()
         assertContains(all, "id: 0\ndata: {\"type\":\"run_started\"")
         assertContains(all, "\"type\":\"completed\"")
-        val tail = client.get("/runs/${run.id}/events?from=1").bodyAsText()
+        val tail = http.get("/runs/${run.id}/events?from=1").bodyAsText()
         assertEquals(false, tail.contains("run_started"))
         assertContains(tail, "id: 1\n")
         assertContains(tail, "\"type\":\"completed\"")
@@ -317,7 +333,8 @@ class ReactChatTest {
     @Test
     fun `deciding after the approval timed out gets 409`() = testApplication {
         val store = RunStore(approvalTimeout = 50.milliseconds)
-        application { reactChatModule(store) }
+        application { reactChatModule(store, TEST_HOSTS) }
+        val http = localClient()
         val model = offlineModel("order chicken") as FakeModel
         val run = store.start("order chicken") { reactAgent(model) }
         val approvalId = pollFor("an approval request") {
@@ -326,7 +343,7 @@ class ReactChatTest {
             }
         }
         pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
-        val late = client.post("/runs/${run.id}/approvals/$approvalId") {
+        val late = http.post("/runs/${run.id}/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             header(APPROVAL_TOKEN_HEADER, run.approvalToken)
             setBody("""{"approved":true}""")
@@ -352,5 +369,29 @@ class ReactChatTest {
         assertEquals(setOf("type", "id", "name", "outcome", "isError", "resultChars"), finished.keys)
         assertEquals(result.length.toString(), finished["resultChars"]?.jsonPrimitive?.content)
         assertEquals(false, run.snapshot().toString().contains("sales up 18%"))
+    }
+
+    @Test
+    fun `requests with another Host header are refused`() = testApplication {
+        application { reactChatModule(RunStore(), localHosts(8080)) }
+        for (host in listOf("localhost:8080", "127.0.0.1:8080", "[::1]:8080", "LOCALHOST:8080")) {
+            assertEquals(200, client.get("/") { header(HttpHeaders.Host, host) }.status.value, host)
+        }
+        assertEquals(403, client.get("/").status.value, "no Host header")
+        for (host in listOf("rebind.example:8080", "localhost:9999", "localhost")) {
+            assertEquals(403, client.get("/") { header(HttpHeaders.Host, host) }.status.value, host)
+            val chat = client.post("/chat") {
+                header(HttpHeaders.Host, host)
+                contentType(ContentType.Application.Json)
+                setBody("""{"message":"order chicken"}""")
+            }
+            assertEquals(403, chat.status.value, host)
+        }
+    }
+
+    @Test
+    fun `ALLOWED_HOSTS replaces the default host list`() {
+        assertEquals(setOf("localhost:8080", "127.0.0.1:8080", "[::1]:8080"), allowedHosts(8080, override = null))
+        assertEquals(setOf("demo.internal:8080", "10.0.0.5:8080"), allowedHosts(8080, override = " demo.internal:8080, 10.0.0.5:8080 ,"))
     }
 }

@@ -11,9 +11,11 @@ import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -447,7 +449,27 @@ suspend fun ApplicationCall.streamEvents(run: RunState, from: Int) {
     }
 }
 
-fun Application.reactChatModule(store: RunStore = RunStore()) {
+/** The `Host` header values a local server answers to; port 80 may be left out of the header. */
+fun localHosts(port: Int): Set<String> {
+    val names = listOf("localhost", "127.0.0.1", "[::1]")
+    return (names.map { "$it:$port" } + if (port == 80) names else emptyList()).toSet()
+}
+
+/** `ALLOWED_HOSTS` (comma-separated `host:port` values) replaces the local default. */
+fun allowedHosts(port: Int, override: String? = System.getenv("ALLOWED_HOSTS")): Set<String> =
+    override?.split(',')?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }?.toSet()
+        ?.takeIf { it.isNotEmpty() }
+        ?: localHosts(port)
+
+fun Application.reactChatModule(store: RunStore = RunStore(), allowedHosts: Set<String> = localHosts(8080)) {
+    // Binding to 127.0.0.1 is not enough: a page on another site can point its own domain
+    // at 127.0.0.1 (DNS rebinding). Its requests still carry that domain in `Host`.
+    intercept(ApplicationCallPipeline.Plugins) {
+        if (call.request.headers[HttpHeaders.Host]?.lowercase() !in allowedHosts) {
+            call.respond(HttpStatusCode.Forbidden, "unexpected Host header")
+            finish()
+        }
+    }
     routing {
         get("/") {
             val html = object {}.javaClass.getResourceAsStream("/index.html")!!.readBytes().decodeToString()
@@ -508,5 +530,7 @@ fun main() {
     if (System.getenv("OPENAI_API_KEY").isNullOrBlank()) {
         println("OPENAI_API_KEY is not set: using the offline demo model.")
     }
-    embeddedServer(CIO, port = port, host = host) { reactChatModule() }.start(wait = true)
+    embeddedServer(CIO, port = port, host = host) {
+        reactChatModule(allowedHosts = allowedHosts(port))
+    }.start(wait = true)
 }
