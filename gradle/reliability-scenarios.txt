@@ -96,3 +96,4 @@ class dev.ryvn.kait.DurableStepMoreTest = matched only
 class dev.ryvn.kait.EventEnvelopeMoreTest = matched only
 class dev.ryvn.kait.TenantIsolationTest = approval/guardrail/budget
 class dev.ryvn.kait.CanonicalHashPropertyTest = matched only
+class dev.ryvn.kait.ktor.RouteValidationTest = matched only
