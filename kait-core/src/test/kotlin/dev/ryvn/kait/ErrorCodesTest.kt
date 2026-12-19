@@ -22,6 +22,7 @@ class ErrorCodesTest {
             ToolTimeoutException("lookup", 1.seconds),
             ToolDeniedException("purchase.create", "not allowed"),
             AnswerRejectedException("shorter", 3),
+            ModelRefusalException("no"),
             KaitConfigurationException("KAIT-E209", "retry without key"),
             ProviderException(500, "boom"),
             RateLimitException(),
@@ -30,7 +31,7 @@ class ErrorCodesTest {
             listOf(
                 "KAIT-E101", "KAIT-E102", "KAIT-E103", "KAIT-E104", "KAIT-E105",
                 "KAIT-E106", "KAIT-E107", "KAIT-E111", "KAIT-E112", "KAIT-E113", "KAIT-E114",
-                "KAIT-E121", "KAIT-E209", "KAIT-E301", "KAIT-E302",
+                "KAIT-E121", "KAIT-E117", "KAIT-E209", "KAIT-E301", "KAIT-E302",
             ),
             codes,
         )
