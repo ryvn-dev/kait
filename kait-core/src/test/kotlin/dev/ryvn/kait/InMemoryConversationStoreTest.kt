@@ -57,10 +57,10 @@ class InMemoryConversationStoreTest {
     fun `conflict exception carries its stable code and names the fix`() {
         val conflict = ConversationVersionConflictException("t1", expectedVersion = 2, actualVersion = 4)
 
-        assertEquals("KAIT-E123", conflict.code)
+        assertEquals("KAIT-E124", conflict.code)
         assertEquals(RunOutcome.CheckpointFailure, conflict.outcome)
         val message = conflict.message!!
-        assertTrue(message.startsWith("KAIT-E123: Conversation 't1' is at version 4, not the expected version 2"), message)
+        assertTrue(message.startsWith("KAIT-E124: Conversation 't1' is at version 4, not the expected version 2"), message)
         assertTrue(message.contains("Reload the conversation"), message)
         assertTrue(message.contains("does not re-run"), message)
     }

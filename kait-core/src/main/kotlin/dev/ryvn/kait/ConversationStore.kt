@@ -27,7 +27,7 @@ public data class VersionedConversation(
     }
 }
 
-/** Compare-and-set save rejected because the store holds [actualVersion], not [expectedVersion] (KAIT-E123); nothing was saved and Kait never re-runs the turn. */
+/** Compare-and-set save rejected because the store holds [actualVersion], not [expectedVersion] (KAIT-E124); nothing was saved and Kait never re-runs the turn. */
 @ExperimentalKaitApi
 public class ConversationVersionConflictException(
     /** Conversation whose save was rejected. */
@@ -42,7 +42,7 @@ public class ConversationVersionConflictException(
         "conversation and decide whether to apply this turn again; Kait does not re-run it, " +
         "because its tools may already have run.",
     outcome = RunOutcome.CheckpointFailure,
-    code = "KAIT-E123",
+    code = "KAIT-E124",
 )
 
 /** Bounded, thread-safe in-memory [ConversationStore]; history and versions are lost on process exit and on eviction. */

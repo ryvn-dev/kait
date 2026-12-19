@@ -88,7 +88,7 @@ fails with an error that names the format; it is never guessed.
   `INSERT ... ON CONFLICT DO NOTHING` for a new conversation, in its
   own transaction.
 - Otherwise nothing is written and the save throws
-  `ConversationVersionConflictException` (KAIT-E123), carrying
+  `ConversationVersionConflictException` (KAIT-E124), carrying
   `expectedVersion` and `actualVersion`.
 - Kait never retries, merges, or re-runs a turn whose save
   conflicted: its tools may already have run. Load the conversation
