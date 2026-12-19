@@ -14,6 +14,12 @@ section at tag time (RELEASING.md).
 
 ### Added
 
+- Experimental `kait-mcp` module on the official MCP Kotlin SDK
+  (0.16.0): import external MCP tools as Kait tools (read-only only
+  when declared in code, other tools write-gated and deny-by-default)
+  and export gated Kait tools on an MCP server. Not in the default
+  `kait` artifact; publishing/ABI inclusion is a maintainer decision.
+
 - `io.github.ryvn-dev:kait`: the default dependency. It has no code
   of its own and brings `kait-core`, `kait-middleware`, and
   `kait-openai` as `api` dependencies. `kait-ktor` and `kait-test`

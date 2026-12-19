@@ -926,9 +926,39 @@ change before 1.0 and require opt-in
 (`@OptIn(ExperimentalKaitApi::class)`): the agent manifest
 (`manifest()` / `manifestJson()`), re-ask (`reask`, `maxReasks`,
 `streamOnlyAcceptedText`), `KaitRun.attributes`, and the Ktor route
-helpers (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`).
+helpers (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`), and
+the MCP adapter (`mcpTools`, `addAll`, `Server.kaitTools`).
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.
+
+## MCP tools (experimental)
+
+`kait-mcp` builds on the official MCP Kotlin SDK; Kait does not
+reimplement the protocol. Import tools from a connected MCP client —
+external metadata is not authorization, so a tool counts as read-only
+only when your code lists it in `readOnly`; every other imported tool
+is a write tool gated by your `allow` check, denying by default:
+
+```kotlin
+@OptIn(ExperimentalKaitApi::class)
+suspend fun bookingAgent(client: Client, model: ChatModel): Agent<Unit> {
+    val imported = mcpTools<Unit>(
+        client,
+        expose = setOf("search_hotels", "create_booking"),
+        readOnly = setOf("search_hotels"),
+    ) { name, arguments, _ -> ToolDecision.Deny("confirm first: $name") }
+    return createAgent {
+        this.model = model
+        tools { addAll(imported) }
+    }
+}
+```
+
+Export works the other way: `server.kaitTools(context) { readTool(...);
+writeTool(...) }` registers the same gated tools on an MCP `Server`,
+and a denied write returns an MCP error result without executing.
+Transport setup, OAuth, and tenant scoping stay with your application
+and the SDK; `kait-mcp` is not part of the default `kait` artifact yet.
 
 ## Modules
 
@@ -938,6 +968,7 @@ removing the annotation in a release note, never silently.
 | `kait-middleware` | Optional middleware: guardrails, tool timeouts and output limits, run listeners, summarization |
 | `kait-openai` | OpenAI provider: Chat Completions (Ollama, vLLM, …) and Responses API modes |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history |
+| `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Not in the default `kait` artifact yet |
 | `kait-test` | `FakeModel` for offline tests |
 
 ## Requirements
