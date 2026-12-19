@@ -960,7 +960,8 @@ behaviour as `kaitAgent`, without `install(Kait)`:
 
 - `conversationIdFor(principalId, conversationId)` namespaces the
   client's conversation id (null or blank means `"default"`) under
-  the authenticated principal, exactly as the built-in routes do.
+  the authenticated principal, exactly as the built-in routes do;
+  a blank `principalId` is rejected.
 - `writeAgentSse(flow, heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk -> }`
   writes an `AgentEvent` flow as the same SSE events, `: heartbeat`
   comments, and terminal `error` event; you supply the write.

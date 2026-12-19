@@ -94,6 +94,10 @@ private fun normalizePath(path: String): String {
  * principal cannot read another principal's history.
  */
 public fun conversationIdFor(principalId: String, conversationId: String?): String {
+    require(principalId.isNotBlank()) {
+        "conversationIdFor principalId must not be blank: pass the " +
+            "authenticated principal id, not an empty or missing identity."
+    }
     val conversation = conversationId?.takeIf { it.isNotBlank() } ?: "default"
     return "kait:${principalId.length}:$principalId:$conversation"
 }

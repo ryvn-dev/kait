@@ -532,6 +532,12 @@ class KaitKtorTest {
         assertTrue(conversationIdFor("a:b", "c") != conversationIdFor("a", "b:c"))
         assertEquals(conversationIdFor("alice", null), conversationIdFor("alice", "default"))
         assertTrue(conversationIdFor("alice", "shared") != conversationIdFor("bob", "shared"))
+        for (blank in listOf("", " ", "\t")) {
+            val error = assertFailsWith<IllegalArgumentException> {
+                conversationIdFor(blank, "shared")
+            }
+            assertTrue("principalId" in error.message!!, error.message)
+        }
     }
 
     @Test
