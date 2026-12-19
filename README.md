@@ -1026,6 +1026,10 @@ and what the API promises.
   guardrails, tool limits, observability, and long conversations.
 - [docs/stores.md](docs/stores.md): the experimental JDBC conversation
   store.
+- [docs/durable-steps.md](docs/durable-steps.md): experimental durable
+  steps that record work before it runs and never repeat it.
+- [docs/events.md](docs/events.md): the streamed event envelope,
+  ordering, de-duplication, and schema versions.
 - [docs/ktor-errors.md](docs/ktor-errors.md): how `kait-ktor` maps
   errors to HTTP responses.
 - [docs/compatibility.md](docs/compatibility.md): tested JDK and Kotlin
