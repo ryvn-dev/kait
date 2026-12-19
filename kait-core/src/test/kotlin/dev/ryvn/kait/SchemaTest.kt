@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class TempUnit { CELSIUS, FAHRENHEIT }
 
@@ -125,5 +126,52 @@ class SchemaTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `tool input rejects unknown keys like the schema says`() = runTest {
+        val executions = AtomicInteger(0)
+        val model = FakeModel.ofSteps(
+            dev.ryvn.kait.test.FakeStep.toolCall(
+                "forecast",
+                buildJsonObject {
+                    put("location", buildJsonObject {
+                        put("city", "Taipei")
+                        put("postcode", "100")
+                    })
+                    put("days", 3)
+                    put("unit", "CELSIUS")
+                    put("tags", JsonArray(emptyList()))
+                },
+            ),
+            dev.ryvn.kait.test.FakeStep.toolCall(
+                "forecast",
+                buildJsonObject {
+                    put("location", buildJsonObject { put("city", "Taipei") })
+                    put("days", 3)
+                    put("unit", "CELSIUS")
+                    put("tags", JsonArray(emptyList()))
+                    put("extra", true)
+                },
+            ),
+            dev.ryvn.kait.test.FakeStep.reply("done"),
+        )
+        val agent = createAgent {
+            this.model = model
+            retries = 0
+            tools {
+                readTool<ForecastInput>("forecast", "Forecast") {
+                    executions.incrementAndGet()
+                    "sunny"
+                }
+            }
+        }
+        assertEquals("done", agent.invoke("weather").text)
+        assertEquals(0, executions.get())
+        val results = model.requests.last().messages.filterIsInstance<Message.ToolResult>()
+        assertEquals(2, results.size)
+        assertTrue(results.all { it.isError }, results.toString())
+        assertTrue("postcode" in results[0].text, results[0].text)
+        assertTrue("extra" in results[1].text, results[1].text)
     }
 }

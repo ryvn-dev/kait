@@ -260,7 +260,6 @@ public class ToolsBuilder<C> public constructor() {
 }
 
 internal val toolJson: Json = Json {
-    ignoreUnknownKeys = true
     isLenient = true
 }
 
