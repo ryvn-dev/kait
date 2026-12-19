@@ -73,7 +73,7 @@ internal class KaitRuntime(
 
 internal val KaitRuntimeKey = AttributeKey<KaitRuntime>("KaitRuntime")
 
-/** Ktor plugin holding the agent, principal resolver, and SSE settings for [kaitAgent] routes; install throws IllegalArgumentException when heartbeatInterval is non-positive. */
+/** Ktor plugin holding the agent, principal resolver, and SSE settings for [kaitAgent] and [kaitRuns] routes; install throws IllegalArgumentException when heartbeatInterval is non-positive. */
 public val Kait: ApplicationPlugin<KaitConfig> = createApplicationPlugin(
     name = "Kait",
     createConfiguration = ::KaitConfig,

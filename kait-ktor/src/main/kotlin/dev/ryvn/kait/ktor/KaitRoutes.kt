@@ -7,6 +7,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitTimeoutException
+import dev.ryvn.kait.RunEventGapException
 import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.SimpleAgent
@@ -62,9 +63,9 @@ public fun <C> Route.kaitAgent(
     registerKaitRoutes(path, kaitRuntime(), agent.toHandler(context))
 }
 
-private fun Route.kaitRuntime(): KaitRuntime =
+internal fun Route.kaitRuntime(routes: String = "kaitAgent"): KaitRuntime =
     requireNotNull(application.attributes.getOrNull(KaitRuntimeKey)) {
-        "kaitAgent requires install(Kait) { ... } before routing { kaitAgent(...) }: " +
+        "$routes requires install(Kait) { ... } before routing { $routes(...) }: " +
             "install the Kait plugin first so the principal resolver and SSE settings are known."
     }
 
@@ -73,22 +74,26 @@ private fun Route.registerKaitRoutes(
     runtime: KaitRuntime,
     handler: AgentHandler,
 ) {
-    require(runtime.principalId != null || runtime.allowAnonymous) {
-        "kaitAgent(\"$path\") requires an authenticated principal: set " +
-            "principalId = { call -> call.principal<UserIdPrincipal>()?.name } inside " +
-            "install(Kait) { ... } and wrap the route in authenticate { ... }, or set " +
-            "allowAnonymous = true for a local single-user app. The client-supplied " +
-            "conversationId is never used as identity."
-    }
+    requirePrincipalResolver(runtime, "kaitAgent", path)
     val base = normalizePath(path)
     post(base.ifEmpty { "/" }) { handleInvoke(call, runtime, handler) }
     post("$base/stream") { handleStream(call, runtime, handler) }
 }
 
-private fun normalizePath(path: String): String {
+internal fun requirePrincipalResolver(runtime: KaitRuntime, routes: String, path: String) {
+    require(runtime.principalId != null || runtime.allowAnonymous) {
+        "$routes(\"$path\") requires an authenticated principal: set " +
+            "principalId = { call -> call.principal<UserIdPrincipal>()?.name } inside " +
+            "install(Kait) { ... } and wrap the route in authenticate { ... }, or set " +
+            "allowAnonymous = true for a local single-user app. The client-supplied " +
+            "conversationId is never used as identity."
+    }
+}
+
+internal fun normalizePath(path: String, routes: String = "kaitAgent", example: String = "/chat"): String {
     require(path.startsWith("/") && path.none { it.isWhitespace() || it == '?' || it == '#' }) {
-        "kaitAgent path must start with '/' and contain no spaces, '?' or '#': " +
-            "pass a path such as \"/chat\" instead of \"$path\"."
+        "$routes path must start with '/' and contain no spaces, '?' or '#': " +
+            "pass a path such as \"$example\" instead of \"$path\"."
     }
     return path.trimEnd('/')
 }
@@ -104,12 +109,19 @@ public fun conversationIdFor(principalId: String, conversationId: String?): Stri
     return "kait:${principalId.length}:$principalId:$conversation"
 }
 
-private sealed interface Prepared {
-    data class Ready(val request: ChatRequest, val conversationId: String?) : Prepared
-    data class Rejected(val status: HttpStatusCode, val error: KaitErrorResponse) : Prepared
+internal sealed interface Identified
+
+internal class Caller(private val principal: String, private val anonymous: Boolean) : Identified {
+    fun scoped(id: String): String = if (anonymous) "kait:anon:$id" else conversationIdFor(principal, id)
 }
 
-private suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepared {
+internal sealed interface Prepared {
+    data class Ready(val request: ChatRequest, val conversationId: String?, val caller: Caller) : Prepared
+}
+
+internal data class Rejected(val status: HttpStatusCode, val error: KaitErrorResponse) : Prepared, Identified
+
+internal suspend fun identify(call: ApplicationCall, runtime: KaitRuntime): Identified {
     val principalId = try {
         runtime.principalId?.invoke(call)
     } catch (e: CancellationException) {
@@ -128,6 +140,14 @@ private suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepar
     }
     if (principal.length > 256) {
         return rejected(HttpStatusCode.InternalServerError, internalError())
+    }
+    return Caller(principal, anonymous)
+}
+
+internal suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepared {
+    val caller = when (val identified = identify(call, runtime)) {
+        is Rejected -> return identified
+        is Caller -> identified
     }
     val body = try {
         call.receiveText()
@@ -192,17 +212,11 @@ private suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepar
         )
     }
     val suppliedConversation = conversationId?.takeIf { it.isNotBlank() }
-    return Prepared.Ready(
-        request,
-        suppliedConversation?.let { supplied ->
-            if (anonymous) "kait:anon:$supplied"
-            else conversationIdFor(principal, supplied)
-        },
-    )
+    return Prepared.Ready(request, suppliedConversation?.let(caller::scoped), caller)
 }
 
-private fun rejected(status: HttpStatusCode, error: KaitErrorResponse): Prepared.Rejected =
-    Prepared.Rejected(status, error)
+internal fun rejected(status: HttpStatusCode, error: KaitErrorResponse): Rejected =
+    Rejected(status, error)
 
 private suspend fun handleInvoke(
     call: ApplicationCall,
@@ -210,7 +224,7 @@ private suspend fun handleInvoke(
     handler: AgentHandler,
 ) {
     when (val prepared = prepare(call, runtime)) {
-        is Prepared.Rejected -> call.respondError(prepared.status, prepared.error)
+        is Rejected -> call.respondError(prepared.status, prepared.error)
         is Prepared.Ready -> {
             try {
                 val result = handler.invoke(call, prepared.request.message, prepared.conversationId)
@@ -237,7 +251,7 @@ private suspend fun handleStream(
     handler: AgentHandler,
 ) {
     when (val prepared = prepare(call, runtime)) {
-        is Prepared.Rejected -> call.respondError(prepared.status, prepared.error)
+        is Rejected -> call.respondError(prepared.status, prepared.error)
         is Prepared.Ready -> {
             val flow = try {
                 handler.stream(call, prepared.request.message, prepared.conversationId)
@@ -248,14 +262,18 @@ private suspend fun handleStream(
                 call.respondError(status, error)
                 return
             }
-            call.response.header(HttpHeaders.CacheControl, "no-cache")
-            call.response.header("X-Accel-Buffering", "no")
-            call.respondBytesWriter(ContentType.Text.EventStream, HttpStatusCode.OK) {
-                writeAgentSse(flow, runtime.heartbeatInterval, runtime.exposeToolPayloads) { chunk ->
-                    writeStringUtf8(chunk)
-                    flush()
-                }
-            }
+            call.respondAgentSse(runtime, flow, eventIds = false)
+        }
+    }
+}
+
+internal suspend fun ApplicationCall.respondAgentSse(runtime: KaitRuntime, flow: Flow<AgentEvent>, eventIds: Boolean) {
+    response.header(HttpHeaders.CacheControl, "no-cache")
+    response.header("X-Accel-Buffering", "no")
+    respondBytesWriter(ContentType.Text.EventStream, HttpStatusCode.OK) {
+        writeSse(flow, runtime.heartbeatInterval, runtime.exposeToolPayloads, eventIds) { chunk ->
+            writeStringUtf8(chunk)
+            flush()
         }
     }
 }
@@ -266,6 +284,16 @@ public suspend fun writeAgentSse(
     flow: Flow<AgentEvent>,
     heartbeatInterval: Duration? = 15.seconds,
     exposeToolPayloads: Boolean = false,
+    write: suspend (String) -> Unit,
+) {
+    writeSse(flow, heartbeatInterval, exposeToolPayloads, eventIds = false, write)
+}
+
+internal suspend fun writeSse(
+    flow: Flow<AgentEvent>,
+    heartbeatInterval: Duration?,
+    exposeToolPayloads: Boolean,
+    eventIds: Boolean,
     write: suspend (String) -> Unit,
 ) {
     val mutex = Mutex()
@@ -281,7 +309,7 @@ public suspend fun writeAgentSse(
             }
         }
         try {
-            flow.collect { event -> writeLocked(event.toSse(exposeToolPayloads)) }
+            flow.collect { event -> writeLocked(event.toSse(exposeToolPayloads, eventIds)) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -295,6 +323,9 @@ public suspend fun writeAgentSse(
 
 private fun isWriteFailure(e: Exception): Boolean =
     e is java.io.IOException || e::class.simpleName == "ClosedWriteChannelException"
+
+private fun AgentEvent.toSse(exposeToolPayloads: Boolean, eventIds: Boolean): String =
+    if (eventIds) "id: $sequence\n" + toSse(exposeToolPayloads) else toSse(exposeToolPayloads)
 
 private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) {
     is AgentEvent.Token -> sseEvent("token", kaitJson.encodeToString(ChatTokenEvent(text, runId, eventId, sequence, schemaVersion)))
@@ -334,7 +365,7 @@ private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) 
 
 private fun sseEvent(name: String, data: String): String = "event: $name\ndata: $data\n\n"
 
-private suspend fun ApplicationCall.respondError(
+internal suspend fun ApplicationCall.respondError(
     status: HttpStatusCode,
     error: KaitErrorResponse,
 ) {
@@ -397,6 +428,23 @@ private fun kaitErrorByCode(
         "The stored run changed first and this change was not applied. Reload the run before deciding again; never repeat a step whose outcome you cannot see.",
         retryable = false, code = code,
     )
+    "KAIT-E128" -> HttpStatusCode.Gone to errorResponse(
+        "event_gap",
+        ((error as? RunEventGapException)?.let { "Events of this run from sequence ${it.firstMissingSequence} are no longer kept. " }
+            ?: "Events of this run are no longer kept. ") +
+            "Nothing was skipped silently; read the run's outcome elsewhere instead of starting it again.",
+        retryable = false, code = code,
+    )
+    "KAIT-E129" -> HttpStatusCode.Conflict to errorResponse(
+        "run_conflict",
+        "This run id was already started with a different request, and this request was not run. Repeat the original request to attach, or use a new run id.",
+        retryable = false, code = code,
+    )
+    "KAIT-E130" -> HttpStatusCode.Conflict to errorResponse(
+        "run_cancelled",
+        "The run was cancelled before it finished; actions it started may already have taken effect. Check them before starting a new run.",
+        retryable = false, code = code,
+    )
     "KAIT-E111" -> HttpStatusCode.UnprocessableEntity to errorResponse(
         "budget_exceeded", "The agent exceeded its configured budget.",
         retryable = false, code = code,
@@ -445,13 +493,13 @@ private fun kaitErrorByCode(
     }
 }
 
-private fun internalError(): KaitErrorResponse = errorResponse(
+internal fun internalError(): KaitErrorResponse = errorResponse(
     "internal_error",
     "Internal server error.",
     retryable = false,
 )
 
-private fun errorResponse(
+internal fun errorResponse(
     type: String,
     message: String,
     retryable: Boolean,

@@ -29,11 +29,22 @@ Explicit mappings by KAIT code:
 | KAIT-E123 | 409 | unknown_outcome | false |
 | KAIT-E124 | 409 | conversation_version_conflict | false |
 | KAIT-E126 | 409 | execution_conflict | false |
+| KAIT-E128 | 410 | event_gap | false |
+| KAIT-E129 | 409 | run_conflict | false |
+| KAIT-E130 | 409 | run_cancelled | false |
 | KAIT-E301 | 502 | provider_error | depends |
 | KAIT-E302 | 429 | rate_limited | true |
 
 `KAIT-E301` is retryable when the provider status is absent, 429, or
 5xx; otherwise it is not retryable.
+
+KAIT-E128 to KAIT-E130 come from the experimental run routes
+(`kaitRuns`): an observer asked for events the run no longer keeps,
+a start reused a run id with a different request, or the run was
+cancelled. The run routes also answer 404 `not_found` for a run the
+principal cannot see, 400 `bad_request` for an invalid run id or
+event cursor, and 503 `run_capacity` (retryable) when the registry
+holds as many unfinished runs as it allows.
 
 Every other KAIT code (KAIT-E100, KAIT-E107, KAIT-E118 to
 KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E207, and
