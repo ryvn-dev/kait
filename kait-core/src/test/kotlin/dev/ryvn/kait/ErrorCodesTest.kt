@@ -38,7 +38,31 @@ class ErrorCodesTest {
     }
 
     @Test
-    fun `configuration and denial messages start with their code and name the fix`() {
+    fun `every exception message starts with its code exactly once`() {
+        val result = AgentResult("done", emptyList(), Usage(), FinishReason.Stop)
+        val exceptions = listOf(
+            MaxStepsExceededException(8),
+            LimitExceededException("limit"),
+            KaitTimeoutException(1.seconds),
+            ToolException("t", "failed"),
+            StructuredOutputException("bad"),
+            CheckpointException(result, "save failed"),
+            CleanupTimeoutException(1.seconds),
+            BudgetExceededException(Usage(10, 5), 10, null, null),
+            GuardrailTripwireException("pii", GuardrailStage.Input, "card number"),
+            ToolTimeoutException("lookup", 1.seconds),
+            ToolDeniedException("purchase.create", "not allowed"),
+            AnswerRejectedException("shorter", 3),
+            KaitConfigurationException("KAIT-E209", "retry without key"),
+            ProviderException(500, "boom"),
+            RateLimitException(),
+            ModelRefusalException("no"),
+        )
+        for (exception in exceptions) {
+            val message = exception.message!!
+            assertTrue(message.startsWith("${exception.code}: "), message)
+            assertTrue(!message.startsWith("${exception.code}: ${exception.code}:"), message)
+        }
         val config = KaitConfigurationException(
             "KAIT-E209",
             "Write tool retry requires a key. Pass idempotencyKey = { ... }.",

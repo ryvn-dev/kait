@@ -28,7 +28,10 @@ public sealed class KaitException(
     cause: Throwable? = null,
     public open val outcome: RunOutcome = RunOutcome.ProviderFailure,
     public open val code: String = "KAIT-E100",
-) : Exception(message, cause)
+) : Exception(
+    if (message.startsWith("$code: ")) message else "$code: $message",
+    cause,
+)
 
 public class ProviderException(
     public val statusCode: Int?,
@@ -142,14 +145,14 @@ public class KaitConfigurationException(
     override val code: String,
     message: String,
     cause: Throwable? = null,
-) : KaitException("$code: $message", cause, RunOutcome.ConfigurationError, code)
+) : KaitException(message, cause, RunOutcome.ConfigurationError, code)
 
 public class ToolDeniedException(
     public val toolName: String,
     public val reason: String,
     public val restriction: String? = null,
 ) : KaitException(
-    "KAIT-E114: Tool '$toolName' was denied: $reason. The tool was not executed; " +
+    "Tool '$toolName' was denied: $reason. The tool was not executed; " +
         "change the request or the check that denied it, do not retry unchanged.",
     outcome = RunOutcome.Rejected,
     code = "KAIT-E114",
@@ -158,7 +161,7 @@ public class ToolDeniedException(
 public class ModelRefusalException(
     public val refusal: String,
 ) : KaitException(
-    "KAIT-E117: The model refused the request: $refusal " +
+    "The model refused the request: $refusal " +
         "Rephrase the request or handle the refusal in the caller; " +
         "the refusal is on exception.refusal and was not returned " +
         "as answer text.",

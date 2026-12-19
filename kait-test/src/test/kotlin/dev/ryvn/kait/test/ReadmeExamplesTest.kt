@@ -265,7 +265,7 @@ class ReadmeExamplesTest {
             }
         }
         val error = assertFailsWith<ProviderException> { agent.invoke("Hi") }
-        assertEquals("Model call exceeded 20 seconds.", error.message)
+        assertEquals("KAIT-E301: Model call exceeded 20 seconds.", error.message)
         assertEquals(1, slow.requests.size)
 
         val cancelling = createAgent {

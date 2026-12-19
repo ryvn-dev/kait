@@ -120,7 +120,7 @@ class AuditRegressionTest {
         val error = assertFailsWith<ProviderException> {
             agent.stream("hi").collect { events += it }
         }
-        assertEquals("connection reset", error.message)
+        assertEquals("KAIT-E301: connection reset", error.message)
         assertEquals(
             "Hel",
             events.filterIsInstance<AgentEvent.Token>().joinToString("") { it.text },

@@ -255,8 +255,8 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   never leak raw; a configured API key echoed in a provider error body
   is redacted before it reaches an exception message. Every
   `KaitException` carries a stable diagnostic `code`; messages name the
-  fix, and configuration/denial messages start with their code so a
-  coding agent can map them to a repair without searching prose:
+  fix, and every message starts with its code (`KAIT-Exxx: ...`) so a
+  coding agent can map it to a repair without searching prose:
 
   | Code | Meaning |
   |---|---|

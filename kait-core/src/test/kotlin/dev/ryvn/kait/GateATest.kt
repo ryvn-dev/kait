@@ -212,7 +212,7 @@ class GateATest {
         val error = assertFailsWith<ProviderException> {
             agent.stream("Hi").collect { events += it }
         }
-        assertEquals("provider down mid-stream", error.message)
+        assertEquals("KAIT-E301: provider down mid-stream", error.message)
         assertEquals(listOf<AgentEvent>(AgentEvent.Token("partial ")), events)
     }
 
