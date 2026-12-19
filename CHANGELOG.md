@@ -109,6 +109,9 @@ bytecode, Kotlin 2.5.
   and errors in offline tests.
 - Runnable examples: Ktor chat, structured output, FakeModel testing,
   and Ktor streaming with production middleware.
+- `examples/plan-and-execute`: plan-and-execute as one plain Kotlin
+  function on the public API (typed plan, allow-gated write tool,
+  bounded replan, one shared `withBudget`).
 - `RunEnd` (`Completed` / `Failed` / `Cancelled`) reaches
   `afterAgent { state, end, context -> ... }` and `RunSummary.end`; state
   replacements are adopted only on completion.

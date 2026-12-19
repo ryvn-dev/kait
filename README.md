@@ -777,7 +777,7 @@ full agent loop — middleware included — is testable offline.
 
 ## Examples
 
-Five small apps under `examples/`, each one file of application code
+Six small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one.
 
@@ -790,6 +790,9 @@ a real model; without it they say so and fall back to a fake one.
 - [`ktor-streaming-middleware`](examples/ktor-streaming-middleware) —
   an SSE order assistant with a budget, a tool timeout, and a cancel
   tool only admins may run.
+- [`plan-and-execute`](examples/plan-and-execute) — plan-and-execute as
+  one plain Kotlin function: typed plan, gated write tool, bounded
+  replanning, one shared budget.
 - [`react-chat`](examples/react-chat) — a local demo (no login;
   not for deployment) of a ReAct chat API with a frontend: streaming answer, visible model/tool steps,
   run snapshot, and a human approval prompt before a write tool
