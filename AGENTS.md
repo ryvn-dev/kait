@@ -79,8 +79,20 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   its invariants (retry, call limits, budget, write-tool checks
   and restrictions, experimental manifest, errors). Library modules
   use `explicitApi()`; `@ExperimentalKaitApi` opt-in covers the
-  manifest, re-ask (`reask`/`maxReasks`/`streamOnlyAcceptedText`),
-  `KaitRun.attributes`, and the Ktor route helpers. Do not add new
+  runtime seam (`AgentSpec`/`AgentRuntime`/`KaitRuntime`, subclassing
+  `Agent`), `maxReasks`/`streamOnlyAcceptedText`/`clock`, re-ask,
+  subclassing `KaitRun`, `KaitRun.attributes`/`callModel`, the
+  manifest, `invokeStructuredOutput`, `stream(..., runId)`,
+  `runScope`/`KaitRunScope` (with `child`/`durableStep`/
+  `callAfterApproval`/`withDeadline`/`ApprovalCall`),
+  `StructuredOutput`/`StructuredCheck`/`RunBudget`, content parts and
+  event envelopes, the ports and gated tools (`ModelPort`/`ToolPort`/
+  `ExecutionGuarantees`/`asUnmanagedPort`/`ToolRestriction`/
+  `Tool.admit`/`ToolAdmission`/`ManagedTool`/`buildManaged`/
+  `externalTool`/`addAll`), the conversation/execution stores and
+  their types and implementations, the run registry, the Ktor helpers
+  (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
+  `runIdFor`), and the MCP adapter. Do not add new
   public API without explicit visibility and return types.
 - A public type that may gain fields is a plain class, not a data
   class: value `equals`, `hashCode` and `toString`, a constructor with

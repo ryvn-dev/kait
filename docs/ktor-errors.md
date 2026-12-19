@@ -43,6 +43,17 @@ the provider's delay (`RateLimitException.retryAfter`) may be
 unknown, and when it is known the server's own retry has already
 used it, so clients use their own backoff.
 
+`retryable: true` means the failure itself may succeed on another
+attempt; it does not mean repeating the request is effect-free. A
+write tool may already have taken effect before a retryable failure
+(a run or tool timeout, a provider error after a write, or a
+`run_capacity` refusal is the exception: no run started), so a client
+that retries the whole request can repeat that write. Retry only
+when the writes are idempotent (declared `idempotencyKey`, honoured
+by the downstream system) or after reconciling whether the write
+landed; an unknown write outcome is reported separately as
+`KAIT-E123` and is never marked retryable.
+
 KAIT-E128 to KAIT-E130 come from the experimental run routes
 (`kaitRuns`): an observer asked for events the run no longer keeps,
 a start reused a run id with a different request, or the run was

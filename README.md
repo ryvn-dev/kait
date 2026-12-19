@@ -960,13 +960,30 @@ framework.
 Library modules compile with Kotlin `explicitApi()`, so every public
 declaration is deliberate. APIs marked `@ExperimentalKaitApi` may
 change before 1.0 and require opt-in
-(`@OptIn(ExperimentalKaitApi::class)`): the agent manifest
-(`manifest()` / `manifestJson()`), re-ask (`reask`, `maxReasks`,
-`streamOnlyAcceptedText`), `KaitRun.attributes`, and the Ktor route
-helpers (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`), the
-MCP adapter (`mcpTools`, `addAll`, `Server.kaitTools`), the managed
-run scope (`runScope`, `KaitRunScope`), and the external-tool factory
-(`externalTool`, `buildManaged`).
+(`@OptIn(ExperimentalKaitApi::class)`). That currently covers: the
+runtime seam (`AgentSpec`, `AgentRuntime`, the
+`createAgent(runtime, ...)` overloads, `KaitRuntime`, subclassing
+`Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
+`ModelTurn.reask`, subclassing `KaitRun`, `KaitRun.attributes` and
+`KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`),
+`invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
+`StructuredOutput`, `StructuredCheck`, and `RunBudget`; content parts
+and event envelopes (`TextContentPart`, `UnknownContentPart`,
+`ContentPart.toJson`, `contentPartFromJson`, `ContentPartSerializer`,
+`AgentEvent.Custom`, `encodeAgentEvent` / `decodeAgentEvent`,
+`AgentEventStamper`); the ports and gated tools
+(`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
+`ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
+`buildManaged`, `externalTool`, `addAll`); the run scope
+(`KaitRunScope`, `child`, `durableStep`, `callAfterApproval`,
+`withDeadline`, `ApprovalCall`, `DurableStepFailedException`); the
+conversation and execution stores and their record, conflict, and
+hash types, the in-memory and JDBC store implementations,
+`ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the run
+registry (`RunRegistry` and its conflict, gap, and cancellation
+exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
+`kaitHttpError`, `kaitRuns`, `runIdFor`); and the MCP adapter
+(`mcpTools`, `Server.kaitTools`).
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.
 

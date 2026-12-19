@@ -353,12 +353,40 @@ for the runtime; every other artifact has its own subpackage
   names in evaluation order; middleware, provider kind, limits)
   for tooling and coding agents.
 - API stability: library modules compile with `explicitApi()`.
-  `@ExperimentalKaitApi` (opt-in, may change before 1.0) covers the
-  manifest, re-ask (`reask`/`maxReasks`/`streamOnlyAcceptedText`),
-  `KaitRun.attributes`, and the Ktor route helpers
-  (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`); everything
-  else is stable and graduates only by removing the annotation in a
-  release note.
+  `@ExperimentalKaitApi` (opt-in, may change before 1.0) currently
+  covers, by area: the runtime seam (`AgentSpec`, `AgentRuntime`,
+  the `createAgent(runtime, ...)` overloads, `KaitRuntime`, and
+  subclassing `Agent`); agent options and hooks (`maxReasks`,
+  `streamOnlyAcceptedText`, `clock`, `ModelTurn.reask`, subclassing
+  `KaitRun`, `KaitRun.attributes`, `KaitRun.callModel`); the manifest
+  (`manifest()`/`manifestJson()`), `invokeStructuredOutput`,
+  `stream(..., runId)`, and `runScope` on `Agent`/`SimpleAgent`;
+  structured-output and budget internals (`StructuredOutput`,
+  `StructuredCheck`, `RunBudget`); content parts and event envelopes
+  (`TextContentPart`, `UnknownContentPart`, `ContentPart.toJson`,
+  `contentPartFromJson`, `ContentPartSerializer`, `AgentEvent.Custom`,
+  `encodeAgentEvent`/`decodeAgentEvent`, `AgentEventStamper`); the
+  ports and gated tools (`ExecutionGuarantees`, `ModelPort`,
+  `ToolPort`, both `asUnmanagedPort` overloads, `ToolRestriction`,
+  `Tool.admit`, `ToolAdmission`, `ManagedTool`,
+  `ToolsBuilder.buildManaged`/`externalTool`/`addAll`); the run scope
+  (`KaitRunScope` with `child`/`durableStep`/`callAfterApproval`/
+  `withDeadline`, `ApprovalCall`, `DurableStepFailedException`); the
+  stores (`ConversationStore`, `VersionedConversation`,
+  `ConversationVersionConflictException`, `ExecutionStore`,
+  `RunStatus`, `RunSnapshot`, `StepKey`, `StepRecord`, `StoredRun`,
+  `ApprovalBinding`, `ApprovalState`, `ApprovalRecord`,
+  `ExecutionConflictReason`, `ExecutionConflictException`,
+  `canonicalArgumentsHash`, `InMemoryConversationStore`,
+  `InMemoryExecutionStore`, `ConversationStoreCheckpointer`,
+  `JdbcDialect`, `JdbcConversationStore`, `JdbcExecutionStore`, and
+  `ExecutionStoreContract` in kait-test); the run registry
+  (`RunRegistry`, `RunStartConflictException`,
+  `RunEventGapException`, `RunCancelledException`); the Ktor helpers
+  (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`, `kaitRuns`,
+  `runIdFor`); and the MCP adapter (`mcpTools`, `Server.kaitTools`).
+  Everything else is stable and graduates only by removing the
+  annotation in a release note.
 - Ktor: `install(Kait) { agent = ...; principalId = ... }` +
   `kaitAgent("/chat")` registers `POST /chat` (JSON) and
   `POST /chat/stream` (SSE: token/tool/completed events, heartbeat
