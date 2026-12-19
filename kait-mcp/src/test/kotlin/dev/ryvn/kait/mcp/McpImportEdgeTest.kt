@@ -1,6 +1,7 @@
 package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
@@ -69,27 +70,32 @@ class McpImportEdgeTest {
     }
 
     @Test
-    fun `current behaviour - a remote name with spaces imports and is offered to the model`() = runTest {
+    fun `a remote name with spaces fails at import with KAIT-E213`() = runTest {
         val caller = ScriptedCaller(listOf(remote("search hotels!")))
 
-        val imported = mcpTools<Unit>(
-            caller,
-            expose = null,
-            readOnly = setOf("search hotels!"),
-        ) { _, _, _ -> ToolDecision.Deny("unused") }
+        val error = assertFailsWith<KaitConfigurationException> {
+            mcpTools<Unit>(
+                caller,
+                expose = null,
+                readOnly = setOf("search hotels!"),
+            ) { _, _, _ -> ToolDecision.Deny("unused") }
+        }
 
-        assertEquals(listOf("search hotels!"), imported.map { it.name })
+        assertEquals("KAIT-E213", error.code)
+        assertTrue(error.message!!.contains("search hotels!"), error.message)
     }
 
     @Test
     fun `blank remote tool name fails at import`() = runTest {
         val caller = ScriptedCaller(listOf(remote(" ")))
 
-        assertFailsWith<IllegalArgumentException> {
+        val error = assertFailsWith<KaitConfigurationException> {
             mcpTools<Unit>(caller, expose = null, readOnly = setOf(" ")) { _, _, _ ->
                 ToolDecision.Deny("unused")
             }
         }
+
+        assertEquals("KAIT-E213", error.code)
     }
 
     @Test
