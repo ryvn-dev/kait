@@ -241,7 +241,9 @@ section at tag time (RELEASING.md).
   field is set, and a changed copy derived, with a `withX(...)`
   function. Converted: `AgentState`, `AgentResult`,
   `StructuredResult`, `ModelRequest`, `ModelResponse`, `ModelChunk`,
-  `ToolCallRequest`, `ToolResult`.
+  `ToolCallRequest`, `ToolResult`. The listener records
+  `ModelCallRecord`, `ToolCallRecord` and `RunSummary` are plain
+  classes too, created only by `listenerMiddleware`.
 
 ### Upgrading
 
@@ -272,6 +274,9 @@ Source changes needed when moving from a pre-release build:
 - `ToolCallRequest(call, tool, runId, operationId = op)` becomes
   `ToolCallRequest(call, tool).withRunId(runId).withOperationId(op)`;
   `request.copy(tool = t)` becomes `request.withTool(t)`.
+- `ModelCallRecord`, `ToolCallRecord` and `RunSummary` have internal
+  constructors and no `copy`: a listener reads their properties, and a
+  test compares properties instead of building an expected record.
 - Destructuring a converted type (`val (text, messages) = result`)
   no longer compiles; read the properties instead.
 

@@ -1,7 +1,6 @@
 package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentMiddleware
-import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitRun
@@ -35,7 +34,7 @@ public interface AgentListener<in C> {
 }
 
 /** One model call as seen by [AgentListener.onModelCall]; on failure [usage] and [finishReason] are null and [error] is set. */
-public data class ModelCallRecord(
+public class ModelCallRecord internal constructor(
     /** Zero-based agent step of this model call. */
     public val step: Int,
     /** Wall time of the call as wrapped by this middleware, measured with the middleware's time source. */
@@ -48,12 +47,29 @@ public data class ModelCallRecord(
     public val toolCallCount: Int,
     /** Failure that ended the call, or null on success. */
     public val error: Throwable?,
-    /** Provider attempts this call took (the middleware reports at least 1); defaults to 1 when constructed directly. */
-    public val attempts: Int = 1,
-)
+    /** Provider attempts this call took; at least 1. */
+    public val attempts: Int,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ModelCallRecord &&
+            step == other.step &&
+            duration == other.duration &&
+            usage == other.usage &&
+            finishReason == other.finishReason &&
+            toolCallCount == other.toolCallCount &&
+            error == other.error &&
+            attempts == other.attempts
+
+    override fun hashCode(): Int =
+        listOf(step, duration, usage, finishReason, toolCallCount, error, attempts).hashCode()
+
+    override fun toString(): String =
+        "ModelCallRecord(step=$step, duration=$duration, usage=$usage, finishReason=$finishReason, " +
+            "toolCallCount=$toolCallCount, error=$error, attempts=$attempts)"
+}
 
 /** One tool call as seen by [AgentListener.onToolCall]. */
-public data class ToolCallRecord(
+public class ToolCallRecord internal constructor(
     /** Registered tool name. */
     public val name: String,
     /** Provider-assigned id of the tool call. */
@@ -64,19 +80,37 @@ public data class ToolCallRecord(
     public val isError: Boolean,
     /** Exception the tool threw, or null when it returned a result (even an error result). */
     public val error: Throwable?,
-)
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ToolCallRecord &&
+            name == other.name &&
+            toolCallId == other.toolCallId &&
+            duration == other.duration &&
+            isError == other.isError &&
+            error == other.error
+
+    override fun hashCode(): Int = listOf(name, toolCallId, duration, isError, error).hashCode()
+
+    override fun toString(): String =
+        "ToolCallRecord(name=$name, toolCallId=$toolCallId, duration=$duration, isError=$isError, error=$error)"
+}
 
 /** End-of-run totals passed to [AgentListener.onRunEnd]. */
-public data class RunSummary(
+public class RunSummary internal constructor(
     /** Agent state's step when the run ended. */
     public val steps: Int,
     /** Cumulative token usage over the whole run. */
     public val usage: Usage,
-    /** How the run ended; defaults to [RunEnd.Completed] with an empty result when constructed directly. */
-    public val end: RunEnd = RunEnd.Completed(
-        AgentResult("", emptyList(), usage, FinishReason.Stop),
-    ),
-)
+    /** How the run ended. */
+    public val end: RunEnd,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is RunSummary && steps == other.steps && usage == other.usage && end == other.end
+
+    override fun hashCode(): Int = listOf(steps, usage, end).hashCode()
+
+    override fun toString(): String = "RunSummary(steps=$steps, usage=$usage, end=$end)"
+}
 
 /** What [listenerMiddleware] does when a listener callback throws: `Continue` swallows it (after `onListenerError`), `Throw` propagates it. */
 public enum class ListenerFailureBehavior { Continue, Throw }

@@ -84,9 +84,9 @@ class AgentListenerTest {
         assertEquals(
             listOf(
                 "start",
-                ModelCallRecord(0, Duration.ZERO, Usage(10, 5), FinishReason.ToolCalls, 1, null),
+                ModelCallRecord(0, Duration.ZERO, Usage(10, 5), FinishReason.ToolCalls, 1, null, attempts = 1),
                 ToolCallRecord("lookup", "call_1", Duration.ZERO, isError = false, error = null),
-                ModelCallRecord(1, Duration.ZERO, Usage(10, 5), FinishReason.Stop, 0, null),
+                ModelCallRecord(1, Duration.ZERO, Usage(10, 5), FinishReason.Stop, 0, null, attempts = 1),
             ),
             recorder.events.dropLast(1),
         )
@@ -235,7 +235,7 @@ class AgentListenerTest {
     private fun normalized(events: List<Any>): List<Any> = events.map { event ->
         val end = (event as? RunSummary)?.end
         if (event is RunSummary && end is RunEnd.Completed) {
-            event.copy(end = RunEnd.Completed(end.result.withRunId("")))
+            RunSummary(event.steps, event.usage, RunEnd.Completed(end.result.withRunId("")))
         } else {
             event
         }
