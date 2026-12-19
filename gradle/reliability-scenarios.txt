@@ -113,3 +113,4 @@ class dev.ryvn.kait.RunRegistryRaceTest = concurrency on one agent
 class dev.ryvn.kait.ktor.RunObservationEdgeTest = concurrency on one agent
 class dev.ryvn.kait.mcp.McpImportExportEdgeTest = tool failure
 class dev.ryvn.kait.test.FakeModelEdgeTest = provider failure
+class dev.ryvn.kait.RetryMiddlewareValidationTest = matched only
