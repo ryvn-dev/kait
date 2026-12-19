@@ -15,3 +15,5 @@ include(":examples:ktor-streaming-middleware")
 include(":examples:plan-and-execute")
 
 include(":examples:react-chat")
+
+include(":examples:booking")
