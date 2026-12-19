@@ -117,11 +117,10 @@ fails with an error that names the format; it is never guessed.
 
 ## Execution store
 
-Experimental. The experimental `durableStep` on a store-backed run
-scope writes step records here (see
-[docs/durable-steps.md](durable-steps.md)); run status and pending
-approvals are still yours to drive. An
-execution store records a run in flight so that another process can
+Experimental. `durableStep` and `callAfterApproval` on a run scope
+opened with `runScope(context, executionStore, runId)` write to it
+(see [docs/durable-steps.md](durable-steps.md)); the built-in loop
+does not. An execution store records a run in flight so that another process can
 resume it: the run's own state, the intent and outcome of each
 external step, and pending approvals. It never re-runs a completed
 step, and it never lets a resumed process start a step again whose
@@ -153,7 +152,7 @@ outcome it does not know.
 A step is a `StepKey(id, version)`. Raise the version when the step
 means something new, so an old record is never mistaken for it.
 
-<!-- illustrative: the store-level call order under durableStep, with caller-owned state, intent and confirmation values. -->
+<!-- illustrative: shows the store calls that durableStep makes for you; the compiled callers are inside the runtime. -->
 ```kotlin
 val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)
 store.createSchema()
@@ -202,6 +201,97 @@ the quote the approver saw.
 - Before running the tool, check `record.permits(binding, now)`. It
   is true only for an approved, unexpired approval whose binding
   equals the call about to run.
+
+### Waiting for approval
+
+`callAfterApproval` (experimental, on a store-backed run scope) runs a
+write tool only after a person approved exactly that call, and keeps
+working across restarts. The first process, and any process that
+resumes the run later, runs the same code:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/approval/ApprovalResume.kt#approval -->
+```kotlin
+val store = JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql)
+val agent = createAgent<Session> {
+    model = chatModel
+    tools {
+        writeTool<Refund>(
+            "refund",
+            "Refund an order",
+            allow = { _, session ->
+                if (session.canRefund) ToolDecision.Allow else ToolDecision.Deny("no refund authority")
+            },
+        ) { refund, _, idempotencyKey -> issueRefund(refund, idempotencyKey) }
+    }
+}
+
+// The first process and every process that resumes "refund-o-1" run the same code.
+val call = agent.runScope(session, store, runId = "refund-o-1") {
+    callAfterApproval(
+        id = "refund",
+        version = 1,
+        name = "refund",
+        arguments = buildJsonObject {
+            put("orderId", "o-1")
+            put("amount", 40)
+        },
+        principal = session.user,
+        tenant = "acme",
+        domainVersion = "order-o-1@3",
+        expiresAt = Instant.now().plus(Duration.ofHours(1)),
+    )
+}
+when (call) {
+    is ApprovalCall.Waiting -> askApprover(call.approval.approvalId)
+    is ApprovalCall.Done -> println(call.result.text)
+}
+```
+
+Each call first runs the tool's `allow` check and the agent's
+restrictions with the current scope's context; a rejection is
+returned and not recorded. Then, by the step's approval:
+
+- None yet, expired, or bound to other arguments, principal, tenant
+  or domain version: the old approval is never used. A new pending
+  approval is recorded, the run is saved as `Waiting`, and
+  `ApprovalCall.Waiting` returns it. End the scope; the approver calls
+  `decideApproval` from any process.
+- Pending for this call: `Waiting` with the same approval.
+- Denied: the step is recorded as failed, and every call returns the
+  denial as a rejected `ApprovalCall.Done`.
+- Approved and `permits` this call at the agent's `clock` (set it in
+  the agent builder): the step is started from the run version the
+  approval was checked at, in one compare-and-set write that records
+  the approval id, so of two processes only one starts it. The tool
+  runs once with the idempotency key `<runId>:<id>@<version>` unless
+  it declares its own, and the result is recorded.
+
+A recorded step returns its result without running the tool or the
+gate again; completed `durableStep`s are not run again either.
+Authority is never read from the store, so access revoked while the
+run waited blocks the call on resume.
+
+What is not guaranteed:
+
+- If the process stops after the tool ran and before its result was
+  saved, the step stays started and the next call throws
+  `ExecutionConflictException` (`StepOutcomeUnknown`). Ask the other
+  system with the idempotency key, then record what it says with
+  `completeStep` or `failStep`; the next call returns that record as
+  the tool result.
+- When two processes resume one run at once, one runs the tool and
+  the other gets `ExecutionConflictException`.
+- The binding names the tool only by name. If a different tool is
+  registered under that name when the run resumes, the approval
+  applies to it; its own `allow` check still runs. Put a tool version
+  into `domainVersion` to rule that out.
+- An `expiresAt` that is already past throws
+  `IllegalArgumentException` before anything is written.
+- Kait never marks the run finished, so `listResumableRuns` keeps
+  listing it. When your strategy is done, `loadRun` it and
+  `saveRun(runId, RunStatus.Finished, state, version)`.
+- Tool outcomes are returned, not thrown, whatever `throwOnToolError`
+  says. Give `durableStep` and `callAfterApproval` different step ids.
 
 ### Payloads
 

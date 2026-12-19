@@ -18,14 +18,13 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 
 ## Runs and durability
 
-- There are no durable runs. A run that is waiting for an approval
-  does not survive a restart, and pending approvals are not stored
-  (`PendingApprovalResumeTest`).
-- An approval is not bound to a snapshot of the tool call and has no
-  expiry (`PendingApprovalResumeTest`).
-- There is no execution authority that is checked again on resume.
-  Revoking access works for later calls only because the `allow` check
-  runs on every call (`RevokedAuthorityTest`).
+- Durable runs are experimental and limited to a run scope you write:
+  `durableStep` and `callAfterApproval` on `runScope(context,
+  executionStore, runId)`. The built-in loop (`invoke`, `stream`) does
+  not pause for approval or resume after a restart.
+- A tool that ran but whose result was not saved before a crash is an
+  unknown outcome on resume; Kait throws instead of guessing, and the
+  application asks the other system with the idempotency key.
 - A run cannot be started once and then watched by id. Every stream
   request starts a new execution, so two frontends watching the same
   conversation run the turn twice; only the caller's idempotency key

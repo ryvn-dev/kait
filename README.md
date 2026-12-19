@@ -881,7 +881,9 @@ Do not use Kait (yet) when you need: a large catalog of prebuilt
 integrations (vector stores, document loaders, chains) — LangChain4j
 has far more today; deep Spring integration — Spring AI is built for
 that; graph-based multi-agent orchestration or human-in-the-loop
-resume — planned, not in v0.1; or a stable 1.0 API — Kait is
+resume inside the agent loop — planned, not in v0.1 (a plain Kotlin
+run scope can wait for approval with the experimental
+`callAfterApproval`); or a stable 1.0 API — Kait is
 pre-release and the API may still change.
 
 | | Kait | LangChain4j | Spring AI | Koog |
