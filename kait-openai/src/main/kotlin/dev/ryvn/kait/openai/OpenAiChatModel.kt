@@ -279,7 +279,7 @@ public class OpenAiChatModel(
         val errorObject = error.objectOrNull()
         val message = errorObject?.get("message").stringOrNull()
             ?: error.stringOrNull()
-            ?: error.toString().take(300)
+            ?: "provider error object (${bodyDescription(error.toString())})"
         val statusCode = errorObject?.get("code").stringOrNull()?.toIntOrNull()
         return ProviderException(
             statusCode = statusCode,
@@ -287,6 +287,22 @@ public class OpenAiChatModel(
                 "Check the provider status and request, then retry.",
         )
     }
+
+    private fun bodyDescription(body: String, cause: Exception? = null): String {
+        val offset = cause?.message?.let {
+            Regex("""(?:offset|position) (\d+)""").find(it)?.groupValues?.get(1)
+        }
+        return "body length ${body.length} chars" +
+            (offset?.let { ", parse offset $it" } ?: "")
+    }
+
+    private fun invalidJson(body: String, cause: Exception? = null): ProviderException =
+        ProviderException(
+            null,
+            "Provider returned invalid JSON (${bodyDescription(body, cause)}). " +
+                "Check the provider status and request, then retry.",
+            cause?.let { IllegalStateException(bodyDescription(body, it)) },
+        )
 
     internal fun requestBody(request: ModelRequest, stream: Boolean): JsonObject =
         if (api == OpenAiApi.Responses) {
@@ -473,19 +489,20 @@ public class OpenAiChatModel(
     internal fun parseCompletion(bodyText: String): ModelResponse {
         val root = try {
             json.parseToJsonElement(bodyText).objectOrNull()
-                ?: throw ProviderException(
-                    null,
-                    "Provider returned invalid JSON: ${bodyText.take(300)}",
-                )
+                ?: throw invalidJson(bodyText)
         } catch (e: ProviderException) {
             throw e
         } catch (e: Exception) {
-            throw ProviderException(null, "Provider returned invalid JSON: ${bodyText.take(300)}", e)
+            throw invalidJson(bodyText, e)
         }
         root["error"]?.takeUnless { it is JsonNull }
             ?.let { throw providerError(it) }
         val choice = root["choices"].arrayOrNull()?.firstOrNull().objectOrNull()
-            ?: throw ProviderException(null, "Provider response had no choices: ${bodyText.take(300)}")
+            ?: throw ProviderException(
+                null,
+                "Provider response had no choices (${bodyDescription(bodyText)}). " +
+                    "Check the provider status and request, then retry.",
+            )
         val message = choice["message"].objectOrNull() ?: buildJsonObject { }
         val text = message["content"].stringOrNull() ?: ""
         val refusal = message["refusal"].stringOrNull()
@@ -517,18 +534,11 @@ public class OpenAiChatModel(
     internal fun parseResponses(bodyText: String): ModelResponse {
         val root = try {
             json.parseToJsonElement(bodyText).objectOrNull()
-                ?: throw ProviderException(
-                    null,
-                    "Provider returned invalid JSON: ${redact(bodyText.take(300))}",
-                )
+                ?: throw invalidJson(bodyText)
         } catch (e: ProviderException) {
             throw e
         } catch (e: Exception) {
-            throw ProviderException(
-                null,
-                "Provider returned invalid JSON: ${redact(bodyText.take(300))}",
-                sanitizedCause(e),
-            )
+            throw invalidJson(bodyText, e)
         }
         return responsesModelResponse(root, bodyText)
     }
@@ -540,15 +550,16 @@ public class OpenAiChatModel(
         if (status == "failed") {
             throw ProviderException(
                 null,
-                "Provider response failed from $endpoint: " +
-                    redact(bodyText.take(300)) +
-                    ". Check the provider status and request, then retry.",
+                "Provider response failed from $endpoint " +
+                    "(${bodyDescription(bodyText)}). " +
+                    "Check the provider status and request, then retry.",
             )
         }
         val output = root["output"].arrayOrNull()
             ?: throw ProviderException(
                 null,
-                "Provider response had no output: ${redact(bodyText.take(300))}",
+                "Provider response had no output (${bodyDescription(bodyText)}). " +
+                    "Check the provider status and request, then retry.",
             )
         val text = StringBuilder()
         val refusal = StringBuilder()
@@ -623,7 +634,7 @@ public class OpenAiChatModel(
                 name,
                 buildJsonObject { },
                 argumentsError = "provider sent malformed or non-object JSON " +
-                    "arguments: ${rawArguments.take(120)}",
+                    "arguments (length ${rawArguments.length} chars)",
             )
         }
     }
@@ -666,10 +677,13 @@ public class OpenAiChatModel(
                 isDone = true
                 return finalChunk()
             }
-            val root = runCatching { json.parseToJsonElement(trimmedData) }.getOrNull().objectOrNull()
+            val parsed = runCatching { json.parseToJsonElement(trimmedData) }
+            val root = parsed.getOrNull().objectOrNull()
                 ?: throw ProviderException(
                     null,
-                    "Provider sent a malformed streaming chunk: ${trimmedData.take(300)}",
+                    "Provider sent a malformed streaming chunk " +
+                        "(${bodyDescription(trimmedData, parsed.exceptionOrNull() as? Exception)}). " +
+                        "Check the provider status and request, then retry.",
                 )
             root["error"]?.takeUnless { it is JsonNull }
                 ?.let { throw providerError(it) }
@@ -745,12 +759,13 @@ public class OpenAiChatModel(
                 isDone = true
                 return null
             }
-            val root = runCatching { json.parseToJsonElement(trimmedData) }
-                .getOrNull().objectOrNull()
+            val parsed = runCatching { json.parseToJsonElement(trimmedData) }
+            val root = parsed.getOrNull().objectOrNull()
                 ?: throw ProviderException(
                     null,
-                    "Provider sent a malformed streaming chunk: " +
-                        redact(trimmedData.take(300)),
+                    "Provider sent a malformed streaming chunk " +
+                        "(${bodyDescription(trimmedData, parsed.exceptionOrNull() as? Exception)}). " +
+                        "Check the provider status and request, then retry.",
                 )
             return when (root["type"].stringOrNull()) {
                 "response.refusal.delta" -> {
@@ -838,9 +853,9 @@ public class OpenAiChatModel(
                     if (error != null) throw providerError(error)
                     throw ProviderException(
                         null,
-                        "Provider response failed from $endpoint: " +
-                            redact(trimmedData.take(300)) +
-                            ". Check the provider status and request, then retry.",
+                        "Provider response failed from $endpoint " +
+                            "(${bodyDescription(trimmedData)}). " +
+                            "Check the provider status and request, then retry.",
                     )
                 }
                 "error" -> {
