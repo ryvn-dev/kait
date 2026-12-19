@@ -454,7 +454,7 @@ public open class Agent<C> internal constructor(
         message: String,
         context: C,
         noinline validator: (T) -> String? = { null },
-    ): T = decodeStructured(message, null, context, serializer<T>(), validator).value
+    ): T = invokeStructuredOutput(message, null, context, StructuredOutput(serializer<T>(), validator)).value
 
     @OptIn(ExperimentalSerializationApi::class)
     @JvmName("invokeStructuredValueInThread")
@@ -464,7 +464,7 @@ public open class Agent<C> internal constructor(
         conversationId: String?,
         context: C,
         noinline validator: (T) -> String? = { null },
-    ): T = decodeStructured(message, conversationId, context, serializer<T>(), validator).value
+    ): T = invokeStructuredOutput(message, conversationId, context, StructuredOutput(serializer<T>(), validator)).value
 
     @OptIn(ExperimentalSerializationApi::class)
     /** Runs one turn and returns the parsed value with usage and run id. */
@@ -473,7 +473,7 @@ public open class Agent<C> internal constructor(
         context: C,
         noinline validator: (T) -> String? = { null },
     ): StructuredResult<T> =
-        decodeStructured(message, null, context, serializer<T>(), validator)
+        invokeStructuredOutput(message, null, context, StructuredOutput(serializer<T>(), validator))
 
     @OptIn(ExperimentalSerializationApi::class)
     @JvmName("invokeStructuredResultInThread")
@@ -484,85 +484,49 @@ public open class Agent<C> internal constructor(
         context: C,
         noinline validator: (T) -> String? = { null },
     ): StructuredResult<T> =
-        decodeStructured(message, conversationId, context, serializer<T>(), validator)
+        invokeStructuredOutput(message, conversationId, context, StructuredOutput(serializer<T>(), validator))
 
-    @OptIn(ExperimentalSerializationApi::class)
-    @PublishedApi
-    internal suspend fun <T> decodeStructured(
+    /** Experimental: runs one turn whose final reply must pass [output]; returns the value with usage and run id. */
+    @ExperimentalKaitApi
+    public suspend fun <T> invokeStructuredOutput(
         message: String,
         conversationId: String?,
         context: C,
-        serializer: kotlinx.serialization.KSerializer<T>,
-        validator: (T) -> String? = { null },
+        output: StructuredOutput<T>,
     ): StructuredResult<T> {
-        val schema = schemaCache.getOrPut(JsonSchema.signature(serializer.descriptor)) {
-            JsonSchema.objectRoot(serializer.descriptor, "Structured output")
-        }
         var decoded: T? = null
-        var decodeError: Exception? = null
+        var decodeError: Throwable? = null
         var lastField: String? = null
         var lastRawReply: String? = null
         val structured = StructuredSpec(
-            schema = schema,
-            schemaName = serializer.descriptor.serialName.substringAfterLast('.'),
-            typeName = serializer.descriptor.serialName,
+            schema = output.schema,
+            schemaName = output.schemaName,
+            typeName = output.typeName,
             validate = { text ->
-                val json = extractJsonObject(text)
-                if (json != null && hasSecondJsonObject(text)) {
-                    lastRawReply = text
-                    StructuredValidation(
-                        "several JSON objects in the reply; reply with one JSON object",
-                        StructuredOutputFailure.Parse,
-                        rawReply = text,
-                    )
-                } else if (json == null) {
-                    lastRawReply = text
-                    StructuredValidation(
-                        "no JSON object found in the reply",
-                        StructuredOutputFailure.Parse,
-                        rawReply = text,
-                    )
-                } else try {
-                    val element = structuredJson.parseToJsonElement(json)
-                    try {
-                        val value = structuredJson.decodeFromJsonElement(serializer, element)
-                        val domainError = validator(value)
-                        if (domainError == null) decoded = value
-                        domainError?.let {
-                            lastRawReply = text
-                            StructuredValidation(
-                                "domain validation failed: $it",
-                                StructuredOutputFailure.Domain,
-                                rawReply = text,
-                            )
+                when (val check = output.check(text)) {
+                    is StructuredCheck.Accepted -> {
+                        decoded = check.value
+                        null
+                    }
+                    is StructuredCheck.Rejected -> {
+                        lastRawReply = check.rawReply
+                        if (check.cause != null) {
+                            decodeError = check.cause
+                            lastField = check.field
                         }
-                    } catch (e: Exception) {
-                        decodeError = e
-                        lastField = structuredFieldOf(e)
-                        lastRawReply = text
                         StructuredValidation(
-                            cleanDecoderMessage(e.message),
-                            StructuredOutputFailure.Schema,
-                            field = lastField,
-                            rawReply = text,
+                            check.error,
+                            check.kind,
+                            field = check.field,
+                            rawReply = check.rawReply,
                         )
                     }
-                } catch (e: Exception) {
-                    decodeError = e
-                    lastField = structuredFieldOf(e)
-                    lastRawReply = text
-                    StructuredValidation(
-                        cleanDecoderMessage(e.message),
-                        StructuredOutputFailure.Parse,
-                        field = lastField,
-                        rawReply = text,
-                    )
                 }
             },
         )
         val result = run(message, conversationId, context, structured, emit = null)
         val value = decoded ?: throw StructuredOutputException(
-            "Structured output did not decode as ${serializer.descriptor.serialName}. " +
+            "Structured output did not decode as ${output.typeName}. " +
                 "Inspect exception.kind and cause, simplify the type, or raise " +
                 "structuredRepairAttempts.",
             decodeError,
@@ -1752,97 +1716,12 @@ private class StructuredValidation(
     val rawReply: String? = null,
 )
 
-internal fun cleanDecoderMessage(message: String?): String {
-    val cleaned = (message ?: "the reply could not be decoded")
-        .substringBefore("\nJSON input:")
-        .replace(Regex("""\s*Use '[^']*' in 'Json \{\}' builder[^.]*\."""), "")
-        .lines()
-        .filterNot { line ->
-            listOf(
-                "ignoreUnknownKeys", "JsonIgnoreUnknownKeys", "coerceInputValues",
-                "allowTrailingComma", "Json {}",
-            ).any { it in line }
-        }
-        .joinToString("\n")
-        .trim()
-    return cleaned.ifEmpty { "the reply could not be decoded" }
-}
-
-private fun structuredFieldOf(error: Exception): String? {
-    if (error is kotlinx.serialization.MissingFieldException) {
-        error.missingFields.firstOrNull()?.let { return it }
-    }
-    val message = error.message ?: return null
-    Regex("""unknown key '([^']+)'(?: at path: \$((?:\.[A-Za-z_][A-Za-z0-9_]*|\[\d+])*))?""")
-        .find(message)?.let { match ->
-            val parent = match.groupValues[2].removePrefix(".")
-            return if (parent.isEmpty()) match.groupValues[1] else "$parent.${match.groupValues[1]}"
-        }
-    Regex("""at path: \$((?:\.[A-Za-z_][A-Za-z0-9_]*|\[\d+])+)""")
-        .find(message)?.let { return it.groupValues[1].removePrefix(".") }
-    return Regex("""[Ff]ield '([^']+)'""").find(message)?.groupValues?.get(1)
-}
-
 private class StructuredSpec(
     val schema: kotlinx.serialization.json.JsonObject,
     val schemaName: String,
     val typeName: String,
     val validate: (String) -> StructuredValidation?,
 )
-
-private val schemaCache =
-    java.util.concurrent.ConcurrentHashMap<String, kotlinx.serialization.json.JsonObject>()
-
-private val structuredJson = Json
-
-private fun extractJsonObject(text: String): String? {
-    val range = jsonObjectRange(text, 0) ?: return null
-    return text.substring(range)
-}
-
-private fun hasSecondJsonObject(text: String): Boolean {
-    val first = jsonObjectRange(text, 0) ?: return false
-    var i = first.last + 1
-    while (i < text.length) {
-        if (text[i] != '{') {
-            i++
-            continue
-        }
-        val candidate = jsonObjectRange(text, i, requireBalanced = true) ?: return false
-        val parsed = runCatching {
-            structuredJson.parseToJsonElement(text.substring(candidate))
-        }.getOrNull()
-        if (parsed is kotlinx.serialization.json.JsonObject) return true
-        i = candidate.last + 1
-    }
-    return false
-}
-
-private fun jsonObjectRange(
-    text: String,
-    from: Int,
-    requireBalanced: Boolean = false,
-): IntRange? {
-    val start = text.indexOf('{', from)
-    if (start < 0) return null
-    var depth = 0
-    var inString = false
-    var escaped = false
-    for (i in start until text.length) {
-        val ch = text[i]
-        when {
-            escaped -> escaped = false
-            inString && ch == '\\' -> escaped = true
-            ch == '"' -> inString = !inString
-            !inString && ch == '{' -> depth++
-            !inString && ch == '}' -> {
-                depth--
-                if (depth == 0) return start..i
-            }
-        }
-    }
-    return if (requireBalanced) null else start until text.length
-}
 
 private fun repairMessage(validation: StructuredValidation): String = when {
     validation.error.startsWith("no JSON object") ->

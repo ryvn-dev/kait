@@ -1,8 +1,7 @@
 public class dev/ryvn/kait/Agent {
-	public final fun decodeStructured (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun decodeStructured$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun invoke (Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun manifest ()Lkotlinx/serialization/json/JsonObject;
 	public final fun manifestJson ()Ljava/lang/String;
 	public final fun runScope (Ljava/lang/Object;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1022,6 +1021,32 @@ public final class dev/ryvn/kait/StoredRun {
 	public fun hashCode ()I
 	public final fun step (Ldev/ryvn/kait/StepKey;)Ldev/ryvn/kait/StepRecord;
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/ryvn/kait/StructuredCheck {
+}
+
+public final class dev/ryvn/kait/StructuredCheck$Accepted : dev/ryvn/kait/StructuredCheck {
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/StructuredCheck$Rejected : dev/ryvn/kait/StructuredCheck {
+	public final fun getCause ()Ljava/lang/Throwable;
+	public final fun getError ()Ljava/lang/String;
+	public final fun getField ()Ljava/lang/String;
+	public final fun getKind ()Ldev/ryvn/kait/StructuredOutputFailure;
+	public final fun getRawReply ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/StructuredOutput {
+	public fun <init> (Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun check (Ljava/lang/String;)Ldev/ryvn/kait/StructuredCheck;
+	public final fun getSchema ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getSchemaName ()Ljava/lang/String;
+	public final fun getSerializer ()Lkotlinx/serialization/KSerializer;
+	public final fun getTypeName ()Ljava/lang/String;
+	public final fun getValidator ()Lkotlin/jvm/functions/Function1;
 }
 
 public final class dev/ryvn/kait/StructuredOutputException : dev/ryvn/kait/KaitException {
