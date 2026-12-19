@@ -665,10 +665,9 @@ only. Callbacks run inline, so keep them fast; a listener failure
 never changes the run (it goes to `onListenerError`, and on a failed
 call it is also attached to the original error as suppressed) unless
 you pass `onListenerFailure = ListenerFailureBehavior.Throw` for a
-mandatory audit sink. Cancellation always propagates; a model or tool
-call cancelled mid-flight is still recorded, with `error` set to the
-`CancellationException`, so filter on it if cancellations should not
-count as failures.
+mandatory audit sink. Cancellation always propagates and is not
+recorded as a failed model or tool call; `onRunEnd` still reports
+`RunEnd.Cancelled`.
 
 ### Long conversations
 

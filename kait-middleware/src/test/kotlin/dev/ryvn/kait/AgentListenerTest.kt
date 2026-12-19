@@ -278,7 +278,7 @@ class AgentListenerTest {
     }
 
     @Test
-    fun `cancelled tool call is recorded and cancellation propagates`() = runTest {
+    fun `cancelled tool call is not recorded as failed and cancellation propagates`() = runTest {
         val recorder = Recorder<Unit>()
         val agent = createAgent {
             model = lookupThenReply()
@@ -302,11 +302,28 @@ class AgentListenerTest {
         delay(1_000)
         job.cancelAndJoin()
         assertIs<CancellationException>(failure.await())
-        val call = recorder.toolCalls().single()
-        assertEquals("call_1", call.toolCallId)
-        assertTrue(call.isError)
-        assertIs<CancellationException>(call.error)
-        assertEquals(1_000.milliseconds, call.duration)
+        assertTrue(recorder.toolCalls().isEmpty(), recorder.events.toString())
+        assertEquals(1, recorder.modelCalls().size)
+        val summary = recorder.events.last() as RunSummary
+        assertEquals(RunEnd.Cancelled, summary.end)
+    }
+
+    @Test
+    fun `cancelled model call is not recorded as failed and cancellation propagates`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = FakeModel {
+                delay(10_000)
+                ModelResponse(Message.Assistant("late"))
+            }
+            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+        }
+        val job = launch { agent.invoke("go") }
+        delay(1_000)
+        job.cancelAndJoin()
+        assertTrue(recorder.modelCalls().isEmpty(), recorder.events.toString())
+        val summary = recorder.events.last() as RunSummary
+        assertEquals(RunEnd.Cancelled, summary.end)
     }
 
     @Test

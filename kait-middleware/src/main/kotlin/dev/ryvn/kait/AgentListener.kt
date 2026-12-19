@@ -73,6 +73,8 @@ internal class ListenerMiddleware<C>(
         val attemptsBefore = currentCoroutineContext()[KaitRun]?.providerAttemptCount() ?: 0
         val response = try {
             handler(request)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             val record = ModelCallRecord(request.step, start.elapsedNow(), null, null, 0, e, attemptsSince(attemptsBefore))
             deliverAfterFailure(e) { listener.onModelCall(record, context) }
@@ -103,6 +105,8 @@ internal class ListenerMiddleware<C>(
         val start = timeSource.markNow()
         val result = try {
             handler(request)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             val record = ToolCallRecord(request.name, request.call.id, start.elapsedNow(), true, e)
             deliverAfterFailure(e) { listener.onToolCall(record, context) }
