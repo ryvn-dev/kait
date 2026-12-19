@@ -296,8 +296,10 @@ answer (tool-call responses skipped), never retried. Tripwire throws
 GuardrailTripwireException(guardrail, stage, reason); the message
 never contains the checked text. Under stream() the output check
 runs after the response completes, so its tokens were already
-delivered; the flow throws instead of emitting Completed. Context
-overloads take { text, context -> }.
+delivered; the flow throws instead of emitting Completed. With
+streamOnlyAcceptedText = true the text is held until the check
+passes, so a blocked answer sends no Token. Context overloads take
+{ text, context -> }.
 
 toolTimeoutMiddleware(timeout, perTool, onTimeout =
 ToolTimeoutBehavior.ErrorResult): cancels a slow tool and feeds the

@@ -222,4 +222,19 @@ class GuardrailMiddlewareTest {
             events,
         )
     }
+
+    @Test
+    fun `stream with streamOnlyAcceptedText sends no blocked token`() = runTest {
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.replyChunks("the", " secret", " plan"))
+            streamOnlyAcceptedText = true
+            middleware { use(outputGuardrailMiddleware("no-secrets", tripOn("secret"))) }
+        }
+        val events = mutableListOf<AgentEvent>()
+        val error = assertFailsWith<GuardrailTripwireException> {
+            agent.stream("go").collect { events += it }
+        }
+        assertEquals(GuardrailStage.Output, error.stage)
+        assertTrue(events.none { it is AgentEvent.Token }, "blocked text must not stream: $events")
+    }
 }

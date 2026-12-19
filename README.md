@@ -567,8 +567,10 @@ The output guardrail checks every final answer (responses that call
 tools are skipped) and is never retried. Under `invoke` a blocked
 answer is never returned. Under `stream()` the check runs after the
 response is complete, so its tokens were already delivered: the
-flow then throws instead of emitting `Completed`. Buffer tokens if a
-client must never see blocked text. Exception messages name the
+flow then throws instead of emitting `Completed`. If a client must
+never see blocked text, set `streamOnlyAcceptedText = true`: text is
+held until the check passes, so a blocked answer sends no `Token`.
+Exception messages name the
 guardrail and your reason, never the checked text.
 
 ### Tool timeouts, output limits, and write checks

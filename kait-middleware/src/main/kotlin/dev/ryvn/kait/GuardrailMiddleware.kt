@@ -16,11 +16,24 @@ public fun <C> inputGuardrailMiddleware(
     check: suspend (String, C) -> GuardrailResult,
 ): AgentMiddleware<C> = InputGuardrailMiddleware(name, check)
 
+/**
+ * Checks every final answer with [check]; responses that call tools are skipped.
+ * A [GuardrailResult.Tripwire] throws [GuardrailTripwireException] (stage
+ * [GuardrailStage.Output]) and is never retried; its message names the guardrail
+ * and the reason, never the checked text.
+ *
+ * Under `invoke` a blocked answer is never returned. Under `stream()` the check runs
+ * after the response is complete, so by default its `Token` events were already
+ * delivered and the flow throws instead of emitting `Completed`. Set
+ * `streamOnlyAcceptedText = true` on the agent when a client must never see
+ * blocked text: the text is then held until the check passes.
+ */
 public fun <C> outputGuardrailMiddleware(
     name: String,
     check: suspend (String) -> GuardrailResult,
 ): AgentMiddleware<C> = OutputGuardrailMiddleware(name) { text, _ -> check(text) }
 
+/** Like the overload above; [check] also receives the run context. */
 public fun <C> outputGuardrailMiddleware(
     name: String,
     check: suspend (String, C) -> GuardrailResult,
