@@ -158,13 +158,67 @@ val preflightConsumer = tasks.register<GradleBuild>("preflightConsumer") {
     mustRunAfter(buildableModules.map { "${it.path}:build" })
 }
 
+val preflightModulePath = tasks.register("preflightModulePath") {
+    group = "verification"
+    description = "Compiles a module-info.java that requires every jar in build/preflight-repo as an automatic module, so two published artifacts can never share a package."
+    val repository = preflightRepository
+    val artifacts = publishedModules.keys.map { it.removePrefix(":") }
+    val artifactVersion = project.version.toString()
+    val workDirectory = layout.buildDirectory.dir("preflight-module-path")
+    dependsOn(publishedModules.keys.map { "$it:publishAllPublicationsToPreflightRepository" })
+    mustRunAfter(buildableModules.map { "${it.path}:build" })
+    outputs.upToDateWhen { false }
+    doLast {
+        val jars = artifacts.map { artifact ->
+            repository.get().file("io/github/ryvn-dev/$artifact/$artifactVersion/$artifact-$artifactVersion.jar").asFile.also {
+                if (!it.isFile) throw GradleException("Published jar ${it.path} is missing; publishAllPublicationsToPreflightRepository should have written it.")
+            }
+        }
+        val modules = jars.associateWith { jar ->
+            java.lang.module.ModuleFinder.of(jar.toPath()).findAll().single().descriptor().name()
+        }
+        val duplicates = modules.values.groupBy { it }.filterValues { it.size > 1 }.keys
+        if (duplicates.isNotEmpty()) throw GradleException("Published jars share automatic module names $duplicates: $modules")
+        val work = workDirectory.get().asFile
+        work.deleteRecursively()
+        val source = work.resolve("src/module-info.java")
+        source.parentFile.mkdirs()
+        source.writeText(
+            "module kait.preflight.modulepath {\n" +
+                modules.values.sorted().joinToString("") { "    requires $it;\n" } +
+                "}\n",
+        )
+        val compiler = javax.tools.ToolProvider.getSystemJavaCompiler()
+            ?: throw GradleException("preflightModulePath needs a JDK with javac; Gradle is running on ${System.getProperty("java.home")}.")
+        val output = java.io.ByteArrayOutputStream()
+        val exit = compiler.run(
+            null, output, output,
+            "-d", work.resolve("classes").path,
+            "--module-path", jars.joinToString(File.pathSeparator) { it.path },
+            source.path,
+        )
+        val diagnostics = output.toString(Charsets.UTF_8)
+        if (exit != 0) {
+            val hint = if ("reads package" in diagnostics) {
+                "Two published artifacts contain the same package, which the Java module system rejects. " +
+                    "Move the classes into a package only their own module uses. "
+            } else {
+                ""
+            }
+            throw GradleException("${hint}javac --module-path failed for ${modules.values.sorted()}:\n$diagnostics")
+        }
+        logger.lifecycle("Module path: ${modules.values.sorted().joinToString()} resolve with no shared package.")
+    }
+}
+
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, ABI dumps of every library module, local publish, and a consumer smoke test."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, ABI dumps of every library module, local publish, a Java module-path check of the published jars, and a consumer smoke test."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
     dependsOn(":kait-core:checkCoreBudget")
     dependsOn(":kait-middleware:checkMiddlewareBudget")
     dependsOn(publishedModules.keys.map { "$it:checkKotlinAbi" })
+    dependsOn(preflightModulePath)
     dependsOn(preflightConsumer)
 }
