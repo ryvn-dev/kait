@@ -214,6 +214,19 @@ val preflightConsumer = tasks.register<GradleBuild>("preflightConsumer") {
     mustRunAfter(buildableModules.map { "${it.path}:build" })
 }
 
+val preflightApiConsumer = tasks.register<GradleBuild>("preflightApiConsumer") {
+    group = "verification"
+    description = "Builds a toy AgentRuntime against the published kait-api and kait-test alone and runs a capability through ModelPort and ToolPort."
+    dir = file("preflight/api-consumer")
+    tasks = listOf("test")
+    startParameter.projectProperties = mapOf(
+        "kaitRepository" to preflightRepository.get().asFile.toURI().toString(),
+        "kaitVersion" to version.toString(),
+    )
+    dependsOn(publishedModules.keys.map { "$it:publishAllPublicationsToPreflightRepository" })
+    mustRunAfter(buildableModules.map { "${it.path}:build" })
+}
+
 val preflightModulePath = tasks.register("preflightModulePath") {
     group = "verification"
     description = "Compiles a module-info.java that requires every jar in build/preflight-repo as an automatic module, so two published artifacts can never share a package."
@@ -269,7 +282,7 @@ val preflightModulePath = tasks.register("preflightModulePath") {
 
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, documentation snippets against compiled sources, the module manifest, local publish, a Java module-path check of the published jars, and a consumer smoke test."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, documentation snippets against compiled sources, the module manifest, local publish, a Java module-path check of the published jars, a consumer smoke test, and a toy runtime built on kait-api alone."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
     dependsOn(":kait-api:checkCoreBudget")
@@ -281,4 +294,5 @@ tasks.register("preflight") {
     dependsOn("checkModuleManifest")
     dependsOn(preflightModulePath)
     dependsOn(preflightConsumer)
+    dependsOn(preflightApiConsumer)
 }

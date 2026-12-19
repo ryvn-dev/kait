@@ -48,7 +48,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       # preflight: clean build and tests of every module (kait-store-jdbc and kait-mcp included),
       # core and middleware dependency budgets, checkKotlinAbi for every published module,
-      # local publish, the module-path check and the preflight/consumer project.
+      # local publish, the module-path check and the preflight/consumer and preflight/api-consumer projects.
       - run: ./gradlew --console=plain preflight scorecard reliabilityTable --continue
       - if: always()
         uses: actions/upload-artifact@v4
@@ -58,6 +58,7 @@ jobs:
             build/reports/scorecard.md
             build/reports/reliability.md
             build/preflight-consumer/test-results/test/
+            build/preflight-api-consumer/test-results/test/
             */build/test-results/test/
             examples/*/build/test-results/test/
           if-no-files-found: warn
