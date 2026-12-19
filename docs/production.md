@@ -93,8 +93,9 @@ Usage accounting follows what the run actually spent. Every provider
 response behind a `wrapModelCall` counts, however many times the wrapper
 calls its handler, and usage a wrapper adds to the response it returns
 (for its own side call, say) counts too: per field, the run is charged
-the larger of the provider total and the returned usage, so a wrapper
-cannot hide provider tokens by returning less. A cached response returned
+the provider total plus whatever the returned usage adds on top of the
+last provider response, so a wrapper cannot hide provider tokens by
+returning less. A cached response returned
 without calling the handler is charged exactly the usage it carries, so
 return `usage = null` (or `Usage()`) for a cache hit that should cost
 nothing.
@@ -380,7 +381,10 @@ call it is also attached to the original error as suppressed) unless
 you pass `onListenerFailure = ListenerFailureBehavior.Throw` for a
 mandatory audit sink. Cancellation always propagates and is not
 recorded as a failed model or tool call; `onRunEnd` still reports
-`RunEnd.Cancelled`.
+`RunEnd.Cancelled`. The run `timeout` is a failure, not a
+cancellation: a model call it cuts off is recorded as failed, with
+the `TimeoutCancellationException` as its error, and `onRunEnd` and
+`afterAgent` see `RunEnd.Failed` with a `KaitTimeoutException`.
 
 ### Long conversations
 

@@ -233,10 +233,10 @@ control result text and tool dispatch (removed tool calls do not
 run, no orphan tool results); afterAgent replacements reach the
 returned text, Completed, and saved history. Hooks cannot lower
 usage; the runtime keeps the larger count. Per model call, usage is
-charged per field as the larger of the summed provider usage (every
-handler call counts) and the usage on the response wrapModelCall
-returns, so wrapper-added usage counts and provider usage cannot be
-hidden. A cached response returned without calling handler is charged
+charged per field as the summed provider usage (every handler call
+counts) plus whatever the usage on the response wrapModelCall
+returns adds on top of the last provider response, so wrapper-added
+usage counts and provider usage cannot be hidden. A cached response returned without calling handler is charged
 exactly the usage it carries; return usage = null for a free hit.
 
 ModelResponse (what handler returns in wrapModelCall): message
@@ -337,8 +337,10 @@ One record per model call; built-in retries run inside it. A
 listener failure goes to onListenerError and never changes the run
 (on a failed call it is also added as suppressed) unless
 onListenerFailure = ListenerFailureBehavior.Throw. A call cancelled
-mid-flight is still recorded, with error set to the
-CancellationException; the cancellation propagates.
+mid-flight is not recorded, the cancellation propagates, and
+onRunEnd reports Cancelled. A model call cut off by the run timeout
+is recorded as failed (error is the TimeoutCancellationException),
+and onRunEnd and afterAgent see RunEnd.Failed(KaitTimeoutException).
 
 summarizationMiddleware(model, triggerTokens, keepMessages = 20,
 estimator, summaryPrompt, retries = 2, modelCallTimeout = null):
