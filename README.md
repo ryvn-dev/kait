@@ -2,10 +2,25 @@
 
 *Pronounced "kite".*
 
-**Kait makes Kotlin feel like it naturally gained AI ability.**
+**Kait — build agents at the speed of thought, in Kotlin.**
+
+Kait makes Kotlin feel like it naturally gained AI ability.
 You write ordinary Kotlin — coroutines, `Flow`, DSLs, data classes —
 and the agent runtime runs underneath it. The programming model is
 Kotlin; the execution model is Kait's problem, not yours.
+
+Kait's philosophy is unchanged — **Calm Technology, Agent
+Experience, and thinking-order writing** (below). "Speed of
+thought" is their expression, and the metric that measures them is
+**Time to First Correct Agent**:
+from a natural-language requirement to the first executable agent
+that passes its behaviour tests — measured in time and repair
+rounds, not lines of code. Ten lines a coding agent keeps getting
+wrong cost more than thirty it gets right first time. That is a
+hypothesis Kait is built to test, not a result it claims: whether
+coding agents actually reach a correct agent faster with Kait than
+with other frameworks is being measured, not asserted (see
+Roadmap).
 
 > Use intelligence where uncertainty exists. Use software
 > everywhere else.
@@ -46,9 +61,10 @@ is `@Serializable` on your own data classes.
 > gate, structured output, streaming, middleware hooks,
 > dynamic system prompts, tool retry in the tool contract, typed
 > model refusals, error codes, and the agent manifest.
-> What is being measured next: whether plain Kotlin coroutines
-> already express multi-agent orchestration, and how few decisions
-> the common scenario needs. See Roadmap.
+> What is being measured next: Time to First Correct Agent —
+> whether coding agents build correct agents faster with this
+> surface, including across follow-up changes, than with other
+> frameworks given their full official tooling. See Roadmap.
 >
 > Kait is an independent project, not affiliated with LangChain.
 
@@ -69,6 +85,87 @@ backend without adopting a whole new programming model:
   history.
 - **Testable.** A fake model ships with the toolkit, so your tests
   never need a network connection or an API key.
+
+## Three levels, one capability set
+
+Simple things in one line. Complex things composed freely. New
+agent architectures without reinventing the bottom layer. The same
+capabilities at three depths — not three runtimes:
+
+1. **Ready to use.** `createAgent { }` with typed tools, structured
+   output, streaming, middleware, and production-shaped defaults.
+   A booking agent is read tools for search and availability plus a
+   `writeTool` for the booking itself, whose required `allow` check
+   carries the user's confirmation and whose declared idempotency
+   key makes a retry safe:
+
+   ```kotlin
+   @Serializable
+   data class SearchHotels(val city: String, val checkIn: String, val checkOut: String)
+
+   @Serializable
+   data class CreateBooking(val hotelId: String, val requestId: String)
+
+   data class BookingCaller(val confirmed: Boolean)
+
+   val bookingAgent = createAgent<BookingCaller> {
+       model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+       tools {
+           readTool<SearchHotels>("search_hotels", "Search hotels by city and dates") { input ->
+               hotels.search(input)
+           }
+           writeTool<CreateBooking>(
+               "booking.create", "Create a booking after the user confirms",
+               allow = { input, caller ->
+                   if (caller.confirmed && input.requestId.isNotBlank()) {
+                       ToolDecision.Allow
+                   } else {
+                       ToolDecision.Deny("booking needs user confirmation")
+                   }
+               },
+               idempotencyKey = { input, _ -> input.requestId },
+           ) { input, _, key -> bookings.createOnce(input, key) }
+       }
+   }
+   ```
+
+   Multi-turn history and Ktor JSON/SSE routes come from the
+   checkpointer and `kait-ktor`; see below. Mock providers and
+   `FakeModel` make the POC runnable before any real booking API
+   exists.
+2. **Composable.** Replace one part, keep the rest: parallel
+   searches across sources are ordinary `coroutineScope` + `async`,
+   a planner is a structured-output invoke, an evaluator is a
+   function. No parallel-agent node to learn; the framework
+   manages, observes, cancels, and tests the calls.
+3. **Kotlin primitives.** Research-grade architectures are plain
+   `suspend` functions over the same model, tool, budget, and
+   streaming contracts — no new graph node, no core change — and a
+   proven composition can be packaged back up as a ready-to-use
+   strategy for the next developer.
+
+Features exist at different maturity levels, and the level is
+always labelled: **stable components** (the shipped surface above),
+**recipes** (complete copy-and-modify examples such as
+`examples/react-chat`; a recipe registry with versioned,
+compiling entries is roadmap), and **labs** (research strategies
+that may change without the stable API's compatibility promise;
+roadmap, not shipped). Rich features and low abstraction burden
+are separate axes: a missing capability forces a coding agent to
+reinvent it inconsistently, so breadth itself is an AX feature —
+as long as each feature states its maturity.
+
+Discovery is part of the product, because an API a coding agent
+cannot find might as well not exist. Shipped today: this README
+with compiling examples, `AGENTS.md`, `llms.txt` / `llms-full.txt`,
+the experimental agent manifest (`agent.manifestJson()`), typed
+contracts that fail at compile or registration time, and
+diagnostics that name the fix. Roadmap, not shipped: task-oriented
+skills for coding agents, a recipe registry, and a capability
+manifest covering what Kait does *not* have yet, so agents stop
+inventing APIs. Correct usage should come from discoverable APIs,
+strong types, executable examples, and contract tests — not from
+remembering a long best-practices document.
 
 ## Quickstart
 
@@ -801,7 +898,8 @@ tools that do not compile without an `allow` check, standardized
 `KAIT-E*` error codes, and an
 experimental agent manifest (`agent.manifestJson()`, opt-in).
 Whether weaker coding agents succeed more often with this surface
-is being measured, not claimed; see Roadmap.
+— Time to First Correct Agent, including follow-up changes — is
+being measured, not claimed; see Roadmap.
 
 **How fast is it?** Framework overhead is measured against LangChain
 Python and TypeScript with fake models (no API calls) in
@@ -849,12 +947,27 @@ agent manifest, in-memory checkpointer, OpenAI provider
 middleware, and a fake model for tests. Pre-release; not yet on
 Maven Central.
 
-Being measured before anything else is promised: whether plain
-Kotlin coroutines already express multi-agent orchestration
-(`experiments/no-dsl-orchestration`), how many decisions the common
-Ktor scenario requires, and whether weaker coding agents build
-correct agents more often with a Kotlin-native surface than with a
-framework DSL. New public concepts wait for those results.
+Being measured before anything else is promised: Time to First
+Correct Agent — a booking-agent benchmark in five stages (mock
+search agent; parallel multi-source search with bounded
+concurrency; multi-turn date changes; confirmed, idempotent
+booking creation; Ktor SSE with error recovery and redaction),
+run with coding agents on Kait and on other frameworks with their
+full official docs, skills, and templates, scoring compile and
+first-test success, repair rounds, framework boilerplate, and
+tool-contract violations at each stage. Also measured: whether
+plain Kotlin coroutines already express multi-agent orchestration
+(`experiments/no-dsl-orchestration`) and how many decisions the
+common Ktor scenario requires. New public concepts wait for those
+results; runtime correctness fixes and labelled recipes/labs work
+proceed in parallel, and anything touching real writes must pass
+the core safety contracts first.
+
+Roadmap, not shipped: ready-made strategies beyond the built-in
+loop (plan-and-execute, reflection, supervisor), memory and RAG
+components, a recipe registry, task-oriented coding-agent skills,
+a capability manifest of absent features, and labs research
+implementations. Do not generate code using them yet.
 
 Explicit non-goals for core: RAG catalogs, dozens of providers or
 integrations, vector stores, graph designers, hosted UI.

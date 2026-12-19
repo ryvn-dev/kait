@@ -72,6 +72,14 @@ data class AccountInput(val accountId: String)
 
 data class RequestContext(val userId: String, val tenantId: String)
 
+@Serializable
+private data class SearchHotels(val city: String, val checkIn: String, val checkOut: String)
+
+@Serializable
+private data class CreateBooking(val hotelId: String, val requestId: String)
+
+private data class BookingCaller(val confirmed: Boolean)
+
 class ReadmeExamplesTest {
 
     @Test
@@ -603,5 +611,49 @@ class ReadmeExamplesTest {
         val toolResult = model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
         assertEquals("account a-1 in tenant-1", toolResult.text)
         assertEquals(listOf("user-1:1"), logged)
+    }
+
+    @Test
+    fun `booking agent example`() = runTest {
+        val hotels = object {
+            fun search(input: SearchHotels) = "hotel-1 in ${input.city}"
+        }
+        val created = mutableListOf<String>()
+        val bookings = object {
+            fun createOnce(input: CreateBooking, key: String): String {
+                created += key
+                return "booked ${input.hotelId} ($key)"
+            }
+        }
+        val bookingAgent = createAgent<BookingCaller> {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("search_hotels", buildJsonObject {
+                    put("city", "Taipei"); put("checkIn", "2027-01-10"); put("checkOut", "2027-01-12")
+                }),
+                FakeStep.toolCall("booking.create", buildJsonObject {
+                    put("hotelId", "hotel-1"); put("requestId", "req-1")
+                }),
+                FakeStep.reply("Booked hotel-1."),
+            )
+            tools {
+                readTool<SearchHotels>("search_hotels", "Search hotels by city and dates") { input ->
+                    hotels.search(input)
+                }
+                writeTool<CreateBooking>(
+                    "booking.create", "Create a booking after the user confirms",
+                    allow = { input, caller ->
+                        if (caller.confirmed && input.requestId.isNotBlank()) {
+                            ToolDecision.Allow
+                        } else {
+                            ToolDecision.Deny("booking needs user confirmation")
+                        }
+                    },
+                    idempotencyKey = { input, _ -> input.requestId },
+                ) { input, _, key -> bookings.createOnce(input, key) }
+            }
+        }
+        val result = bookingAgent.invoke("Book it", context = BookingCaller(confirmed = true))
+        assertEquals(listOf("req-1"), created)
+        assertEquals("Booked hotel-1.", result.text)
     }
 }
