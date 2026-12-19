@@ -225,7 +225,7 @@ class OpenAiWireEdgeCaseTest {
         val rateError = assertFailsWith<RateLimitException> {
             rateModel.complete(request(rateModel))
         }
-        assertEquals(7, rateError.retryAfter.inWholeSeconds)
+        assertEquals(7, rateError.retryAfter?.inWholeSeconds)
 
         val badEngine = MockEngine {
             respond(

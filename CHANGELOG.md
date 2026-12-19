@@ -431,6 +431,12 @@ pre-release build; see also Upgrading below):
   negative `initialBackoff` or `maxBackoff` at construction with
   `KaitConfigurationException` (KAIT-E214) instead of retrying with
   no wait.
+- `RateLimitException.retryAfter` is a `Duration?` and defaults to
+  null: an unknown provider delay is no longer reported as 1 s. The
+  retry middleware honours a positive hint (capped by
+  `maxRetryAfter`) and otherwise uses its normal jittered backoff;
+  the OpenAI model reports a missing or unreadable `Retry-After` as
+  null. kait-ktor still sends no `Retry-After` header.
 
 ### Fixed
 
@@ -519,6 +525,11 @@ Source breaks (code must change):
   are `@ExperimentalKaitApi`: add
   `@OptIn(ExperimentalKaitApi::class)` where you use them.
 
+- `RateLimitException.retryAfter` is nullable: `delay(e.retryAfter)`
+  becomes `delay(e.retryAfter ?: fallback)`, and
+  `e.retryAfter.inWholeSeconds` becomes
+  `e.retryAfter?.inWholeSeconds`.
+
 Binary breaks (source still compiles, old compiled callers do not):
 
 - `AgentEvent` variants gained envelope properties (`runId`,
@@ -580,6 +591,9 @@ Behaviour breaks (same code, different result):
 - `RetryMiddleware(initialBackoff = Duration.ZERO)` (or a zero or
   negative `maxBackoff`) now fails with KAIT-E214; pass a positive
   duration, or `retries = 0` to turn retries off.
+- `RateLimitException()` without a delay, and an OpenAI 429 without
+  a readable `Retry-After`, now retry after the normal backoff
+  (200 ms doubling to at most 5 s, jittered) instead of 1 s.
 
 ### Known limitations
 

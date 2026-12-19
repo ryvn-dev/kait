@@ -64,7 +64,7 @@ Transitive dependencies of note:
 | Refusal | none | Koog 1.4.0's assistant message has no refusal field, so `refusal` is always null. |
 | `ToolSpec` JSON schema | `ToolDescriptor` | Objects, arrays, strings, string enums, integers, numbers, booleans and `anyOf`. Any other keyword fails when the port is built instead of being dropped. |
 | `ToolDescriptor` | `ToolSpec` JSON schema | Clean, round trip tested. |
-| Provider failure | `ProviderException`, `RateLimitException` | The HTTP status is read from `KoogHttpClientException` in the cause chain. 429 is a `RateLimitException` with Kait's default `retryAfter` of 1 s, because Koog 1.4.0 does not expose `Retry-After`. The Koog exception stays as the cause. |
+| Provider failure | `ProviderException`, `RateLimitException` | The HTTP status is read from `KoogHttpClientException` in the cause chain. 429 is a `RateLimitException` with `retryAfter = null` (unknown), because Koog 1.4.0 does not expose `Retry-After`; Kait's retry then uses its normal backoff. The Koog exception stays as the cause. |
 | Streaming | `executeStreaming` | Not used: `ModelPort` has no streaming member. |
 | Tool admission | before `ToolBase.execute` | Kait's `Tool.admit` decides first. A denied, unknown or undecodable write never reaches the Koog tool. |
 | Operation id | `ToolCallMetadata` | `runId:index` plus the idempotency key. Koog `Tool` and `SimpleTool` subclasses run, but in Koog 1.4.0 their `execute(args)` does not receive the metadata. |
@@ -105,8 +105,6 @@ asserts each value.
 - `gated` is one flag for the allow check, restrictions and
   `wrapToolCall`, so a port that runs only the allow check must say
   false.
-- `RateLimitException.retryAfter` is not nullable, so an unknown
-  `Retry-After` becomes Kait's 1 s default.
 - `Message.ToolResult` has no tool name.
 - `Tool` and `ToolAdmission` have internal constructors, so the bridge
   registers each Koog tool through `ToolsBuilder.externalTool`.

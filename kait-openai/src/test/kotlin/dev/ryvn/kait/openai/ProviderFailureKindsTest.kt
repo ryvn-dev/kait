@@ -20,7 +20,9 @@ import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalKaitApi::class)
 class ProviderFailureKindsTest {
@@ -94,6 +96,16 @@ class ProviderFailureKindsTest {
         val chatModel = model(failing(HttpStatusCode.TooManyRequests))
         val error = assertFailsWith<RateLimitException> { chatModel.complete(request(chatModel)) }
         assertEquals("KAIT-E302", error.code)
+    }
+
+    @Test
+    fun `http 429 without a readable Retry-After has an unknown retry delay`() = runTest {
+        val chatModel = model(failing(HttpStatusCode.TooManyRequests))
+        val error = assertFailsWith<RateLimitException> { chatModel.complete(request(chatModel)) }
+        assertNull(error.retryAfter)
+        assertNull(parseRetryAfter(null))
+        assertNull(parseRetryAfter("soon"))
+        assertEquals(3.seconds, parseRetryAfter("3"))
     }
 
     @Test

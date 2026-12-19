@@ -106,7 +106,7 @@ class OpenAiRequestOptionsTest {
         val error = kotlin.test.assertFailsWith<dev.ryvn.kait.RateLimitException> {
             model.complete(request(model, objectSchema))
         }
-        assertTrue(error.retryAfter in 80.seconds..90.seconds)
+        assertTrue(kotlin.test.assertNotNull(error.retryAfter) in 80.seconds..90.seconds)
     }
 
     @Test

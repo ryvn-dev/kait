@@ -38,6 +38,11 @@ Explicit mappings by KAIT code:
 `KAIT-E301` is retryable when the provider status is absent, 429, or
 5xx; otherwise it is not retryable.
 
+The routes send no `Retry-After` header, including for `KAIT-E302`:
+the provider's delay (`RateLimitException.retryAfter`) may be
+unknown, and when it is known the server's own retry has already
+used it, so clients use their own backoff.
+
 KAIT-E128 to KAIT-E130 come from the experimental run routes
 (`kaitRuns`): an observer asked for events the run no longer keeps,
 a start reused a run id with a different request, or the run was

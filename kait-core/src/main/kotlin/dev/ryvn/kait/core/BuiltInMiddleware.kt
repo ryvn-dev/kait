@@ -80,8 +80,9 @@ public class RetryMiddleware<C>(
     }
 
     private fun backoff(e: Exception, attempt: Int): Duration {
-        if (e is RateLimitException && e.retryAfter > Duration.ZERO) {
-            return minOf(e.retryAfter, maxRetryAfter)
+        val retryAfter = (e as? RateLimitException)?.retryAfter
+        if (retryAfter != null && retryAfter > Duration.ZERO) {
+            return minOf(retryAfter, maxRetryAfter)
         }
         val exponential = initialBackoff.inWholeMilliseconds shl min(attempt, 10)
         val capped = min(exponential, maxBackoff.inWholeMilliseconds)

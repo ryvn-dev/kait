@@ -278,7 +278,7 @@ for the runtime; every other artifact has its own subpackage
 - Memory: `Checkpointer` interface + `InMemoryCheckpointer`, keyed by
   `conversationId`, with message-count trimming.
 - Errors: sealed `KaitException` — `ProviderException` (HTTP status and
-  response summary), `RateLimitException` (with `retryAfter`),
+  response summary), `RateLimitException` (with `retryAfter`, null when the provider gave none),
   `ToolException`, `MaxStepsExceededException`, `LimitExceededException`,
   `StructuredOutputException`, `KaitTimeoutException`,
   `CheckpointException`, and from production middleware

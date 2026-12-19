@@ -82,6 +82,28 @@ class RetryCapAndUnmanagedPortTest {
         assertTrue(elapsed in 50..100, "elapsed ${elapsed}ms")
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `rate limit with an unknown retry delay waits the default backoff`() = runTest {
+        var attempts = 0
+        val middleware = retryMiddleware<Unit>(
+            maxRetries = 1,
+            initialBackoff = 100.milliseconds,
+            maxBackoff = 100.milliseconds,
+        )
+        val request = ModelRequest(model = FakeModel.scripted("ok"), messages = emptyList())
+        val startedAt = currentTime
+        val response = middleware.wrapModelCall(request, Unit) {
+            attempts++
+            if (attempts == 1) throw RateLimitException()
+            ModelResponse(Message.Assistant("ok"), Usage(), FinishReason.Stop)
+        }
+        assertEquals("ok", response.message.text)
+        assertEquals(2, attempts)
+        val elapsed = currentTime - startedAt
+        assertTrue(elapsed in 50..100, "elapsed ${elapsed}ms")
+    }
+
     @Test
     fun `unmanaged tool port rejects duplicate tool names`() {
         fun lookup(): Tool = ToolsBuilder<Any?>().apply {

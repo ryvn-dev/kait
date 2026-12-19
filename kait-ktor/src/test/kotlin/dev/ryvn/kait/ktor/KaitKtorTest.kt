@@ -25,6 +25,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.application.Application
@@ -51,6 +52,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -225,6 +227,7 @@ class KaitKtorTest {
         val limited = postChat("""{"message":"Hi"}""")
         assertEquals(HttpStatusCode.TooManyRequests, limited.status)
         assertTrue(limited.bodyAsText().contains(""""type":"rate_limited""""))
+        assertNull(limited.headers[HttpHeaders.RetryAfter])
     }
 
     @Test

@@ -199,7 +199,8 @@ suspend fun main() {
   `modelCallTimeout` to bound each provider request (on a stream, the
   wait for each next chunk, not collector time; retried like a
   network failure, then `KaitTimeoutException` with `perModelCall`).
-- Retries: `RateLimitException` (429, honours Retry-After up to 60 s)
+- Retries: `RateLimitException` (429, honours Retry-After up to 60 s;
+  `retryAfter` is null without one, then the normal backoff applies)
   and `ProviderException` with 5xx or no status; up to `retries + 1`
   provider requests per model call. The built-in retry is the
   innermost `wrapModelCall`, so hooks and listeners see one model

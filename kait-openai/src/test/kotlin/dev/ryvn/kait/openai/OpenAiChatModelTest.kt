@@ -265,7 +265,7 @@ class OpenAiChatModelTest {
         }
         val model = modelWith(engine)
         val error = assertFailsWith<RateLimitException> { model.complete(request(model)) }
-        assertEquals(7, error.retryAfter.inWholeSeconds)
+        assertEquals(7, error.retryAfter?.inWholeSeconds)
         assertTrue(error.message!!.contains("Slow down"))
     }
 

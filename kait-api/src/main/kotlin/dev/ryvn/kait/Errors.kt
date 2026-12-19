@@ -1,7 +1,6 @@
 package dev.ryvn.kait
 
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 @RequiresOptIn(
     message = "This API is experimental and may change before 1.0.",
@@ -57,11 +56,15 @@ public class ProviderException(
     cause: Throwable? = null,
 ) : KaitException(message, cause, code = "KAIT-E301")
 
-/** Provider rate limit hit (KAIT-E302); retry after [retryAfter]. */
+/** Provider rate limit hit (KAIT-E302); retry after [retryAfter] when the provider said how long to wait. */
 public class RateLimitException(
-    /** Suggested delay before retrying; default 1 second. */
-    public val retryAfter: Duration = 1.seconds,
-    message: String = "Rate limited by provider; retry after $retryAfter.",
+    /** Delay the provider asked for before retrying, or null (the default) when it gave none or none could be read. */
+    public val retryAfter: Duration? = null,
+    message: String = if (retryAfter == null) {
+        "Rate limited by provider; it gave no retry delay."
+    } else {
+        "Rate limited by provider; retry after $retryAfter."
+    },
     cause: Throwable? = null,
 ) : KaitException(message, cause, code = "KAIT-E302")
 

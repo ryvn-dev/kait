@@ -812,9 +812,9 @@ public final class dev/ryvn/kait/ProviderException : dev/ryvn/kait/KaitException
 
 public final class dev/ryvn/kait/RateLimitException : dev/ryvn/kait/KaitException {
 	public fun <init> ()V
-	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getRetryAfter-UwyO8pc ()J
+	public synthetic fun <init> (Lkotlin/time/Duration;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlin/time/Duration;Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getRetryAfter-FghU774 ()Lkotlin/time/Duration;
 }
 
 public final class dev/ryvn/kait/RunBudget {

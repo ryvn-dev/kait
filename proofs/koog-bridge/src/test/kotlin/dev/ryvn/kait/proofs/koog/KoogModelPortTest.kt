@@ -151,6 +151,7 @@ class KoogModelPortTest {
         assertSame(serverError, server.cause)
         assertTrue(server.message!!.startsWith("KAIT-E301: Koog prompt executor failed with HTTP 502"))
         assertSame(rateLimited, limit.cause)
+        assertNull(limit.retryAfter)
         assertNull(lost.statusCode)
         assertNull(other.statusCode)
         assertIs<IllegalStateException>(other.cause)

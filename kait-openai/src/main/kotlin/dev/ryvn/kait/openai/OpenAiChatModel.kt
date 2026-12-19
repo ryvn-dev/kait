@@ -950,7 +950,7 @@ public class OpenAiChatModel(
 internal fun parseRetryAfter(
     header: String?,
     now: java.time.Instant = java.time.Instant.now(),
-): kotlin.time.Duration {
+): kotlin.time.Duration? {
     val value = header?.trim().orEmpty()
     value.toLongOrNull()?.let { return it.coerceAtLeast(0).seconds }
     val date = runCatching {
@@ -958,7 +958,7 @@ internal fun parseRetryAfter(
             value,
             java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
         ).toInstant()
-    }.getOrNull() ?: return 1.seconds
+    }.getOrNull() ?: return null
     val millis = java.time.Duration.between(now, date).toMillis()
     return (millis.coerceAtLeast(0) / 1000).seconds
 }

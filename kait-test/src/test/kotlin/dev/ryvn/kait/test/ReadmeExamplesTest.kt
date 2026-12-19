@@ -196,7 +196,7 @@ class ReadmeExamplesTest {
                         return handler(request)
                     } catch (e: RateLimitException) {
                         lastError = e
-                        delay(e.retryAfter)
+                        delay(e.retryAfter ?: 1.seconds)
                     }
                 }
                 throw lastError!!

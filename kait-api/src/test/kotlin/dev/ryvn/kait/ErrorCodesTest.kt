@@ -1,11 +1,21 @@
 package dev.ryvn.kait
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.seconds
 
 class ErrorCodesTest {
+    @Test
+    fun `a rate limit without a provider hint has no retry delay`() {
+        val unknown = RateLimitException()
+        assertNull(unknown.retryAfter)
+        assertTrue("no retry delay" in unknown.message!!, unknown.message)
+        assertEquals(7.seconds, RateLimitException(7.seconds).retryAfter)
+        assertTrue("retry after 7s" in RateLimitException(7.seconds).message!!)
+    }
+
     @Test
     fun `every exception carries a stable code in its band`() {
         val result = AgentResult("done", emptyList(), Usage(), FinishReason.Stop)

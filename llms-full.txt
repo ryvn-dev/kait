@@ -514,7 +514,8 @@ TimeoutCancellationException is a CancellationException, is not
 retried, and leaves invoke as a cancellation.
 
 Retries (retries = 3): RateLimitException (429, waits Retry-After up
-to 60 s) and ProviderException with a 5xx status or no status
+to 60 s; retryAfter is null without one, then the normal backoff
+applies) and ProviderException with a 5xx status or no status
 (network failure, unreadable response); never other 4xx,
 cancellation, or a stream after its first chunk. Up to retries + 1
 provider requests per model call, backoff from 200 ms doubling to at
@@ -541,7 +542,7 @@ execute. agent.manifestJson() returns the schemaVersion 1 agent
 manifest (kind kait.agent-manifest; per tool writes/allow/
 idempotencyKey/retryMaxAttempts; top-level restrictions).
 Exceptions: ProviderException(statusCode),
-RateLimitException(retryAfter), ToolException,
+RateLimitException(retryAfter: Duration?), ToolException,
 MaxStepsExceededException, LimitExceededException,
 StructuredOutputException, KaitTimeoutException(timeout),
 CheckpointException (carries the completed AgentResult when saving
