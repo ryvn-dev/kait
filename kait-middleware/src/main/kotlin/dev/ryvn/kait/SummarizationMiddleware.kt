@@ -83,9 +83,19 @@ internal class SummarizationMiddleware<C>(
     }
 
     private suspend fun summarize(request: ModelRequest): ModelResponse {
-        val bound = modelCallTimeout ?: return request.model.complete(request)
-        return withTimeoutOrNull(bound) { request.model.complete(request) }
-            ?: throw KaitTimeoutException(bound, perModelCall = true)
+        checkBudgetScope()
+        val bound = modelCallTimeout
+        val response = if (bound == null) {
+            request.model.complete(request)
+        } else {
+            withTimeoutOrNull(bound) { request.model.complete(request) }
+                ?: throw KaitTimeoutException(bound, perModelCall = true)
+        }
+        chargeBudgetScope(
+            response.usage
+                ?: Usage(estimator.estimate(request.messages), estimator.estimate(listOf(response.message))),
+        )
+        return response
     }
 
     private fun cutIndex(messages: List<Message>): Int? =

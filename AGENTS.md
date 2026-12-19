@@ -48,7 +48,9 @@ machine-readable summary.
 - `kait-middleware` holds middleware that can be written against
   kait-core's public API (guardrails, tool timeout and output limit,
   listener, summarization). It depends only on kait-core and uses no
-  `internal` member; exceptions stay in kait-core because
+  `internal` member except the budget-scope entry
+  (`checkBudgetScope`/`chargeBudgetScope`, friend module) so
+  summarization model calls obey `withBudget`; exceptions stay in kait-core because
   `KaitException` is sealed. Same package `dev.ryvn.kait`.
 - Provider specifics (reasoning effort, extra request fields, auth)
   belong in the provider module (`kait-openai`) as typed options or

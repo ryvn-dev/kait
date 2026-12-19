@@ -607,4 +607,21 @@ class SummarizationMiddlewareTest {
             store.load("t1"),
         )
     }
+
+    @Test
+    fun `summary call is charged to the enclosing budget scope`() = runTest {
+        val summarizer = FakeModel.scripted("S1")
+        val model = FakeModel.scripted("r4")
+        val store = checkpointerWith("t1", history)
+        val agent = createAgent {
+            this.model = model
+            checkpointer = store
+            middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
+        }
+        assertFailsWith<BudgetExceededException> {
+            withBudget(maxTokens = 14) { agent.invoke("u4", conversationId = "t1") }
+        }
+        assertEquals(1, summarizer.requests.size)
+        assertTrue(model.requests.isEmpty())
+    }
 }

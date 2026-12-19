@@ -6,6 +6,11 @@ plugins {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        freeCompilerArgs.add(
+            "-Xfriend-paths=" +
+                project(":kait-core").layout.buildDirectory
+                    .dir("classes/kotlin/main").get().asFile.absolutePath,
+        )
     }
 }
 
