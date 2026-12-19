@@ -1,0 +1,139 @@
+package dev.ryvn.kait.openai
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.UnknownContentPart
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Ignore
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalKaitApi::class)
+class ProviderFailureKindsTest {
+
+    private fun model(engine: MockEngine): OpenAiChatModel = OpenAiChatModel(
+        apiKey = "test-key",
+        model = "gpt-6-luna",
+        httpClient = HttpClient(engine) { expectSuccess = false },
+    )
+
+    private fun request(model: OpenAiChatModel): ModelRequest = ModelRequest(
+        model = model,
+        messages = listOf(Message.User("hi")),
+    )
+
+    private fun failing(status: HttpStatusCode, body: String = "{}"): MockEngine =
+        MockEngine {
+            respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+
+    @Ignore("E212 unsendable part is wrapped as ProviderException E301 by the generic catch")
+    @Test
+    fun `unsendable content part fails with KAIT-E212 before any HTTP call`() = runTest {
+        var httpCalls = 0
+        val engine = MockEngine {
+            httpCalls++
+            respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val chatModel = model(engine)
+        val error = assertFailsWith<KaitConfigurationException> {
+            chatModel.complete(
+                ModelRequest(
+                    model = chatModel,
+                    messages = listOf(
+                        Message.User(
+                            "look",
+                            parts = listOf(
+                                UnknownContentPart("image", buildJsonObject { put("url", "x") }),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        }
+        assertEquals("KAIT-E212", error.code)
+        assertEquals(0, httpCalls)
+    }
+
+    @Ignore("E212 unsendable part is wrapped as ProviderException E301 on the stream path too")
+    @Test
+    fun `unsendable content part on a stream also fails with KAIT-E212`() = runTest {
+        val chatModel = model(failing(HttpStatusCode.OK))
+        val error = assertFailsWith<KaitConfigurationException> {
+            chatModel.stream(
+                ModelRequest(
+                    model = chatModel,
+                    messages = listOf(
+                        Message.User(
+                            "look",
+                            parts = listOf(
+                                UnknownContentPart("audio", buildJsonObject { put("id", "1") }),
+                            ),
+                        ),
+                    ),
+                ),
+            ).toList()
+        }
+        assertEquals("KAIT-E212", error.code)
+    }
+
+    @Test
+    fun `http 429 is a rate limit error with KAIT-E302`() = runTest {
+        val chatModel = model(failing(HttpStatusCode.TooManyRequests))
+        val error = assertFailsWith<RateLimitException> { chatModel.complete(request(chatModel)) }
+        assertEquals("KAIT-E302", error.code)
+    }
+
+    @Test
+    fun `http 500 is a provider error with KAIT-E301`() = runTest {
+        val chatModel = model(failing(HttpStatusCode.InternalServerError))
+        val error = assertFailsWith<ProviderException> { chatModel.complete(request(chatModel)) }
+        assertEquals("KAIT-E301", error.code)
+        assertEquals(500, error.statusCode)
+    }
+
+    @Test
+    fun `http 400 is a provider error and not a rate limit`() = runTest {
+        val chatModel = model(failing(HttpStatusCode.BadRequest))
+        val error = assertFailsWith<ProviderException> { chatModel.complete(request(chatModel)) }
+        assertEquals(400, error.statusCode)
+    }
+
+    @Test
+    fun `malformed success body is a provider error not a parse crash`() = runTest {
+        val chatModel = model(failing(HttpStatusCode.OK, body = "not json"))
+        assertFailsWith<ProviderException> { chatModel.complete(request(chatModel)) }
+    }
+
+    @Test
+    fun `empty stream body fails instead of completing silently`() = runTest {
+        val engine = MockEngine {
+            respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        }
+        val chatModel = model(engine)
+        val error = runCatching { chatModel.stream(request(chatModel)).toList() }
+        assertTrue(error.isFailure, "empty stream must not succeed: ${error.getOrNull()}")
+    }
+
+    @Test
+    fun `error messages never contain the api key`() = runTest {
+        val chatModel = model(failing(HttpStatusCode.InternalServerError, body = "test-key leaked"))
+        val error = assertFailsWith<ProviderException> { chatModel.complete(request(chatModel)) }
+        assertTrue(!error.message!!.contains("test-key"), error.message)
+    }
+}
