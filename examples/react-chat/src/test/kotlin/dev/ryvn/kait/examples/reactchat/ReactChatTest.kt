@@ -13,14 +13,28 @@ import io.ktor.server.testing.testApplication
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.fail
 import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+/** Polls [probe] until it returns a value; fails with [what] when [timeoutMillis] passes first. */
+private fun <T : Any> pollFor(what: String, timeoutMillis: Long = 5_000, probe: () -> T?): T {
+    val deadline = System.currentTimeMillis() + timeoutMillis
+    while (true) {
+        probe()?.let { return it }
+        if (System.currentTimeMillis() > deadline) fail("Timed out after $timeoutMillis ms waiting for $what")
+        Thread.sleep(25)
+    }
+}
+
+private fun pollUntil(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
+    pollFor(what, timeoutMillis) { if (condition()) Unit else null }
+}
 
 class ReactChatTest {
 
@@ -53,14 +67,10 @@ class ReactChatTest {
                 setBody("""{"message":"check sales and order more chicken"}""")
             }.bodyAsText()
         }
-        var run: RunState? = null
-        repeat(200) {
-            run = store.latest()
-            if (run?.snapshot()?.toString()?.contains("awaiting_approval") == true) return@repeat
-            Thread.sleep(25)
+        val run = pollFor("a run awaiting approval") {
+            store.latest()?.takeIf { it.snapshot().toString().contains("awaiting_approval") }
         }
-        assertNotNull(run)
-        val runId = run!!.id
+        val runId = run.id
         val snapshot = client.get("/runs/$runId").bodyAsText()
         assertContains(snapshot, "\"status\":\"awaiting_approval\"")
         assertContains(snapshot, "create_purchase_order")
@@ -91,16 +101,10 @@ class ReactChatTest {
     fun `denied approval never executes the write`() = testApplication {
         val store = RunStore()
         val run = store.start("order chicken") { reactAgent(offlineModel(it)) }
-        repeat(200) {
-            if (run.snapshot().toString().contains("awaiting_approval")) return@repeat
-            Thread.sleep(25)
-        }
+        pollUntil("the run awaits approval") { run.snapshot().toString().contains("awaiting_approval") }
         assertContains(run.snapshot().toString(), "awaiting_approval")
         assertEquals(true, store.decide(run.id, false))
-        repeat(200) {
-            if (run.snapshot().toString().contains("\"status\":\"completed\"")) return@repeat
-            Thread.sleep(25)
-        }
+        pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
         val snapshot = run.snapshot().toString()
         assertContains(snapshot, "\"status\":\"completed\"")
         assertContains(snapshot, "a human declined the order")
@@ -123,10 +127,7 @@ class ReactChatTest {
             FakeStep.reply("Done."),
         )
         val run = store.start("order chicken") { reactAgent(model) }
-        repeat(200) {
-            if (run.snapshot().toString().contains("\"status\":\"completed\"")) return@repeat
-            Thread.sleep(25)
-        }
+        pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
         val snapshot = run.snapshot().toString()
         assertContains(snapshot, "\"status\":\"completed\"")
         assertContains(snapshot, "quantity must be between 1 and 500")
@@ -148,10 +149,7 @@ class ReactChatTest {
         val store = RunStore()
         application { reactChatModule(store) }
         val run = store.start("order chicken") { reactAgent(offlineModel(it)) }
-        repeat(200) {
-            if (run.snapshot().toString().contains("awaiting_approval")) return@repeat
-            Thread.sleep(25)
-        }
+        pollUntil("the run awaits approval") { run.snapshot().toString().contains("awaiting_approval") }
         assertContains(run.snapshot().toString(), "awaiting_approval")
         assertEquals(false, run.snapshot().toString().contains(run.approvalToken))
 
@@ -187,10 +185,7 @@ class ReactChatTest {
     fun `finished runs are evicted from the store`() = testApplication {
         val store = RunStore(finishedRetention = Duration.ZERO)
         val run = store.start("hello") { reactAgent(offlineModel(it)) }
-        repeat(200) {
-            if (store.get(run.id) == null) return@repeat
-            Thread.sleep(25)
-        }
+        pollUntil("the run is evicted") { store.get(run.id) == null }
         assertContains(run.snapshot().toString(), "\"status\":\"completed\"")
         assertNull(store.get(run.id))
     }
@@ -200,10 +195,7 @@ class ReactChatTest {
         val store = RunStore()
         val model = FakeModel.ofSteps(FakeStep.error(IllegalStateException("db password is hunter2")))
         val run = store.start("hello") { reactAgent(model) }
-        repeat(200) {
-            if (run.snapshot().toString().contains("\"status\":\"failed\"")) return@repeat
-            Thread.sleep(25)
-        }
+        pollUntil("the run fails") { run.snapshot().toString().contains("\"status\":\"failed\"") }
         val snapshot = run.snapshot().toString()
         assertContains(snapshot, "\"status\":\"failed\"")
         assertContains(snapshot, "The run failed.")
