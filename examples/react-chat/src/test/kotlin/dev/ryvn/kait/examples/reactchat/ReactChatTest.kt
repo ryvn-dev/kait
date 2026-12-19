@@ -1,5 +1,8 @@
 package dev.ryvn.kait.examples.reactchat
 
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import io.ktor.client.request.get
@@ -10,6 +13,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -24,6 +28,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -37,6 +43,9 @@ private fun <T : Any> pollFor(what: String, timeoutMillis: Long = 5_000, probe: 
         Thread.sleep(25)
     }
 }
+
+private fun RunState.pendingApprovalIds(): List<String> =
+    snapshot()["pendingApprovals"]!!.jsonArray.map { it.jsonObject["approvalId"]!!.jsonPrimitive.content }
 
 private fun pollUntil(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
     pollFor(what, timeoutMillis) { if (condition()) Unit else null }
@@ -84,7 +93,9 @@ class ReactChatTest {
         assertContains(snapshot, "\"where\":\"write tool allow check\"")
         assertContains(snapshot, "\"waitingFor\":\"human approval\"")
         assertContains(snapshot, "\"toolCalls\":2")
-        val decided = client.post("/runs/$runId/approval") {
+        assertContains(snapshot, "\"pendingApprovals\":1")
+        val approvalId = run.pendingApprovalIds().single()
+        val decided = client.post("/runs/$runId/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             header(APPROVAL_TOKEN_HEADER, run.approvalToken)
             setBody("""{"approved":true}""")
@@ -109,7 +120,7 @@ class ReactChatTest {
         val run = store.start("order chicken") { reactAgent(offlineModel(it)) }
         pollUntil("the run awaits approval") { run.snapshot().toString().contains("awaiting_approval") }
         assertContains(run.snapshot().toString(), "awaiting_approval")
-        assertEquals(true, store.decide(run.id, false))
+        assertEquals(true, store.decide(run.id, run.pendingApprovalIds().single(), false))
         pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
         val snapshot = run.snapshot().toString()
         assertContains(snapshot, "\"status\":\"completed\"")
@@ -158,19 +169,20 @@ class ReactChatTest {
         pollUntil("the run awaits approval") { run.snapshot().toString().contains("awaiting_approval") }
         assertContains(run.snapshot().toString(), "awaiting_approval")
         assertEquals(false, run.snapshot().toString().contains(run.approvalToken))
+        val approvalId = run.pendingApprovalIds().single()
 
-        val missing = client.post("/runs/${run.id}/approval") {
+        val missing = client.post("/runs/${run.id}/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             setBody("""{"approved":true}""")
         }
         assertEquals(403, missing.status.value)
-        val wrong = client.post("/runs/${run.id}/approval") {
+        val wrong = client.post("/runs/${run.id}/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             header(APPROVAL_TOKEN_HEADER, newApprovalToken())
             setBody("""{"approved":true}""")
         }
         assertEquals(403, wrong.status.value)
-        val unknownRun = client.post("/runs/not-a-run/approval") {
+        val unknownRun = client.post("/runs/not-a-run/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             header(APPROVAL_TOKEN_HEADER, run.approvalToken)
             setBody("""{"approved":true}""")
@@ -179,7 +191,7 @@ class ReactChatTest {
         assertContains(run.snapshot().toString(), "awaiting_approval")
         assertEquals(false, run.snapshot().toString().contains("Purchase order created"))
 
-        val denied = client.post("/runs/${run.id}/approval") {
+        val denied = client.post("/runs/${run.id}/approvals/$approvalId") {
             contentType(ContentType.Application.Json)
             header(APPROVAL_TOKEN_HEADER, run.approvalToken)
             setBody("""{"approved":false}""")
@@ -243,5 +255,39 @@ class ReactChatTest {
         val types = withTimeout(5_000) { run.events().toList() }.map { it["type"]?.jsonPrimitive?.content }
         assertEquals(listOf("token", "token", "token", "tokens_truncated", "completed"), types)
         assertContains(run.snapshot().toString(), "\"answer\":\"0123456789\"")
+    }
+
+    @Test
+    fun `parallel orders each wait for their own approval`() = testApplication {
+        val store = RunStore()
+        val calls = AtomicInteger()
+        fun order(requestId: String) = buildJsonObject {
+            put("storeId", "taipei-1")
+            put("item", requestId)
+            put("quantity", 5)
+            put("requestId", requestId)
+        }
+        val model = FakeModel { _ ->
+            if (calls.getAndIncrement() == 0) {
+                ModelResponse(Message.Assistant("", listOf(
+                    ToolCall("call-a", "create_purchase_order", order("rice")),
+                    ToolCall("call-b", "create_purchase_order", order("eggs")),
+                )))
+            } else {
+                ModelResponse(Message.Assistant("Done."))
+            }
+        }
+        val run = store.start("order rice and eggs") { reactAgent(model) }
+        pollUntil("two pending approvals") { run.pendingApprovalIds().size == 2 }
+        val (first, second) = run.pendingApprovalIds()
+        assertEquals(true, store.decide(run.id, first, true))
+        assertEquals("awaiting_approval", run.snapshot()["status"]?.jsonPrimitive?.content)
+        pollUntil("one approval left in inspect") { run.snapshot().toString().contains("\"pendingApprovals\":1") }
+        assertContains(run.snapshot().toString(), "\"waitingFor\":\"human approval\"")
+        assertEquals(true, store.decide(run.id, second, false))
+        pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
+        val results = model.requests.last().messages.filterIsInstance<Message.ToolResult>().map { it.toString() }
+        assertEquals(1, results.count { it.contains("Purchase order created") })
+        assertEquals(1, results.count { it.contains("a human declined the order") })
     }
 }

@@ -64,12 +64,15 @@ address (default `127.0.0.1`).
   event.
 - `GET /runs/{id}` returns the current run snapshot: status
   (`running`, `awaiting_approval`, `completed`, `failed`), what it
-  is waiting for, the answer so far, the pending approval, and all
-  steps so far. This is the inspect surface: current state without
+  is waiting for, the answer so far, the pending approvals (each
+  with its `approvalId`), and all steps so far. This is the inspect surface: current state without
   replaying events.
-- `POST /runs/{id}/approval` with `{"approved": true|false}` and the
-  run's `X-Approval-Token` header decides the pending purchase order;
-  a missing or wrong token gets `403`. The run is paused inside the
+- `POST /runs/{id}/approvals/{approvalId}` with
+  `{"approved": true|false}` and the run's `X-Approval-Token` header
+  decides one pending purchase order; a missing or wrong token gets
+  `403`. The `approvalId` comes from the `approval_required` event or
+  the snapshot. When the model orders several things in parallel,
+  each call waits for its own decision. The call is paused inside the
   write tool's `allow` check until a human decides (or the wait
   times out after 110 seconds and counts as denied).
 
@@ -101,8 +104,8 @@ logged.
 ## Snapshot prototype readout
 
 The snapshot also carries an `inspect` object — where the run is,
-why, what it waits for, the last result, and round/model/tool
-counts — and `POST /chat` returns the run id in `X-Run-Id` so the
+why, what it waits for, the last result, and round/model/tool/
+pending-approval counts — and `POST /chat` returns the run id in `X-Run-Id` so the
 frontend can poll `GET /runs/{id}` and render current state
 without reducing the event stream. The timeline still reads the
 run's event log; tokens still ride the stream.

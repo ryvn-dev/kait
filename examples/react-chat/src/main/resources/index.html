@@ -17,20 +17,23 @@
   #panel { flex: 1; border-left: 1px solid #ddd; overflow-y: auto; padding: 16px; background: #fafafa; }
   .step { font: 12px ui-monospace, monospace; padding: 8px; margin-bottom: 8px; background: #fff; border: 1px solid #e5e5e5; border-radius: 8px; word-break: break-word; }
   .step b { color: #555; }
-  #approval { display: none; padding: 16px; margin: 16px; border: 2px solid #f59e0b; border-radius: 12px; background: #fffbeb; }
-  #approval button { margin-right: 8px; }
-  #deny { background: #b91c1c; }
+  .approval { padding: 16px; margin: 16px; border: 2px solid #f59e0b; border-radius: 12px; background: #fffbeb; }
+  .approval button { margin-right: 8px; }
+  .approval .deny { background: #b91c1c; }
 </style>
 </head>
 <body>
 <main id="chat">
   <div id="messages"></div>
-  <div id="approval">
-    <strong>Human approval required</strong>
-    <p id="approvalDetail"></p>
-    <button id="approve">Approve</button>
-    <button id="deny">Deny</button>
-  </div>
+  <div id="approvals"></div>
+  <template id="approvalCard">
+    <div class="approval">
+      <strong>Human approval required</strong>
+      <p></p>
+      <button class="approve">Approve</button>
+      <button class="deny">Deny</button>
+    </div>
+  </template>
   <form id="composer">
     <input id="input" placeholder="Ask, or try: check sales and order more chicken" autocomplete="off">
     <button type="submit">Send</button>
@@ -46,7 +49,7 @@
 const messages = document.getElementById('messages');
 const steps = document.getElementById('steps');
 const statusEl = document.getElementById('status');
-const approvalBox = document.getElementById('approval');
+const approvals = document.getElementById('approvals');
 let runId = null;
 let approvalToken = null;
 let pollTimer = null;
@@ -79,22 +82,30 @@ async function pollSnapshot() {
       'where: ' + (i.where || '-') + ' | why: ' + (i.why || '-') +
       ' | waiting: ' + (i.waitingFor || '-') + ' | last: ' + (i.lastResult || '-') +
       ' | round ' + (i.round || 0) + ', model calls ' + (i.modelCalls || 0) +
-      ', tool calls ' + (i.toolCalls || 0);
+      ', tool calls ' + (i.toolCalls || 0) + ', pending approvals ' + (i.pendingApprovals || 0);
     if (snapshot.status === 'completed' || snapshot.status === 'failed') {
       clearInterval(pollTimer); pollTimer = null;
     }
   } catch (e) { /* snapshot polling is best-effort */ }
 }
-async function decide(approved) {
-  approvalBox.style.display = 'none';
-  await fetch('/runs/' + runId + '/approval', {
+// One card per pending call: parallel orders are approved or denied one by one.
+function showApproval(approval) {
+  const card = document.getElementById('approvalCard').content.firstElementChild.cloneNode(true);
+  card.id = 'approval-' + approval.approvalId;
+  card.querySelector('p').textContent = JSON.stringify(approval);
+  card.querySelector('.approve').onclick = () => decide(approval.approvalId, true);
+  card.querySelector('.deny').onclick = () => decide(approval.approvalId, false);
+  approvals.appendChild(card);
+}
+async function decide(approvalId, approved) {
+  document.getElementById('approval-' + approvalId)?.remove();
+  const response = await fetch('/runs/' + runId + '/approvals/' + encodeURIComponent(approvalId), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Approval-Token': approvalToken },
     body: JSON.stringify({ approved })
   });
+  if (!response.ok) statusEl.textContent = 'decision not applied: ' + await response.text();
 }
-document.getElementById('approve').onclick = () => decide(true);
-document.getElementById('deny').onclick = () => decide(false);
 
 document.getElementById('composer').onsubmit = async (e) => {
   e.preventDefault();
@@ -134,10 +145,12 @@ document.getElementById('composer').onsubmit = async (e) => {
       if (event.type === 'tokens_truncated') truncated = true;
       if (event.type === 'approval_required') {
         statusEl.textContent = 'awaiting human approval';
-        document.getElementById('approvalDetail').textContent = JSON.stringify(event.approval);
-        approvalBox.style.display = 'block';
+        showApproval(event.approval);
       }
-      if (event.type === 'approval_decided') statusEl.textContent = event.approved ? 'approved, executing' : 'denied';
+      if (event.type === 'approval_decided') {
+        document.getElementById('approval-' + event.approvalId)?.remove();
+        statusEl.textContent = event.approved ? 'approved, executing' : 'denied';
+      }
       if (event.type === 'completed') {
         statusEl.textContent = 'completed';
         if (truncated) answer.textContent = (await (await fetch('/runs/' + runId)).json()).answer;

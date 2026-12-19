@@ -61,6 +61,11 @@ data class PurchaseOrderInput(val storeId: String, val item: String, val quantit
 
 class RunContext(val runId: String, val store: RunStore)
 
+/** One write-tool call waiting for a human; parallel calls each get their own [id]. */
+class PendingApproval(val id: String, val detail: JsonObject) {
+    val decision = CompletableDeferred<Boolean>()
+}
+
 const val APPROVAL_TOKEN_HEADER = "X-Approval-Token"
 const val RUN_ID_HEADER = "X-Run-Id"
 
@@ -83,8 +88,7 @@ class RunState(
     var status: String = "running"
     var answer: String = ""
     var waitingFor: String? = null
-    var pendingApproval: CompletableDeferred<Boolean>? = null
-    var pendingApprovalDetail: JsonObject? = null
+    private val pendingApprovals = LinkedHashMap<String, PendingApproval>()
     var round: Int = 0
     var modelCalls: Int = 0
     var toolCalls: Int = 0
@@ -109,11 +113,13 @@ class RunState(
                 why = "the model requested a write and a human must decide"
             }
             "approval_decided" -> {
-                status = "running"
-                waitingFor = null
-                where = "tool execution"
-                why = "the human decided; the gate applies the decision"
                 lastResult = if (event["approved"]?.jsonPrimitive?.content == "true") "approved" else "denied"
+                if (pendingApprovals.isEmpty()) {
+                    status = "running"
+                    waitingFor = null
+                    where = "tool execution"
+                    why = "the human decided; the gate applies the decision"
+                }
             }
             "completed" -> {
                 status = "completed"
@@ -141,9 +147,11 @@ class RunState(
                 }
             }
             "tool_finished" -> {
-                waitingFor = "model"
-                where = "returning tool result to the model"
-                why = "the tool finished; the model decides the next step"
+                if (pendingApprovals.isEmpty()) {
+                    waitingFor = "model"
+                    where = "returning tool result to the model"
+                    why = "the tool finished; the model decides the next step"
+                }
                 lastResult = "${event["name"]?.jsonPrimitive?.content} ${event["outcome"]?.jsonPrimitive?.content}"
                 currentTool = null
             }
@@ -185,6 +193,34 @@ class RunState(
         }
     }
 
+    @Synchronized
+    fun requestApproval(detail: JsonObject): PendingApproval {
+        val approvalId = UUID.randomUUID().toString()
+        val pending = PendingApproval(approvalId, buildJsonObject {
+            put("approvalId", approvalId)
+            detail.forEach { (key, value) -> put(key, value) }
+        })
+        pendingApprovals[pending.id] = pending
+        record(buildJsonObject {
+            put("type", "approval_required")
+            put("approval", pending.detail)
+        })
+        return pending
+    }
+
+    @Synchronized
+    fun pendingApproval(approvalId: String): PendingApproval? = pendingApprovals[approvalId]
+
+    @Synchronized
+    fun finishApproval(pending: PendingApproval, approved: Boolean) {
+        pendingApprovals.remove(pending.id)
+        record(buildJsonObject {
+            put("type", "approval_decided")
+            put("approvalId", pending.id)
+            put("approved", approved)
+        })
+    }
+
     fun acceptsApprovalToken(token: String?): Boolean =
         token != null && MessageDigest.isEqual(token.toByteArray(), approvalToken.toByteArray())
 
@@ -195,7 +231,7 @@ class RunState(
         put("message", message)
         put("answer", answer)
         waitingFor?.let { put("waitingFor", it) }
-        pendingApprovalDetail?.let { put("pendingApproval", it) }
+        putJsonArray("pendingApprovals") { pendingApprovals.values.forEach { add(it.detail) } }
         putJsonObject("inspect") {
             put("where", where)
             put("why", why)
@@ -205,6 +241,7 @@ class RunState(
             put("round", round)
             put("modelCalls", modelCalls)
             put("toolCalls", toolCalls)
+            put("pendingApprovals", pendingApprovals.size)
         }
         putJsonArray("steps") { log.forEach { add(it) } }
     }
@@ -251,38 +288,21 @@ class RunStore(private val finishedRetention: Duration = 5.minutes) {
 
     suspend fun awaitApproval(runId: String, input: PurchaseOrderInput): Boolean {
         val run = runs[runId] ?: return false
-        val decision = CompletableDeferred<Boolean>()
-        val detail = buildJsonObject {
+        val pending = run.requestApproval(buildJsonObject {
             put("tool", "create_purchase_order")
             put("storeId", input.storeId)
             put("item", input.item)
             put("quantity", input.quantity)
             put("requestId", input.requestId)
-        }
-        synchronized(run) {
-            run.pendingApproval = decision
-            run.pendingApprovalDetail = detail
-        }
-        run.record(buildJsonObject {
-            put("type", "approval_required")
-            put("approval", detail)
         })
-        val approved = withTimeoutOrNull(110_000) { decision.await() } ?: false
-        synchronized(run) {
-            run.pendingApproval = null
-            run.pendingApprovalDetail = null
-        }
-        run.record(buildJsonObject {
-            put("type", "approval_decided")
-            put("approved", approved)
-        })
+        val approved = withTimeoutOrNull(110_000) { pending.decision.await() } ?: false
+        run.finishApproval(pending, approved)
         return approved
     }
 
-    fun decide(runId: String, approved: Boolean): Boolean {
-        val run = runs[runId] ?: return false
-        val pending = synchronized(run) { run.pendingApproval } ?: return false
-        return pending.complete(approved)
+    fun decide(runId: String, approvalId: String, approved: Boolean): Boolean {
+        val pending = runs[runId]?.pendingApproval(approvalId) ?: return false
+        return pending.decision.complete(approved)
     }
 }
 
@@ -448,7 +468,7 @@ fun Application.reactChatModule(store: RunStore = RunStore()) {
                 call.respondText(run.snapshot().toString(), ContentType.Application.Json)
             }
         }
-        post("/runs/{id}/approval") {
+        post("/runs/{id}/approvals/{approvalId}") {
             val run = call.parameters["id"]?.let { store.get(it) }
             if (run == null || !run.acceptsApprovalToken(call.request.headers[APPROVAL_TOKEN_HEADER])) {
                 call.respond(HttpStatusCode.Forbidden, "missing or wrong approval token")
@@ -457,8 +477,9 @@ fun Application.reactChatModule(store: RunStore = RunStore()) {
             val approved = runCatching {
                 Json.parseToJsonElement(call.receiveText()).jsonObject["approved"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
             }.getOrNull()
-            if (approved == null || !store.decide(run.id, approved)) {
-                call.respond(HttpStatusCode.Conflict, "no pending approval for this run")
+            val approvalId = call.parameters["approvalId"] ?: ""
+            if (approved == null || !store.decide(run.id, approvalId, approved)) {
+                call.respond(HttpStatusCode.Conflict, "no such pending approval for this run")
             } else {
                 call.respondText("""{"ok":true}""", ContentType.Application.Json)
             }
