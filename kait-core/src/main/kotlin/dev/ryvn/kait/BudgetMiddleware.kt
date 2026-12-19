@@ -19,13 +19,15 @@ public class BudgetExceededException(
     public val maxTokens: Int?,
     public val cost: Double?,
     public val maxCost: Double?,
+    internal val scoped: Boolean = false,
 ) : KaitException(
-    budgetMessage(usage, maxTokens, cost, maxCost),
+    budgetMessage(usage, maxTokens, cost, maxCost, scoped),
     outcome = RunOutcome.BudgetExceeded,
     code = "KAIT-E111",
 )
 
-private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost: Double?): String {
+private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost: Double?, scoped: Boolean = false): String {
+    val where = if (scoped) "withBudget" else "budgetMiddleware"
     val reached = mutableListOf<String>()
     val parameters = mutableListOf<String>()
     if (maxTokens != null && usage.totalTokens >= maxTokens) {
@@ -37,10 +39,10 @@ private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost:
         parameters += "maxCost"
     }
     if (reached.isEmpty()) {
-        return "Run budget reached after ${usage.totalTokens} tokens. Raise the limits in budgetMiddleware or shorten the task."
+        return "Run budget reached after ${usage.totalTokens} tokens. Raise the limits in $where or shorten the task."
     }
     return "Run budget reached: used ${reached.joinToString(" and ")}. " +
-        "Raise ${parameters.joinToString(" and ")} in budgetMiddleware or shorten the task."
+        "Raise ${parameters.joinToString(" and ")} in $where or shorten the task."
 }
 
 public fun <C> budgetMiddleware(
@@ -96,4 +98,58 @@ internal class BudgetMiddleware<C>(
         val costReached = maxCost != null && cost != null && cost >= maxCost
         if (tokensReached || costReached) throw BudgetExceededException(usage, maxTokens, cost, maxCost)
     }
+}
+
+internal class BudgetMeter(
+    val maxTokens: Int?,
+    val maxCost: Double?,
+    val pricing: TokenPricing?,
+) {
+    private var used = Usage()
+
+    @Synchronized
+    fun check() {
+        val cost = pricing?.cost(used)
+        if ((maxTokens != null && used.totalTokens >= maxTokens) ||
+            (maxCost != null && cost != null && cost >= maxCost)
+        ) {
+            throw BudgetExceededException(used, maxTokens, cost, maxCost, scoped = true)
+        }
+    }
+
+    @Synchronized
+    fun charge(usage: Usage) {
+        used += usage
+    }
+}
+
+internal class BudgetScope(
+    val meters: List<BudgetMeter>,
+) : kotlin.coroutines.AbstractCoroutineContextElement(BudgetScope) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<BudgetScope>
+}
+
+/**
+ * Soft ceiling shared by every invoke inside [block], including parallel
+ * children and nested scopes (both limits apply). Checked before each
+ * provider call and charged after it, so parallel calls already in flight
+ * can overshoot. Composes with per-invoke [budgetMiddleware] limits.
+ */
+public suspend fun <T> withBudget(
+    maxTokens: Int? = null,
+    maxCost: Double? = null,
+    pricing: TokenPricing? = null,
+    block: suspend () -> T,
+): T {
+    require(maxTokens != null || maxCost != null) {
+        "withBudget needs a limit: pass maxTokens, maxCost, or both."
+    }
+    require(maxTokens == null || maxTokens > 0) { "maxTokens must be positive." }
+    require(maxCost == null || maxCost > 0.0) { "maxCost must be positive." }
+    require(maxCost == null || pricing != null) {
+        "maxCost needs prices: pass pricing = TokenPricing(inputPerMillionTokens, outputPerMillionTokens)."
+    }
+    val parent = kotlinx.coroutines.currentCoroutineContext()[BudgetScope]
+    val scope = BudgetScope((parent?.meters ?: emptyList()) + BudgetMeter(maxTokens, maxCost, pricing))
+    return kotlinx.coroutines.withContext(scope) { block() }
 }

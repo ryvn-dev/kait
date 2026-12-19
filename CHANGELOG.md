@@ -8,6 +8,10 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- `withBudget(maxTokens, maxCost, pricing) { ... }` caps the total
+  across every invoke in the block, parallel children and nested
+  scopes included; soft ceiling, composes with `budgetMiddleware`.
+
 - `invokeStructured<T>(...)` returns `StructuredResult(value, usage,
   runId)`; `invoke<T>` is unchanged.
 

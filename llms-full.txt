@@ -278,6 +278,10 @@ that crosses the limit completes, a run can overshoot by one model
 call, and a final answer over the limit is still returned. Throws
 BudgetExceededException. Missing provider usage is estimated with
 TokenEstimator.Approximate (about 4 characters per token).
+withBudget(maxTokens?, maxCost?, pricing?) { ... } caps the total
+across every invoke in the block (parallel children and nested
+scopes share the meter, nested limits both apply); same soft
+ceiling, composes with budgetMiddleware.
 
 inputGuardrailMiddleware(name) { text -> GuardrailResult }: checks
 the latest user message once before the first model call.

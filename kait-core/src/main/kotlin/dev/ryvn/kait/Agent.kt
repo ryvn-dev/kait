@@ -806,6 +806,7 @@ public open class Agent<C> internal constructor(
         var providerUsage: Usage? = null
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
+            currentCoroutineContext()[BudgetScope]?.meters?.forEach { it.check() }
             val run = currentCoroutineContext()[KaitRun]
             if (run != null && run.providerAttempts.incrementAndGet() > maxProviderAttempts) {
                 throw LimitExceededException(
@@ -824,6 +825,14 @@ public open class Agent<C> internal constructor(
                     ?: throw KaitTimeoutException(bound, perModelCall = true)
             }
             response.usage?.let { providerUsage = (providerUsage ?: Usage()) + it }
+            currentCoroutineContext()[BudgetScope]?.meters?.forEach { meter ->
+                meter.charge(
+                    response.usage ?: Usage(
+                        TokenEstimator.Approximate.estimate(req.messages),
+                        TokenEstimator.Approximate.estimate(listOf(response.message)),
+                    ),
+                )
+            }
             response
         }
         for (mw in middleware.asReversed()) {

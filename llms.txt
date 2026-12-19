@@ -117,13 +117,13 @@ suspend fun main() {
   several JSON objects is a `Parse` failure and gets a repair turn. Failure:
   `StructuredOutputException` (KAIT-E105) with `kind =
   RepairsExhausted`, `attempts`, `field`, `rawReply`, and `causeKind` (`Parse`, `Schema`,
-  `Domain`, `Truncated`). Returns only `T`, no usage.
+  `Domain`, `Truncated`). Returns only `T`; invokeStructured<T> returns StructuredResult(value, usage, runId).
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
   `toolCallLimitMiddleware(n)`.
 - Production middleware factories: `budgetMiddleware(maxTokens,
-  maxCost, pricing)` (soft ceiling, can overshoot by one model call),
+  maxCost, pricing)` (soft ceiling, can overshoot by one model call; withBudget(...) { ... } shares one ceiling across invokes),
   `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
   stream() the output check fires after tokens were delivered),
   `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`,

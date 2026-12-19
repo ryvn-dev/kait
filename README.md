@@ -538,6 +538,14 @@ by one model call. A final answer that crosses the limit is still
 returned. When a provider reports no usage, the call is estimated
 with `TokenEstimator.Approximate` (about four characters per token).
 
+To cap a strategy that composes several invokes, wrap it in
+`withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }`:
+every invoke inside, including parallel children and nested scopes,
+charges one shared meter (nested limits both apply). It is the same
+soft ceiling — checked before each provider call, charged after, so
+calls already in flight can overshoot — and it composes with
+per-invoke `budgetMiddleware` limits; either can stop the work.
+
 The input guardrail checks the latest user message once, before the
 first model call; a tripwire throws and saves nothing to history.
 The output guardrail checks every final answer (responses that call
