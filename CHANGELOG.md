@@ -243,7 +243,11 @@ section at tag time (RELEASING.md).
   `StructuredResult`, `ModelRequest`, `ModelResponse`, `ModelChunk`,
   `ToolCallRequest`, `ToolResult`. The listener records
   `ModelCallRecord`, `ToolCallRecord` and `RunSummary` are plain
-  classes too, created only by `listenerMiddleware`.
+  classes too, created only by `listenerMiddleware`, and so are the
+  kait-ktor response DTOs `ChatResponse`, `KaitError`,
+  `KaitErrorResponse`, `ChatTokenEvent`, `ChatToolStartedEvent` and
+  `ChatToolFinishedEvent`, created only by the routes and
+  `kaitHttpError`; their JSON is unchanged.
 
 ### Upgrading
 
@@ -277,6 +281,9 @@ Source changes needed when moving from a pre-release build:
 - `ModelCallRecord`, `ToolCallRecord` and `RunSummary` have internal
   constructors and no `copy`: a listener reads their properties, and a
   test compares properties instead of building an expected record.
+- The kait-ktor response DTOs have internal constructors and no
+  `copy`: decode them from JSON (clients) or take them from
+  `kaitHttpError` (servers).
 - Destructuring a converted type (`val (text, messages) = result`)
   no longer compiles; read the properties instead.
 

@@ -30,17 +30,6 @@ public final class dev/ryvn/kait/ktor/ChatRequest$Companion {
 
 public final class dev/ryvn/kait/ktor/ChatResponse {
 	public static final field Companion Ldev/ryvn/kait/ktor/ChatResponse$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/lang/String;Ljava/lang/String;JI)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/lang/String;Ljava/lang/String;JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ldev/ryvn/kait/Usage;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()J
-	public final fun component7 ()I
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/lang/String;Ljava/lang/String;JI)Ldev/ryvn/kait/ktor/ChatResponse;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/ChatResponse;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ljava/lang/String;Ljava/lang/String;JIILjava/lang/Object;)Ldev/ryvn/kait/ktor/ChatResponse;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEventId ()Ljava/lang/String;
 	public final fun getFinishReason ()Ljava/lang/String;
@@ -70,15 +59,6 @@ public final class dev/ryvn/kait/ktor/ChatResponse$Companion {
 
 public final class dev/ryvn/kait/ktor/ChatTokenEvent {
 	public static final field Companion Ldev/ryvn/kait/ktor/ChatTokenEvent$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JI)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()J
-	public final fun component5 ()I
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JI)Ldev/ryvn/kait/ktor/ChatTokenEvent;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/ChatTokenEvent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JIILjava/lang/Object;)Ldev/ryvn/kait/ktor/ChatTokenEvent;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEventId ()Ljava/lang/String;
 	public final fun getRunId ()Ljava/lang/String;
@@ -106,19 +86,6 @@ public final class dev/ryvn/kait/ktor/ChatTokenEvent$Companion {
 
 public final class dev/ryvn/kait/ktor/ChatToolFinishedEvent {
 	public static final field Companion Ldev/ryvn/kait/ktor/ChatToolFinishedEvent$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JI)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Z
-	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()Ljava/lang/String;
-	public final fun component7 ()Ljava/lang/String;
-	public final fun component8 ()J
-	public final fun component9 ()I
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JI)Ldev/ryvn/kait/ktor/ChatToolFinishedEvent;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/ChatToolFinishedEvent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JIILjava/lang/Object;)Ldev/ryvn/kait/ktor/ChatToolFinishedEvent;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEventId ()Ljava/lang/String;
 	public final fun getId ()Ljava/lang/String;
@@ -150,17 +117,6 @@ public final class dev/ryvn/kait/ktor/ChatToolFinishedEvent$Companion {
 
 public final class dev/ryvn/kait/ktor/ChatToolStartedEvent {
 	public static final field Companion Ldev/ryvn/kait/ktor/ChatToolStartedEvent$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;JI)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()J
-	public final fun component7 ()I
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;JI)Ldev/ryvn/kait/ktor/ChatToolStartedEvent;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/ChatToolStartedEvent;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;JIILjava/lang/Object;)Ldev/ryvn/kait/ktor/ChatToolStartedEvent;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getEventId ()Ljava/lang/String;
@@ -205,14 +161,6 @@ public final class dev/ryvn/kait/ktor/KaitConfig {
 
 public final class dev/ryvn/kait/ktor/KaitError {
 	public static final field Companion Ldev/ryvn/kait/ktor/KaitError$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Z
-	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)Ldev/ryvn/kait/ktor/KaitError;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/KaitError;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ktor/KaitError;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode ()Ljava/lang/String;
 	public final fun getMessage ()Ljava/lang/String;
@@ -239,10 +187,6 @@ public final class dev/ryvn/kait/ktor/KaitError$Companion {
 
 public final class dev/ryvn/kait/ktor/KaitErrorResponse {
 	public static final field Companion Ldev/ryvn/kait/ktor/KaitErrorResponse$Companion;
-	public fun <init> (Ldev/ryvn/kait/ktor/KaitError;)V
-	public final fun component1 ()Ldev/ryvn/kait/ktor/KaitError;
-	public final fun copy (Ldev/ryvn/kait/ktor/KaitError;)Ldev/ryvn/kait/ktor/KaitErrorResponse;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ktor/KaitErrorResponse;Ldev/ryvn/kait/ktor/KaitError;ILjava/lang/Object;)Ldev/ryvn/kait/ktor/KaitErrorResponse;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getError ()Ldev/ryvn/kait/ktor/KaitError;
 	public fun hashCode ()I

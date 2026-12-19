@@ -15,7 +15,7 @@ public data class ChatRequest(
 
 /** Response body for `POST` chat and the SSE `completed` event. */
 @Serializable
-public data class ChatResponse(
+public class ChatResponse internal constructor(
     /** Final answer text. */
     public val text: String,
     /** Wire finish reason, e.g. `STOP`, `TOOL_CALLS`, or `LENGTH` for a truncated answer. */
@@ -30,11 +30,28 @@ public data class ChatResponse(
     public val sequence: Long = 0,
     /** Event payload schema version; current version is 2. */
     public val schemaVersion: Int = 2,
-)
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ChatResponse &&
+            text == other.text &&
+            finishReason == other.finishReason &&
+            usage == other.usage &&
+            runId == other.runId &&
+            eventId == other.eventId &&
+            sequence == other.sequence &&
+            schemaVersion == other.schemaVersion
+
+    override fun hashCode(): Int =
+        listOf(text, finishReason, usage, runId, eventId, sequence, schemaVersion).hashCode()
+
+    override fun toString(): String =
+        "ChatResponse(text=$text, finishReason=$finishReason, usage=$usage, runId=$runId, " +
+            "eventId=$eventId, sequence=$sequence, schemaVersion=$schemaVersion)"
+}
 
 @Serializable
 /** Structured error detail inside [KaitErrorResponse]. */
-public data class KaitError(
+public class KaitError internal constructor(
     /** Machine-readable error category, e.g. `rate_limited` or `unauthorized`. */
     public val type: String,
     /** Human-readable error summary, safe to show to clients. */
@@ -43,18 +60,37 @@ public data class KaitError(
     public val retryable: Boolean,
     /** Stable KAIT error code when the failure has one, else null. */
     public val code: String? = null,
-)
+) {
+    override fun equals(other: Any?): Boolean =
+        other is KaitError &&
+            type == other.type &&
+            message == other.message &&
+            retryable == other.retryable &&
+            code == other.code
+
+    override fun hashCode(): Int = listOf(type, message, retryable, code).hashCode()
+
+    override fun toString(): String = "KaitError(type=$type, message=$message, retryable=$retryable, code=$code)"
+}
 
 /** Structured error body: `{"error":{"type":...,"message":...,"retryable":...}}`. */
 @Serializable
-public data class KaitErrorResponse(
+public class KaitErrorResponse internal constructor(
     /** The structured error detail. */
     public val error: KaitError,
-)
+) {
+    override fun equals(other: Any?): Boolean =
+        other is KaitErrorResponse &&
+            error == other.error
+
+    override fun hashCode(): Int = listOf(error).hashCode()
+
+    override fun toString(): String = "KaitErrorResponse(error=$error)"
+}
 
 @Serializable
 /** Payload of the SSE `token` event: one streamed text chunk. */
-public data class ChatTokenEvent(
+public class ChatTokenEvent internal constructor(
     /** Streamed text chunk to append to the answer so far. */
     public val text: String,
     /** Id of the run that emitted this event; empty when not assigned. */
@@ -65,11 +101,25 @@ public data class ChatTokenEvent(
     public val sequence: Long = 0,
     /** Event payload schema version; current version is 2. */
     public val schemaVersion: Int = 2,
-)
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ChatTokenEvent &&
+            text == other.text &&
+            runId == other.runId &&
+            eventId == other.eventId &&
+            sequence == other.sequence &&
+            schemaVersion == other.schemaVersion
+
+    override fun hashCode(): Int = listOf(text, runId, eventId, sequence, schemaVersion).hashCode()
+
+    override fun toString(): String =
+        "ChatTokenEvent(text=$text, runId=$runId, eventId=$eventId, " +
+            "sequence=$sequence, schemaVersion=$schemaVersion)"
+}
 
 @Serializable
 /** Payload of the SSE `tool_started` event. */
-public data class ChatToolStartedEvent(
+public class ChatToolStartedEvent internal constructor(
     /** Provider-assigned id of the tool call. */
     public val id: String,
     /** Registered tool name. */
@@ -84,11 +134,27 @@ public data class ChatToolStartedEvent(
     public val sequence: Long = 0,
     /** Event payload schema version; current version is 2. */
     public val schemaVersion: Int = 2,
-)
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ChatToolStartedEvent &&
+            id == other.id &&
+            name == other.name &&
+            arguments == other.arguments &&
+            runId == other.runId &&
+            eventId == other.eventId &&
+            sequence == other.sequence &&
+            schemaVersion == other.schemaVersion
+
+    override fun hashCode(): Int = listOf(id, name, arguments, runId, eventId, sequence, schemaVersion).hashCode()
+
+    override fun toString(): String =
+        "ChatToolStartedEvent(id=$id, name=$name, arguments=$arguments, runId=$runId, " +
+            "eventId=$eventId, sequence=$sequence, schemaVersion=$schemaVersion)"
+}
 
 @Serializable
 /** Payload of the SSE `tool_finished` event. */
-public data class ChatToolFinishedEvent(
+public class ChatToolFinishedEvent internal constructor(
     /** Provider-assigned id of the tool call. */
     public val id: String,
     /** Registered tool name. */
@@ -107,4 +173,23 @@ public data class ChatToolFinishedEvent(
     public val sequence: Long = 0,
     /** Event payload schema version; current version is 2. */
     public val schemaVersion: Int = 2,
-)
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ChatToolFinishedEvent &&
+            id == other.id &&
+            name == other.name &&
+            result == other.result &&
+            isError == other.isError &&
+            outcome == other.outcome &&
+            runId == other.runId &&
+            eventId == other.eventId &&
+            sequence == other.sequence &&
+            schemaVersion == other.schemaVersion
+
+    override fun hashCode(): Int =
+        listOf(id, name, result, isError, outcome, runId, eventId, sequence, schemaVersion).hashCode()
+
+    override fun toString(): String =
+        "ChatToolFinishedEvent(id=$id, name=$name, result=$result, isError=$isError, outcome=$outcome, " +
+            "runId=$runId, eventId=$eventId, sequence=$sequence, schemaVersion=$schemaVersion)"
+}
