@@ -1,0 +1,224 @@
+package dev.ryvn.kait
+
+import kotlinx.serialization.json.JsonElement
+import java.time.Clock
+import java.time.Instant
+
+/**
+ * Bounded, thread-safe in-memory [ExecutionStore] for tests and single-process use; everything is lost on process exit.
+ * Only finished runs are evicted, least recently used first: a full store of unfinished runs, or a run at its step or
+ * approval bound, refuses the new record with [IllegalStateException] instead of forgetting an unknown outcome.
+ */
+@ExperimentalKaitApi
+public class InMemoryExecutionStore(
+    /** Maximum runs kept; default 1000. */
+    public val maxRuns: Int = 1_000,
+    /** Maximum step records per run; default 1000. */
+    public val maxStepsPerRun: Int = 1_000,
+    /** Maximum approvals per run; default 100. */
+    public val maxApprovalsPerRun: Int = 100,
+    private val clock: Clock = Clock.systemUTC(),
+) : ExecutionStore {
+    private class StoredApproval(
+        val approvalId: String,
+        val binding: ApprovalBinding,
+        val expiresAt: Instant,
+        var state: ApprovalState,
+        var decidedBy: String? = null,
+        var decidedAt: Instant? = null,
+    )
+
+    private class MemoryRun(var snapshot: RunSnapshot) {
+        val steps = LinkedHashMap<StepKey, StepRecord>()
+        val approvals = LinkedHashMap<String, StoredApproval>()
+    }
+
+    private enum class StepChange { Start, Complete, Fail }
+
+    private val runs = LinkedHashMap<String, MemoryRun>(16, 0.75f, true)
+
+    init {
+        require(maxRuns > 0) { "maxRuns must be positive." }
+        require(maxStepsPerRun > 0) { "maxStepsPerRun must be positive." }
+        require(maxApprovalsPerRun > 0) { "maxApprovalsPerRun must be positive." }
+    }
+
+    override suspend fun loadRun(runId: String): StoredRun? = synchronized(runs) {
+        val run = runs[runId] ?: return null
+        val now = clock.instant()
+        StoredRun(
+            run.snapshot,
+            run.steps.values.sortedBy { it.runVersion },
+            run.approvals.values.sortedBy { it.approvalId }.map { it.toRecord(now) },
+        )
+    }
+
+    override suspend fun listResumableRuns(limit: Int, afterRunId: String?): List<RunSnapshot> {
+        require(limit > 0) { "limit must be positive; got $limit." }
+        return synchronized(runs) {
+            runs.values.asSequence()
+                .map { it.snapshot }
+                .filter { it.status != RunStatus.Finished && (afterRunId == null || it.runId > afterRunId) }
+                .sortedBy { it.runId }
+                .take(limit)
+                .toList()
+        }
+    }
+
+    override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
+        require(expectedVersion >= 0) {
+            "expectedVersion must be RunSnapshot.NO_VERSION (0) or a version returned by the store; got $expectedVersion."
+        }
+        synchronized(runs) {
+            val next = expectedVersion + 1
+            if (expectedVersion == RunSnapshot.NO_VERSION) {
+                runs[runId]?.let { throw conflict(runId, expectedVersion, it) }
+                makeRoom()
+                runs[runId] = MemoryRun(RunSnapshot(runId, next, status, state))
+            } else {
+                val run = writable(runId, expectedVersion)
+                run.snapshot = RunSnapshot(runId, next, status, state)
+            }
+            return next
+        }
+    }
+
+    override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
+        changeStep(runId, step, StepChange.Start, intent, expectedVersion)
+
+    override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long =
+        changeStep(runId, step, StepChange.Complete, result, expectedVersion)
+
+    override suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long =
+        changeStep(runId, step, StepChange.Fail, error, expectedVersion)
+
+    override suspend fun requestApproval(
+        approvalId: String,
+        binding: ApprovalBinding,
+        expiresAt: Instant,
+        expectedVersion: Long,
+    ): Long {
+        requireRecordedVersion(expectedVersion)
+        require(approvalId.isNotBlank()) { "approvalId must not be blank; pass a new unique id such as a UUID." }
+        require(clock.instant().isBefore(expiresAt)) {
+            "expiresAt $expiresAt is not in the future; pass the instant until which the approved data stays valid."
+        }
+        synchronized(runs) {
+            val run = writable(binding.runId, expectedVersion)
+            if (approvalId in run.approvals) {
+                throw ExecutionConflictException(binding.runId, ExecutionConflictReason.ApprovalExists, approvalId = approvalId)
+            }
+            check(run.approvals.size < maxApprovalsPerRun) {
+                "Run '${binding.runId}' already has maxApprovalsPerRun ($maxApprovalsPerRun) approvals. Raise maxApprovalsPerRun."
+            }
+            val next = expectedVersion + 1
+            run.approvals[approvalId] = StoredApproval(approvalId, binding, expiresAt, ApprovalState.Pending)
+            run.snapshot = run.snapshot.copy(version = next)
+            return next
+        }
+    }
+
+    override suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord? {
+        require(decidedBy.isNotBlank()) { "decidedBy must name who decided, such as the approver's principal id." }
+        synchronized(runs) {
+            val approval = runs[runId]?.approvals?.get(approvalId) ?: return null
+            val now = clock.instant()
+            when (approval.state) {
+                ApprovalState.Pending -> Unit
+                ApprovalState.Expired -> throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExpired, approvalId = approvalId)
+                else -> throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalDecided, approvalId = approvalId)
+            }
+            if (!now.isBefore(approval.expiresAt)) {
+                approval.state = ApprovalState.Expired
+                throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExpired, approvalId = approvalId)
+            }
+            approval.state = if (approved) ApprovalState.Approved else ApprovalState.Denied
+            approval.decidedBy = decidedBy
+            approval.decidedAt = now
+            return approval.toRecord(now)
+        }
+    }
+
+    override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? = synchronized(runs) {
+        runs[runId]?.approvals?.get(approvalId)?.toRecord(clock.instant())
+    }
+
+    private fun changeStep(runId: String, step: StepKey, change: StepChange, payload: JsonElement, expectedVersion: Long): Long {
+        requireRecordedVersion(expectedVersion)
+        synchronized(runs) {
+            val existing = runs[runId]?.steps?.get(step)
+            if (existing != null && repeats(existing, change, payload)) return existing.runVersion
+            val run = writable(runId, expectedVersion)
+            when (existing) {
+                null -> check(run.steps.size < maxStepsPerRun) {
+                    "Run '$runId' already has maxStepsPerRun ($maxStepsPerRun) step records. Raise maxStepsPerRun."
+                }
+                is StepRecord.Started -> if (change == StepChange.Start) {
+                    throw ExecutionConflictException(runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
+                }
+                is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
+                is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
+            }
+            val next = expectedVersion + 1
+            run.steps.remove(step)
+            run.steps[step] = when (change) {
+                StepChange.Start -> StepRecord.Started(step, payload, next)
+                StepChange.Complete -> StepRecord.Completed(step, existing?.intent, payload, next)
+                StepChange.Fail -> StepRecord.Failed(step, existing?.intent, payload, next)
+            }
+            run.snapshot = run.snapshot.copy(version = next)
+            return next
+        }
+    }
+
+    private fun repeats(existing: StepRecord, change: StepChange, payload: JsonElement): Boolean = when (change) {
+        StepChange.Start -> false
+        StepChange.Complete -> existing is StepRecord.Completed && existing.result == payload
+        StepChange.Fail -> existing is StepRecord.Failed && existing.error == payload
+    }
+
+    private fun writable(runId: String, expectedVersion: Long): MemoryRun {
+        val run = runs[runId]
+        if (run == null || run.snapshot.status == RunStatus.Finished || run.snapshot.version != expectedVersion) {
+            throw conflict(runId, expectedVersion, run)
+        }
+        return run
+    }
+
+    private fun conflict(runId: String, expectedVersion: Long, run: MemoryRun?): ExecutionConflictException =
+        if (run?.snapshot?.status == RunStatus.Finished) {
+            ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, expectedVersion, run.snapshot.version)
+        } else {
+            ExecutionConflictException(
+                runId,
+                ExecutionConflictReason.StaleVersion,
+                expectedVersion,
+                run?.snapshot?.version ?: RunSnapshot.NO_VERSION,
+            )
+        }
+
+    private fun makeRoom() {
+        if (runs.size < maxRuns) return
+        val finished = runs.entries.firstOrNull { it.value.snapshot.status == RunStatus.Finished }
+        checkNotNull(finished) {
+            "InMemoryExecutionStore holds maxRuns ($maxRuns) unfinished runs and never drops one. Finish runs or raise maxRuns."
+        }
+        runs.remove(finished.key)
+    }
+
+    private fun requireRecordedVersion(expectedVersion: Long) {
+        require(expectedVersion > RunSnapshot.NO_VERSION) {
+            "expectedVersion must be a version returned by saveRun or a later change (1 or greater); got $expectedVersion. " +
+                "Save the run first."
+        }
+    }
+
+    private fun StoredApproval.toRecord(now: Instant): ApprovalRecord = ApprovalRecord(
+        approvalId,
+        binding,
+        expiresAt,
+        if (state == ApprovalState.Pending && !now.isBefore(expiresAt)) ApprovalState.Expired else state,
+        decidedBy,
+        decidedAt,
+    )
+}

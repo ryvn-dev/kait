@@ -1,0 +1,354 @@
+package dev.ryvn.kait
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.security.MessageDigest
+import java.time.Instant
+
+/**
+ * Durable record of a run, so a new process can resume it without re-running completed steps and without re-running
+ * a write whose outcome is unknown.
+ *
+ * - Every change to a run (snapshot, step, approval request) is a compare-and-set on the run's one version and returns
+ *   the next version, so a process holding a stale view records nothing after another process moved the run on
+ *   ([ExecutionConflictException], KAIT-E126). Parallel steps in one process share that version and serialize their
+ *   writes. Rejected: a version per step, which lets a stale process keep recording steps.
+ * - [startStep] persists the intent before the external call and is never idempotent, because a successful start
+ *   allows the call: a step that already has a record conflicts. A [StepRecord.Started] step has an unknown outcome
+ *   until [completeStep] or [failStep] records what the application confirmed. Rejected: accepting a repeated identical
+ *   start, which would let a resumed process make the call twice.
+ * - [completeStep] and [failStep] with the identical payload succeed again and return the version that recorded it,
+ *   whatever version is passed, because repeating them causes no effect; a different payload conflicts.
+ * - Approval decisions are a compare-and-set on the approval's own state, not on the run version, because approvers act
+ *   outside the run and never hold its version. Rejected: a decision that bumps the run version, which would fail the
+ *   run's own next write for no reason.
+ * - Payloads are opaque JSON the store never interprets. A store persists them in its own versioned envelope and
+ *   refuses a format it cannot read; no public Kait class is serialized, so changing one never changes stored data.
+ *   Version your own payloads inside them.
+ * - A finished run is never changed again.
+ * - A change cancelled while the store is writing may or may not have been committed, and the caller cannot tell:
+ *   load the run to find out. Repeating an identical [completeStep] or [failStep] is safe. A cancelled [startStep]
+ *   that was committed shows as [StepRecord.Started] although no call was made; the store cannot tell that apart from
+ *   a crash after the call, so reconcile it like any unknown outcome.
+ */
+@ExperimentalKaitApi
+public interface ExecutionStore {
+    /** Returns the run with all its steps and approvals as one consistent read, or null when [runId] was never saved. */
+    public suspend fun loadRun(runId: String): StoredRun?
+
+    /** Returns at most [limit] runs that are not [RunStatus.Finished], ordered by run id, after [afterRunId] when given; pass the last id of a page to get the next. */
+    public suspend fun listResumableRuns(limit: Int, afterRunId: String? = null): List<RunSnapshot>
+
+    /** Creates the run when [expectedVersion] is [RunSnapshot.NO_VERSION], otherwise replaces its status and state, and returns the new version. */
+    public suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long
+
+    /** Records [intent] for [step] before its external call and returns the new version; a step that already has a record conflicts. */
+    public suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long
+
+    /** Records the confirmed [result] of [step], keeping its intent, and returns the new version; an identical result already recorded returns the version that recorded it. */
+    public suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long
+
+    /** Records that [step] failed with no effect, as confirmed by the application, and returns the new version; an identical error already recorded returns the version that recorded it. */
+    public suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long
+
+    /** Records a pending approval [approvalId] for [binding] that expires at [expiresAt] and returns the new run version. */
+    public suspend fun requestApproval(
+        approvalId: String,
+        binding: ApprovalBinding,
+        expiresAt: Instant,
+        expectedVersion: Long,
+    ): Long
+
+    /** Approves or denies a pending, unexpired approval once and returns it; null when the run has no such approval. */
+    public suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord?
+
+    /** Returns the approval [approvalId] of [runId], or null; a pending approval past its expiry reads as [ApprovalState.Expired]. */
+    public suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord?
+}
+
+/** Lifecycle of a durable run; only [Finished] runs are left out of [ExecutionStore.listResumableRuns]. */
+@ExperimentalKaitApi
+public enum class RunStatus {
+    /** Running, or the process running it stopped. */
+    Running,
+
+    /** Waiting for an approval or another outside event. */
+    Waiting,
+
+    /** Done for good; the run is never changed again. */
+    Finished,
+}
+
+/** The stored snapshot of a run: its [status], the caller's opaque [state] and the [version] it was stored at. */
+@ExperimentalKaitApi
+public data class RunSnapshot(
+    /** Run identity, stable across processes. */
+    public val runId: String,
+    /** Version of the run; every change returns a greater one. */
+    public val version: Long,
+    /** Lifecycle status. */
+    public val status: RunStatus,
+    /** Caller-defined JSON the store never interprets. */
+    public val state: JsonElement,
+) {
+    /** Holds the version of a run that was never saved. */
+    public companion object {
+        /** Version 0 of a run that was never saved; pass it to [ExecutionStore.saveRun] to create the run. */
+        public const val NO_VERSION: Long = 0L
+    }
+}
+
+/** Identity of a durable step in a run: [id] plus the [version] of the step's code; a new version is a new step. */
+@ExperimentalKaitApi
+public data class StepKey(
+    /** Step id, unique within the run. */
+    public val id: String,
+    /** Version of the step's code; zero or greater. */
+    public val version: Int,
+) {
+    init {
+        require(id.isNotBlank()) { "StepKey id must not be blank; pass a stable name such as \"book-hotel\"." }
+        require(version >= 0) { "StepKey version must be 0 or greater; got $version." }
+    }
+}
+
+/** What the store knows about one step; the subclass is the state, so an unknown outcome cannot be mistaken for a result. */
+@ExperimentalKaitApi
+public sealed class StepRecord {
+    /** The step this record is about. */
+    public abstract val step: StepKey
+
+    /** Intent recorded before the call, or null for a step completed or failed without a recorded start. */
+    public abstract val intent: JsonElement?
+
+    /** Run version at which this state was recorded. */
+    public abstract val runVersion: Long
+
+    /** Intent recorded, outcome not: on resume the call may or may not have happened, and the step is never started again. */
+    public data class Started(
+        override val step: StepKey,
+        override val intent: JsonElement,
+        override val runVersion: Long,
+    ) : StepRecord()
+
+    /** Confirmed result; resume returns it instead of calling again. */
+    public data class Completed(
+        override val step: StepKey,
+        override val intent: JsonElement?,
+        /** Caller-defined result JSON. */
+        public val result: JsonElement,
+        override val runVersion: Long,
+    ) : StepRecord()
+
+    /** Confirmed failure with no effect; final for this step key. */
+    public data class Failed(
+        override val step: StepKey,
+        override val intent: JsonElement?,
+        /** Caller-defined error JSON. */
+        public val error: JsonElement,
+        override val runVersion: Long,
+    ) : StepRecord()
+}
+
+/** A run with its steps, ordered by the version that recorded them, and its approvals, ordered by id. */
+@ExperimentalKaitApi
+public data class StoredRun(
+    /** The run snapshot. */
+    public val run: RunSnapshot,
+    /** Step records, oldest change first. */
+    public val steps: List<StepRecord>,
+    /** Approvals of the run, by approval id. */
+    public val approvals: List<ApprovalRecord>,
+) {
+    /** Steps whose intent is recorded but whose outcome is not: never call them again without reconciling. */
+    public val outcomeUnknown: List<StepRecord.Started>
+        get() = steps.filterIsInstance<StepRecord.Started>()
+
+    /** The record of [step], or null when the step has none. */
+    public fun step(step: StepKey): StepRecord? = steps.firstOrNull { it.step == step }
+
+    /** The approval [approvalId], or null. */
+    public fun approval(approvalId: String): ApprovalRecord? = approvals.firstOrNull { it.approvalId == approvalId }
+}
+
+/** Exactly what an approval allows: one tool call with these arguments, in this run and step, for this principal, tenant and domain version. */
+@ExperimentalKaitApi
+public data class ApprovalBinding(
+    /** Run the approval belongs to. */
+    public val runId: String,
+    /** Step that makes the call. */
+    public val step: StepKey,
+    /** Tool to call. */
+    public val toolName: String,
+    /** [canonicalArgumentsHash] of the tool arguments. */
+    public val argumentsHash: String,
+    /** Principal the run acts for. */
+    public val principal: String,
+    /** Tenant the run acts in; pass one fixed value in a single-tenant application. */
+    public val tenant: String,
+    /** Version of the business object the approval is about, such as a quote; another version needs a new approval. */
+    public val domainVersion: String,
+)
+
+/** Decision state of an approval. */
+@ExperimentalKaitApi
+public enum class ApprovalState {
+    /** Waiting for a decision. */
+    Pending,
+
+    /** Approved before expiry. */
+    Approved,
+
+    /** Denied. */
+    Denied,
+
+    /** Not decided before expiry; it can no longer be decided. */
+    Expired,
+}
+
+/** A stored approval: its [binding], [expiresAt], decision [state], and who decided and when. */
+@ExperimentalKaitApi
+public data class ApprovalRecord(
+    /** Approval id, unique within the run. */
+    public val approvalId: String,
+    /** What the approval allows. */
+    public val binding: ApprovalBinding,
+    /** Instant from which the approval can neither be decided nor used. */
+    public val expiresAt: Instant,
+    /** Decision state; a pending approval past [expiresAt] reads as [ApprovalState.Expired]. */
+    public val state: ApprovalState,
+    /** Who approved or denied it; null otherwise. */
+    public val decidedBy: String?,
+    /** When it was approved or denied; null otherwise. */
+    public val decidedAt: Instant?,
+) {
+    /** True only when approved, bound to exactly [binding], and [now] is before [expiresAt]; anything else needs a new approval. */
+    public fun permits(binding: ApprovalBinding, now: Instant): Boolean =
+        state == ApprovalState.Approved && this.binding == binding && now.isBefore(expiresAt)
+}
+
+/** Why an [ExecutionStore] change was refused. */
+@ExperimentalKaitApi
+public enum class ExecutionConflictReason {
+    /** The expected version is not the stored version of the run; 0 when the run was never saved. */
+    StaleVersion,
+
+    /** The run is finished and is never changed again. */
+    RunFinished,
+
+    /** The step has a recorded intent and no outcome, so its call may have happened. */
+    StepOutcomeUnknown,
+
+    /** The step already completed: with a different result, or it cannot be started or failed. */
+    StepCompleted,
+
+    /** The step already failed: with a different error, or it cannot be started or completed. */
+    StepFailed,
+
+    /** The run already has an approval with this id. */
+    ApprovalExists,
+
+    /** The approval was already approved or denied. */
+    ApprovalDecided,
+
+    /** The approval expired before this decision. */
+    ApprovalExpired,
+}
+
+/** An [ExecutionStore] change was refused for [reason] and nothing was written (KAIT-E126); reload the run before deciding again. */
+@ExperimentalKaitApi
+public class ExecutionConflictException(
+    /** Run whose change was refused. */
+    public val runId: String,
+    /** Why it was refused. */
+    public val reason: ExecutionConflictReason,
+    /** Version the change expected; null for approval decisions, which do not use the run version. */
+    public val expectedVersion: Long? = null,
+    /** Version found in the store; null when not read. */
+    public val actualVersion: Long? = null,
+    /** Step involved, if any. */
+    public val step: StepKey? = null,
+    /** Approval involved, if any. */
+    public val approvalId: String? = null,
+) : KaitException(
+    conflictMessage(runId, reason, expectedVersion, actualVersion, step, approvalId),
+    outcome = when (reason) {
+        ExecutionConflictReason.StepOutcomeUnknown -> RunOutcome.UnknownOutcome
+        ExecutionConflictReason.ApprovalDecided, ExecutionConflictReason.ApprovalExpired -> RunOutcome.Rejected
+        else -> RunOutcome.CheckpointFailure
+    },
+    code = "KAIT-E126",
+)
+
+@OptIn(ExperimentalKaitApi::class)
+private fun conflictMessage(
+    runId: String,
+    reason: ExecutionConflictReason,
+    expectedVersion: Long?,
+    actualVersion: Long?,
+    step: StepKey?,
+    approvalId: String?,
+): String {
+    val stepName = step?.let { "Step '${it.id}' version ${it.version} of run '$runId'" } ?: "A step of run '$runId'"
+    return when (reason) {
+        ExecutionConflictReason.StaleVersion ->
+            "Run '$runId' is at version $actualVersion (0 when it was never saved), not the expected version " +
+                "$expectedVersion: another writer changed it first and this change was not applied. Load the run and " +
+                "decide again from what it holds; never repeat a step whose outcome you cannot see."
+        ExecutionConflictReason.RunFinished ->
+            "Run '$runId' is finished and is never changed again; this change was not applied. Use a new run id for new work."
+        ExecutionConflictReason.StepOutcomeUnknown ->
+            "$stepName has a recorded intent but no outcome, so its call may already have happened; it is not started " +
+                "again. Check with the system it called, then record what you confirmed with completeStep or failStep."
+        ExecutionConflictReason.StepCompleted ->
+            "$stepName already completed with a recorded result; this change was not applied. Use the stored result " +
+                "from loadRun, or use a new step id or version for new work."
+        ExecutionConflictReason.StepFailed ->
+            "$stepName already failed with a recorded error; this change was not applied. Use a new step id or version " +
+                "to try again."
+        ExecutionConflictReason.ApprovalExists ->
+            "Run '$runId' already has approval '$approvalId'; this request was not applied. Use a new approval id."
+        ExecutionConflictReason.ApprovalDecided ->
+            "Approval '$approvalId' of run '$runId' was already decided; this decision was not applied. Load the " +
+                "approval to see the decision."
+        ExecutionConflictReason.ApprovalExpired ->
+            "Approval '$approvalId' of run '$runId' expired before this decision, which was not applied. Request a new " +
+                "approval on current data."
+    }
+}
+
+/**
+ * Hash of tool [arguments] for [ApprovalBinding.argumentsHash]: SHA-256 of the JSON with object keys sorted and no
+ * whitespace, as `sha256:<hex>`. Numbers are kept as written, so 12.5 and 12.50 differ and need a new approval.
+ */
+@ExperimentalKaitApi
+public fun canonicalArgumentsHash(arguments: JsonObject): String {
+    val canonical = StringBuilder().also { appendCanonical(arguments, it) }.toString()
+    val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+    return "sha256:" + digest.joinToString("") { "%02x".format(it) }
+}
+
+private fun appendCanonical(element: JsonElement, out: StringBuilder) {
+    when (element) {
+        is JsonObject -> {
+            out.append('{')
+            element.entries.sortedBy { it.key }.forEachIndexed { index, (key, value) ->
+                if (index > 0) out.append(',')
+                out.append(JsonPrimitive(key).toString()).append(':')
+                appendCanonical(value, out)
+            }
+            out.append('}')
+        }
+        is JsonArray -> {
+            out.append('[')
+            element.forEachIndexed { index, value ->
+                if (index > 0) out.append(',')
+                appendCanonical(value, out)
+            }
+            out.append(']')
+        }
+        is JsonPrimitive -> out.append(element.toString())
+    }
+}
