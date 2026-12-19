@@ -19,6 +19,7 @@ dependencies {
     api(libs.ktor.server.core)
     implementation(libs.kotlinx.serialization.json)
 
+    testImplementation(project(":kait-core"))
     testImplementation(project(":kait-test"))
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.ktor.server.auth)

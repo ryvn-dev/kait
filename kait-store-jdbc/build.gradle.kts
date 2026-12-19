@@ -19,6 +19,7 @@ dependencies {
     api(project(":kait-core"))
     implementation(libs.kotlinx.serialization.json)
 
+    testImplementation(project(":kait-core"))
     testImplementation(project(":kait-test"))
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)

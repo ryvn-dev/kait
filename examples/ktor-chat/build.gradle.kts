@@ -20,6 +20,7 @@ application {
 }
 
 dependencies {
+    implementation(project(":kait-core"))
     implementation(project(":kait-ktor"))
     implementation(project(":kait-openai"))
     implementation(project(":kait-test"))

@@ -19,6 +19,7 @@ dependencies {
     api(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)
 
+    testImplementation(project(":kait-core"))
     testImplementation(libs.ktor.client.mock)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
