@@ -1,5 +1,6 @@
 scenario slow or failing consumer = slow collector|slow consumer|collector exception
 scenario save failure = save failure
+scenario version conflict = conflict|stale
 scenario disconnect or truncated stream = disconnect|write failure|stream cut|cut before|\beof\b|mid-stream|truncated tool call|truncated by|truncated reply|tool call truncated|\blength\b|before terminal|done stops
 scenario timeout = timeout|timing out|timed-out|deadline|hung|slow tool|slow calls
 scenario cancellation = cancel
@@ -65,3 +66,5 @@ class dev.ryvn.kait.ConversationVersionConflictTest = concurrency on one agent
 class dev.ryvn.kait.PendingApprovalResumeTest = approval/guardrail/budget
 class dev.ryvn.kait.RevokedAuthorityTest = approval/guardrail/budget
 class dev.ryvn.kait.ktor.CompletionAfterCommitTest = save failure
+class dev.ryvn.kait.InMemoryConversationStoreTest = matched only
+class dev.ryvn.kait.ConversationStoreCheckpointerTest = matched only
