@@ -53,6 +53,7 @@ internal class SummarizationMiddleware<C>(
     override suspend fun beforeModel(state: AgentState, context: C): AgentState {
         val messages = state.messages
         val run = currentCoroutineContext()[KaitRun]
+        if (run?.attributes?.containsKey("kait:reaskPending") == true) return state
         if (estimator.estimate(messages) < triggerTokens) {
             run?.attributes?.remove(stillOverKey)
             return state

@@ -510,4 +510,28 @@ class SummarizationMiddlewareTest {
             model.requests[1].messages,
         )
     }
+
+    @Test
+    fun `rejected answer does not reach summary or saved history`() = runTest {
+        val summarizer = FakeModel.scripted("SUMMARY")
+        val checkpointer = InMemoryCheckpointer()
+        val agent = createAgent {
+            model = FakeModel.scripted("bad secret 1234", "good")
+            this.checkpointer = checkpointer
+            middleware {
+                use(summarizationMiddleware(summarizer, triggerTokens = 1, keepMessages = 1, estimator = messageCount))
+                afterModel { state ->
+                    if ((state.messages.lastOrNull() as? Message.Assistant)?.text == "bad secret 1234") {
+                        reask("remove the secret")
+                    }
+                    state
+                }
+            }
+        }
+        agent.invoke("q", conversationId = "t1")
+        assertFalse(summarizer.requests.any { request ->
+            request.messages.any { it is Message.User && "bad secret" in it.text }
+        })
+        assertFalse(checkpointer.load("t1").any { "bad secret" in it.toString() })
+    }
 }

@@ -478,6 +478,7 @@ public open class Agent<C> internal constructor(
                     val before = snapshot()
                     adopt(mw.beforeModel(before, context), before)
                 }
+                currentCoroutineContext()[KaitRun]?.attributes?.remove("kait:reaskPending")
 
                 val inRepair = repairStartMessage != null
                 val request = ModelRequest(
@@ -559,6 +560,8 @@ public open class Agent<C> internal constructor(
                     discarded += effectiveMessage
                     discarded += notExecuted
                     discarded += ask
+                    currentCoroutineContext()[KaitRun]?.attributes
+                        ?.put("kait:reaskPending", true)
                     step++
                     continue
                 }
