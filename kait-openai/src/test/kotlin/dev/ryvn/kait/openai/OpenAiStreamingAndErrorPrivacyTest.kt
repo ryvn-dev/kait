@@ -3,6 +3,7 @@ package dev.ryvn.kait.openai
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RateLimitException
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -192,5 +193,97 @@ class OpenAiStreamingAndErrorPrivacyTest {
         assertTrue(argumentsError.contains("malformed"), argumentsError)
         assertTrue(argumentsError.contains("length ${arguments.length}"), argumentsError)
         assertEquals("get_weather", call.name)
+    }
+
+    @Test
+    fun `endpoint messages strip base url userinfo and query`() = runTest {
+        val credentialBaseUrl =
+            "https://user:pass-secret@provider.example:8443/v1?api_key=query-secret"
+        var capturedUrl = ""
+        val engine = MockEngine { request ->
+            capturedUrl = request.url.toString()
+            respond(
+                content = """{"error":{"message":"boom"}}""",
+                status = HttpStatusCode.InternalServerError,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = OPENAI_PRIVACY_KEY,
+            model = "gpt-6-luna",
+            baseUrl = credentialBaseUrl,
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        val error = assertFailsWith<ProviderException> {
+            model.complete(openAiPrivacyRequest(model))
+        }
+        assertTrue(capturedUrl.contains("pass-secret"), capturedUrl)
+        assertTrue(
+            error.message!!.contains("https://provider.example:8443/v1"),
+            error.message,
+        )
+        for (secret in listOf("user", "pass-secret", "api_key", "query-secret")) {
+            assertFalse(error.message!!.contains(secret), error.message)
+        }
+
+        val userinfoModel = openAiPrivacyModel(
+            """{"error":{"message":"missing scope"}}""",
+            status = HttpStatusCode.Forbidden,
+            baseUrl = "https://user:pass-secret@provider.example/v1",
+        )
+        val forbidden = assertFailsWith<ProviderException> {
+            userinfoModel.complete(openAiPrivacyRequest(userinfoModel))
+        }
+        assertTrue(
+            forbidden.message!!.contains(
+                "https://provider.example/v1/chat/completions",
+            ),
+            forbidden.message,
+        )
+        assertFalse(forbidden.message!!.contains("pass-secret"), forbidden.message)
+        assertFalse(forbidden.message!!.contains("user:"), forbidden.message)
+
+        val rateModel = openAiPrivacyModel(
+            """{"error":{"message":"slow down"}}""",
+            status = HttpStatusCode.TooManyRequests,
+            baseUrl = credentialBaseUrl,
+        )
+        val rateLimited = assertFailsWith<RateLimitException> {
+            rateModel.complete(openAiPrivacyRequest(rateModel))
+        }
+        assertFalse(rateLimited.message!!.contains("pass-secret"), rateLimited.message)
+        assertFalse(rateLimited.message!!.contains("query-secret"), rateLimited.message)
+    }
+
+    @Test
+    fun `transport failure messages strip endpoint credentials everywhere`() = runTest {
+        val engine = MockEngine {
+            throw RuntimeException(
+                "connect failed for " +
+                    "https://user:pass-secret@provider.example/v1/chat/completions" +
+                    "?api_key=query-secret with $OPENAI_PRIVACY_KEY",
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = OPENAI_PRIVACY_KEY,
+            model = "gpt-6-luna",
+            baseUrl = "https://user:pass-secret@provider.example/v1?api_key=query-secret",
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        val error = assertFailsWith<ProviderException> {
+            model.complete(openAiPrivacyRequest(model))
+        }
+        var current: Throwable? = error
+        while (current != null) {
+            val message = current.message ?: ""
+            for (secret in listOf("pass-secret", "query-secret", OPENAI_PRIVACY_KEY)) {
+                assertFalse(message.contains(secret), message)
+            }
+            current = current.cause
+        }
+        assertTrue(
+            error.message!!.contains("https://provider.example/v1"),
+            error.message,
+        )
     }
 }

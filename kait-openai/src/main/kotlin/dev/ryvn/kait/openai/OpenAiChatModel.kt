@@ -90,6 +90,11 @@ public class OpenAiChatModel(
         OpenAiApi.ChatCompletions -> "/chat/completions"
         OpenAiApi.Responses -> "/responses"
     }
+    private val messageEndpoint: String = endpoint
+        .substringBefore('?')
+        .substringBefore('#')
+        .replace(Regex("""^([A-Za-z][A-Za-z0-9+.-]*://)[^/]*@"""), "$1")
+        .replace(Regex("""^(//)[^/]*@"""), "$1")
     private val ownsClient: Boolean = httpClient == null
     private val client: HttpClient = httpClient ?: HttpClient(CIO) {
         expectSuccess = false
@@ -149,7 +154,7 @@ public class OpenAiChatModel(
         } catch (e: Exception) {
             throw ProviderException(
                 null,
-                "Could not reach provider at $endpoint: ${redact(e.message ?: "")}",
+                "Could not reach provider at $messageEndpoint: ${redact(e.message ?: "")}",
                 sanitizedCause(e),
             )
         }
@@ -206,7 +211,7 @@ public class OpenAiChatModel(
                 is ResponseException -> throw mapResponseException(e)
                 is Exception -> throw ProviderException(
                     null,
-                    "Could not reach provider at $endpoint: ${redact(e.message ?: "")}",
+                    "Could not reach provider at $messageEndpoint: ${redact(e.message ?: "")}",
                     sanitizedCause(e),
                 )
                 else -> throw e
@@ -233,14 +238,14 @@ public class OpenAiChatModel(
             val retryAfter = parseRetryAfter(response.headers[HttpHeaders.RetryAfter])
             RateLimitException(
                 retryAfter = retryAfter,
-                message = "Rate limited by provider (HTTP 429) from $endpoint: $summary",
+                message = "Rate limited by provider (HTTP 429) from $messageEndpoint: $summary",
             )
         } else {
             val hint = if (
                 response.status.value in listOf(401, 403) &&
                 summary.contains("scope", ignoreCase = true)
             ) {
-                " The key may not grant $endpoint; check the key permissions " +
+                " The key may not grant $messageEndpoint; check the key permissions " +
                     "for this endpoint or switch the OpenAI API mode."
             } else {
                 ""
@@ -248,23 +253,32 @@ public class OpenAiChatModel(
             ProviderException(
                 statusCode = response.status.value,
                 message = "Provider error (HTTP ${response.status.value}) " +
-                    "from $endpoint: $summary$hint",
+                    "from $messageEndpoint: $summary$hint",
             )
         }
     }
 
     private fun redact(text: String): String {
-        val key = apiKey?.takeIf { it.isNotBlank() } ?: return text
-        return text.replace("Bearer $key", "[redacted]").replace(key, "[redacted]")
+        var result = text.replace(endpoint, messageEndpoint)
+        val key = apiKey?.takeIf { it.isNotBlank() }
+        if (key != null) {
+            result = result.replace("Bearer $key", "[redacted]").replace(key, "[redacted]")
+        }
+        result = result.replace(
+            Regex("""([A-Za-z][A-Za-z0-9+.-]*://)[^/\s@]*@"""),
+            "$1",
+        )
+        result = result.replace(
+            Regex("""([A-Za-z][A-Za-z0-9+.-]*://[^\s?#]*)\?[^\s#]*"""),
+            "$1",
+        )
+        return result
     }
 
     private fun sanitizedCause(e: Exception): Throwable {
-        val key = apiKey?.takeIf { it.isNotBlank() } ?: return e
-        return if (e.message?.contains(key) == true) {
-            IllegalStateException(redact(e.message ?: ""))
-        } else {
-            e
-        }
+        val message = e.message ?: return e
+        val redacted = redact(message)
+        return if (redacted != message) IllegalStateException(redacted) else e
     }
 
     private fun summarizeError(bodyText: String): String {
@@ -283,7 +297,7 @@ public class OpenAiChatModel(
         val statusCode = errorObject?.get("code").stringOrNull()?.toIntOrNull()
         return ProviderException(
             statusCode = statusCode,
-            message = "Provider sent an error from $endpoint: ${redact(message)}. " +
+            message = "Provider sent an error from $messageEndpoint: ${redact(message)}. " +
                 "Check the provider status and request, then retry.",
         )
     }
@@ -550,7 +564,7 @@ public class OpenAiChatModel(
         if (status == "failed") {
             throw ProviderException(
                 null,
-                "Provider response failed from $endpoint " +
+                "Provider response failed from $messageEndpoint " +
                     "(${bodyDescription(bodyText)}). " +
                     "Check the provider status and request, then retry.",
             )
@@ -853,7 +867,7 @@ public class OpenAiChatModel(
                     if (error != null) throw providerError(error)
                     throw ProviderException(
                         null,
-                        "Provider response failed from $endpoint " +
+                        "Provider response failed from $messageEndpoint " +
                             "(${bodyDescription(trimmedData)}). " +
                             "Check the provider status and request, then retry.",
                     )
