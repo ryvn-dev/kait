@@ -1,3 +1,5 @@
+@file:OptIn(dev.ryvn.kait.ExperimentalKaitApi::class)
+
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.BudgetExceededException
 import dev.ryvn.kait.FinishReason
@@ -8,6 +10,7 @@ import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.withBudget
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
@@ -18,7 +21,6 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -96,23 +98,35 @@ class ThirdPartyExtensionTest {
     }
 
     @Test
-    @Ignore("No public factory registers a tool with an external JSON schema; kait-mcp still compiles as a friend module of kait-core.")
     fun thirdPartyToolAdapterUsesThePublicApiOnly() = runTest {
-        // Given an external tool listing (an MCP server or an OpenAPI operation) named create_invoice
-        //   with the JSON schema below, and an application allow check that denies the caller.
-        // When a third-party adapter, compiled against the published artifacts only,
-        //   registers it inside createAgent { tools { ... } } through a public factory for dynamic tools.
-        // Then the model is offered exactly this schema, arguments that violate it are rejected before execution,
-        //   the call passes the same allow check and restrictTools rules as a local tool,
-        //   and a denied call never reaches the adapter.
         val schema = buildJsonObject {
             put("type", "object")
             putJsonObject("properties") { putJsonObject("amount") { put("type", "integer") } }
             putJsonArray("required") { add(JsonPrimitive("amount")) }
         }
         val forwarded = CopyOnWriteArrayList<JsonObject>()
-        missingRuntime("a public factory for tools with an external JSON schema and a gated executor")
-        assertEquals(schema, model.requests.single().tools.single().parameters)
+        val adapterModel = FakeModel.ofSteps(
+            FakeStep.toolCall("create_invoice", buildJsonObject { put("amount", 10) }),
+            FakeStep.reply("denied"),
+        )
+        val agent = createAgent<Desk> {
+            model = adapterModel
+            retries = 0
+            tools {
+                externalTool(
+                    "create_invoice", "Create an invoice", schema,
+                    allow = { _, desk ->
+                        if (desk.canPublish) ToolDecision.Allow
+                        else ToolDecision.Deny("not allowed")
+                    },
+                ) { arguments, _, _ ->
+                    forwarded += arguments
+                    "created"
+                }
+            }
+        }
+        assertEquals("denied", agent.invoke("invoice", Desk(canPublish = false)).text)
+        assertEquals(schema, adapterModel.requests.first().tools.single().parameters)
         assertEquals(emptyList(), forwarded.toList())
     }
 }

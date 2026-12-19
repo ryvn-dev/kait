@@ -45,7 +45,6 @@ class UnknownWriteOutcomeTest {
             .filterIsInstance<AgentEvent.ToolFinished>().single().outcome
 
     @Test
-    @Ignore("A response timeout raised inside the tool is still reported as Failed; only Kait's own tool timeout, a cancelled started write and UnknownToolOutcomeException map to Unknown.")
     fun `a write whose response timed out after it landed is reported as unknown, not as failed`() = runTest {
         // The decided outcome is Unknown; Failed claims the transfer did not happen, and it did.
         val landed = AtomicInteger()
@@ -56,7 +55,6 @@ class UnknownWriteOutcomeTest {
     }
 
     @Test
-    @Ignore("The transient retry policy still resends a write after a response timeout raised inside the tool; only UnknownToolOutcomeException stops the retry, and no reconciliation step exists.")
     fun `a transient retry policy does not resend a write whose outcome is unknown`() = runTest {
         // Today ToolRetryAndRefusalTest pins the opposite: a lost response is retried with the same key.
         val landed = AtomicInteger()
@@ -65,9 +63,9 @@ class UnknownWriteOutcomeTest {
     }
 
     @Test
-    fun `current behaviour - a write whose response timed out is reported as Failed`() = runTest {
+    fun `a write whose response timed out is reported as Unknown`() = runTest {
         val landed = AtomicInteger()
-        assertEquals(ToolCallOutcome.Failed, transferOutcome(landed))
+        assertEquals(ToolCallOutcome.Unknown, transferOutcome(landed))
         assertEquals(1, landed.get())
     }
 }

@@ -1384,17 +1384,25 @@ public open class Agent<C> internal constructor(
         request: ToolCallRequest,
         context: C,
     ): String {
-        val policy = request.tool.retry as? ToolRetryPolicy.Transient
-            ?: return request.tool.execute(
+        suspend fun once(): String = try {
+            request.tool.execute(
                 request.arguments, context, request.idempotencyKey,
             )
+        } catch (e: java.io.IOException) {
+            if (request.tool.writes) {
+                throw UnknownToolOutcomeException(
+                    request.name, request.idempotencyKey, cause = e,
+                )
+            }
+            throw e
+        }
+        val policy = request.tool.retry as? ToolRetryPolicy.Transient
+            ?: return once()
         var attempt = 0
         while (true) {
             attempt++
             try {
-                return request.tool.execute(
-                    request.arguments, context, request.idempotencyKey,
-                )
+                return once()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: UnknownToolOutcomeException) {
