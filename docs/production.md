@@ -225,6 +225,15 @@ Things that surprise:
 - A route you write yourself must namespace `conversationId` under the
   authenticated principal with `conversationIdFor(principalId, conversationId)`,
   as `kaitAgent` does ([Writing your own route](../README.md#writing-your-own-route)).
+- Typed context does not isolate tenants by itself. Passing a tenant in
+  `Agent<C>` context scopes your `allow` checks and tool queries, but
+  history is keyed by `conversationId` alone: two tenants that both use
+  `"chat"` share one history. Namespace the id with the tenant (and the
+  principal) yourself, or make the Ktor `principalId` include the
+  tenant, so `conversationIdFor` separates them. The same applies to
+  durable work: an approval only permits the exact tenant it was bound
+  to (`ApprovalBinding.tenant`), and idempotency keys should carry the
+  tenant, as in `idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }`.
 
 ## Production middleware
 
@@ -240,7 +249,7 @@ others live in the `kait-middleware` artifact (package
 artifact already includes; depend on
 `io.github.ryvn-dev:kait-middleware:0.1.0-alpha.1` directly only if
 you assemble the modules yourself. Their exceptions, `GuardrailTripwireException` and
-`ToolTimeoutException`, stay in `kait-core`.
+`ToolTimeoutException`, stay in `kait-api`.
 
 | Factory | Module | Default | On a hit |
 |---|---|---|---|
