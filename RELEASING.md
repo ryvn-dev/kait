@@ -46,8 +46,8 @@ time as environment variables in the shell session you publish from.
 1. Start from a clean checkout of the commit you want to release:
    `git status` shows nothing to commit.
 2. Set the release version in `build.gradle.kts` (`version = "..."`),
-   update the README and `llms.txt`/`llms-full.txt` install snippets
-   and `CHANGELOG.md` to match, and commit.
+   update the README, `docs/production.md`, and `llms.txt`/`llms-full.txt`
+   install snippets and `CHANGELOG.md` to match, and commit.
 3. Run the preflight. It needs no credentials and uploads nothing:
 
    ```
@@ -56,9 +56,9 @@ time as environment variables in the shell session you publish from.
    ```
 
    It cleans every module, builds and runs all tests (including the
-   README example contract tests in `kait-test` and `kait-ktor`),
-   publishes the five modules to `build/preflight-repo`, and builds the
-   separate consumer project in `preflight/consumer` against those
+   README and `docs/production.md` example contract tests in `kait-test`
+   and `kait-ktor`), publishes the five modules to `build/preflight-repo`,
+   and builds the separate consumer project in `preflight/consumer` against those
    published artifacts only, running one `FakeModel` agent with a
    `kait-middleware` listener. Stop if it
    is not `BUILD SUCCESSFUL`.

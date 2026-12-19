@@ -131,6 +131,10 @@ bytecode, Kotlin 2.5.
 
 ### Changed
 
+- The README keeps the path to a first working agent; middleware
+  hooks, production middleware, and the full retry and timeout
+  contract moved to `docs/production.md`, and the README's
+  "Production controls" section links to each part.
 - Before any release, the tool guard model was reduced to one answer
   to "may this tool call run?": `readTool` for reads, `writeTool` with
   a required suspending `allow` check for writes, and

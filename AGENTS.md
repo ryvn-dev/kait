@@ -15,8 +15,9 @@ measured; do not generate code using unshipped proposals.
 Ordinary Kotlin orchestration, coroutines/Flow, typed tools
 and structured output via `@Serializable` data classes, typed
 per-run context `Agent<C>`. Pre-release; API may change before 1.0.
-See README.md for the guide, DESIGN.md for positioning and
-milestones, llms.txt for a machine-readable summary.
+See README.md for the guide, docs/production.md for production
+controls, DESIGN.md for positioning and milestones, llms.txt for a
+machine-readable summary.
 
 ## Build and test
 
@@ -69,9 +70,10 @@ milestones, llms.txt for a machine-readable summary.
   only rare why-comments and one-line KDoc on public API. Grep
   comment lines before finishing a change.
 - All public-facing text in English.
-- README/llms examples are contracts: they must compile and run
-  verbatim against the current API. If you change the API, update
-  the examples and the example tests in the same commit.
+- README, docs/production.md, and llms examples are contracts: they
+  must compile and run verbatim against the current API. If you
+  change the API, update the examples and the example tests in the
+  same commit.
 - Error messages must name the fix (what is wrong, what to pass
   instead), so a developer or coding agent can self-correct.
   Every KaitException carries a stable code (E1xx runtime, E2xx
