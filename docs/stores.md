@@ -112,11 +112,15 @@ fails with an error that names the format; it is never guessed.
   expire rows with SQL.
 - Execution state in the conversation store. It holds messages
   only; runs in flight, step outcomes and pending approvals belong
-  in the execution store below, which no agent API writes to yet.
+  in the execution store below; the experimental `durableStep`
+  writes step records there (see [docs/durable-steps.md](durable-steps.md)).
 
 ## Execution store
 
-Experimental, and nothing in the agent runtime writes to it yet. An
+Experimental. The experimental `durableStep` on a store-backed run
+scope writes step records here (see
+[docs/durable-steps.md](durable-steps.md)); run status and pending
+approvals are still yours to drive. An
 execution store records a run in flight so that another process can
 resume it: the run's own state, the intent and outcome of each
 external step, and pending approvals. It never re-runs a completed
@@ -149,7 +153,7 @@ outcome it does not know.
 A step is a `StepKey(id, version)`. Raise the version when the step
 means something new, so an old record is never mistaken for it.
 
-<!-- illustrative: shows the call order a durable step will use; the agent does not call the execution store yet, so there is no compiled caller to mirror. -->
+<!-- illustrative: the store-level call order under durableStep, with caller-owned state, intent and confirmation values. -->
 ```kotlin
 val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)
 store.createSchema()
