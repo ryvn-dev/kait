@@ -343,11 +343,12 @@ public class KaitRun internal constructor(
 ) : AbstractCoroutineContextElement(KaitRun) {
     public val attributes: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
     internal val providerAttempts = AtomicInteger(0)
+    private val counters = ConcurrentHashMap<String, AtomicInteger>()
 
     public fun providerAttemptCount(): Int = providerAttempts.get()
 
     public fun counter(name: String): AtomicInteger =
-        attributes.computeIfAbsent(name) { AtomicInteger(0) } as AtomicInteger
+        counters.computeIfAbsent(name) { AtomicInteger(0) }
 
     companion object Key : CoroutineContext.Key<KaitRun>
 }
