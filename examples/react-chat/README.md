@@ -89,3 +89,31 @@ text accumulated so far.
   middleware can skip it.
 - No new core concept: the example is ordinary Kotlin around
   today's public API.
+
+## Snapshot prototype readout
+
+The snapshot also carries an `inspect` object — where the run is,
+why, what it waits for, the last result, and round/model/tool
+counts — and `POST /chat` returns the run id in `X-Run-Id` so the
+frontend can poll `GET /runs/{id}` and render current state
+without reducing the event stream. The timeline still uses the
+ordered best-effort step events; tokens still ride the stream.
+
+What this prototype proves and what it does not:
+
+- The frontend renders progress from the snapshot alone; no
+  event-reduction logic is needed for current state.
+- Latest-state conflation is acceptable here (owner ruling:
+  ordered best-effort steps plus latest snapshot, not
+  exactly-once). A refreshed frontend recovers from one snapshot
+  read, no replay.
+- The example still reconstructs `inspect` itself, from stream
+  events plus `beforeModel`/`afterModel` hooks. Core exposes no
+  run handle or snapshot today, so every application that wants
+  this state writes the same reduction. That duplication — not
+  the field list — is the evidence for a future core snapshot.
+- Public-safe fields are the application's choice: this demo
+  exposes tool arguments and results in steps because it is a
+  local demo. A real API should expose names, counts, waiting
+  reason, and approval state by default, like the built-in Ktor
+  SSE routes hide tool payloads.

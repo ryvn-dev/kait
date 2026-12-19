@@ -33,6 +33,7 @@ class ReactChatTest {
             setBody("""{"message":"hello"}""")
         }
         assertEquals(store.latest()?.approvalToken, response.headers[APPROVAL_TOKEN_HEADER])
+        assertEquals(store.latest()?.id, response.headers[RUN_ID_HEADER])
         val body = response.bodyAsText()
         assertEquals(false, body.contains(store.latest()!!.approvalToken))
         assertContains(body, "\"type\":\"run_started\"")
@@ -63,6 +64,10 @@ class ReactChatTest {
         val snapshot = client.get("/runs/$runId").bodyAsText()
         assertContains(snapshot, "\"status\":\"awaiting_approval\"")
         assertContains(snapshot, "create_purchase_order")
+        assertContains(snapshot, "\"inspect\"")
+        assertContains(snapshot, "\"where\":\"write tool allow check\"")
+        assertContains(snapshot, "\"waitingFor\":\"human approval\"")
+        assertContains(snapshot, "\"toolCalls\":2")
         val decided = client.post("/runs/$runId/approval") {
             contentType(ContentType.Application.Json)
             header(APPROVAL_TOKEN_HEADER, run.approvalToken)
@@ -78,6 +83,8 @@ class ReactChatTest {
         assertContains(body, "\"type\":\"completed\"")
         val final = client.get("/runs/$runId").bodyAsText()
         assertContains(final, "\"status\":\"completed\"")
+        assertContains(final, "\"where\":\"finished\"")
+        assertContains(final, "\"modelCalls\":3")
     }
 
     @Test

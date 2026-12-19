@@ -59,6 +59,7 @@ data class PurchaseOrderInput(val storeId: String, val item: String, val quantit
 class RunContext(val runId: String, val store: RunStore)
 
 const val APPROVAL_TOKEN_HEADER = "X-Approval-Token"
+const val RUN_ID_HEADER = "X-Run-Id"
 
 class RunState(val id: String, val message: String, val approvalToken: String = newApprovalToken()) {
     val events = MutableSharedFlow<String>(replay = 256, extraBufferCapacity = 256)
@@ -68,6 +69,13 @@ class RunState(val id: String, val message: String, val approvalToken: String = 
     var waitingFor: String? = null
     var pendingApproval: CompletableDeferred<Boolean>? = null
     var pendingApprovalDetail: JsonObject? = null
+    var round: Int = 0
+    var modelCalls: Int = 0
+    var toolCalls: Int = 0
+    var currentTool: String? = null
+    var where: String = "starting"
+    var why: String = "the run was started"
+    var lastResult: String? = null
 
     @Synchronized
     fun record(event: JsonObject) {
@@ -77,22 +85,60 @@ class RunState(val id: String, val message: String, val approvalToken: String = 
             "approval_required" -> {
                 status = "awaiting_approval"
                 waitingFor = "human approval"
+                where = "write tool allow check"
+                why = "the model requested a write and a human must decide"
             }
             "approval_decided" -> {
                 status = "running"
                 waitingFor = null
+                where = "tool execution"
+                why = "the human decided; the gate applies the decision"
+                lastResult = if (event["approved"]?.jsonPrimitive?.content == "true") "approved" else "denied"
             }
             "completed" -> {
                 status = "completed"
                 waitingFor = null
+                currentTool = null
+                where = "finished"
+                why = "the model answered without requesting more tools"
+                lastResult = "answer completed"
             }
             "error" -> {
                 status = "failed"
                 waitingFor = null
+                currentTool = null
+                where = "failed"
+                why = "the run ended with an error"
+                lastResult = event["code"]?.jsonPrimitive?.content ?: "error"
             }
-            "tool_started" -> waitingFor = event["name"]?.jsonPrimitive?.content
-            "tool_finished" -> waitingFor = "model"
-            "model_step" -> waitingFor = "model"
+            "tool_started" -> {
+                toolCalls++
+                currentTool = event["name"]?.jsonPrimitive?.content
+                if (status != "awaiting_approval") {
+                    waitingFor = currentTool
+                    where = "tool execution"
+                    why = "the model requested this tool and the gate allowed it"
+                }
+            }
+            "tool_finished" -> {
+                waitingFor = "model"
+                where = "returning tool result to the model"
+                why = "the tool finished; the model decides the next step"
+                lastResult = "${event["name"]?.jsonPrimitive?.content} ${event["outcome"]?.jsonPrimitive?.content}"
+                currentTool = null
+            }
+            "model_step" -> {
+                round++
+                modelCalls++
+                waitingFor = "model"
+                where = "model call"
+                why = if (round == 1) "the user message starts the run" else "the previous step finished"
+            }
+            "model_responded" -> {
+                where = "model response received"
+                why = "the runtime applies the response: tools, re-ask, or finish"
+                lastResult = "model responded"
+            }
         }
         events.tryEmit(event.toString())
     }
@@ -108,6 +154,16 @@ class RunState(val id: String, val message: String, val approvalToken: String = 
         put("answer", answer)
         waitingFor?.let { put("waitingFor", it) }
         pendingApprovalDetail?.let { put("pendingApproval", it) }
+        putJsonObject("inspect") {
+            put("where", where)
+            put("why", why)
+            waitingFor?.let { put("waitingFor", it) }
+            lastResult?.let { put("lastResult", it) }
+            currentTool?.let { put("currentTool", it) }
+            put("round", round)
+            put("modelCalls", modelCalls)
+            put("toolCalls", toolCalls)
+        }
         putJsonArray("steps") { steps.forEach { add(it) } }
     }
 }
@@ -320,6 +376,7 @@ fun Application.reactChatModule(store: RunStore = RunStore()) {
             }
             val run = store.start(message) { reactAgent(modelFromEnvironment(it)) }
             call.response.header(APPROVAL_TOKEN_HEADER, run.approvalToken)
+            call.response.header(RUN_ID_HEADER, run.id)
             call.respondTextWriter(ContentType.Text.EventStream) {
                 run.events.transformWhile { event ->
                     emit(event)

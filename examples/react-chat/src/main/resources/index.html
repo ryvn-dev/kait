@@ -39,6 +39,7 @@
 <aside id="panel">
   <h3>Middle state</h3>
   <p id="status">idle</p>
+  <div class="step" id="inspect">inspect: idle</div>
   <div id="steps"></div>
 </aside>
 <script>
@@ -48,6 +49,7 @@ const statusEl = document.getElementById('status');
 const approvalBox = document.getElementById('approval');
 let runId = null;
 let approvalToken = null;
+let pollTimer = null;
 
 function bubble(role, text) {
   const el = document.createElement('div');
@@ -66,6 +68,22 @@ function addStep(event) {
   el.querySelector('span').textContent = JSON.stringify(event);
   steps.appendChild(el);
   steps.scrollTop = steps.scrollHeight;
+}
+
+async function pollSnapshot() {
+  if (!runId) return;
+  try {
+    const snapshot = await (await fetch('/runs/' + runId)).json();
+    const i = snapshot.inspect || {};
+    document.getElementById('inspect').textContent =
+      'where: ' + (i.where || '-') + ' | why: ' + (i.why || '-') +
+      ' | waiting: ' + (i.waitingFor || '-') + ' | last: ' + (i.lastResult || '-') +
+      ' | round ' + (i.round || 0) + ', model calls ' + (i.modelCalls || 0) +
+      ', tool calls ' + (i.toolCalls || 0);
+    if (snapshot.status === 'completed' || snapshot.status === 'failed') {
+      clearInterval(pollTimer); pollTimer = null;
+    }
+  } catch (e) { /* snapshot polling is best-effort */ }
 }
 async function decide(approved) {
   approvalBox.style.display = 'none';
@@ -94,6 +112,8 @@ document.getElementById('composer').onsubmit = async (e) => {
     body: JSON.stringify({ message })
   });
   approvalToken = response.headers.get('X-Approval-Token');
+  runId = response.headers.get('X-Run-Id');
+  clearInterval(pollTimer); pollTimer = setInterval(pollSnapshot, 500); pollSnapshot();
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
