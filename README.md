@@ -941,8 +941,10 @@ change before 1.0 and require opt-in
 (`@OptIn(ExperimentalKaitApi::class)`): the agent manifest
 (`manifest()` / `manifestJson()`), re-ask (`reask`, `maxReasks`,
 `streamOnlyAcceptedText`), `KaitRun.attributes`, and the Ktor route
-helpers (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`), and
-the MCP adapter (`mcpTools`, `addAll`, `Server.kaitTools`).
+helpers (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`), the
+MCP adapter (`mcpTools`, `addAll`, `Server.kaitTools`), the managed
+run scope (`runScope`, `KaitRunScope`), and the external-tool factory
+(`externalTool`, `buildManaged`).
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.
 

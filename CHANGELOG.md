@@ -14,6 +14,21 @@ section at tag time (RELEASING.md).
 
 ### Added
 
+- Experimental managed run scope (`Agent.runScope` /
+  `SimpleAgent.runScope`): plain Kotlin strategies call managed model
+  and tool operations with the same gate, budget, timeout, retry, and
+  usage accounting as the built-in loop; child scopes and deadlines
+  included. Agent-level before/after hooks do not run in a scope.
+- Experimental external-tool factory (`ToolsBuilder.externalTool`,
+  `addAll`, `buildManaged`): external tools are side-effecting by
+  default and fail registration without an allow check (KAIT-E211);
+  `kait-mcp` now uses only this public boundary, no friend module.
+- Explicit failure instead of silent loss: a conversationId without a
+  checkpointer fails (KAIT-E210), a blanked or deleted answer fails
+  (KAIT-E122), and a write whose outcome is unknown is
+  `ToolCallOutcome.Unknown` / `UnknownToolOutcomeException`
+  (KAIT-E123, Ktor 409 `unknown_outcome`, not retryable).
+
 - Experimental `kait-mcp` module on the official MCP Kotlin SDK
   (0.16.0): import external MCP tools as Kait tools (read-only only
   when declared in code, other tools write-gated and deny-by-default)
