@@ -227,7 +227,12 @@ primary failure. Hook state is honored: afterModel rewrites
 control result text and tool dispatch (removed tool calls do not
 run, no orphan tool results); afterAgent replacements reach the
 returned text, Completed, and saved history. Hooks cannot lower
-usage; the runtime keeps the larger count.
+usage; the runtime keeps the larger count. Per model call, usage is
+charged per field as the larger of the summed provider usage (every
+handler call counts) and the usage on the response wrapModelCall
+returns, so wrapper-added usage counts and provider usage cannot be
+hidden. A cached response returned without calling handler is charged
+exactly the usage it carries; return usage = null for a free hit.
 
 ModelResponse (what handler returns in wrapModelCall): message
 (Message.Assistant: text, toolCalls: List<ToolCall(id, name,

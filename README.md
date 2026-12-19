@@ -375,6 +375,16 @@ Ordering follows the convention you would expect: `before*` hooks run in
 registration order, `after*` hooks in reverse, and `wrap*` hooks nest with
 the first registered outermost.
 
+Usage accounting follows what the run actually spent. Every provider
+response behind a `wrapModelCall` counts, however many times the wrapper
+calls its handler, and usage a wrapper adds to the response it returns
+(for its own side call, say) counts too: per field, the run is charged
+the larger of the provider total and the returned usage, so a wrapper
+cannot hide provider tokens by returning less. A cached response returned
+without calling the handler is charged exactly the usage it carries, so
+return `usage = null` (or `Usage()`) for a cache hit that should cost
+nothing.
+
 For reusable middleware, implement the `AgentMiddleware` interface instead —
 every hook has a no-op default, so you override only what you need:
 

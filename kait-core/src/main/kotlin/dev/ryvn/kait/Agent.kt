@@ -502,7 +502,10 @@ public open class Agent<C> internal constructor(
                     throw ModelRefusalException(it)
                 }
                 messages.add(response.message)
-                usage += providerUsage ?: response.usage ?: Usage()
+                usage += Usage(
+                    maxOf(providerUsage?.inputTokens ?: 0, response.usage?.inputTokens ?: 0),
+                    maxOf(providerUsage?.outputTokens ?: 0, response.usage?.outputTokens ?: 0),
+                )
                 val preHookMessages = messages.toList()
                 val turn = ModelTurn()
                 for (mw in middleware.asReversed()) {
@@ -828,7 +831,7 @@ public open class Agent<C> internal constructor(
         emit: (suspend (AgentEvent) -> Unit)?,
         onSent: (ModelRequest) -> Unit = {},
     ): Pair<ModelResponse, Usage?> {
-        var providerUsage: Usage? = null
+        val providerUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
             currentCoroutineContext()[BudgetScope]?.meters?.forEach { it.check() }
@@ -849,7 +852,9 @@ public open class Agent<C> internal constructor(
                 withTimeoutOrNull(bound) { req.model.complete(req) }
                     ?: throw KaitTimeoutException(bound, perModelCall = true)
             }
-            response.usage?.let { providerUsage = (providerUsage ?: Usage()) + it }
+            response.usage?.let { reported ->
+                providerUsage.updateAndGet { current -> (current ?: Usage()) + reported }
+            }
             currentCoroutineContext()[BudgetScope]?.meters?.forEach { meter ->
                 meter.charge(
                     response.usage ?: Usage(
@@ -872,7 +877,7 @@ public open class Agent<C> internal constructor(
         } else {
             withContext(StreamEmission()) { handler(request) }
         }
-        return response to providerUsage
+        return response to providerUsage.get()
     }
 
     private suspend fun collectStream(
