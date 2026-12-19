@@ -59,8 +59,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 - There are no runtime-owned child runs and no ownership policy for
   them; only child work the caller starts and owns is cancelled with
   its parent (`ChildRunCancellationTest`).
-- `timeout` bounds each `invoke`. No shared deadline spans a strategy
-  that calls `invoke` several times (`StrategyConformanceCases`).
+- `timeout` bounds each `invoke`. One deadline spans a strategy only
+  when it runs inside a run scope: the scope's `timeout` bounds every
+  run in it (`StrategyConformanceCases`, `RunDeadlineTest`). A
+  `withDeadline` inside the scope cancels nested runs from outside, so
+  a stream there loses the `ToolFinished` event of a write in flight.
 
 ## Storage
 

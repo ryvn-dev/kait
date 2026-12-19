@@ -361,6 +361,18 @@ pre-release build; see also Upgrading below):
   chosen so a tool registers the same way on every provider. An MCP
   import names the fix: leave the tool out with `expose`, or rename it
   on the server.
+- A run scope's `timeout` is one deadline for everything inside it.
+  An `invoke`, `invokeStructured` or `stream` of any agent called in
+  the scope, a child scope, or a nested run scope gets the time left,
+  not a fresh timeout of its own. When the deadline passes, the nested
+  run is cancelled first and ends like a run that hit its own
+  `timeout`: it throws `KaitTimeoutException` (KAIT-E103) with the
+  scope's timeout, `afterAgent` sees `RunEnd.Failed` even when that
+  agent has no `timeout` of its own (it saw `RunEnd.Cancelled`), and a
+  stream reports a write in flight as `ToolCallOutcome.Unknown` (its
+  `ToolFinished` event was lost). The scope is cancelled after the
+  nested run returns, so a strategy that catches the timeout is still
+  stopped.
 
 ### Upgrading
 

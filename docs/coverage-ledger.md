@@ -91,8 +91,7 @@ becomes a fix; the test flips when the behaviour changes.
   run ids or idempotency keys automatically. See the tenant note in
   [production.md](production.md).
 - Disabled acceptance tests: managed child runs, observing a run
-  by id, run-end hooks told `Completed` before the history commit,
-  and a shared strategy deadline. See
+  by id, and run-end hooks told `Completed` before the history commit. See
   [acceptance-scenarios.md](acceptance-scenarios.md).
 - PostgreSQL store contracts are assumption-skipped without
   `KAIT_TEST_POSTGRES_URL`; the release gate runs them in Docker
