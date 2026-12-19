@@ -29,18 +29,46 @@ public sealed interface ToolRetryPolicy {
     }
 }
 
-/** Result of one tool call, fed back to the model or returned to a wrapper. */
-public data class ToolResult(
+/** Result of one tool call, fed back to the model or returned to a wrapper; changed copies come from the `with` functions. */
+public class ToolResult private constructor(
     /** Id of the tool call this result answers. */
     public val toolCallId: String,
     /** Text content of this message, result, or event. */
     public val text: String,
     /** True when this result or event represents a failure. */
-    public val isError: Boolean = false,
+    public val isError: Boolean,
     /** Terminal outcome; derived from isError by default. */
-    public val outcome: ToolCallOutcome =
-        if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
-)
+    public val outcome: ToolCallOutcome,
+) {
+    /** Result whose [outcome] is `Failed` when [isError], else `Completed`; set another with [withOutcome]. */
+    public constructor(toolCallId: String, text: String, isError: Boolean = false) : this(
+        toolCallId, text, isError, if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
+    )
+
+    /** Returns a copy answering [toolCallId]. */
+    public fun withToolCallId(toolCallId: String): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+
+    /** Returns a copy with [text] replaced. */
+    public fun withText(text: String): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+
+    /** Returns a copy with [isError] replaced; [outcome] is kept, set it with [withOutcome]. */
+    public fun withIsError(isError: Boolean): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+
+    /** Returns a copy with [outcome] replaced. */
+    public fun withOutcome(outcome: ToolCallOutcome): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+
+    override fun equals(other: Any?): Boolean =
+        other is ToolResult &&
+            toolCallId == other.toolCallId &&
+            text == other.text &&
+            isError == other.isError &&
+            outcome == other.outcome
+
+    override fun hashCode(): Int = listOf(toolCallId, text, isError, outcome).hashCode()
+
+    override fun toString(): String =
+        "ToolResult(toolCallId=$toolCallId, text=$text, isError=$isError, outcome=$outcome)"
+}
 
 /** A registered tool: schema, write flag, retry policy, and gated handler. */
 public class Tool internal constructor(
@@ -154,19 +182,24 @@ public class ManagedTool<C> internal constructor(
         }
 }
 
-/** One gated tool call as seen by wrapToolCall and restrictions. */
-public data class ToolCallRequest(
+/** One gated tool call as seen by wrapToolCall and restrictions; changed copies come from the `with` functions. */
+public class ToolCallRequest private constructor(
     /** The model-requested tool call. */
     public val call: ToolCall,
     /** The registered tool being called. */
     public val tool: Tool,
     /** Id of the run that produced this result; empty when not assigned. */
-    public val runId: String = "",
+    public val runId: String,
     /** Idempotency key declared by the tool, or null when none was declared. */
-    public val declaredIdempotencyKey: String? = null,
+    public val declaredIdempotencyKey: String?,
     /** Kait-assigned operation identity `runId:step:index`, stable on replay; empty outside a run. */
-    public val operationId: String = "",
+    public val operationId: String,
 ) {
+    /** Request outside a run: empty [runId] and [operationId] and no declared key; set them with the `with` functions. */
+    public constructor(call: ToolCall, tool: Tool) : this(
+        call, tool, runId = "", declaredIdempotencyKey = null, operationId = "",
+    )
+
     /** Name of the tool or entry. */
     public val name: String get() = call.name
     /** Tool call arguments as a JSON object. */
@@ -175,6 +208,40 @@ public data class ToolCallRequest(
     public val idempotencyKey: String
         get() = declaredIdempotencyKey
             ?: operationId.ifBlank { "$runId:${call.id}" }
+
+    /** Returns a copy with [call] replaced. */
+    public fun withCall(call: ToolCall): ToolCallRequest =
+        ToolCallRequest(call, tool, runId, declaredIdempotencyKey, operationId)
+
+    /** Returns a copy with [tool] replaced. */
+    public fun withTool(tool: Tool): ToolCallRequest =
+        ToolCallRequest(call, tool, runId, declaredIdempotencyKey, operationId)
+
+    /** Returns a copy with [runId] replaced. */
+    public fun withRunId(runId: String): ToolCallRequest =
+        ToolCallRequest(call, tool, runId, declaredIdempotencyKey, operationId)
+
+    /** Returns a copy with [declaredIdempotencyKey] replaced. */
+    public fun withDeclaredIdempotencyKey(declaredIdempotencyKey: String?): ToolCallRequest =
+        ToolCallRequest(call, tool, runId, declaredIdempotencyKey, operationId)
+
+    /** Returns a copy with [operationId] replaced. */
+    public fun withOperationId(operationId: String): ToolCallRequest =
+        ToolCallRequest(call, tool, runId, declaredIdempotencyKey, operationId)
+
+    override fun equals(other: Any?): Boolean =
+        other is ToolCallRequest &&
+            call == other.call &&
+            tool == other.tool &&
+            runId == other.runId &&
+            declaredIdempotencyKey == other.declaredIdempotencyKey &&
+            operationId == other.operationId
+
+    override fun hashCode(): Int = listOf(call, tool, runId, declaredIdempotencyKey, operationId).hashCode()
+
+    override fun toString(): String =
+        "ToolCallRequest(call=$call, tool=$tool, runId=$runId, declaredIdempotencyKey=$declaredIdempotencyKey, " +
+            "operationId=$operationId)"
 }
 
 @DslMarker

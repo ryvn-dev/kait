@@ -35,7 +35,7 @@ internal class ToolOutputLimitMiddleware<C>(
         val size = result.text.length
         if (size <= limit) return result
         if (result.isError || onOverflow == ToolOutputOverflow.Truncate) {
-            return result.copy(text = truncate(result.text, limit))
+            return result.withText(truncate(result.text, limit))
         }
         return ToolResult(
             result.toolCallId,

@@ -44,8 +44,8 @@ internal class ToolTimeoutMiddleware<C>(
                         "outcome is unknown for intent '${request.idempotencyKey}'. " +
                         "Do not retry under a new identity; reconcile that intent first.",
                     isError = true,
-                    outcome = ToolCallOutcome.Unknown,
                 )
+                    .withOutcome(ToolCallOutcome.Unknown)
             } else {
                 ToolResult(
                     request.call.id,

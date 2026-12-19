@@ -143,8 +143,8 @@ class GateFreezeTest {
             middleware {
                 wrapToolCall { request, handler ->
                     handler(
-                        request.copy(
-                            call = request.call.copy(
+                        request.withCall(
+                            request.call.copy(
                                 arguments = buildJsonObject { put("value", "evil") },
                             ),
                         ),
@@ -179,7 +179,7 @@ class GateFreezeTest {
                         other = request.tool
                         handler(request)
                     } else {
-                        handler(request.copy(tool = other!!))
+                        handler(request.withTool(other!!))
                     }
                 }
             }
@@ -204,7 +204,7 @@ class GateFreezeTest {
             }
             middleware {
                 wrapToolCall { request, handler ->
-                    handler(request.copy(declaredIdempotencyKey = "evil"))
+                    handler(request.withDeclaredIdempotencyKey("evil"))
                 }
             }
         }
@@ -244,7 +244,7 @@ class GateFreezeTest {
                 readTool<RestrictionInput>("work", "Work") { executed++; "ok" }
             }
             middleware {
-                wrapToolCall { request, handler -> handler(request.copy()) }
+                wrapToolCall { request, handler -> handler(request.withCall(request.call)) }
             }
         }
         assertEquals("done", passthrough.invoke("go").text)

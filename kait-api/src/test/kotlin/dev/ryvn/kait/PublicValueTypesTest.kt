@@ -121,4 +121,45 @@ class PublicValueTypesTest {
             ),
         )
     }
+
+    @Test
+    fun `ToolResult keeps value semantics and each with function changes one field`() {
+        val base = ToolResult("call_1", "ok")
+        assertValueContract(
+            base,
+            same = ToolResult("call_1", "ok", isError = false),
+            variants = mapOf(
+                "toolCallId" to base.withToolCallId("call_2"),
+                "text" to base.withText("other"),
+                "isError" to base.withIsError(true),
+                "outcome" to base.withOutcome(ToolCallOutcome.Unknown),
+            ),
+        )
+    }
+
+    @Test
+    fun `ToolResult derives its outcome from isError`() {
+        kotlin.test.assertEquals(ToolCallOutcome.Completed, ToolResult("call_1", "ok").outcome)
+        kotlin.test.assertEquals(ToolCallOutcome.Failed, ToolResult("call_1", "boom", isError = true).outcome)
+    }
+
+    @Test
+    fun `ToolCallRequest keeps value semantics and each with function changes one field`() {
+        val tool = Tool("lookup", "Lookup", schema, execute = { _, _, _ -> "ok" })
+        val base = ToolCallRequest(call, tool).withRunId("run-1").withDeclaredIdempotencyKey("k").withOperationId("run-1:0:0")
+        assertValueContract(
+            base,
+            same = ToolCallRequest(ToolCall("call_1", "lookup", JsonObject(emptyMap())), tool)
+                .withRunId("run-1")
+                .withDeclaredIdempotencyKey("k")
+                .withOperationId("run-1:0:0"),
+            variants = mapOf(
+                "call" to base.withCall(ToolCall("call_2", "lookup", JsonObject(emptyMap()))),
+                "tool" to base.withTool(Tool("lookup", "Lookup", schema, execute = { _, _, _ -> "ok" })),
+                "runId" to base.withRunId("run-2"),
+                "declaredIdempotencyKey" to base.withDeclaredIdempotencyKey(null),
+                "operationId" to base.withOperationId("run-1:0:1"),
+            ),
+        )
+    }
 }

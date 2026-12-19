@@ -122,10 +122,8 @@ private class UnmanagedToolPort(
 
     override suspend fun call(name: String, arguments: JsonObject): ToolResult {
         val id = "unmanaged-${java.util.UUID.randomUUID()}"
-        val tool = byName[name] ?: return ToolResult(
-            id, "Error: Unknown tool '$name'.", isError = true,
-            outcome = ToolCallOutcome.Rejected,
-        )
+        val tool = byName[name] ?: return ToolResult(id, "Error: Unknown tool '$name'.", isError = true)
+            .withOutcome(ToolCallOutcome.Rejected)
         val admitted = when (val admission = tool.admit(arguments, context)) {
             is ToolAdmission.Denied -> {
                 val error = admission.error
@@ -134,7 +132,7 @@ private class UnmanagedToolPort(
                 } else {
                     "Error: ${error.message}"
                 }
-                return ToolResult(id, text, isError = true, outcome = ToolCallOutcome.Rejected)
+                return ToolResult(id, text, isError = true).withOutcome(ToolCallOutcome.Rejected)
             }
             is ToolAdmission.Admitted -> admission
         }
@@ -143,7 +141,7 @@ private class UnmanagedToolPort(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: UnknownToolOutcomeException) {
-            ToolResult(id, "Error: ${e.message}", isError = true, outcome = ToolCallOutcome.Unknown)
+            ToolResult(id, "Error: ${e.message}", isError = true).withOutcome(ToolCallOutcome.Unknown)
         } catch (e: Exception) {
             ToolResult(id, "Error: ${e.message ?: e::class.simpleName}", isError = true)
         }

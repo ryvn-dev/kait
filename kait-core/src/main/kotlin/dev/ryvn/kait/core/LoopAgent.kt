@@ -1050,14 +1050,12 @@ internal class LoopAgent<C>(
                 "tool '${call.name}' was not offered in the model request at this step",
             )
             for (mw in middleware) {
-                mw.onToolRejected(ToolCallRequest(call, tool, operationId = operationId), denial, context)
+                mw.onToolRejected(ToolCallRequest(call, tool).withOperationId(operationId), denial, context)
             }
             val rejected = finishTool(
                 call, emit,
-                ToolResult(
-                    call.id, GateDenial(denial).text, isError = true,
-                    outcome = ToolCallOutcome.Rejected,
-                ),
+                ToolResult(call.id, GateDenial(denial).text, isError = true)
+                    .withOutcome(ToolCallOutcome.Rejected),
             )
             if (throwOnToolError) throw denial
             return rejected
@@ -1107,10 +1105,8 @@ internal class LoopAgent<C>(
                         call.name, gate.idempotencyKey, cause = e,
                     )
                     if (throwOnToolError) throw unknown
-                    ToolResult(
-                        call.id, "Error: ${unknown.message}", isError = true,
-                        outcome = ToolCallOutcome.Unknown,
-                    )
+                    ToolResult(call.id, "Error: ${unknown.message}", isError = true)
+                        .withOutcome(ToolCallOutcome.Unknown)
                 } else if (throwOnToolError) {
                     throw ToolException(
                         call.name,
@@ -1127,20 +1123,16 @@ internal class LoopAgent<C>(
                 }
             } catch (e: UnknownToolOutcomeException) {
                 if (throwOnToolError) throw e
-                ToolResult(
-                    call.id, "Error: ${e.message}", isError = true,
-                    outcome = ToolCallOutcome.Unknown,
-                )
+                ToolResult(call.id, "Error: ${e.message}", isError = true)
+                    .withOutcome(ToolCallOutcome.Unknown)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: KaitConfigurationException) {
                 throw e
             } catch (e: ToolDeniedException) {
                 if (throwOnToolError) throw e
-                ToolResult(
-                    call.id, "Error: tool call denied: ${e.reason}", isError = true,
-                    outcome = ToolCallOutcome.Rejected,
-                )
+                ToolResult(call.id, "Error: tool call denied: ${e.reason}", isError = true)
+                    .withOutcome(ToolCallOutcome.Rejected)
             } catch (e: Exception) {
                 if (throwOnToolError) {
                     throw if (e is ToolException) e
@@ -1154,16 +1146,16 @@ internal class LoopAgent<C>(
             handler = { req -> mw.wrapToolCall(req, context, next) }
         }
         val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
-        val request = ToolCallRequest(call, tool, runId, operationId = operationId)
+        val request = ToolCallRequest(call, tool).withRunId(runId).withOperationId(operationId)
         val result = try {
             val approval = when (val gate = enforcePolicyGate(request, tool, context)) {
                 is GateDenial -> {
                     for (mw in middleware) mw.onToolRejected(request, gate.exception, context)
                     if (throwOnToolError) throw gate.exception
-                    return finishTool(call, emit, ToolResult(
-                        call.id, gate.text, isError = true,
-                        outcome = ToolCallOutcome.Rejected,
-                    ))
+                    return finishTool(
+                        call, emit,
+                        ToolResult(call.id, gate.text, isError = true).withOutcome(ToolCallOutcome.Rejected),
+                    )
                 }
                 is GateApproval -> gate
             }
@@ -1262,7 +1254,7 @@ internal class LoopAgent<C>(
             is ToolAdmission.Denied -> return GateDenial(admission.error)
             is ToolAdmission.Admitted -> admission
         }
-        val gated = request.copy(declaredIdempotencyKey = admitted.declaredIdempotencyKey)
+        val gated = request.withDeclaredIdempotencyKey(admitted.declaredIdempotencyKey)
         for (restriction in restrictions) {
             val decision = try {
                 restriction.restrict(gated, context)
@@ -1307,10 +1299,8 @@ internal class LoopAgent<C>(
             ),
         )
         if (throwOnToolError) throw ToolException(call.name, message)
-        return ToolResult(
-            call.id, "Error: $message", isError = true,
-            outcome = ToolCallOutcome.Rejected,
-        )
+        return ToolResult(call.id, "Error: $message", isError = true)
+            .withOutcome(ToolCallOutcome.Rejected)
     }
 }
 

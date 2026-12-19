@@ -1156,15 +1156,7 @@ public final class dev/ryvn/kait/ToolCallOutcome : java/lang/Enum {
 }
 
 public final class dev/ryvn/kait/ToolCallRequest {
-	public fun <init> (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ldev/ryvn/kait/ToolCall;
-	public final fun component2 ()Ldev/ryvn/kait/Tool;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()Ljava/lang/String;
-	public final fun copy (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ToolCallRequest;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolCallRequest;
+	public fun <init> (Ldev/ryvn/kait/ToolCall;Ldev/ryvn/kait/Tool;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getCall ()Ldev/ryvn/kait/ToolCall;
@@ -1176,6 +1168,11 @@ public final class dev/ryvn/kait/ToolCallRequest {
 	public final fun getTool ()Ldev/ryvn/kait/Tool;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withCall (Ldev/ryvn/kait/ToolCall;)Ldev/ryvn/kait/ToolCallRequest;
+	public final fun withDeclaredIdempotencyKey (Ljava/lang/String;)Ldev/ryvn/kait/ToolCallRequest;
+	public final fun withOperationId (Ljava/lang/String;)Ldev/ryvn/kait/ToolCallRequest;
+	public final fun withRunId (Ljava/lang/String;)Ldev/ryvn/kait/ToolCallRequest;
+	public final fun withTool (Ldev/ryvn/kait/Tool;)Ldev/ryvn/kait/ToolCallRequest;
 }
 
 public abstract interface class dev/ryvn/kait/ToolDecision {
@@ -1225,14 +1222,8 @@ public final class dev/ryvn/kait/ToolRestriction {
 }
 
 public final class dev/ryvn/kait/ToolResult {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLdev/ryvn/kait/ToolCallOutcome;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLdev/ryvn/kait/ToolCallOutcome;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Z
-	public final fun component4 ()Ldev/ryvn/kait/ToolCallOutcome;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZLdev/ryvn/kait/ToolCallOutcome;)Ldev/ryvn/kait/ToolResult;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ToolResult;Ljava/lang/String;Ljava/lang/String;ZLdev/ryvn/kait/ToolCallOutcome;ILjava/lang/Object;)Ldev/ryvn/kait/ToolResult;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOutcome ()Ldev/ryvn/kait/ToolCallOutcome;
 	public final fun getText ()Ljava/lang/String;
@@ -1240,6 +1231,10 @@ public final class dev/ryvn/kait/ToolResult {
 	public fun hashCode ()I
 	public final fun isError ()Z
 	public fun toString ()Ljava/lang/String;
+	public final fun withIsError (Z)Ldev/ryvn/kait/ToolResult;
+	public final fun withOutcome (Ldev/ryvn/kait/ToolCallOutcome;)Ldev/ryvn/kait/ToolResult;
+	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/ToolResult;
+	public final fun withToolCallId (Ljava/lang/String;)Ldev/ryvn/kait/ToolResult;
 }
 
 public abstract interface class dev/ryvn/kait/ToolRetryPolicy {

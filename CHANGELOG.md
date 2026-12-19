@@ -240,7 +240,8 @@ section at tag time (RELEASING.md).
   takes the base fields and never gains a parameter; every other
   field is set, and a changed copy derived, with a `withX(...)`
   function. Converted: `AgentState`, `AgentResult`,
-  `StructuredResult`, `ModelRequest`, `ModelResponse`, `ModelChunk`.
+  `StructuredResult`, `ModelRequest`, `ModelResponse`, `ModelChunk`,
+  `ToolCallRequest`, `ToolResult`.
 
 ### Upgrading
 
@@ -265,6 +266,12 @@ Source changes needed when moving from a pre-release build:
   `response.copy(usage = u)` becomes `response.withUsage(u)`.
 - `ModelChunk(refusalDelta = r)` becomes
   `ModelChunk().withRefusalDelta(r)`.
+- `ToolResult(id, text, isError = true, outcome = o)` becomes
+  `ToolResult(id, text, isError = true).withOutcome(o)`;
+  `result.copy(text = t)` becomes `result.withText(t)`.
+- `ToolCallRequest(call, tool, runId, operationId = op)` becomes
+  `ToolCallRequest(call, tool).withRunId(runId).withOperationId(op)`;
+  `request.copy(tool = t)` becomes `request.withTool(t)`.
 - Destructuring a converted type (`val (text, messages) = result`)
   no longer compiles; read the properties instead.
 
