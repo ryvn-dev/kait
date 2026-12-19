@@ -109,3 +109,7 @@ class dev.ryvn.kait.test.FakeModelContractTest = matched only
 class dev.ryvn.kait.ApprovalCallBorrowTest = approval/guardrail/budget
 class dev.ryvn.kait.ContentAndEventRoundTripTest = matched only
 class dev.ryvn.kait.RetryCapAndUnmanagedPortTest = retry
+class dev.ryvn.kait.RunRegistryRaceTest = concurrency on one agent
+class dev.ryvn.kait.ktor.RunObservationEdgeTest = concurrency on one agent
+class dev.ryvn.kait.mcp.McpImportExportEdgeTest = tool failure
+class dev.ryvn.kait.test.FakeModelEdgeTest = provider failure
