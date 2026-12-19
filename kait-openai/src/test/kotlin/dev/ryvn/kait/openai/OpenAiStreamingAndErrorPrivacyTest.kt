@@ -1,6 +1,9 @@
 package dev.ryvn.kait.openai
 
+import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelChunk
+import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
@@ -284,6 +287,169 @@ class OpenAiStreamingAndErrorPrivacyTest {
         assertTrue(
             error.message!!.contains("https://provider.example/v1"),
             error.message,
+        )
+    }
+
+    @Test
+    fun `chat tool argument deltas emit content free chunks`() = runTest {
+        val sse = listOf(
+            """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1",""" +
+                """"type":"function","function":{"name":"get_weather",""" +
+                """"arguments":"{\"city\":"}}]},"finish_reason":null}]}""",
+            """data: {"choices":[{"delta":{"tool_calls":[{"index":0,""" +
+                """"function":{"arguments":"\"Tai"}}]},"finish_reason":null}]}""",
+            """data: {"choices":[{"delta":{"tool_calls":[{"index":0,""" +
+                """"function":{"arguments":"pei\"}"}}]},""" +
+                """"finish_reason":"tool_calls"}]}""",
+            "data: [DONE]",
+        ).joinToString("\n\n") + "\n\n"
+        val model = openAiPrivacyModel(sse, contentType = "text/event-stream")
+        val chunks = model.stream(openAiPrivacyRequest(model)).toList()
+        assertEquals(4, chunks.size)
+        assertEquals(List(3) { ModelChunk() }, chunks.dropLast(1))
+        assertTrue(
+            chunks.last().toolCalls.single().arguments.toString().contains("Taipei"),
+        )
+        assertEquals("get_weather", chunks.last().toolCalls.single().name)
+    }
+
+    @Test
+    fun `responses tool argument deltas emit content free chunks`() = runTest {
+        val sse = listOf(
+            """data: {"type":"response.output_item.added","output_index":0,""" +
+                """"item":{"type":"function_call","id":"fc_1","call_id":"call_1",""" +
+                """"name":"get_weather","arguments":""}}""",
+            """data: {"type":"response.function_call_arguments.delta",""" +
+                """"item_id":"fc_1","output_index":0,"delta":"{\"city\":"}""",
+            """data: {"type":"response.function_call_arguments.delta",""" +
+                """"item_id":"fc_1","output_index":0,"delta":"\"Taipei\"}"}""",
+            """data: {"type":"response.function_call_arguments.done",""" +
+                """"item_id":"fc_1","output_index":0,""" +
+                """"arguments":"{\"city\":\"Taipei\"}"}""",
+            """data: {"type":"response.output_item.done","output_index":0,""" +
+                """"item":{"type":"function_call","id":"fc_1","call_id":"call_1",""" +
+                """"name":"get_weather","arguments":"{\"city\":\"Taipei\"}"}}""",
+            """data: {"type":"response.completed","response":{"status":"completed",""" +
+                """"output":[{"type":"function_call","call_id":"call_1",""" +
+                """"name":"get_weather","arguments":"{\"city\":\"Taipei\"}"}]}}""",
+        ).joinToString("\n\n") + "\n\n"
+        val model = openAiPrivacyModel(
+            sse,
+            api = OpenAiApi.Responses,
+            contentType = "text/event-stream",
+        )
+        val chunks = model.stream(openAiPrivacyRequest(model)).toList()
+        assertEquals(6, chunks.size)
+        assertEquals(List(5) { ModelChunk() }, chunks.dropLast(1))
+        assertEquals("get_weather", chunks.last().toolCalls.single().name)
+    }
+
+    @Test
+    fun `stream failure after only tool deltas is retried`() = runTest {
+        var requests = 0
+        val engine = MockEngine {
+            requests++
+            val sse = if (requests == 1) {
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0," +
+                    "\"id\":\"call_1\",\"type\":\"function\",\"function\":{" +
+                    "\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\"}}]}," +
+                    "\"finish_reason\":null}]}\n\ndata: {bad}\n\n"
+            } else {
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Recovered\"}," +
+                    "\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+            }
+            respond(
+                content = ByteReadChannel(sse),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "text/event-stream"),
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = OPENAI_PRIVACY_KEY,
+            model = "gpt-6-luna",
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        val agent = createAgent {
+            this.model = model
+            retries = 1
+            timeout = null
+        }
+        val events = agent.stream("hello").toList()
+        assertEquals(2, requests)
+        assertEquals(
+            listOf("Recovered"),
+            events.filterIsInstance<AgentEvent.Token>().map { it.text },
+        )
+    }
+
+    @Test
+    fun `stream failure after an emitted token is not retried`() = runTest {
+        var requests = 0
+        val engine = MockEngine {
+            requests++
+            respond(
+                content = ByteReadChannel(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Partial\"}," +
+                        "\"finish_reason\":null}]}\n\ndata: {bad}\n\n",
+                ),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "text/event-stream"),
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = OPENAI_PRIVACY_KEY,
+            model = "gpt-6-luna",
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        val agent = createAgent {
+            this.model = model
+            retries = 1
+            timeout = null
+        }
+        val tokens = mutableListOf<String>()
+        assertFailsWith<ProviderException> {
+            agent.stream("hello").collect { event ->
+                if (event is AgentEvent.Token) tokens += event.text
+            }
+        }
+        assertEquals(1, requests)
+        assertEquals(listOf("Partial"), tokens)
+    }
+
+    @Test
+    fun `withheld token text does not block stream retry`() = runTest {
+        var requests = 0
+        val engine = MockEngine {
+            requests++
+            val sse = if (requests == 1) {
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Partial\"}," +
+                    "\"finish_reason\":null}]}\n\ndata: {bad}\n\n"
+            } else {
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Recovered\"}," +
+                    "\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+            }
+            respond(
+                content = ByteReadChannel(sse),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "text/event-stream"),
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = OPENAI_PRIVACY_KEY,
+            model = "gpt-6-luna",
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        val agent = createAgent {
+            this.model = model
+            retries = 1
+            timeout = null
+            streamOnlyAcceptedText = true
+        }
+        val events = agent.stream("hello").toList()
+        assertEquals(2, requests)
+        assertEquals(
+            listOf("Recovered"),
+            events.filterIsInstance<AgentEvent.Token>().map { it.text },
         )
     }
 }

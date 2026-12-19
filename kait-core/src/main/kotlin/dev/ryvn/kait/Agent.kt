@@ -914,10 +914,13 @@ public open class Agent<C> internal constructor(
                     }
                     received.exceptionOrNull()?.let { throw it }
                     val chunk = received.getOrNull() ?: break
-                    currentCoroutineContext()[StreamEmission]?.emitted?.set(true)
                     if (chunk.textDelta.isNotEmpty()) {
                         text.append(chunk.textDelta)
-                        if (!streamOnlyAcceptedText) emit(AgentEvent.Token(chunk.textDelta))
+                        if (!streamOnlyAcceptedText) {
+                            emit(AgentEvent.Token(chunk.textDelta))
+                            currentCoroutineContext()[StreamEmission]
+                                ?.emitted?.set(true)
+                        }
                     }
                     chunk.refusalDelta?.let { refusal.append(it) }
                     if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls

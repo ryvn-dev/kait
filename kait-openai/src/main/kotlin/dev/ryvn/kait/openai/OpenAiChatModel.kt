@@ -708,7 +708,8 @@ public class OpenAiChatModel(
                 finishReason = parseFinishReason(it)
             }
             val delta = choice["delta"].objectOrNull() ?: return null
-            delta["tool_calls"].arrayOrNull()?.forEach { element ->
+            val toolCallDeltas = delta["tool_calls"].arrayOrNull()
+            toolCallDeltas?.forEach { element ->
                 val call = element.objectOrNull() ?: return@forEach
                 val index = call["index"].intOrNullValue() ?: 0
                 val partial = toolCalls.getOrPut(index) { PartialToolCall() }
@@ -724,6 +725,7 @@ public class OpenAiChatModel(
             return when {
                 text.isNotEmpty() -> ModelChunk(textDelta = text, refusalDelta = refusal)
                 refusal != null -> ModelChunk(refusalDelta = refusal)
+                !toolCallDeltas.isNullOrEmpty() -> ModelChunk()
                 else -> null
             }
         }
@@ -807,8 +809,10 @@ public class OpenAiChatModel(
                                 partial.arguments.clear()
                                 partial.arguments.append(it)
                             }
+                        ModelChunk()
+                    } else {
+                        null
                     }
-                    null
                 }
                 "response.function_call_arguments.delta" -> {
                     val key = root["item_id"].stringOrNull()
@@ -817,7 +821,7 @@ public class OpenAiChatModel(
                     val partial = partialCalls.getOrPut(key) { PartialToolCall() }
                     root["name"].stringOrNull()?.let { partial.name = it }
                     root["delta"].stringOrNull()?.let { partial.arguments.append(it) }
-                    null
+                    ModelChunk()
                 }
                 "response.function_call_arguments.done" -> {
                     val key = root["item_id"].stringOrNull()
@@ -829,7 +833,7 @@ public class OpenAiChatModel(
                         partial.arguments.clear()
                         partial.arguments.append(it)
                     }
-                    null
+                    ModelChunk()
                 }
                 "response.completed", "response.incomplete" -> {
                     isDone = true
