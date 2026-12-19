@@ -1091,6 +1091,7 @@ public final class dev/ryvn/kait/TokenPricing {
 }
 
 public final class dev/ryvn/kait/Tool {
+	public final fun admit (Lkotlinx/serialization/json/JsonObject;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getParallel ()Z
@@ -1098,6 +1099,19 @@ public final class dev/ryvn/kait/Tool {
 	public final fun getRetry ()Ldev/ryvn/kait/ToolRetryPolicy;
 	public final fun getSpec ()Ldev/ryvn/kait/ToolSpec;
 	public final fun getWrites ()Z
+}
+
+public abstract interface class dev/ryvn/kait/ToolAdmission {
+}
+
+public final class dev/ryvn/kait/ToolAdmission$Admitted : dev/ryvn/kait/ToolAdmission {
+	public final fun execute (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getDeclaredIdempotencyKey ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/ToolAdmission$Denied : dev/ryvn/kait/ToolAdmission {
+	public final fun getError ()Ldev/ryvn/kait/KaitException;
 }
 
 public final class dev/ryvn/kait/ToolCall {

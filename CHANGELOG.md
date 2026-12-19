@@ -226,6 +226,11 @@ section at tag time (RELEASING.md).
   `maxProviderAttempts` now govern it and `providerAttempts` counts
   it. Its own `retries` and `modelCallTimeout` parameters are removed,
   and `kait-middleware` is no longer a friend module of `kait-core`.
+- `ManagedTool.call` (experimental, used by `kait-mcp` exported tools)
+  now goes through the same gate as the agent loop, the new
+  experimental `Tool.admit`: a blank idempotency key fails with
+  KAIT-E118 and an exception from the key function surfaces as
+  `ToolException`. In both cases the tool does not run.
 
 ### Known limitations
 

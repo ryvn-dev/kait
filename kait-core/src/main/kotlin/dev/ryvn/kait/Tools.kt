@@ -64,6 +64,65 @@ public class Tool internal constructor(
 ) {
     /** Model-facing spec derived from name, description, and parameters. */
     public val spec: ToolSpec = ToolSpec(name, description, parameters)
+
+    /** Experimental: allow check and idempotency key exactly as the loop gate; only [ToolAdmission.Admitted] can run the handler. */
+    @ExperimentalKaitApi
+    public suspend fun admit(arguments: JsonObject, context: Any?): ToolAdmission {
+        try {
+            guard?.invoke(arguments, context)?.let { return ToolAdmission.Denied(it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: ToolException) {
+            return ToolAdmission.Denied(e)
+        }
+        val declaredKey = try {
+            idempotencyKeyOf?.invoke(arguments, context)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return ToolAdmission.Denied(ToolException(name, e.message ?: "Invalid tool arguments.", e))
+        }
+        if (declaredKey != null && declaredKey.isBlank()) {
+            return ToolAdmission.Denied(
+                KaitConfigurationException(
+                    "KAIT-E118",
+                    "Write tool '$name' produced a blank idempotency " +
+                        "key, so it was not executed. Return a stable, non-blank " +
+                        "key from idempotencyKey { input, context -> ... } for " +
+                        "the same logical write.",
+                ),
+            )
+        }
+        return ToolAdmission.Admitted(arguments, declaredKey) { key -> execute(arguments, context, key) }
+    }
+}
+
+/** Experimental: result of [Tool.admit]; a denied call never runs. */
+@ExperimentalKaitApi
+public sealed interface ToolAdmission {
+    /** The call must not run; [error] says why. */
+    public class Denied internal constructor(
+        /** Denial, configuration error, or argument error that stopped the call. */
+        public val error: KaitException,
+    ) : ToolAdmission
+
+    /** The call passed the allow check and key derivation. */
+    public class Admitted internal constructor(
+        /** Tool call arguments as a JSON object. */
+        public val arguments: JsonObject,
+        /** Idempotency key declared by the tool, or null when none was declared. */
+        public val declaredIdempotencyKey: String?,
+        private val run: suspend (String) -> String,
+    ) : ToolAdmission {
+        /** Runs the handler with [idempotencyKey]; may be called again to retry. */
+        public suspend fun execute(idempotencyKey: String): String {
+            require(idempotencyKey.isNotBlank()) {
+                "ToolAdmission.Admitted.execute needs a non-blank idempotency key; pass " +
+                    "declaredIdempotencyKey when present, otherwise a stable id for this call."
+            }
+            return run(idempotencyKey)
+        }
+    }
 }
 
 /**
@@ -87,12 +146,12 @@ public class ManagedTool<C> internal constructor(
     public val parallel: Boolean get() = tool.parallel
 
     /** Runs the gate, then the handler with its idempotency key. */
-    public suspend fun call(arguments: JsonObject, context: C): String {
-        tool.guard?.invoke(arguments, context)?.let { throw it }
-        val key = tool.idempotencyKeyOf?.invoke(arguments, context)
-            ?: "external:${tool.name}"
-        return tool.execute(arguments, context, key)
-    }
+    public suspend fun call(arguments: JsonObject, context: C): String =
+        when (val admission = tool.admit(arguments, context)) {
+            is ToolAdmission.Denied -> throw admission.error
+            is ToolAdmission.Admitted ->
+                admission.execute(admission.declaredIdempotencyKey ?: "external:${tool.name}")
+        }
 }
 
 /** One gated tool call as seen by wrapToolCall and restrictions. */

@@ -1480,7 +1480,7 @@ public open class Agent<C> internal constructor(
             return rejected
         }
 
-        var approved: ToolCallRequest? = null
+        var approved: GateApproval? = null
         val handlerCalled = java.util.concurrent.atomic.AtomicBoolean(false)
         val handlerClosed = java.util.concurrent.atomic.AtomicBoolean(false)
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
@@ -1500,12 +1500,13 @@ public open class Agent<C> internal constructor(
                         "Call handler once; declare retries with the tool retry policy.",
                 )
             }
-            val gate = approved ?: throw KaitConfigurationException(
+            val approval = approved ?: throw KaitConfigurationException(
                 "KAIT-E120",
                 "wrapToolCall handler for tool '${call.name}' was called " +
                     "before the policy gate approved it, so the tool was not " +
                     "executed. Call handler during wrapToolCall, not later.",
             )
+            val gate = approval.request
             if (req != gate) {
                 throw KaitConfigurationException(
                     "KAIT-E119",
@@ -1515,7 +1516,7 @@ public open class Agent<C> internal constructor(
                 )
             }
             try {
-                ToolResult(call.id, executeWithRetry(gate, context))
+                ToolResult(call.id, executeWithRetry(gate, approval.admitted))
             } catch (e: TimeoutCancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
                 if (tool.writes) {
@@ -1572,18 +1573,20 @@ public open class Agent<C> internal constructor(
         val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
         val request = ToolCallRequest(call, tool, runId, operationId = operationId)
         val result = try {
-            val (gatedRequest, denial) = enforcePolicyGate(request, tool, context)
-            if (denial != null) {
-                for (mw in middleware) mw.onToolRejected(request, denial.exception, context)
-                if (throwOnToolError) throw denial.exception
-                return finishTool(call, emit, ToolResult(
-                    call.id, denial.text, isError = true,
-                    outcome = ToolCallOutcome.Rejected,
-                ))
+            val approval = when (val gate = enforcePolicyGate(request, tool, context)) {
+                is GateDenial -> {
+                    for (mw in middleware) mw.onToolRejected(request, gate.exception, context)
+                    if (throwOnToolError) throw gate.exception
+                    return finishTool(call, emit, ToolResult(
+                        call.id, gate.text, isError = true,
+                        outcome = ToolCallOutcome.Rejected,
+                    ))
+                }
+                is GateApproval -> gate
             }
-            approved = gatedRequest
+            approved = approval
             try {
-                handler(gatedRequest)
+                handler(approval.request)
             } finally {
                 handlerClosed.set(true)
             }
@@ -1617,12 +1620,10 @@ public open class Agent<C> internal constructor(
 
     private suspend fun executeWithRetry(
         request: ToolCallRequest,
-        context: C,
+        admitted: ToolAdmission.Admitted,
     ): String {
         suspend fun once(): String = try {
-            request.tool.execute(
-                request.arguments, context, request.idempotencyKey,
-            )
+            admitted.execute(request.idempotencyKey)
         } catch (e: ToolException) {
             throw e
         } catch (e: CancellationException) {
@@ -1673,41 +1674,12 @@ public open class Agent<C> internal constructor(
         request: ToolCallRequest,
         tool: Tool,
         context: C,
-    ): Pair<ToolCallRequest, GateDenial?> {
-        try {
-            tool.guard?.invoke(request.arguments, context)?.let {
-                return request to GateDenial(it)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: ToolException) {
-            return request to GateDenial(e)
+    ): GateOutcome {
+        val admitted = when (val admission = tool.admit(request.arguments, context)) {
+            is ToolAdmission.Denied -> return GateDenial(admission.error)
+            is ToolAdmission.Admitted -> admission
         }
-        val declaredKey = try {
-            tool.idempotencyKeyOf?.invoke(request.arguments, context)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return request to GateDenial(
-                ToolException(
-                    request.name,
-                    e.message ?: "Invalid tool arguments.",
-                    e,
-                ),
-            )
-        }
-        if (declaredKey != null && declaredKey.isBlank()) {
-            return request to GateDenial(
-                KaitConfigurationException(
-                    "KAIT-E118",
-                    "Write tool '${request.name}' produced a blank idempotency " +
-                        "key, so it was not executed. Return a stable, non-blank " +
-                        "key from idempotencyKey { input, context -> ... } for " +
-                        "the same logical write.",
-                ),
-            )
-        }
-        val gated = request.copy(declaredIdempotencyKey = declaredKey)
+        val gated = request.copy(declaredIdempotencyKey = admitted.declaredIdempotencyKey)
         for (restriction in restrictions) {
             val decision = try {
                 restriction.restrict(gated, context)
@@ -1720,10 +1692,10 @@ public open class Agent<C> internal constructor(
                 )
             }
             if (decision is ToolDecision.Deny) {
-                return gated to GateDenial(ToolDeniedException(gated.name, decision.reason, restriction.name))
+                return GateDenial(ToolDeniedException(gated.name, decision.reason, restriction.name))
             }
         }
-        return gated to null
+        return GateApproval(gated, admitted)
     }
 
     private suspend fun finishTool(
@@ -1759,6 +1731,13 @@ public open class Agent<C> internal constructor(
     }
 }
 
+private sealed interface GateOutcome
+
+private class GateApproval(
+    val request: ToolCallRequest,
+    val admitted: ToolAdmission.Admitted,
+) : GateOutcome
+
 private class GateDenial(
     val exception: KaitException,
     val text: String = if (exception is ToolDeniedException) {
@@ -1766,7 +1745,7 @@ private class GateDenial(
     } else {
         "Error: ${exception.message}"
     },
-)
+) : GateOutcome
 
 private class StructuredValidation(
     val error: String,
