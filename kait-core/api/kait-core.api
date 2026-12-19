@@ -5,6 +5,7 @@ public class dev/ryvn/kait/Agent {
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun manifest ()Lkotlinx/serialization/json/JsonObject;
 	public final fun manifestJson ()Ljava/lang/String;
+	public final fun runScope (Ljava/lang/Object;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stream (Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun stream (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
@@ -369,6 +370,13 @@ public final class dev/ryvn/kait/ConversationVersionConflictException : dev/ryvn
 	public final fun getExpectedVersion ()J
 }
 
+public final class dev/ryvn/kait/DurableStepFailedException : dev/ryvn/kait/KaitException {
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;)V
+	public final fun getRecordedMessage ()Ljava/lang/String;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getStep ()Ldev/ryvn/kait/StepKey;
+}
+
 public final class dev/ryvn/kait/EventEnvelopeKt {
 	public static final fun decodeAgentEvent (Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/AgentEvent;
 	public static final fun encodeAgentEvent (Ldev/ryvn/kait/AgentEvent;)Lkotlinx/serialization/json/JsonObject;
@@ -517,6 +525,7 @@ public final class dev/ryvn/kait/KaitRun$Key : kotlin/coroutines/CoroutineContex
 
 public final class dev/ryvn/kait/KaitRunScope {
 	public final fun child (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun durableStep (Ljava/lang/String;ILkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getModel ()Ldev/ryvn/kait/ManagedModel;
 	public final fun getRunId ()Ljava/lang/String;
 	public final fun getTools ()Ldev/ryvn/kait/ManagedTools;
@@ -917,6 +926,7 @@ public final class dev/ryvn/kait/RunStatus : java/lang/Enum {
 public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun runScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stream (Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun stream$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
