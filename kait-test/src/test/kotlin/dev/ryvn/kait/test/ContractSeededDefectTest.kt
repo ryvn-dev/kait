@@ -3,9 +3,9 @@ package dev.ryvn.kait.test
 import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.InMemoryExecutionStore
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.core.InMemoryExecutionStore
 import kotlinx.serialization.json.JsonElement
 import java.time.Clock
 import java.time.Instant

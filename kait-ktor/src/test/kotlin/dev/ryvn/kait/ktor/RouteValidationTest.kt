@@ -2,8 +2,8 @@
 
 package dev.ryvn.kait.ktor
 
-import dev.ryvn.kait.InMemoryCheckpointer
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import io.ktor.client.request.header
 import io.ktor.client.request.post
