@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.serializer
+import java.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -66,6 +67,10 @@ public class AgentBuilder<C> internal constructor() {
 
     /** Bound on afterAgent cleanup hooks; default 10 seconds, null disables it. */
     public var cleanupTimeout: Duration? = 10.seconds
+
+    @ExperimentalKaitApi
+    /** Experimental: wall clock that approval expiry is checked against; default the system UTC clock. */
+    public var clock: Clock = Clock.systemUTC()
 
     internal val toolsBuilder = ToolsBuilder<C>()
     internal val middlewareBuilder = MiddlewareBuilder<C>()
@@ -128,6 +133,7 @@ public class AgentBuilder<C> internal constructor() {
             maxReasks = maxReasks,
             streamOnlyAcceptedText = streamOnlyAcceptedText,
             cleanupTimeout = cleanupTimeout,
+            clock = clock,
         )
     }
 }
@@ -173,6 +179,8 @@ public class AgentSpec<C> internal constructor(
     public val streamOnlyAcceptedText: Boolean,
     /** Bound on afterAgent cleanup hooks, or null. */
     public val cleanupTimeout: Duration?,
+    /** Wall clock that approval expiry is checked against. */
+    public val clock: Clock,
 ) {
     /** Versioned manifest; pass the [middleware] the runtime actually runs. */
     public fun manifest(middleware: List<AgentMiddleware<C>> = this.middleware): JsonObject = agentManifest(

@@ -10,6 +10,7 @@ import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.AgentSpec
 import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.AnswerRejectedException
+import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.CheckpointException
 import dev.ryvn.kait.Checkpointer
@@ -42,6 +43,7 @@ import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.StructuredCheck
 import dev.ryvn.kait.StructuredOutput
 import dev.ryvn.kait.StructuredOutputException
@@ -117,6 +119,7 @@ internal class LoopAgent<C>(
     private val cleanupTimeout: Duration? = spec.cleanupTimeout
     private val maxProviderAttempts: Int = spec.maxProviderAttempts
     private val modelCallTimeout: Duration? = spec.modelCallTimeout
+    private val clock: java.time.Clock = spec.clock
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
@@ -280,6 +283,12 @@ internal class LoopAgent<C>(
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,
             durable = executionStore?.let { DurableRunState(it, id) },
+            approvalCalls = ApprovalCalls(clock) { call, beforeRun ->
+                executeTool(
+                    call, context, emit = null, visibleTools = toolsByName.keys,
+                    operationId = call.id, throwErrors = false, beforeRun = beforeRun,
+                )
+            },
         )
         val body: suspend () -> T = {
             try {
@@ -1031,6 +1040,8 @@ internal class LoopAgent<C>(
         emit: (suspend (AgentEvent) -> Unit)?,
         visibleTools: Set<String>? = null,
         operationId: String = "",
+        throwErrors: Boolean = throwOnToolError,
+        beforeRun: (suspend (ToolCallRequest) -> ToolResult?)? = null,
     ): ToolResult {
         if (call.argumentsError != null) {
             return toolError(
@@ -1039,10 +1050,11 @@ internal class LoopAgent<C>(
                     "(${call.argumentsError}), so the tool was not executed. " +
                     "Call the tool again with arguments matching its schema.",
                 emit,
+                throwErrors,
             )
         }
         val tool = toolsByName[call.name]
-            ?: return toolError(call, "Unknown tool '${call.name}'.", emit)
+            ?: return toolError(call, "Unknown tool '${call.name}'.", emit, throwErrors)
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
         if (visibleTools != null && call.name !in visibleTools) {
             val denial = ToolDeniedException(
@@ -1057,7 +1069,7 @@ internal class LoopAgent<C>(
                 ToolResult(call.id, GateDenial(denial).text, isError = true)
                     .withOutcome(ToolCallOutcome.Rejected),
             )
-            if (throwOnToolError) throw denial
+            if (throwErrors) throw denial
             return rejected
         }
 
@@ -1104,10 +1116,10 @@ internal class LoopAgent<C>(
                     val unknown = UnknownToolOutcomeException(
                         call.name, gate.idempotencyKey, cause = e,
                     )
-                    if (throwOnToolError) throw unknown
+                    if (throwErrors) throw unknown
                     ToolResult(call.id, "Error: ${unknown.message}", isError = true)
                         .withOutcome(ToolCallOutcome.Unknown)
-                } else if (throwOnToolError) {
+                } else if (throwErrors) {
                     throw ToolException(
                         call.name,
                         "Tool '${call.name}' timed out: ${e.message}",
@@ -1122,7 +1134,7 @@ internal class LoopAgent<C>(
                     )
                 }
             } catch (e: UnknownToolOutcomeException) {
-                if (throwOnToolError) throw e
+                if (throwErrors) throw e
                 ToolResult(call.id, "Error: ${e.message}", isError = true)
                     .withOutcome(ToolCallOutcome.Unknown)
             } catch (e: CancellationException) {
@@ -1130,11 +1142,11 @@ internal class LoopAgent<C>(
             } catch (e: KaitConfigurationException) {
                 throw e
             } catch (e: ToolDeniedException) {
-                if (throwOnToolError) throw e
+                if (throwErrors) throw e
                 ToolResult(call.id, "Error: tool call denied: ${e.reason}", isError = true)
                     .withOutcome(ToolCallOutcome.Rejected)
             } catch (e: Exception) {
-                if (throwOnToolError) {
+                if (throwErrors) {
                     throw if (e is ToolException) e
                     else ToolException(call.name, "Tool '${call.name}' failed: ${e.message}", e)
                 }
@@ -1151,7 +1163,7 @@ internal class LoopAgent<C>(
             val approval = when (val gate = enforcePolicyGate(request, tool, context)) {
                 is GateDenial -> {
                     for (mw in middleware) mw.onToolRejected(request, gate.exception, context)
-                    if (throwOnToolError) throw gate.exception
+                    if (throwErrors) throw gate.exception
                     return finishTool(
                         call, emit,
                         ToolResult(call.id, gate.text, isError = true).withOutcome(ToolCallOutcome.Rejected),
@@ -1159,6 +1171,7 @@ internal class LoopAgent<C>(
                 }
                 is GateApproval -> gate
             }
+            beforeRun?.invoke(approval.request)?.let { return finishTool(call, emit, it) }
             approved = approval
             try {
                 handler(approval.request)
@@ -1290,6 +1303,7 @@ internal class LoopAgent<C>(
         call: ToolCall,
         message: String,
         emit: (suspend (AgentEvent) -> Unit)?,
+        throwErrors: Boolean = throwOnToolError,
     ): ToolResult {
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
         emit?.invoke(
@@ -1298,7 +1312,7 @@ internal class LoopAgent<C>(
                 outcome = ToolCallOutcome.Rejected,
             ),
         )
-        if (throwOnToolError) throw ToolException(call.name, message)
+        if (throwErrors) throw ToolException(call.name, message)
         return ToolResult(call.id, "Error: $message", isError = true)
             .withOutcome(ToolCallOutcome.Rejected)
     }
@@ -1387,14 +1401,15 @@ internal class LoopRunScope<C>(
     override val tools: ToolPort,
     private val usageOf: () -> Usage,
     private val modelCalls: RunModelCalls,
-    private val durable: DurableRunState? = null,
+    private val durable: DurableRunState?,
+    private val approvalCalls: ApprovalCalls,
 ) : KaitRunScope<C>() {
     override fun usage(): Usage = usageOf()
 
     @ExperimentalKaitApi
     override suspend fun <T> child(block: suspend KaitRunScope<C>.() -> T): T {
         val child = LoopRunScope<C>(
-            java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable,
+            java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable, approvalCalls,
         )
         val parentAttempts = (currentCoroutineContext()[KaitRun] as? LoopRun)?.providerAttempts
         return withContext(
@@ -1417,27 +1432,20 @@ internal class LoopRunScope<C>(
         )
         val key = StepKey(id, version)
         state.mutex.withLock {
-            val stored = state.store.loadRun(state.runId)
-            if (stored == null) {
-                state.version = state.store.saveRun(
-                    state.runId, RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION,
+            val stored = state.loadOrCreate()
+            when (val record = stored.step(key)) {
+                is StepRecord.Completed -> return Json.decodeFromJsonElement(
+                    serializer, record.result.jsonObject.getValue("result"),
                 )
-            } else {
-                if (state.version == RunSnapshot.NO_VERSION) state.version = stored.run.version
-                when (val record = stored.step(key)) {
-                    is StepRecord.Completed -> return Json.decodeFromJsonElement(
-                        serializer, record.result.jsonObject.getValue("result"),
-                    )
-                    is StepRecord.Failed -> throw DurableStepFailedException(
-                        state.runId, key,
-                        record.error.jsonObject["message"]?.jsonPrimitive?.content ?: "recorded failure",
-                    )
-                    is StepRecord.Started -> throw ExecutionConflictException(
-                        state.runId, ExecutionConflictReason.StepOutcomeUnknown,
-                        expectedVersion = state.version, actualVersion = stored.run.version, step = key,
-                    )
-                    null -> Unit
-                }
+                is StepRecord.Failed -> throw DurableStepFailedException(
+                    state.runId, key,
+                    record.error.jsonObject["message"]?.jsonPrimitive?.content ?: "recorded failure",
+                )
+                is StepRecord.Started -> throw ExecutionConflictException(
+                    state.runId, ExecutionConflictReason.StepOutcomeUnknown,
+                    expectedVersion = state.version, actualVersion = stored.run.version, step = key,
+                )
+                null -> Unit
             }
             state.version = state.store.startStep(
                 state.runId, key,
@@ -1475,6 +1483,20 @@ internal class LoopRunScope<C>(
         }
         return result
     }
+
+    @ExperimentalKaitApi
+    override suspend fun callAfterApproval(
+        id: String,
+        version: Int,
+        name: String,
+        arguments: JsonObject,
+        principal: String,
+        tenant: String,
+        domainVersion: String,
+        expiresAt: java.time.Instant,
+    ): ApprovalCall = approvalCalls.call(
+        durable, id, version, name, arguments, principal, tenant, domainVersion, expiresAt,
+    )
 }
 
 @OptIn(ExperimentalKaitApi::class)
@@ -1502,6 +1524,18 @@ internal class DurableRunState(
 ) {
     val mutex: Mutex = Mutex()
     var version: Long = RunSnapshot.NO_VERSION
+
+    /** Loads the run, creating it when it was never saved; the first load fixes the version this scope writes against. */
+    suspend fun loadOrCreate(): StoredRun {
+        val stored = store.loadRun(runId)
+        if (stored == null) {
+            val state = JsonObject(emptyMap())
+            version = store.saveRun(runId, RunStatus.Running, state, RunSnapshot.NO_VERSION)
+            return StoredRun(RunSnapshot(runId, version, RunStatus.Running, state), emptyList(), emptyList())
+        }
+        if (version == RunSnapshot.NO_VERSION) version = stored.run.version
+        return stored
+    }
 }
 
 @OptIn(ExperimentalKaitApi::class)

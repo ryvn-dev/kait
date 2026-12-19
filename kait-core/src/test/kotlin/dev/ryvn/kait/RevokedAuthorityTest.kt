@@ -1,6 +1,9 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -8,15 +11,21 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @Serializable
 private data class RefundInput(val orderId: String)
 
 private data class Staff(val principal: String, val canRefund: Boolean)
+
+private class Session(val principal: String, val bearerToken: String)
 
 class RevokedAuthorityTest {
 
@@ -54,16 +63,70 @@ class RevokedAuthorityTest {
     }
 
     @Test
-    @Ignore("No durable resume or execution authority exists yet that the tool gate re-validates on resume.")
     fun `a resumed run cannot reuse authority revoked while it was waiting`() = runTest {
-        // Given a durable run for principal alice, started with refund authority,
-        //   suspended (pending approval or durable step) before it calls refund,
-        //   whose checkpoint stores an authority reference and never a raw bearer token.
-        // When alice's refund authority is revoked, and the process restarts and resumes the run.
-        // Then the resumed run re-validates authority before the refund call, refund never executes,
-        //   the call is reported as rejected, and a child run started after resume cannot widen authority.
         val refunds = CopyOnWriteArrayList<String>()
-        missingRuntime("durable resume with an execution authority the tool gate re-validates")
+        val mayRefund = ConcurrentHashMap(mapOf("alice" to true))
+        val clock = TestClock(at("09:00"))
+        val store = InMemoryExecutionStore(clock = clock)
+        fun process() = createAgent<Session> {
+            model = FakeModel.ofSteps()
+            this.clock = clock
+            tools {
+                writeTool<RefundInput>(
+                    "refund",
+                    "Refund an order",
+                    allow = { _, session ->
+                        if (mayRefund[session.principal] == true) ToolDecision.Allow
+                        else ToolDecision.Deny("refund authority revoked")
+                    },
+                ) { input ->
+                    refunds += input.orderId
+                    "refunded"
+                }
+            }
+        }
+        suspend fun KaitRunScope<Session>.refundAfterApproval(session: Session) = callAfterApproval(
+            id = "refund", version = 1, name = "refund",
+            arguments = buildJsonObject { put("orderId", "o-1") },
+            principal = session.principal, tenant = "acme", domainVersion = "order-o-1@1",
+            expiresAt = at("10:00"),
+        )
+
+        val before = Session("alice", "bearer-before-restart")
+        val waiting = process().runScope(before, store, RUN) { refundAfterApproval(before) }
+        assertIs<ApprovalCall.Waiting>(waiting)
+        store.decideApproval(RUN, waiting.approval.approvalId, approved = true, decidedBy = "manager-bob")
+        mayRefund["alice"] = false
+
+        val after = Session("alice", "bearer-after-restart")
+        val (resumed, childCall, childApproval) = process().runScope(after, store, RUN) {
+            Triple(
+                refundAfterApproval(after),
+                child { tools.call("refund", buildJsonObject { put("orderId", "o-1") }) },
+                child { refundAfterApproval(after) },
+            )
+        }
+
+        assertIs<ApprovalCall.Done>(resumed)
+        assertEquals(ToolCallOutcome.Rejected, resumed.result.outcome)
+        assertTrue("refund authority revoked" in resumed.result.text, resumed.result.text)
+        assertEquals(ToolCallOutcome.Rejected, childCall.outcome)
+        assertIs<ApprovalCall.Done>(childApproval)
+        assertEquals(ToolCallOutcome.Rejected, childApproval.result.outcome)
+        val stored = store.loadRun(RUN)!!
+        assertEquals("alice", stored.approval(waiting.approval.approvalId)!!.binding.principal)
+        assertNull(stored.step(StepKey("refund", 1)))
+        val persisted = listOf(stored.run.state.toString()) +
+            stored.steps.map { "${it.intent}" } +
+            stored.approvals.flatMap { record ->
+                with(record.binding) { listOf(runId, step.id, toolName, argumentsHash, principal, tenant, domainVersion) } +
+                    listOfNotNull(record.decidedBy)
+            }
+        assertFalse(persisted.any { "bearer-" in it }, persisted.toString())
         assertEquals(emptyList(), refunds.toList())
+    }
+
+    private companion object {
+        const val RUN = "refund-run"
     }
 }
