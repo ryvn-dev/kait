@@ -1,0 +1,35 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.proofs.koog
+
+import dev.ryvn.kait.ExecutionGuarantees
+import dev.ryvn.kait.ExperimentalKaitApi
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** The declared guarantees are the README table; a change here is a change there. */
+class ExecutionGuaranteesTest {
+    @Test
+    fun theModelPortDeclaresOnlyCancellation() {
+        val guarantees = KoogModelPort(ScriptedPromptExecutor(), testModel).guarantees
+
+        assertFalse(guarantees.metered)
+        assertFalse(guarantees.gated)
+        assertFalse(guarantees.deadline)
+        assertTrue(guarantees.cancellation)
+        assertEquals(ExecutionGuarantees.Unmanaged, guarantees)
+    }
+
+    @Test
+    fun theToolPortDeclaresOnlyCancellationThoughItRunsTheAllowCheck() {
+        val guarantees = koogToolPort(Unit) { read(weatherTool()) }.guarantees
+
+        assertFalse(guarantees.metered)
+        assertFalse(guarantees.gated)
+        assertFalse(guarantees.deadline)
+        assertTrue(guarantees.cancellation)
+        assertEquals(ExecutionGuarantees.Unmanaged, guarantees)
+    }
+}
