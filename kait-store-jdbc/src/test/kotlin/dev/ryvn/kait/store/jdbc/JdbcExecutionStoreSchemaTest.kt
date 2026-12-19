@@ -1,0 +1,74 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.store.jdbc
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunSnapshot
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.jupiter.api.AfterEach
+import org.sqlite.SQLiteDataSource
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class JdbcExecutionStoreSchemaTest {
+    private val directory: File = Files.createTempDirectory("kait-sqlite-execution-schema").toFile()
+    private val dataSource = SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "store.db").path}" }
+
+    @AfterEach
+    fun deleteDatabase() {
+        directory.deleteRecursively()
+    }
+
+    @Test
+    fun `schema creation is idempotent and a schema-qualified prefix keeps its own tables`() = runTest {
+        val qualified = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite, tablePrefix = "main.durable_")
+        val plain = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)
+        qualified.createSchema()
+        qualified.createSchema()
+        plain.createSchema()
+
+        val version = qualified.saveRun("r1", RunStatus.Running, JsonPrimitive("q"), RunSnapshot.NO_VERSION)
+        qualified.startStep("r1", StepKey("book", 1), JsonPrimitive("intent"), version)
+
+        assertEquals(listOf(StepKey("book", 1)), qualified.loadRun("r1")!!.outcomeUnknown.map { it.step })
+        assertEquals(null, plain.loadRun("r1"))
+        assertEquals(
+            listOf("durable_approvals", "durable_runs", "durable_steps", "kait_approvals", "kait_runs", "kait_steps"),
+            tables(),
+        )
+    }
+
+    @Test
+    fun `table prefix that is not a plain identifier is rejected`() {
+        listOf("kait; DROP TABLE users; --", "", "a.b.c_", "1kait_").forEach { prefix ->
+            val failure = assertFailsWith<IllegalArgumentException> { JdbcExecutionStore(dataSource, JdbcDialect.Sqlite, prefix) }
+            assertTrue(failure.message!!.contains("plain SQL identifier prefix"), failure.message)
+        }
+    }
+
+    @Test
+    fun `postgres schema qualifies tables and keeps the index name unqualified`() {
+        val schema = JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql, tablePrefix = "app.kait_").schema
+
+        assertEquals("CREATE INDEX IF NOT EXISTS kait_runs_by_status ON app.kait_runs (status, run_id)", schema[1])
+        assertTrue(schema[0].startsWith("CREATE TABLE IF NOT EXISTS app.kait_runs ("), schema[0])
+        assertTrue(schema[0].contains("version BIGINT NOT NULL"), schema[0])
+        assertTrue(schema[2].contains("run_version BIGINT NOT NULL"), schema[2])
+    }
+
+    private fun tables(): List<String> =
+        dataSource.connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").use { rows ->
+                    buildList { while (rows.next()) add(rows.getString(1)) }
+                }
+            }
+        }
+}
