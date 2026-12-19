@@ -234,6 +234,14 @@ section at tag time (RELEASING.md).
   KAIT-E118 and an exception from the key function surfaces as
   `ToolException`. In both cases the tool does not run.
 
+### Fixed
+
+- `mcpTools` follows `tools/list` pagination to the last page instead
+  of importing only the first, so `expose` can name a tool on any
+  page. A server that repeats a cursor or still pages after 100 pages
+  fails the import with `ToolException` (KAIT-E104) naming that
+  behaviour.
+
 ### Upgrading
 
 Nothing has been tagged or published yet, so there is no released

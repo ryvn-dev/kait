@@ -3,6 +3,7 @@ package dev.ryvn.kait.mcp
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -42,6 +43,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 private class ScriptedPeer : Transport {
     var tools: List<McpTool> = listOf(tool("search"), tool("book"))
     var nextCursor: String? = null
+    var page: (cursor: String) -> ListToolsResult = { ListToolsResult(tools = emptyList(), nextCursor = null) }
     var protocolVersion: String? = null
     var closeOnInitialize: Boolean = false
     var callHandler: suspend (name: String, arguments: JsonObject) -> CallToolResult =
@@ -89,9 +91,11 @@ private class ScriptedPeer : Transport {
                     ),
                 )
             }
-            "tools/list" -> handler(
-                JSONRPCResponse(request.id, ListToolsResult(tools = tools, nextCursor = nextCursor)),
-            )
+            "tools/list" -> {
+                val cursor = (request.params as? JsonObject)?.get("cursor")?.jsonPrimitive?.contentOrNull
+                val result = if (cursor == null) ListToolsResult(tools = tools, nextCursor = nextCursor) else page(cursor)
+                handler(JSONRPCResponse(request.id, result))
+            }
             "tools/call" -> {
                 val params = (request.params as JsonObject)
                 val name = params.getValue("name").jsonPrimitive.content
@@ -200,7 +204,6 @@ class McpPeerTest {
         assertFailsWith<Exception> { mcpTools<Unit>(connected(peer)) }
     }
 
-    @Ignore("mcpTools reads only the first tools/list page and ignores nextCursor")
     @Test
     fun `tool list pagination is followed to the end`() = runTest {
         val peer = ScriptedPeer().apply { nextCursor = "page-2" }
@@ -209,6 +212,59 @@ class McpPeerTest {
             .count { it.method == "tools/list" }
         assertEquals(2, listRequests)
         assertEquals(listOf("search", "book"), imported.map { it.name })
+    }
+
+    private fun ScriptedPeer.listCursors(): List<String?> =
+        sent.filterIsInstance<JSONRPCRequest>().filter { it.method == "tools/list" }
+            .map { (it.params as? JsonObject)?.get("cursor")?.jsonPrimitive?.contentOrNull }
+
+    private fun ScriptedPeer.threePages() {
+        nextCursor = "c2"
+        page = { cursor ->
+            when (cursor) {
+                "c2" -> ListToolsResult(tools = listOf(ScriptedPeer.tool("refund")), nextCursor = "c3")
+                "c3" -> ListToolsResult(tools = listOf(ScriptedPeer.tool("cancel")), nextCursor = null)
+                else -> error("unexpected cursor $cursor")
+            }
+        }
+    }
+
+    @Test
+    fun `every tool list page is imported in order with its cursor sent`() = runTest {
+        val peer = ScriptedPeer().apply { threePages() }
+        val imported = mcpTools<Unit>(connected(peer))
+        assertEquals(listOf("search", "book", "refund", "cancel"), imported.map { it.name })
+        assertEquals(listOf(null, "c2", "c3"), peer.listCursors())
+    }
+
+    @Test
+    fun `expose can name a tool that is only on a later page`() = runTest {
+        val peer = ScriptedPeer().apply { threePages() }
+        val imported = mcpTools<Unit>(connected(peer), expose = setOf("refund"))
+        assertEquals(listOf("refund"), imported.map { it.name })
+    }
+
+    @Test
+    fun `a repeated tool list cursor fails naming the server behaviour`() = runTest {
+        val peer = ScriptedPeer().apply {
+            nextCursor = "loop"
+            page = { ListToolsResult(tools = emptyList(), nextCursor = "loop") }
+        }
+        val error = assertFailsWith<ToolException> { mcpTools<Unit>(connected(peer)) }
+        assertEquals("KAIT-E104", error.code)
+        assertTrue(error.message!!.contains("cursor 'loop' twice"), error.message)
+        assertEquals(listOf(null, "loop"), peer.listCursors())
+    }
+
+    @Test
+    fun `a tool list that never ends stops at the page cap`() = runTest {
+        val peer = ScriptedPeer().apply {
+            nextCursor = "1"
+            page = { cursor -> ListToolsResult(tools = emptyList(), nextCursor = "${cursor.toInt() + 1}") }
+        }
+        val error = assertFailsWith<ToolException> { mcpTools<Unit>(connected(peer)) }
+        assertTrue(error.message!!.contains("after 100 tools/list pages"), error.message)
+        assertEquals(100, peer.listCursors().size)
     }
 
     @Test

@@ -12,6 +12,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequestParams
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.types.ListToolsRequest
+import io.modelcontextprotocol.kotlin.sdk.types.PaginatedRequestParams
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CancellationException
@@ -27,9 +28,39 @@ internal interface McpToolCaller {
     suspend fun callTool(name: String, arguments: JsonObject): CallToolResult
 }
 
+private const val MAX_TOOL_LIST_PAGES = 100
+
 private class ClientToolCaller(private val client: Client) : McpToolCaller {
-    override suspend fun listTools(): List<McpTool> =
-        client.listTools(ListToolsRequest()).tools
+    override suspend fun listTools(): List<McpTool> {
+        val tools = mutableListOf<McpTool>()
+        val seenCursors = mutableSetOf<String>()
+        var cursor: String? = null
+        repeat(MAX_TOOL_LIST_PAGES) {
+            val request = if (cursor == null) {
+                ListToolsRequest()
+            } else {
+                ListToolsRequest(PaginatedRequestParams(cursor = cursor))
+            }
+            val page = client.listTools(request)
+            tools += page.tools
+            val next = page.nextCursor ?: return tools
+            if (!seenCursors.add(next)) {
+                throw ToolException(
+                    "tools/list",
+                    "MCP server returned the tools/list cursor '$next' twice, so its pagination " +
+                        "never ends. Fix the server's nextCursor, or connect to a server that " +
+                        "pages its tool list correctly.",
+                )
+            }
+            cursor = next
+        }
+        throw ToolException(
+            "tools/list",
+            "MCP server still returned a nextCursor after $MAX_TOOL_LIST_PAGES tools/list pages, " +
+                "the most Kait reads. Fix the server's pagination so its last page has no " +
+                "nextCursor, or serve the tool list in fewer, larger pages.",
+        )
+    }
 
     override suspend fun callTool(name: String, arguments: JsonObject): CallToolResult =
         client.callTool(CallToolRequest(CallToolRequestParams(name, arguments)))
@@ -42,7 +73,9 @@ private class ClientToolCaller(private val client: Client) : McpToolCaller {
  * External metadata is not authorization: a tool is a read tool only when
  * its name is listed in [readOnly] by your code. Every other imported tool
  * is a write tool gated by [allow], which denies by default. [expose]
- * limits which server tools are imported at all. Throws
+ * limits which server tools are imported at all. The `tools/list`
+ * pagination is followed to the end, at most 100 pages; a repeated cursor
+ * or a nextCursor on the 100th page throws [ToolException] (KAIT-E104). Throws
  * IllegalArgumentException when [expose] names a tool the server does not
  * offer; [readOnly] names are not validated, remote errors surface as
  * [ToolException] (KAIT-E104), denials as [ToolDeniedException]
