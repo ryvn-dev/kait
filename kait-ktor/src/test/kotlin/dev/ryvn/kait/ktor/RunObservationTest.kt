@@ -94,7 +94,7 @@ class RunObservationTest {
                 contentType(ContentType.Application.Json)
                 header("X-User", "alice")
                 header("X-Intent", "intent-1")
-                setBody("""{"message":"Book hotel-1.","conversationId":"c1"}""")
+                setBody("""{"message":"Book hotel-1."}""")
             }.bodyAsText()
             assertTrue(body.contains("event: completed"), body)
         }
