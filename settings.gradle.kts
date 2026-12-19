@@ -18,3 +18,4 @@ include(":examples:plan-and-execute")
 include(":examples:react-chat")
 
 include(":examples:booking")
+include(":examples:evaluate-then-grow")
