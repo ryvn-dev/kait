@@ -444,6 +444,15 @@ public open class Agent<C> internal constructor(
         structured: StructuredSpec?,
         emit: (suspend (AgentEvent) -> Unit)?,
     ): AgentResult {
+        if (conversationId != null && checkpointer == null) {
+            throw KaitConfigurationException(
+                "KAIT-E210",
+                "conversationId '$conversationId' was passed but no checkpointer " +
+                    "is configured, so history would silently be lost. Set " +
+                    "checkpointer = InMemoryCheckpointer() in createAgent { }, " +
+                    "or pass conversationId = null for a stateless run.",
+            )
+        }
         val body: suspend () -> AgentResult = {
             if (conversationId != null && checkpointer != null) {
                 threadLocks.withLock(conversationId) {
@@ -584,6 +593,18 @@ public open class Agent<C> internal constructor(
                     lastAssistant
                 }
                 val toolCalls = effectiveMessage.toolCalls
+                if ((response.message.text.isNotBlank() || response.message.toolCalls.isNotEmpty()) &&
+                    effectiveMessage.text.isBlank() && toolCalls.isEmpty() &&
+                    turn.feedback == null
+                ) {
+                    throw KaitConfigurationException(
+                        "KAIT-E122",
+                        "afterModel deleted or blanked the model's answer, so the " +
+                            "run would succeed with an empty reply. Keep an assistant " +
+                            "message, rewrite its text, or call reask(feedback) to " +
+                            "reject the answer explicitly.",
+                    )
+                }
                 val feedback = turn.feedback
                 if (feedback != null) {
                     if (emit != null && !streamOnlyAcceptedText) {
@@ -780,9 +801,11 @@ public open class Agent<C> internal constructor(
         }
         var afterFailure: Throwable? = null
         var checkpointFailure: CheckpointException? = null
+        var savedMessages: List<Message>? = null
         if (failure == null && conversationId != null && checkpointer != null) {
             try {
-                checkpointer.save(conversationId, messages.toList())
+                savedMessages = messages.toList()
+                checkpointer.save(conversationId, savedMessages)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -866,6 +889,15 @@ public open class Agent<C> internal constructor(
             completedResult.messages.any { it === lastAssistant } -> ""
             else -> lastAssistant.text
         }
+        if (completedResult.text.isNotBlank() && finalText.isBlank()) {
+            throw KaitConfigurationException(
+                "KAIT-E122",
+                "afterAgent deleted or blanked the completed answer, so the " +
+                    "run would succeed with an empty reply. Keep an assistant " +
+                    "message or rewrite it to non-blank text; use a guardrail " +
+                    "or reask(feedback) to reject an answer explicitly.",
+            )
+        }
         val run = currentCoroutineContext()[KaitRun]
         val finalResult = completedResult.copy(
             text = finalText,
@@ -874,7 +906,9 @@ public open class Agent<C> internal constructor(
             runId = run?.id ?: "",
             providerAttempts = run?.providerAttempts?.get() ?: 0,
         )
-        if (conversationId != null && checkpointer != null) {
+        if (conversationId != null && checkpointer != null &&
+            finalResult.messages != savedMessages
+        ) {
             try {
                 checkpointer.save(conversationId, finalResult.messages)
             } catch (e: CancellationException) {

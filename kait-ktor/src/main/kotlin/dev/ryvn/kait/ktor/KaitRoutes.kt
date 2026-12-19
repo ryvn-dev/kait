@@ -107,7 +107,7 @@ public fun conversationIdFor(principalId: String, conversationId: String?): Stri
 }
 
 private sealed interface Prepared {
-    data class Ready(val request: ChatRequest, val conversationId: String) : Prepared
+    data class Ready(val request: ChatRequest, val conversationId: String?) : Prepared
     data class Rejected(val status: HttpStatusCode, val error: KaitErrorResponse) : Prepared
 }
 
@@ -193,12 +193,12 @@ private suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepar
             ),
         )
     }
+    val suppliedConversation = conversationId?.takeIf { it.isNotBlank() }
     return Prepared.Ready(
         request,
-        if (anonymous) {
-            "kait:anon:" + (conversationId?.takeIf { it.isNotBlank() } ?: "default")
-        } else {
-            conversationIdFor(principal, conversationId)
+        suppliedConversation?.let { supplied ->
+            if (anonymous) "kait:anon:$supplied"
+            else conversationIdFor(principal, supplied)
         },
     )
 }

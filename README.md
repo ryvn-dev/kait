@@ -547,8 +547,9 @@ dependencies {
 }
 ```
 
-Without a checkpointer on the agent, a Ktor route keeps no history:
-each request starts a fresh conversation. Add
+Without a checkpointer on the agent, omit `conversationId` for a
+stateless Ktor request. Supplying a `conversationId` without a
+checkpointer fails with `KAIT-E210` instead of silently losing history. Add
 `checkpointer = InMemoryCheckpointer()` (as below) for multi-turn
 history namespaced under the authenticated principal.
 

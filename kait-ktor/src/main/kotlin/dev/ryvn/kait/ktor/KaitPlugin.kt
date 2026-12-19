@@ -13,8 +13,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 internal class AgentHandler(
-    val invoke: suspend (ApplicationCall, String, String) -> AgentResult,
-    val stream: suspend (ApplicationCall, String, String) -> Flow<AgentEvent>,
+    val invoke: suspend (ApplicationCall, String, String?) -> AgentResult,
+    val stream: suspend (ApplicationCall, String, String?) -> Flow<AgentEvent>,
 )
 
 internal fun SimpleAgent.toHandler(): AgentHandler = AgentHandler(

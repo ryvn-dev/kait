@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 class NoCheckpointerHistoryTest {
 
     @Test
-    fun `route without a checkpointer keeps no history between requests`() = testApplication {
+    fun `route without conversation id is stateless and supplied id without checkpointer fails`() = testApplication {
         val seen = mutableListOf<List<Message>>()
         val model = FakeModel { request ->
             seen += request.messages
@@ -45,10 +45,16 @@ class NoCheckpointerHistoryTest {
             val response = client.post("/chat") {
                 contentType(ContentType.Application.Json)
                 header("X-User", "alice")
-                setBody("""{"message":"$message","conversationId":"c1"}""")
+                setBody("""{"message":"$message"}""")
             }
             assertEquals(HttpStatusCode.OK, response.status)
         }
+        val rejected = client.post("/chat") {
+            contentType(ContentType.Application.Json)
+            header("X-User", "alice")
+            setBody("""{"message":"third","conversationId":"c1"}""")
+        }
+        assertEquals(HttpStatusCode.InternalServerError, rejected.status)
         assertEquals(2, seen.size)
         assertTrue(
             seen[1].none { it.toString().contains("first secret") },

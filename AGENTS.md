@@ -102,7 +102,7 @@ machine-readable summary.
   `createAgent<RequestContext> { ... }` and
   `agent.invoke(message, conversationId, context)`. Never close over
   request state in tools or hooks.
-- Conversation history: pass a `conversationId` and a `Checkpointer`
+- Conversation history: pass a `conversationId` only with a `Checkpointer` (otherwise KAIT-E210 before any model call)
   (`InMemoryCheckpointer` for v0.1, bounded by `maxMessages` and
   LRU `maxThreads`). Context is never stored in history.
 - Structured output: `@Serializable` data class +
