@@ -962,7 +962,9 @@ Export works the other way: `server.kaitTools(context) { readTool(...);
 writeTool(...) }` registers the same gated tools on an MCP `Server`,
 and a denied write returns an MCP error result without executing.
 Transport setup, OAuth, and tenant scoping stay with your application
-and the SDK; `kait-mcp` is not part of the default `kait` artifact yet.
+and the SDK; `kait-mcp` is experimental and unpublished for the alpha:
+it is not part of the default `kait` artifact and no `kait-mcp`
+artifact is published with the alpha release.
 
 ## Modules
 
@@ -972,7 +974,7 @@ and the SDK; `kait-mcp` is not part of the default `kait` artifact yet.
 | `kait-middleware` | Optional middleware: guardrails, tool timeouts and output limits, run listeners, summarization |
 | `kait-openai` | OpenAI provider: Chat Completions (Ollama, vLLM, …) and Responses API modes |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history |
-| `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Not in the default `kait` artifact yet |
+| `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
 | `kait-test` | `FakeModel` for offline tests |
 
 ## Requirements

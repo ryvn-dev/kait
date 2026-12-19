@@ -79,6 +79,14 @@ suspend fun main() {
   HttpClient). Two API modes: Chat Completions (default, for
   Ollama/vLLM/OpenRouter) and `api = OpenAiApi.Responses` for
   Responses-only keys; Responses sends `store = false` by default.
+- `kait-mcp` (experimental, opt-in, unpublished for the alpha, not in
+  the default artifact; do not generate a `kait-mcp` dependency for
+  the alpha): `mcpTools(client, expose, readOnly, allow)` imports MCP
+  tools (read-only only when declared in code; others write-gated,
+  deny by default), `tools { addAll(imported) }`;
+  `Server.kaitTools(context) { ... }` exports gated Kait tools to an
+  MCP server. Official MCP Kotlin SDK underneath; transport/OAuth are
+  the application's.
 - `kait-test`: `FakeModel` scripted model for offline tests.
 - `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
   conversation history. Package `dev.ryvn.kait.ktor`.

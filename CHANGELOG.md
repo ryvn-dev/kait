@@ -18,7 +18,8 @@ section at tag time (RELEASING.md).
   (0.16.0): import external MCP tools as Kait tools (read-only only
   when declared in code, other tools write-gated and deny-by-default)
   and export gated Kait tools on an MCP server. Not in the default
-  `kait` artifact; publishing/ABI inclusion is a maintainer decision.
+  `kait` artifact; by maintainer decision it stays experimental and
+  unpublished for the alpha (no `kait-mcp` artifact, no ABI dump).
 
 - `io.github.ryvn-dev:kait`: the default dependency. It has no code
   of its own and brings `kait-core`, `kait-middleware`, and
