@@ -63,7 +63,7 @@ section at tag time (RELEASING.md).
   the conflict as an uncertain checkpoint failure. The turn is never
   re-run.
 - Experimental execution store (`ExecutionStore`,
-  `InMemoryExecutionStore`, `JdbcExecutionStore` for SQLite and
+  `InMemoryExecutionStore`, `JdbcExecutionStore` (experimental, unpublished) for SQLite and
   PostgreSQL, docs/stores.md): versioned run snapshots, step records
   whose intent is persisted before the external call (a started step
   reads as an unknown outcome and is never started again), and
@@ -125,9 +125,22 @@ section at tag time (RELEASING.md).
   re-ask (`reask` / `maxReasks` / `streamOnlyAcceptedText`),
   `KaitRun.attributes` and `KaitRun.callModel`, the Ktor route
   helpers (`conversationIdFor` / `writeAgentSse` / `kaitHttpError`),
-  the run scope with `durableStep` and `callAfterApproval`, the
-  stores, and the external-tool factory are `@ExperimentalKaitApi`:
-  opt-in required, may change before 1.0.
+  run observation (`RunRegistry` / `kaitRuns` / `runIdFor`, and the
+  `Agent.stream(..., runId)` overload), the run scope with
+  `durableStep` and `callAfterApproval`, the stores and their
+  exceptions (`ConversationVersionConflictException`,
+  `ExecutionConflictException`, `DurableStepFailedException`), the
+  external-tool factory, `Tool.admit` / `ToolAdmission` /
+  `ManagedTool`, the runtime seam (`AgentRuntime` / `AgentSpec` /
+  `KaitRuntime` / `createAgent(runtime, ...)`), the ports
+  (`ModelPort` / `ToolPort` / `ExecutionGuarantees` /
+  `asUnmanagedPort`), the content-part helpers and built-in parts,
+  the event-envelope codec (`encodeAgentEvent` /
+  `decodeAgentEvent` / `AgentEventStamper`) and `AgentEvent.Custom`,
+  `invokeStructuredOutput` / `StructuredOutput` / `StructuredCheck`,
+  `ToolRestriction`, `ExecutionStoreContract`, and `kait-mcp` are
+  `@ExperimentalKaitApi`: opt-in required, may change before 1.0.
+
 - `kait-core`: the default runtime behind the `kait-api` contracts:
   `createAgent { }` DSL (`dev.ryvn.kait.core.createAgent`) with model,
   system prompt, typed tools (`@Serializable` input classes with
@@ -215,8 +228,11 @@ section at tag time (RELEASING.md).
   denials answer 403.
 - `kait-test`: `FakeModel` for scripting replies, tool calls, chunks,
   and errors in offline tests.
-- Runnable examples: Ktor chat, structured output, FakeModel testing,
-  and Ktor streaming with production middleware.
+- Runnable examples: Ktor chat, structured output, FakeModel
+  testing, Ktor streaming with production middleware, booking agent,
+  plan-and-execute, durable approval, two-tenant Ktor, and a React
+  chat front end.
+
 - `examples/plan-and-execute`: plan-and-execute as one plain Kotlin
   function on the public API (typed plan, allow-gated write tool,
   bounded replan, one shared `withBudget`).
@@ -258,6 +274,77 @@ section at tag time (RELEASING.md).
   unpublished `kait-store-jdbc` module with SQLite and PostgreSQL
   over plain JDBC (docs/stores.md).
 
+- Experimental extensible content parts: `Message.User.parts` and
+  `Message.Assistant.parts` carry `ContentPart`s beyond plain text.
+  Third parties implement `ContentPart` (stable `type` plus JSON
+  `payload()`); unknown types round-trip as `UnknownContentPart` and
+  are never dropped. `TextContentPart`, `UnknownContentPart`,
+  `ContentPartSerializer`, `ContentPart.toJson()` and
+  `contentPartFromJson(...)` are `@ExperimentalKaitApi`. A provider
+  that cannot send a part fails with KAIT-E212 instead of dropping it.
+- Experimental event envelope: every `AgentEvent` carries `runId`,
+  `eventId`, `sequence` and `schemaVersion` (current version 2).
+  `encodeAgentEvent` / `decodeAgentEvent` write and read the envelope
+  as JSON (version 1 payloads decode with empty ids and sequence 0),
+  and `AgentEventStamper` numbers one run's events for runtime
+  authors. The kait-ktor SSE DTOs carry the same envelope fields.
+- Experimental runtime ports: `ModelPort` and `ToolPort` are the
+  managed model/tool operations a capability calls, with
+  `ExecutionGuarantees` (`Managed` / `Unmanaged`) stating what the
+  runtime enforces per call. `ChatModel.asUnmanagedPort()` and
+  `List<Tool>.asUnmanagedPort(context)` give plain-Kotlin ports with
+  no run; the tool port still passes the allow gate.
+- Experimental third-party runtime seam: implement `AgentRuntime`
+  (`agent(spec: AgentSpec<C>)`) and pass it to
+  `createAgent(runtime) { ... }`; `KaitRuntime` is the built-in
+  runtime. `AgentBuilder` collects the spec, `MiddlewareBuilder`
+  the hooks.
+- Experimental structured-output seam:
+  `Agent.invokeStructuredOutput(message, conversationId, context,
+  output)` with `StructuredOutput` (serializer, validator, schema)
+  and `StructuredCheck` (`Accepted` / `Rejected`) is the non-reified
+  entry point runtimes implement; `invoke<T>` and
+  `invokeStructured<T>` delegate to it.
+- Experimental `Tool.admit(arguments, context)` runs the allow check
+  and idempotency-key derivation exactly as the loop gate and returns
+  `ToolAdmission.Denied` (never runs) or `ToolAdmission.Admitted`
+  (runs the handler with a caller-supplied key); `ManagedTool` and
+  `ToolsBuilder.buildManaged()` build on it.
+- `kait-openai` entry point: `openAi(apiKey, model, baseUrl, api,
+  reasoningEffort, structuredOutputStrict, extraBody, httpClient,
+  configureClient)` returns a `ChatModel`; `api` is `OpenAiApi`
+  (`ChatCompletions` by default, `Responses` opt-in). A null or blank
+  `apiKey` sends no Authorization header. `OpenAiChatModel` is the
+  concrete class when you need `api` or `close()` for a client it
+  created.
+- `kait-ktor` routes: `kaitAgent(path)` serves the installed agent,
+  `kaitAgent(path, agent)` a `SimpleAgent`, and
+  `kaitAgent(path, agent, context)` a typed-context agent;
+  `KaitConfig.agentWithContext(agent) { call -> ... }` binds one at
+  install time. `allowAnonymous` serves unauthenticated requests
+  under a shared anonymous namespace instead of 401. `ChatRequest`
+  is the JSON request body.
+- `inputGuardrailMiddleware` / `outputGuardrailMiddleware` take a
+  check returning `GuardrailResult.Pass` or
+  `GuardrailResult.Tripwire(reason)`; a tripwire throws
+  `GuardrailTripwireException` with `GuardrailStage.Input` or
+  `Output`. Under `stream()` an output tripwire throws after the
+  text was already streamed unless `streamOnlyAcceptedText = true`
+  (experimental, opt-in) holds it back.
+- `TokenPricing(inputPerMillionTokens, outputPerMillionTokens)`
+  converts `Usage` to cost for `withBudget` and `budgetMiddleware`;
+  `TokenEstimator` estimates message tokens for budgeting and
+  summarization, with `TokenEstimator.Approximate` built in.
+- Agent builder options: `maxParallelTools` (default 8),
+  `cleanupTimeout` (default 10 seconds, null disables),
+  `structuredRepairAttempts` (default 1), and `temperature`
+  (default null, provider default).
+- `kait-test`: `FakeStep.reply` / `replyChunks` / `toolCall` /
+  `error` factories, `FakeModel.scripted(...)` and
+  `FakeModel.ofSteps(...)`, a handler constructor
+  `FakeModel { request -> ... }`, and `FakeModel.requests` recording
+  every request received, including failed and exhausted calls.
+
 ### Changed
 
 - The README keeps the path to a first working agent; middleware
@@ -292,10 +379,9 @@ section at tag time (RELEASING.md).
 - Public types that will gain fields are ordinary final classes
   instead of data classes, so adding a field later does not break
   binary compatibility: they have no `copy` or `componentN`, and keep
-  value `equals`, `hashCode` and `toString`. Their public constructor
-  takes the base fields and never gains a parameter; every other
-  field is set, and a changed copy derived, with a `withX(...)`
-  function. Converted: `AgentState`, `AgentResult`,
+  value `equals`, `hashCode` and `toString`. Fields added after the
+  first release are set, and a changed copy derived, with a
+  `withX(...)` function instead of a constructor parameter. Converted: `AgentState`, `AgentResult`,
   `StructuredResult`, `ModelRequest`, `ModelResponse`, `ModelChunk`,
   `ToolCallRequest`, `ToolResult`. The listener records
   `ModelCallRecord`, `ToolCallRecord` and `RunSummary` are plain
@@ -431,6 +517,17 @@ Source breaks (code must change):
 
 Binary breaks (source still compiles, old compiled callers do not):
 
+- `AgentEvent` variants gained envelope properties (`runId`,
+  `eventId`, `sequence`, `schemaVersion`) outside their constructors;
+  `copy` does not carry them.
+- `AgentMiddleware` gained `middlewareName`, `tools`, and
+  `onToolRejected` default methods; `ChatModel` gained
+  `providerKind`; `KaitRun` gained the abstract
+  `providerAttemptCount()`, which breaks existing `KaitRun`
+  subclassers at compile and link time.
+- `AgentMiddleware.afterModel` gained a `ModelTurn` first parameter
+  (binary as well as source).
+
 - `Message.User` and `Message.Assistant` constructors and `copy`
   gained a defaulted `parts` parameter.
 - `Tool` and `ManagedTool` gained `parallel`; `writeTool` and
@@ -466,8 +563,11 @@ Behaviour breaks (same code, different result):
   throw `ToolException` from a handler to assert nothing happened.
 - The default in-memory checkpointer is version-checked: a stale
   save fails with KAIT-E124 instead of last-save-wins.
-- Without a declared idempotency key, the fallback key is the
+- Without a declared idempotency key, the loop's fallback key is the
   operation id `runId:step:index`, not `runId:callId`.
+  `ToolCallRequest.idempotencyKey` outside a run still falls back to
+  `runId:callId`, and `ManagedTool.call` to `external:<toolName>`.
+
 - A tool name outside `^[a-zA-Z0-9_-]{1,64}$` (for example
   `purchase.create`, a name with a space, or a non-ASCII letter) now
   fails registration with KAIT-E213; rename it, for example to
