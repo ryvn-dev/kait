@@ -13,6 +13,11 @@ bytecode, Kotlin 2.5.
 
 ### Added
 
+- Library modules compile with Kotlin `explicitApi()`. The manifest,
+  re-ask (`reask` / `maxReasks` / `streamOnlyAcceptedText`),
+  `KaitRun.attributes`, and the Ktor route helpers
+  (`conversationIdFor` / `writeAgentSse` / `kaitHttpError`) are
+  `@ExperimentalKaitApi`: opt-in required, may change before 1.0.
 - `kait-core`: `createAgent { }` DSL with model, system prompt, typed
   tools (`@Serializable` input classes with generated JSON schemas),
   six middleware hooks, and typed per-run context `Agent<C>`.

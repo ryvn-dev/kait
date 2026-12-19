@@ -341,6 +341,7 @@ public class ToolCallLimitMiddleware<C>(
 public class KaitRun internal constructor(
     public val id: String,
 ) : AbstractCoroutineContextElement(KaitRun) {
+    @ExperimentalKaitApi
     public val attributes: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
     internal val providerAttempts = AtomicInteger(0)
     private val counters = ConcurrentHashMap<String, AtomicInteger>()
@@ -350,14 +351,14 @@ public class KaitRun internal constructor(
     public fun counter(name: String): AtomicInteger =
         counters.computeIfAbsent(name) { AtomicInteger(0) }
 
-    companion object Key : CoroutineContext.Key<KaitRun>
+    public companion object Key : CoroutineContext.Key<KaitRun>
 }
 
 internal class StreamEmission :
     AbstractCoroutineContextElement(StreamEmission) {
     val emitted = AtomicBoolean(false)
 
-    companion object Key : CoroutineContext.Key<StreamEmission>
+    public companion object Key : CoroutineContext.Key<StreamEmission>
 }
 
 @KaitDsl
@@ -366,6 +367,7 @@ public class ModelTurn internal constructor() {
     internal var misuse: String? = null
     internal var closed: Boolean = false
 
+    @ExperimentalKaitApi
     public fun reask(feedback: String): Nothing {
         if (closed) {
             throw KaitConfigurationException(

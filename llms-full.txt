@@ -161,7 +161,11 @@ Completions + Responses, kait-ktor, FakeModel.
 Shipped in Q1 foundations slice: write tools
 (writeTool with a required allow check),
 standardized KAIT-E* error codes, versioned agent manifest
-(agent.manifestJson()). Roadmap proposals (not shipped): Q1
+(agent.manifestJson()).
+Experimental opt-in (@OptIn(ExperimentalKaitApi::class), may change
+before 1.0): manifest, reask/maxReasks/streamOnlyAcceptedText,
+KaitRun.attributes, Ktor helpers conversationIdFor/writeAgentSse/
+kaitHttpError. Library modules compile with explicitApi(). Roadmap proposals (not shipped): Q1
 middleware roles (Observer/Transformer/Interceptor) and kait
 doctor; Q2 feature system and four-state persistence; Q3 Nursery
 coroutine-native interaction; Q4 AX Bench; recipes. Do not

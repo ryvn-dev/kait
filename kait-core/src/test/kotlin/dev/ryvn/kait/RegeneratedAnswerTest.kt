@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import dev.ryvn.kait.test.FakeModel

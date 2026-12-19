@@ -297,6 +297,13 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   `idempotencyKey`, `retryMaxAttempts`; top-level `restrictions`
   names in evaluation order; middleware, provider kind, limits)
   for tooling and coding agents.
+- API stability: library modules compile with `explicitApi()`.
+  `@ExperimentalKaitApi` (opt-in, may change before 1.0) covers the
+  manifest, re-ask (`reask`/`maxReasks`/`streamOnlyAcceptedText`),
+  `KaitRun.attributes`, and the Ktor route helpers
+  (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`); everything
+  else is stable and graduates only by removing the annotation in a
+  release note.
 - Ktor: `install(Kait) { agent = ...; principalId = ... }` +
   `kaitAgent("/chat")` registers `POST /chat` (JSON) and
   `POST /chat/stream` (SSE: token/tool/completed events, heartbeat

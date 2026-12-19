@@ -223,6 +223,10 @@ thread id; null/blank -> "default"), `writeAgentSse(flow,
 heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk ->
 }` (same SSE events, heartbeats and terminal `error` event) and
 `kaitHttpError(error)` (status + `KaitErrorResponse`, unknown -> 500).
+Experimental opt-in (`@OptIn(ExperimentalKaitApi::class)`, may change
+before 1.0): manifest, reask/maxReasks/streamOnlyAcceptedText,
+KaitRun.attributes, and those three Ktor helpers. Library modules
+compile with explicitApi(); everything else is the stable surface.
 
 ## Roadmap status
 

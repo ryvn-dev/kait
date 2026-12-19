@@ -448,7 +448,7 @@ tool results), and an `afterAgent` replacement is what `invoke`
 returns, `Completed` carries, and history saves.
 
 To reject an answer and ask the model again, call `reask` inside
-`afterModel`. The rejected answer never becomes part of the
+`afterModel` (experimental, opt-in; see [API stability](#api-stability)). The rejected answer never becomes part of the
 conversation: it is not returned or saved, and its tool calls never
 run. Each re-ask costs a step and counts in usage; after
 `maxReasks` (default 2) rejections the run fails with
@@ -957,8 +957,9 @@ Structured output over HTTP is your own route calling
 
 ### Writing your own route
 
-Three public helpers give a route you write yourself the same
-behaviour as `kaitAgent`, without `install(Kait)`:
+Three public helpers (experimental, opt-in; see
+[API stability](#api-stability)) give a route you write yourself the
+same behaviour as `kaitAgent`, without `install(Kait)`:
 
 - `conversationIdFor(principalId, conversationId)` namespaces the
   client's conversation id (null or blank means `"default"`) under
@@ -1188,6 +1189,18 @@ Python and TypeScript with fake models (no API calls) in
 published once they are reproduced on a quiet machine — with a real
 model call, provider latency dominates end-to-end time regardless of
 framework.
+
+## API stability
+
+Library modules compile with Kotlin `explicitApi()`, so every public
+declaration is deliberate. APIs marked `@ExperimentalKaitApi` may
+change before 1.0 and require opt-in
+(`@OptIn(ExperimentalKaitApi::class)`): the agent manifest
+(`manifest()` / `manifestJson()`), re-ask (`reask`, `maxReasks`,
+`streamOnlyAcceptedText`), `KaitRun.attributes`, and the Ktor route
+helpers (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`).
+Everything else is the stable surface; experimental APIs graduate by
+removing the annotation in a release note, never silently.
 
 ## Modules
 

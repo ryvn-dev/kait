@@ -1,4 +1,8 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.ktor
+
+import dev.ryvn.kait.ExperimentalKaitApi
 
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.FinishReason

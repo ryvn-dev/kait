@@ -38,6 +38,7 @@ configure(subprojects.filter { it.path in publishedModules }) {
 
     pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
         configure<KotlinJvmProjectExtension> {
+            explicitApi()
             @OptIn(ExperimentalAbiValidation::class)
             abiValidation()
         }

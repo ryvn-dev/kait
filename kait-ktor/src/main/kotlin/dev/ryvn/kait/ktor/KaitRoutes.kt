@@ -1,6 +1,9 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitTimeoutException
@@ -93,6 +96,7 @@ private fun normalizePath(path: String): String {
  * the same way the built-in routes do; use it in your own routes so one
  * principal cannot read another principal's history.
  */
+@ExperimentalKaitApi
 public fun conversationIdFor(principalId: String, conversationId: String?): String {
     require(principalId.isNotBlank()) {
         "conversationIdFor principalId must not be blank: pass the " +
@@ -265,6 +269,7 @@ private suspend fun handleStream(
  * comments every [heartbeatInterval] (null disables them). Tool arguments
  * and raw results are hidden unless [exposeToolPayloads] is true.
  */
+@ExperimentalKaitApi
 public suspend fun writeAgentSse(
     flow: Flow<AgentEvent>,
     heartbeatInterval: Duration? = 15.seconds,
@@ -335,6 +340,7 @@ private suspend fun ApplicationCall.respondError(
  * built-in routes return, keyed by the exception's KAIT code; unknown
  * failures become a generic 500 without internal detail.
  */
+@ExperimentalKaitApi
 public fun kaitHttpError(error: Throwable): Pair<HttpStatusCode, KaitErrorResponse> {
     if (error is KaitException) return kaitErrorByCode(error.code, error)
     return HttpStatusCode.InternalServerError to internalError()

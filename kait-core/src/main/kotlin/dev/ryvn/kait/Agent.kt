@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import kotlinx.coroutines.CancellationException
@@ -58,8 +60,10 @@ public class AgentBuilder<C> internal constructor() {
 
     public var structuredRepairAttempts: Int = 1
 
+    @ExperimentalKaitApi
     public var maxReasks: Int = 2
 
+    @ExperimentalKaitApi
     public var streamOnlyAcceptedText: Boolean = false
 
     public var cleanupTimeout: Duration? = 10.seconds

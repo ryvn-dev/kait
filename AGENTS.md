@@ -39,7 +39,11 @@ milestones, llms.txt for a machine-readable summary.
   kotlinx-serialization. No provider types, no HTTP, no reflection.
   Keep it native-image friendly. It keeps only the agent loop and
   its invariants (retry, call limits, budget, write-tool checks
-  and restrictions, experimental manifest, errors).
+  and restrictions, experimental manifest, errors). Library modules
+  use `explicitApi()`; `@ExperimentalKaitApi` opt-in covers the
+  manifest, re-ask (`reask`/`maxReasks`/`streamOnlyAcceptedText`),
+  `KaitRun.attributes`, and the Ktor route helpers. Do not add new
+  public API without explicit visibility and return types.
 - `kait-middleware` holds middleware that can be written against
   kait-core's public API (guardrails, tool timeout and output limit,
   listener, summarization). It depends only on kait-core and uses no
