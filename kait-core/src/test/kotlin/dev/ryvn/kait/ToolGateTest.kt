@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.atomic.AtomicInteger
@@ -18,6 +19,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+
+@Serializable
+private data class HiddenToolInput(val q: String = "")
 
 class ToolGateTest {
 
@@ -507,5 +511,35 @@ class ToolGateTest {
         val started = events.filterIsInstance<AgentEvent.ToolStarted>().map { it.id }
         val finished = events.filterIsInstance<AgentEvent.ToolFinished>().map { it.id }
         assertEquals(started, finished, "ToolStarted without ToolFinished: $events")
+    }
+
+    @Test
+    fun `a tool hidden in any sent request stays hidden when a later request shows it`() = runTest {
+        val runs = AtomicInteger(0)
+        val agent = createAgent {
+            model = FakeModel(
+                listOf(
+                    FakeStep.toolCall("delete"),
+                    FakeStep.reply("x"),
+                    FakeStep.reply("done"),
+                    FakeStep.reply("done2"),
+                ),
+            )
+            retries = 0
+            tools {
+                readTool<HiddenToolInput>("delete", "Delete") { _, _ ->
+                    runs.incrementAndGet(); "deleted"
+                }
+            }
+            middleware {
+                wrapModelCall { request, handler ->
+                    val hidden = handler(hideDelete(request))
+                    handler(request)
+                    hidden
+                }
+            }
+        }
+        assertEquals("done", agent.invoke("go").text)
+        assertEquals(0, runs.get(), "hidden tool 'delete' executed")
     }
 }

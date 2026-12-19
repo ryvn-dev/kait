@@ -493,9 +493,10 @@ public open class Agent<C> internal constructor(
                     responseSchemaName = structured?.schemaName,
                 )
                 val priorAssistants = messages.filterIsInstance<Message.Assistant>()
-                var visibleTools: Set<String>? = null
+                val visibleTools = java.util.concurrent.atomic.AtomicReference<Set<String>?>(null)
                 val (response, providerUsage) = callModel(request, context, emit) { sent ->
-                    visibleTools = sent.tools.map { it.name }.toSet()
+                    val shown = sent.tools.map { it.name }.toSet()
+                    visibleTools.updateAndGet { current -> current?.intersect(shown) ?: shown }
                 }
                 response.refusal?.takeIf { it.isNotBlank() }?.let {
                     throw ModelRefusalException(it)
@@ -676,7 +677,7 @@ public open class Agent<C> internal constructor(
                         )
                     }
                 } else {
-                    executeTools(toolCalls, context, emit, visibleTools)
+                    executeTools(toolCalls, context, emit, visibleTools.get())
                 }
                 completedToolCalls += toolCalls.map { it.name }
                 for (toolResult in toolResults) {
