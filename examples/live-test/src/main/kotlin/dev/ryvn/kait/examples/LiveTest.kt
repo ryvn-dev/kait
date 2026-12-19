@@ -84,6 +84,7 @@ fun main() = runBlocking {
             is AgentEvent.ToolFinished -> println("[tool result: ${event.result}]")
             is AgentEvent.Completed ->
                 println("\nusage: ${event.usage}, finish: ${event.finishReason}")
+            else -> Unit
         }
     }
     println()

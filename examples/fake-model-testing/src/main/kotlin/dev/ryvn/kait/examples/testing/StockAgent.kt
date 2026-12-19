@@ -52,6 +52,7 @@ suspend fun main() {
             is AgentEvent.ToolStarted -> println("[calling ${event.name} ${event.arguments}]")
             is AgentEvent.ToolFinished -> println("[${event.name} returned: ${event.result}]")
             is AgentEvent.Completed -> println()
+            else -> Unit
         }
     }
 }
