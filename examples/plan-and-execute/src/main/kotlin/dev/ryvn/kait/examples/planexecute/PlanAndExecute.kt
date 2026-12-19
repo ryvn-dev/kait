@@ -1,3 +1,5 @@
+@file:OptIn(dev.ryvn.kait.ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.examples.planexecute
 
 import dev.ryvn.kait.Agent
@@ -14,6 +16,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 data class Plan(val steps: List<String>)
@@ -52,12 +56,14 @@ class Store(stock: Map<String, Int>) {
 
 fun planner(model: ChatModel): Agent<Shopper> = createAgent<Shopper> {
     this.model = model
+    timeout = null
     systemPrompt = "Split the goal into at most five short steps. " +
         "Each step is one instruction for an assistant that can check stock and place orders."
 }
 
 fun executor(model: ChatModel, store: Store): Agent<Shopper> = createAgent<Shopper> {
     this.model = model
+    timeout = null
     systemPrompt = "Carry out exactly one step. Check stock before you order. " +
         "Report done = false with the reason if the step could not be completed."
     tools {
@@ -93,31 +99,36 @@ suspend fun planAndExecute(
     shopper: Shopper,
     maxReplans: Int = 1,
     maxTokens: Int = 50_000,
-): PlanResult = withBudget(maxTokens = maxTokens) {
-    val results = mutableListOf<StepResult>()
-    var replans = 0
-    val plan = planner.invokeStructured<Plan>("Goal: $goal", shopper, atMostFiveSteps)
-    var usage = plan.usage
-    var pending = plan.value.steps
-    while (pending.isNotEmpty()) {
-        val step = pending.first()
-        pending = pending.drop(1)
-        val outcome = executor.invokeStructured<StepOutcome>(step, shopper)
-        usage += outcome.usage
-        results += StepResult(step, outcome.value)
-        if (outcome.value.done) continue
-        if (replans == maxReplans) return@withBudget PlanResult(false, results, replans, usage)
-        replans++
-        val history = results.joinToString("\n") { "- ${it.step}: ${it.outcome.summary}" }
-        val revised = planner.invokeStructured<Plan>(
-            "Goal: $goal\nSo far:\n$history\nThe last step failed. Plan only the remaining steps.",
-            shopper,
-            atMostFiveSteps,
-        )
-        usage += revised.usage
-        pending = revised.value.steps
+    timeout: Duration = 120.seconds,
+): PlanResult = executor.runScope(shopper) {
+    withDeadline(timeout) {
+        withBudget(maxTokens = maxTokens) {
+            val results = mutableListOf<StepResult>()
+            var replans = 0
+            val plan = planner.invokeStructured<Plan>("Goal: $goal", shopper, atMostFiveSteps)
+            var usage = plan.usage
+            var pending = plan.value.steps
+            while (pending.isNotEmpty()) {
+                val step = pending.first()
+                pending = pending.drop(1)
+                val outcome = executor.invokeStructured<StepOutcome>(step, shopper)
+                usage += outcome.usage
+                results += StepResult(step, outcome.value)
+                if (outcome.value.done) continue
+                if (replans == maxReplans) return@withBudget PlanResult(false, results, replans, usage)
+                replans++
+                val history = results.joinToString("\n") { "- ${it.step}: ${it.outcome.summary}" }
+                val revised = planner.invokeStructured<Plan>(
+                    "Goal: $goal\nSo far:\n$history\nThe last step failed. Plan only the remaining steps.",
+                    shopper,
+                    atMostFiveSteps,
+                )
+                usage += revised.usage
+                pending = revised.value.steps
+            }
+            PlanResult(true, results, replans, usage)
+        }
     }
-    PlanResult(true, results, replans, usage)
 }
 
 fun modelFromEnvironment(): ChatModel {

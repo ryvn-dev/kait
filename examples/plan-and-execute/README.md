@@ -11,8 +11,13 @@ There is no framework and no strategy type: copy the file and change it.
   A denied order never runs; the model is told why.
 - When a step fails, the planner replans the remaining steps, at most
   `maxReplans` times.
-- Everything runs inside one `withBudget { }`, so planner and executor
-  calls share one token ceiling.
+- The whole strategy runs inside one experimental `runScope { }` on
+  the executor agent, under one `withDeadline(timeout)` (default
+  120 seconds) and one `withBudget { }`: planner, executor, and
+  replans share a single deadline and token ceiling, instead of each
+  invoke restarting its own timeout. The planner and executor agents
+  therefore set `timeout = null`; the strategy deadline is the bound.
+  Expiry throws `KaitTimeoutException`.
 - It is an ordinary suspend function: cancelling the caller cancels the
   model call or tool in flight, and nothing runs afterwards.
 - It returns a typed `PlanResult` with every step and the total usage.
@@ -42,5 +47,5 @@ network or key.
   to `withBudget` to cap spend in money.
 - For writes that must not repeat on a rerun, declare an
   `idempotencyKey` on `writeTool`.
-- `timeout` bounds each invoke, not the whole function; wrap the call
-  in `withTimeoutOrNull` if the whole plan needs a deadline.
+- Tune the whole-strategy bound with `planAndExecute(..., timeout = ...)`;
+  it covers planning, every step, and replans together.

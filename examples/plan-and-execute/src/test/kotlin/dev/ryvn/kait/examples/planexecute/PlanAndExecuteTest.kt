@@ -1,6 +1,7 @@
 package dev.ryvn.kait.examples.planexecute
 
 import dev.ryvn.kait.BudgetExceededException
+import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.Usage
@@ -10,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -18,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class PlanAndExecuteTest {
 
@@ -137,6 +140,37 @@ class PlanAndExecuteTest {
 
         assertFailsWith<CancellationException> { run.await() }
         assertEquals(2, model.requests.size)
+        assertTrue(store.orders.isEmpty())
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `one strategy timeout covers planning and every step together`() = runTest {
+        val store = Store(mapOf("chicken" to 2, "rice" to 40))
+        val replies = ArrayDeque(
+            listOf(
+                """{"steps":["Order 10 chicken","Check rice stock"]}""",
+                """{"done":true,"summary":"Ordered 10 chicken."}""",
+                """{"done":true,"summary":"40 units of rice in stock."}""",
+            ),
+        )
+        val model = FakeModel {
+            delay(40.seconds)
+            ModelResponse(Message.Assistant(replies.removeFirst()), Usage(10, 5))
+        }
+
+        assertFailsWith<KaitTimeoutException> {
+            planAndExecute(
+                planner(model),
+                executor(model, store),
+                "Stock up for Friday",
+                shopper,
+                timeout = 90.seconds,
+            )
+        }
+
+        assertEquals(90_000, testScheduler.currentTime)
+        assertEquals(3, model.requests.size)
         assertTrue(store.orders.isEmpty())
     }
 }
