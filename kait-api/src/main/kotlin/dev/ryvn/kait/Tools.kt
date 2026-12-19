@@ -249,7 +249,7 @@ public class ToolCallRequest private constructor(
 public annotation class KaitDsl
 
 @KaitDsl
-/** Builder registering read and write tools. */
+/** Builder registering read and write tools; every tool name must match `^[a-zA-Z0-9_-]{1,64}$`, a Kait rule chosen to stay portable across providers, or registration throws [KaitConfigurationException] (KAIT-E213). */
 public class ToolsBuilder<C> public constructor() {
     internal val tools: MutableList<Tool> = mutableListOf()
 
@@ -355,7 +355,7 @@ public class ToolsBuilder<C> public constructor() {
         retry: ToolRetryPolicy,
         handler: suspend (Input, C) -> String,
     ) {
-        require(name.isNotBlank()) { "Tool name must not be blank." }
+        checkToolName(name)
         require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
         val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
         tools += Tool(
@@ -399,7 +399,7 @@ public class ToolsBuilder<C> public constructor() {
         parallel: Boolean,
         handler: suspend (Input, C, String) -> String,
     ) {
-        require(name.isNotBlank()) { "Tool name must not be blank." }
+        checkToolName(name)
         require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
         if (retry is ToolRetryPolicy.Transient && idempotencyKey == null) {
             throw KaitConfigurationException(
@@ -469,7 +469,7 @@ public class ToolsBuilder<C> public constructor() {
         parallel: Boolean = false,
         handler: suspend (JsonObject, C, String) -> String,
     ) {
-        require(name.isNotBlank()) { "Tool name must not be blank." }
+        checkToolName(name)
         require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
         val schemaType = (parameters["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
         require(schemaType == "object") {
@@ -548,10 +548,24 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     internal fun register(tool: Tool) {
-        require(tool.name.isNotBlank()) { "Tool name must not be blank." }
+        checkToolName(tool.name)
         require(tools.none { it.name == tool.name }) { "Duplicate tool name: '${tool.name}'." }
         tools += tool
     }
+}
+
+private val toolNamePattern = Regex("^[a-zA-Z0-9_-]{1,64}$")
+
+internal fun checkToolName(name: String) {
+    if (toolNamePattern.matches(name)) return
+    val suggestion = name.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(64)
+    val rename = if (suggestion.isEmpty()) "Pass a non-empty name" else "Rename it, for example to '$suggestion'"
+    throw KaitConfigurationException(
+        "KAIT-E213",
+        "Tool name '$name' is not allowed: Kait tool names must match ^[a-zA-Z0-9_-]{1,64}$ " +
+            "(ASCII letters, digits, underscore and hyphen, 1 to 64 characters) so a tool " +
+            "registers the same way on every provider. $rename.",
+    )
 }
 
 internal val toolJson: Json = Json {

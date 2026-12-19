@@ -20,7 +20,7 @@ class ManifestTest {
             timeout = 30.seconds
             tools {
                 readTool<WeatherInput>("get_weather", "Get weather") { input -> "sunny" }
-                writeTool<CreateOrder>("purchase.create", "Create a purchase order", allow = { input, context -> if ((context.canOrder) && (true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> "created" }
+                writeTool<CreateOrder>("purchase_create", "Create a purchase order", allow = { input, context -> if ((context.canOrder) && (true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> "created" }
             }
         }
         val manifest = agent.manifest()
@@ -37,7 +37,7 @@ class ManifestTest {
         assertEquals("get_weather", tools[0]["name"]!!.jsonPrimitive.content)
         assertEquals("false", tools[0]["writes"]!!.jsonPrimitive.content)
         assertEquals("false", tools[0]["allow"]!!.jsonPrimitive.content)
-        assertEquals("purchase.create", tools[1]["name"]!!.jsonPrimitive.content)
+        assertEquals("purchase_create", tools[1]["name"]!!.jsonPrimitive.content)
         assertEquals("true", tools[1]["writes"]!!.jsonPrimitive.content)
         assertEquals("true", tools[1]["allow"]!!.jsonPrimitive.content)
         assertEquals("true", tools[1]["idempotencyKey"]!!.jsonPrimitive.content)

@@ -1,6 +1,7 @@
 package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
@@ -75,7 +76,10 @@ private class ClientToolCaller(private val client: Client) : McpToolCaller {
  * is a write tool gated by [allow], which denies by default. [expose]
  * limits which server tools are imported at all. The `tools/list`
  * pagination is followed to the end, at most 100 pages; a repeated cursor
- * or a nextCursor on the 100th page throws [ToolException] (KAIT-E104). Throws
+ * or a nextCursor on the 100th page throws [ToolException] (KAIT-E104). An
+ * imported tool whose name does not match Kait's tool name rule
+ * `^[a-zA-Z0-9_-]{1,64}$` throws [KaitConfigurationException] (KAIT-E213);
+ * leave it out with [expose] or rename it on the server. Throws
  * IllegalArgumentException when [expose] names a tool the server does not
  * offer; [readOnly] names are not validated, remote errors surface as
  * [ToolException] (KAIT-E104), denials as [ToolDeniedException]
@@ -110,7 +114,7 @@ internal suspend fun <C> mcpTools(
             "available: ${discovered.map { it.name }.sorted()}. Fix expose or the server."
     }
     val builder = ToolsBuilder<C>()
-    for (remote in selected) {
+    for (remote in selected) importing(remote.name) {
         val writes = remote.name !in readOnly
         @OptIn(ExperimentalKaitApi::class)
         builder.externalTool(
@@ -136,6 +140,23 @@ internal suspend fun <C> mcpTools(
         }
     }
     return builder.build()
+}
+
+private inline fun importing(name: String, register: () -> Unit) {
+    try {
+        register()
+    } catch (e: KaitConfigurationException) {
+        if (e.code != "KAIT-E213") throw e
+        throw KaitConfigurationException(
+            e.code,
+            "MCP server tool '$name' cannot be imported: its name does not match Kait's tool " +
+                "name rule ^[a-zA-Z0-9_-]{1,64}$ (ASCII letters, digits, underscore and hyphen, " +
+                "1 to 64 characters), chosen so a tool registers the same way on every provider. " +
+                "Leave it out with expose = setOf(...) naming only the tools you need, or rename " +
+                "it on the server.",
+            e,
+        )
+    }
 }
 
 /**

@@ -29,13 +29,13 @@ class ToolRetryAndRefusalTest {
         fun agent() = createAgent<TenantContext> {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall(
-                    "purchase.create",
+                    "purchase_create",
                     buildJsonObject { put("requestId", "req-9") },
                 ),
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<IdempotentOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }) { _, _, key -> seenByExecute += key
+                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }) { _, _, key -> seenByExecute += key
                         "created" }
             }
             middleware {
@@ -58,13 +58,13 @@ class ToolRetryAndRefusalTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall(
-                    "purchase.create",
+                    "purchase_create",
                     buildJsonObject { put("requestId", "req-9") },
                 ),
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<IdempotentOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> " " }) { _ -> executed++
+                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> " " }) { _ -> executed++
                         "created" }
             }
         }
@@ -153,14 +153,14 @@ class ToolRetryAndRefusalTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall(
-                    "purchase.create",
+                    "purchase_create",
                     buildJsonObject { put("requestId", "req-1") },
                 ),
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<IdempotentOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.requestId }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _, _, key -> keys += key
-                        if (keys.size < 2) throw ToolException("purchase.create", "not created yet")
+                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.requestId }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _, _, key -> keys += key
+                        if (keys.size < 2) throw ToolException("purchase_create", "not created yet")
                         "created" }
             }
         }
@@ -174,7 +174,7 @@ class ToolRetryAndRefusalTest {
             createAgent {
                 model = FakeModel.scripted("x")
                 tools {
-                    writeTool<IdempotentOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _ -> "created" }
+                    writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _ -> "created" }
                 }
             }
         }
@@ -243,17 +243,17 @@ class ToolRetryAndRefusalTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall(
-                    "purchase.create",
+                    "purchase_create",
                     buildJsonObject { put("requestId", "bad") },
                 ),
                 FakeStep.toolCall(
-                    "purchase.create",
+                    "purchase_create",
                     buildJsonObject { put("requestId", "good") },
                 ),
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<IdempotentOrder>("purchase.create", "Create", allow = { input, context -> if ((input.requestId == "good")) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
+                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { input, context -> if ((input.requestId == "good")) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
                         "created" }
             }
             middleware { use(toolCallLimitMiddleware(1)) }

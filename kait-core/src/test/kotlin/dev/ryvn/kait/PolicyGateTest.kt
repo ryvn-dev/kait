@@ -51,7 +51,7 @@ class PolicyGateTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall(
-                    "purchase.create",
+                    "purchase_create",
                     buildJsonObject {
                         put("storeId", "s1")
                         put("requestId", "r1")
@@ -61,7 +61,7 @@ class PolicyGateTest {
             )
             throwOnToolError = true
             tools {
-                writeTool<CreateOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
+                writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
             }
         }
         val error = assertFailsWith<ToolDeniedException> { agent.invoke("go") }
@@ -85,7 +85,7 @@ class PolicyGateTest {
     ): SimpleAgent = createAgent {
         model = FakeModel.ofSteps(
             FakeStep.toolCall(
-                "purchase.create",
+                "purchase_create",
                 buildJsonObject {
                     put("storeId", "s1")
                     put("requestId", "r1")
@@ -95,7 +95,7 @@ class PolicyGateTest {
         )
         restrictTools("gate") { _, _ -> decision }
         tools {
-            writeTool<CreateOrder>("purchase.create", "Create", allow = { _, _ -> if (authorized) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executions.incrementAndGet()
+            writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> if (authorized) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executions.incrementAndGet()
                     "created" }
         }
         middleware {

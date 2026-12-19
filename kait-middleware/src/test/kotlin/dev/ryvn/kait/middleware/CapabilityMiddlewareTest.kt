@@ -35,7 +35,7 @@ class CapabilityMiddlewareTest {
     private fun guardedAgent(counters: Counters, throwOnError: Boolean = false): Agent<Caller> =
         createAgent<Caller> {
             model = FakeModel.ofSteps(
-                FakeStep.ToolCallStep(name = "purchase.create", arguments = order, id = "c1", usage = Usage(10, 5)),
+                FakeStep.ToolCallStep(name = "purchase_create", arguments = order, id = "c1", usage = Usage(10, 5)),
                 FakeStep.Reply("done", usage = Usage(20, 5)),
             )
             throwOnToolError = throwOnError
@@ -44,7 +44,7 @@ class CapabilityMiddlewareTest {
                 ToolDecision.Allow
             }
             tools {
-                writeTool<CreateOrder>("purchase.create", "Create a purchase order", allow = { input, context -> if ((context.canOrder)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> counters.executions.incrementAndGet()
+                writeTool<CreateOrder>("purchase_create", "Create a purchase order", allow = { input, context -> if ((context.canOrder)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> counters.executions.incrementAndGet()
                         "created ${input.requestId}" }
             }
             middleware {

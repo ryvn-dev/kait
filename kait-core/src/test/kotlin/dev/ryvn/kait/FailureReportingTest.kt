@@ -58,7 +58,7 @@ class FailureReportingTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall(
-                    "purchase.create",
+                    "purchase_create",
                     buildJsonObject {
                         put("storeId", "s1")
                         put("requestId", "r1")
@@ -67,7 +67,7 @@ class FailureReportingTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<CreateOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
+                writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
                         "created" }
             }
         }
@@ -84,7 +84,7 @@ class FailureReportingTest {
             val agent = createAgent {
                 model = FakeModel.ofSteps(
                     FakeStep.toolCall(
-                        "purchase.create",
+                        "purchase_create",
                         buildJsonObject {
                             put("storeId", "s1")
                             put("requestId", "r1")
@@ -94,7 +94,7 @@ class FailureReportingTest {
                 )
                 throwOnToolError = true
                 tools {
-                    writeTool<CreateOrder>("purchase.create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
+                    writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
                 }
             }
             val events = mutableListOf<AgentEvent>()

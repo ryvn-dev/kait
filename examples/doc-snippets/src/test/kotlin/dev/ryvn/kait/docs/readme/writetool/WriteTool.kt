@@ -23,7 +23,7 @@ val agent = createAgent<Caller> {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
     tools {
         writeTool<CreateOrder>(
-            "purchase.create", "Create a purchase order",
+            "purchase_create", "Create a purchase order",
             allow = { input, caller ->
                 val confirmed = caller.confirmed
                 when {

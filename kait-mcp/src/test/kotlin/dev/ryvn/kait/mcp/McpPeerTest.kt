@@ -1,6 +1,7 @@
 package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
@@ -33,7 +34,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -197,11 +197,22 @@ class McpPeerTest {
         assertFailsWith<Exception> { mcpTools<Unit>(connected(peer)) }
     }
 
-    @Ignore("import accepts a tool name with spaces and punctuation that providers reject")
     @Test
     fun `remote tool name Kait cannot register fails at import`() = runTest {
         val peer = ScriptedPeer().apply { tools = listOf(ScriptedPeer.tool("bad name!")) }
-        assertFailsWith<Exception> { mcpTools<Unit>(connected(peer)) }
+        val error = assertFailsWith<KaitConfigurationException> { mcpTools<Unit>(connected(peer)) }
+        assertEquals("KAIT-E213", error.code)
+        assertTrue(error.message!!.contains("'bad name!'"), error.message)
+        assertTrue(error.message!!.contains("^[a-zA-Z0-9_-]{1,64}$"), error.message)
+        assertTrue(error.message!!.contains("expose"), error.message)
+        assertTrue(error.message!!.contains("rename it on the server"), error.message)
+    }
+
+    @Test
+    fun `expose leaves out a remote tool whose name Kait cannot register`() = runTest {
+        val peer = ScriptedPeer().apply { tools = listOf(ScriptedPeer.tool("search"), ScriptedPeer.tool("files.read")) }
+        val imported = mcpTools<Unit>(connected(peer), expose = setOf("search"))
+        assertEquals(listOf("search"), imported.map { it.name })
     }
 
     @Test

@@ -37,7 +37,7 @@ Explicit mappings by KAIT code:
 
 Every other KAIT code (KAIT-E100, KAIT-E107, KAIT-E118 to
 KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E207, and
-KAIT-E209 to KAIT-E212) falls
+KAIT-E209 to KAIT-E213) falls
 back by outcome: configuration errors return HTTP 500 with error
 type `configuration_error`, other failures return HTTP 500 with
 error type `kait_error`; both are not retryable and keep their

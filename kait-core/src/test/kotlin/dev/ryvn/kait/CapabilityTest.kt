@@ -26,7 +26,7 @@ class CapabilityTest {
     ): Agent<Caller> = createAgent<Caller> {
         model = FakeModel.ofSteps(
             FakeStep.toolCall(
-                "purchase.create",
+                "purchase_create",
                 buildJsonObject {
                     put("storeId", "s1")
                     put("requestId", "req-1")
@@ -36,7 +36,7 @@ class CapabilityTest {
         )
         throwOnToolError = throwOnError
         tools {
-            writeTool<CreateOrder>("purchase.create", "Create a purchase order", allow = { input, context -> if ((context.canOrder && input.storeId == "s1") && (input.requestId.isNotBlank())) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> executed += input.requestId
+            writeTool<CreateOrder>("purchase_create", "Create a purchase order", allow = { input, context -> if ((context.canOrder && input.storeId == "s1") && (input.requestId.isNotBlank())) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> executed += input.requestId
                     "created ${input.requestId}" }
         }
         middleware {

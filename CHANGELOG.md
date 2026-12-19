@@ -311,6 +311,14 @@ Source changes needed when moving from a pre-release build:
   `KaitConfigurationException` (KAIT-E212) before any HTTP call, on
   both `complete` and `stream`, instead of wrapping it as
   `ProviderException` (KAIT-E301, "Could not reach provider").
+- Tool names are checked at registration: `readTool`, `writeTool`,
+  `externalTool`, `add`, and therefore `mcpTools`, throw
+  `KaitConfigurationException` (KAIT-E213) naming the tool when its
+  name does not match `^[a-zA-Z0-9_-]{1,64}$`, instead of registering a
+  name a provider may reject at call time. This is Kait's own rule,
+  chosen so a tool registers the same way on every provider. An MCP
+  import names the fix: leave the tool out with `expose`, or rename it
+  on the server.
 
 ### Upgrading
 
@@ -388,6 +396,11 @@ Behaviour breaks (same code, different result):
   save fails with KAIT-E124 instead of last-save-wins.
 - Without a declared idempotency key, the fallback key is the
   operation id `runId:step:index`, not `runId:callId`.
+- A tool name outside `^[a-zA-Z0-9_-]{1,64}$` (for example
+  `purchase.create`, a name with a space, or a non-ASCII letter) now
+  fails registration with KAIT-E213; rename it, for example to
+  `purchase_create`. An MCP server tool with such a name fails
+  `mcpTools`; leave it out with `expose` or rename it on the server.
 
 ### Known limitations
 

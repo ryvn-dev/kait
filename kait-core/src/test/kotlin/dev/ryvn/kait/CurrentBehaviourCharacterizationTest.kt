@@ -19,21 +19,18 @@ private data class CharacterizationInput(val value: String)
 class CurrentBehaviourCharacterizationTest {
 
     @Test
-    fun `tool name with a dot is accepted at registration and callable`() = runTest {
-        val agent = createAgent {
-            model = FakeModel.ofSteps(
-                FakeStep.toolCall(
-                    "booking.create",
-                    buildJsonObject { put("value", "x") },
-                ),
-                FakeStep.reply("done"),
-            )
-            retries = 0
-            tools {
-                readTool<CharacterizationInput>("booking.create", "Create") { "created ${it.value}" }
+    fun `tool name with a dot fails registration before any model call`() = runTest {
+        val model = FakeModel.ofSteps(FakeStep.reply("done"))
+        val error = assertFailsWith<KaitConfigurationException> {
+            createAgent {
+                this.model = model
+                tools {
+                    readTool<CharacterizationInput>("booking.create", "Create") { "created ${it.value}" }
+                }
             }
         }
-        assertEquals("done", agent.invoke("go").text)
+        assertEquals("KAIT-E213", error.code)
+        assertEquals(0, model.requests.size)
     }
 
     @Test
