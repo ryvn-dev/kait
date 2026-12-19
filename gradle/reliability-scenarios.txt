@@ -92,3 +92,5 @@ class dev.ryvn.kait.test.FakeModelBehaviourTest = matched only
 class dev.ryvn.kait.test.ContractSeededDefectTest = version conflict
 class dev.ryvn.kait.SaveFailureAndConsumerTest = save failure
 class dev.ryvn.kait.openai.ProviderFailureKindsTest = provider failure
+class dev.ryvn.kait.DurableStepMoreTest = matched only
+class dev.ryvn.kait.EventEnvelopeMoreTest = matched only
