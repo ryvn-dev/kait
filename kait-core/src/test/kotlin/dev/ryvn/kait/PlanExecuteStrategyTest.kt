@@ -25,15 +25,15 @@ data class Plan(val steps: List<PlanStep>)
 @Serializable
 data class OrderInput(val item: String)
 
-data class Caller(val canOrder: Boolean)
+data class StrategyCaller(val canOrder: Boolean)
 
 class PlanExecuteStrategyTest {
 
     private suspend fun planAndExecute(
-        planner: Agent<Caller>,
-        executor: Agent<Caller>,
+        planner: Agent<StrategyCaller>,
+        executor: Agent<StrategyCaller>,
         goal: String,
-        caller: Caller,
+        caller: StrategyCaller,
     ): Pair<String, Usage> {
         val plan = planner.invoke<Plan>("Plan: $goal", caller)
         var usage = Usage()
@@ -46,7 +46,7 @@ class PlanExecuteStrategyTest {
         return outcomes.joinToString("; ") to usage
     }
 
-    private fun planner(vararg replies: String): Agent<Caller> = createAgent<Caller> {
+    private fun planner(vararg replies: String): Agent<StrategyCaller> = createAgent<StrategyCaller> {
         model = FakeModel.scripted(*replies)
     }
 
@@ -54,7 +54,7 @@ class PlanExecuteStrategyTest {
         model: FakeModel,
         executed: MutableList<String>,
         maxTokens: Int? = null,
-    ): Agent<Caller> = createAgent<Caller> {
+    ): Agent<StrategyCaller> = createAgent<StrategyCaller> {
         this.model = model
         tools {
             writeTool<OrderInput>(
@@ -84,7 +84,7 @@ class PlanExecuteStrategyTest {
             ),
             executed,
         )
-        val (answer, usage) = planAndExecute(planner, executor, "restock", Caller(true))
+        val (answer, usage) = planAndExecute(planner, executor, "restock", StrategyCaller(true))
         assertEquals("ordered chicken", answer)
         assertEquals(listOf("chicken"), executed)
         assertEquals(Usage(20, 10), usage)
@@ -104,7 +104,7 @@ class PlanExecuteStrategyTest {
             ),
             executed,
         )
-        val caller = Caller(false)
+        val caller = StrategyCaller(false)
         val (first, _) = planAndExecute(planner, executor, "restock", caller)
         assertEquals("cannot order", first)
         assertTrue(executed.isEmpty())
@@ -137,7 +137,7 @@ class PlanExecuteStrategyTest {
             executed,
             maxTokens = 40,
         )
-        val (_, usage) = planAndExecute(planner, executor, "restock", Caller(true))
+        val (_, usage) = planAndExecute(planner, executor, "restock", StrategyCaller(true))
         assertEquals(listOf("a", "b"), executed)
         assertEquals(60, usage.totalTokens)
     }
@@ -146,7 +146,7 @@ class PlanExecuteStrategyTest {
     fun `cancelling the strategy cancels the running tool`() = runTest {
         val started = CompletableDeferred<Unit>()
         var completed = false
-        val executor = createAgent<Caller> {
+        val executor = createAgent<StrategyCaller> {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall("create_order", buildJsonObject { put("item", "a") }),
                 FakeStep.reply("unreachable"),
@@ -165,7 +165,7 @@ class PlanExecuteStrategyTest {
             }
         }
         val planner = planner("""{"steps":[{"action":"order","item":"a"}]}""")
-        val job = async { planAndExecute(planner, executor, "restock", Caller(true)) }
+        val job = async { planAndExecute(planner, executor, "restock", StrategyCaller(true)) }
         started.await()
         job.cancel()
         assertFailsWith<CancellationException> { job.await() }
