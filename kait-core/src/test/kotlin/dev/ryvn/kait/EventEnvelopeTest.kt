@@ -10,6 +10,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class EventEnvelopeTest {
@@ -41,14 +42,43 @@ class EventEnvelopeTest {
 
     @Test
     fun `version 2 envelope round trips`() {
-        val event = AgentEvent.ToolFinished("call-1", "lookup", "ok", isError = false)
-            .stamped("run-1", 4)
+        val stamper = AgentEventStamper("run-1")
+        repeat(4) { stamper.stamp(AgentEvent.Token("")) }
+        val event = stamper.stamp(AgentEvent.ToolFinished("call-1", "lookup", "ok", isError = false))
         val decoded = decodeAgentEvent(encodeAgentEvent(event)) as AgentEvent.ToolFinished
         assertEquals("run-1", decoded.runId)
         assertEquals("run-1:4", decoded.eventId)
         assertEquals(4, decoded.sequence)
         assertEquals(2, decoded.schemaVersion)
         assertEquals(ToolCallOutcome.Completed, decoded.outcome)
+    }
+
+    @Test
+    fun `a stamper numbers the events of its run from zero`() {
+        val stamper = AgentEventStamper("run-2")
+        val first = stamper.stamp(AgentEvent.Token("a"))
+        val second = stamper.stamp(AgentEvent.Completed("a", Usage(1, 1), FinishReason.Stop))
+        assertEquals(listOf("run-2", "run-2"), listOf(first.runId, second.runId))
+        assertEquals(listOf(0L, 1L), listOf(first.sequence, second.sequence))
+        assertEquals(listOf("run-2:0", "run-2:1"), listOf(first.eventId, second.eventId))
+    }
+
+    @Test
+    fun `an event that already belongs to a run cannot be stamped again`() {
+        val event = AgentEventStamper("run-1").stamp(AgentEvent.Token("a"))
+        val other = AgentEventStamper("run-2")
+        val error = assertFailsWith<IllegalArgumentException> { other.stamp(event) }
+        assertTrue("run-1" in error.message.orEmpty())
+        assertEquals("run-1", event.runId)
+        assertEquals("run-1:0", event.eventId)
+        val decoded = decodeAgentEvent(encodeAgentEvent(event))
+        assertFailsWith<IllegalArgumentException> { other.stamp(decoded) }
+        assertEquals(0, other.stamp(AgentEvent.Token("b")).sequence)
+    }
+
+    @Test
+    fun `a stamper needs a run id`() {
+        assertFailsWith<IllegalArgumentException> { AgentEventStamper(" ") }
     }
 
     @Test

@@ -149,6 +149,12 @@ public final class dev/ryvn/kait/AgentEvent$ToolStarted : dev/ryvn/kait/AgentEve
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/ryvn/kait/AgentEventStamper {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun stamp (Ldev/ryvn/kait/AgentEvent;)Ldev/ryvn/kait/AgentEvent;
+}
+
 public final class dev/ryvn/kait/AgentKt {
 	public static final fun createAgent (Ldev/ryvn/kait/AgentRuntime;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/SimpleAgent;
 	public static final fun createAgentWithContext (Ldev/ryvn/kait/AgentRuntime;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/Agent;

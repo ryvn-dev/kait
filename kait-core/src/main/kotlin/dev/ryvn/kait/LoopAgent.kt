@@ -129,7 +129,7 @@ internal class LoopAgent<C>(
             val events = Channel<AgentEvent>(Channel.BUFFERED)
             val producerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
             val streamRunId = java.util.UUID.randomUUID().toString()
-            val sequence = java.util.concurrent.atomic.AtomicLong(0)
+            val stamper = AgentEventStamper(streamRunId)
             val producer = launch {
                 try {
                     val result = run(
@@ -137,16 +137,11 @@ internal class LoopAgent<C>(
                         conversationId,
                         context,
                         structured = null,
-                        emit = { event ->
-                            events.send(
-                                event.stamped(streamRunId, sequence.getAndIncrement()),
-                            )
-                        },
+                        emit = { event -> events.send(stamper.stamp(event)) },
                         runIdOverride = streamRunId,
                     )
                     events.send(
-                        AgentEvent.Completed(result.text, result.usage, result.finishReason)
-                            .stamped(streamRunId, sequence.getAndIncrement()),
+                        stamper.stamp(AgentEvent.Completed(result.text, result.usage, result.finishReason)),
                     )
                 } catch (e: Throwable) {
                     producerFailure.set(e)

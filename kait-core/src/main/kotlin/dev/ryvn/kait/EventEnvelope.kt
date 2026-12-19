@@ -119,6 +119,34 @@ public fun decodeAgentEvent(payload: JsonObject): AgentEvent {
     )
 }
 
+/**
+ * Experimental, for runtime authors: stamps each event one run emits with
+ * [runId], eventId `runId:sequence` and the next sequence number from 0.
+ * Applications do not need it: agents stamp the events they stream.
+ */
+@ExperimentalKaitApi
+public class AgentEventStamper(
+    /** Id of the run whose events this stamper numbers; must not be blank. */
+    public val runId: String,
+) {
+    private val next = java.util.concurrent.atomic.AtomicLong(0)
+
+    init {
+        require(runId.isNotBlank()) {
+            "AgentEventStamper needs a non-blank runId: pass the id of the run that emits the events."
+        }
+    }
+
+    /** Stamps a fresh [event] and returns it; an event that already carries a run id is refused. */
+    public fun stamp(event: AgentEvent): AgentEvent {
+        require(event.runId.isEmpty()) {
+            "AgentEvent ${event.eventId} already belongs to run '${event.runId}'; " +
+                "stamp a new event instead of restamping one an agent emitted."
+        }
+        return event.stamped(runId, next.getAndIncrement())
+    }
+}
+
 private fun finishReasonOf(name: String): FinishReason = when (name) {
     "STOP", "Stop" -> FinishReason.Stop
     "TOOL_CALLS", "ToolCalls" -> FinishReason.ToolCalls
