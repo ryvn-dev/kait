@@ -5,6 +5,7 @@ import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -324,6 +325,28 @@ class AgentListenerTest {
         assertTrue(recorder.modelCalls().isEmpty(), recorder.events.toString())
         val summary = recorder.events.last() as RunSummary
         assertEquals(RunEnd.Cancelled, summary.end)
+    }
+
+    @Test
+    fun `model call cut off by the run timeout is recorded as failed`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = FakeModel {
+                delay(10_000)
+                ModelResponse(Message.Assistant("late"))
+            }
+            timeout = 100.milliseconds
+            retries = 0
+            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+        }
+        assertFailsWith<KaitTimeoutException> { agent.invoke("go") }
+        val call = recorder.modelCalls().single()
+        assertIs<TimeoutCancellationException>(call.error)
+        assertEquals(0, call.step)
+        val summary = recorder.events.last() as RunSummary
+        val end = assertIs<RunEnd.Failed>(summary.end)
+        assertIs<KaitTimeoutException>(end.error)
+        assertEquals(listOf("start", call, summary), recorder.events)
     }
 
     @Test

@@ -2,6 +2,7 @@ package dev.ryvn.kait
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
@@ -74,6 +75,12 @@ internal class ListenerMiddleware<C>(
         val response = try {
             handler(request)
         } catch (e: CancellationException) {
+            // A timeout (the run `timeout` or a wrapper's withTimeout) cut this call off: it failed and
+            // still counts. Plain cancellation is not a failure and is not recorded.
+            if (e is TimeoutCancellationException) {
+                val record = ModelCallRecord(request.step, start.elapsedNow(), null, null, 0, e, attemptsSince(attemptsBefore))
+                deliverAfterFailure(e) { listener.onModelCall(record, context) }
+            }
             throw e
         } catch (e: Exception) {
             val record = ModelCallRecord(request.step, start.elapsedNow(), null, null, 0, e, attemptsSince(attemptsBefore))
