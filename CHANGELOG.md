@@ -101,6 +101,17 @@ section at tag time (RELEASING.md).
   of its own and brings `kait-core`, `kait-middleware`, and
   `kait-openai` as `api` dependencies. `kait-ktor` and `kait-test`
   stay separate artifacts.
+- `kait-api`: the contracts (agent, model, tool, middleware, store
+  and error types, package `dev.ryvn.kait`) split out of `kait-core`.
+  `kait-core` is now only the default runtime (package
+  `dev.ryvn.kait.core`: `createAgent`, the loop, built-in retry,
+  call-limit and budget middleware, in-memory stores) and brings
+  `kait-api` in as an `api` dependency. Providers, middleware,
+  stores, Ktor routes and the test kit depend on `kait-api` alone in
+  their main code (checked by `checkApiOnly` in `preflight`), so a
+  third-party provider, middleware, store or runtime needs no
+  `kait-core`; `preflight/api-consumer` builds a toy runtime against
+  `kait-api` alone.
 - Positioning and docs: "build agents at the speed of thought, in
   Kotlin"; Time to First Correct Agent as the product metric under
   measurement (hypothesis, not a comparative claim); three levels
@@ -112,27 +123,33 @@ section at tag time (RELEASING.md).
 
 - Library modules compile with Kotlin `explicitApi()`. The manifest,
   re-ask (`reask` / `maxReasks` / `streamOnlyAcceptedText`),
-  `KaitRun.attributes`, and the Ktor route helpers
-  (`conversationIdFor` / `writeAgentSse` / `kaitHttpError`) are
-  `@ExperimentalKaitApi`: opt-in required, may change before 1.0.
-- `kait-core`: `createAgent { }` DSL with model, system prompt, typed
-  tools (`@Serializable` input classes with generated JSON schemas),
-  six middleware hooks, and typed per-run context `Agent<C>`.
+  `KaitRun.attributes` and `KaitRun.callModel`, the Ktor route
+  helpers (`conversationIdFor` / `writeAgentSse` / `kaitHttpError`),
+  the run scope with `durableStep` and `callAfterApproval`, the
+  stores, and the external-tool factory are `@ExperimentalKaitApi`:
+  opt-in required, may change before 1.0.
+- `kait-core`: the default runtime behind the `kait-api` contracts:
+  `createAgent { }` DSL (`dev.ryvn.kait.core.createAgent`) with model,
+  system prompt, typed tools (`@Serializable` input classes with
+  generated JSON schemas), six middleware hooks, and typed per-run
+  context `Agent<C>`.
 - `invoke`, structured `invoke<T>` with in-run parse and domain-validation
   repair, and `stream` returning `Flow<AgentEvent>` with token, tool,
   and completion events.
 - Production-safe defaults: 120 s run timeout, 3 retries on 429, 5xx,
   and network errors with jittered backoff, `maxSteps = 8`, bounded
   `afterAgent` cleanup.
-- Built-in middleware in `kait-core`: retry, model and tool call
-  limits, and `budgetMiddleware`.
+- Built-in middleware in `kait-core` (package `dev.ryvn.kait.core`):
+  retry, model and tool call limits, and `budgetMiddleware`.
+  `withBudget` stays with the contracts in `dev.ryvn.kait`.
 - `kait-middleware`: optional module with input and output
   guardrails, `toolTimeoutMiddleware`, `toolOutputLimitMiddleware`,
   `listenerMiddleware`, and `summarizationMiddleware`, in package
-  `dev.ryvn.kait.middleware`, built only on `kait-core`'s public API;
+  `dev.ryvn.kait.middleware`, built only on `kait-api`'s public API;
   use `kait-middleware` and `kait-core` at the same version.
-  `GuardrailTripwireException` and `ToolTimeoutException` stay in
-  `kait-core`.
+  `GuardrailTripwireException` and `ToolTimeoutException` live with
+  the contracts in `kait-api` (package `dev.ryvn.kait`), because
+  `KaitException` is sealed.
 - Idempotency guarantee: a write tool's declared key is computed once
   at the gate from the input and per-run context
   (`idempotencyKey = { input, context -> ... }`), is the
@@ -288,9 +305,8 @@ section at tag time (RELEASING.md).
   `ChatToolFinishedEvent`, created only by the routes and
   `kaitHttpError`; their JSON is unchanged.
 
-### Upgrading
-
-Source changes needed when moving from a pre-release build:
+Plain-class conversions (source changes needed when moving from a
+pre-release build; see also Upgrading below):
 
 - `state.copy(messages = m)` becomes `state.withMessages(m)`;
   likewise `withStep(n)` and `withUsage(u)`. Chain them to change
@@ -360,9 +376,22 @@ Source breaks (code must change):
 - Middleware imports moved: `import dev.ryvn.kait.listenerMiddleware`
   becomes `import dev.ryvn.kait.middleware.listenerMiddleware` (same
   for the guardrail, tool timeout, tool output limit, and
-  summarization factories and their types). `budgetMiddleware`,
-  `withBudget`, and `modelCallLimitMiddleware` stay in
-  `dev.ryvn.kait`.
+  summarization factories and their types).
+- Default-runtime imports moved to `dev.ryvn.kait.core` with the
+  `kait-api` split: `createAgent`, `budgetMiddleware`,
+  `retryMiddleware`, `modelCallLimitMiddleware`,
+  `toolCallLimitMiddleware` (and their classes),
+  `InMemoryCheckpointer`, `InMemoryConversationStore`,
+  `InMemoryExecutionStore`, and `ConversationStoreCheckpointer`.
+  The contracts they implement stay in `dev.ryvn.kait`, and so does
+  `withBudget`. Code that depended on `kait-core` only for contracts
+  can depend on `kait-api` alone; `kait-core` brings `kait-api` in,
+  so existing `kait-core` dependencies keep compiling once imports
+  move.
+- Plain-class conversions: see the list under Changed above
+  (`copy`/`componentN` gone, base-fields constructor plus
+  `withX(...)`, listener records and kait-ktor DTOs created only by
+  Kait).
 - `summarizationMiddleware(model, triggerTokens, retries = ...,
   modelCallTimeout = ...)` no longer takes `retries` or
   `modelCallTimeout`; set them on the agent instead:
@@ -381,23 +410,28 @@ Source breaks (code must change):
   experimental subtype: add `is AgentEvent.Custom -> ...` or an
   `else` branch.
 - The manifest, re-ask (`reask` / `maxReasks` /
-  `streamOnlyAcceptedText`), `KaitRun.attributes`, the Ktor route
-  helpers, the run scope, `durableStep`, the stores, and
-  `kait-mcp` are `@ExperimentalKaitApi`: add
+  `streamOnlyAcceptedText`), `KaitRun.attributes`,
+  `KaitRun.callModel`, the Ktor route helpers, the run scope,
+  `durableStep`, `callAfterApproval` / `ApprovalCall`, the builder
+  `clock`, the stores, the external-tool factory, and `kait-mcp`
+  are `@ExperimentalKaitApi`: add
   `@OptIn(ExperimentalKaitApi::class)` where you use them.
 
 Binary breaks (source still compiles, old compiled callers do not):
 
 - `Message.User` and `Message.Assistant` constructors and `copy`
   gained a defaulted `parts` parameter.
-- `ToolCallRequest` gained defaulted `declaredIdempotencyKey` and
-  `operationId` parameters; `Tool` and `ManagedTool` gained
-  `parallel`; `writeTool` and `externalTool` gained a defaulted
-  `parallel` parameter.
-- The kait-ktor `ChatResponse`, `ChatTokenEvent`,
-  `ChatToolStartedEvent`, and `ChatToolFinishedEvent` constructors
-  gained defaulted envelope fields (`runId`, `eventId`, `sequence`,
-  `schemaVersion`).
+- `Tool` and `ManagedTool` gained `parallel`; `writeTool` and
+  `externalTool` gained a defaulted `parallel` parameter.
+- The contract classes moved from the `kait-core` jar to the new
+  `kait-api` jar (same `dev.ryvn.kait` names), and the default
+  runtime classes moved to `dev.ryvn.kait.core`: old compiled
+  callers need the new jars and, for runtime types, recompiling.
+- The plain-class conversions removed `copy`, `componentN` and the
+  old all-fields constructors of `AgentState`, `AgentResult`,
+  `StructuredResult`, `ModelRequest`, `ModelResponse`, `ModelChunk`,
+  `ToolCallRequest` and `ToolResult`; the listener records and the
+  kait-ktor response DTOs lost their public constructors.
 
 Behaviour breaks (same code, different result):
 
