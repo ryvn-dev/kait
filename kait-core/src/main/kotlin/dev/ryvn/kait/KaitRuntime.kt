@@ -1,0 +1,27 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait
+
+/** Experimental: the built-in runtime; adds retry middleware when `retries > 0` and none is registered. */
+@ExperimentalKaitApi
+public object KaitRuntime : AgentRuntime {
+    override val name: String = "kait"
+
+    override fun <C> agent(spec: AgentSpec<C>): Agent<C> {
+        val middleware = if (spec.retries > 0 && spec.middleware.none { it is RetryMiddleware<*> }) {
+            spec.middleware + RetryMiddleware<C>(spec.retries)
+        } else {
+            spec.middleware
+        }
+        return LoopAgent(spec, middleware)
+    }
+}
+
+/** Creates an [Agent] from a model, tools, and middleware. */
+public fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
+    createAgent(KaitRuntime, block)
+
+@JvmName("createAgentWithContext")
+/** Builds an agent from this builder block; a model is required. */
+public fun <C> createAgent(block: AgentBuilder<C>.() -> Unit): Agent<C> =
+    createAgent<C>(KaitRuntime, block)

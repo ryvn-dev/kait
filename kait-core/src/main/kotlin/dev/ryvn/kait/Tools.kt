@@ -177,9 +177,6 @@ public data class ToolCallRequest(
             ?: operationId.ifBlank { "$runId:${call.id}" }
 }
 
-internal fun operationIdFor(runId: String, step: Int, index: Int): String =
-    "$runId:$step:$index"
-
 @DslMarker
 /** DSL marker preventing implicit receiver leakage in Kait builders. */
 public annotation class KaitDsl

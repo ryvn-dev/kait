@@ -151,9 +151,7 @@ public final class dev/ryvn/kait/AgentEvent$ToolStarted : dev/ryvn/kait/AgentEve
 
 public final class dev/ryvn/kait/AgentKt {
 	public static final fun createAgent (Ldev/ryvn/kait/AgentRuntime;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/SimpleAgent;
-	public static final fun createAgent (Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/SimpleAgent;
 	public static final fun createAgentWithContext (Ldev/ryvn/kait/AgentRuntime;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/Agent;
-	public static final fun createAgentWithContext (Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/Agent;
 }
 
 public abstract interface class dev/ryvn/kait/AgentMiddleware {
@@ -320,11 +318,21 @@ public final class dev/ryvn/kait/BudgetExceededException : dev/ryvn/kait/KaitExc
 	public final fun getUsage ()Ldev/ryvn/kait/Usage;
 }
 
+public final class dev/ryvn/kait/BudgetKt {
+	public static final fun withBudget (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withBudget$default (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/BudgetMiddlewareKt {
 	public static final fun budgetMiddleware (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Ldev/ryvn/kait/TokenEstimator;)Ldev/ryvn/kait/AgentMiddleware;
 	public static synthetic fun budgetMiddleware$default (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Ldev/ryvn/kait/TokenEstimator;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
-	public static final fun withBudget (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun withBudget$default (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/BuiltInMiddlewareKt {
+	public static final fun modelCallLimitMiddleware (I)Ldev/ryvn/kait/AgentMiddleware;
+	public static final fun retryMiddleware-oW5mbrw (IJJJ)Ldev/ryvn/kait/AgentMiddleware;
+	public static synthetic fun retryMiddleware-oW5mbrw$default (IJJJILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
+	public static final fun toolCallLimitMiddleware (I)Ldev/ryvn/kait/AgentMiddleware;
 }
 
 public abstract interface class dev/ryvn/kait/ChatModel {
@@ -589,6 +597,11 @@ public final class dev/ryvn/kait/KaitRuntime : dev/ryvn/kait/AgentRuntime {
 	public fun getName ()Ljava/lang/String;
 }
 
+public final class dev/ryvn/kait/KaitRuntimeKt {
+	public static final fun createAgent (Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/SimpleAgent;
+	public static final fun createAgentWithContext (Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/Agent;
+}
+
 public final class dev/ryvn/kait/KaitTimeoutException : dev/ryvn/kait/KaitException {
 	public synthetic fun <init> (JLjava/lang/Throwable;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLjava/lang/Throwable;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -762,13 +775,6 @@ public final class dev/ryvn/kait/MiddlewareBuilder {
 	public final fun wrapModelCall (Lkotlin/jvm/functions/Function4;)V
 	public final fun wrapToolCall (Lkotlin/jvm/functions/Function3;)V
 	public final fun wrapToolCall (Lkotlin/jvm/functions/Function4;)V
-}
-
-public final class dev/ryvn/kait/MiddlewareKt {
-	public static final fun modelCallLimitMiddleware (I)Ldev/ryvn/kait/AgentMiddleware;
-	public static final fun retryMiddleware-oW5mbrw (IJJJ)Ldev/ryvn/kait/AgentMiddleware;
-	public static synthetic fun retryMiddleware-oW5mbrw$default (IJJJILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
-	public static final fun toolCallLimitMiddleware (I)Ldev/ryvn/kait/AgentMiddleware;
 }
 
 public final class dev/ryvn/kait/ModelCallLimitMiddleware : dev/ryvn/kait/AgentMiddleware {
