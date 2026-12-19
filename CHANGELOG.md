@@ -444,6 +444,12 @@ pre-release build; see also Upgrading below):
   `encodeDefaults = true`), and JSON written before the field existed
   still decodes; `kait-store-jdbc` stores and loads the name the same
   way.
+- `ExecutionGuarantees.gated` is split into `admission` (the tool's
+  own `Tool.admit`), `restrictions` (the agent's `restrictTools`
+  rules) and `middleware` (`wrapToolCall`, or `wrapModelCall` on a
+  model port), so a port that runs only admission can say so. The
+  unmanaged tool port from `List<Tool>.asUnmanagedPort` now declares
+  `admission = true` and no longer equals `ExecutionGuarantees.Unmanaged`.
 
 ### Fixed
 
@@ -536,6 +542,11 @@ Source breaks (code must change):
   becomes `delay(e.retryAfter ?: fallback)`, and
   `e.retryAfter.inWholeSeconds` becomes
   `e.retryAfter?.inWholeSeconds`.
+- `ExecutionGuarantees(metered, gated, deadline, cancellation)`
+  becomes `ExecutionGuarantees(metered, admission, restrictions,
+  middleware, deadline, cancellation)`; `guarantees.gated` becomes
+  `guarantees.admission && guarantees.restrictions &&
+  guarantees.middleware`, or the one check you rely on.
 
 Binary breaks (source still compiles, old compiled callers do not):
 

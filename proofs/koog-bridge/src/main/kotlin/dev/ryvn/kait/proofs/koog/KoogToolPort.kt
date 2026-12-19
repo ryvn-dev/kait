@@ -59,10 +59,12 @@ public class KoogToolPort internal constructor(
     private val runId: String,
     private val toolTimeout: Duration?,
 ) : ToolPort {
-    /** Allow check only: restrictions and wrapToolCall do not run, and no run bounds or meters the call. */
+    /** Admission only: restrictions and wrapToolCall do not run, and no run bounds or meters the call. */
     override val guarantees: ExecutionGuarantees = ExecutionGuarantees(
         metered = false,
-        gated = false,
+        admission = true,
+        restrictions = false,
+        middleware = false,
         deadline = false,
         cancellation = true,
     )

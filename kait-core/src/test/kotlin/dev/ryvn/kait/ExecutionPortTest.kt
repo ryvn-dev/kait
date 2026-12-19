@@ -38,18 +38,43 @@ class ExecutionPortTest {
     @Test
     fun `guarantee sets compare by value`() {
         assertEquals(
-            ExecutionGuarantees(metered = true, gated = true, deadline = true, cancellation = true),
+            ExecutionGuarantees(
+                metered = true, admission = true, restrictions = true, middleware = true,
+                deadline = true, cancellation = true,
+            ),
             ExecutionGuarantees.Managed,
         )
         assertEquals(
-            ExecutionGuarantees(metered = false, gated = false, deadline = false, cancellation = true)
-                .hashCode(),
+            ExecutionGuarantees(
+                metered = false, admission = false, restrictions = false, middleware = false,
+                deadline = false, cancellation = true,
+            ).hashCode(),
             ExecutionGuarantees.Unmanaged.hashCode(),
         )
         assertEquals(
-            "ExecutionGuarantees(metered=false, gated=false, deadline=false, cancellation=true)",
+            "ExecutionGuarantees(metered=false, admission=false, restrictions=false, middleware=false, " +
+                "deadline=false, cancellation=true)",
             ExecutionGuarantees.Unmanaged.toString(),
         )
+    }
+
+    @Test
+    fun `each check is a separate flag`() {
+        val flags = listOf(
+            ExecutionGuarantees(true, false, false, false, false, false),
+            ExecutionGuarantees(false, true, false, false, false, false),
+            ExecutionGuarantees(false, false, true, false, false, false),
+            ExecutionGuarantees(false, false, false, true, false, false),
+            ExecutionGuarantees(false, false, false, false, true, false),
+            ExecutionGuarantees(false, false, false, false, false, true),
+        )
+        assertEquals(flags.size, flags.toSet().size)
+        assertEquals(listOf(true, false, false, false, false, false), flags.map { it.metered })
+        assertEquals(listOf(false, true, false, false, false, false), flags.map { it.admission })
+        assertEquals(listOf(false, false, true, false, false, false), flags.map { it.restrictions })
+        assertEquals(listOf(false, false, false, true, false, false), flags.map { it.middleware })
+        assertEquals(listOf(false, false, false, false, true, false), flags.map { it.deadline })
+        assertEquals(listOf(false, false, false, false, false, true), flags.map { it.cancellation })
     }
 
     @Test
@@ -81,7 +106,16 @@ class ExecutionPortTest {
     fun `unmanaged tool port runs the allow check and passes the declared key`() = runTest {
         var writes = 0
         val port = portTools(onWrite = { writes++ }).asUnmanagedPort(context = null)
-        assertFalse(port.guarantees.gated)
+        assertEquals(
+            ExecutionGuarantees(
+                metered = false, admission = true, restrictions = false, middleware = false,
+                deadline = false, cancellation = true,
+            ),
+            port.guarantees,
+        )
+        assertTrue(port.guarantees.admission)
+        assertFalse(port.guarantees.restrictions)
+        assertFalse(port.guarantees.middleware)
         assertEquals(listOf("lookup", "cancel"), port.tools.map { it.name })
 
         val denied = port.call("cancel", buildJsonObject { put("id", "0") })

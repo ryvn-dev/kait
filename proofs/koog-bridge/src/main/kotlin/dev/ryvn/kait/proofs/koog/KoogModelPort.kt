@@ -27,13 +27,8 @@ public class KoogModelPort(
     private val params: LLMParams = LLMParams(),
     private val promptId: String = "kait",
 ) : ModelPort {
-    /** Nothing beyond cancellation: no run meters, gates or bounds this call. */
-    override val guarantees: ExecutionGuarantees = ExecutionGuarantees(
-        metered = false,
-        gated = false,
-        deadline = false,
-        cancellation = true,
-    )
+    /** Nothing beyond cancellation: no run meters, checks or bounds this call. */
+    override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Unmanaged
 
     private val descriptors: List<ToolDescriptor> = tools.map(KoogSchemas::toDescriptor)
 

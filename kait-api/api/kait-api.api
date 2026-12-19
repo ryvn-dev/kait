@@ -445,12 +445,14 @@ public final class dev/ryvn/kait/ExecutionConflictReason : java/lang/Enum {
 
 public final class dev/ryvn/kait/ExecutionGuarantees {
 	public static final field Companion Ldev/ryvn/kait/ExecutionGuarantees$Companion;
-	public fun <init> (ZZZZ)V
+	public fun <init> (ZZZZZZ)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdmission ()Z
 	public final fun getCancellation ()Z
 	public final fun getDeadline ()Z
-	public final fun getGated ()Z
 	public final fun getMetered ()Z
+	public final fun getMiddleware ()Z
+	public final fun getRestrictions ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

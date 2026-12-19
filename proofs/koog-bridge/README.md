@@ -86,12 +86,14 @@ Tool outcomes:
 | | `KoogModelPort` | `KoogToolPort` | Why |
 | --- | --- | --- | --- |
 | `metered` | false | false | Nothing counts calls, tokens or cost against a run or budget. Usage is returned for the caller to count. |
-| `gated` | false | false | No `wrapModelCall` for the model. For tools the allow check runs before every call, but restrictions and `wrapToolCall` do not, and `gated` claims all three. |
+| `admission` | false | true | Every tool call passes `Tool.admit` (argument decoding, the write tool's allow check, its idempotency key) before Koog sees it. The model port calls no tools. |
+| `restrictions` | false | false | No agent, so no `restrictTools` rules run. |
+| `middleware` | false | false | No `wrapModelCall` for the model and no `wrapToolCall` for tools. |
 | `deadline` | false | false | No run timeout, `modelCallTimeout` or `maxProviderAttempts`. The optional per-tool timeout is not a run deadline. |
 | `cancellation` | true | true | Both are plain suspend calls. Cancelling the caller cancels the Koog call or tool; tested. |
 
-Both equal `ExecutionGuarantees.Unmanaged`. `ExecutionGuaranteesTest`
-asserts each value.
+The model port equals `ExecutionGuarantees.Unmanaged`; the tool port
+adds `admission`. `ExecutionGuaranteesTest` asserts each value.
 
 ## What the ports could not carry
 
@@ -102,9 +104,6 @@ asserts each value.
   but not stable across a replay.
 - `ToolPort.call` returns a result or throws, so a cancelled write
   cannot be reported as `Unknown`; it is rethrown.
-- `gated` is one flag for the allow check, restrictions and
-  `wrapToolCall`, so a port that runs only the allow check must say
-  false.
 - `Tool` and `ToolAdmission` have internal constructors, so the bridge
   registers each Koog tool through `ToolsBuilder.externalTool`.
 - `asUnmanagedPort` maps a write that throws to `Failed`; this bridge

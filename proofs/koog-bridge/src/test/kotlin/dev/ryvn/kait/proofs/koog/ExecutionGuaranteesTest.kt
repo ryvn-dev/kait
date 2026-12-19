@@ -16,20 +16,23 @@ class ExecutionGuaranteesTest {
         val guarantees = KoogModelPort(ScriptedPromptExecutor(), testModel).guarantees
 
         assertFalse(guarantees.metered)
-        assertFalse(guarantees.gated)
+        assertFalse(guarantees.admission)
+        assertFalse(guarantees.restrictions)
+        assertFalse(guarantees.middleware)
         assertFalse(guarantees.deadline)
         assertTrue(guarantees.cancellation)
         assertEquals(ExecutionGuarantees.Unmanaged, guarantees)
     }
 
     @Test
-    fun theToolPortDeclaresOnlyCancellationThoughItRunsTheAllowCheck() {
+    fun theToolPortDeclaresAdmissionAndCancellation() {
         val guarantees = koogToolPort(Unit) { read(weatherTool()) }.guarantees
 
         assertFalse(guarantees.metered)
-        assertFalse(guarantees.gated)
+        assertTrue(guarantees.admission)
+        assertFalse(guarantees.restrictions)
+        assertFalse(guarantees.middleware)
         assertFalse(guarantees.deadline)
         assertTrue(guarantees.cancellation)
-        assertEquals(ExecutionGuarantees.Unmanaged, guarantees)
     }
 }

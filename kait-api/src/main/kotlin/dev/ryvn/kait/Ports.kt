@@ -5,13 +5,27 @@ package dev.ryvn.kait
 import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Experimental: what a port enforces on each call; a plain class so flags can be added later. */
+/**
+ * Experimental: what a port enforces on each call, one flag per check, so
+ * a port that runs only some checks can say exactly which.
+ */
 @ExperimentalKaitApi
 public class ExecutionGuarantees(
     /** Usage counts toward the run's usage and enclosing withBudget scopes. */
     public val metered: Boolean,
-    /** Tools: allow check, restrictions and wrapToolCall run; model: wrapModelCall runs. */
-    public val gated: Boolean,
+    /**
+     * Tool ports: the tool's own admission ([Tool.admit]: argument decoding,
+     * a write tool's allow check, its idempotency key) runs before each call.
+     * Model ports call no tools; ignore this flag there.
+     */
+    public val admission: Boolean,
+    /**
+     * Tool ports: the agent's restrictTools rules run before each call and
+     * fail closed. Model ports call no tools; ignore this flag there.
+     */
+    public val restrictions: Boolean,
+    /** Middleware runs: wrapToolCall on a tool port, wrapModelCall on a model port. */
+    public val middleware: Boolean,
     /** Run timeout, modelCallTimeout and maxProviderAttempts apply. */
     public val deadline: Boolean,
     /** Cancelling the caller cancels the call. */
@@ -20,25 +34,31 @@ public class ExecutionGuarantees(
     override fun equals(other: Any?): Boolean =
         other is ExecutionGuarantees &&
             metered == other.metered &&
-            gated == other.gated &&
+            admission == other.admission &&
+            restrictions == other.restrictions &&
+            middleware == other.middleware &&
             deadline == other.deadline &&
             cancellation == other.cancellation
 
-    override fun hashCode(): Int = listOf(metered, gated, deadline, cancellation).hashCode()
+    override fun hashCode(): Int =
+        listOf(metered, admission, restrictions, middleware, deadline, cancellation).hashCode()
 
     override fun toString(): String =
-        "ExecutionGuarantees(metered=$metered, gated=$gated, deadline=$deadline, cancellation=$cancellation)"
+        "ExecutionGuarantees(metered=$metered, admission=$admission, restrictions=$restrictions, " +
+            "middleware=$middleware, deadline=$deadline, cancellation=$cancellation)"
 
     /** Built-in guarantee sets. */
     public companion object {
-        /** Inside a run: metered, gated, bounded, and cancellable. */
+        /** Inside a run: metered, every check runs, bounded, and cancellable. */
         public val Managed: ExecutionGuarantees = ExecutionGuarantees(
-            metered = true, gated = true, deadline = true, cancellation = true,
+            metered = true, admission = true, restrictions = true, middleware = true,
+            deadline = true, cancellation = true,
         )
 
         /** Plain Kotlin outside a run: only cancellation. */
         public val Unmanaged: ExecutionGuarantees = ExecutionGuarantees(
-            metered = false, gated = false, deadline = false, cancellation = true,
+            metered = false, admission = false, restrictions = false, middleware = false,
+            deadline = false, cancellation = true,
         )
     }
 }
@@ -77,8 +97,8 @@ public fun ChatModel.asUnmanagedPort(temperature: Double? = null): ModelPort =
 
 /**
  * Experimental: plain Kotlin tool port with no run. Calls still pass
- * [Tool.admit] (allow check and idempotency key); restrictions and
- * middleware do not run, so it declares `gated = false`.
+ * [Tool.admit] (allow check and idempotency key), so it declares
+ * `admission = true`; restrictions and middleware do not run.
  */
 @ExperimentalKaitApi
 public fun List<Tool>.asUnmanagedPort(context: Any?): ToolPort =
@@ -116,7 +136,10 @@ private class UnmanagedToolPort(
         }
     }
 
-    override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Unmanaged
+    override val guarantees: ExecutionGuarantees = ExecutionGuarantees(
+        metered = false, admission = true, restrictions = false, middleware = false,
+        deadline = false, cancellation = true,
+    )
 
     override val tools: List<ToolSpec> = tools.map { it.spec }
 
