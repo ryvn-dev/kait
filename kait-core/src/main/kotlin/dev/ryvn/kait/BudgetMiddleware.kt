@@ -1,7 +1,10 @@
 package dev.ryvn.kait
 
+/** Per-million-token prices used to convert [Usage] to cost. */
 public data class TokenPricing(
+    /** Price per million input tokens, in the caller-chosen currency unit. */
     public val inputPerMillionTokens: Double,
+    /** Price per million output tokens, in the caller-chosen currency unit. */
     public val outputPerMillionTokens: Double,
 ) {
     init {
@@ -10,14 +13,20 @@ public data class TokenPricing(
         }
     }
 
+    /** Recorded cost, or null when no pricing applied. */
     public fun cost(usage: Usage): Double =
         (usage.inputTokens * inputPerMillionTokens + usage.outputTokens * outputPerMillionTokens) / 1_000_000
 }
 
+/** Thrown when a token or cost budget ceiling is reached (KAIT-E111). */
 public class BudgetExceededException internal constructor(
+    /** Token usage recorded for the run or call. */
     public val usage: Usage,
+    /** Token ceiling that was reached, or null when only a cost ceiling applied. */
     public val maxTokens: Int?,
+    /** Recorded cost, or null when no pricing applied. */
     public val cost: Double?,
+    /** Cost ceiling that was reached, or null when only a token ceiling applied. */
     public val maxCost: Double?,
     internal val scoped: Boolean,
 ) : KaitException(
@@ -52,6 +61,7 @@ private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost:
         "Raise ${parameters.joinToString(" and ")} in $where or shorten the task."
 }
 
+/** Middleware enforcing a soft per-run token/cost ceiling; may overshoot by one model call. */
 public fun <C> budgetMiddleware(
     maxTokens: Int? = null,
     maxCost: Double? = null,

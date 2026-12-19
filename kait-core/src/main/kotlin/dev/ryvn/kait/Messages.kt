@@ -4,100 +4,161 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 @Serializable
+/** One conversation message: system, user, assistant, or tool result. */
 public sealed interface Message {
     @Serializable
+    /** System instruction message. */
     public data class System(public val text: String) : Message
     @Serializable
+    /** User message. */
     public data class User(public val text: String) : Message
     @Serializable
+    /** Assistant message, optionally carrying tool calls. */
     public data class Assistant(
+        /** Text content of this message, result, or event. */
         public val text: String,
+        /** Tool calls carried by this message or chunk; empty by default. */
         public val toolCalls: List<ToolCall> = emptyList(),
     ) : Message
 
     @Serializable
+    /** Result of one tool call, fed back to the model or returned to a wrapper. */
     public data class ToolResult(
+        /** Id of the tool call this result answers. */
         public val toolCallId: String,
+        /** Text content of this message, result, or event. */
         public val text: String,
+        /** True when this result or event represents a failure. */
         public val isError: Boolean = false,
     ) : Message
 }
 
 @Serializable
+/** One model-requested tool invocation. */
 public data class ToolCall(
+    /** Unique id of this call, tool event, or run. */
     public val id: String,
+    /** Name of the tool or entry. */
     public val name: String,
+    /** Tool call arguments as a JSON object. */
     public val arguments: JsonObject,
+    /** Why argument parsing failed, or null when arguments parsed cleanly. */
     public val argumentsError: String? = null,
 )
 
 @Serializable
+/** Token counts for one or more model calls; both default to 0. */
 public data class Usage(
+    /** Prompt tokens consumed; default 0. */
     public val inputTokens: Int = 0,
+    /** Completion tokens produced; default 0. */
     public val outputTokens: Int = 0,
 ) {
+    /** Input plus output tokens. */
     public val totalTokens: Int get() = inputTokens + outputTokens
 
+    /** Returns the sum of two usages. */
     public operator fun plus(other: Usage): Usage =
         Usage(inputTokens + other.inputTokens, outputTokens + other.outputTokens)
 }
 
+/** Why a model response or run finished. */
 public enum class FinishReason {
+    /** Model finished normally. */
     Stop,
+    /** Model requested tool calls. */
     ToolCalls,
+    /** Output was truncated at the length limit. */
     Length,
+    /** Provider content filter stopped generation. */
     ContentFilter,
+    /** Provider gave no recognised finish reason. */
     Unknown,
 }
 
+/** Mutable-by-copy run state passed through middleware hooks. */
 public data class AgentState(
+    /** Conversation messages for this state, result, or failure. */
     public val messages: List<Message>,
+    /** Current model round, starting at 0. */
     public val step: Int = 0,
+    /** Token usage recorded for the run or call. */
     public val usage: Usage = Usage(),
 )
 
+/** Final result of a completed run. */
 public data class AgentResult(
+    /** Text content of this message, result, or event. */
     public val text: String,
+    /** Conversation messages for this state, result, or failure. */
     public val messages: List<Message>,
+    /** Token usage recorded for the run or call. */
     public val usage: Usage,
+    /** Why the final model response finished; check for Length truncation. */
     public val finishReason: FinishReason,
+    /** Id of the run that produced this result; empty when not assigned. */
     public val runId: String = "",
+    /** Provider attempts spent by the run; default 0. */
     public val providerAttempts: Int = 0,
 )
 
 /** [value] is the validated model output; an `afterAgent` rewrite changes result text and saved history, not [value]. */
 public data class StructuredResult<T>(
+    /** The parsed structured value. */
     public val value: T,
+    /** Token usage recorded for the run or call. */
     public val usage: Usage,
+    /** Id of the run that produced this result; empty when not assigned. */
     public val runId: String,
 )
 
+/** How a tool call ended: completed, failed, rejected, or cancelled. */
 public enum class ToolCallOutcome {
+    /** Tool executed and returned a result. */
     Completed,
+    /** Tool execution failed. */
     Failed,
+    /** Tool call was denied at the gate and never executed. */
     Rejected,
+    /** Tool call was cancelled before completing. */
     Cancelled,
 }
 
+/** One streamed run event: token, tool start/finish, or completion. */
 public sealed interface AgentEvent {
+    /** Streamed text delta. */
     public data class Token(public val text: String) : AgentEvent
+    /** A tool call started executing. */
     public data class ToolStarted(
+        /** Unique id of this call, tool event, or run. */
         public val id: String,
+        /** Name of the tool or entry. */
         public val name: String,
+        /** Tool call arguments as a JSON object. */
         public val arguments: JsonObject,
     ) : AgentEvent
+    /** A tool call reached its single terminal outcome. */
     public data class ToolFinished(
+        /** Unique id of this call, tool event, or run. */
         public val id: String,
+        /** Name of the tool or entry. */
         public val name: String,
+        /** The completed run result, or the result carried by this event. */
         public val result: String,
+        /** True when this result or event represents a failure. */
         public val isError: Boolean,
+        /** Terminal outcome of the tool call. */
         public val outcome: ToolCallOutcome =
             if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
     ) : AgentEvent
 
+    /** Run completed successfully, or the successful run end. */
     public data class Completed(
+        /** Text content of this message, result, or event. */
         public val text: String,
+        /** Token usage recorded for the run or call. */
         public val usage: Usage,
+        /** Why the final model response finished; check for Length truncation. */
         public val finishReason: FinishReason,
     ) : AgentEvent
 }

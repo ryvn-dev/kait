@@ -8,11 +8,16 @@ import kotlinx.serialization.serializer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
+/** Whether a failed tool call may be retried. */
 public sealed interface ToolRetryPolicy {
+    /** Single attempt only; the default. */
     public data object Never : ToolRetryPolicy
 
+    /** Retry transient failures up to [maxAttempts] with backoff. */
     public data class Transient(
+        /** Maximum attempts including the first; default 3, must exceed 1. */
         public val maxAttempts: Int = 3,
+        /** First retry delay before jitter; default 200 milliseconds. */
         public val initialBackoff: Duration = 200.milliseconds,
     ) : ToolRetryPolicy {
         init {
@@ -24,51 +29,75 @@ public sealed interface ToolRetryPolicy {
     }
 }
 
+/** Result of one tool call, fed back to the model or returned to a wrapper. */
 public data class ToolResult(
+    /** Id of the tool call this result answers. */
     public val toolCallId: String,
+    /** Text content of this message, result, or event. */
     public val text: String,
+    /** True when this result or event represents a failure. */
     public val isError: Boolean = false,
+    /** Terminal outcome; derived from isError by default. */
     public val outcome: ToolCallOutcome =
         if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
 )
 
+/** A registered tool: schema, write flag, retry policy, and gated handler. */
 public class Tool internal constructor(
+    /** Name of the tool or entry. */
     public val name: String,
+    /** Description shown to the model or caller. */
     public val description: String,
+    /** JSON schema object describing tool arguments. */
     public val parameters: JsonObject,
+    /** True when the tool modifies external state and requires an allow check. */
     public val writes: Boolean = false,
     internal val hasAllow: Boolean = false,
     internal val hasIdempotencyKey: Boolean = false,
+    /** Retry policy for transient tool failures; default Never. */
     public val retry: ToolRetryPolicy = ToolRetryPolicy.Never,
     internal val guard: (suspend (JsonObject, Any?) -> KaitException?)? = null,
     internal val idempotencyKeyOf: ((JsonObject, Any?) -> String)? = null,
     internal val execute: suspend (JsonObject, Any?, String) -> String,
 ) {
+    /** Model-facing spec derived from name, description, and parameters. */
     public val spec: ToolSpec = ToolSpec(name, description, parameters)
 }
 
+/** One gated tool call as seen by wrapToolCall and restrictions. */
 public data class ToolCallRequest(
+    /** The model-requested tool call. */
     public val call: ToolCall,
+    /** The registered tool being called. */
     public val tool: Tool,
+    /** Id of the run that produced this result; empty when not assigned. */
     public val runId: String = "",
+    /** Idempotency key declared by the tool, or null when none was declared. */
     public val declaredIdempotencyKey: String? = null,
 ) {
+    /** Name of the tool or entry. */
     public val name: String get() = call.name
+    /** Tool call arguments as a JSON object. */
     public val arguments: JsonObject get() = call.arguments
+    /** Declared key when present, else a per-run per-call fallback key. */
     public val idempotencyKey: String
         get() = declaredIdempotencyKey ?: "$runId:${call.id}"
 }
 
 @DslMarker
+/** DSL marker preventing implicit receiver leakage in Kait builders. */
 public annotation class KaitDsl
 
 @KaitDsl
+/** Builder registering read and write tools. */
 public class ToolsBuilder<C> public constructor() {
     internal val tools: MutableList<Tool> = mutableListOf()
 
+    /** Returns the registered tools as an immutable list. */
     public fun build(): List<Tool> = tools.toList()
 
     @OptIn(ExperimentalSerializationApi::class)
+    /** Registers a read-only tool with schema derived from [Input]. */
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
@@ -80,6 +109,7 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
+    /** Registers a read-only tool with schema derived from [Input]. */
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
@@ -91,6 +121,7 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
+    /** Registers a read-only tool with schema derived from [Input]. */
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
@@ -103,6 +134,7 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
+    /** Registers a write tool; [allow] is required and denials never execute. */
     public inline fun <reified Input> writeTool(
         name: String,
         description: String,
@@ -117,6 +149,7 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
+    /** Registers a write tool; [allow] is required and denials never execute. */
     public inline fun <reified Input> writeTool(
         name: String,
         description: String,
@@ -131,6 +164,7 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
+    /** Registers a write tool; [allow] is required and denials never execute. */
     public inline fun <reified Input> writeTool(
         name: String,
         description: String,
@@ -248,6 +282,7 @@ public class ToolsBuilder<C> public constructor() {
         )
     }
 
+    /** Adds a previously built [tool]; duplicate names fail. */
     public fun add(tool: Tool) {
         register(tool)
     }

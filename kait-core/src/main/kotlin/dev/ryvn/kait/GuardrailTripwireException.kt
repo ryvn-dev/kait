@@ -1,10 +1,15 @@
 package dev.ryvn.kait
 
+/** Whether a guardrail checks input or output. */
 public enum class GuardrailStage { Input, Output }
 
+/** A guardrail tripped and stopped the run (KAIT-E112). */
 public class GuardrailTripwireException(
+    /** Name of the guardrail that tripped. */
     public val guardrail: String,
+    /** Stage at which the guardrail tripped. */
     public val stage: GuardrailStage,
+    /** Human-readable reason naming the fix or the denial cause. */
     public val reason: String,
 ) : KaitException(
     "Guardrail '$guardrail' blocked the ${stage.name.lowercase()}: $reason. " +

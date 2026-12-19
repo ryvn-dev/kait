@@ -1,16 +1,21 @@
 package dev.ryvn.kait
 
+/** Verdict of a guardrail check: [Pass] lets the text through, [Tripwire] blocks it. */
 public sealed interface GuardrailResult {
+    /** The checked text is allowed. */
     public data object Pass : GuardrailResult
 
+    /** The checked text is blocked; [reason] is surfaced in the thrown `GuardrailTripwireException`, never the checked text. */
     public data class Tripwire(public val reason: String) : GuardrailResult
 }
 
+/** Checks the latest user message with [check] before the run; a [GuardrailResult.Tripwire] throws `GuardrailTripwireException` (stage `Input`) and [name] must not be blank. */
 public fun <C> inputGuardrailMiddleware(
     name: String,
     check: suspend (String) -> GuardrailResult,
 ): AgentMiddleware<C> = InputGuardrailMiddleware(name) { text, _ -> check(text) }
 
+/** Like the overload above; [check] also receives the run context. */
 public fun <C> inputGuardrailMiddleware(
     name: String,
     check: suspend (String, C) -> GuardrailResult,

@@ -1,7 +1,9 @@
 package dev.ryvn.kait
 
+/** What [toolOutputLimitMiddleware] does with over-limit success output: `Truncate` shortens it with a notice, `ErrorResult` replaces it with an error result. */
 public enum class ToolOutputOverflow { Truncate, ErrorResult }
 
+/** Caps tool result text at [maxChars] characters ([perTool] overrides by tool name; all limits must be positive); error results are always truncated, and the truncation notice can push text past the limit. */
 public fun <C> toolOutputLimitMiddleware(
     maxChars: Int,
     perTool: Map<String, Int> = emptyMap(),

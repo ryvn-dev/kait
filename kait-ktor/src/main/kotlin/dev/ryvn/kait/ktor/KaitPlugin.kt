@@ -34,6 +34,7 @@ public class KaitConfig {
     internal var handler: AgentHandler? = null
         private set
 
+    /** Agent served by [kaitAgent] routes; setting it replaces any [agentWithContext] agent, and it reads null after [agentWithContext]. */
     public var agent: SimpleAgent? = null
         set(value) {
             field = value
@@ -43,13 +44,16 @@ public class KaitConfig {
     /** Resolves the authenticated principal id; return null when unauthenticated. */
     public var principalId: (suspend (ApplicationCall) -> String?)? = null
 
+    /** Interval between SSE heartbeat comments; defaults to 15 seconds, null disables them, and a non-positive value fails at install. */
     public var heartbeatInterval: Duration? = 15.seconds
 
+    /** Allows requests with no principal under a shared anonymous namespace; defaults to false, so a principal is required. */
     public var allowAnonymous: Boolean = false
 
     /** Sends tool arguments and raw tool results over SSE; hidden by default. */
     public var exposeToolPayloads: Boolean = false
 
+    /** Serves a typed-context [agent], resolving its context from each request with [context]; replaces any plain [agent]. */
     public fun <C> agentWithContext(
         agent: Agent<C>,
         context: suspend (ApplicationCall) -> C,

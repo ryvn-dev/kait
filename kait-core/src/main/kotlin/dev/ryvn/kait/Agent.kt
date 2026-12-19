@@ -28,50 +28,68 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 @KaitDsl
+/** Builder for [createAgent]; set [model] and options, then the block returns an agent. */
 public class AgentBuilder<C> internal constructor() {
+    /** The chat model used for every model call; required, building without it fails. */
     public var model: ChatModel? = null
 
+    /** Static or computed system prompt; null (default) sends none. */
     public var systemPrompt: String? = null
 
     internal var dynamicSystemPrompt:
         (suspend (C, AgentState) -> String?)? = null
 
+    /** Static or computed system prompt; null (default) sends none. */
     public fun systemPrompt(block: suspend (C, AgentState) -> String?) {
         dynamicSystemPrompt = block
     }
 
+    /** Conversation history store keyed by conversationId; null (default) keeps no history. */
     public var checkpointer: Checkpointer? = null
 
+    /** Maximum model rounds per run; default 8, exceeding it throws [MaxStepsExceededException]. */
     public var maxSteps: Int = 8
 
+    /** Maximum tool calls executed concurrently; default 8. */
     public var maxParallelTools: Int = 8
 
+    /** Whole-run timeout including repair; default 120 seconds, null disables it. */
     public var timeout: Duration? = 120.seconds
 
+    /** Per-provider-attempt timeout; default null, so only the run timeout bounds a call. */
     public var modelCallTimeout: Duration? = null
 
+    /** Retries on retryable provider failures; default 3. */
     public var retries: Int = 3
 
+    /** Cap on total provider attempts per run; default 64. */
     public var maxProviderAttempts: Int = 64
 
+    /** Sampling temperature passed to the model; default null leaves the provider default. */
     public var temperature: Double? = null
 
+    /** When true a tool failure throws instead of returning error feedback; default false. */
     public var throwOnToolError: Boolean = false
 
+    /** Repair turns allowed for invalid structured output; default 1. */
     public var structuredRepairAttempts: Int = 1
 
     @ExperimentalKaitApi
+    /** Experimental: maximum [ModelTurn.reask] rejections per run; default 2. */
     public var maxReasks: Int = 2
 
     @ExperimentalKaitApi
+    /** Experimental: hold streamed text until afterModel accepts it; default false. */
     public var streamOnlyAcceptedText: Boolean = false
 
+    /** Bound on afterAgent cleanup hooks; default 10 seconds, null disables it. */
     public var cleanupTimeout: Duration? = 10.seconds
 
     internal val toolsBuilder = ToolsBuilder<C>()
     internal val middlewareBuilder = MiddlewareBuilder<C>()
     internal val restrictions: MutableList<ToolRestriction<C>> = mutableListOf()
 
+    /** Adds an agent-wide veto check applied to every tool call before execution. */
     public fun restrictTools(
         name: String,
         restrict: suspend (ToolCallRequest, C) -> ToolDecision,
@@ -83,10 +101,12 @@ public class AgentBuilder<C> internal constructor() {
         restrictions += ToolRestriction(name, restrict)
     }
 
+    /** Tools offered to the model; empty by default. */
     public fun tools(block: ToolsBuilder<C>.() -> Unit) {
         toolsBuilder.block()
     }
 
+    /** Registers middleware hooks around the run, model calls, and tool calls. */
     public fun middleware(block: MiddlewareBuilder<C>.() -> Unit) {
         middlewareBuilder.block()
     }
@@ -172,12 +192,14 @@ public fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
     AgentBuilder<Unit>().apply(block).buildSimple()
 
 @JvmName("createAgentWithContext")
+/** Builds an agent from this builder block; a model is required. */
 public fun <C> createAgent(block: AgentBuilder<C>.() -> Unit): Agent<C> =
     AgentBuilder<C>().apply(block).build()
 
 internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent =
     SimpleAgent(validatedConfig())
 
+/** A shareable agent with typed per-run context [C]; safe for concurrent invokes. */
 public open class Agent<C> internal constructor(
     private val config: AgentConfig<C>,
 ) {
@@ -204,6 +226,7 @@ public open class Agent<C> internal constructor(
     private val threadLocks = ThreadLocks()
 
     @ExperimentalKaitApi
+    /** Experimental: returns the versioned agent manifest as JSON. */
     public fun manifest(): kotlinx.serialization.json.JsonObject = agentManifest(
         providerKind = model.providerKind,
         tools = tools,
@@ -221,6 +244,7 @@ public open class Agent<C> internal constructor(
     )
 
     @ExperimentalKaitApi
+    /** Experimental: returns the versioned agent manifest as a JSON string. */
     public fun manifestJson(): String =
         manifestPrinter.encodeToString(
             kotlinx.serialization.json.JsonObject.serializer(),
@@ -235,6 +259,7 @@ public open class Agent<C> internal constructor(
     public suspend fun invoke(message: String, context: C): AgentResult =
         invoke(message, null, context)
 
+    /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend fun invoke(
         message: String,
         conversationId: String?,
@@ -244,6 +269,7 @@ public open class Agent<C> internal constructor(
 
     @OptIn(ExperimentalSerializationApi::class)
     @JvmName("invokeStructuredValue")
+    /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend inline fun <reified T> invoke(
         message: String,
         context: C,
@@ -252,6 +278,7 @@ public open class Agent<C> internal constructor(
 
     @OptIn(ExperimentalSerializationApi::class)
     @JvmName("invokeStructuredValueInThread")
+    /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend inline fun <reified T> invoke(
         message: String,
         conversationId: String?,
@@ -260,6 +287,7 @@ public open class Agent<C> internal constructor(
     ): T = decodeStructured(message, conversationId, context, serializer<T>(), validator).value
 
     @OptIn(ExperimentalSerializationApi::class)
+    /** Runs one turn and returns the parsed value with usage and run id. */
     public suspend inline fun <reified T> invokeStructured(
         message: String,
         context: C,
@@ -269,6 +297,7 @@ public open class Agent<C> internal constructor(
 
     @OptIn(ExperimentalSerializationApi::class)
     @JvmName("invokeStructuredResultInThread")
+    /** Runs one turn and returns the parsed value with usage and run id. */
     public suspend inline fun <reified T> invokeStructured(
         message: String,
         conversationId: String?,
@@ -370,6 +399,7 @@ public open class Agent<C> internal constructor(
     public fun stream(message: String, context: C): Flow<AgentEvent> =
         stream(message, null, context)
 
+    /** Streams one model call as chunks ending with usage and finish reason. */
     public fun stream(
         message: String,
         conversationId: String?,
@@ -1462,13 +1492,16 @@ private class ThreadLocks {
     }
 }
 
+/** Agent without typed context, for the common case. */
 public class SimpleAgent internal constructor(
     config: AgentConfig<Unit>,
 ) : Agent<Unit>(config) {
+    /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
         invoke(message, conversationId, Unit)
 
     @JvmName("invokeStructuredValueSimple")
+    /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend inline fun <reified T> invoke(
         message: String,
         conversationId: String? = null,
@@ -1476,12 +1509,14 @@ public class SimpleAgent internal constructor(
     ): T = invoke<T>(message, conversationId, Unit, validator)
 
     @JvmName("invokeStructuredResultSimple")
+    /** Runs one turn and returns the parsed value with usage and run id. */
     public suspend inline fun <reified T> invokeStructured(
         message: String,
         conversationId: String? = null,
         noinline validator: (T) -> String? = { null },
     ): StructuredResult<T> = invokeStructured<T>(message, conversationId, Unit, validator)
 
+    /** Streams one model call as chunks ending with usage and finish reason. */
     public fun stream(message: String, conversationId: String? = null): Flow<AgentEvent> =
         stream(message, conversationId, Unit)
 }

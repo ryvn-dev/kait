@@ -1,14 +1,20 @@
 package dev.ryvn.kait
 
 
+/** Stores conversation history by conversationId between runs. */
 public interface Checkpointer {
+    /** Returns saved history for [conversationId], or an empty list when none exists. */
     public suspend fun load(conversationId: String): List<Message>
+    /** Replaces saved history for [conversationId] with [messages]. */
     public suspend fun save(conversationId: String, messages: List<Message>)
 
 }
 
+/** Bounded in-memory [Checkpointer]; history is lost on process exit. */
 public class InMemoryCheckpointer(
+    /** Maximum messages kept per conversation; default 100. */
     public val maxMessages: Int = 100,
+    /** Maximum conversations kept, least-recently-used evicted; default 1000. */
     public val maxThreads: Int = 1_000,
 ) : Checkpointer {
     private val threads = object : LinkedHashMap<String, List<Message>>(16, 0.75f, true) {
@@ -29,6 +35,7 @@ public class InMemoryCheckpointer(
         synchronized(threads) { threads[conversationId] = trim(messages) }
     }
 
+    /** Drops saved history for [conversationId]. */
     public fun clear(conversationId: String) {
         synchronized(threads) { threads.remove(conversationId) }
     }

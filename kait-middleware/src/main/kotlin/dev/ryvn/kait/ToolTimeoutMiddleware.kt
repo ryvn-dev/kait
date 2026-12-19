@@ -3,8 +3,10 @@ package dev.ryvn.kait
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
+/** What [toolTimeoutMiddleware] does on timeout: `ErrorResult` returns an error result to the model, `Throw` throws `ToolTimeoutException`. */
 public enum class ToolTimeoutBehavior { ErrorResult, Throw }
 
+/** Bounds each tool call by [timeout] ([perTool] overrides by tool name; all timeouts must be positive), defaulting to an error result the model can react to. */
 public fun <C> toolTimeoutMiddleware(
     timeout: Duration,
     perTool: Map<String, Duration> = emptyMap(),

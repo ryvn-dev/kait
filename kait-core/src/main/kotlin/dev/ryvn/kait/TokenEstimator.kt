@@ -1,9 +1,13 @@
 package dev.ryvn.kait
 
+/** Estimates token count of messages for budgeting and summarization. */
 public fun interface TokenEstimator {
+    /** Returns the estimated token count of [messages]. */
     public fun estimate(messages: List<Message>): Int
 
+    /** Built-in estimator instances. */
     public companion object {
+        /** Built-in approximate token estimator; not a provider tokenizer. */
         public val Approximate: TokenEstimator = TokenEstimator { messages ->
             val characters = messages.sumOf { it.estimatedCharacters() }
             ((characters + 3) / 4).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

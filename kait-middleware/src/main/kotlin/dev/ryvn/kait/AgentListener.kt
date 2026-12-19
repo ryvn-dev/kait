@@ -8,44 +8,69 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
+/** Observes a run via [listenerMiddleware]; every callback defaults to a no-op and receives the run context. */
 public interface AgentListener<in C> {
+    /** Called at run start, before the first model call. */
     public suspend fun onRunStart(context: C) {}
 
+    /** Called after each model call, including failures and timeouts; plain cancellation is not recorded. */
     public suspend fun onModelCall(call: ModelCallRecord, context: C) {}
 
+    /** Called after each tool call, whether it returned a result (error or not) or threw; plain cancellation is not recorded. */
     public suspend fun onToolCall(call: ToolCallRecord, context: C) {}
 
+    /** Called when the run ends, with its step count, cumulative usage, and [RunEnd]. */
     public suspend fun onRunEnd(run: RunSummary, context: C) {}
 }
 
+/** One model call as seen by [AgentListener.onModelCall]; on failure [usage] and [finishReason] are null and [error] is set. */
 public data class ModelCallRecord(
+    /** Zero-based agent step of this model call. */
     public val step: Int,
+    /** Wall time of the call as wrapped by this middleware, measured with the middleware's time source. */
     public val duration: Duration,
+    /** Token usage reported by the provider; null on failure or when the provider reports none. */
     public val usage: Usage?,
+    /** Why generation stopped; null when the call failed before a response. */
     public val finishReason: FinishReason?,
+    /** Tool calls requested by this response; 0 on failure. */
     public val toolCallCount: Int,
+    /** Failure that ended the call, or null on success. */
     public val error: Throwable?,
+    /** Provider attempts this call took (the middleware reports at least 1); defaults to 1 when constructed directly. */
     public val attempts: Int = 1,
 )
 
+/** One tool call as seen by [AgentListener.onToolCall]. */
 public data class ToolCallRecord(
+    /** Registered tool name. */
     public val name: String,
+    /** Provider-assigned id of the tool call. */
     public val toolCallId: String,
+    /** Wall time of the tool call, measured with the middleware's time source. */
     public val duration: Duration,
+    /** True when the tool returned an error result or threw. */
     public val isError: Boolean,
+    /** Exception the tool threw, or null when it returned a result (even an error result). */
     public val error: Throwable?,
 )
 
+/** End-of-run totals passed to [AgentListener.onRunEnd]. */
 public data class RunSummary(
+    /** Agent state's step when the run ended. */
     public val steps: Int,
+    /** Cumulative token usage over the whole run. */
     public val usage: Usage,
+    /** How the run ended; defaults to [RunEnd.Completed] with an empty result when constructed directly. */
     public val end: RunEnd = RunEnd.Completed(
         AgentResult("", emptyList(), usage, FinishReason.Stop),
     ),
 )
 
+/** What [listenerMiddleware] does when a listener callback throws: `Continue` swallows it (after `onListenerError`), `Throw` propagates it. */
 public enum class ListenerFailureBehavior { Continue, Throw }
 
+/** Reports run, model-call, and tool-call events to [listener]; listener failures default to `Continue` and are reported to [onListenerError]. */
 public fun <C> listenerMiddleware(
     listener: AgentListener<C>,
     timeSource: TimeSource = TimeSource.Monotonic,

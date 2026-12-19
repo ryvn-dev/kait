@@ -45,7 +45,9 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Which OpenAI HTTP API [openAi] speaks. Chat Completions suits compatible endpoints. */
 public enum class OpenAiApi {
+    /** Chat Completions API (`/chat/completions`); suits OpenAI-compatible endpoints. */
     ChatCompletions,
+    /** Responses API (`/responses`); for keys that grant only that endpoint. */
     Responses,
 }
 
@@ -72,10 +74,12 @@ public fun openAi(
     configureClient = configureClient,
 )
 
+/** OpenAI-compatible [ChatModel] behind [openAi]; prefer the factory unless you need [close] or [api]. */
 public class OpenAiChatModel(
     private val apiKey: String?,
     private val model: String,
     baseUrl: String = "https://api.openai.com/v1",
+    /** Which OpenAI HTTP API this model speaks; defaults to [OpenAiApi.ChatCompletions]. */
     public val api: OpenAiApi = OpenAiApi.ChatCompletions,
     private val reasoningEffort: String? = null,
     private val structuredOutputStrict: Boolean = true,
@@ -84,6 +88,7 @@ public class OpenAiChatModel(
     configureClient: HttpClientConfig<*>.() -> Unit = {},
 ) : ChatModel {
 
+    /** Provider kind reported in the agent manifest; always `openai`. */
     override val providerKind: String = "openai"
 
     private val endpoint: String = baseUrl.trimEnd('/') + when (api) {
@@ -108,6 +113,7 @@ public class OpenAiChatModel(
         configureClient()
     }
 
+    /** Runs one non-streaming completion; provider failures throw `ProviderException`, or `RateLimitException` on HTTP 429. */
     override suspend fun complete(request: ModelRequest): ModelResponse {
         try {
             return completeOnce(request)
@@ -160,6 +166,7 @@ public class OpenAiChatModel(
         }
     }
 
+    /** Streams one completion as chunks; provider failures throw from the flow, including mid-stream. */
     override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
         var downstreamFailure: Throwable? = null
         suspend fun emitDownstream(chunk: ModelChunk) {
@@ -219,6 +226,7 @@ public class OpenAiChatModel(
         }
     }
 
+    /** Closes the HTTP client this model created; a caller-supplied client is left open. */
     public fun close() {
         if (ownsClient) client.close()
     }
