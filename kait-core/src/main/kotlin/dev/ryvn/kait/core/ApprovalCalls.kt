@@ -154,7 +154,7 @@ internal class ApprovalCalls(
         running(state, stored)
         val text = "Error: tool call denied: approval '${approval.approvalId}' was denied by ${approval.decidedBy}"
         state.version = state.store.failStep(state.runId, step, outcomeOf(ToolCallOutcome.Rejected, text), state.version)
-        return Decision.Settled(ToolResult(callId, text, isError = true, outcome = ToolCallOutcome.Rejected))
+        return Decision.Settled(ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected))
     }
 
     private suspend fun running(state: DurableRunState, stored: StoredRun) {
@@ -188,7 +188,7 @@ internal class ApprovalCalls(
         val text = fields?.get("text")?.jsonPrimitive?.contentOrNull
             ?: (payload as? JsonPrimitive)?.contentOrNull
             ?: payload.toString()
-        return ToolResult(callId, text, isError = outcome != ToolCallOutcome.Completed, outcome = outcome)
+        return ToolResult(callId, text, isError = outcome != ToolCallOutcome.Completed).withOutcome(outcome)
     }
 
     private fun outcomeOf(outcome: ToolCallOutcome, text: String): JsonObject = buildJsonObject {
