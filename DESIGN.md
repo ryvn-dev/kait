@@ -57,11 +57,10 @@ question below remains an open owner decision.
 
 - **Constraint-first, not documentation-first.** Correct usage lives
   in code and toolchain: typed context/tools/outputs, middleware
-  contracts, bounded defaults, fix-naming errors today; effect-typed
-  write capabilities (authorization/idempotency required to register,
-  approval handler required when approval is declared) shipped in
-  the Q1 foundations slice, with runtime authorization/approval
-  enforcement before execute.
+  contracts, bounded defaults, fix-naming errors today; write tools whose
+  required `allow` check runs at the gate before execute, with
+  `restrictTools` for agent-wide rules; one denial type
+  (`ToolDeniedException`, KAIT-E114).
 - **Agent-correctable.** Diagnostics answer where, which contract,
   what to change, how to verify. Proposed `kait doctor` with
   machine-readable, versioned repair recipes; standalone checker
@@ -73,9 +72,10 @@ question below remains an open owner decision.
 - **Calm technology.** Quiet by default, explicit at risk: sane
   defaults hide middleware order/checkpointing/retry safety; deletion,
   payment, cross-service writes, unsafe retry surface actively.
-- **Development infrastructure.** Versioned agent manifest
-  shipped (`agent.manifest()`, schemaVersion 1: tools with effect
-  and policy presence, middleware, provider kind, limits);
+- **Development infrastructure.** Experimental agent manifest
+  shipped (`agent.manifest()`, opt-in, schemaVersion 1: tools with
+  `writes`/`allow` presence, restrictions, middleware, provider
+  kind, limits);
   verifiable recipes and MCP adapter via standard SDKs remain
   proposals; optional modules only, core holds execution model and
   contracts.
@@ -88,7 +88,7 @@ question below remains an open owner decision.
   2026-12-18 sets the design target: even the weakest coding agent
   can build a highly customised agent easily; weakest-model success
   is the criterion, customization through composition of
-  constrained, validated building blocks (capabilities, recipes,
+  constrained, validated building blocks (write tools, recipes,
   factory built-ins), not unrestricted freedom. Design goal and
   roadmap target, not a current guarantee; AX Bench headline
   metric is weakest-tier task success.
@@ -107,12 +107,13 @@ question below remains an open owner decision.
 - **Middleware roles (roadmap).** Keep the six familiar hooks, not
   their omnipotence: Observer (record), Transformer (modify a
   declared data boundary), Interceptor (control execution).
-  Authorization, budget, and side-effect approval become
+  Write-tool checks, restrictions, and budget are
   core-enforced invariants general middleware cannot bypass;
   intent-oriented features (`modelRetry`, `modelFallback`) replace
   hand-rolled interceptors. Today: six hooks with documented
-  authority tiers; write-tool allow checks already
-  enforced before execute.
+  authority tiers; write-tool `allow` checks and `restrictTools`
+  restrictions are enforced at the gate before execute, and no
+  enforcement point sits inside the middleware chain.
 - **Four persistence states (roadmap).** Run state, conversation
   state, long-term memory, and execution journal are separate
   lifecycles, never one giant checkpointer. Adapters declare
@@ -120,12 +121,12 @@ question below remains an open owner decision.
   atomicity, durability); incompatible feature/store combinations
   fail at startup with a fix-naming diagnostic. Today: in-memory
   checkpointer for conversation history.
-- **Tool contract.** Tools declare side effects,
-  retryability, parallelizability, permissions, approval; metadata
-  affects runtime scheduling, with sealed retry policies instead
-  of boolean flags. Kotlin-native first, MCP interoperable; no
-  integration catalog. Today: effect-typed write capabilities
-  with required authorization/idempotency.
+- **Tool contract.** Tools declare side effects and
+  retryability; metadata affects runtime scheduling, with sealed
+  retry policies instead of boolean flags. Kotlin-native first,
+  MCP interoperable; no integration catalog. Today: `readTool`
+  for reads, `writeTool` with a required suspending `allow`
+  check for writes, optional declared idempotency key.
 - **Discovery, diagnosis, verification (roadmap).** Proposed
   `kait inspect` / `kait doctor` / `kait verify`: doctor explains
   why, offers repairs, attaches a verification test; contract
@@ -140,12 +141,12 @@ question below remains an open owner decision.
 Revised roadmap (sequenced by dependency and irreversibility —
 semantics hard to change once public first): 2027 Q1 minimal
 correct runtime (middleware roles, run/retry/cancellation/streaming
-contracts, doctor v1, installable alpha then 0.1.0; capabilities,
-error codes, manifest already shipped), Q2 feature system +
+contracts, doctor v1, installable alpha then 0.1.0; write-tool
+checks, error codes, experimental manifest already shipped), Q2 feature system +
 persistence ecosystem + compatibility validation, Q3 bounded
 Nursery (typed interaction, shared budget metering), Q4 AX Bench
 including a Change Impact Test (add retry, swap provider, switch
-persistence, add approval tool; measure patch locality and
+persistence, add a write tool with an allow check; measure patch locality and
 breakage). Explicit core non-goals: RAG catalogs, dozens of
 providers/integrations, vector stores, graph designers, hosted
 UI. Multi-agent/graph workflow stay outside pre-1.0 core; opt-in
@@ -153,10 +154,9 @@ modules earn promotion on evidence.
 
 ## 2. Reference model: LangChain `create_agent`
 
-Kait deliberately mirrors the shape of LangChain (Python) 1.x `create_agent`
-and its middleware system, then simplifies where Kotlin allows it.
-
-What we mirror:
+LangChain (Python) 1.x `create_agent` is a reference point, not
+the identity: Kait does not present itself as mirroring it
+(owner ruling 2026-12-19). Concepts that carry over:
 
 - One entry point that takes a model, tools, a system prompt, and
   middleware.
@@ -164,8 +164,11 @@ What we mirror:
   `wrap_model_call`, `wrap_tool_call`, `after_model`, `after_agent`.
 - Hook ordering: `before*` in registration order, `after*` in reverse,
   `wrap*` nested with the first registered outermost.
-- Middleware as the single extension primitive: retries, limits, approval,
-  summarization, and redaction are all middleware, not core features.
+- Middleware as the extension primitive for cross-cutting behaviour:
+  retries, limits, summarization, and redaction are middleware;
+  whether a tool call may run is decided at the core gate
+  (`readTool` / `writeTool` allow / `restrictTools`), not by
+  middleware.
 - Conversation persistence via checkpointer + thread id.
 - Structured output as a first-class result type.
 
@@ -199,7 +202,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 
 | Module | Contents | Dependencies |
 |---|---|---|
-| `kait-core` | `createAgent` DSL, agent loop, middleware hooks, tools, capabilities, manifest, state, checkpointer interface, errors, retry, call limits, budget, approval | coroutines, kotlinx.serialization |
+| `kait-core` | `createAgent` DSL, agent loop, middleware hooks, read/write tools and restrictions, experimental manifest, state, checkpointer interface, errors, retry, call limits, budget | coroutines, kotlinx.serialization |
 | `kait-middleware` | Optional middleware written against the public API: guardrails, tool timeout, tool output limit, listener, summarization | kait-core |
 | `kait-openai` | OpenAI-compatible provider (OpenAI, Ollama, vLLM, OpenRouter, …) | kait-core, Ktor client |
 | `kait-ktor` | Ktor plugin, `/chat` JSON and SSE routes | kait-core, Ktor server |
@@ -218,7 +221,8 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   `AgentResult(text, messages, usage, finishReason)`.
 - `agent.invoke<T>(message, conversationId?)` structured output, validated
   against the `@Serializable` type `T`. Parse repair is an in-loop
-  correction turn (`structuredRepairAttempts; cleanupTimeout bounds afterAgent cleanup (default 10 s)`, default 1): tools
+  correction turn (`structuredRepairAttempts`, default 1; `cleanupTimeout` bounds
+  afterAgent cleanup, default 10 s): tools
   never re-execute, repair turns offer no tools, and the bad reply
   plus correction are stripped before history is saved.
 - `agent.stream(message, conversationId?): Flow<AgentEvent>`.
@@ -288,8 +292,8 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   states its effect in its registration name: `readTool<...>` or
   `writeTool<...>` with a required `allow` check; there is no bare
   `tool`. Agent-wide rules use `restrictTools(name) { ... }`.
-  `agent.manifest()` / `agent.manifestJson()` expose the
-  schemaVersion 1 agent manifest (per tool `writes`, `allow`,
+  `agent.manifest()` / `agent.manifestJson()` (experimental,
+  opt-in) expose the schemaVersion 1 agent manifest (per tool `writes`, `allow`,
   `idempotencyKey`, `retryMaxAttempts`; top-level `restrictions`
   names in evaluation order; middleware, provider kind, limits)
   for tooling and coding agents.
@@ -303,6 +307,12 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
   that namespace (IDOR-safe by construction; anonymous access is an
   explicit opt-in). Typed-context agents bind via
   `agentWithContext(agent) { call -> ... }` or the route overloads.
+  SSE tool events hide arguments and raw results by default;
+  `exposeToolPayloads = true` opts in. Hosts writing their own
+  routes get the same pieces as public helpers:
+  `conversationIdFor(principalId, conversationId)`,
+  `writeAgentSse(flow, heartbeatInterval, exposeToolPayloads) { }`,
+  and `kaitHttpError(error)`.
   No structured-output HTTP endpoint in v0.1: hosts call
   `invoke<T>` in their own route. The module depends on Ktor server
   core only — engine and auth provider stay host choices.

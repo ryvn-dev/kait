@@ -317,7 +317,8 @@ Every `KaitException` carries a stable diagnostic `code`:
 `KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
 `KAIT-E3xx` provider (full table in DESIGN.md). And
 `agent.manifestJson()` returns a versioned, machine-readable
-agent manifest — tools with `writes`/`allow` presence and restriction names,
+agent manifest (experimental, opt-in) — tools with `writes`/`allow`
+presence and restriction names,
 middleware, provider kind, and limits — so coding agents and
 tooling can inspect what an agent may do without reading its code.
 
@@ -1023,7 +1024,7 @@ full agent loop — middleware included — is testable offline.
 
 ## Examples
 
-Four small apps under `examples/`, each one file of application code
+Five small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one.
 
@@ -1036,6 +1037,10 @@ a real model; without it they say so and fall back to a fake one.
 - [`ktor-streaming-middleware`](examples/ktor-streaming-middleware) —
   an SSE order assistant with a budget, a tool timeout, and a cancel
   tool only admins may run.
+- [`react-chat`](examples/react-chat) — a ChatGPT-like ReAct chat
+  API with a frontend: streaming answer, visible model/tool steps,
+  run snapshot, and a human approval prompt before a write tool
+  executes.
 
 ```bash
 ./gradlew :examples:ktor-chat:run

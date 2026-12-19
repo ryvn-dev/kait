@@ -38,7 +38,8 @@ milestones, llms.txt for a machine-readable summary.
 - `kait-core` depends only on kotlinx-coroutines and
   kotlinx-serialization. No provider types, no HTTP, no reflection.
   Keep it native-image friendly. It keeps only the agent loop and
-  its invariants (retry, call limits, budget, approval, write-tool checks, manifest, errors).
+  its invariants (retry, call limits, budget, write-tool checks
+  and restrictions, experimental manifest, errors).
 - `kait-middleware` holds middleware that can be written against
   kait-core's public API (guardrails, tool timeout and output limit,
   listener, summarization). It depends only on kait-core and uses no
@@ -85,7 +86,8 @@ milestones, llms.txt for a machine-readable summary.
   LRU `maxThreads`). Context is never stored in history.
 - Structured output: `@Serializable` data class +
   `agent.invoke<MyType>(prompt)`. Parse repair happens inside the
-  same run (`structuredRepairAttempts; cleanupTimeout bounds afterAgent cleanup (default 10 s)`, default 1): tools never
+  same run (`structuredRepairAttempts`, default 1; `cleanupTimeout` bounds
+  afterAgent cleanup, default 10 s): tools never
   re-execute, the repair turn offers no tools, and the bad reply
   plus correction turn are stripped from saved history.
 - Ktor: `install(Kait) { agent = ...; principalId = { call -> ... } }`
@@ -94,7 +96,9 @@ milestones, llms.txt for a machine-readable summary.
   principal; the client `conversationId` is never identity. Typed
   context via `agentWithContext(agent) { call -> ... }` or route
   overloads. SSE tool events hide arguments/results by default
-  (exposeToolPayloads = true opts in); heartbeat comments and a terminal structured
+  (exposeToolPayloads = true opts in); own routes can use the
+  public helpers conversationIdFor / writeAgentSse / kaitHttpError.
+  Heartbeat comments and a terminal structured
   `error` event; disconnect cancels the run.
 - Streaming: collect `agent.stream(...)`; cancelling collection
   (client disconnect) cancels the model call and running tools.

@@ -40,9 +40,12 @@ pre-release: the API may change in any 0.x version.
   `kait.agent-manifest`: per tool `writes`, `allow`,
   `idempotencyKey`, `retryMaxAttempts`; top-level `restrictions`.
 
-## [0.1.0-alpha.1]
+## [0.1.0-alpha.1] - unreleased draft
 
-First public alpha. Artifacts: `io.github.ryvn-dev:kait-core`,
+Not yet released or published; the entries below describe the
+draft as first written and are superseded where [Unreleased]
+above says otherwise (notably the one-guard tool model).
+Artifacts: `io.github.ryvn-dev:kait-core`,
 `kait-middleware`, `kait-openai`, `kait-ktor`, `kait-test`. JVM 17
 bytecode, Kotlin 2.5.
 

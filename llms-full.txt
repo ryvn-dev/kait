@@ -3,8 +3,9 @@
 > Kait (pronounced "kite") is a lightweight, Kotlin-native agent
 > toolkit for JVM backends, designed for developers and coding
 > agents: correctness by construction, simplicity by default,
-> quiet by default and explicit at risk. It mirrors LangChain
-> Python's `create_agent` + middleware-hooks design, rebuilt with
+> quiet by default and explicit at risk. Ordinary Kotlin on top,
+> agent runtime underneath: use intelligence where uncertainty
+> exists, software everywhere else. Orchestration stays in
 > coroutines, Flow, DSLs, and @Serializable data classes. No
 > annotation-driven wiring, no reflection, no code generation, no
 > graph runtime, no framework lock-in. The only annotation you write
@@ -176,6 +177,7 @@ APIs; they do not exist yet.
 - examples/structured-output — invoke<T>() and handling StructuredOutputException
 - examples/fake-model-testing — offline agent tests with FakeModel
 - examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, admin-only cancel writeTool
+- examples/react-chat — ChatGPT-like ReAct chat API + frontend: streaming answer, visible steps, run snapshot, human approval before a write tool
 - benchmarks/README.md — overhead benchmark methodology
 - AGENTS.md — guidance for coding agents working in this repo
 - llms-full.txt — extended machine-readable reference
