@@ -83,3 +83,4 @@ class dev.ryvn.kait.store.jdbc.SqliteConcurrentConversationTurnsTest = version c
 class dev.ryvn.kait.store.jdbc.PostgresConcurrentConversationTurnsTest = version conflict
 class dev.ryvn.kait.middleware.MiddlewareModelCallAccountingTest = approval/guardrail/budget
 class dev.ryvn.kait.middleware.RejectedTurnHistoryTest = approval/guardrail/budget
+class dev.ryvn.kait.mcp.McpPeerTest = approval/guardrail/budget
