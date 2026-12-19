@@ -536,4 +536,75 @@ class SummarizationMiddlewareTest {
         })
         assertFalse(checkpointer.load("t1").any { "bad secret" in it.toString() })
     }
+
+    @Test
+    fun `rejected answer stays out of a summary taken after the retried turn calls a tool`() = runTest {
+        val summarizer = countingSummarizer()
+        val model = FakeModel.ofSteps(
+            FakeStep.reply("bad secret 1234"),
+            FakeStep.ToolCallStep(name = "lookup", arguments = city, id = "c1"),
+            FakeStep.reply("good"),
+        )
+        val store = checkpointerWith("t1", listOf(Message.User("u1"), Message.Assistant("a1")))
+        val agent = createAgent {
+            this.model = model
+            checkpointer = store
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
+            middleware {
+                use(summarizationMiddleware(summarizer, triggerTokens = 5, keepMessages = 2, estimator = messageCount))
+                afterModel { state ->
+                    if ((state.messages.lastOrNull() as? Message.Assistant)?.text == "bad secret 1234") {
+                        reask("remove the secret")
+                    }
+                    state
+                }
+            }
+        }
+        assertEquals("good", agent.invoke("q", conversationId = "t1").text)
+        assertEquals(3, model.requests.size)
+        assertEquals(summaryOf("S1"), model.requests[2].messages.first())
+        val summaryRequest = summarizer.requests.single().messages
+        assertFalse(summaryRequest.any { "bad secret" in it.toString() || "remove the secret" in it.toString() })
+        assertEquals(
+            listOf(
+                summaryOf("S1"),
+                Message.User("q"),
+                Message.Assistant("", listOf(ToolCall("c1", "lookup", city))),
+                Message.ToolResult("c1", "pong"),
+                Message.Assistant("good"),
+            ),
+            store.load("t1"),
+        )
+    }
+
+    @Test
+    fun `summary taken during a structured-output repair does not save the repair prompt`() = runTest {
+        var repairing = false
+        val overDuringRepair = TokenEstimator { if (repairing) 100 else 0 }
+        val summarizer = countingSummarizer()
+        val model = FakeModel { request ->
+            if (request.messages.none { it is Message.Assistant && it.text == "not json" }) {
+                repairing = true
+                ModelResponse(Message.Assistant("not json"))
+            } else {
+                ModelResponse(Message.Assistant("""{"city":"B"}"""))
+            }
+        }
+        val store = checkpointerWith("t1", listOf(Message.User("u1"), Message.Assistant("a1")))
+        val agent = createAgent {
+            this.model = model
+            checkpointer = store
+            middleware {
+                use(summarizationMiddleware(summarizer, triggerTokens = 10, keepMessages = 1, estimator = overDuringRepair))
+            }
+        }
+        assertEquals("B", agent.invoke<CityInput>("q", conversationId = "t1").city)
+        assertEquals(2, model.requests.size)
+        val summaryRequest = summarizer.requests.single().messages
+        assertFalse(summaryRequest.any { "not json" in it.toString() })
+        assertEquals(
+            listOf(summaryOf("S1"), Message.User("q"), Message.Assistant("""{"city":"B"}""")),
+            store.load("t1"),
+        )
+    }
 }
