@@ -4,6 +4,7 @@ package dev.ryvn.kait.openai
 
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
@@ -154,9 +155,7 @@ public class OpenAiChatModel(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: ProviderException) {
-            throw e
-        } catch (e: RateLimitException) {
+        } catch (e: KaitException) {
             throw e
         } catch (e: ResponseException) {
             throw mapResponseException(e)
@@ -217,7 +216,7 @@ public class OpenAiChatModel(
         } catch (e: Throwable) {
             if (e === downstreamFailure) throw e
             when (e) {
-                is CancellationException, is ProviderException, is RateLimitException -> throw e
+                is CancellationException, is KaitException -> throw e
                 is ResponseException -> throw mapResponseException(e)
                 is Exception -> throw ProviderException(
                     null,

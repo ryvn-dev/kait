@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -42,7 +41,6 @@ class ProviderFailureKindsTest {
             respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
         }
 
-    @Ignore("E212 unsendable part is wrapped as ProviderException E301 by the generic catch")
     @Test
     fun `unsendable content part fails with KAIT-E212 before any HTTP call`() = runTest {
         var httpCalls = 0
@@ -70,7 +68,6 @@ class ProviderFailureKindsTest {
         assertEquals(0, httpCalls)
     }
 
-    @Ignore("E212 unsendable part is wrapped as ProviderException E301 on the stream path too")
     @Test
     fun `unsendable content part on a stream also fails with KAIT-E212`() = runTest {
         val chatModel = model(failing(HttpStatusCode.OK))

@@ -241,6 +241,10 @@ section at tag time (RELEASING.md).
   page. A server that repeats a cursor or still pages after 100 pages
   fails the import with `ToolException` (KAIT-E104) naming that
   behaviour.
+- `kait-openai` reports a content part it cannot send as
+  `KaitConfigurationException` (KAIT-E212) before any HTTP call, on
+  both `complete` and `stream`, instead of wrapping it as
+  `ProviderException` (KAIT-E301, "Could not reach provider").
 
 ### Upgrading
 
