@@ -188,11 +188,31 @@ internal class LoopAgent<C>(
         message: String,
         conversationId: String?,
         context: C,
+    ): Flow<AgentEvent> = streamRun(message, conversationId, context) { java.util.UUID.randomUUID().toString() }
+
+    @ExperimentalKaitApi
+    override fun stream(
+        message: String,
+        conversationId: String?,
+        context: C,
+        runId: String,
+    ): Flow<AgentEvent> {
+        require(runId.isNotBlank()) {
+            "stream needs a non-blank runId: pass a stable id for the run, such as one derived from the request's intent."
+        }
+        return streamRun(message, conversationId, context) { runId }
+    }
+
+    private fun streamRun(
+        message: String,
+        conversationId: String?,
+        context: C,
+        newRunId: () -> String,
     ): Flow<AgentEvent> = flow {
         coroutineScope {
             val events = Channel<AgentEvent>(Channel.BUFFERED)
             val producerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
-            val streamRunId = java.util.UUID.randomUUID().toString()
+            val streamRunId = newRunId()
             val stamper = AgentEventStamper(streamRunId)
             val producer = launch {
                 try {

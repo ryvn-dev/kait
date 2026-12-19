@@ -3,6 +3,7 @@
 package dev.ryvn.kait
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.serializer
@@ -314,6 +315,24 @@ public abstract class Agent<C> {
     ): Flow<AgentEvent>
 
     /**
+     * Experimental: streams one run under the caller's [runId]; collect it once, since collecting again starts another
+     * run with the same id. The default renames only the events of [stream]; a runtime overrides it so that its run
+     * scope, tools and listeners see [runId] too, as the built-in runtime does.
+     */
+    @ExperimentalKaitApi
+    public open fun stream(
+        message: String,
+        conversationId: String?,
+        context: C,
+        runId: String,
+    ): Flow<AgentEvent> {
+        require(runId.isNotBlank()) {
+            "stream needs a non-blank runId: pass a stable id for the run, such as one derived from the request's intent."
+        }
+        return stream(message, conversationId, context).map { it.stamped(runId, it.sequence) }
+    }
+
+    /**
      * Experimental: runs [block] as plain Kotlin over managed operations.
      * This is the extraction seam strategies share with the built-in loop.
      */
@@ -363,6 +382,14 @@ public class SimpleAgent internal constructor(
         conversationId: String?,
         context: Unit,
     ): Flow<AgentEvent> = delegate.stream(message, conversationId, context)
+
+    @ExperimentalKaitApi
+    override fun stream(
+        message: String,
+        conversationId: String?,
+        context: Unit,
+        runId: String,
+    ): Flow<AgentEvent> = delegate.stream(message, conversationId, context, runId)
 
     @ExperimentalKaitApi
     override suspend fun <T> runScope(
