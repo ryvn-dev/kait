@@ -18,8 +18,8 @@ run in order. The tests compare the two on the same scripted
 when the first evidence already answers the question, growing spends
 one lookup where the fixed plan spends three. That is a scripted
 illustration of the mechanism, not a quality claim; a real comparison
-needs a live model, fixed tasks, and the metric set in the harness
-research-lab notes (success, tokens, latency, duplicate work).
+needs a live model, fixed tasks, and a fixed metric set (success,
+tokens, latency, duplicate work).
 
 Run offline (scripted FakeModel):
 
