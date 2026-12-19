@@ -1,13 +1,14 @@
-public class dev/ryvn/kait/Agent {
+public abstract class dev/ryvn/kait/Agent {
+	public fun <init> ()V
 	public final fun invoke (Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun manifest ()Lkotlinx/serialization/json/JsonObject;
+	public abstract fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun manifest ()Lkotlinx/serialization/json/JsonObject;
 	public final fun manifestJson ()Ljava/lang/String;
-	public final fun runScope (Ljava/lang/Object;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun runScope (Ljava/lang/Object;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stream (Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public final fun stream (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun stream (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }
 
 public final class dev/ryvn/kait/AgentBuilder {
@@ -149,7 +150,9 @@ public final class dev/ryvn/kait/AgentEvent$ToolStarted : dev/ryvn/kait/AgentEve
 }
 
 public final class dev/ryvn/kait/AgentKt {
+	public static final fun createAgent (Ldev/ryvn/kait/AgentRuntime;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/SimpleAgent;
 	public static final fun createAgent (Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/SimpleAgent;
+	public static final fun createAgentWithContext (Ldev/ryvn/kait/AgentRuntime;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/Agent;
 	public static final fun createAgentWithContext (Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/Agent;
 }
 
@@ -199,6 +202,35 @@ public final class dev/ryvn/kait/AgentResult {
 	public final fun getUsage ()Ldev/ryvn/kait/Usage;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/ryvn/kait/AgentRuntime {
+	public abstract fun agent (Ldev/ryvn/kait/AgentSpec;)Ldev/ryvn/kait/Agent;
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/AgentSpec {
+	public final fun getCheckpointer ()Ldev/ryvn/kait/Checkpointer;
+	public final fun getCleanupTimeout-FghU774 ()Lkotlin/time/Duration;
+	public final fun getDynamicSystemPrompt ()Lkotlin/jvm/functions/Function3;
+	public final fun getMaxParallelTools ()I
+	public final fun getMaxProviderAttempts ()I
+	public final fun getMaxReasks ()I
+	public final fun getMaxSteps ()I
+	public final fun getMiddleware ()Ljava/util/List;
+	public final fun getModel ()Ldev/ryvn/kait/ChatModel;
+	public final fun getModelCallTimeout-FghU774 ()Lkotlin/time/Duration;
+	public final fun getRestrictions ()Ljava/util/List;
+	public final fun getRetries ()I
+	public final fun getStreamOnlyAcceptedText ()Z
+	public final fun getStructuredRepairAttempts ()I
+	public final fun getSystemPrompt ()Ljava/lang/String;
+	public final fun getTemperature ()Ljava/lang/Double;
+	public final fun getThrowOnToolError ()Z
+	public final fun getTimeout-FghU774 ()Lkotlin/time/Duration;
+	public final fun getTools ()Ljava/util/List;
+	public final fun manifest (Ljava/util/List;)Lkotlinx/serialization/json/JsonObject;
+	public static synthetic fun manifest$default (Ldev/ryvn/kait/AgentSpec;Ljava/util/List;ILjava/lang/Object;)Lkotlinx/serialization/json/JsonObject;
 }
 
 public final class dev/ryvn/kait/AgentState {
@@ -549,6 +581,12 @@ public abstract class dev/ryvn/kait/KaitRunScope {
 	public abstract fun getTools ()Ldev/ryvn/kait/ToolPort;
 	public abstract fun usage ()Ldev/ryvn/kait/Usage;
 	public final fun withDeadline-KLykuaI (JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/KaitRuntime : dev/ryvn/kait/AgentRuntime {
+	public static final field INSTANCE Ldev/ryvn/kait/KaitRuntime;
+	public fun agent (Ldev/ryvn/kait/AgentSpec;)Ldev/ryvn/kait/Agent;
+	public fun getName ()Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/KaitTimeoutException : dev/ryvn/kait/KaitException {
@@ -955,11 +993,22 @@ public final class dev/ryvn/kait/RunStatus : java/lang/Enum {
 }
 
 public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
+	public synthetic fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun invoke (Ljava/lang/String;Ljava/lang/String;Lkotlin/Unit;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Lkotlin/Unit;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun manifest ()Lkotlinx/serialization/json/JsonObject;
 	public final fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public synthetic fun runScope (Ljava/lang/Object;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public synthetic fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun runScope (Lkotlin/Unit;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun runScope (Lkotlin/Unit;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun runScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stream (Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+	public synthetic fun stream (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public fun stream (Ljava/lang/String;Ljava/lang/String;Lkotlin/Unit;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun stream$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }
 
@@ -1293,6 +1342,11 @@ public abstract interface class dev/ryvn/kait/ToolPort {
 	public abstract fun call (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getGuarantees ()Ldev/ryvn/kait/ExecutionGuarantees;
 	public abstract fun getTools ()Ljava/util/List;
+}
+
+public final class dev/ryvn/kait/ToolRestriction {
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRestrict ()Lkotlin/jvm/functions/Function3;
 }
 
 public final class dev/ryvn/kait/ToolResult {

@@ -9,7 +9,11 @@ public sealed interface ToolDecision {
     public data class Deny(public val reason: String) : ToolDecision
 }
 
-internal class ToolRestriction<C>(
-    val name: String,
-    val restrict: suspend (ToolCallRequest, C) -> ToolDecision,
+/** Experimental: an agent-wide veto check registered with [AgentBuilder.restrictTools]. */
+@ExperimentalKaitApi
+public class ToolRestriction<C> internal constructor(
+    /** Unique name of this restriction. */
+    public val name: String,
+    /** Decides each tool call after the tool's own allow check. */
+    public val restrict: suspend (ToolCallRequest, C) -> ToolDecision,
 )

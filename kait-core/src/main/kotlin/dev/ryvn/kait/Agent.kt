@@ -242,9 +242,7 @@ public class AgentBuilder<C> internal constructor() {
         middlewareBuilder.block()
     }
 
-    internal fun build(): Agent<C> = Agent(validatedConfig())
-
-    internal fun validatedConfig(): AgentConfig<C> {
+    internal fun spec(): AgentSpec<C> {
         val model = requireNotNull(model) { "createAgent requires a model: model = ..." }
         require(maxSteps > 0) { "maxSteps must be positive." }
         require(maxParallelTools > 0) { "maxParallelTools must be positive." }
@@ -252,114 +250,81 @@ public class AgentBuilder<C> internal constructor() {
             "structuredRepairAttempts must not be negative."
         }
         require(maxReasks >= 0) { "maxReasks must not be negative." }
-        val userMiddleware = middlewareBuilder.middleware.toList()
-        val middleware = if (retries > 0 && userMiddleware.none { it is RetryMiddleware<*> }) {
-            userMiddleware + RetryMiddleware<C>(retries)
-        } else {
-            userMiddleware
-        }
+        val middleware = middlewareBuilder.middleware.toList()
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-        return config(model, tools, middleware)
-    }
-
-    internal fun config(
-        model: ChatModel,
-        tools: List<Tool>,
-        middleware: List<AgentMiddleware<C>>,
-    ): AgentConfig<C> {
         require(modelCallTimeout == null || modelCallTimeout!!.isPositive()) {
             "modelCallTimeout must be positive or null."
         }
-        return AgentConfig(
-            restrictions = restrictions.toList(),
+        return AgentSpec(
             model = model,
             systemPrompt = systemPrompt,
             dynamicSystemPrompt = dynamicSystemPrompt,
             tools = tools,
             middleware = middleware,
+            restrictions = restrictions.toList(),
             checkpointer = checkpointer,
             maxSteps = maxSteps,
             maxParallelTools = maxParallelTools,
             timeout = timeout,
+            modelCallTimeout = modelCallTimeout,
+            retries = retries,
+            maxProviderAttempts = maxProviderAttempts,
             temperature = temperature,
             throwOnToolError = throwOnToolError,
             structuredRepairAttempts = structuredRepairAttempts,
             maxReasks = maxReasks,
             streamOnlyAcceptedText = streamOnlyAcceptedText,
             cleanupTimeout = cleanupTimeout,
-            maxProviderAttempts = maxProviderAttempts,
-            modelCallTimeout = modelCallTimeout,
-            retries = retries,
         )
     }
 }
 
-internal class AgentConfig<C>(
-    val restrictions: List<ToolRestriction<C>> = emptyList(),
-    val model: ChatModel,
-    val systemPrompt: String?,
-    val dynamicSystemPrompt: (suspend (C, AgentState) -> String?)? = null,
-    val tools: List<Tool>,
-    val middleware: List<AgentMiddleware<C>>,
-    val checkpointer: Checkpointer?,
-    val maxSteps: Int,
-    val maxParallelTools: Int,
-    val timeout: Duration?,
-    val temperature: Double?,
-    val throwOnToolError: Boolean,
-    val structuredRepairAttempts: Int,
-    val maxReasks: Int = 2,
-    val streamOnlyAcceptedText: Boolean = false,
-    val cleanupTimeout: Duration?,
-    val maxProviderAttempts: Int,
-    val modelCallTimeout: Duration? = null,
-    val retries: Int = 3,
-)
-
-/** Creates an [Agent] from a model, tools, and middleware. */
-public fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
-    AgentBuilder<Unit>().apply(block).buildSimple()
-
-@JvmName("createAgentWithContext")
-/** Builds an agent from this builder block; a model is required. */
-public fun <C> createAgent(block: AgentBuilder<C>.() -> Unit): Agent<C> =
-    AgentBuilder<C>().apply(block).build()
-
-internal fun AgentBuilder<Unit>.buildSimple(): SimpleAgent =
-    SimpleAgent(validatedConfig())
-
-/** A shareable agent with typed per-run context [C]; safe for concurrent invokes. */
-public open class Agent<C> internal constructor(
-    private val config: AgentConfig<C>,
+/** Experimental: everything a runtime needs to build an agent, as collected by [AgentBuilder]. */
+@ExperimentalKaitApi
+public class AgentSpec<C> internal constructor(
+    /** The chat model used for every model call. */
+    public val model: ChatModel,
+    /** Static system prompt, or null. */
+    public val systemPrompt: String?,
+    /** Computed system prompt, or null. */
+    public val dynamicSystemPrompt: (suspend (C, AgentState) -> String?)?,
+    /** Builder tools followed by middleware tools; names are unique. */
+    public val tools: List<Tool>,
+    /** Middleware registered in the builder, in order; the runtime may add its own. */
+    public val middleware: List<AgentMiddleware<C>>,
+    /** Agent-wide tool restrictions, in order. */
+    public val restrictions: List<ToolRestriction<C>>,
+    /** Conversation history store, or null. */
+    public val checkpointer: Checkpointer?,
+    /** Maximum model rounds per run. */
+    public val maxSteps: Int,
+    /** Maximum tool calls executed concurrently. */
+    public val maxParallelTools: Int,
+    /** Whole-run timeout, or null. */
+    public val timeout: Duration?,
+    /** Per-provider-attempt timeout, or null. */
+    public val modelCallTimeout: Duration?,
+    /** Retries on retryable provider failures. */
+    public val retries: Int,
+    /** Cap on total provider attempts per run. */
+    public val maxProviderAttempts: Int,
+    /** Sampling temperature, or null for the provider default. */
+    public val temperature: Double?,
+    /** When true a tool failure throws instead of returning error feedback. */
+    public val throwOnToolError: Boolean,
+    /** Repair turns allowed for invalid structured output. */
+    public val structuredRepairAttempts: Int,
+    /** Maximum [ModelTurn.reask] rejections per run. */
+    public val maxReasks: Int,
+    /** Hold streamed text until afterModel accepts it. */
+    public val streamOnlyAcceptedText: Boolean,
+    /** Bound on afterAgent cleanup hooks, or null. */
+    public val cleanupTimeout: Duration?,
 ) {
-    private val model: ChatModel = config.model
-    private val systemPrompt: String? = config.systemPrompt
-    private val dynamicSystemPrompt = config.dynamicSystemPrompt
-    private val tools: List<Tool> = config.tools
-    private val middleware: List<AgentMiddleware<C>> = config.middleware
-    private val restrictions: List<ToolRestriction<C>> = config.restrictions
-    private val checkpointer: Checkpointer? = config.checkpointer
-    private val maxSteps: Int = config.maxSteps
-    private val maxParallelTools: Int = config.maxParallelTools
-    private val timeout: Duration? = config.timeout
-    private val temperature: Double? = config.temperature
-    private val throwOnToolError: Boolean = config.throwOnToolError
-    private val structuredRepairAttempts: Int = config.structuredRepairAttempts
-    private val maxReasks: Int = config.maxReasks
-    private val streamOnlyAcceptedText: Boolean = config.streamOnlyAcceptedText
-    private val cleanupTimeout: Duration? = config.cleanupTimeout
-    private val maxProviderAttempts: Int = config.maxProviderAttempts
-    private val modelCallTimeout: Duration? = config.modelCallTimeout
-    private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
-    private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
-    private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
-    private val threadLocks = ThreadLocks()
-
-    @ExperimentalKaitApi
-    /** Experimental: returns the versioned agent manifest as JSON. */
-    public fun manifest(): kotlinx.serialization.json.JsonObject = agentManifest(
+    /** Versioned manifest; pass the [middleware] the runtime actually runs. */
+    public fun manifest(middleware: List<AgentMiddleware<C>> = this.middleware): JsonObject = agentManifest(
         providerKind = model.providerKind,
         tools = tools,
         middleware = middleware,
@@ -371,9 +336,62 @@ public open class Agent<C> internal constructor(
         cleanupTimeout = cleanupTimeout,
         throwOnToolError = throwOnToolError,
         restrictions = restrictions.map { it.name },
-        retries = config.retries,
+        retries = retries,
         modelCallTimeout = modelCallTimeout,
     )
+}
+
+/** Experimental: builds agents from an [AgentSpec]; pass one to [createAgent]. */
+@ExperimentalKaitApi
+public interface AgentRuntime {
+    /** Short name of this runtime. */
+    public val name: String
+
+    /** Builds an agent; throws [KaitConfigurationException] for a spec feature this runtime cannot honour. */
+    public fun <C> agent(spec: AgentSpec<C>): Agent<C>
+}
+
+/** Experimental: creates an agent on [runtime] from a model, tools, and middleware. */
+@ExperimentalKaitApi
+public fun createAgent(runtime: AgentRuntime, block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
+    SimpleAgent(runtime.agent(AgentBuilder<Unit>().apply(block).spec()))
+
+/** Experimental: builds an agent with typed context on [runtime]; a model is required. */
+@ExperimentalKaitApi
+@JvmName("createAgentWithContext")
+public fun <C> createAgent(runtime: AgentRuntime, block: AgentBuilder<C>.() -> Unit): Agent<C> =
+    runtime.agent(AgentBuilder<C>().apply(block).spec())
+
+/** Experimental: the built-in runtime; adds retry middleware when `retries > 0` and none is registered. */
+@ExperimentalKaitApi
+public object KaitRuntime : AgentRuntime {
+    override val name: String = "kait"
+
+    override fun <C> agent(spec: AgentSpec<C>): Agent<C> {
+        val middleware = if (spec.retries > 0 && spec.middleware.none { it is RetryMiddleware<*> }) {
+            spec.middleware + RetryMiddleware<C>(spec.retries)
+        } else {
+            spec.middleware
+        }
+        return LoopAgent(spec, middleware)
+    }
+}
+
+/** Creates an [Agent] from a model, tools, and middleware. */
+public fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
+    createAgent(KaitRuntime, block)
+
+@JvmName("createAgentWithContext")
+/** Builds an agent from this builder block; a model is required. */
+public fun <C> createAgent(block: AgentBuilder<C>.() -> Unit): Agent<C> =
+    createAgent<C>(KaitRuntime, block)
+
+/** A shareable agent with typed per-run context [C]; safe for concurrent invokes. */
+@SubclassOptInRequired(ExperimentalKaitApi::class)
+public abstract class Agent<C> {
+    @ExperimentalKaitApi
+    /** Experimental: returns the versioned agent manifest as JSON. */
+    public abstract fun manifest(): JsonObject
 
     @ExperimentalKaitApi
     /** Experimental: returns the versioned agent manifest as a JSON string. */
@@ -392,12 +410,11 @@ public open class Agent<C> internal constructor(
         invoke(message, null, context)
 
     /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
-    public suspend fun invoke(
+    public abstract suspend fun invoke(
         message: String,
         conversationId: String?,
         context: C,
-    ): AgentResult =
-        run(message, conversationId, context, structured = null, emit = null)
+    ): AgentResult
 
     @OptIn(ExperimentalSerializationApi::class)
     @JvmName("invokeStructuredValue")
@@ -440,7 +457,88 @@ public open class Agent<C> internal constructor(
 
     /** Experimental: runs one turn whose final reply must pass [output]; returns the value with usage and run id. */
     @ExperimentalKaitApi
-    public suspend fun <T> invokeStructuredOutput(
+    public abstract suspend fun <T> invokeStructuredOutput(
+        message: String,
+        conversationId: String?,
+        context: C,
+        output: StructuredOutput<T>,
+    ): StructuredResult<T>
+
+    /**
+     * Streams with per-run [context] and no conversation history; see
+     * [invoke] for the `Agent<String>` overload trap.
+     */
+    public fun stream(message: String, context: C): Flow<AgentEvent> =
+        stream(message, null, context)
+
+    /** Streams one model call as chunks ending with usage and finish reason. */
+    public abstract fun stream(
+        message: String,
+        conversationId: String?,
+        context: C,
+    ): Flow<AgentEvent>
+
+    /**
+     * Experimental: runs [block] as plain Kotlin over managed operations.
+     * This is the extraction seam strategies share with the built-in loop.
+     */
+    @ExperimentalKaitApi
+    public abstract suspend fun <T> runScope(
+        context: C,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T
+
+    /**
+     * Experimental: run scope backed by [executionStore] under the stable
+     * [runId], so [KaitRunScope.durableStep] can resume across processes.
+     */
+    @ExperimentalKaitApi
+    public abstract suspend fun <T> runScope(
+        context: C,
+        executionStore: ExecutionStore,
+        runId: String,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T
+}
+
+internal class LoopAgent<C>(
+    private val spec: AgentSpec<C>,
+    private val middleware: List<AgentMiddleware<C>>,
+) : Agent<C>() {
+    private val model: ChatModel = spec.model
+    private val systemPrompt: String? = spec.systemPrompt
+    private val dynamicSystemPrompt = spec.dynamicSystemPrompt
+    private val tools: List<Tool> = spec.tools
+    private val restrictions: List<ToolRestriction<C>> = spec.restrictions
+    private val checkpointer: Checkpointer? = spec.checkpointer
+    private val maxSteps: Int = spec.maxSteps
+    private val maxParallelTools: Int = spec.maxParallelTools
+    private val timeout: Duration? = spec.timeout
+    private val temperature: Double? = spec.temperature
+    private val throwOnToolError: Boolean = spec.throwOnToolError
+    private val structuredRepairAttempts: Int = spec.structuredRepairAttempts
+    private val maxReasks: Int = spec.maxReasks
+    private val streamOnlyAcceptedText: Boolean = spec.streamOnlyAcceptedText
+    private val cleanupTimeout: Duration? = spec.cleanupTimeout
+    private val maxProviderAttempts: Int = spec.maxProviderAttempts
+    private val modelCallTimeout: Duration? = spec.modelCallTimeout
+    private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
+    private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
+    private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
+    private val threadLocks = ThreadLocks()
+
+    @ExperimentalKaitApi
+    override fun manifest(): JsonObject = spec.manifest(middleware)
+
+    override suspend fun invoke(
+        message: String,
+        conversationId: String?,
+        context: C,
+    ): AgentResult =
+        run(message, conversationId, context, structured = null, emit = null)
+
+    @ExperimentalKaitApi
+    override suspend fun <T> invokeStructuredOutput(
         message: String,
         conversationId: String?,
         context: C,
@@ -488,15 +586,7 @@ public open class Agent<C> internal constructor(
         return StructuredResult(value, result.usage, result.runId)
     }
 
-    /**
-     * Streams with per-run [context] and no conversation history; see
-     * [invoke] for the `Agent<String>` overload trap.
-     */
-    public fun stream(message: String, context: C): Flow<AgentEvent> =
-        stream(message, null, context)
-
-    /** Streams one model call as chunks ending with usage and finish reason. */
-    public fun stream(
+    override fun stream(
         message: String,
         conversationId: String?,
         context: C,
@@ -541,22 +631,14 @@ public open class Agent<C> internal constructor(
         }
     }
 
-    /**
-     * Experimental: runs [block] as plain Kotlin over managed operations.
-     * This is the extraction seam strategies share with the built-in loop.
-     */
     @ExperimentalKaitApi
-    public suspend fun <T> runScope(
+    override suspend fun <T> runScope(
         context: C,
         block: suspend KaitRunScope<C>.() -> T,
     ): T = runScopeImpl(context, null, null, block)
 
-    /**
-     * Experimental: run scope backed by [executionStore] under the stable
-     * [runId], so [KaitRunScope.durableStep] can resume across processes.
-     */
     @ExperimentalKaitApi
-    public suspend fun <T> runScope(
+    override suspend fun <T> runScope(
         context: C,
         executionStore: ExecutionStore,
         runId: String,
@@ -1721,9 +1803,47 @@ private class ThreadLocks {
 }
 
 /** Agent without typed context, for the common case. */
+@OptIn(ExperimentalKaitApi::class)
 public class SimpleAgent internal constructor(
-    config: AgentConfig<Unit>,
-) : Agent<Unit>(config) {
+    private val delegate: Agent<Unit>,
+) : Agent<Unit>() {
+    @ExperimentalKaitApi
+    override fun manifest(): JsonObject = delegate.manifest()
+
+    override suspend fun invoke(
+        message: String,
+        conversationId: String?,
+        context: Unit,
+    ): AgentResult = delegate.invoke(message, conversationId, context)
+
+    @ExperimentalKaitApi
+    override suspend fun <T> invokeStructuredOutput(
+        message: String,
+        conversationId: String?,
+        context: Unit,
+        output: StructuredOutput<T>,
+    ): StructuredResult<T> = delegate.invokeStructuredOutput(message, conversationId, context, output)
+
+    override fun stream(
+        message: String,
+        conversationId: String?,
+        context: Unit,
+    ): Flow<AgentEvent> = delegate.stream(message, conversationId, context)
+
+    @ExperimentalKaitApi
+    override suspend fun <T> runScope(
+        context: Unit,
+        block: suspend KaitRunScope<Unit>.() -> T,
+    ): T = delegate.runScope(context, block)
+
+    @ExperimentalKaitApi
+    override suspend fun <T> runScope(
+        context: Unit,
+        executionStore: ExecutionStore,
+        runId: String,
+        block: suspend KaitRunScope<Unit>.() -> T,
+    ): T = delegate.runScope(context, executionStore, runId, block)
+
     /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
         invoke(message, conversationId, Unit)

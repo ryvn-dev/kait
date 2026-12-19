@@ -86,3 +86,4 @@ class dev.ryvn.kait.middleware.RejectedTurnHistoryTest = approval/guardrail/budg
 class dev.ryvn.kait.ToolAdmissionTest = approval/guardrail/budget
 class dev.ryvn.kait.StructuredOutputCheckTest = matched only
 class dev.ryvn.kait.ExecutionPortTest = matched only
+class dev.ryvn.kait.AgentRuntimeTest = matched only
