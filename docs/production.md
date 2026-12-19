@@ -215,8 +215,8 @@ across requests — per-run state lives in the run, never on the
 instance.
 
 `budgetMiddleware` is in `kait-core`. The
-others live in the `kait-middleware` artifact (same `dev.ryvn.kait`
-package, so imports do not change), which the default `kait`
+others live in the `kait-middleware` artifact (package
+`dev.ryvn.kait.middleware`), which the default `kait`
 artifact already includes; depend on
 `io.github.ryvn-dev:kait-middleware:0.1.0-alpha.1` directly only if
 you assemble the modules yourself. Their exceptions, `GuardrailTripwireException` and

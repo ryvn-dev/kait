@@ -71,8 +71,8 @@ suspend fun main() {
 - `kait-middleware` (optional): `inputGuardrailMiddleware`,
   `outputGuardrailMiddleware`, `toolTimeoutMiddleware`,
   `toolOutputLimitMiddleware`, `listenerMiddleware`,
-  `summarizationMiddleware`. Same package `dev.ryvn.kait`; their
-  exceptions stay in kait-core.
+  `summarizationMiddleware`. Package `dev.ryvn.kait.middleware`;
+  their exceptions stay in kait-core.
 - `kait-openai`: OpenAI provider (complete + SSE streaming, tool
   calls, native structured output with prompt fallback, provider
   escape hatches: `reasoningEffort`, `extraBody`, injected
@@ -289,7 +289,7 @@ share across concurrent runs (per-run state lives in the KaitRun
 scope). budgetMiddleware ships in kait-core;
 the guardrail, tool timeout, tool output limit, listener, and
 summarization factories need the optional kait-middleware artifact
-(same package, so imports are unchanged).
+(import them from dev.ryvn.kait.middleware).
 
 ```kotlin
 middleware {

@@ -74,8 +74,8 @@ suspend fun main() {
 - `kait-middleware` (optional): `inputGuardrailMiddleware`,
   `outputGuardrailMiddleware`, `toolTimeoutMiddleware`,
   `toolOutputLimitMiddleware`, `listenerMiddleware`,
-  `summarizationMiddleware`. Same package `dev.ryvn.kait`; their
-  exceptions stay in kait-core.
+  `summarizationMiddleware`. Package `dev.ryvn.kait.middleware`;
+  their exceptions stay in kait-core.
 - `kait-openai`: OpenAI provider (complete + SSE streaming, tool
   calls, native structured output with prompt fallback, provider
   escape hatches: `reasoningEffort`, `extraBody`, injected

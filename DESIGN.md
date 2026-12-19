@@ -233,7 +233,8 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 
 Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 `kait-core` / `kait-middleware` / `kait-openai` / `kait-ktor` / `kait-test`. Package:
-`dev.ryvn.kait`.
+`dev.ryvn.kait` for kait-core; every other artifact has its own subpackage
+(`dev.ryvn.kait.middleware`, `.openai`, `.ktor`, `.test`), so no two jars share a package.
 
 ### In scope
 

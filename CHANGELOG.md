@@ -174,6 +174,9 @@ section at tag time (RELEASING.md).
   and E203-E206 are never reused. The manifest is now
   `kait.agent-manifest`: per tool `writes`, `allow`,
   `idempotencyKey`, `retryMaxAttempts`; top-level `restrictions`.
+- The `kait-middleware` declarations now live in package
+  `dev.ryvn.kait.middleware`, so `kait-core` and `kait-middleware` no
+  longer share a package and both jars work on the Java module path.
 
 ### Known limitations
 

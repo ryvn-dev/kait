@@ -63,7 +63,8 @@ machine-readable summary.
   `internal` member except the budget-scope entry
   (`checkBudgetScope`/`chargeBudgetScope`, friend module) so
   summarization model calls obey `withBudget`; exceptions stay in kait-core because
-  `KaitException` is sealed. Same package `dev.ryvn.kait`.
+  `KaitException` is sealed. Package `dev.ryvn.kait.middleware`, never
+  `dev.ryvn.kait`: two jars that share a package fail on the Java module path.
 - Provider specifics (reasoning effort, extra request fields, auth)
   belong in the provider module (`kait-openai`) as typed options or
   `extraBody`; they must not leak into core types.
