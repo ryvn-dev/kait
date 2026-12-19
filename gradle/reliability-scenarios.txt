@@ -49,3 +49,4 @@ class dev.ryvn.kait.ReflectionStrategyTest = matched only
 class dev.ryvn.kait.HeldItemsTest = approval/guardrail/budget
 class dev.ryvn.kait.SharedBudgetTest = approval/guardrail/budget
 class dev.ryvn.kait.RunEndTest = hook authority
+class dev.ryvn.kait.openai.OpenAiStreamingAndErrorPrivacyTest = matched only
