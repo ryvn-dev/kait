@@ -280,7 +280,7 @@ class ReactChatTest {
     }
 
     @Test
-    fun `parallel orders each wait for their own approval`() = testApplication {
+    fun `orders in one step wait for approval one at a time, in the order the model asked`() = testApplication {
         val store = RunStore()
         val calls = AtomicInteger()
         fun order(requestId: String) = buildJsonObject {
@@ -300,12 +300,15 @@ class ReactChatTest {
             }
         }
         val run = store.start("order rice and eggs") { reactAgent(model) }
-        pollUntil("two pending approvals") { run.pendingApprovalIds().size == 2 }
-        val (first, second) = run.pendingApprovalIds()
-        assertEquals(true, store.decide(run.id, first, true))
-        assertEquals("awaiting_approval", run.snapshot()["status"]?.jsonPrimitive?.content)
-        pollUntil("one approval left in inspect") { run.snapshot().toString().contains("\"pendingApprovals\":1") }
+        pollUntil("the first order waits for approval") { run.pendingApprovalIds().size == 1 }
+        val first = run.pendingApprovalIds().single()
         assertContains(run.snapshot().toString(), "\"waitingFor\":\"human approval\"")
+        assertEquals(true, store.decide(run.id, first, true))
+        pollUntil("the second order waits only after the first was decided") {
+            run.pendingApprovalIds().let { it.size == 1 && it.single() != first }
+        }
+        assertEquals("awaiting_approval", run.snapshot()["status"]?.jsonPrimitive?.content)
+        val second = run.pendingApprovalIds().single()
         assertEquals(true, store.decide(run.id, second, false))
         pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
         val results = model.toolResults()
