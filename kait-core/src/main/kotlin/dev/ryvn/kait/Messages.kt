@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import kotlinx.serialization.Serializable
@@ -11,7 +13,12 @@ public sealed interface Message {
     public data class System(public val text: String) : Message
     @Serializable
     /** User message. */
-    public data class User(public val text: String) : Message
+    public data class User(
+        /** Text content of this message, result, or event. */
+        public val text: String,
+        /** Extensible content parts beyond text; empty by default. */
+        public val parts: List<ContentPart> = emptyList(),
+    ) : Message
     @Serializable
     /** Assistant message, optionally carrying tool calls. */
     public data class Assistant(
@@ -19,6 +26,8 @@ public sealed interface Message {
         public val text: String,
         /** Tool calls carried by this message or chunk; empty by default. */
         public val toolCalls: List<ToolCall> = emptyList(),
+        /** Extensible content parts beyond text; empty by default. */
+        public val parts: List<ContentPart> = emptyList(),
     ) : Message
 
     @Serializable
@@ -152,6 +161,15 @@ public sealed interface AgentEvent {
         /** Terminal outcome of the tool call. */
         public val outcome: ToolCallOutcome =
             if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
+    ) : AgentEvent
+
+    /** Third-party event kind carried as a type/payload envelope. */
+    @ExperimentalKaitApi
+    public data class Custom(
+        /** Stable wire name of this event kind. */
+        public val type: String,
+        /** JSON payload of this event. */
+        public val payload: JsonObject,
     ) : AgentEvent
 
     /** Run completed successfully, or the successful run end. */

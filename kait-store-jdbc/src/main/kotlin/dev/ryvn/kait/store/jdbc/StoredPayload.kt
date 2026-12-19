@@ -1,6 +1,11 @@
+@file:OptIn(dev.ryvn.kait.ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.store.jdbc
 
+import dev.ryvn.kait.ContentPart
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.contentPartFromJson
+import dev.ryvn.kait.toJson
 import dev.ryvn.kait.ToolCall
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -28,11 +33,15 @@ private sealed interface StoredMessage {
 
     @Serializable
     @SerialName("user")
-    data class User(val text: String) : StoredMessage
+    data class User(val text: String, val parts: List<JsonObject> = emptyList()) : StoredMessage
 
     @Serializable
     @SerialName("assistant")
-    data class Assistant(val text: String, val toolCalls: List<StoredToolCall>) : StoredMessage
+    data class Assistant(
+        val text: String,
+        val toolCalls: List<StoredToolCall>,
+        val parts: List<JsonObject> = emptyList(),
+    ) : StoredMessage
 
     @Serializable
     @SerialName("tool_result")
@@ -62,20 +71,22 @@ internal fun decodePayload(conversationId: String, payload: String): List<Messag
 
 private fun Message.toStored(): StoredMessage = when (this) {
     is Message.System -> StoredMessage.System(text)
-    is Message.User -> StoredMessage.User(text)
+    is Message.User -> StoredMessage.User(text, parts.map { it.toJson() })
     is Message.Assistant -> StoredMessage.Assistant(
         text,
         toolCalls.map { StoredToolCall(it.id, it.name, it.arguments, it.argumentsError) },
+        parts.map { it.toJson() },
     )
     is Message.ToolResult -> StoredMessage.ToolResult(toolCallId, text, isError)
 }
 
 private fun StoredMessage.toMessage(): Message = when (this) {
     is StoredMessage.System -> Message.System(text)
-    is StoredMessage.User -> Message.User(text)
+    is StoredMessage.User -> Message.User(text, parts.map { contentPartFromJson(it) })
     is StoredMessage.Assistant -> Message.Assistant(
         text,
         toolCalls.map { ToolCall(it.id, it.name, it.arguments, it.argumentsError) },
+        parts.map { contentPartFromJson(it) },
     )
     is StoredMessage.ToolResult -> Message.ToolResult(toolCallId, text, isError)
 }

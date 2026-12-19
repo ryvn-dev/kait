@@ -32,6 +32,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -318,6 +320,15 @@ private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) 
             ChatToolFinishedEvent(
                 id, name, result.takeIf { exposeToolPayloads }, isError, outcome.name,
             ),
+        ),
+    )
+    is AgentEvent.Custom -> sseEvent(
+        "custom",
+        kaitJson.encodeToString(
+            buildJsonObject {
+                put("type", type)
+                put("payload", payload)
+            },
         ),
     )
     is AgentEvent.Completed -> sseEvent(

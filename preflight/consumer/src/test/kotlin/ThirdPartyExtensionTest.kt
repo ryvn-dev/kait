@@ -1,9 +1,14 @@
 @file:OptIn(dev.ryvn.kait.ExperimentalKaitApi::class)
 
 import dev.ryvn.kait.Agent
+import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.ContentPart
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.UnknownContentPart
+import dev.ryvn.kait.contentPartFromJson
+import dev.ryvn.kait.toJson
 import dev.ryvn.kait.BudgetExceededException
 import dev.ryvn.kait.FinishReason
-import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
@@ -128,5 +133,20 @@ class ThirdPartyExtensionTest {
         assertEquals("denied", agent.invoke("invoice", Desk(canPublish = false)).text)
         assertEquals(schema, adapterModel.requests.first().tools.single().parameters)
         assertEquals(emptyList(), forwarded.toList())
+    }
+
+    @Test
+    fun thirdPartyContentPartAndEventCompileAgainstPublicApi() {
+        val chart = object : ContentPart {
+            override val type: String get() = "acme.chart"
+            override fun payload(): JsonObject = buildJsonObject { put("title", "sales") }
+        }
+        val message = Message.User("see chart", listOf(chart))
+        val decoded = contentPartFromJson(message.parts.single().toJson())
+        assertEquals(true, decoded is UnknownContentPart)
+        assertEquals("acme.chart", decoded.type)
+
+        val event: AgentEvent = AgentEvent.Custom("acme.progress", buildJsonObject { put("percent", 40) })
+        assertEquals(true, event is AgentEvent.Custom)
     }
 }

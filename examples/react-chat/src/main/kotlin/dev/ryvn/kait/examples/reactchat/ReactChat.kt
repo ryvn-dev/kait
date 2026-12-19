@@ -1,3 +1,5 @@
+@file:OptIn(dev.ryvn.kait.ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.examples.reactchat
 
 import dev.ryvn.kait.Agent
@@ -342,6 +344,11 @@ fun AgentEvent.toStep(): JsonObject = when (this) {
         put("outcome", outcome.name)
         put("isError", isError)
         put("resultChars", result.length)
+    }
+    is AgentEvent.Custom -> buildJsonObject {
+        put("type", "custom")
+        put("customType", type)
+        put("payload", payload)
     }
     is AgentEvent.Completed -> buildJsonObject {
         put("type", "completed")

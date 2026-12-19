@@ -4,6 +4,9 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.UnknownContentPart
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.VersionedConversation
 import kotlinx.coroutines.test.runTest
@@ -94,6 +97,23 @@ class JdbcStoreFormatAndSchemaTest {
         }
 
         assertTrue(failure.message!!.contains("plain SQL identifier"), failure.message)
+    }
+
+    @Test
+    fun `unknown content part round trips through the stored payload`() = runTest {
+        val store = JdbcConversationStore(dataSource, JdbcDialect.Sqlite)
+        store.createSchema()
+        val messages = listOf(
+            Message.User(
+                "see chart",
+                listOf(UnknownContentPart("acme.chart", buildJsonObject { put("title", "sales") })),
+            ),
+        )
+
+        store.save("c1", messages, VersionedConversation.NO_VERSION)
+
+        assertEquals(messages, store.load("c1")?.messages)
+        assertTrue(rawPayload("kait_conversations", "c1").contains("acme.chart"))
     }
 
     private fun rawPayload(table: String, conversationId: String): String =

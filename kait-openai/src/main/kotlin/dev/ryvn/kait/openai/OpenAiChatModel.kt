@@ -1,6 +1,9 @@
+@file:OptIn(dev.ryvn.kait.ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.openai
 
 import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
@@ -337,12 +340,28 @@ public class OpenAiChatModel(
             cause?.let { IllegalStateException(bodyDescription(body, it)) },
         )
 
-    internal fun requestBody(request: ModelRequest, stream: Boolean): JsonObject =
-        if (api == OpenAiApi.Responses) {
+    internal fun requestBody(request: ModelRequest, stream: Boolean): JsonObject {
+        val unsupported = request.messages.firstNotNullOfOrNull { message ->
+            when (message) {
+                is Message.User -> message.parts.firstOrNull()
+                is Message.Assistant -> message.parts.firstOrNull()
+                else -> null
+            }
+        }
+        if (unsupported != null) {
+            throw KaitConfigurationException(
+                "KAIT-E212",
+                "Content part '${unsupported.type}' cannot be sent by this provider yet and " +
+                    "would be dropped: remove the part, convert it to text, or use a provider " +
+                    "that supports '${unsupported.type}' content.",
+            )
+        }
+        return if (api == OpenAiApi.Responses) {
             responsesRequestBody(request, stream)
         } else {
             chatRequestBody(request, stream)
         }
+    }
 
     private fun responsesRequestBody(request: ModelRequest, stream: Boolean): JsonObject =
         buildJsonObject {
