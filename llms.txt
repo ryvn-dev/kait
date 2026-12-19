@@ -74,14 +74,14 @@ suspend fun main() {
   error types); `kait-core` brings it in. Depend on `kait-api` alone
   only to write a provider, middleware, store or runtime.
 - `kait-core`: createAgent DSL, six middleware hooks, tools with
-  generated JSON schema, structured output, checkpointer interface,
+  generated JSON schema, structured output, in-memory checkpointer,
   typed per-run context `Agent<C>`, retry, call limits,
   `budgetMiddleware`, `writeTool` checks and `restrictTools`.
 - `kait-middleware` (optional): `inputGuardrailMiddleware`,
   `outputGuardrailMiddleware`, `toolTimeoutMiddleware`,
   `toolOutputLimitMiddleware`, `listenerMiddleware`,
   `summarizationMiddleware`. Package `dev.ryvn.kait.middleware`;
-  their exceptions stay in kait-core.
+  their exceptions stay in kait-api.
 - `kait-openai`: OpenAI provider (complete + SSE streaming, tool
   calls, native structured output with prompt fallback, provider
   escape hatches: `reasoningEffort`, `extraBody`, injected
@@ -91,7 +91,7 @@ suspend fun main() {
   (default `https://api.openai.com/v1`).
 - `kait-test`: `FakeModel` scripted model for offline tests.
 - `kait-mcp` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-mcp` dependency for the alpha): `mcpTools(client, expose, readOnly, allow)` imports MCP tools (read-only only when declared in code; others write-gated, deny by default), `tools { addAll(imported) }`; `Server.kaitTools(context) { ... }` exports gated Kait tools to an MCP server. Official MCP Kotlin SDK underneath; transport/OAuth are the application's.
-- `kait-store-jdbc` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-store-jdbc` dependency for the alpha): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-core (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run.
+- `kait-store-jdbc` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-store-jdbc` dependency for the alpha): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run.
 - `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
   conversation history. Package `dev.ryvn.kait.ktor`.
 

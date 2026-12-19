@@ -263,9 +263,12 @@ Collecting a stream starts one run; collect it once — a second
 collection runs the agent (and its tools) again. Tool events carry
 the provider call `id` so parallel calls of one tool can be paired.
 Per-thread serialization is per agent instance: two agent instances
-(in one process or on two replicas) serving one thread can overwrite
-each other, so route a thread to one agent instance or accept
-last-write-wins until checkpoint versioning lands.
+(in one process or on two replicas) serving one thread race on the
+same history, and the stale save fails with
+`ConversationVersionConflictException` (KAIT-E124) instead of
+overwriting the other turn; the losing turn is never re-run. Route a
+thread to one agent instance, or handle the conflict and retry the
+turn yourself if that is safe for your tools.
 
 Streaming failure contract: `agent.stream(...)` throws a typed
 `KaitException` (for example `ProviderException`, or

@@ -8,7 +8,7 @@ pre-release: the API may change in any 0.x version.
 
 Nothing has been released or published yet; this section describes
 the first release as it stands. Artifacts: `io.github.ryvn-dev:kait`,
-`kait-core`, `kait-middleware`, `kait-openai`, `kait-ktor`,
+`kait-api`, `kait-core`, `kait-middleware`, `kait-openai`, `kait-ktor`,
 `kait-test`. JVM 17 bytecode, Kotlin 2.5. The owner cuts the version
 section at tag time (RELEASING.md).
 
@@ -28,6 +28,13 @@ section at tag time (RELEASING.md).
   version asks for a new approval. A tool that ran without a saved
   result throws `ExecutionConflictException` (`StepOutcomeUnknown`) on
   resume.
+- `kait-api` split out of `kait-core`: the contracts (agent, model, tool,
+  middleware, store and error types, plus the experimental runtime ports)
+  are their own published artifact, and providers, middleware, stores and
+  third-party runtimes depend on it alone. `kait-core` is the default
+  runtime and brings `kait-api` in. No package changed: contracts stay in
+  `dev.ryvn.kait`, the runtime in `dev.ryvn.kait.core`.
+
 - Conversation version conflicts surface end to end: the agent holds
   the loaded version, saves once per successful run against it (the
   default in-memory checkpointer is version-checked too), and a stale

@@ -19,10 +19,11 @@ for example `jdbc:postgresql://localhost:5432/kait?user=kait&password=kait`.
 
 Artifacts: `io.github.ryvn-dev:kait` (the default dependency: no code
 of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
-`kait-openai`), `kait-core`, `kait-middleware`, `kait-openai`,
-`kait-ktor`, `kait-test`. `kait-ktor` and `kait-test` are not part of
-`kait`. The version is set in one place, `version` in the root
-`build.gradle.kts`. Publishing uses the
+`kait-openai`), `kait-api`, `kait-core`, `kait-middleware`,
+`kait-openai`, `kait-ktor`, `kait-test`. `kait-api` arrives with
+`kait-core`; `kait-ktor` and `kait-test` are not part of `kait`.
+`gradle/modules.txt` is the checked list. The version is set in one
+place, `version` in the root `build.gradle.kts`. Publishing uses the
 [`com.vanniktech.maven.publish`](https://vanniktech.github.io/gradle-maven-publish-plugin/central/)
 Gradle plugin against the Sonatype Central Portal.
 
@@ -124,7 +125,7 @@ Steps 2 and 4 to 12 are owner only.
         (and `updateCoreBudget` for kait-core), commit the dumps in
         their own commit, and start again at step 1. Never update
         dumps on the release commit just to make the gate pass.
-      - External consumer: all six modules are published unsigned to
+      - External consumer: all seven modules are published unsigned to
         `build/preflight-repo`, and the separate project in
         `preflight/consumer` resolves `kait`, `kait-ktor`, and
         `kait-test` from there only (other groups from Maven Central).

@@ -89,9 +89,9 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `preflight`) fails on a public data class missing from
   `gradle/data-classes.txt`.
 - `kait-middleware` holds middleware that can be written against
-  kait-core's public API (guardrails, tool timeout and output limit,
-  listener, summarization). It depends only on kait-core's public API,
-  with no friend module; exceptions stay in kait-core because
+  kait-api's public API (guardrails, tool timeout and output limit,
+  listener, summarization). It depends only on `kait-api`, with no
+  friend module; exceptions stay in `kait-api` because
   `KaitException` is sealed. Package `dev.ryvn.kait.middleware`, never
   `dev.ryvn.kait`: two jars that share a package fail on the Java module path.
 - Provider specifics (reasoning effort, extra request fields, auth)

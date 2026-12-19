@@ -228,16 +228,22 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 
 | Module | Contents | Dependencies |
 |---|---|---|
-| `kait-core` | `createAgent` DSL, agent loop, middleware hooks, read/write tools and restrictions, experimental manifest, state, checkpointer interface, errors, retry, call limits, budget | coroutines, kotlinx.serialization |
-| `kait-middleware` | Optional middleware, public API only: guardrails, tool timeout, tool output limit, listener, summarization | kait-core |
-| `kait-openai` | OpenAI-compatible provider (OpenAI, Ollama, vLLM, OpenRouter, …) | kait-core, Ktor client |
-| `kait-ktor` | Ktor plugin, `/chat` JSON and SSE routes | kait-core, Ktor server |
-| `kait-test` | `FakeModel`: scripted replies, tool calls, streaming, errors | kait-core |
+| `kait-api` | Contracts: agent, model, tool, middleware, store and error types, experimental manifest and runtime ports | coroutines, kotlinx.serialization |
+| `kait-core` | Default runtime: `createAgent` DSL, agent loop, built-in retry, call limits and budget, in-memory stores | kait-api |
+| `kait-middleware` | Optional middleware, public API only: guardrails, tool timeout, tool output limit, listener, summarization | kait-api |
+| `kait-openai` | OpenAI-compatible provider (OpenAI, Ollama, vLLM, OpenRouter, …) | kait-api, Ktor client |
+| `kait-ktor` | Ktor plugin, `/chat` JSON and SSE routes | kait-api, Ktor server |
+| `kait-test` | `FakeModel`: scripted replies, tool calls, streaming, errors | kait-api |
+| `kait-mcp` | Experimental MCP adapter: import and export gated tools | kait-api, MCP Kotlin SDK |
+| `kait-store-jdbc` | Experimental JDBC conversation and execution stores (SQLite, PostgreSQL) | kait-api |
 | `examples/` | live-test and benchmark runners (not published) | — |
 
 Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
-`kait-core` / `kait-middleware` / `kait-openai` / `kait-ktor` / `kait-test`. Package:
-`dev.ryvn.kait` for kait-core; every other artifact has its own subpackage
+`kait` / `kait-api` / `kait-core` / `kait-middleware` / `kait-openai` /
+`kait-ktor` / `kait-test` (`gradle/modules.txt` is the checked list;
+`kait-mcp` and `kait-store-jdbc` stay experimental and unpublished for
+the alpha). Package: `dev.ryvn.kait` for kait-api, `dev.ryvn.kait.core`
+for the runtime; every other artifact has its own subpackage
 (`dev.ryvn.kait.middleware`, `.openai`, `.ktor`, `.test`), so no two jars share a package.
 
 ### In scope
@@ -403,7 +409,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
    integration/provider modules. The core talks about messages, tools, and
    state only.
 6. **Dependency budget.** Core: coroutines + kotlinx.serialization;
-   kait-middleware: kait-core only. Adding a dependency requires a
+   kait-middleware: kait-api only. Adding a dependency requires a
    reason recorded in this document.
 
 ### Core types (sketch)
@@ -478,6 +484,7 @@ afterAgent             (reverse order, once)
 
 ```
 kait/
+├── kait-api/
 ├── kait-core/
 ├── kait-middleware/
 ├── kait-openai/
