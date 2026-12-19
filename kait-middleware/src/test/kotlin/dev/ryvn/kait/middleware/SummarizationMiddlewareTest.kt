@@ -232,7 +232,7 @@ class SummarizationMiddlewareTest {
     }
 
     @Test
-    fun `summary call is bounded by modelCallTimeout and the run fails with KAIT-E103`() = runTest {
+    fun `summary call is bounded by the agent's modelCallTimeout and the run fails with KAIT-E103`() = runTest {
         val summarizer = FakeModel {
             delay(1.hours)
             ModelResponse(Message.Assistant("late"), Usage(1, 1))
@@ -243,14 +243,9 @@ class SummarizationMiddlewareTest {
             this.model = model
             checkpointer = store
             timeout = null
-            middleware {
-                use(
-                    summarizationMiddleware(
-                        summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount,
-                        retries = 0, modelCallTimeout = 1.seconds,
-                    ),
-                )
-            }
+            retries = 0
+            modelCallTimeout = 1.seconds
+            middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
         val error = assertFailsWith<KaitTimeoutException> { agent.invoke("u4", conversationId = "t1") }
         assertEquals("KAIT-E103", error.code)
@@ -261,7 +256,7 @@ class SummarizationMiddlewareTest {
     }
 
     @Test
-    fun `a timed-out summary attempt is retried`() = runTest {
+    fun `a timed-out summary attempt is retried and every attempt counts`() = runTest {
         var calls = 0
         val summarizer = FakeModel {
             if (++calls == 1) delay(1.hours)
@@ -272,23 +267,17 @@ class SummarizationMiddlewareTest {
         val agent = createAgent {
             this.model = model
             checkpointer = store
-            middleware {
-                use(
-                    summarizationMiddleware(
-                        summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount,
-                        retries = 1, modelCallTimeout = 1.seconds,
-                    ),
-                )
-            }
+            modelCallTimeout = 1.seconds
+            middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
         val result = agent.invoke("u4", conversationId = "t1")
         assertEquals(2, summarizer.requests.size)
         assertEquals(summaryOf("S1"), model.requests.single().messages.first())
-        assertEquals(1, result.providerAttempts)
+        assertEquals(3, result.providerAttempts)
     }
 
     @Test
-    fun `without its own modelCallTimeout the summary call is bounded by the run timeout`() = runTest {
+    fun `without modelCallTimeout the summary call is bounded by the run timeout`() = runTest {
         val summarizer = FakeModel {
             delay(1.hours)
             ModelResponse(Message.Assistant("late"), Usage(1, 1))
@@ -299,7 +288,7 @@ class SummarizationMiddlewareTest {
             this.model = model
             checkpointer = store
             timeout = 5.seconds
-            modelCallTimeout = 1.seconds
+            modelCallTimeout = null
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
         val error = assertFailsWith<KaitTimeoutException> { agent.invoke("u4", conversationId = "t1") }
@@ -312,10 +301,6 @@ class SummarizationMiddlewareTest {
         val summarizer = FakeModel.scripted("S")
         assertFailsWith<IllegalArgumentException> { summarizationMiddleware<Unit>(summarizer, triggerTokens = 0) }
         assertFailsWith<IllegalArgumentException> { summarizationMiddleware<Unit>(summarizer, 10, keepMessages = 0) }
-        assertFailsWith<IllegalArgumentException> { summarizationMiddleware<Unit>(summarizer, 10, retries = -1) }
-        assertFailsWith<IllegalArgumentException> {
-            summarizationMiddleware<Unit>(summarizer, 10, modelCallTimeout = Duration.ZERO)
-        }
     }
 
     @Test

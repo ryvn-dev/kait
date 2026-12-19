@@ -173,11 +173,3 @@ public suspend fun <T> withBudget(
     val scope = BudgetScope((parent?.meters ?: emptyList()) + BudgetMeter(maxTokens, maxCost, pricing))
     return kotlinx.coroutines.withContext(scope) { block() }
 }
-
-internal suspend fun checkBudgetScope() {
-    kotlinx.coroutines.currentCoroutineContext()[BudgetScope]?.meters?.forEach { it.check() }
-}
-
-internal suspend fun chargeBudgetScope(usage: Usage) {
-    kotlinx.coroutines.currentCoroutineContext()[BudgetScope]?.meters?.forEach { it.charge(usage) }
-}

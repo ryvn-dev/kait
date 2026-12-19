@@ -7,19 +7,12 @@ import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRun
-import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
-import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.TokenEstimator
 import dev.ryvn.kait.Usage
-import dev.ryvn.kait.chargeBudgetScope
-import dev.ryvn.kait.checkBudgetScope
-import dev.ryvn.kait.retryMiddleware
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration
 
 private const val DEFAULT_SUMMARY_PROMPT: String =
     "You compress the earlier part of a conversation between a user and an AI assistant so the " +
@@ -30,8 +23,8 @@ private const val DEFAULT_SUMMARY_PROMPT: String =
 private const val SUMMARY_PREFIX: String = "Here is a summary of the conversation to date:\n\n"
 
 /**
- * Compacts history over [triggerTokens] with one call to [model]. That call is outside the agent's
- * model-call chain: [modelCallTimeout] bounds each attempt (null: only the run `timeout` does).
+ * Compacts history over [triggerTokens] with one call to [model], made through [KaitRun.callModel]: the
+ * run's usage, budget, provider attempts, modelCallTimeout and retries apply to it.
  */
 public fun <C> summarizationMiddleware(
     model: ChatModel,
@@ -39,10 +32,8 @@ public fun <C> summarizationMiddleware(
     keepMessages: Int = 20,
     estimator: TokenEstimator = TokenEstimator.Approximate,
     summaryPrompt: String = DEFAULT_SUMMARY_PROMPT,
-    retries: Int = 2,
-    modelCallTimeout: Duration? = null,
 ): AgentMiddleware<C> =
-    SummarizationMiddleware(model, triggerTokens, keepMessages, estimator, summaryPrompt, retries, modelCallTimeout)
+    SummarizationMiddleware(model, triggerTokens, keepMessages, estimator, summaryPrompt)
 
 internal class SummarizationMiddleware<C>(
     private val model: ChatModel,
@@ -50,20 +41,12 @@ internal class SummarizationMiddleware<C>(
     private val keepMessages: Int,
     private val estimator: TokenEstimator,
     private val summaryPrompt: String,
-    retries: Int,
-    private val modelCallTimeout: Duration?,
 ) : AgentMiddleware<C> {
     init {
         require(triggerTokens > 0) { "triggerTokens must be positive." }
         require(keepMessages > 0) { "keepMessages must be positive." }
-        require(retries >= 0) { "retries must not be negative." }
         require(summaryPrompt.isNotBlank()) { "summaryPrompt must not be blank." }
-        require(modelCallTimeout == null || modelCallTimeout.isPositive()) {
-            "modelCallTimeout must be positive or null."
-        }
     }
-
-    private val retry: AgentMiddleware<C> = retryMiddleware(retries)
 
     private val stillOverKey = "summarization:" + java.util.UUID.randomUUID()
 
@@ -81,7 +64,7 @@ internal class SummarizationMiddleware<C>(
             messages = listOf(Message.System(summaryPrompt), Message.User(transcript(messages.subList(0, cut)))),
             step = state.step,
         )
-        val response = retry.wrapModelCall(request, context) { summarize(it) }
+        val response = run?.callModel(request) ?: model.complete(request)
         val summary = response.message.text.trim()
         if (summary.isEmpty()) {
             throw ProviderException(
@@ -90,27 +73,10 @@ internal class SummarizationMiddleware<C>(
                     "summaryPrompt passed to summarizationMiddleware.",
             )
         }
-        val summaryUsage = response.usage
-            ?: Usage(estimator.estimate(request.messages), estimator.estimate(listOf(response.message)))
         val compacted = listOf(Message.User(SUMMARY_PREFIX + summary)) + messages.subList(cut, messages.size)
         if (estimator.estimate(compacted) >= triggerTokens) run?.attributes?.put(stillOverKey, true)
-        return state.copy(messages = compacted, usage = state.usage + summaryUsage)
-    }
-
-    private suspend fun summarize(request: ModelRequest): ModelResponse {
-        checkBudgetScope()
-        val bound = modelCallTimeout
-        val response = if (bound == null) {
-            request.model.complete(request)
-        } else {
-            withTimeoutOrNull(bound) { request.model.complete(request) }
-                ?: throw KaitTimeoutException(bound, perModelCall = true)
-        }
-        chargeBudgetScope(
-            response.usage
-                ?: Usage(estimator.estimate(request.messages), estimator.estimate(listOf(response.message))),
-        )
-        return response
+        if (run != null) return state.copy(messages = compacted)
+        return state.copy(messages = compacted, usage = state.usage + (response.usage ?: Usage()))
     }
 
     private fun cutIndex(messages: List<Message>): Int? =

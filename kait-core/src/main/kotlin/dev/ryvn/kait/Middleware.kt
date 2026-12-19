@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.min
@@ -379,12 +380,18 @@ public class ToolCallLimitMiddleware<C>(
 public class KaitRun internal constructor(
     /** Unique id of this call, tool event, or run. */
     public val id: String,
+    private val modelCalls: RunModelCalls? = null,
 ) : AbstractCoroutineContextElement(KaitRun) {
     @ExperimentalKaitApi
     /** Experimental: per-run attribute bag for middleware state. */
     public val attributes: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
     internal val providerAttempts = AtomicInteger(0)
     private val counters = ConcurrentHashMap<String, AtomicInteger>()
+
+    @ExperimentalKaitApi
+    /** Experimental: calls [ModelRequest.model] as part of this run, so usage, budget, provider attempts, modelCallTimeout and retries count; wrapModelCall middleware does not run. */
+    public suspend fun callModel(request: ModelRequest): ModelResponse =
+        (modelCalls ?: throw RunModelCalls.outsideRun(id)).call(request, id)
 
     /** Provider attempts spent so far in this run. */
     public fun providerAttemptCount(): Int = providerAttempts.get()
@@ -395,6 +402,39 @@ public class KaitRun internal constructor(
 
     /** Coroutine-context key for this element. */
     public companion object Key : CoroutineContext.Key<KaitRun>
+}
+
+internal class RunModelCalls(
+    private val metered: suspend (ModelRequest) -> Pair<ModelResponse, Usage>,
+) {
+    private val pending = AtomicReference(Usage())
+
+    @Volatile
+    private var open = true
+
+    suspend fun call(request: ModelRequest, runId: String): ModelResponse {
+        if (!open) throw outsideRun(runId)
+        val (response, usage) = metered(request)
+        pending.updateAndGet { it + usage }
+        return response
+    }
+
+    fun drain(): Usage = pending.getAndSet(Usage())
+
+    fun close() {
+        open = false
+    }
+
+    companion object {
+        fun outsideRun(runId: String): KaitConfigurationException = KaitConfigurationException(
+            "KAIT-E125",
+            "KaitRun.callModel was called outside run '$runId', after the run ended, so " +
+                "its usage, budget, and provider attempts could not be counted and the " +
+                "model was not called. Call it while the run is active: from a hook, " +
+                "wrapModelCall, wrapToolCall, or a tool, not from a coroutine that " +
+                "outlives the run.",
+        )
+    }
 }
 
 internal class StreamEmission :

@@ -68,6 +68,7 @@ public class KaitRunScope<C> internal constructor(
     /** Managed tool operations. */
     public val tools: ManagedTools,
     private val usageOf: () -> Usage,
+    private val modelCalls: RunModelCalls,
 ) {
     /** Usage recorded by managed model calls in this scope so far. */
     public fun usage(): Usage = usageOf()
@@ -76,9 +77,9 @@ public class KaitRunScope<C> internal constructor(
     @ExperimentalKaitApi
     public suspend fun <T> child(block: suspend KaitRunScope<C>.() -> T): T {
         val child = KaitRunScope<C>(
-            java.util.UUID.randomUUID().toString(), model, tools, usageOf,
+            java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls,
         )
-        return withContext(KaitRun(child.runId)) { child.block() }
+        return withContext(KaitRun(child.runId, modelCalls)) { child.block() }
     }
 
     /** Bounds [block] by [timeout]; expiry throws [KaitTimeoutException]. */
@@ -286,6 +287,7 @@ public open class Agent<C> internal constructor(
     private val modelCallTimeout: Duration? = config.modelCallTimeout
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
+    private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
     private val threadLocks = ThreadLocks()
 
     @ExperimentalKaitApi
@@ -511,6 +513,8 @@ public open class Agent<C> internal constructor(
     ): T {
         val id = java.util.UUID.randomUUID().toString()
         val usage = java.util.concurrent.atomic.AtomicReference(Usage())
+        val modelCalls = runModelCalls(context)
+        fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
         var step = 0
         val scope = KaitRunScope<C>(
             runId = id,
@@ -519,7 +523,7 @@ public open class Agent<C> internal constructor(
                     model = model,
                     messages = requestMessages(
                         messages, null, context,
-                        AgentState(messages, step, usage.get()),
+                        AgentState(messages, step, scopeUsage()),
                     ),
                     tools = toolSpecs,
                     step = step++,
@@ -541,12 +545,26 @@ public open class Agent<C> internal constructor(
                     visibleTools = toolsByName.keys,
                 )
             },
-            usageOf = { usage.get() },
+            usageOf = ::scopeUsage,
+            modelCalls = modelCalls,
         )
-        val body: suspend () -> T = { withContext(KaitRun(id)) { scope.block() } }
+        val body: suspend () -> T = {
+            try {
+                withContext(KaitRun(id, modelCalls)) { scope.block() }
+            } finally {
+                modelCalls.close()
+            }
+        }
         if (timeout == null) return body()
         return withTimeoutOrNull(timeout) { body() }
             ?: throw KaitTimeoutException(timeout)
+    }
+
+    private fun runModelCalls(context: C): RunModelCalls = RunModelCalls { request ->
+        val (response, providerUsage) = withContext(StreamEmission()) {
+            callModel(request, context, emit = null, chain = retryMiddleware)
+        }
+        response to (providerUsage ?: response.usage ?: Usage())
     }
 
     private suspend fun run(
@@ -565,17 +583,24 @@ public open class Agent<C> internal constructor(
                     "or pass conversationId = null for a stateless run.",
             )
         }
+        val modelCalls = runModelCalls(context)
         val body: suspend () -> AgentResult = {
             if (conversationId != null && checkpointer != null) {
                 threadLocks.withLock(conversationId) {
-                    runLoop(message, conversationId, context, structured, emit)
+                    runLoop(message, conversationId, context, structured, emit, modelCalls)
                 }
             } else {
-                runLoop(message, conversationId, context, structured, emit)
+                runLoop(message, conversationId, context, structured, emit, modelCalls)
             }
         }
-        val run = KaitRun(java.util.UUID.randomUUID().toString())
-        val scoped: suspend () -> AgentResult = { withContext(run) { body() } }
+        val run = KaitRun(java.util.UUID.randomUUID().toString(), modelCalls)
+        val scoped: suspend () -> AgentResult = {
+            try {
+                withContext(run) { body() }
+            } finally {
+                modelCalls.close()
+            }
+        }
         if (timeout == null) return scoped()
         return withTimeoutOrNull(timeout) { scoped() }
             ?: throw KaitTimeoutException(timeout)
@@ -587,6 +612,7 @@ public open class Agent<C> internal constructor(
         context: C,
         structured: StructuredSpec?,
         emit: (suspend (AgentEvent) -> Unit)?,
+        modelCalls: RunModelCalls,
     ): AgentResult {
         val messages = ArrayList<Message>()
         var usage = Usage()
@@ -606,10 +632,17 @@ public open class Agent<C> internal constructor(
                     !(index >= historySize && discarded.any { it == message })
             }
 
-        fun snapshot(): AgentState =
-            AgentState(java.util.Collections.unmodifiableList(messages.toList()), step, usage)
+        fun countModelCalls() {
+            usage += modelCalls.drain()
+        }
+
+        fun snapshot(): AgentState {
+            countModelCalls()
+            return AgentState(java.util.Collections.unmodifiableList(messages.toList()), step, usage)
+        }
 
         fun adopt(state: AgentState, previous: AgentState) {
+            countModelCalls()
             if (state.messages !== previous.messages) {
                 messages.clear()
                 messages.addAll(state.messages)
@@ -645,11 +678,13 @@ public open class Agent<C> internal constructor(
 
             while (true) {
                 if (step >= maxSteps) {
+                    countModelCalls()
                     throw MaxStepsExceededException(
                         maxSteps, usage, visibleMessages(), completedToolCalls.toList(),
                     )
                 }
                 for (mw in middleware) {
+                    countModelCalls()
                     val before = AgentState(
                         java.util.Collections.unmodifiableList(visibleMessages()),
                         step,
@@ -869,6 +904,7 @@ public open class Agent<C> internal constructor(
                 }
 
                 if (step >= maxSteps - 1 && response.finishReason != FinishReason.Length) {
+                    countModelCalls()
                     throw MaxStepsExceededException(
                         maxSteps, usage, visibleMessages(), completedToolCalls.toList(),
                     )
@@ -902,6 +938,7 @@ public open class Agent<C> internal constructor(
             failure = e
         }
 
+        countModelCalls()
         val timedOut = failure is TimeoutCancellationException &&
             timeout != null && !currentCoroutineContext().isActive
         var end: RunEnd = when {
@@ -992,6 +1029,7 @@ public open class Agent<C> internal constructor(
                     "or reask(feedback) to reject an answer explicitly.",
             )
         }
+        countModelCalls()
         val run = currentCoroutineContext()[KaitRun]
         val finalResult = completedResult.copy(
             text = finalText,
@@ -1054,6 +1092,7 @@ public open class Agent<C> internal constructor(
         request: ModelRequest,
         context: C,
         emit: (suspend (AgentEvent) -> Unit)?,
+        chain: List<AgentMiddleware<C>> = middleware,
         onSent: (ModelRequest) -> Unit = {},
     ): Pair<ModelResponse, Usage?> {
         val providerUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
@@ -1092,7 +1131,7 @@ public open class Agent<C> internal constructor(
             }
             response
         }
-        for (mw in middleware.asReversed()) {
+        for (mw in chain.asReversed()) {
             val next = handler
             handler = { req ->
                 onSent(req)

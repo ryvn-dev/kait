@@ -357,6 +357,7 @@ public abstract class dev/ryvn/kait/KaitException : java/lang/Exception {
 
 public final class dev/ryvn/kait/KaitRun : kotlin/coroutines/AbstractCoroutineContextElement {
 	public static final field Key Ldev/ryvn/kait/KaitRun$Key;
+	public final fun callModel (Ldev/ryvn/kait/ModelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun counter (Ljava/lang/String;)Ljava/util/concurrent/atomic/AtomicInteger;
 	public final fun getAttributes ()Ljava/util/concurrent/ConcurrentHashMap;
 	public final fun getId ()Ljava/lang/String;

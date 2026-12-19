@@ -22,11 +22,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
-// kait-core internals stay internal: this module is compiled as its friend.
-tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin") {
-    friendPaths.from(project(":kait-core").tasks.named("jar"))
-}
-
 tasks.test {
     useJUnitPlatform()
 }
