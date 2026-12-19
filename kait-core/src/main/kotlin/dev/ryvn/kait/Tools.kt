@@ -64,6 +64,33 @@ public class Tool internal constructor(
     public val spec: ToolSpec = ToolSpec(name, description, parameters)
 }
 
+/**
+ * Experimental gated tool callable for external adapters (MCP, OpenAPI,
+ * AG-UI). Calling it runs the same allow check and idempotency-key
+ * derivation as the agent loop; adapters need no core internals.
+ */
+@ExperimentalKaitApi
+public class ManagedTool<C> internal constructor(
+    private val tool: Tool,
+) {
+    /** Tool name. */
+    public val name: String get() = tool.name
+    /** Tool description. */
+    public val description: String get() = tool.description
+    /** JSON schema object describing tool arguments. */
+    public val parameters: JsonObject get() = tool.parameters
+    /** True when the tool modifies external state. */
+    public val writes: Boolean get() = tool.writes
+
+    /** Runs the gate, then the handler with its idempotency key. */
+    public suspend fun call(arguments: JsonObject, context: C): String {
+        tool.guard?.invoke(arguments, context)?.let { throw it }
+        val key = tool.idempotencyKeyOf?.invoke(arguments, context)
+            ?: "external:${tool.name}"
+        return tool.execute(arguments, context, key)
+    }
+}
+
 /** One gated tool call as seen by wrapToolCall and restrictions. */
 public data class ToolCallRequest(
     /** The model-requested tool call. */
@@ -95,6 +122,11 @@ public class ToolsBuilder<C> public constructor() {
 
     /** Returns the registered tools as an immutable list. */
     public fun build(): List<Tool> = tools.toList()
+
+    /** Experimental: registered tools as gated callables for adapters. */
+    @ExperimentalKaitApi
+    public fun buildManaged(): List<ManagedTool<C>> =
+        tools.map { ManagedTool(it) }
 
     @OptIn(ExperimentalSerializationApi::class)
     /** Registers a read-only tool with schema derived from [Input]. */

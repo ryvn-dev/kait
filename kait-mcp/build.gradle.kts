@@ -25,9 +25,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
-tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin") {
-    friendPaths.from(project(":kait-core").tasks.named("jar"))
-}
 
 tasks.test {
     useJUnitPlatform()

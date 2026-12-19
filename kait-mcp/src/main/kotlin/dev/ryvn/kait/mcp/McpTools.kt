@@ -75,44 +75,28 @@ internal suspend fun <C> mcpTools(
     val builder = ToolsBuilder<C>()
     for (remote in selected) {
         val writes = remote.name !in readOnly
-        builder.register(
-            Tool(
-                name = remote.name,
-                description = remote.description ?: remote.title ?: remote.name,
-                parameters = remote.inputSchema.toJsonSchema(),
-                writes = writes,
-                hasAllow = writes,
-                guard = if (!writes) null else { arguments, context ->
-                    @Suppress("UNCHECKED_CAST")
-                    val decision = try {
-                        allow(remote.name, arguments, context as C)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        ToolDecision.Deny(
-                            "allow check failed (${e.message ?: e.javaClass.simpleName}); " +
-                                "MCP write tools fail closed",
-                        )
-                    }
-                    when (decision) {
-                        ToolDecision.Allow -> null
-                        is ToolDecision.Deny -> ToolDeniedException(remote.name, decision.reason)
-                    }
-                },
-            ) { arguments, _, _ ->
-                val result = caller.callTool(remote.name, arguments)
-                val text = result.content.filterIsInstance<TextContent>()
-                    .joinToString("\n") { it.text }
-                    .ifBlank { result.structuredContent?.toString() ?: "" }
-                if (result.isError == true) {
-                    throw ToolException(
-                        remote.name,
-                        text.ifBlank { "MCP tool '${remote.name}' reported an error." },
-                    )
-                }
-                text
+        @OptIn(ExperimentalKaitApi::class)
+        builder.externalTool(
+            name = remote.name,
+            description = remote.description ?: remote.title ?: remote.name,
+            parameters = remote.inputSchema.toJsonSchema(),
+            writes = writes,
+            allow = if (!writes) null else { arguments, context ->
+                allow(remote.name, arguments, context)
             },
-        )
+        ) { arguments, _, _ ->
+            val result = caller.callTool(remote.name, arguments)
+            val text = result.content.filterIsInstance<TextContent>()
+                .joinToString("\n") { it.text }
+                .ifBlank { result.structuredContent?.toString() ?: "" }
+            if (result.isError == true) {
+                throw ToolException(
+                    remote.name,
+                    text.ifBlank { "MCP tool '${remote.name}' reported an error." },
+                )
+            }
+            text
+        }
     }
     return builder.build()
 }
@@ -128,7 +112,7 @@ internal suspend fun <C> mcpTools(
 public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
     val builder = ToolsBuilder<C>()
     builder.block()
-    for (tool in builder.build()) {
+    for (tool in builder.buildManaged()) {
         addTool(
             io.modelcontextprotocol.kotlin.sdk.types.Tool(
                 name = tool.name,
@@ -138,11 +122,8 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
         ) { request ->
             val arguments = request.arguments ?: JsonObject(emptyMap())
             try {
-                tool.guard?.invoke(arguments, context)?.let { throw it }
-                val key = tool.idempotencyKeyOf?.invoke(arguments, context)
-                    ?: "mcp:${tool.name}"
                 CallToolResult(
-                    content = listOf(TextContent(tool.execute(arguments, context, key))),
+                    content = listOf(TextContent(tool.call(arguments, context))),
                     isError = false,
                 )
             } catch (e: CancellationException) {
