@@ -33,7 +33,9 @@ section at tag time (RELEASING.md).
   version; a stale write throws `ExecutionConflictException`
   (KAIT-E126). Payloads are opaque JSON in a versioned envelope.
   `ExecutionStoreContract` in kait-test checks any implementation.
-  No agent API writes to it yet.
+  The experimental `KaitRunScope.durableStep` writes step records
+  to it (docs/durable-steps.md); run status and pending approvals
+  are still driven by the application.
 - Experimental managed run scope (`Agent.runScope` /
   `SimpleAgent.runScope`): plain Kotlin strategies call managed model
   and tool operations with the same gate, budget, timeout, retry, and
@@ -87,11 +89,9 @@ section at tag time (RELEASING.md).
   limits, and `budgetMiddleware`.
 - `kait-middleware`: optional module with input and output
   guardrails, `toolTimeoutMiddleware`, `toolOutputLimitMiddleware`,
-  `listenerMiddleware`, and `summarizationMiddleware`, in the same
-  `dev.ryvn.kait` package. It is compiled as a friend module of
-  `kait-core` so summarization can charge the active `withBudget`
-  scope through internal functions; use `kait-middleware` and
-  `kait-core` at the same version.
+  `listenerMiddleware`, and `summarizationMiddleware`, in package
+  `dev.ryvn.kait.middleware`, built only on `kait-core`'s public API;
+  use `kait-middleware` and `kait-core` at the same version.
   `GuardrailTripwireException` and `ToolTimeoutException` stay in
   `kait-core`.
 - Idempotency guarantee: a write tool's declared key is computed once
@@ -100,7 +100,9 @@ section at tag time (RELEASING.md).
   `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
   the handler as its third parameter (`{ input, context, key -> ... }`). A blank key fails the call
   with KAIT-E118 and the tool does not run. Core does not dedupe
-  execution; the default `runId:callId` key changes on a rerun.
+  execution; without a declared key the fallback is the
+  Kait-assigned operation id (`runId:step:index`), stable when the
+  same step is replayed.
 - Model refusals: `ModelResponse.refusal` and `ModelChunk.refusalDelta`
   carry a provider refusal separately from answer text (Chat
   Completions and Responses, streaming and non-streaming). The run
@@ -120,7 +122,7 @@ section at tag time (RELEASING.md).
   report their hook name, and repeated names get a `#n` suffix.
 - Tool-call outcome: `ToolResult.outcome` and
   `AgentEvent.ToolFinished.outcome` (`ToolCallOutcome.Completed`,
-  `Failed`, `Rejected`, `Cancelled`). Every `ToolStarted` gets exactly
+  `Failed`, `Rejected`, `Cancelled`, `Unknown`). Every `ToolStarted` gets exactly
   one terminal `ToolFinished`, also when the tool throws under
   `throwOnToolError`, is rejected, or is cancelled. The kait-ktor
   `tool_finished` event carries `outcome`.
@@ -232,9 +234,88 @@ section at tag time (RELEASING.md).
   KAIT-E118 and an exception from the key function surfaces as
   `ToolException`. In both cases the tool does not run.
 
+### Upgrading
+
+Nothing has been tagged or published yet, so there is no released
+version to upgrade from. This list records the source and binary
+breaks made while the first release was being built, for anyone
+tracking the repository directly. Recompile against the new
+artifacts in every case; binary-only consumers must not mix old and
+new jars.
+
+Source breaks (code must change):
+
+- Middleware imports moved: `import dev.ryvn.kait.listenerMiddleware`
+  becomes `import dev.ryvn.kait.middleware.listenerMiddleware` (same
+  for the guardrail, tool timeout, tool output limit, and
+  summarization factories and their types). `budgetMiddleware`,
+  `withBudget`, and `modelCallLimitMiddleware` stay in
+  `dev.ryvn.kait`.
+- `summarizationMiddleware(model, triggerTokens, retries = ...,
+  modelCallTimeout = ...)` no longer takes `retries` or
+  `modelCallTimeout`; set them on the agent instead:
+  `createAgent { retries = 3; modelCallTimeout = 30.seconds }`.
+- The tool guard model is `readTool` / `writeTool(allow = ...)` /
+  `restrictTools(name) { ... }`. Removed: `capability<...>()`,
+  `policy()` / `PolicyDecision`, `approvalMiddleware`, and the bare
+  `tool<...>()` form, which becomes `readTool<...>()` for reads or
+  `writeTool<...>(allow = { _, _ -> ToolDecision.Allow })` for
+  writes that need no check.
+- `AgentMiddleware.afterModel(state, context)` is now
+  `afterModel(turn, state, context)` with a `ModelTurn` first
+  parameter (for `reask`); DSL `afterModel { state -> ... }` lambdas
+  are unchanged.
+- Exhaustive `when` over `AgentEvent` needs one more branch for the
+  experimental subtype: add `is AgentEvent.Custom -> ...` or an
+  `else` branch.
+- The manifest, re-ask (`reask` / `maxReasks` /
+  `streamOnlyAcceptedText`), `KaitRun.attributes`, the Ktor route
+  helpers, the run scope, `durableStep`, the stores, and
+  `kait-mcp` are `@ExperimentalKaitApi`: add
+  `@OptIn(ExperimentalKaitApi::class)` where you use them.
+
+Binary breaks (source still compiles, old compiled callers do not):
+
+- `Message.User` and `Message.Assistant` constructors and `copy`
+  gained a defaulted `parts` parameter.
+- `ToolCallRequest` gained defaulted `declaredIdempotencyKey` and
+  `operationId` parameters; `Tool` and `ManagedTool` gained
+  `parallel`; `writeTool` and `externalTool` gained a defaulted
+  `parallel` parameter.
+- The kait-ktor `ChatResponse`, `ChatTokenEvent`,
+  `ChatToolStartedEvent`, and `ChatToolFinishedEvent` constructors
+  gained defaulted envelope fields (`runId`, `eventId`, `sequence`,
+  `schemaVersion`).
+
+Behaviour breaks (same code, different result):
+
+- `agent.invoke(message, conversationId = "x")` without a
+  checkpointer now fails with KAIT-E210 instead of silently keeping
+  no history; pass a checkpointer, or omit the conversation id for a
+  stateless turn. Through kait-ktor, a null or blank
+  `conversationId` is stateless.
+- Write tools run serially by default, in the model's order;
+  consecutive reads still run in parallel. Declare
+  `parallel = true` on a write tool to opt back in.
+- History commits before `afterAgent` hooks: their rewrites change
+  the returned text and `Completed` only, never saved history, and
+  hooks see `RunEnd.Completed` only after a successful commit.
+- Removing or blanking the answer in `afterModel` or `afterAgent`
+  fails with KAIT-E122 instead of returning an empty success.
+- A started write that times out, is cancelled, or throws an
+  unexpected exception is `ToolCallOutcome.Unknown`
+  (`UnknownToolOutcomeException`, KAIT-E123) and is not retried;
+  throw `ToolException` from a handler to assert nothing happened.
+- The default in-memory checkpointer is version-checked: a stale
+  save fails with KAIT-E124 instead of last-save-wins.
+- Without a declared idempotency key, the fallback key is the
+  operation id `runId:step:index`, not `runId:callId`.
+
 ### Known limitations
 
 - No RAG, multi-agent, or pause-and-resume human-in-the-loop; tool
   approval is a synchronous decision.
 - No structured-output HTTP endpoint in `kait-ktor`.
-- Only the in-memory checkpointer ships.
+- The JDBC conversation and execution stores are experimental and
+  unpublished for the alpha; the in-memory checkpointer is the
+  published default.
