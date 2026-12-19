@@ -133,7 +133,10 @@ Lower-level types a reusable middleware may meet:
   list with `ToolsBuilder<C>().apply { readTool<...>(...) }.build()`,
   or `add(tool)` an already built `Tool`.
 - `ToolCallRequest` (`call`, `tool`, `runId`, `name`, `arguments`,
-  `idempotencyKey`) is what `wrapToolCall` receives. Pass it to
+  `declaredIdempotencyKey`, `operationId`, `idempotencyKey`) is what
+  `wrapToolCall` receives. `operationId` is Kait-assigned
+  (`runId:step:index`, stable on replay) and is the fallback
+  `idempotencyKey` when the tool declares none. Pass it to
   `handler` unchanged: a changed copy fails the run with `KAIT-E119`,
   because the gate approved the original.
 - `currentCoroutineContext()[KaitRun]` is the per-run scope: `id`, a
@@ -197,8 +200,9 @@ before `afterModel` runs, so a hook cannot retract them, and a
 `streamOnlyAcceptedText = true` and each answer's text is sent
 only after `afterModel` accepted it, as the hooks left it; tool
 events stay live. An `afterAgent` rewrite is never streamed:
-`Completed` and saved history carry it, but tokens already sent
-do not, so redact in `afterModel`, not `afterAgent`. The trade is latency: text arrives when the
+`Completed` carries it, but tokens already sent and the history
+committed before the hooks do not, so redact in `afterModel`, not
+`afterAgent`. The trade is latency: text arrives when the
 answer is complete instead of word by word.
 
 Things that surprise:
@@ -206,8 +210,11 @@ Things that surprise:
 - Tokens reach the client before `wrapModelCall` and `afterModel` see
   the response, unless `streamOnlyAcceptedText = true` (above).
 - Appending a user message in `afterModel` without `reask` fails
-  (`KAIT-E122`): it would never be answered. A removed answer ends
-  the run with `""`.
+  (`KAIT-E122`): it would never be answered. Removing or blanking
+  the answer in `afterModel` or `afterAgent` also fails with
+  `KAIT-E122` instead of returning an empty success; an
+  `afterAgent` blanking fails the invoke, but the original answer
+  was already committed to saved history.
 - A middleware wrapping another must forward its `tools`, read once at
   build time; a tool not forwarded is silently missing.
 - A `Deny` from `allow` or `restrictTools` does not pause the run: the
