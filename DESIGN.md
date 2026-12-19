@@ -608,7 +608,9 @@ drops under it.
   shipping `llms.txt` / `llms-full.txt` / public `AGENTS.md` (prepared
   2026-12-18).
 
-Executable budget (design decision 2026-12-18, CI-enforced from M4):
+Executable budget (design decision 2026-12-18; targets, not yet
+enforced — `check` and `preflight` enforce only the dependency and
+public-API budgets, and CI runs the tests only):
 cold start <=500 ms JVM fat jar / <=50 ms native p50; simple-invoke
 framework overhead <=25 us p50; idle RSS <=160 MB JVM / <=48 MB
 native; core jar <=250 KB; chatbot fat jar <=20 MB; native binary
