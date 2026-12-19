@@ -146,6 +146,20 @@ internal class BudgetScope(
     companion object Key : kotlin.coroutines.CoroutineContext.Key<BudgetScope>
 }
 
+/** Experimental: how a runtime honours enclosing [withBudget] scopes around each provider call. */
+@ExperimentalKaitApi
+public object RunBudget {
+    /** Throws [BudgetExceededException] when an enclosing withBudget scope is spent; no-op outside one. */
+    public suspend fun check() {
+        kotlinx.coroutines.currentCoroutineContext()[BudgetScope]?.meters?.forEach { it.check() }
+    }
+
+    /** Charges provider [usage] to every enclosing withBudget scope; no-op outside one. */
+    public suspend fun charge(usage: Usage) {
+        kotlinx.coroutines.currentCoroutineContext()[BudgetScope]?.meters?.forEach { it.charge(usage) }
+    }
+}
+
 /**
  * Soft ceiling shared by every invoke inside [block], including parallel
  * children and nested scopes (both limits apply). Checked before each

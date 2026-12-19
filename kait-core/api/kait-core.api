@@ -844,6 +844,12 @@ public final class dev/ryvn/kait/RetryMiddleware : dev/ryvn/kait/AgentMiddleware
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/RunBudget {
+	public static final field INSTANCE Ldev/ryvn/kait/RunBudget;
+	public final fun charge (Ldev/ryvn/kait/Usage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun check (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class dev/ryvn/kait/RunEnd {
 }
 

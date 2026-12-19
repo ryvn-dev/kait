@@ -61,4 +61,19 @@ class SharedBudgetTest {
         }
         assertEquals(1, model.requests.size)
     }
+
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun runBudgetChargesEveryEnclosingScopeAndChecksOnlyInsideOne() = runTest {
+        RunBudget.charge(Usage(1_000, 1_000))
+        RunBudget.check()
+        withBudget(maxTokens = 100) {
+            withBudget(maxTokens = 1_000) {
+                RunBudget.check()
+                RunBudget.charge(Usage(60, 40))
+                val error = assertFailsWith<BudgetExceededException> { RunBudget.check() }
+                assertEquals(100, error.maxTokens)
+            }
+        }
+    }
 }

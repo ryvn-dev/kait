@@ -1258,7 +1258,7 @@ public open class Agent<C> internal constructor(
         val lastProviderUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
-            currentCoroutineContext()[BudgetScope]?.meters?.forEach { it.check() }
+            RunBudget.check()
             val run = currentCoroutineContext()[KaitRun]
             if (run != null && run.providerAttempts.incrementAndGet() > maxProviderAttempts) {
                 throw LimitExceededException(
@@ -1280,14 +1280,12 @@ public open class Agent<C> internal constructor(
                 lastProviderUsage.set(reported)
                 providerUsage.updateAndGet { current -> (current ?: Usage()) + reported }
             }
-            currentCoroutineContext()[BudgetScope]?.meters?.forEach { meter ->
-                meter.charge(
-                    response.usage ?: Usage(
-                        TokenEstimator.Approximate.estimate(req.messages),
-                        TokenEstimator.Approximate.estimate(listOf(response.message)),
-                    ),
-                )
-            }
+            RunBudget.charge(
+                response.usage ?: Usage(
+                    TokenEstimator.Approximate.estimate(req.messages),
+                    TokenEstimator.Approximate.estimate(listOf(response.message)),
+                ),
+            )
             response
         }
         for (mw in chain.asReversed()) {
