@@ -65,6 +65,19 @@ public final class dev/ryvn/kait/AgentEvent$Completed : dev/ryvn/kait/AgentEvent
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/ryvn/kait/AgentEvent$Custom : dev/ryvn/kait/AgentEvent {
+	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/AgentEvent$Custom;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/AgentEvent$Custom;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/ryvn/kait/AgentEvent$Custom;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPayload ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/ryvn/kait/AgentEvent$Token : dev/ryvn/kait/AgentEvent {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
@@ -231,6 +244,31 @@ public final class dev/ryvn/kait/CleanupTimeoutException : dev/ryvn/kait/KaitExc
 	public final fun getTimeout-UwyO8pc ()J
 }
 
+public final class dev/ryvn/kait/ContentKt {
+	public static final fun contentPartFromJson (Lkotlinx/serialization/json/JsonObject;Ljava/util/Map;)Ldev/ryvn/kait/ContentPart;
+	public static synthetic fun contentPartFromJson$default (Lkotlinx/serialization/json/JsonObject;Ljava/util/Map;ILjava/lang/Object;)Ldev/ryvn/kait/ContentPart;
+	public static final fun toJson (Ldev/ryvn/kait/ContentPart;)Lkotlinx/serialization/json/JsonObject;
+}
+
+public abstract interface class dev/ryvn/kait/ContentPart {
+	public static final field Companion Ldev/ryvn/kait/ContentPart$Companion;
+	public abstract fun getType ()Ljava/lang/String;
+	public abstract fun payload ()Lkotlinx/serialization/json/JsonObject;
+}
+
+public final class dev/ryvn/kait/ContentPart$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/ContentPartSerializer : kotlinx/serialization/KSerializer {
+	public static final field INSTANCE Ldev/ryvn/kait/ContentPartSerializer;
+	public fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/ryvn/kait/ContentPart;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/ryvn/kait/ContentPart;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+}
+
 public abstract interface class dev/ryvn/kait/ConversationStore {
 	public abstract fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun save (Ljava/lang/String;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -380,13 +418,15 @@ public abstract interface class dev/ryvn/kait/Message {
 
 public final class dev/ryvn/kait/Message$Assistant : dev/ryvn/kait/Message {
 	public static final field Companion Ldev/ryvn/kait/Message$Assistant$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ljava/util/List;)Ldev/ryvn/kait/Message$Assistant;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/Message$Assistant;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Ldev/ryvn/kait/Message$Assistant;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)Ldev/ryvn/kait/Message$Assistant;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/Message$Assistant;Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ldev/ryvn/kait/Message$Assistant;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getParts ()Ljava/util/List;
 	public final fun getText ()Ljava/lang/String;
 	public final fun getToolCalls ()Ljava/util/List;
 	public fun hashCode ()I
@@ -473,11 +513,14 @@ public final class dev/ryvn/kait/Message$ToolResult$Companion {
 
 public final class dev/ryvn/kait/Message$User : dev/ryvn/kait/Message {
 	public static final field Companion Ldev/ryvn/kait/Message$User$Companion;
-	public fun <init> (Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/Message$User;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/Message$User;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/Message$User;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;)Ldev/ryvn/kait/Message$User;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/Message$User;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Ldev/ryvn/kait/Message$User;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getParts ()Ljava/util/List;
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -734,6 +777,19 @@ public final class dev/ryvn/kait/StructuredResult {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/ryvn/kait/TextContentPart : dev/ryvn/kait/ContentPart {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/TextContentPart;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/TextContentPart;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/TextContentPart;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun payload ()Lkotlinx/serialization/json/JsonObject;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class dev/ryvn/kait/TokenEstimator {
 	public static final field Companion Ldev/ryvn/kait/TokenEstimator$Companion;
 	public abstract fun estimate (Ljava/util/List;)I
@@ -956,6 +1012,20 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public static synthetic fun externalTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
 	public final fun registerReadTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function3;)V
 	public final fun registerWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function4;)V
+}
+
+public final class dev/ryvn/kait/UnknownContentPart : dev/ryvn/kait/ContentPart {
+	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/UnknownContentPart;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/UnknownContentPart;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/ryvn/kait/UnknownContentPart;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPayload ()Lkotlinx/serialization/json/JsonObject;
+	public fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun payload ()Lkotlinx/serialization/json/JsonObject;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/UnknownToolOutcomeException : dev/ryvn/kait/KaitException {
