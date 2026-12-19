@@ -427,6 +427,10 @@ pre-release build; see also Upgrading below):
   `kaitHttpError` (servers).
 - Destructuring a converted type (`val (text, messages) = result`)
   no longer compiles; read the properties instead.
+- `RetryMiddleware` and `retryMiddleware(...)` reject a zero or
+  negative `initialBackoff` or `maxBackoff` at construction with
+  `KaitConfigurationException` (KAIT-E214) instead of retrying with
+  no wait.
 
 ### Fixed
 
@@ -573,6 +577,9 @@ Behaviour breaks (same code, different result):
   fails registration with KAIT-E213; rename it, for example to
   `purchase_create`. An MCP server tool with such a name fails
   `mcpTools`; leave it out with `expose` or rename it on the server.
+- `RetryMiddleware(initialBackoff = Duration.ZERO)` (or a zero or
+  negative `maxBackoff`) now fails with KAIT-E214; pass a positive
+  duration, or `retries = 0` to turn retries off.
 
 ### Known limitations
 
