@@ -6,9 +6,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.random.Random
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class CanonicalHashPropertyTest {
@@ -43,12 +43,11 @@ class CanonicalHashPropertyTest {
         }
     }
 
-    @Ignore("canonicalArgumentsHash distinguishes 1 from 1.0")
     @Test
-    fun `number formatting does not change the hash`() {
+    fun `numbers are hashed as written so a reformatted number needs a new approval`() {
         val a = canonicalArgumentsHash(Json.parseToJsonElement("""{"n":1}""").jsonObject)
         val b = canonicalArgumentsHash(Json.parseToJsonElement("""{"n":1.0}""").jsonObject)
-        assertEquals(a, b)
+        assertNotEquals(a, b)
     }
 
     @Test
