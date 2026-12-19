@@ -1,7 +1,7 @@
 package dev.ryvn.kait.docs.readme.memory
 
-import dev.ryvn.kait.InMemoryCheckpointer
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 
 // region memory-agent

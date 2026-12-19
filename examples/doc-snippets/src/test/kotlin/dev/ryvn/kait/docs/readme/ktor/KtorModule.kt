@@ -1,7 +1,7 @@
 package dev.ryvn.kait.docs.readme.ktor
 
-import dev.ryvn.kait.InMemoryCheckpointer
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.ktor.Kait
 import dev.ryvn.kait.ktor.kaitAgent
 import dev.ryvn.kait.openai.openAi

@@ -1,8 +1,8 @@
 package dev.ryvn.kait.docs.production.guardrails
 
 import dev.ryvn.kait.TokenPricing
-import dev.ryvn.kait.budgetMiddleware
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.budgetMiddleware
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.middleware.GuardrailResult
 import dev.ryvn.kait.middleware.inputGuardrailMiddleware
 import dev.ryvn.kait.middleware.outputGuardrailMiddleware

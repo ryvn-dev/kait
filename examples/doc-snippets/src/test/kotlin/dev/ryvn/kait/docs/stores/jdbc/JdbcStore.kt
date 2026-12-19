@@ -3,9 +3,9 @@
 package dev.ryvn.kait.docs.stores.jdbc
 
 import dev.ryvn.kait.ChatModel
-import dev.ryvn.kait.ConversationStoreCheckpointer
 import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.ConversationStoreCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.store.jdbc.JdbcConversationStore
 import dev.ryvn.kait.store.jdbc.JdbcDialect
 import org.sqlite.SQLiteDataSource

@@ -4,7 +4,6 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ConversationStore
-import dev.ryvn.kait.ConversationStoreCheckpointer
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
@@ -14,7 +13,8 @@ import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.VersionedConversation
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.ConversationStoreCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async

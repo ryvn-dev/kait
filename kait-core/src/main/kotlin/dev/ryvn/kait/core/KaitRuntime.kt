@@ -1,6 +1,14 @@
 @file:OptIn(ExperimentalKaitApi::class)
 
-package dev.ryvn.kait
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.Agent
+import dev.ryvn.kait.AgentBuilder
+import dev.ryvn.kait.AgentRuntime
+import dev.ryvn.kait.AgentSpec
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.createAgent
 
 /** Experimental: the built-in runtime; adds retry middleware when `retries > 0` and none is registered. */
 @ExperimentalKaitApi

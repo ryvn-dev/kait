@@ -7,10 +7,10 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
-import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.core.createAgent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond

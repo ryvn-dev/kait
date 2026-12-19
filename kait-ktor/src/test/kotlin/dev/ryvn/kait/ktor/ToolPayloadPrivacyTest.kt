@@ -1,6 +1,6 @@
 package dev.ryvn.kait.ktor
 
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import io.ktor.client.request.header

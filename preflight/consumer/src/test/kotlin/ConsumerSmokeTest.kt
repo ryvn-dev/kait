@@ -1,4 +1,4 @@
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.ktor.Kait
 import dev.ryvn.kait.ktor.kaitAgent
 import dev.ryvn.kait.middleware.AgentListener

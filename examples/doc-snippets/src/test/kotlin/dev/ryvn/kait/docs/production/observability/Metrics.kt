@@ -1,7 +1,7 @@
 package dev.ryvn.kait.docs.production.observability
 
 import dev.ryvn.kait.Usage
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.middleware.AgentListener
 import dev.ryvn.kait.middleware.ModelCallRecord
 import dev.ryvn.kait.middleware.RunSummary

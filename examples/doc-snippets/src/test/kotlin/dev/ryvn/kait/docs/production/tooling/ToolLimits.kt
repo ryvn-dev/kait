@@ -1,7 +1,7 @@
 package dev.ryvn.kait.docs.production.tooling
 
 import dev.ryvn.kait.ToolDecision
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.middleware.toolOutputLimitMiddleware
 import dev.ryvn.kait.middleware.toolTimeoutMiddleware
 import dev.ryvn.kait.openai.openAi

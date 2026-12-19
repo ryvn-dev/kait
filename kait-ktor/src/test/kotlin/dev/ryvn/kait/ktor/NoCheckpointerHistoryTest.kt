@@ -7,7 +7,7 @@ import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.Usage
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import io.ktor.client.request.header
 import io.ktor.client.request.post

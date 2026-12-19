@@ -3,7 +3,6 @@ package dev.ryvn.kait.middleware
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.FinishReason
-import dev.ryvn.kait.InMemoryCheckpointer
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
@@ -11,7 +10,8 @@ import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.Usage
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException

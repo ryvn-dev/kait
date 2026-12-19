@@ -6,8 +6,8 @@ import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.Usage
-import dev.ryvn.kait.budgetMiddleware
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.budgetMiddleware
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.test.runTest

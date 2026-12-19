@@ -3,7 +3,7 @@ package dev.ryvn.kait.docs.production.hooks
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.Usage
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 import kotlinx.serialization.json.JsonObject
 

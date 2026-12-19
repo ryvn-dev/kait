@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.InMemoryExecutionStore
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant

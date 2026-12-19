@@ -7,7 +7,7 @@ import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.KaitException
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.OpenAiApi
 import dev.ryvn.kait.openai.OpenAiChatModel
 import dev.ryvn.kait.test.FakeModel

@@ -2,6 +2,8 @@
 
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.ConversationStoreCheckpointer
+import dev.ryvn.kait.core.InMemoryConversationStore
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlin.test.Test

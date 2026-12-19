@@ -1,6 +1,6 @@
 package dev.ryvn.kait.docs.readme.quickstart
 
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 
 val agent = createAgent {

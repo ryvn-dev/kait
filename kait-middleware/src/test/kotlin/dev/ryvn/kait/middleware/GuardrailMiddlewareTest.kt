@@ -6,12 +6,12 @@ import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.GuardrailStage
 import dev.ryvn.kait.GuardrailTripwireException
-import dev.ryvn.kait.InMemoryCheckpointer
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.Usage
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException

@@ -200,7 +200,7 @@ Create an agent:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/quickstart/Quickstart.kt -->
 ```kotlin
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 
 val agent = createAgent {
@@ -358,7 +358,7 @@ write tool without a check does not compile:
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/writetool/WriteTool.kt -->
 ```kotlin
 import dev.ryvn.kait.ToolDecision
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 import kotlinx.serialization.Serializable
 
@@ -581,8 +581,8 @@ your `Authentication` provider as usual, then Kait:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/ktor/KtorModule.kt -->
 ```kotlin
-import dev.ryvn.kait.InMemoryCheckpointer
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.ktor.Kait
 import dev.ryvn.kait.ktor.kaitAgent
 import dev.ryvn.kait.openai.openAi

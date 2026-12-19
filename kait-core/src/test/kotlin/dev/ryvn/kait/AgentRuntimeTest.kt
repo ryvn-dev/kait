@@ -2,6 +2,8 @@
 
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.KaitRuntime
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable

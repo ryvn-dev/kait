@@ -1,7 +1,7 @@
 package dev.ryvn.kait.examples
 
 import dev.ryvn.kait.AgentEvent
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.OpenAiApi
 import dev.ryvn.kait.openai.openAi
 import io.ktor.client.HttpClient

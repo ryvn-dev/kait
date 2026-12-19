@@ -1,7 +1,7 @@
 package dev.ryvn.kait.experiments
 
 import dev.ryvn.kait.AgentEvent
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.async

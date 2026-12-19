@@ -2,7 +2,7 @@ package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.ToolDecision
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import io.modelcontextprotocol.kotlin.sdk.server.Server

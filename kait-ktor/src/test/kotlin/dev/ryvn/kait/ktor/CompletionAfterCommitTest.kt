@@ -3,7 +3,7 @@ package dev.ryvn.kait.ktor
 import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.RunEnd
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import io.ktor.client.request.header
 import io.ktor.client.request.post

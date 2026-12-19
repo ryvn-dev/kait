@@ -7,7 +7,6 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.FinishReason
-import dev.ryvn.kait.InMemoryCheckpointer
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
 import dev.ryvn.kait.ModelRequest
@@ -15,7 +14,8 @@ import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.SimpleAgent
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import io.ktor.client.request.basicAuth

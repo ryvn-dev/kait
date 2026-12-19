@@ -1,6 +1,12 @@
 @file:OptIn(ExperimentalKaitApi::class)
 
-package dev.ryvn.kait
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.Checkpointer
+import dev.ryvn.kait.ConversationVersionConflictException
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.VersionedConversation
 
 /** Bounded in-memory [Checkpointer]; history is lost on process exit, and agent saves are version-checked so a stale run fails with [ConversationVersionConflictException] instead of overwriting another run's turn. */
 public class InMemoryCheckpointer(

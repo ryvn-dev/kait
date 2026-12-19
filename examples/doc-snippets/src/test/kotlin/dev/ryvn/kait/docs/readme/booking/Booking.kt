@@ -1,7 +1,7 @@
 package dev.ryvn.kait.docs.readme.booking
 
 import dev.ryvn.kait.ToolDecision
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 import kotlinx.serialization.Serializable
 

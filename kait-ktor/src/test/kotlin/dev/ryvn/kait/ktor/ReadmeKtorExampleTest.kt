@@ -4,11 +4,11 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.ExperimentalKaitApi
 
-import dev.ryvn.kait.InMemoryCheckpointer
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.SimpleAgent
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import io.ktor.client.request.basicAuth

@@ -49,7 +49,7 @@ Requires JDK 17+, Kotlin 2.x. Apply the Kotlin serialization plugin (`kotlin("pl
 ## Minimal example
 
 ```kotlin
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 
 val agent = createAgent {

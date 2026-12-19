@@ -7,7 +7,7 @@ import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.ToolSpec
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.createAgent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIOEngineConfig
 import io.ktor.client.engine.mock.MockEngine

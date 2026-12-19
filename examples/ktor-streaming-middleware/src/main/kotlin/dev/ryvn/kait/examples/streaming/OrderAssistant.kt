@@ -2,12 +2,12 @@ package dev.ryvn.kait.examples.streaming
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ChatModel
-import dev.ryvn.kait.InMemoryCheckpointer
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ToolDecision
-import dev.ryvn.kait.budgetMiddleware
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.budgetMiddleware
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.ktor.Kait
 import dev.ryvn.kait.ktor.kaitAgent
 import dev.ryvn.kait.middleware.toolTimeoutMiddleware

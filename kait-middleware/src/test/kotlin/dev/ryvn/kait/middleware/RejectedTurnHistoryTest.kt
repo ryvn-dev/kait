@@ -2,13 +2,13 @@ package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.GuardrailTripwireException
-import dev.ryvn.kait.InMemoryCheckpointer
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
-import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.flow.toList

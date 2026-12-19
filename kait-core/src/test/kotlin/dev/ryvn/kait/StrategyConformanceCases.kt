@@ -1,5 +1,6 @@
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.createAgent
 import kotlin.test.Ignore
 import kotlin.test.Test
 
