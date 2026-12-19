@@ -40,7 +40,7 @@ machine-readable summary.
 
 - JDK 17 target, Kotlin 2.5.0, Gradle wrapper pinned in the repo.
 - Modules: `kait-core`, `kait-middleware`, `kait-openai`, `kait-ktor`, `kait-mcp` (experimental MCP adapter on the official Kotlin SDK; imported tools are read-only only when declared in code, others write-gated deny-by-default; experimental and unpublished for the alpha, not in the default artifact),
-  `kait-test`, `examples/*`, `preflight/consumer`.
+  `kait-store-jdbc` (experimental JDBC conversation store, SQLite/PostgreSQL; experimental and unpublished for the alpha, not in the default artifact), `kait-test`, `examples/*`, `preflight/consumer`.
 - `examples/live-test` needs a real API key via `OPENAI_API_KEY`
   env; never commit keys, never print them.
 - Benchmarks: see `benchmarks/README.md`. Do not publish benchmark

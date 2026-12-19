@@ -988,6 +988,7 @@ artifact is published with the alpha release.
 | `kait-openai` | OpenAI provider: Chat Completions (Ollama, vLLM, …) and Responses API modes |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history |
 | `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
+| `kait-store-jdbc` | Experimental JDBC conversation store (SQLite, PostgreSQL) behind the versioned `ConversationStore` port. Experimental and unpublished for the alpha; not in the default `kait` artifact |
 | `kait-test` | `FakeModel` for offline tests |
 
 ## Requirements
