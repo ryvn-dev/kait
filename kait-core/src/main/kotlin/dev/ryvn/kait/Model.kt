@@ -38,5 +38,6 @@ public interface ChatModel {
     public val providerKind: String get() = "custom"
 
     public suspend fun complete(request: ModelRequest): ModelResponse
+    /** Providers may emit empty heartbeat chunks while tool arguments stream in; they carry no text. */
     public fun stream(request: ModelRequest): Flow<ModelChunk>
 }

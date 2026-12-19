@@ -65,6 +65,7 @@ public data class AgentResult(
     public val providerAttempts: Int = 0,
 )
 
+/** [value] is the validated model output; an `afterAgent` rewrite changes result text and saved history, not [value]. */
 public data class StructuredResult<T>(
     public val value: T,
     public val usage: Usage,

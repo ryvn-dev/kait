@@ -270,5 +270,5 @@ internal fun <Input> decodeToolInput(
 ): Input = try {
     toolJson.decodeFromJsonElement(serializer, arguments)
 } catch (e: Exception) {
-    throw ToolException(name, "Could not parse arguments for tool '$name': ${e.message}", e)
+    throw ToolException(name, "Could not parse arguments for tool '$name': ${cleanDecoderMessage(e.message)}")
 }

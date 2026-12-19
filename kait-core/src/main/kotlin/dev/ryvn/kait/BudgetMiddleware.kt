@@ -14,17 +14,24 @@ public data class TokenPricing(
         (usage.inputTokens * inputPerMillionTokens + usage.outputTokens * outputPerMillionTokens) / 1_000_000
 }
 
-public class BudgetExceededException(
+public class BudgetExceededException internal constructor(
     public val usage: Usage,
     public val maxTokens: Int?,
     public val cost: Double?,
     public val maxCost: Double?,
-    internal val scoped: Boolean = false,
+    internal val scoped: Boolean,
 ) : KaitException(
     budgetMessage(usage, maxTokens, cost, maxCost, scoped),
     outcome = RunOutcome.BudgetExceeded,
     code = "KAIT-E111",
-)
+) {
+    public constructor(
+        usage: Usage,
+        maxTokens: Int?,
+        cost: Double?,
+        maxCost: Double?,
+    ) : this(usage, maxTokens, cost, maxCost, scoped = false)
+}
 
 private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost: Double?, scoped: Boolean = false): String {
     val where = if (scoped) "withBudget" else "budgetMiddleware"
@@ -134,6 +141,9 @@ internal class BudgetScope(
  * children and nested scopes (both limits apply). Checked before each
  * provider call and charged after it, so parallel calls already in flight
  * can overshoot. Composes with per-invoke [budgetMiddleware] limits.
+ * Only provider calls made by the agent loop are charged: cached
+ * responses a wrapper returns without calling the provider, usage a
+ * wrapper adds, and streamed calls that fail part-way are not charged.
  */
 public suspend fun <T> withBudget(
     maxTokens: Int? = null,
@@ -152,4 +162,12 @@ public suspend fun <T> withBudget(
     val parent = kotlinx.coroutines.currentCoroutineContext()[BudgetScope]
     val scope = BudgetScope((parent?.meters ?: emptyList()) + BudgetMeter(maxTokens, maxCost, pricing))
     return kotlinx.coroutines.withContext(scope) { block() }
+}
+
+internal suspend fun checkBudgetScope() {
+    kotlinx.coroutines.currentCoroutineContext()[BudgetScope]?.meters?.forEach { it.check() }
+}
+
+internal suspend fun chargeBudgetScope(usage: Usage) {
+    kotlinx.coroutines.currentCoroutineContext()[BudgetScope]?.meters?.forEach { it.charge(usage) }
 }

@@ -446,10 +446,13 @@ public open class Agent<C> internal constructor(
         var repairStartMessage: Message? = null
         var lastStructuredError: String? = null
         val completedToolCalls = mutableListOf<String>()
+        var historySize = 0
 
         fun visibleMessages(extraDiscarded: Message? = null): List<Message> =
-            messages.filter { message ->
-                message !== extraDiscarded && discarded.none { it === message }
+            messages.filterIndexed { index, message ->
+                message !== extraDiscarded &&
+                    discarded.none { it === message } &&
+                    !(index >= historySize && discarded.any { it == message })
             }
 
         fun snapshot(): AgentState =
@@ -475,6 +478,7 @@ public open class Agent<C> internal constructor(
                 emptyList()
             }
             messages.addAll(history)
+            historySize = history.size
             messages.add(Message.User(message))
             for (mw in middleware) {
                 val before = snapshot()
@@ -488,10 +492,18 @@ public open class Agent<C> internal constructor(
                     )
                 }
                 for (mw in middleware) {
-                    val before = snapshot()
+                    val before = AgentState(
+                        java.util.Collections.unmodifiableList(visibleMessages()),
+                        step,
+                        usage,
+                    )
                     adopt(mw.beforeModel(before, context), before)
+                    for (discardedMessage in discarded) {
+                        if (messages.none { it === discardedMessage }) {
+                            messages.add(discardedMessage)
+                        }
+                    }
                 }
-                currentCoroutineContext()[KaitRun]?.attributes?.remove("kait:reaskPending")
 
                 val inRepair = repairStartMessage != null
                 val request = ModelRequest(
@@ -515,10 +527,7 @@ public open class Agent<C> internal constructor(
                     throw ModelRefusalException(it)
                 }
                 messages.add(response.message)
-                usage += Usage(
-                    maxOf(providerUsage?.inputTokens ?: 0, response.usage?.inputTokens ?: 0),
-                    maxOf(providerUsage?.outputTokens ?: 0, response.usage?.outputTokens ?: 0),
-                )
+                usage += providerUsage ?: response.usage ?: Usage()
                 val preHookMessages = messages.toList()
                 val turn = ModelTurn()
                 for (mw in middleware.asReversed()) {
@@ -578,8 +587,6 @@ public open class Agent<C> internal constructor(
                     discarded += effectiveMessage
                     discarded += notExecuted
                     discarded += ask
-                    currentCoroutineContext()[KaitRun]?.attributes
-                        ?.put("kait:reaskPending", true)
                     step++
                     continue
                 }
@@ -620,18 +627,28 @@ public open class Agent<C> internal constructor(
                         for (discardedMessage in discarded) {
                             var index = messages.indexOfLast { it === discardedMessage }
                             if (index < 0) {
-                                index = messages.lastIndexOf(discardedMessage)
+                                index = messages.indices.lastOrNull { i ->
+                                    i >= historySize && messages[i] == discardedMessage
+                                } ?: -1
                             }
-                            if (index >= 0 && messages[index] !== effectiveMessage) {
+                            if (index >= historySize && messages[index] !== effectiveMessage) {
                                 messages.removeAt(index)
                             }
                         }
                         val startMessage = repairStartMessage
                         if (startMessage != null) {
-                            val finalIndex = messages.lastIndexOf(effectiveMessage)
+                            val finalIndex = messages.indices.lastOrNull { i ->
+                                i >= historySize && messages[i] === effectiveMessage
+                            } ?: messages.indices.lastOrNull { i ->
+                                i >= historySize && messages[i] == effectiveMessage
+                            } ?: -1
                             var start = messages.indexOfFirst { it === startMessage }
-                            if (start < 0) start = messages.indexOf(startMessage)
-                            if (start >= 0 && finalIndex > start) {
+                            if (start < 0) {
+                                start = messages.indices.firstOrNull { i ->
+                                    i >= historySize && messages[i] == startMessage
+                                } ?: -1
+                            }
+                            if (start >= historySize && finalIndex > start) {
                                 messages.subList(start, finalIndex).clear()
                             }
                         }
@@ -674,7 +691,10 @@ public open class Agent<C> internal constructor(
                     if (repairStartMessage == null) {
                         repairStartMessage = effectiveMessage
                     }
-                    messages.add(Message.User(repairMessage(validation)))
+                    val repairPrompt = Message.User(repairMessage(validation))
+                    messages.add(repairPrompt)
+                    discarded += effectiveMessage
+                    discarded += repairPrompt
                     continue
                 }
 
@@ -708,11 +728,13 @@ public open class Agent<C> internal constructor(
                 }
                 step++
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             failure = e
         }
 
-        val end: RunEnd = when {
+        val timedOut = failure is TimeoutCancellationException &&
+            timeout != null && !currentCoroutineContext().isActive
+        var end: RunEnd = when {
             failure == null -> RunEnd.Completed(
                 result!!.copy(
                     messages = messages.toList(),
@@ -722,17 +744,38 @@ public open class Agent<C> internal constructor(
                         currentCoroutineContext()[KaitRun]?.providerAttemptCount() ?: 0,
                 ),
             )
+            timedOut -> RunEnd.Failed(KaitTimeoutException(timeout!!))
             failure is CancellationException -> RunEnd.Cancelled
             else -> RunEnd.Failed(failure)
         }
-        var afterFailure: Exception? = null
+        var afterFailure: Throwable? = null
+        var checkpointFailure: CheckpointException? = null
+        if (failure == null && conversationId != null && checkpointer != null) {
+            try {
+                checkpointer.save(conversationId, messages.toList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                checkpointFailure = CheckpointException(
+                    result!!.copy(messages = messages.toList(), usage = usage),
+                    "Run completed but saving history for thread '$conversationId' failed: " +
+                        "${e.message}. The outcome is uncertain: tools may already " +
+                        "have run, so it is not safe to rerun the request blindly. " +
+                        "The answer is in exception.result; fix the checkpointer " +
+                        "before the next run on this thread.",
+                    e,
+                )
+                end = RunEnd.Failed(checkpointFailure)
+            }
+        }
         withContext(NonCancellable) {
             val cleanup: suspend () -> Unit = {
                 for (mw in middleware.asReversed()) {
                     try {
                         val before = snapshot()
-                        val replacement = mw.afterAgent(before, end, context)
-                        if (end is RunEnd.Completed) adopt(replacement, before)
+                        val hookEnd = afterFailure?.let { RunEnd.Failed(it) } ?: end
+                        val replacement = mw.afterAgent(before, hookEnd, context)
+                        if (hookEnd is RunEnd.Completed) adopt(replacement, before)
                     } catch (e: TimeoutCancellationException) {
                         if (!currentCoroutineContext().isActive) throw e
                         val hookFailure = IllegalStateException(
@@ -749,7 +792,7 @@ public open class Agent<C> internal constructor(
                         }
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
                         val existing = afterFailure
                         if (existing == null) {
                             afterFailure = e
@@ -775,6 +818,10 @@ public open class Agent<C> internal constructor(
         if (failure != null) {
             afterFailure?.let { failure.addSuppressed(it) }
             throw failure
+        }
+        if (checkpointFailure != null) {
+            afterFailure?.let { checkpointFailure.addSuppressed(it) }
+            throw checkpointFailure
         }
         if (afterFailure != null) throw afterFailure
 
@@ -846,6 +893,7 @@ public open class Agent<C> internal constructor(
         onSent: (ModelRequest) -> Unit = {},
     ): Pair<ModelResponse, Usage?> {
         val providerUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
+        val lastProviderUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
             currentCoroutineContext()[BudgetScope]?.meters?.forEach { it.check() }
@@ -867,6 +915,7 @@ public open class Agent<C> internal constructor(
                     ?: throw KaitTimeoutException(bound, perModelCall = true)
             }
             response.usage?.let { reported ->
+                lastProviderUsage.set(reported)
                 providerUsage.updateAndGet { current -> (current ?: Usage()) + reported }
             }
             currentCoroutineContext()[BudgetScope]?.meters?.forEach { meter ->
@@ -891,7 +940,18 @@ public open class Agent<C> internal constructor(
         } else {
             withContext(StreamEmission()) { handler(request) }
         }
-        return response to providerUsage.get()
+        val summed = providerUsage.get()
+        val total = if (summed == null) {
+            response.usage
+        } else {
+            val last = lastProviderUsage.get() ?: Usage()
+            val returned = response.usage ?: Usage()
+            summed + Usage(
+                maxOf(0, returned.inputTokens - last.inputTokens),
+                maxOf(0, returned.outputTokens - last.outputTokens),
+            )
+        }
+        return response to total
     }
 
     private suspend fun collectStream(
@@ -1265,7 +1325,7 @@ private class StructuredValidation(
     val rawReply: String? = null,
 )
 
-private fun cleanDecoderMessage(message: String?): String {
+internal fun cleanDecoderMessage(message: String?): String {
     val cleaned = (message ?: "the reply could not be decoded")
         .substringBefore("\nJSON input:")
         .replace(Regex("""\s*Use '[^']*' in 'Json \{\}' builder[^.]*\."""), "")
@@ -1315,21 +1375,20 @@ private fun extractJsonObject(text: String): String? {
 
 private fun hasSecondJsonObject(text: String): Boolean {
     val first = jsonObjectRange(text, 0) ?: return false
-    var from = first.last + 1
-    while (true) {
-        val candidate = jsonObjectRange(text, from, requireBalanced = true)
-        if (candidate == null) {
-            val start = text.indexOf('{', from)
-            if (start < 0) return false
-            from = start + 1
+    var i = first.last + 1
+    while (i < text.length) {
+        if (text[i] != '{') {
+            i++
             continue
         }
+        val candidate = jsonObjectRange(text, i, requireBalanced = true) ?: return false
         val parsed = runCatching {
             structuredJson.parseToJsonElement(text.substring(candidate))
         }.getOrNull()
         if (parsed is kotlinx.serialization.json.JsonObject) return true
-        from = candidate.first + 1
+        i = candidate.last + 1
     }
+    return false
 }
 
 private fun jsonObjectRange(
