@@ -2,7 +2,7 @@
 
 A payout that survives process restarts and waits for a human, built on the
 experimental execution store (`kait-store-jdbc` on SQLite) and
-`KaitRunScope.durableStep`. Copy and modify it for refunds, bookings, or any
+`KaitRunScope.durableStep` and `KaitRunScope.callAfterApproval`. Copy and modify it for refunds, bookings, or any
 write a person must approve before it happens.
 
 Three phases, each safe to repeat with the same `runId`:
@@ -10,17 +10,20 @@ Three phases, each safe to repeat with the same `runId`:
 1. **Propose** — the model drafts the payout inside
    `durableStep("draft-payout", 1)`. The draft is checked against the
    invoice (payee and amount) before anyone sees it, so the model cannot
-   quietly change what will be paid. An approval is then requested for
-   exactly that draft: the binding hashes the payout arguments and pins the
-   principal, tenant, and invoice version. The run is left `Waiting`.
+   quietly change what will be paid. `callAfterApproval` then requests
+   approval for exactly that draft as the `pay_invoice` write tool: the
+   binding hashes the payout arguments and pins the principal, tenant, and
+   invoice version. The run is left `Waiting`.
 2. **Decide** — an approver approves or denies through the store. Approvers
    act outside the run and need no run version. A decision is final, and an
    approval that expires undecided can no longer be decided or used.
-3. **Execute** — pays only when the stored approval still permits this
-   draft, principal, tenant, and invoice version. The payment itself runs
-   inside `durableStep("pay", 1)`, so repeating or resuming `execute`
-   returns the stored receipt instead of paying again. Pending, denied, and
-   expired approvals pay nothing.
+3. **Execute** — calls `callAfterApproval` again with the same draft,
+   principal, tenant, and invoice version. It pays only when the stored
+   approval still permits that call, and records the receipt as the `pay`
+   step, so repeating or resuming `execute` returns the stored receipt
+   instead of paying again. Pending, denied, and expired approvals pay
+   nothing; an approval for another tenant or invoice version is refused
+   rather than silently replaced.
 
 Run it (scripted `FakeModel` unless `OPENAI_API_KEY` is set, default model
 `gpt-6-luna`). The phases are separate commands on purpose — each one is a
@@ -48,12 +51,12 @@ that `runId` — use a new one for a corrected proposal), and a pay step left
 `Started` by a crash refusing to pay again.
 
 Decision notes: `runId` is the identity of the whole payout — reuse it to
-resume, never for a different payout. The payment service still receives
-the `runId` as its idempotency key, because a crash after paying but before
+resume, never for a different payout. The payment service receives
+`<runId>:pay@1` as its idempotency key, because a crash after paying but before
 recording the result leaves the step's outcome unknown: Kait refuses to run
 it again (`KAIT-E126`), and reconciliation goes through that key. Approval
 expiry is read from an injected `Clock`, so tests advance time instead of
-sleeping. The execution store and `durableStep` are experimental
+sleeping. The execution store, `durableStep`, and `callAfterApproval` are experimental
 (`@ExperimentalKaitApi`) and `kait-store-jdbc` is unpublished for the alpha;
 the same code works against PostgreSQL by swapping the data source and
 `JdbcDialect`.

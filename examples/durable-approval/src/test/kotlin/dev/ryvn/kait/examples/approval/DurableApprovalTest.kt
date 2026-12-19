@@ -46,9 +46,8 @@ class DurableApprovalTest {
         payouts: Payouts = Payouts(),
         clock: Clock = MutableClock(start),
     ): DurablePayouts = DurablePayouts(
-        payoutAgent(model),
+        payoutAgent(model, payouts, clock),
         openSqliteStore(db, clock),
-        payouts,
         clock = clock,
         approvalTtl = Duration.ofHours(1),
     )
