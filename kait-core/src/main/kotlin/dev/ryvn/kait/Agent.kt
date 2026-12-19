@@ -27,6 +27,69 @@ import kotlinx.serialization.serializer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+/** Experimental managed model operations inside [KaitRunScope]. */
+@ExperimentalKaitApi
+public class ManagedModel internal constructor(
+    private val completeCall: suspend (List<Message>) -> ModelResponse,
+) {
+    /** One managed model call: middleware, retries, timeout, budget, and usage apply. */
+    public suspend fun complete(messages: List<Message>): ModelResponse =
+        completeCall(messages)
+
+    /** One managed model call with a single user [prompt]. */
+    public suspend fun complete(prompt: String): ModelResponse =
+        completeCall(listOf(Message.User(prompt)))
+}
+
+/** Experimental managed tool operations inside [KaitRunScope]. */
+@ExperimentalKaitApi
+public class ManagedTools internal constructor(
+    private val callTool: suspend (String, kotlinx.serialization.json.JsonObject) -> ToolResult,
+) {
+    /** Calls a registered tool through the same gate as the agent loop. */
+    public suspend fun call(
+        name: String,
+        arguments: kotlinx.serialization.json.JsonObject,
+    ): ToolResult = callTool(name, arguments)
+}
+
+/**
+ * Experimental run scope: plain Kotlin strategies use managed model/tool
+ * operations without entering the ReAct loop. Agent-level before/after hooks
+ * do not run; wrapModelCall/wrapToolCall, gate, budget, timeout, retries,
+ * provider-attempt limits, and usage accounting do.
+ */
+@ExperimentalKaitApi
+public class KaitRunScope<C> internal constructor(
+    /** Identity of this run scope. */
+    public val runId: String,
+    /** Managed model operations. */
+    public val model: ManagedModel,
+    /** Managed tool operations. */
+    public val tools: ManagedTools,
+    private val usageOf: () -> Usage,
+) {
+    /** Usage recorded by managed model calls in this scope so far. */
+    public fun usage(): Usage = usageOf()
+
+    /** Child scope: new run id, same managed operations and usage meter. */
+    @ExperimentalKaitApi
+    public suspend fun <T> child(block: suspend KaitRunScope<C>.() -> T): T {
+        val child = KaitRunScope<C>(
+            java.util.UUID.randomUUID().toString(), model, tools, usageOf,
+        )
+        return withContext(KaitRun(child.runId)) { child.block() }
+    }
+
+    /** Bounds [block] by [timeout]; expiry throws [KaitTimeoutException]. */
+    @ExperimentalKaitApi
+    public suspend fun <T> withDeadline(
+        timeout: kotlin.time.Duration,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T = withTimeoutOrNull(timeout) { block() }
+        ?: throw KaitTimeoutException(timeout)
+}
+
 @KaitDsl
 /** Builder for [createAgent]; set [model] and options, then the block returns an agent. */
 public class AgentBuilder<C> internal constructor() {
@@ -435,6 +498,55 @@ public open class Agent<C> internal constructor(
             producer.join()
             producerFailure.get()?.let { throw it }
         }
+    }
+
+    /**
+     * Experimental: runs [block] as plain Kotlin over managed operations.
+     * This is the extraction seam strategies share with the built-in loop.
+     */
+    @ExperimentalKaitApi
+    public suspend fun <T> runScope(
+        context: C,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T {
+        val id = java.util.UUID.randomUUID().toString()
+        val usage = java.util.concurrent.atomic.AtomicReference(Usage())
+        var step = 0
+        val scope = KaitRunScope<C>(
+            runId = id,
+            model = ManagedModel { messages ->
+                val request = ModelRequest(
+                    model = model,
+                    messages = requestMessages(
+                        messages, null, context,
+                        AgentState(messages, step, usage.get()),
+                    ),
+                    tools = toolSpecs,
+                    step = step++,
+                    temperature = temperature,
+                )
+                val (response, providerUsage) = callModel(request, context, emit = null)
+                usage.updateAndGet { it + (providerUsage ?: response.usage ?: Usage()) }
+                response
+            },
+            tools = ManagedTools { name, arguments ->
+                executeTool(
+                    ToolCall(
+                        id = "scope-${java.util.UUID.randomUUID()}",
+                        name = name,
+                        arguments = arguments,
+                    ),
+                    context,
+                    emit = null,
+                    visibleTools = toolsByName.keys,
+                )
+            },
+            usageOf = { usage.get() },
+        )
+        val body: suspend () -> T = { withContext(KaitRun(id)) { scope.block() } }
+        if (timeout == null) return body()
+        return withTimeoutOrNull(timeout) { body() }
+            ?: throw KaitTimeoutException(timeout)
     }
 
     private suspend fun run(
@@ -1573,4 +1685,10 @@ public class SimpleAgent internal constructor(
     /** Streams one model call as chunks ending with usage and finish reason. */
     public fun stream(message: String, conversationId: String? = null): Flow<AgentEvent> =
         stream(message, conversationId, Unit)
+
+    /** Experimental: plain Kotlin over managed operations; see [Agent.runScope]. */
+    @ExperimentalKaitApi
+    public suspend fun <T> runScope(
+        block: suspend KaitRunScope<Unit>.() -> T,
+    ): T = runScope(Unit, block)
 }
