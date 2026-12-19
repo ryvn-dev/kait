@@ -240,3 +240,19 @@ public class UnknownToolOutcomeException(
         "application confirms no effect occurred.",
     cause: Throwable? = null,
 ) : KaitException(message, cause, RunOutcome.UnknownOutcome, "KAIT-E123")
+
+/** A durable step already failed with no effect, as recorded in the execution store (KAIT-E127). */
+@ExperimentalKaitApi
+public class DurableStepFailedException(
+    /** Run the step belongs to. */
+    public val runId: String,
+    /** Step that failed. */
+    public val step: StepKey,
+    /** Recorded failure message. */
+    public val recordedMessage: String,
+) : KaitException(
+    "Durable step '${step.id}' version ${step.version} of run '$runId' already failed: $recordedMessage " +
+        "It is not run again; use a new step id or version to try again.",
+    outcome = RunOutcome.ToolFailure,
+    code = "KAIT-E127",
+)
