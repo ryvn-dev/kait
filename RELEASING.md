@@ -117,8 +117,14 @@ Steps 2 and 4 to 12 are owner only.
         It runs a `FakeModel` agent with a `kait-middleware` listener,
         a `kait-ktor` route whose `kait-openai` model calls a stub
         Chat Completions endpoint, and builds the default OpenAI
-        client. `build/preflight-consumer/test-results/test` must
-        show 3 tests, 0 failures.
+        client. It also runs a third-party strategy built only on the
+        public API (acceptance scenario 12, `docs/acceptance-scenarios.md`).
+        `build/preflight-consumer/test-results/test` must show 6 tests,
+        0 failures, 1 skipped (the disabled scenario 12 adapter test).
+      - Module path: `preflightModulePath` compiles a `module-info.java`
+        that requires every published jar as an automatic module. It
+        fails with "reads package ... from both" when two artifacts share
+        a package.
       - `git status` still shows nothing to commit.
 4. Open a new terminal for the credentials, so they disappear when it
    closes. PowerShell:
