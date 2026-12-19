@@ -596,8 +596,14 @@ public open class Agent<C> internal constructor(
                     }
                     val validationError = validation?.error
                     if (validationError == null) {
-                        if (discarded.isNotEmpty()) {
-                            messages.removeAll { m -> discarded.any { it === m } }
+                        for (discardedMessage in discarded) {
+                            var index = messages.indexOfLast { it === discardedMessage }
+                            if (index < 0) {
+                                index = messages.lastIndexOf(discardedMessage)
+                            }
+                            if (index >= 0 && messages[index] !== effectiveMessage) {
+                                messages.removeAt(index)
+                            }
                         }
                         val startMessage = repairStartMessage
                         if (startMessage != null) {

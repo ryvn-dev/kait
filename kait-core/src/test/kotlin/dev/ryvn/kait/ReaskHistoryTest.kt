@@ -51,4 +51,32 @@ class ReaskHistoryTest {
         )
     }
 
+    @Test
+    fun `reask feedback dropped when beforeModel copies messages`() = runTest {
+        val checkpointer = InMemoryCheckpointer()
+        val agent = createAgent {
+            model = FakeModel.scripted("bad", "good")
+            this.checkpointer = checkpointer
+            middleware {
+                beforeModel { state ->
+                    state.copy(messages = state.messages.map { message ->
+                        when (message) {
+                            is Message.User -> Message.User(message.text)
+                            is Message.Assistant -> Message.Assistant(message.text, message.toolCalls)
+                            else -> message
+                        }
+                    })
+                }
+                afterModel { state ->
+                    if ((state.messages.lastOrNull() as? Message.Assistant)?.text == "bad") {
+                        reask("feedback-bad")
+                    }
+                    state
+                }
+            }
+        }
+        val result = agent.invoke("q", conversationId = "t1")
+        assertFalse(result.messages.any { it is Message.User && it.text == "feedback-bad" })
+        assertFalse(checkpointer.load("t1").any { it is Message.User && it.text == "feedback-bad" })
+    }
 }
