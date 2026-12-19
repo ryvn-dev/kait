@@ -2,9 +2,13 @@
 
 The built-in JSON and SSE routes map a run failure to an HTTP status
 and a structured error body `{error: {type, message, retryable,
-code}}`. The SSE stream sends the same body as its terminal `error`
-event. This table is checked against `kaitHttpError` by
-`KtorErrorTableTest`, so the two cannot drift.
+code}}`. On the SSE route a failure after streaming has started
+sends the same body as its terminal `error` event (the HTTP status
+is already 200; the mapped status is inside the event body), while
+a failure before streaming starts returns the JSON body with the
+mapped status. Cancellation and client disconnect produce no error
+body or event. `KtorErrorTableTest` checks every row of this table
+against `kaitHttpError`.
 
 Explicit mappings by KAIT code:
 
@@ -42,6 +46,10 @@ returns HTTP 500, error type `internal_error`, no code, and no
 internal detail.
 
 Request-level failures before a run starts: missing authentication
-returns HTTP 401 `unauthorized`; a malformed body, blank message,
-or invalid conversation id returns HTTP 400 `bad_request`. Neither
-is retryable.
+returns HTTP 401 `unauthorized` (unless anonymous access is
+allowed); a malformed body, unknown JSON field, blank message, or
+invalid conversation id (over 128 characters or containing control
+characters) returns HTTP 400 `bad_request`. A blank conversation id
+is not invalid: the turn is stateless. A principal resolver that
+throws, or a principal over 256 characters, returns HTTP 500
+`internal_error`. None of these is retryable.
