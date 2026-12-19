@@ -1303,10 +1303,28 @@ private fun extractJsonObject(text: String): String? {
 
 private fun hasSecondJsonObject(text: String): Boolean {
     val first = jsonObjectRange(text, 0) ?: return false
-    return jsonObjectRange(text, first.last + 1) != null
+    var from = first.last + 1
+    while (true) {
+        val candidate = jsonObjectRange(text, from, requireBalanced = true)
+        if (candidate == null) {
+            val start = text.indexOf('{', from)
+            if (start < 0) return false
+            from = start + 1
+            continue
+        }
+        val parsed = runCatching {
+            structuredJson.parseToJsonElement(text.substring(candidate))
+        }.getOrNull()
+        if (parsed is kotlinx.serialization.json.JsonObject) return true
+        from = candidate.first + 1
+    }
 }
 
-private fun jsonObjectRange(text: String, from: Int): IntRange? {
+private fun jsonObjectRange(
+    text: String,
+    from: Int,
+    requireBalanced: Boolean = false,
+): IntRange? {
     val start = text.indexOf('{', from)
     if (start < 0) return null
     var depth = 0
@@ -1325,7 +1343,7 @@ private fun jsonObjectRange(text: String, from: Int): IntRange? {
             }
         }
     }
-    return start until text.length
+    return if (requireBalanced) null else start until text.length
 }
 
 private fun repairMessage(validation: StructuredValidation): String = when {

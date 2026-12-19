@@ -169,4 +169,33 @@ class StructuredRepairTest {
         }
         assertEquals(StructuredOutputFailure.Schema, error.causeKind, error.message)
     }
+
+    @Test
+    fun trailingProseWithABraceGroupIsNotSeveralObjects() = runTest {
+        val model = FakeModel.scripted(
+            "{\"label\":\"positive\",\"score\":0.9}\n" +
+                "The reply follows the {label, score} shape.",
+        )
+        val agent = createAgent {
+            this.model = model
+            retries = 0
+            structuredRepairAttempts = 0
+        }
+        assertEquals(0.9, agent.invoke<SchemaLabel>("Classify").score)
+        assertEquals(1, model.requests.size)
+    }
+
+    @Test
+    fun trailingProseWithAnUnbalancedBraceIsNotSeveralObjects() = runTest {
+        val model = FakeModel.scripted(
+            "{\"label\":\"positive\",\"score\":0.9}\nSee the {label field.",
+        )
+        val agent = createAgent {
+            this.model = model
+            retries = 0
+            structuredRepairAttempts = 0
+        }
+        assertEquals(0.9, agent.invoke<SchemaLabel>("Classify").score)
+        assertEquals(1, model.requests.size)
+    }
 }

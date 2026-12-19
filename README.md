@@ -762,6 +762,9 @@ decoded strictly, so unquoted keys or trailing commas count as a
 syntax failure, and unknown keys fail as a schema mismatch. A reply
 with several JSON objects (an example next to the answer, say) is
 never guessed at: it is a syntax failure and takes a correction turn.
+A brace group in trailing prose that is not itself a balanced,
+parseable JSON object (`{label, score}`, say) does not count as a
+second object.
 The correction turn names what went wrong: no JSON object, several
 objects, invalid syntax, a schema mismatch, your validator's message, or a
 truncated reply. If the provider truncates the reply
