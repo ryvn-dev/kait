@@ -101,3 +101,7 @@ class dev.ryvn.kait.EventEnvelopeMoreTest = matched only
 class dev.ryvn.kait.TenantIsolationTest = approval/guardrail/budget
 class dev.ryvn.kait.CanonicalHashPropertyTest = matched only
 class dev.ryvn.kait.ktor.RouteValidationTest = matched only
+class dev.ryvn.kait.ApprovalAndBudgetContractTest = matched only
+class dev.ryvn.kait.ktor.ChatDtoContractTest = matched only
+class dev.ryvn.kait.middleware.MiddlewareValidationTest = matched only
+class dev.ryvn.kait.test.FakeModelContractTest = matched only
