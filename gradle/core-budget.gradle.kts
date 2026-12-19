@@ -1,6 +1,8 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 
 val coreDependencyBudget = setOf(
     "org.jetbrains.kotlin:kotlin-stdlib",
@@ -174,5 +176,63 @@ project(":kait-middleware") {
         }
 
         tasks.matching { it.name == "check" }.configureEach { dependsOn(checkMiddlewareBudget) }
+    }
+}
+
+// Providers, middleware, stores and the test kit are written against kait-api;
+// only their tests may run on the default runtime in kait-core.
+val apiOnlyModules = rootProject.subprojects
+    .filter { it.parent == rootProject && it.name.startsWith("kait-") && it.name !in setOf("kait-api", "kait-core") }
+    .map { it.path }
+    .sorted()
+extra["apiOnlyModules"] = apiOnlyModules
+
+fun pathToProject(root: ResolvedComponentResult, target: String): List<String>? {
+    val parents = mutableMapOf<ResolvedComponentResult, ResolvedComponentResult?>(root to null)
+    val queue = ArrayDeque(listOf(root))
+    while (queue.isNotEmpty()) {
+        val component = queue.removeFirst()
+        if ((component.id as? ProjectComponentIdentifier)?.projectPath == target) {
+            return generateSequence(component) { parents[it] }.map { it.id.displayName }.toList().reversed()
+        }
+        component.dependencies.filterIsInstance<ResolvedDependencyResult>().map { it.selected }.filter { it !in parents }.forEach {
+            parents[it] = component
+            queue += it
+        }
+    }
+    return null
+}
+
+apiOnlyModules.forEach { modulePath ->
+    project(modulePath) {
+        val moduleName = name
+        pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+            val mainGraphs = listOf("compileClasspath", "runtimeClasspath").associateWith { configuration ->
+                configurations.named(configuration).flatMap { it.incoming.resolutionResult.rootComponent }
+            }
+
+            val checkApiOnly = tasks.register("checkApiOnly") {
+                group = "verification"
+                description = "Fails when the main code of $moduleName depends on kait-core instead of kait-api."
+                doLast {
+                    val paths = mainGraphs.mapNotNull { (configuration, graph) ->
+                        pathToProject(graph.get(), ":kait-core")?.let { "  $configuration: ${it.joinToString(" -> ")}" }
+                    }
+                    if (paths.isNotEmpty()) {
+                        throw GradleException(
+                            buildString {
+                                appendLine("$moduleName main code depends on kait-core, the default runtime:")
+                                paths.forEach { appendLine(it) }
+                                append("Depend on project(\":kait-api\") and keep project(\":kait-core\") in testImplementation only. ")
+                                append("If main code needs a runtime type, move that contract into kait-api.")
+                            },
+                        )
+                    }
+                    logger.lifecycle("$moduleName main code depends on kait-api only, not kait-core.")
+                }
+            }
+
+            tasks.matching { it.name == "check" }.configureEach { dependsOn(checkApiOnly) }
+        }
     }
 }

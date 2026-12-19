@@ -269,12 +269,13 @@ val preflightModulePath = tasks.register("preflightModulePath") {
 
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, ABI dumps of every library module, documentation snippets against compiled sources, the module manifest, local publish, a Java module-path check of the published jars, and a consumer smoke test."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, documentation snippets against compiled sources, the module manifest, local publish, a Java module-path check of the published jars, and a consumer smoke test."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
     dependsOn(":kait-api:checkCoreBudget")
     dependsOn(":kait-core:checkCoreBudget")
     dependsOn(":kait-middleware:checkMiddlewareBudget")
+    dependsOn((rootProject.extra["apiOnlyModules"] as List<*>).map { "$it:checkApiOnly" })
     dependsOn(publishedModules.keys.map { "$it:checkKotlinAbi" })
     dependsOn("checkDocSnippets")
     dependsOn("checkModuleManifest")
