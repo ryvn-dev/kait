@@ -1012,9 +1012,30 @@ artifact is published with the alpha release.
 
 ## Requirements
 
-- JDK 17+
-- Kotlin 2.x
+- Java 17 bytecode; tested on JDK 21 only
+- Kotlin 2.5 (built and tested with 2.5.0)
 - Gradle (Kotlin DSL recommended)
+
+See [docs/compatibility.md](docs/compatibility.md) for what is tested
+and what the API promises.
+
+## Documentation
+
+- [docs/production.md](docs/production.md): middleware hooks, budgets,
+  guardrails, tool limits, observability, and long conversations.
+- [docs/stores.md](docs/stores.md): the experimental JDBC conversation
+  store.
+- [docs/ktor-errors.md](docs/ktor-errors.md): how `kait-ktor` maps
+  errors to HTTP responses.
+- [docs/compatibility.md](docs/compatibility.md): tested JDK and Kotlin
+  versions, stable and experimental API, how breaking changes are
+  announced.
+- [docs/limitations.md](docs/limitations.md): what Kait does not do in
+  this release.
+- [docs/acceptance-scenarios.md](docs/acceptance-scenarios.md): the
+  runtime scenarios and the tests that track them.
+- API reference: run `./gradlew apiDocs` and open
+  `build/api-docs/index.html`.
 
 ## Roadmap
 
