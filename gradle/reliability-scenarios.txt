@@ -73,3 +73,4 @@ class dev.ryvn.kait.store.jdbc.SqliteConversationStoreContractTest = matched onl
 class dev.ryvn.kait.store.jdbc.PostgresConversationStoreContractTest = matched only
 class dev.ryvn.kait.store.jdbc.JdbcStoreFormatAndSchemaTest = matched only
 class dev.ryvn.kait.store.jdbc.StoresDocExampleTest = matched only
+class dev.ryvn.kait.middleware.RejectedTurnHistoryTest = approval/guardrail/budget
