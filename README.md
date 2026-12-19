@@ -168,7 +168,10 @@ only on success, and its `finishReason` may be `Length` for
 truncated output. Retries never replay a streaming model call after
 the first chunk has been emitted — tokens already delivered cannot
 be retracted, so a mid-stream failure surfaces instead of
-duplicating text. Exceptions thrown by your collector propagate
+duplicating text. With `streamOnlyAcceptedText = true` no `Token`
+has been emitted while text is held for `afterModel`, so a
+mid-stream failure can still retry and only the accepted text is
+sent. Exceptions thrown by your collector propagate
 as-is and are not retried. Tool errors are `ToolFinished` events
 with `isError = true`, not throws, unless `throwOnToolError` is
 set. Cancelling the collecting coroutine (for example on client
@@ -199,7 +202,7 @@ an injected client's own timeouts are yours to configure.
 | | Behaviour |
 |---|---|
 | `timeout` | One deadline for the whole run, from waiting for a busy `conversationId` to saving history: every model call, retry, tool, and structured repair. On expiry the run throws `KaitTimeoutException`; `afterAgent` cleanup still runs first, so the call can return up to `cleanupTimeout` later. |
-| Retried errors | `RateLimitException` (429; waits `Retry-After`, at most 60 s) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, cancellation, or a stream after its first chunk. |
+| Retried errors | `RateLimitException` (429; waits `Retry-After`, at most 60 s) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, cancellation, or a stream after its first `Token` (held text under `streamOnlyAcceptedText` can still retry). |
 | Count | `retries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run; `summarizationMiddleware` requests are not counted. |
 | Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. Only a retry middleware registered directly replaces it: one wrapped inside your own middleware adds a second retry around the built-in one, so set `retries = 0` then. |
 | Your own retry loop | Set `retries = 0`, or each attempt of your loop makes up to `retries + 1` provider requests. |
@@ -428,7 +431,7 @@ Lower-level types a reusable middleware may meet:
 Built-in middleware ships as factory functions, each tied to a
 production need: `retryMiddleware()` (429/5xx/network retries with
 jittered backoff — already on by default via `retries`; never
-replays a stream after its first chunk),
+replays a stream after its first `Token`),
 `modelCallLimitMiddleware(limit)` (cost guardrail; counts every
 logical model call per run; built-in retries repeat
 only the provider call inside it, capped by `maxProviderAttempts`), and

@@ -917,9 +917,8 @@ public open class Agent<C> internal constructor(
                     if (chunk.textDelta.isNotEmpty()) {
                         text.append(chunk.textDelta)
                         if (!streamOnlyAcceptedText) {
+                            currentCoroutineContext()[StreamEmission]?.emitted?.set(true)
                             emit(AgentEvent.Token(chunk.textDelta))
-                            currentCoroutineContext()[StreamEmission]
-                                ?.emitted?.set(true)
                         }
                     }
                     chunk.refusalDelta?.let { refusal.append(it) }

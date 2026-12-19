@@ -3,6 +3,9 @@ package dev.ryvn.kait
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import java.util.concurrent.atomic.AtomicInteger
@@ -74,6 +77,38 @@ class StreamCorrectnessTest {
         assertTrue(error.perModelCall)
         assertEquals(1.seconds, error.timeout)
         assertEquals(2, attempts.get())
+    }
+
+    @Test
+    fun heldTextDoesNotBlockMidStreamRetry() = runTest {
+        val calls = AtomicInteger(0)
+        val model = object : ChatModel {
+            override suspend fun complete(request: ModelRequest): ModelResponse =
+                error("unused")
+
+            override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+                if (calls.incrementAndGet() == 1) {
+                    emit(ModelChunk(textDelta = "partial "))
+                    throw ProviderException(503, "provider unavailable")
+                }
+                emit(ModelChunk(textDelta = "good"))
+                emit(ModelChunk(finishReason = FinishReason.Stop))
+            }
+        }
+        val agent = createAgent {
+            this.model = model
+            streamOnlyAcceptedText = true
+        }
+        val events = agent.stream("hi").toList()
+        assertEquals(2, calls.get())
+        assertEquals(
+            listOf("good"),
+            events.filterIsInstance<AgentEvent.Token>().map { it.text },
+        )
+        assertEquals(
+            "good",
+            events.filterIsInstance<AgentEvent.Completed>().single().text,
+        )
     }
 
     @Test
