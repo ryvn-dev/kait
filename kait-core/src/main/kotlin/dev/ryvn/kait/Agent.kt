@@ -23,6 +23,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.serializer
 import kotlin.time.Duration
@@ -70,6 +76,7 @@ public class KaitRunScope<C> internal constructor(
     public val tools: ManagedTools,
     private val usageOf: () -> Usage,
     private val modelCalls: RunModelCalls,
+    private val durable: DurableRunState? = null,
 ) {
     /** Usage recorded by managed model calls in this scope so far. */
     public fun usage(): Usage = usageOf()
@@ -78,13 +85,104 @@ public class KaitRunScope<C> internal constructor(
     @ExperimentalKaitApi
     public suspend fun <T> child(block: suspend KaitRunScope<C>.() -> T): T {
         val child = KaitRunScope<C>(
-            java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls,
+            java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable,
         )
         val parentAttempts = currentCoroutineContext()[KaitRun]?.providerAttempts
         return withContext(
             KaitRun(child.runId, modelCalls, parentAttempts ?: java.util.concurrent.atomic.AtomicInteger(0)),
         ) { child.block() }
     }
+
+    /**
+     * Experimental durable step: records intent in the execution store before
+     * running [block], then its confirmed result or failure. A completed step
+     * returns the stored result without running [block] again; a failed step
+     * rethrows [DurableStepFailedException]; a step left started has an unknown
+     * outcome and throws [ExecutionConflictException] instead of running again.
+     * Cancellation mid-block leaves the step started. Requires a scope opened
+     * with an execution store and a stable run id.
+     */
+    @ExperimentalKaitApi
+    public suspend fun <T> durableStep(
+        id: String,
+        version: Int,
+        serializer: KSerializer<T>,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T {
+        val state = durable ?: throw KaitConfigurationException(
+            "KAIT-E210",
+            "durableStep '$id' needs an execution store, but this run scope has none, so nothing " +
+                "would be recorded. Open the scope with runScope(context, executionStore, runId) " +
+                "using a stable run id.",
+        )
+        val key = StepKey(id, version)
+        state.mutex.withLock {
+            val stored = state.store.loadRun(state.runId)
+            if (stored == null) {
+                state.version = state.store.saveRun(
+                    state.runId, RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION,
+                )
+            } else {
+                if (state.version == RunSnapshot.NO_VERSION) state.version = stored.run.version
+                when (val record = stored.step(key)) {
+                    is StepRecord.Completed -> return Json.decodeFromJsonElement(
+                        serializer, record.result.jsonObject.getValue("result"),
+                    )
+                    is StepRecord.Failed -> throw DurableStepFailedException(
+                        state.runId, key,
+                        record.error.jsonObject["message"]?.jsonPrimitive?.content ?: "recorded failure",
+                    )
+                    is StepRecord.Started -> throw ExecutionConflictException(
+                        state.runId, ExecutionConflictReason.StepOutcomeUnknown,
+                        expectedVersion = state.version, actualVersion = stored.run.version, step = key,
+                    )
+                    null -> Unit
+                }
+            }
+            state.version = state.store.startStep(
+                state.runId, key,
+                buildJsonObject { put("step", id); put("version", version) },
+                state.version,
+            )
+        }
+        val result = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            state.mutex.withLock {
+                state.version = state.store.failStep(
+                    state.runId, key,
+                    buildJsonObject {
+                        put("v", 1)
+                        put("type", e::class.qualifiedName ?: "Throwable")
+                        put("message", e.message ?: e.toString())
+                    },
+                    state.version,
+                )
+            }
+            throw e
+        }
+        state.mutex.withLock {
+            state.version = state.store.completeStep(
+                state.runId, key,
+                buildJsonObject {
+                    put("v", 1)
+                    put("result", Json.encodeToJsonElement(serializer, result))
+                },
+                state.version,
+            )
+        }
+        return result
+    }
+
+    /** Experimental durable step with the serializer for [T] inferred; see the serializer overload. */
+    @ExperimentalKaitApi
+    public suspend inline fun <reified T> durableStep(
+        id: String,
+        version: Int,
+        noinline block: suspend KaitRunScope<C>.() -> T,
+    ): T = durableStep(id, version, serializer<T>(), block)
 
     /** Bounds [block] by [timeout]; expiry throws [KaitTimeoutException]. */
     @ExperimentalKaitApi
@@ -97,6 +195,15 @@ public class KaitRunScope<C> internal constructor(
         if (!currentCoroutineContext().isActive) throw e
         throw KaitTimeoutException(timeout)
     }
+}
+
+@OptIn(ExperimentalKaitApi::class)
+internal class DurableRunState(
+    val store: ExecutionStore,
+    val runId: String,
+) {
+    val mutex: Mutex = Mutex()
+    var version: Long = RunSnapshot.NO_VERSION
 }
 
 @KaitDsl
@@ -526,8 +633,27 @@ public open class Agent<C> internal constructor(
     public suspend fun <T> runScope(
         context: C,
         block: suspend KaitRunScope<C>.() -> T,
+    ): T = runScopeImpl(context, null, null, block)
+
+    /**
+     * Experimental: run scope backed by [executionStore] under the stable
+     * [runId], so [KaitRunScope.durableStep] can resume across processes.
+     */
+    @ExperimentalKaitApi
+    public suspend fun <T> runScope(
+        context: C,
+        executionStore: ExecutionStore,
+        runId: String,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T = runScopeImpl(context, executionStore, runId, block)
+
+    private suspend fun <T> runScopeImpl(
+        context: C,
+        executionStore: ExecutionStore?,
+        durableRunId: String?,
+        block: suspend KaitRunScope<C>.() -> T,
     ): T {
-        val id = java.util.UUID.randomUUID().toString()
+        val id = durableRunId ?: java.util.UUID.randomUUID().toString()
         val usage = java.util.concurrent.atomic.AtomicReference(Usage())
         val modelCalls = runModelCalls(context)
         fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
@@ -565,6 +691,7 @@ public open class Agent<C> internal constructor(
             },
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,
+            durable = executionStore?.let { DurableRunState(it, id) },
         )
         val body: suspend () -> T = {
             try {
@@ -1818,4 +1945,12 @@ public class SimpleAgent internal constructor(
     public suspend fun <T> runScope(
         block: suspend KaitRunScope<Unit>.() -> T,
     ): T = runScope(Unit, block)
+
+    /** Experimental: store-backed run scope; see [Agent.runScope]. */
+    @ExperimentalKaitApi
+    public suspend fun <T> runScope(
+        executionStore: ExecutionStore,
+        runId: String,
+        block: suspend KaitRunScope<Unit>.() -> T,
+    ): T = runScope(Unit, executionStore, runId, block)
 }
