@@ -5,6 +5,7 @@ public class dev/ryvn/kait/Agent {
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun manifest ()Lkotlinx/serialization/json/JsonObject;
 	public final fun manifestJson ()Ljava/lang/String;
+	public final fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stream (Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun stream (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }
@@ -327,6 +328,15 @@ public final class dev/ryvn/kait/KaitRun : kotlin/coroutines/AbstractCoroutineCo
 public final class dev/ryvn/kait/KaitRun$Key : kotlin/coroutines/CoroutineContext$Key {
 }
 
+public final class dev/ryvn/kait/KaitRunScope {
+	public final fun child (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getModel ()Ldev/ryvn/kait/ManagedModel;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getTools ()Ldev/ryvn/kait/ManagedTools;
+	public final fun usage ()Ldev/ryvn/kait/Usage;
+	public final fun withDeadline-KLykuaI (JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/KaitTimeoutException : dev/ryvn/kait/KaitException {
 	public synthetic fun <init> (JLjava/lang/Throwable;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLjava/lang/Throwable;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -336,6 +346,23 @@ public final class dev/ryvn/kait/KaitTimeoutException : dev/ryvn/kait/KaitExcept
 
 public final class dev/ryvn/kait/LimitExceededException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/ryvn/kait/ManagedModel {
+	public final fun complete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun complete (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/ManagedTool {
+	public final fun call (Lkotlinx/serialization/json/JsonObject;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getParameters ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getWrites ()Z
+}
+
+public final class dev/ryvn/kait/ManagedTools {
+	public final fun call (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/MaxStepsExceededException : dev/ryvn/kait/KaitException {
@@ -666,6 +693,7 @@ public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
 public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun runScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stream (Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun stream$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }
@@ -921,7 +949,11 @@ public final class dev/ryvn/kait/ToolTimeoutException : dev/ryvn/kait/KaitExcept
 public final class dev/ryvn/kait/ToolsBuilder {
 	public fun <init> ()V
 	public final fun add (Ldev/ryvn/kait/Tool;)V
+	public final fun addAll (Ljava/util/List;)V
 	public final fun build ()Ljava/util/List;
+	public final fun buildManaged ()Ljava/util/List;
+	public final fun externalTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function4;)V
+	public static synthetic fun externalTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
 	public final fun registerReadTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function3;)V
 	public final fun registerWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function4;)V
 }
