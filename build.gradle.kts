@@ -1,4 +1,8 @@
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.KotlinJvm
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
+import com.vanniktech.maven.publish.SourcesJar
+import org.jetbrains.dokka.gradle.DokkaExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
 
@@ -6,6 +10,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.maven.publish) apply false
+    alias(libs.plugins.dokka)
 }
 
 allprojects {
@@ -26,7 +31,10 @@ val publishedModules = mapOf(
     ":kait-test" to "FakeModel and test helpers for testing Kait agents offline.",
 )
 
-val buildableModules = subprojects.filter { it.buildFile.exists() }
+val documentedModules = publishedModules.keys - ":kait"
+val dokkaExperimentalMarker = ":dokka-experimental"
+
+val buildableModules = subprojects.filter { it.buildFile.exists() && it.path != dokkaExperimentalMarker }
 
 val preflightRepository = layout.buildDirectory.dir("preflight-repo")
 
@@ -78,6 +86,21 @@ configure(subprojects.filter { it.path in publishedModules }) {
             @OptIn(ExperimentalAbiValidation::class)
             abiValidation()
         }
+        configure<MavenPublishBaseExtension> {
+            configure(KotlinJvm(javadocJar = JavadocJar.Javadoc(), sourcesJar = SourcesJar.Sources()))
+        }
+        if (path in documentedModules) {
+            apply(plugin = "org.jetbrains.dokka")
+            dependencies { "dokkaPlugin"(project(dokkaExperimentalMarker)) }
+            configure<DokkaExtension> {
+                dokkaSourceSets.configureEach {
+                    sourceLink {
+                        localDirectory.set(file("src/main/kotlin"))
+                        remoteUrl("https://github.com/ryvn-dev/kait/blob/main/${project.name}/src/main/kotlin")
+                    }
+                }
+            }
+        }
     }
 
     configure<MavenPublishBaseExtension> {
@@ -123,6 +146,36 @@ configure(subprojects.filter { it.path in publishedModules }) {
 
     tasks.matching { it.name == "publishAllPublicationsToPreflightRepository" }.configureEach {
         dependsOn(cleanPreflightRepository)
+    }
+}
+
+dokka {
+    moduleName.set("Kait")
+    dokkaPublications.named("html") {
+        outputDirectory.set(layout.buildDirectory.dir("api-docs"))
+    }
+}
+
+dependencies {
+    documentedModules.forEach { dokka(project(it)) }
+    dokkaPlugin(project(dokkaExperimentalMarker))
+}
+
+tasks.register("apiDocs") {
+    group = "documentation"
+    description = "Writes the API reference for the published modules to build/api-docs (Dokka HTML). Not part of preflight."
+    val site = layout.buildDirectory.dir("api-docs")
+    dependsOn("dokkaGeneratePublicationHtml")
+    doLast {
+        val root = site.get().asFile
+        val pages = root.walkTopDown().filter { it.isFile && it.extension == "html" }.toList()
+        val marker = "builtin\">ExperimentalKaitApi</span></a>"
+        val marked = pages.filter { marker in it.readText() }
+        val probe = root.resolve("kait-core/dev.ryvn.kait/-kait-run/attributes.html")
+        if (probe !in marked) {
+            throw GradleException("API reference does not show @ExperimentalKaitApi on ${probe.relativeTo(rootDir).invariantSeparatorsPath}; check that gradle/dokka-experimental is on the dokkaPlugin classpath.")
+        }
+        logger.lifecycle("API reference: ${pages.size} pages in build/api-docs, ${marked.size} show @ExperimentalKaitApi. Open build/api-docs/index.html.")
     }
 }
 

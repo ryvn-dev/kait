@@ -39,6 +39,9 @@ machine-readable summary.
 ```
 
 - JDK 17 target, Kotlin 2.5.0, Gradle wrapper pinned in the repo.
+- API reference: `./gradlew apiDocs` writes Dokka HTML for the
+  published modules to `build/api-docs`; experimental declarations
+  show `@ExperimentalKaitApi`. It is not part of `preflight`.
 - Modules: `kait-core`, `kait-middleware`, `kait-openai`, `kait-ktor`, `kait-mcp` (experimental MCP adapter on the official Kotlin SDK; imported tools are read-only only when declared in code, others write-gated deny-by-default; experimental and unpublished for the alpha, not in the default artifact),
   `kait-store-jdbc` (experimental JDBC conversation store, SQLite/PostgreSQL; experimental and unpublished for the alpha, not in the default artifact), `kait-test`, `examples/*`, `preflight/consumer`.
 - `examples/live-test` needs a real API key via `OPENAI_API_KEY`
