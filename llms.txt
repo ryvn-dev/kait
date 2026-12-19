@@ -105,7 +105,7 @@ suspend fun main() {
 - `agent.invoke(message, conversationId?)` returns `AgentResult(text,
   messages, usage, finishReason, runId, providerAttempts)`;
   `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
-  ToolFinished, Completed(text, usage, finishReason)); every event carries runId, eventId, sequence, schemaVersion=2. Stream failures throw a typed
+  ToolFinished, Completed(text, usage, finishReason)); every event carries runId, eventId, sequence, schemaVersion=2 (docs/events.md: de-duplicate on eventId, no replay or resume; re-collecting starts a new run). Stream failures throw a typed
   `KaitException` from the flow, including a stream cut before its
   terminal marker; `Completed` means success and may carry
   `finishReason = Length`. Retries never replay a stream after its
@@ -126,6 +126,7 @@ suspend fun main() {
   `StructuredOutputException` (KAIT-E105) with `kind =
   RepairsExhausted`, `attempts`, `field`, `rawReply`, and `causeKind` (`Parse`, `Schema`,
   `Domain`, `Truncated`). Returns only `T`; invokeStructured<T> returns StructuredResult(value, usage, runId).
+- Experimental durable steps: agent.runScope(store, runId) { durableStep<T>("book-room", 1) { ... } } records intent before the block and its result or failure after; a completed step returns the stored result without re-running, a failed step rethrows DurableStepFailedException (KAIT-E127), a step left started is unknown outcome (KAIT-E126) and never re-runs, and cancellation mid-block leaves it started. Bump the step version when the step means something new; a bumped version runs again. See docs/durable-steps.md.
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
@@ -276,6 +277,11 @@ labelled stable / recipes / labs.
 
 - README.md — full guide, comparison table, FAQ
 - docs/production.md — retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
+- docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
+- docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
+- docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
+- docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
+- CHANGELOG.md — Unreleased changes and the Upgrading list of source, binary, and behaviour breaks (nothing tagged or published yet)
 - DESIGN.md — positioning, principles, milestones
 - examples/live-test — real-endpoint smoke test
 - examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
