@@ -31,7 +31,7 @@ milestones, llms.txt for a machine-readable summary.
 - `examples/live-test` needs a real API key via `OPENAI_API_KEY`
   env; never commit keys, never print them.
 - Benchmarks: see `benchmarks/README.md`. Do not publish benchmark
-  numbers without owner approval and a rerun on a quiet machine.
+  numbers without maintainer approval and a rerun on a quiet machine.
 
 ## Module boundaries
 
@@ -56,7 +56,7 @@ milestones, llms.txt for a machine-readable summary.
   line (maxSteps, timeout, retries, maxParallelTools). Changing a
   default requires updating the README defaults table.
 
-## Style rules (owner rulings)
+## Style rules
 
 - Commits: atomic (one logical change each), all-English
   Conventional Commits, imperative mood. No AI co-author trailers or

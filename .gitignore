@@ -1,4 +1,4 @@
-# Local harness (brain, wiki, QA notes) — never tracked, never pushed
+# Local working files — never tracked
 .local/
 
 # Gradle / Kotlin

@@ -53,7 +53,7 @@ Explicit non-goals (at least before 1.0):
 ### Philosophy: correctness by construction (2027 direction)
 
 Adopted as positioning/roadmap direction 2026-12-18; the constraint
-question below remains an open owner decision.
+question below remains an open design decision.
 
 - **Constraint-first, not documentation-first.** Correct usage lives
   in code and toolchain: typed context/tools/outputs, middleware
@@ -84,8 +84,8 @@ question below remains an open owner decision.
   repair rate, patch locality, context/tool cost.
 - **Layering.** Application layer: few, intent-clear, safe-default
   APIs (coding agents' default). Runtime extension layer: deep
-  changes under stricter version contracts. Owner ruling
-  2026-12-18 sets the design target: even the weakest coding agent
+  changes under stricter version contracts. A design decision
+  (2026-12-18) sets the design target: even the weakest coding agent
   can build a highly customised agent easily; weakest-model success
   is the criterion, customization through composition of
   constrained, validated building blocks (write tools, recipes,
@@ -156,7 +156,7 @@ modules earn promotion on evidence.
 
 LangChain (Python) 1.x `create_agent` is a reference point, not
 the identity: Kait does not present itself as mirroring it
-(owner ruling 2026-12-19). Concepts that carry over:
+(design decision, 2026-12-19). Concepts that carry over:
 
 - One entry point that takes a model, tools, a system prompt, and
   middleware.
@@ -440,7 +440,7 @@ Baseline: JDK 17+, Kotlin 2.x (pinned to the current stable at build time),
 Gradle Kotlin DSL + version catalog. SemVer; during 0.x the API may change,
 but every breaking change lands in the CHANGELOG.
 
-### Owner design rulings (2026-12-18)
+### Design decisions (2026-12-18)
 
 - Scenario DX wins over feature parity. Headline scenarios: a
   Ktor/Kotlin developer building a chatbot pursuing speed and
@@ -469,7 +469,7 @@ but every breaking change lands in the CHANGELOG.
 - AEO is factual only: llms.txt/llms-full.txt, public AGENTS.md,
   quotable definition, when-to-use/not, dated comparison, FAQ.
   No manipulative or hidden instruction text, ever.
-- Correctness contracts (Gate A, 2026-12-18). Silent wrong
+- Correctness contracts (2026-12-18). Silent wrong
   behavior is a bug class, not a fallback: malformed or
   non-object tool-argument JSON is carried as
   `ToolCall.argumentsError`, the tool never executes, and the
@@ -503,7 +503,7 @@ but every breaking change lands in the CHANGELOG.
   answer in `exception.result`.
 
 
-### Run state machine contracts (owner ruling 2026-12-18)
+### Run state machine contracts (design decision, 2026-12-18)
 
 | State | Enters when | Side effect | If it fails here | Committed so far |
 |---|---|---|---|---|
@@ -606,20 +606,20 @@ drops under it.
   verification, signing), CHANGELOG, CONTRIBUTING, issue templates,
   native-image smoke check, executable budget gates (below), and
   shipping `llms.txt` / `llms-full.txt` / public `AGENTS.md` (prepared
-  locally 2026-12-18, distinct from the private local harness).
+  2026-12-18).
 
-Executable budget (owner-ratified 2026-12-18, CI-enforced from M4):
+Executable budget (design decision 2026-12-18, CI-enforced from M4):
 cold start <=500 ms JVM fat jar / <=50 ms native p50; simple-invoke
 framework overhead <=25 us p50; idle RSS <=160 MB JVM / <=48 MB
 native; core jar <=250 KB; chatbot fat jar <=20 MB; native binary
 <=50 MB. Core stays reflection-free and native-image friendly.
 
-Repository description (owner-approved 2026-12-18 AX reframe, to
+Repository description (design decision 2026-12-18, to
 apply on GitHub): "Kait — Kotlin AI Toolkit. Build custom LLM
 agents in Kotlin that even the weakest coding agent gets right:
 typed tools, structured output, middleware, streaming. Correctness
-by construction, calm defaults, near-zero overhead." (owner ruling
-2026-12-18: no LangChain mention in the description; comparison
+by construction, calm defaults, near-zero overhead." (design
+decision 2026-12-18: no LangChain mention in the description; comparison
 belongs in the README); topics:
 kotlin, ai-agent, llm, ktor, chatbot, structured-output,
 coroutines, openai, ollama, ai-framework, llm-framework, langchain.
