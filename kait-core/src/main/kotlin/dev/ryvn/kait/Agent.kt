@@ -524,6 +524,7 @@ public open class Agent<C> internal constructor(
         val modelCalls = runModelCalls(context)
         fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
         val step = java.util.concurrent.atomic.AtomicInteger(0)
+        val toolIndex = java.util.concurrent.atomic.AtomicInteger(0)
         val scope = KaitRunScope<C>(
             runId = id,
             model = ManagedModel { messages ->
@@ -551,6 +552,7 @@ public open class Agent<C> internal constructor(
                     context,
                     emit = null,
                     visibleTools = toolsByName.keys,
+                    operationId = operationIdFor(id, step.get(), toolIndex.getAndIncrement()),
                 )
             },
             usageOf = ::scopeUsage,
@@ -932,7 +934,7 @@ public open class Agent<C> internal constructor(
                         )
                     }
                 } else {
-                    executeTools(toolCalls, context, emit, visibleTools.get())
+                    executeTools(toolCalls, context, emit, visibleTools.get(), step)
                 }
                 completedToolCalls += toolCalls.map { it.name }
                 for (toolResult in toolResults) {
@@ -1240,9 +1242,14 @@ public open class Agent<C> internal constructor(
         context: C,
         emit: (suspend (AgentEvent) -> Unit)?,
         visibleTools: Set<String>? = null,
+        step: Int = 0,
     ): List<ToolResult> {
+        val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
+        fun operationId(index: Int): String = operationIdFor(runId, step, index)
         if (calls.size == 1) {
-            return listOf(executeTool(calls.single(), context, emit, visibleTools))
+            return listOf(
+                executeTool(calls.single(), context, emit, visibleTools, operationId(0)),
+            )
         }
         val emitMutex = Mutex()
         val guardedEmit: (suspend (AgentEvent) -> Unit)? = emit?.let { target ->
@@ -1275,13 +1282,20 @@ public open class Agent<C> internal constructor(
             }
             val group = calls.subList(index, end)
             results += if (group.size == 1) {
-                listOf(executeTool(group.single(), context, guardedEmit, visibleTools))
+                listOf(
+                    executeTool(
+                        group.single(), context, guardedEmit, visibleTools, operationId(index),
+                    ),
+                )
             } else {
                 coroutineScope {
-                    group.map { call ->
+                    group.mapIndexed { offset, call ->
                         async {
                             semaphore.withPermit {
-                                executeTool(call, context, guardedEmit, visibleTools)
+                                executeTool(
+                                    call, context, guardedEmit, visibleTools,
+                                    operationId(index + offset),
+                                )
                             }
                         }
                     }.awaitAll()
@@ -1297,6 +1311,7 @@ public open class Agent<C> internal constructor(
         context: C,
         emit: (suspend (AgentEvent) -> Unit)?,
         visibleTools: Set<String>? = null,
+        operationId: String = "",
     ): ToolResult {
         if (call.argumentsError != null) {
             return toolError(
@@ -1316,7 +1331,7 @@ public open class Agent<C> internal constructor(
                 "tool '${call.name}' was not offered in the model request at this step",
             )
             for (mw in middleware) {
-                mw.onToolRejected(ToolCallRequest(call, tool), denial, context)
+                mw.onToolRejected(ToolCallRequest(call, tool, operationId = operationId), denial, context)
             }
             val rejected = finishTool(
                 call, emit,
@@ -1419,7 +1434,7 @@ public open class Agent<C> internal constructor(
             handler = { req -> mw.wrapToolCall(req, context, next) }
         }
         val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
-        val request = ToolCallRequest(call, tool, runId)
+        val request = ToolCallRequest(call, tool, runId, operationId = operationId)
         val result = try {
             val (gatedRequest, denial) = enforcePolicyGate(request, tool, context)
             if (denial != null) {
@@ -1490,7 +1505,8 @@ public open class Agent<C> internal constructor(
             }
             throw e
         }
-        val policy = request.tool.retry as? ToolRetryPolicy.Transient
+        val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
+            ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
             ?: return once()
         var attempt = 0
         while (true) {

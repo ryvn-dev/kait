@@ -105,15 +105,21 @@ public data class ToolCallRequest(
     public val runId: String = "",
     /** Idempotency key declared by the tool, or null when none was declared. */
     public val declaredIdempotencyKey: String? = null,
+    /** Kait-assigned operation identity `runId:step:index`, stable on replay; empty outside a run. */
+    public val operationId: String = "",
 ) {
     /** Name of the tool or entry. */
     public val name: String get() = call.name
     /** Tool call arguments as a JSON object. */
     public val arguments: JsonObject get() = call.arguments
-    /** Declared key when present, else a per-run per-call fallback key. */
+    /** Declared key when present, else the Kait-assigned [operationId]. */
     public val idempotencyKey: String
-        get() = declaredIdempotencyKey ?: "$runId:${call.id}"
+        get() = declaredIdempotencyKey
+            ?: operationId.ifBlank { "$runId:${call.id}" }
 }
+
+internal fun operationIdFor(runId: String, step: Int, index: Int): String =
+    "$runId:$step:$index"
 
 @DslMarker
 /** DSL marker preventing implicit receiver leakage in Kait builders. */
