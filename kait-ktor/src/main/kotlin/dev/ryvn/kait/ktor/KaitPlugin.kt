@@ -29,7 +29,7 @@ internal fun <C> Agent<C>.toHandler(
     stream = { call, message, conversationId -> stream(message, conversationId, context(call)) },
 )
 
-/** Configuration for `install(Kait) { ... }`. */
+/** Configuration for `install(Kait) { ... }`; values are captured at install, so configure it only inside the install block. */
 public class KaitConfig {
     internal var handler: AgentHandler? = null
         private set
@@ -41,7 +41,7 @@ public class KaitConfig {
             handler = value?.toHandler()
         }
 
-    /** Resolves the authenticated principal id; return null when unauthenticated. */
+    /** Resolves the authenticated principal id per request; return null or blank when unauthenticated (401 unless [allowAnonymous]), and a throwing resolver fails the request with 500. */
     public var principalId: (suspend (ApplicationCall) -> String?)? = null
 
     /** Interval between SSE heartbeat comments; defaults to 15 seconds, null disables them, and a non-positive value fails at install. */
@@ -53,7 +53,7 @@ public class KaitConfig {
     /** Sends tool arguments and raw tool results over SSE; hidden by default. */
     public var exposeToolPayloads: Boolean = false
 
-    /** Serves a typed-context [agent], resolving its context from each request with [context]; replaces any plain [agent]. */
+    /** Serves a typed-context [agent], resolving its context from each request with [context]; replaces any plain [agent]. [context] runs per request; its exceptions become a 500 error response and cancellation propagates. */
     public fun <C> agentWithContext(
         agent: Agent<C>,
         context: suspend (ApplicationCall) -> C,
@@ -73,7 +73,7 @@ internal class KaitRuntime(
 
 internal val KaitRuntimeKey = AttributeKey<KaitRuntime>("KaitRuntime")
 
-/** Ktor plugin holding the agent, principal resolver, and SSE settings for [kaitAgent] routes. */
+/** Ktor plugin holding the agent, principal resolver, and SSE settings for [kaitAgent] routes; install throws IllegalArgumentException when heartbeatInterval is non-positive. */
 public val Kait: ApplicationPlugin<KaitConfig> = createApplicationPlugin(
     name = "Kait",
     createConfiguration = ::KaitConfig,

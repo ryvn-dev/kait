@@ -45,7 +45,8 @@ import java.time.ZoneOffset
 /**
  * JUnit 5 contract every [ExecutionStore] must pass; extend it, implement [createStore], and add JUnit 5 to the test
  * classpath. Override [openSameStorage] to return a store on a new connection or data source over the same storage, so
- * the concurrency and restart cases cross instances.
+ * the concurrency and restart cases cross instances. Hooks run on the test thread; [disposeStore] runs after every
+ * case, including failures, and a hook exception fails the case.
  */
 @ExperimentalKaitApi
 public abstract class ExecutionStoreContract {
@@ -63,11 +64,13 @@ public abstract class ExecutionStoreContract {
     private lateinit var store: ExecutionStore
     private val second: ExecutionStore by lazy { openSameStorage(clock) }
 
+    /** Creates the store under test before each contract case; not for direct calls. */
     @BeforeEach
     public fun openStore() {
         store = createStore(clock)
     }
 
+    /** Releases the store after each contract case via [disposeStore]; not for direct calls. */
     @AfterEach
     public fun closeStore() {
         disposeStore()

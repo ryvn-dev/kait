@@ -42,7 +42,11 @@ private class ClientToolCaller(private val client: Client) : McpToolCaller {
  * External metadata is not authorization: a tool is a read tool only when
  * its name is listed in [readOnly] by your code. Every other imported tool
  * is a write tool gated by [allow], which denies by default. [expose]
- * limits which server tools are imported at all.
+ * limits which server tools are imported at all. Throws
+ * IllegalArgumentException when [expose] names a tool the server does not
+ * offer; [readOnly] names are not validated, remote errors surface as
+ * [ToolException] (KAIT-E104), denials as [ToolDeniedException]
+ * (KAIT-E114), and the client and [allow] may be called concurrently.
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(
@@ -106,7 +110,9 @@ internal suspend fun <C> mcpTools(
  * [Server], so external MCP clients can call them. Write tools keep their
  * required allow check: a denied call returns an MCP error result and the
  * handler never runs. [context] is supplied by your server code, never by
- * the remote caller.
+ * the remote caller. [context] is one instance shared by concurrent
+ * calls; handler failures return MCP error results, cancellation
+ * propagates, and invalid tool registration throws at setup.
  */
 @ExperimentalKaitApi
 public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
