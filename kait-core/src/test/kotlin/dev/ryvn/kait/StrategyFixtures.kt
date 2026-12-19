@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import kotlinx.serialization.Serializable
@@ -16,7 +18,7 @@ internal suspend fun <C> planExecuteStrategy(
     executor: Agent<C>,
     goal: String,
     caller: C,
-): Pair<String, Usage> {
+): Pair<String, Usage> = planner.runScope(caller) {
     val planned = planner.invokeStructured<PlanExecutePlan>("Plan: $goal", caller)
     val plan = planned.value
     var usage = planned.usage
@@ -26,7 +28,7 @@ internal suspend fun <C> planExecuteStrategy(
         usage += result.usage
         outcomes += result.text
     }
-    return outcomes.joinToString("; ") to usage
+    outcomes.joinToString("; ") to usage
 }
 
 internal suspend fun <C> reflectionStrategy(
@@ -36,7 +38,7 @@ internal suspend fun <C> reflectionStrategy(
     topic: String,
     caller: C,
     maxRounds: Int = 3,
-): Pair<String, Usage> {
+): Pair<String, Usage> = writer.runScope(caller) {
     var draft = writer.invoke("Draft: $topic", caller)
     var usage = draft.usage
     repeat(maxRounds) {
@@ -47,10 +49,10 @@ internal suspend fun <C> reflectionStrategy(
         val critique = reviewed.value
         if (critique.approved) {
             val published = publisher.invoke("Publish: ${draft.text}", caller)
-            return published.text to usage + published.usage
+            return@runScope published.text to usage + published.usage
         }
         draft = writer.invoke("Revise: ${draft.text}. Feedback: ${critique.feedback}", caller)
         usage += draft.usage
     }
-    return draft.text to usage
+    draft.text to usage
 }
