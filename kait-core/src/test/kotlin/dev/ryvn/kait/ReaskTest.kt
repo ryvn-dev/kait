@@ -211,6 +211,32 @@ class ReaskTest {
     }
 
     @Test
+    fun `reask control flow carries no stack trace or suppression`() = runTest {
+        val captured = mutableListOf<Throwable>()
+        val agent = createAgent {
+            model = FakeModel.scripted("bad one", "bad two", "good")
+            middleware {
+                afterModel { state ->
+                    val answer = state.messages.lastOrNull() as? Message.Assistant
+                    if (answer?.text?.startsWith("bad") == true) {
+                        runCatching { reask("again") }
+                            .exceptionOrNull()?.let { captured += it }
+                    }
+                    state
+                }
+            }
+        }
+        assertEquals("good", agent.invoke("q").text)
+        assertEquals(2, captured.size)
+        assertTrue(captured[0] !== captured[1])
+        for (error in captured) {
+            assertTrue(error.stackTrace.isEmpty(), error.stackTrace.contentToString())
+            error.addSuppressed(RuntimeException("late"))
+            assertTrue(error.suppressed.isEmpty())
+        }
+    }
+
+    @Test
     fun `maxReasks zero fails on the first reask`() = runTest {
         val model = FakeModel.scripted("bad", "good")
         val agent = createAgent {

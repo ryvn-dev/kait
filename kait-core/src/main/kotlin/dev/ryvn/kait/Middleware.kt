@@ -379,8 +379,8 @@ public class ModelTurn internal constructor() {
         } else {
             this.feedback = feedback
         }
-        throw Reasked
+        throw Reasked()
     }
 }
 
-internal object Reasked : RuntimeException()
+internal class Reasked : RuntimeException(null, null, false, false)
