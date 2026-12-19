@@ -2,8 +2,20 @@
 
 Kait is released from a local machine. Building and publishing need
 only a JDK 21 on the `PATH`; the Linux gate before a tag also needs
-Docker. No CI service is involved. Commands are shown for Windows
-(`gradlew.bat`, PowerShell) and macOS/Linux (`./gradlew`).
+Docker. Commands are shown for Windows (`gradlew.bat`, PowerShell) and
+macOS/Linux (`./gradlew`).
+
+CI: GitHub Actions is switched off for this repository, so no CI runs
+today and the gates in step 3 are run by hand. `.github/workflows/ci.yml`
+holds the same Linux gate for the day it is switched on: on
+`ubuntu-latest` with JDK 17 and JDK 21, it runs
+`./gradlew --console=plain preflight scorecard reliabilityTable --continue`
+with a PostgreSQL service container and `KAIT_TEST_POSTGRES_URL` set,
+so the PostgreSQL store contract in `kait-store-jdbc` runs instead of
+being skipped. It reads the repository only, needs no secrets, and
+never publishes. To run that contract by hand, set
+`KAIT_TEST_POSTGRES_URL` to a JDBC URL that carries the credentials,
+for example `jdbc:postgresql://localhost:5432/kait?user=kait&password=kait`.
 
 Artifacts: `io.github.ryvn-dev:kait` (the default dependency: no code
 of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
@@ -119,8 +131,8 @@ Steps 2 and 4 to 12 are owner only.
         Chat Completions endpoint, and builds the default OpenAI
         client. It also runs a third-party strategy built only on the
         public API (acceptance scenario 12, `docs/acceptance-scenarios.md`).
-        `build/preflight-consumer/test-results/test` must show 6 tests,
-        0 failures, 1 skipped (the disabled scenario 12 adapter test).
+        `build/preflight-consumer/test-results/test` must show 7 tests,
+        0 failures, 0 skipped.
       - Module path: `preflightModulePath` compiles a `module-info.java`
         that requires every published jar as an automatic module. It
         fails with "reads package ... from both" when two artifacts share
