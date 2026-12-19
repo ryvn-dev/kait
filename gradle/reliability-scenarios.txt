@@ -55,6 +55,7 @@ class dev.ryvn.kait.HistoryCleanupAndRunEndTest = hook authority
 class dev.ryvn.kait.AgentLoopConformanceTest = matched only
 class dev.ryvn.kait.PlanExecuteConformanceTest = matched only
 class dev.ryvn.kait.ReflectionConformanceTest = matched only
+class dev.ryvn.kait.RunDeadlineTest = timeout
 class dev.ryvn.kait.ManagedStrategyOperationsTest = approval/guardrail/budget
 class dev.ryvn.kait.ktor.RunObservationTest = concurrency on one agent
 class dev.ryvn.kait.RunRegistryTest = concurrency on one agent

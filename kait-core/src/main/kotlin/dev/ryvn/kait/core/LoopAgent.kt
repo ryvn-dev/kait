@@ -83,7 +83,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -209,38 +209,52 @@ internal class LoopAgent<C>(
         context: C,
         newRunId: () -> String,
     ): Flow<AgentEvent> = flow {
-        coroutineScope {
-            val events = Channel<AgentEvent>(Channel.BUFFERED)
-            val producerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
-            val streamRunId = newRunId()
-            val stamper = AgentEventStamper(streamRunId)
-            val producer = launch {
+        val deadline = currentCoroutineContext()[RunDeadline]
+        var held: DisposableHandle? = null
+        try {
+            coroutineScope {
+                val events = Channel<AgentEvent>(Channel.BUFFERED)
+                val producerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+                val streamRunId = newRunId()
+                val stamper = AgentEventStamper(streamRunId)
+                val producer = launch {
+                    try {
+                        val result = run(
+                            message,
+                            conversationId,
+                            context,
+                            structured = null,
+                            emit = { event -> events.send(stamper.stamp(event)) },
+                            runIdOverride = streamRunId,
+                            holdsDeadline = false,
+                        )
+                        events.send(
+                            stamper.stamp(AgentEvent.Completed(result.text, result.usage, result.finishReason)),
+                        )
+                    } catch (e: Throwable) {
+                        producerFailure.set(e)
+                    } finally {
+                        events.close()
+                    }
+                }
+                held = deadline?.hold { cause, _ -> producer.cancel(cause) }
                 try {
-                    val result = run(
-                        message,
-                        conversationId,
-                        context,
-                        structured = null,
-                        emit = { event -> events.send(stamper.stamp(event)) },
-                        runIdOverride = streamRunId,
-                    )
-                    events.send(
-                        stamper.stamp(AgentEvent.Completed(result.text, result.usage, result.finishReason)),
-                    )
+                    for (event in events) emit(event)
                 } catch (e: Throwable) {
-                    producerFailure.set(e)
-                } finally {
-                    events.close()
+                    producer.cancel()
+                    throw e
+                }
+                producer.join()
+                producerFailure.get()?.let { failure ->
+                    throw if (failure is TimeoutCancellationException && deadline != null) {
+                        deadline.timedOut(failure)
+                    } else {
+                        failure
+                    }
                 }
             }
-            try {
-                for (event in events) emit(event)
-            } catch (e: Throwable) {
-                producer.cancel()
-                throw e
-            }
-            producer.join()
-            producerFailure.get()?.let { throw it }
+        } finally {
+            held?.dispose()
         }
     }
 
@@ -317,13 +331,7 @@ internal class LoopAgent<C>(
                 modelCalls.close()
             }
         }
-        if (timeout == null) return body()
-        return try {
-            withTimeout(timeout) { body() }
-        } catch (e: TimeoutCancellationException) {
-            if (!currentCoroutineContext().isActive) throw e
-            throw KaitTimeoutException(timeout)
-        }
+        return withRunDeadline(timeout, body)
     }
 
     private fun runModelCalls(context: C): RunModelCalls = RunModelCalls { request ->
@@ -340,6 +348,7 @@ internal class LoopAgent<C>(
         structured: StructuredSpec?,
         emit: (suspend (AgentEvent) -> Unit)?,
         runIdOverride: String? = null,
+        holdsDeadline: Boolean = true,
     ): AgentResult {
         if (conversationId != null && checkpointer == null) {
             throw KaitConfigurationException(
@@ -368,9 +377,16 @@ internal class LoopAgent<C>(
                 modelCalls.close()
             }
         }
-        if (timeout == null) return scoped()
-        return withTimeoutOrNull(timeout) { scoped() }
-            ?: throw KaitTimeoutException(timeout)
+        val bounded: suspend () -> AgentResult = {
+            if (timeout == null) {
+                scoped()
+            } else {
+                withTimeoutOrNull(timeout) { scoped() } ?: throw KaitTimeoutException(timeout)
+            }
+        }
+        val deadline = currentCoroutineContext()[RunDeadline]
+        if (deadline == null || !holdsDeadline) return bounded()
+        return deadline.nestedRun(bounded)
     }
 
     private suspend fun runLoop(
@@ -705,8 +721,9 @@ internal class LoopAgent<C>(
         }
 
         countModelCalls()
+        val deadlineExpiredAfter = currentCoroutineContext()[RunDeadline]?.expiredAfter
         val timedOut = failure is TimeoutCancellationException &&
-            timeout != null && !currentCoroutineContext().isActive
+            (timeout != null || deadlineExpiredAfter != null) && !currentCoroutineContext().isActive
         val run = currentCoroutineContext()[KaitRun]
         var commitFailure: Throwable? = null
         var committedResult: AgentResult? = null
@@ -745,7 +762,7 @@ internal class LoopAgent<C>(
         var end: RunEnd = when {
             commitFailure != null -> RunEnd.Failed(commitFailure)
             failure == null -> RunEnd.Completed(committedResult!!)
-            timedOut -> RunEnd.Failed(KaitTimeoutException(timeout!!))
+            timedOut -> RunEnd.Failed(KaitTimeoutException(deadlineExpiredAfter ?: timeout!!))
             failure is CancellationException -> RunEnd.Cancelled
             else -> RunEnd.Failed(failure)
         }
