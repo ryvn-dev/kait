@@ -406,6 +406,23 @@ public final class dev/ryvn/kait/ExecutionConflictReason : java/lang/Enum {
 	public static fun values ()[Ldev/ryvn/kait/ExecutionConflictReason;
 }
 
+public final class dev/ryvn/kait/ExecutionGuarantees {
+	public static final field Companion Ldev/ryvn/kait/ExecutionGuarantees$Companion;
+	public fun <init> (ZZZZ)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCancellation ()Z
+	public final fun getDeadline ()Z
+	public final fun getGated ()Z
+	public final fun getMetered ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/ExecutionGuarantees$Companion {
+	public final fun getManaged ()Ldev/ryvn/kait/ExecutionGuarantees;
+	public final fun getUnmanaged ()Ldev/ryvn/kait/ExecutionGuarantees;
+}
+
 public abstract interface class dev/ryvn/kait/ExecutionStore {
 	public abstract fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -523,13 +540,14 @@ public abstract class dev/ryvn/kait/KaitRun : kotlin/coroutines/AbstractCoroutin
 public final class dev/ryvn/kait/KaitRun$Key : kotlin/coroutines/CoroutineContext$Key {
 }
 
-public final class dev/ryvn/kait/KaitRunScope {
-	public final fun child (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun durableStep (Ljava/lang/String;ILkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun getModel ()Ldev/ryvn/kait/ManagedModel;
-	public final fun getRunId ()Ljava/lang/String;
-	public final fun getTools ()Ldev/ryvn/kait/ManagedTools;
-	public final fun usage ()Ldev/ryvn/kait/Usage;
+public abstract class dev/ryvn/kait/KaitRunScope {
+	public fun <init> ()V
+	public abstract fun child (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun durableStep (Ljava/lang/String;ILkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getModel ()Ldev/ryvn/kait/ModelPort;
+	public abstract fun getRunId ()Ljava/lang/String;
+	public abstract fun getTools ()Ldev/ryvn/kait/ToolPort;
+	public abstract fun usage ()Ldev/ryvn/kait/Usage;
 	public final fun withDeadline-KLykuaI (JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -544,11 +562,6 @@ public final class dev/ryvn/kait/LimitExceededException : dev/ryvn/kait/KaitExce
 	public fun <init> (Ljava/lang/String;)V
 }
 
-public final class dev/ryvn/kait/ManagedModel {
-	public final fun complete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun complete (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public final class dev/ryvn/kait/ManagedTool {
 	public final fun call (Lkotlinx/serialization/json/JsonObject;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDescription ()Ljava/lang/String;
@@ -556,10 +569,6 @@ public final class dev/ryvn/kait/ManagedTool {
 	public final fun getParallel ()Z
 	public final fun getParameters ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getWrites ()Z
-}
-
-public final class dev/ryvn/kait/ManagedTools {
-	public final fun call (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/MaxStepsExceededException : dev/ryvn/kait/KaitException {
@@ -760,6 +769,16 @@ public final class dev/ryvn/kait/ModelChunk {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class dev/ryvn/kait/ModelPort {
+	public fun complete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun complete (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getGuarantees ()Ldev/ryvn/kait/ExecutionGuarantees;
+}
+
+public final class dev/ryvn/kait/ModelPort$DefaultImpls {
+	public static fun complete (Ldev/ryvn/kait/ModelPort;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/ModelRefusalException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getRefusal ()Ljava/lang/String;
@@ -809,6 +828,12 @@ public final class dev/ryvn/kait/ModelResponse {
 
 public abstract interface class dev/ryvn/kait/ModelTurn {
 	public abstract fun reask (Ljava/lang/String;)Ljava/lang/Void;
+}
+
+public final class dev/ryvn/kait/PortsKt {
+	public static final fun asUnmanagedPort (Ldev/ryvn/kait/ChatModel;Ljava/lang/Double;)Ldev/ryvn/kait/ModelPort;
+	public static final fun asUnmanagedPort (Ljava/util/List;Ljava/lang/Object;)Ldev/ryvn/kait/ToolPort;
+	public static synthetic fun asUnmanagedPort$default (Ldev/ryvn/kait/ChatModel;Ljava/lang/Double;ILjava/lang/Object;)Ldev/ryvn/kait/ModelPort;
 }
 
 public final class dev/ryvn/kait/ProviderException : dev/ryvn/kait/KaitException {
@@ -1262,6 +1287,12 @@ public final class dev/ryvn/kait/ToolException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getToolName ()Ljava/lang/String;
+}
+
+public abstract interface class dev/ryvn/kait/ToolPort {
+	public abstract fun call (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getGuarantees ()Ldev/ryvn/kait/ExecutionGuarantees;
+	public abstract fun getTools ()Ljava/util/List;
 }
 
 public final class dev/ryvn/kait/ToolResult {

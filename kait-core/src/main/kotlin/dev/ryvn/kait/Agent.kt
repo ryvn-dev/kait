@@ -34,57 +34,20 @@ import kotlinx.serialization.serializer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** Experimental managed model operations inside [KaitRunScope]. */
-@ExperimentalKaitApi
-public class ManagedModel internal constructor(
-    private val completeCall: suspend (List<Message>) -> ModelResponse,
-) {
-    /** One managed model call: middleware, retries, timeout, budget, and usage apply. */
-    public suspend fun complete(messages: List<Message>): ModelResponse =
-        completeCall(messages)
-
-    /** One managed model call with a single user [prompt]. */
-    public suspend fun complete(prompt: String): ModelResponse =
-        completeCall(listOf(Message.User(prompt)))
-}
-
-/** Experimental managed tool operations inside [KaitRunScope]. */
-@ExperimentalKaitApi
-public class ManagedTools internal constructor(
-    private val callTool: suspend (String, kotlinx.serialization.json.JsonObject) -> ToolResult,
-) {
-    /** Calls a registered tool through the same gate as the agent loop. */
-    public suspend fun call(
-        name: String,
-        arguments: kotlinx.serialization.json.JsonObject,
-    ): ToolResult = callTool(name, arguments)
-}
-
-/**
- * Experimental run scope: plain Kotlin strategies use managed model/tool
- * operations without entering the ReAct loop. Agent-level before/after hooks
- * do not run; wrapModelCall/wrapToolCall, gate, budget, timeout, retries,
- * provider-attempt limits, and usage accounting do.
- */
-@ExperimentalKaitApi
-public class KaitRunScope<C> internal constructor(
-    /** Identity of this run scope. */
-    public val runId: String,
-    /** Managed model operations. */
-    public val model: ManagedModel,
-    /** Managed tool operations. */
-    public val tools: ManagedTools,
+@OptIn(ExperimentalKaitApi::class)
+internal class LoopRunScope<C>(
+    override val runId: String,
+    override val model: ModelPort,
+    override val tools: ToolPort,
     private val usageOf: () -> Usage,
     private val modelCalls: RunModelCalls,
     private val durable: DurableRunState? = null,
-) {
-    /** Usage recorded by managed model calls in this scope so far. */
-    public fun usage(): Usage = usageOf()
+) : KaitRunScope<C>() {
+    override fun usage(): Usage = usageOf()
 
-    /** Child scope: new run id, same managed operations and usage meter. */
     @ExperimentalKaitApi
-    public suspend fun <T> child(block: suspend KaitRunScope<C>.() -> T): T {
-        val child = KaitRunScope<C>(
+    override suspend fun <T> child(block: suspend KaitRunScope<C>.() -> T): T {
+        val child = LoopRunScope<C>(
             java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable,
         )
         val parentAttempts = (currentCoroutineContext()[KaitRun] as? LoopRun)?.providerAttempts
@@ -93,17 +56,8 @@ public class KaitRunScope<C> internal constructor(
         ) { child.block() }
     }
 
-    /**
-     * Experimental durable step: records intent in the execution store before
-     * running [block], then its confirmed result or failure. A completed step
-     * returns the stored result without running [block] again; a failed step
-     * rethrows [DurableStepFailedException]; a step left started has an unknown
-     * outcome and throws [ExecutionConflictException] instead of running again.
-     * Cancellation mid-block leaves the step started. Requires a scope opened
-     * with an execution store and a stable run id.
-     */
     @ExperimentalKaitApi
-    public suspend fun <T> durableStep(
+    override suspend fun <T> durableStep(
         id: String,
         version: Int,
         serializer: KSerializer<T>,
@@ -175,27 +129,25 @@ public class KaitRunScope<C> internal constructor(
         }
         return result
     }
-
-    /** Experimental durable step with the serializer for [T] inferred; see the serializer overload. */
-    @ExperimentalKaitApi
-    public suspend inline fun <reified T> durableStep(
-        id: String,
-        version: Int,
-        noinline block: suspend KaitRunScope<C>.() -> T,
-    ): T = durableStep(id, version, serializer<T>(), block)
-
-    /** Bounds [block] by [timeout]; expiry throws [KaitTimeoutException]. */
-    @ExperimentalKaitApi
-    public suspend fun <T> withDeadline(
-        timeout: kotlin.time.Duration,
-        block: suspend KaitRunScope<C>.() -> T,
-    ): T = try {
-        withTimeout(timeout) { block() }
-    } catch (e: TimeoutCancellationException) {
-        if (!currentCoroutineContext().isActive) throw e
-        throw KaitTimeoutException(timeout)
-    }
 }
+
+@OptIn(ExperimentalKaitApi::class)
+private fun managedModelPort(send: suspend (List<Message>) -> ModelResponse): ModelPort =
+    object : ModelPort {
+        override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Managed
+        override suspend fun complete(messages: List<Message>): ModelResponse = send(messages)
+    }
+
+@OptIn(ExperimentalKaitApi::class)
+private fun managedToolPort(
+    specs: List<ToolSpec>,
+    callTool: suspend (String, JsonObject) -> ToolResult,
+): ToolPort =
+    object : ToolPort {
+        override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Managed
+        override val tools: List<ToolSpec> = specs
+        override suspend fun call(name: String, arguments: JsonObject): ToolResult = callTool(name, arguments)
+    }
 
 @OptIn(ExperimentalKaitApi::class)
 internal class DurableRunState(
@@ -623,9 +575,9 @@ public open class Agent<C> internal constructor(
         fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
         val step = java.util.concurrent.atomic.AtomicInteger(0)
         val toolIndex = java.util.concurrent.atomic.AtomicInteger(0)
-        val scope = KaitRunScope<C>(
+        val scope = LoopRunScope<C>(
             runId = id,
-            model = ManagedModel { messages ->
+            model = managedModelPort { messages ->
                 val request = ModelRequest(
                     model = model,
                     messages = requestMessages(
@@ -640,7 +592,7 @@ public open class Agent<C> internal constructor(
                 usage.updateAndGet { it + (providerUsage ?: response.usage ?: Usage()) }
                 response
             },
-            tools = ManagedTools { name, arguments ->
+            tools = managedToolPort(toolSpecs) { name, arguments ->
                 executeTool(
                     ToolCall(
                         id = "scope-${java.util.UUID.randomUUID()}",
