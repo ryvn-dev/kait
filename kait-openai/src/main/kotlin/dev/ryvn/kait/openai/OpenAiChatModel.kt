@@ -276,9 +276,20 @@ public class OpenAiChatModel(
     }
 
     private fun sanitizedCause(e: Exception): Throwable {
-        val message = e.message ?: return e
-        val redacted = redact(message)
-        return if (redacted != message) IllegalStateException(redacted) else e
+        fun rebuild(current: Throwable): Throwable {
+            val cause = current.cause?.let { rebuild(it) }
+            val message = current.message
+            val redacted = message?.let { redact(it) }
+            return if (redacted == message && cause === current.cause) {
+                current
+            } else {
+                IllegalStateException(
+                    "${current.javaClass.simpleName}: ${redacted ?: "no message"}",
+                    cause,
+                )
+            }
+        }
+        return rebuild(e)
     }
 
     private fun summarizeError(bodyText: String): String {
@@ -286,7 +297,7 @@ public class OpenAiChatModel(
         val error = parsed?.get("error")
         val message = error.objectOrNull()?.get("message").stringOrNull()
             ?: error.stringOrNull()
-        return redact((message ?: bodyText).take(300))
+        return if (message == null) bodyDescription(bodyText) else redact(message.take(300))
     }
 
     private fun providerError(error: JsonElement): ProviderException {
@@ -297,7 +308,7 @@ public class OpenAiChatModel(
         val statusCode = errorObject?.get("code").stringOrNull()?.toIntOrNull()
         return ProviderException(
             statusCode = statusCode,
-            message = "Provider sent an error from $messageEndpoint: ${redact(message)}. " +
+            message = "Provider sent an error from $messageEndpoint: ${redact(message.take(300))}. " +
                 "Check the provider status and request, then retry.",
         )
     }

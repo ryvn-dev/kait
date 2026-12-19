@@ -456,4 +456,45 @@ class OpenAiStreamingAndErrorPrivacyTest {
             events.filterIsInstance<AgentEvent.Token>().map { it.text },
         )
     }
+
+    @Test
+    fun `non-2xx body is not quoted in the exception message`() = runTest {
+        val model = openAiPrivacyModel(
+            body = "<html>gateway rejected request: {\"messages\":[\"hello $OPENAI_PRIVACY_MARKER\"]}</html>",
+            status = HttpStatusCode.BadGateway,
+            contentType = "text/html",
+        )
+        val error = assertFailsWith<ProviderException> {
+            model.complete(ModelRequest(model, listOf(Message.User("hello $OPENAI_PRIVACY_MARKER"))))
+        }
+        assertFalse(error.message!!.contains(OPENAI_PRIVACY_MARKER), error.message)
+    }
+
+    @Test
+    fun `endpoint credentials are stripped from the whole cause chain`() = runTest {
+        val engine = MockEngine {
+            throw RuntimeException(
+                "connect failed",
+                java.io.IOException(
+                    "https://user:pass-secret@provider.example/v1/chat/completions?api_key=query-secret",
+                ),
+            )
+        }
+        val model = OpenAiChatModel(
+            apiKey = OPENAI_PRIVACY_KEY,
+            model = "gpt-6-luna",
+            baseUrl = "https://user:pass-secret@provider.example/v1?api_key=query-secret",
+            httpClient = HttpClient(engine) { expectSuccess = false },
+        )
+        val error = assertFailsWith<ProviderException> {
+            model.complete(ModelRequest(model, listOf(Message.User("hello"))))
+        }
+        var current: Throwable? = error
+        val chain = StringBuilder()
+        while (current != null) {
+            chain.append(current.message).append(" | ")
+            current = current.cause
+        }
+        assertFalse(chain.contains("pass-secret") || chain.contains("query-secret"), chain.toString())
+    }
 }
