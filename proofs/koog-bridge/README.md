@@ -56,7 +56,7 @@ Transitive dependencies of note:
 | `Message.System` | `Message.System` | Clean. |
 | `Message.User` text and `TextContentPart` | `Message.User` with `Text` parts | Clean. |
 | `Message.Assistant` text and tool calls | `Message.Assistant` with `Text` and `Tool.Call` parts | Clean. |
-| `Message.ToolResult` | `Message.User` with a `Tool.Result` part | Koog needs the tool name and Kait's result has none. The bridge takes it from the earlier assistant call with the same id; a result without that call fails before any Koog call. |
+| `Message.ToolResult` | `Message.User` with a `Tool.Result` part | The tool name comes from `toolName`, which the Kait loop fills. A result without one fails before any Koog call; a strategy that builds results passes `toolName = call.name`. |
 | Reply `Tool.Call` | `ToolCall` | A null id becomes `koog-call-<index>`. Arguments that do not parse become `{}` with `argumentsError`, never an executable call. |
 | Reply `Reasoning` and other parts | `UnknownContentPart("koog.part", json)` | Carried opaquely and sent back unchanged in the next request. |
 | Input and output token counts | `Usage` | Only when Koog reports both; otherwise `usage` is null. A total alone is not split. |
@@ -105,7 +105,6 @@ asserts each value.
 - `gated` is one flag for the allow check, restrictions and
   `wrapToolCall`, so a port that runs only the allow check must say
   false.
-- `Message.ToolResult` has no tool name.
 - `Tool` and `ToolAdmission` have internal constructors, so the bridge
   registers each Koog tool through `ToolsBuilder.externalTool`.
 - `asUnmanagedPort` maps a write that throws to `Failed`; this bridge

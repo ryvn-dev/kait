@@ -237,7 +237,7 @@ class RejectedTurnHistoryTest {
         val (end, messages) = seenAtRunEnd.last()
         assertIs<RunEnd.Failed>(end)
         assertIs<GuardrailTripwireException>(end.error)
-        assertTrue(Message.ToolResult("c1", "booked") in messages, "the completed write is visible at run end: $messages")
+        assertTrue(Message.ToolResult("c1", "booked", toolName = "book") in messages, "the completed write is visible at run end: $messages")
         val record = listened.single()
         assertEquals("c1", record.toolCallId)
         assertFalse(record.isError)

@@ -1,7 +1,9 @@
-@file:OptIn(ExperimentalKaitApi::class)
+@file:OptIn(ExperimentalKaitApi::class, ExperimentalSerializationApi::class)
 
 package dev.ryvn.kait
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -39,6 +41,13 @@ public sealed interface Message {
         public val text: String,
         /** True when this result or event represents a failure. */
         public val isError: Boolean = false,
+        /**
+         * Name of the tool the model called, or null when not recorded. The
+         * loop fills it; results built by hand or loaded from history saved
+         * before names were recorded have none. Omitted from JSON when null.
+         */
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        public val toolName: String? = null,
     ) : Message
 }
 

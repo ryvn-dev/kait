@@ -31,9 +31,8 @@ internal object KoogMessages {
 
     private val json = Json
 
-    fun toKoog(messages: List<Message>): List<KoogMessage> {
-        val toolNames = mutableMapOf<String, String>()
-        return messages.map { message ->
+    fun toKoog(messages: List<Message>): List<KoogMessage> =
+        messages.map { message ->
             when (message) {
                 is Message.System -> KoogMessage.System(message.text, RequestMetaInfo.Empty)
                 is Message.User -> KoogMessage.User(
@@ -42,7 +41,6 @@ internal object KoogMessages {
                     RequestMetaInfo.Empty,
                 )
                 is Message.Assistant -> {
-                    message.toolCalls.forEach { toolNames[it.id] = it.name }
                     val text = listOf(MessagePart.Text(message.text))
                         .filter { it.text.isNotEmpty() || (message.toolCalls.isEmpty() && message.parts.isEmpty()) }
                     KoogMessage.Assistant(
@@ -52,9 +50,9 @@ internal object KoogMessages {
                     )
                 }
                 is Message.ToolResult -> {
-                    val name = toolNames[message.toolCallId] ?: throw IllegalArgumentException(
-                        "Tool result '${message.toolCallId}' answers no tool call in an earlier assistant message, " +
-                            "and Koog needs the tool name. Send the assistant message with that tool call before its result.",
+                    val name = message.toolName ?: throw IllegalArgumentException(
+                        "Tool result '${message.toolCallId}' has no toolName, and Koog needs the tool name. " +
+                            "Build it as Message.ToolResult(call.id, text, isError, toolName = call.name).",
                     )
                     KoogMessage.User(
                         MessagePart.Tool.Result(message.toolCallId, name, message.text, message.isError),
@@ -63,7 +61,6 @@ internal object KoogMessages {
                 }
             }
         }
-    }
 
     fun fromKoog(reply: KoogMessage.Assistant): ModelResponse {
         val calls = reply.parts.filterIsInstance<MessagePart.Tool.Call>()

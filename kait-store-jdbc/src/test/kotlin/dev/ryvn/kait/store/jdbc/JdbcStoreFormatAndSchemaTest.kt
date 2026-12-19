@@ -59,6 +59,26 @@ class JdbcStoreFormatAndSchemaTest {
     }
 
     @Test
+    fun `a tool result without a name is stored byte for byte as before and old rows still load`() {
+        val stored = """{"format":1,"messages":[{"type":"tool_result","toolCallId":"c1","text":"ok","isError":false}]}"""
+
+        assertEquals(stored, encodePayload(listOf(Message.ToolResult("c1", "ok"))))
+        assertEquals(listOf<Message>(Message.ToolResult("c1", "ok")), decodePayload("c1", stored))
+    }
+
+    @Test
+    fun `a tool result name round trips through the stored payload`() {
+        val named = listOf<Message>(Message.ToolResult("c1", "ok", toolName = "lookup"))
+        val stored = encodePayload(named)
+
+        assertEquals(
+            """{"format":1,"messages":[{"type":"tool_result","toolCallId":"c1","text":"ok","isError":false,"toolName":"lookup"}]}""",
+            stored,
+        )
+        assertEquals(named, decodePayload("c1", stored))
+    }
+
+    @Test
     fun `payload of an unknown format is refused rather than misread`() = runTest {
         val store = JdbcConversationStore(dataSource, JdbcDialect.Sqlite)
         store.createSchema()

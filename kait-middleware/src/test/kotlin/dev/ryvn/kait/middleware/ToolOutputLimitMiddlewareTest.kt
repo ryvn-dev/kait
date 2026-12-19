@@ -52,7 +52,7 @@ class ToolOutputLimitMiddlewareTest {
         }
         val result = agent.invoke("go")
         assertEquals("Done.", result.text)
-        assertEquals(Message.ToolResult("call_1", "x".repeat(10), isError = false), lastToolResult(model))
+        assertEquals(Message.ToolResult("call_1", "x".repeat(10), isError = false, toolName = "lookup"), lastToolResult(model))
     }
 
     @Test
@@ -72,7 +72,7 @@ class ToolOutputLimitMiddlewareTest {
         agent.invoke("go")
         assertEquals(1, runs)
         assertEquals(
-            Message.ToolResult("call_1", truncated("012345678901", 50), isError = false),
+            Message.ToolResult("call_1", truncated("012345678901", 50), isError = false, toolName = "lookup"),
             lastToolResult(model),
         )
     }
@@ -116,8 +116,8 @@ class ToolOutputLimitMiddlewareTest {
         agent.invoke("go")
         assertEquals(
             listOf(
-                Message.ToolResult("call_big", "b".repeat(20), isError = false),
-                Message.ToolResult("call_small", truncated("sssss", 20), isError = false),
+                Message.ToolResult("call_big", "b".repeat(20), isError = false, toolName = "big"),
+                Message.ToolResult("call_small", truncated("sssss", 20), isError = false, toolName = "small"),
             ),
             model.requests.last().messages.filterIsInstance<Message.ToolResult>(),
         )
@@ -146,6 +146,7 @@ class ToolOutputLimitMiddlewareTest {
                 "Error: tool 'lookup' returned 100 characters, over the limit of 40. " +
                     "Call it again with a narrower request.",
                 isError = true,
+                toolName = "lookup",
             ),
             lastToolResult(model),
         )
@@ -160,7 +161,7 @@ class ToolOutputLimitMiddlewareTest {
             middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ErrorResult)) }
         }
         agent.invoke("go")
-        assertEquals(Message.ToolResult("call_1", "Error: boom", isError = true), lastToolResult(model))
+        assertEquals(Message.ToolResult("call_1", "Error: boom", isError = true, toolName = "lookup"), lastToolResult(model))
     }
 
     @Test
@@ -174,7 +175,7 @@ class ToolOutputLimitMiddlewareTest {
             }
             agent.invoke("go")
             assertEquals(
-                Message.ToolResult("call_1", truncated("Error: eee", 37), isError = true),
+                Message.ToolResult("call_1", truncated("Error: eee", 37), isError = true, toolName = "lookup"),
                 lastToolResult(model),
             )
         }

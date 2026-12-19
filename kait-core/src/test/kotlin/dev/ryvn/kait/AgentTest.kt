@@ -53,6 +53,7 @@ class AgentTest {
         val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
         assertEquals("Sunny in Taipei", toolResult.text)
         assertEquals(false, toolResult.isError)
+        assertEquals("get_weather", toolResult.toolName)
         assertEquals(2, fake.requests.size)
         assertEquals("get_weather", fake.requests.first().tools.single().name)
     }
@@ -74,6 +75,7 @@ class AgentTest {
         val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
         assertTrue(toolResult.isError)
         assertTrue(toolResult.text.contains("boom"))
+        assertEquals("explode", toolResult.toolName)
     }
 
     @Test
@@ -86,6 +88,7 @@ class AgentTest {
         val result = agent.invoke("Go")
         assertEquals("Sorry.", result.text)
         assertTrue(result.messages.filterIsInstance<Message.ToolResult>().single().isError)
+        assertEquals("nope", result.messages.filterIsInstance<Message.ToolResult>().single().toolName)
     }
 
     @Test

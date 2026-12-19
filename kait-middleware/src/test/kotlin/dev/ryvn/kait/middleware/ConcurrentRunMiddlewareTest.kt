@@ -92,7 +92,7 @@ class ConcurrentRunMiddlewareTest {
                     Message.Assistant("a3"),
                     Message.User("$thread-u4"),
                     Message.Assistant("", listOf(ToolCall("c-$thread-u4", "lookup", city))),
-                    Message.ToolResult("c-$thread-u4", "pong"),
+                    Message.ToolResult("c-$thread-u4", "pong", toolName = "lookup"),
                     Message.Assistant("reply"),
                 ),
                 checkpointer.load(thread),

@@ -1,4 +1,4 @@
-@file:OptIn(dev.ryvn.kait.ExperimentalKaitApi::class)
+@file:OptIn(dev.ryvn.kait.ExperimentalKaitApi::class, kotlinx.serialization.ExperimentalSerializationApi::class)
 
 package dev.ryvn.kait.store.jdbc
 
@@ -7,6 +7,7 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.contentPartFromJson
 import dev.ryvn.kait.toJson
 import dev.ryvn.kait.ToolCall
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -45,7 +46,12 @@ private sealed interface StoredMessage {
 
     @Serializable
     @SerialName("tool_result")
-    data class ToolResult(val toolCallId: String, val text: String, val isError: Boolean) : StoredMessage
+    data class ToolResult(
+        val toolCallId: String,
+        val text: String,
+        val isError: Boolean,
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val toolName: String? = null,
+    ) : StoredMessage
 }
 
 @Serializable
@@ -77,7 +83,7 @@ private fun Message.toStored(): StoredMessage = when (this) {
         toolCalls.map { StoredToolCall(it.id, it.name, it.arguments, it.argumentsError) },
         parts.map { it.toJson() },
     )
-    is Message.ToolResult -> StoredMessage.ToolResult(toolCallId, text, isError)
+    is Message.ToolResult -> StoredMessage.ToolResult(toolCallId, text, isError, toolName)
 }
 
 private fun StoredMessage.toMessage(): Message = when (this) {
@@ -88,5 +94,5 @@ private fun StoredMessage.toMessage(): Message = when (this) {
         toolCalls.map { ToolCall(it.id, it.name, it.arguments, it.argumentsError) },
         parts.map { contentPartFromJson(it) },
     )
-    is StoredMessage.ToolResult -> Message.ToolResult(toolCallId, text, isError)
+    is StoredMessage.ToolResult -> Message.ToolResult(toolCallId, text, isError, toolName)
 }

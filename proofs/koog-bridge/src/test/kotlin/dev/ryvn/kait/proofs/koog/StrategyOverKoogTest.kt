@@ -37,7 +37,7 @@ suspend fun answerWithTools(model: ModelPort, tools: ToolPort, prompt: String, r
             events += stamper.stamp(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
             val result = tools.call(call.name, call.arguments)
             events += stamper.stamp(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
-            conversation += Message.ToolResult(call.id, result.text, result.isError)
+            conversation += Message.ToolResult(call.id, result.text, result.isError, toolName = call.name)
         }
     }
     error("No answer after $maxSteps model calls.")

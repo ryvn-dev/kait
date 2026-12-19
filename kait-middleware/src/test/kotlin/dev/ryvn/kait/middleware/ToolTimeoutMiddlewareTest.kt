@@ -51,7 +51,7 @@ class ToolTimeoutMiddlewareTest {
             middleware { use(toolTimeoutMiddleware(1.seconds)) }
         }
         agent.invoke("go")
-        assertEquals(Message.ToolResult("call_1", "pong-A", isError = false), lastToolResult(model))
+        assertEquals(Message.ToolResult("call_1", "pong-A", isError = false, toolName = "lookup"), lastToolResult(model))
     }
 
     @Test
@@ -218,8 +218,8 @@ class ToolTimeoutMiddlewareTest {
         val results = model.requests.last().messages.filterIsInstance<Message.ToolResult>()
         assertEquals(
             listOf(
-                Message.ToolResult("call_slow", "Error: tool 'slow' timed out after 1s.", isError = true),
-                Message.ToolResult("call_fast", "fast-ok", isError = false),
+                Message.ToolResult("call_slow", "Error: tool 'slow' timed out after 1s.", isError = true, toolName = "slow"),
+                Message.ToolResult("call_fast", "fast-ok", isError = false, toolName = "fast"),
             ),
             results,
         )

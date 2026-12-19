@@ -130,6 +130,7 @@ class ReaskTest {
         val notExecuted = sent.filterIsInstance<Message.ToolResult>().single()
         assertTrue(notExecuted.isError)
         assertTrue(notExecuted.text.contains("Not executed"))
+        assertEquals("lookup", notExecuted.toolName)
         assertTrue(sent.indexOf(notExecuted) < sent.indexOf(Message.User("do not call tools")))
     }
 

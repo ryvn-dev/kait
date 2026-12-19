@@ -462,7 +462,12 @@ sealed interface Message {
     data class System(val text: String) : Message
     data class User(val text: String) : Message
     data class Assistant(val text: String, val toolCalls: List<ToolCall> = emptyList()) : Message
-    data class ToolResult(val toolCallId: String, val text: String, val isError: Boolean = false) : Message
+    data class ToolResult(
+        val toolCallId: String,
+        val text: String,
+        val isError: Boolean = false,
+        val toolName: String? = null, // filled by the loop; omitted from JSON when null
+    ) : Message
 }
 ```
 

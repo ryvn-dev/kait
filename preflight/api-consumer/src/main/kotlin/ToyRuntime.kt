@@ -52,7 +52,7 @@ suspend fun answerWithTools(
         }
         for (call in response.message.toolCalls) {
             val result = tools.call(call.name, call.arguments)
-            conversation += Message.ToolResult(call.id, result.text, result.isError)
+            conversation += Message.ToolResult(call.id, result.text, result.isError, toolName = call.name)
         }
     }
     error("No answer after $maxSteps model calls.")

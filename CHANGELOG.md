@@ -437,6 +437,13 @@ pre-release build; see also Upgrading below):
   `maxRetryAfter`) and otherwise uses its normal jittered backoff;
   the OpenAI model reports a missing or unreadable `Retry-After` as
   null. kait-ktor still sends no `Retry-After` header.
+- `Message.ToolResult` has an optional `toolName`, null by default.
+  The loop fills it with the name the model called, including for
+  results it reports as not executed. JSON is unchanged for a result
+  without a name (the field is omitted, also with
+  `encodeDefaults = true`), and JSON written before the field existed
+  still decodes; `kait-store-jdbc` stores and loads the name the same
+  way.
 
 ### Fixed
 
@@ -556,6 +563,8 @@ Binary breaks (source still compiles, old compiled callers do not):
   `StructuredResult`, `ModelRequest`, `ModelResponse`, `ModelChunk`,
   `ToolCallRequest` and `ToolResult`; the listener records and the
   kait-ktor response DTOs lost their public constructors.
+- `Message.ToolResult` gained a defaulted `toolName` parameter in its
+  constructor and `copy`, and a `component4`.
 
 Behaviour breaks (same code, different result):
 
@@ -594,6 +603,9 @@ Behaviour breaks (same code, different result):
 - `RateLimitException()` without a delay, and an OpenAI 429 without
   a readable `Retry-After`, now retry after the normal backoff
   (200 ms doubling to at most 5 s, jittered) instead of 1 s.
+- Tool results the loop adds to history carry `toolName`, so they are
+  no longer equal to a `Message.ToolResult(id, text, isError)` built
+  without a name; compare with `toolName = "..."` or compare fields.
 
 ### Known limitations
 

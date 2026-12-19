@@ -566,6 +566,7 @@ internal class LoopAgent<C>(
                             "Not executed: the answer was rejected. " +
                                 "Answer the feedback first.",
                             isError = true,
+                            toolName = call.name,
                         )
                     }
                     val ask = Message.User(feedback)
@@ -705,12 +706,13 @@ internal class LoopAgent<C>(
                     executeTools(toolCalls, context, emit, visibleTools.get(), step)
                 }
                 completedToolCalls += toolCalls.map { it.name }
-                for (toolResult in toolResults) {
+                for ((call, toolResult) in toolCalls.zip(toolResults)) {
                     messages.add(
                         Message.ToolResult(
                             toolCallId = toolResult.toolCallId,
                             text = toolResult.text,
                             isError = toolResult.isError,
+                            toolName = call.name,
                         ),
                     )
                 }

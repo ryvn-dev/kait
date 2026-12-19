@@ -66,7 +66,7 @@ class KoogModelPortTest {
                 Message.System("Answer briefly."),
                 Message.User("Weather in Taipei?"),
                 Message.Assistant("", listOf(ToolCall("call-1", "weather", arguments))),
-                Message.ToolResult("call-1", "sunny", isError = false),
+                Message.ToolResult("call-1", "sunny", isError = false, toolName = "weather"),
             ),
         )
 
@@ -221,14 +221,32 @@ class KoogModelPortTest {
     }
 
     @Test
-    fun aToolResultWithoutItsCallFailsBeforeAnyKoogCall() = runTest {
+    fun aToolResultWithoutAToolNameFailsBeforeAnyKoogCall() = runTest {
         val executor = ScriptedPromptExecutor()
+        val call = ToolCall("call-9", "weather", buildJsonObject { })
 
         val error = assertFailsWith<IllegalArgumentException> {
-            KoogModelPort(executor, testModel).complete(listOf(Message.User("Q"), Message.ToolResult("call-9", "x")))
+            KoogModelPort(executor, testModel).complete(
+                listOf(Message.User("Q"), Message.Assistant("", listOf(call)), Message.ToolResult("call-9", "x")),
+            )
         }
 
         assertTrue("call-9" in error.message!!)
+        assertTrue("toolName" in error.message!!)
         assertTrue(executor.calls.isEmpty())
+    }
+
+    @Test
+    fun aToolResultCarriesItsOwnToolName() = runTest {
+        val executor = ScriptedPromptExecutor(reply(MessagePart.Text("Done.")))
+
+        KoogModelPort(executor, testModel).complete(
+            listOf(Message.User("Q"), Message.ToolResult("call-9", "x", toolName = "weather")),
+        )
+
+        assertEquals(
+            listOf<MessagePart>(MessagePart.Tool.Result("call-9", "weather", "x", isError = false)),
+            executor.calls.single().prompt.messages.last().parts,
+        )
     }
 }

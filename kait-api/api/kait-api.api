@@ -648,16 +648,18 @@ public final class dev/ryvn/kait/Message$System$Companion {
 
 public final class dev/ryvn/kait/Message$ToolResult : dev/ryvn/kait/Message {
 	public static final field Companion Ldev/ryvn/kait/Message$ToolResult$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Z
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Z)Ldev/ryvn/kait/Message$ToolResult;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/Message$ToolResult;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ldev/ryvn/kait/Message$ToolResult;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)Ldev/ryvn/kait/Message$ToolResult;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/Message$ToolResult;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/Message$ToolResult;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getText ()Ljava/lang/String;
 	public final fun getToolCallId ()Ljava/lang/String;
+	public final fun getToolName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public final fun isError ()Z
 	public fun toString ()Ljava/lang/String;
