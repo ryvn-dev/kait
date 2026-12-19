@@ -20,14 +20,13 @@ import io.ktor.server.testing.testApplication
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A run saves history once, after its run-end hooks; that save is the commit that makes the
+ * A run commits history once, before its run-end hooks; that save is the commit that makes the
  * finished run durable. This store fails it.
  */
 private class FinalCommitFails : Checkpointer {
@@ -46,7 +45,7 @@ class CompletionAfterCommitTest {
 
     /**
      * Serves an agent whose run-end hook redacts the user's message, and whose single history
-     * commit after the hooks fails; [runEnds] records what run-end hooks were told.
+     * commit before the hooks fails; [runEnds] records what run-end hooks were told.
      */
     private fun ApplicationTestBuilder.serve(runEnds: MutableList<RunEnd> = CopyOnWriteArrayList()) {
         val agent = createAgent {
@@ -98,7 +97,6 @@ class CompletionAfterCommitTest {
     }
 
     @Test
-    @Ignore("Run-end hooks are told Completed before the single history commit after them, which can still fail.")
     fun `run-end hooks that notify frontends are not told the run completed when the final history commit fails`() = testApplication {
         val runEnds = CopyOnWriteArrayList<RunEnd>()
         serve(runEnds)
@@ -107,12 +105,5 @@ class CompletionAfterCommitTest {
         runEnds.forEach { assertIs<RunEnd.Failed>(it, "run-end hooks saw $runEnds") }
     }
 
-    @Test
-    fun `current behaviour - run-end hooks see Completed before the final history commit fails`() = testApplication {
-        val runEnds = CopyOnWriteArrayList<RunEnd>()
-        serve(runEnds)
-        val body = post("/chat/stream").bodyAsText()
-        assertTrue("completed" !in sseEvents(body), body)
-        assertIs<RunEnd.Completed>(runEnds.single())
-    }
+
 }

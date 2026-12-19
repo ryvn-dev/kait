@@ -941,16 +941,45 @@ public open class Agent<C> internal constructor(
         countModelCalls()
         val timedOut = failure is TimeoutCancellationException &&
             timeout != null && !currentCoroutineContext().isActive
-        var end: RunEnd = when {
-            failure == null -> RunEnd.Completed(
-                result!!.copy(
-                    messages = messages.toList(),
-                    usage = usage,
-                    runId = currentCoroutineContext()[KaitRun]?.id ?: "",
-                    providerAttempts =
-                        currentCoroutineContext()[KaitRun]?.providerAttemptCount() ?: 0,
-                ),
+        val run = currentCoroutineContext()[KaitRun]
+        var commitFailure: Throwable? = null
+        var committedResult: AgentResult? = null
+        if (failure == null) {
+            committedResult = result!!.copy(
+                messages = messages.toList(),
+                usage = usage,
+                runId = run?.id ?: "",
+                providerAttempts = run?.providerAttemptCount() ?: 0,
             )
+            if (conversationId != null && checkpointer != null) {
+                try {
+                    when (val cp = checkpointer) {
+                        is ConversationStoreCheckpointer ->
+                            cp.store.save(conversationId, committedResult.messages, loadedVersion!!)
+                        is InMemoryCheckpointer ->
+                            cp.saveVersioned(conversationId, committedResult.messages, loadedVersion!!)
+                        else -> cp.save(conversationId, committedResult.messages)
+                    }
+                } catch (e: CancellationException) {
+                    commitFailure = e
+                } catch (e: ConversationVersionConflictException) {
+                    commitFailure = e
+                } catch (e: Exception) {
+                    commitFailure = CheckpointException(
+                        committedResult,
+                        "Run completed but saving history for thread '$conversationId' failed: " +
+                            "${e.message}. The outcome is uncertain: tools may already " +
+                            "have run, so it is not safe to rerun the request blindly. " +
+                            "The answer is in exception.result; fix the checkpointer " +
+                            "before the next run on this thread.",
+                        e,
+                    )
+                }
+            }
+        }
+        var end: RunEnd = when {
+            commitFailure != null -> RunEnd.Failed(commitFailure)
+            failure == null -> RunEnd.Completed(committedResult!!)
             timedOut -> RunEnd.Failed(KaitTimeoutException(timeout!!))
             failure is CancellationException -> RunEnd.Cancelled
             else -> RunEnd.Failed(failure)
@@ -1007,9 +1036,13 @@ public open class Agent<C> internal constructor(
             afterFailure?.let { failure.addSuppressed(it) }
             throw failure
         }
+        if (commitFailure != null) {
+            afterFailure?.let { commitFailure.addSuppressed(it) }
+            throw commitFailure
+        }
         if (afterFailure != null) throw afterFailure
 
-        val completedResult = result!!
+        val completedResult = committedResult!!
         val lastAssistant = messages.filterIsInstance<Message.Assistant>().lastOrNull()
         val resultAssistant = completedResult.messages
             .filterIsInstance<Message.Assistant>()
@@ -1026,11 +1059,12 @@ public open class Agent<C> internal constructor(
                 "afterAgent deleted or blanked the completed answer, so the " +
                     "run would succeed with an empty reply. Keep an assistant " +
                     "message or rewrite it to non-blank text; use a guardrail " +
-                    "or reask(feedback) to reject an answer explicitly.",
+                    "or reask(feedback) to reject an answer explicitly. " +
+                    "History was already committed before afterAgent hooks, " +
+                    "so the committed answer remains in saved history.",
             )
         }
         countModelCalls()
-        val run = currentCoroutineContext()[KaitRun]
         val finalResult = completedResult.copy(
             text = finalText,
             messages = messages.toList(),
@@ -1038,31 +1072,6 @@ public open class Agent<C> internal constructor(
             runId = run?.id ?: "",
             providerAttempts = run?.providerAttempts?.get() ?: 0,
         )
-        if (conversationId != null && checkpointer != null) {
-            try {
-                when (val cp = checkpointer) {
-                    is ConversationStoreCheckpointer ->
-                        cp.store.save(conversationId, finalResult.messages, loadedVersion!!)
-                    is InMemoryCheckpointer ->
-                        cp.saveVersioned(conversationId, finalResult.messages, loadedVersion!!)
-                    else -> cp.save(conversationId, finalResult.messages)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ConversationVersionConflictException) {
-                throw e
-            } catch (e: Exception) {
-                throw CheckpointException(
-                    finalResult,
-                    "Run completed but saving history for thread '$conversationId' failed: " +
-                        "${e.message}. The outcome is uncertain: tools may already " +
-                        "have run, so it is not safe to rerun the request blindly. " +
-                        "The answer is in exception.result; fix the checkpointer " +
-                        "before the next run on this thread.",
-                    e,
-                )
-            }
-        }
         return finalResult
     }
 

@@ -149,8 +149,8 @@ machine-readable summary.
   it fails with KAIT-E125.
 - Hook state is honored: `afterModel` rewrites control result text
   and tool dispatch (removed tool calls do not run);
-  `afterAgent` replacements reach the returned text, `Completed`,
-  and saved history. `reask(feedback)` inside `afterModel` rejects
+  `afterAgent` replacements reach the returned text and `Completed`
+  only; history is committed before the hooks and is not rewritten by them. `reask(feedback)` inside `afterModel` rejects
   the answer and asks again (bound `maxReasks`, default 2;
   `AnswerRejectedException` KAIT-E121); rejected answers are not
   returned, saved, or executed. On streams it needs

@@ -529,8 +529,10 @@ but every breaking change lands in the CHANGELOG.
   `response.completed`/`response.incomplete`) fails typed instead
   of completing, and never executes an unconfirmed tool call.
   Retries never replay a streaming call after its first chunk, and
-  collector exceptions propagate as-is. `afterModel`/`afterAgent`
-  rewrites are honored by dispatch, result text, and history.
+  collector exceptions propagate as-is. `afterModel` rewrites are
+  honored by dispatch, result text, and history; history commits
+  before `afterAgent`, whose rewrites change the returned result
+  only, and hooks see `Completed` only after that commit succeeds.
   Limit middleware counts per run (`modelCallLimitMiddleware`
   counts logical calls; built-in retry is innermost and
   repeats one provider call only). The invoke timeout covers the whole

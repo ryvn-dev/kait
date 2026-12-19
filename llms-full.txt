@@ -255,7 +255,9 @@ cleanup. Their failures are attached via addSuppressed to the
 primary failure. Hook state is honored: afterModel rewrites
 control result text and tool dispatch (removed tool calls do not
 run, no orphan tool results); afterAgent replacements reach the
-returned text, Completed, and saved history. Hooks cannot lower
+returned text and Completed only. History commits before
+afterAgent hooks, which see Completed only after that commit
+succeeds. Hooks cannot lower
 usage; the runtime keeps the larger count. Per model call, usage is
 charged per field as the summed provider usage (every handler call
 counts) plus whatever the usage on the response wrapModelCall

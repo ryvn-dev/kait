@@ -359,7 +359,7 @@ class AgentLoopEdgeCaseTest {
     }
 
     @Test
-    fun `afterAgent replacement reaches answer and persisted history`() = runTest {
+    fun `afterAgent replacement reaches answer but not persisted history`() = runTest {
         val checkpointer = InMemoryCheckpointer()
         val agent = createAgent {
             model = FakeModel.scripted("my SSN is 123", "my SSN is 123")
@@ -376,7 +376,7 @@ class AgentLoopEdgeCaseTest {
         val result = agent.invoke("hi", conversationId = "t1")
         assertEquals("[redacted]", result.text)
         assertEquals(
-            "[redacted]",
+            "my SSN is 123",
             (checkpointer.load("t1").last() as Message.Assistant).text,
         )
         val events = agent.stream("hi again").toList()

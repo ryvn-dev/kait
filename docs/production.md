@@ -164,7 +164,10 @@ State returned by hooks is honored: an `afterModel` hook that
 rewrites the assistant message controls the result text and which
 tool calls execute (removing tool calls blocks them, with no orphan
 tool results), and an `afterAgent` replacement is what `invoke`
-returns, `Completed` carries, and history saves.
+returns and `Completed` carries. History is committed before
+`afterAgent` hooks run, so their rewrites never change saved
+history, and hooks see `RunEnd.Completed` only after the commit
+succeeds (a failed commit reaches them as `RunEnd.Failed`).
 
 To reject an answer and ask the model again, call `reask` inside
 `afterModel` (experimental, opt-in; see [API stability](../README.md#api-stability)). The rejected answer never becomes part of the
