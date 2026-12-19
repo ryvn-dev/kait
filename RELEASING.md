@@ -117,7 +117,9 @@ Steps 2 and 4 to 12 are owner only.
         with its committed `<module>/api/<module>.api` (`kait/api/kait.api`
         is empty on purpose: the module has no code), and
         `checkCoreBudget` / `checkMiddlewareBudget` hold the kait-core
-        surface and both dependency budgets. A failure means the
+        surface and both dependency budgets, and `checkDataClasses`
+        allows only the public data classes listed in
+        `gradle/data-classes.txt`. A failure means the
         public API changed: review the change, run `updateKotlinAbi`
         (and `updateCoreBudget` for kait-core), commit the dumps in
         their own commit, and start again at step 1. Never update

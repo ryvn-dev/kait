@@ -57,6 +57,12 @@ shows `@ExperimentalKaitApi` on each experimental declaration.
 - `checkCoreBudget` and `checkMiddlewareBudget` hold the size of the
   `kait-core` surface and the dependency budgets of `kait-core` and
   `kait-middleware`.
+- `checkDataClasses` fails when a published module gains a public data
+  class that `gradle/data-classes.txt` does not list. A data class
+  cannot gain a field without breaking binary compatibility, so a type
+  that may grow is a plain class: value `equals`, `hashCode` and
+  `toString`, a constructor that takes only its base fields, and a
+  `withX(...)` function for every other field.
 - The consumer project in `preflight/consumer` builds against the
   locally published artifacts, as an application would.
 

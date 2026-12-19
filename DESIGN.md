@@ -388,9 +388,11 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
    test: copy, paste, set an env var, it runs. Any design that makes the
    example longer needs a very good reason.
 2. **No annotation-driven wiring, no reflection, no code generation.**
-   DSL for configuration, data classes for types, `Flow` for streaming.
+   DSL for configuration, immutable value types, `Flow` for streaming.
    The only annotation a user writes is `@Serializable` on their own
-   data classes.
+   data classes. A Kait type that may gain fields is a plain class with
+   value equality and `withX(...)` functions, not a data class, so
+   adding a field keeps binary compatibility.
 3. **Sensible defaults, discoverable knobs.** Temperature, max steps, and
    timeouts have defaults; people who need them find them in the DSL,
    people who do not never learn they exist.
@@ -414,11 +416,15 @@ class Agent internal constructor(/* model, tools, middleware, checkpointer */) {
     fun stream(message: String, conversationId: String? = null): Flow<AgentEvent>
 }
 
-data class AgentState(
+class AgentState(
     val messages: List<Message>,
     val step: Int,
     val usage: Usage,
-)
+) {
+    fun withMessages(messages: List<Message>): AgentState
+    fun withStep(step: Int): AgentState
+    fun withUsage(usage: Usage): AgentState
+}
 
 interface AgentMiddleware {
     val tools: List<Tool> get() = emptyList()

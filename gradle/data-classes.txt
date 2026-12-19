@@ -1,0 +1,50 @@
+# Public data classes allowed in published modules, checked by
+# `./gradlew checkDataClasses` (part of preflight) against the API dumps.
+# A data class cannot gain a field without breaking binary compatibility
+# (constructor, copy, componentN), so list a type here only when its
+# fields are final. A type that may grow is a plain class with value
+# equals, hashCode and toString and `with` functions (see AgentResult).
+# One fully qualified name per line; nested classes use dots.
+
+# Fixed-shape values: messages, tool calls, usage, specs, prices, content parts.
+dev.ryvn.kait.Message.Assistant
+dev.ryvn.kait.Message.System
+dev.ryvn.kait.Message.ToolResult
+dev.ryvn.kait.Message.User
+dev.ryvn.kait.TextContentPart
+dev.ryvn.kait.TokenPricing
+dev.ryvn.kait.ToolCall
+dev.ryvn.kait.ToolSpec
+dev.ryvn.kait.UnknownContentPart
+dev.ryvn.kait.Usage
+
+# Cases of sealed types whose fields are the case itself.
+dev.ryvn.kait.AgentEvent.Completed
+dev.ryvn.kait.AgentEvent.Custom
+dev.ryvn.kait.AgentEvent.Token
+dev.ryvn.kait.AgentEvent.ToolFinished
+dev.ryvn.kait.AgentEvent.ToolStarted
+dev.ryvn.kait.RunEnd.Completed
+dev.ryvn.kait.RunEnd.Failed
+dev.ryvn.kait.ToolDecision.Deny
+dev.ryvn.kait.ToolRetryPolicy.Transient
+dev.ryvn.kait.middleware.GuardrailResult.Tripwire
+dev.ryvn.kait.test.FakeStep.Error
+dev.ryvn.kait.test.FakeStep.Reply
+dev.ryvn.kait.test.FakeStep.ToolCallStep
+
+# Request body that clients build.
+dev.ryvn.kait.ktor.ChatRequest
+
+# Execution store records: reviewed together with the ExecutionStore API.
+dev.ryvn.kait.ApprovalBinding
+dev.ryvn.kait.ApprovalRecord
+dev.ryvn.kait.RunSnapshot
+dev.ryvn.kait.StepKey
+dev.ryvn.kait.StepRecord.Completed
+dev.ryvn.kait.StepRecord.Failed
+dev.ryvn.kait.StepRecord.Started
+dev.ryvn.kait.StoredRun
+
+# Not reviewed yet.
+dev.ryvn.kait.VersionedConversation
