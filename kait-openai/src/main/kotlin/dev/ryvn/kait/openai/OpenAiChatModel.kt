@@ -54,7 +54,7 @@ public enum class OpenAiApi {
     Responses,
 }
 
-/** OpenAI-compatible model. Some reasoning models need reasoningEffort = "none" for tool calling. */
+/** OpenAI-compatible model at [baseUrl] (API root; the endpoint path is appended); a null or blank [apiKey] sends no Authorization header, [extraBody] overrides optional request fields but not model/stream/messages/tools/format, and [configureClient] applies only when [httpClient] is null. Some reasoning models need reasoningEffort = "none" for tool calling. */
 public fun openAi(
     apiKey: String? = null,
     model: String,
@@ -77,7 +77,7 @@ public fun openAi(
     configureClient = configureClient,
 )
 
-/** OpenAI-compatible [ChatModel] behind [openAi]; prefer the factory unless you need [close] or [api]. */
+/** OpenAI-compatible [ChatModel] behind [openAi]; prefer the factory unless you need [close] or [api]. One instance may serve concurrent calls; call [close] once in-flight calls finish. */
 public class OpenAiChatModel(
     private val apiKey: String?,
     private val model: String,
@@ -116,7 +116,7 @@ public class OpenAiChatModel(
         configureClient()
     }
 
-    /** Runs one non-streaming completion; provider failures throw `ProviderException`, or `RateLimitException` on HTTP 429. */
+    /** Runs one non-streaming completion; throws [RateLimitException] (KAIT-E302) on HTTP 429 and [ProviderException] (KAIT-E301) on other provider or network failures, an unsendable content part fails before any HTTP call (KAIT-E212), and cancellation propagates unwrapped. */
     override suspend fun complete(request: ModelRequest): ModelResponse {
         try {
             return completeOnce(request)
@@ -169,7 +169,7 @@ public class OpenAiChatModel(
         }
     }
 
-    /** Streams one completion as chunks; provider failures throw from the flow, including mid-stream. */
+    /** Cold flow streaming one completion per collection; provider failures throw from the flow ([ProviderException] KAIT-E301, [RateLimitException] KAIT-E302, KAIT-E212 for unsendable content parts), cancelling collection cancels the HTTP call, and collector exceptions propagate as-is. */
     override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
         var downstreamFailure: Throwable? = null
         suspend fun emitDownstream(chunk: ModelChunk) {
@@ -229,7 +229,7 @@ public class OpenAiChatModel(
         }
     }
 
-    /** Closes the HTTP client this model created; a caller-supplied client is left open. */
+    /** Closes the HTTP client this model created (a caller-supplied client is left open); call once, after in-flight calls finish. */
     public fun close() {
         if (ownsClient) client.close()
     }
