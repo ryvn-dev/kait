@@ -100,6 +100,7 @@ capabilities at three depths — not three runtimes:
    key — minted by trusted application code in the caller context,
    never invented by the model — makes a retry safe:
 
+   <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/booking/Booking.kt#booking -->
    ```kotlin
    @Serializable
    data class SearchHotels(val city: String, val checkIn: String, val checkOut: String)
@@ -184,6 +185,7 @@ the history. `baseUrl` is the API root including its version path,
 such as `http://localhost:11434/v1` for Ollama (default
 `https://api.openai.com/v1`); Kait appends `/chat/completions` or `/responses`.
 
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
     implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
@@ -196,6 +198,7 @@ apply the Kotlin serialization plugin in your build
 
 Create an agent:
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/quickstart/Quickstart.kt -->
 ```kotlin
 import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.openai.openAi
@@ -216,6 +219,7 @@ suspend fun main() {
 
 Stream tokens and tool events as they happen:
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/streaming/Streaming.kt#stream -->
 ```kotlin
 agent.stream("Write a haiku about Kotlin.").collect { event ->
     when (event) {
@@ -308,6 +312,7 @@ repair) and throws `KaitTimeoutException` on expiry; `modelCallTimeout`
 bounds each provider request, and one that runs over is retried;
 `retries` retries 429, 5xx, and network failures with jittered backoff.
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/timelimits/TimeLimits.kt#time-limits -->
 ```kotlin
 val agent = createAgent {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
@@ -324,6 +329,7 @@ and timeouts you write yourself: [docs/production.md](docs/production.md#time-li
 The JSON schema is generated from your data class — you never write it by
 hand:
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/tools/Tools.kt#weather-tool+weather-invoke -->
 ```kotlin
 @Serializable
 data class WeatherInput(val city: String)
@@ -349,6 +355,7 @@ ceremony. A tool that modifies external state is a `writeTool`, and
 its `allow` check is a required parameter with no default, so a
 write tool without a check does not compile:
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/writetool/WriteTool.kt -->
 ```kotlin
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.createAgent
@@ -419,6 +426,7 @@ tooling can inspect what an agent may do without reading its code.
 
 Ask for your data class back, validated:
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/structured/Sentiment.kt#sentiment-type+sentiment-invoke -->
 ```kotlin
 @Serializable
 data class Sentiment(val label: String, val score: Double)
@@ -467,6 +475,7 @@ The validator is a plain (not `suspend`) function called on each
 decoded reply: return `null` to accept it, or a message for the
 correction turn. A validator that throws counts as a schema failure.
 
+<!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#validator -->
 ```kotlin
 val checked: Sentiment? = try {
     agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'") { s ->
@@ -493,6 +502,7 @@ what plain `invoke` throws. `invoke<T>` returns only `T`;
 
 Pass a `conversationId` and a checkpointer, and history persists across calls:
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/memory/Memory.kt#memory-agent+memory-invoke -->
 ```kotlin
 val agent = createAgent {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
@@ -521,6 +531,7 @@ One agent instance should serve every request. Pass per-run context —
 user, tenant, request id — as a typed value instead of closing over
 request state in tools and hooks:
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/context/TypedContext.kt#context-agent+context-invoke -->
 ```kotlin
 data class RequestContext(val userId: String, val tenantId: String)
 
@@ -550,6 +561,7 @@ stored in agent state or conversation history. Without
 
 ## Ktor integration
 
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
     implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
@@ -567,6 +579,7 @@ history namespaced under the authenticated principal.
 its own engine (CIO, Netty, ...) and its own authentication. Install
 your `Authentication` provider as usual, then Kait:
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/ktor/KtorModule.kt -->
 ```kotlin
 import dev.ryvn.kait.InMemoryCheckpointer
 import dev.ryvn.kait.createAgent
@@ -658,6 +671,7 @@ gateway), as do CORS and TLS.
 
 For `Agent<C>`, resolve the per-request context from the call:
 
+<!-- snippet: kait-ktor/src/test/kotlin/dev/ryvn/kait/ktor/ReadmeKtorExampleTest.kt#install-with-context -->
 ```kotlin
 install(Kait) {
     agentWithContext(agent) { call ->
@@ -692,6 +706,7 @@ same behaviour as `kaitAgent`, without `install(Kait)`:
   the built-in routes send for a failure; unknown failures become a
   `500` with no internal detail.
 
+<!-- snippet: kait-ktor/src/test/kotlin/dev/ryvn/kait/ktor/ReadmeKtorExampleTest.kt#support-routes -->
 ```kotlin
 @file:OptIn(ExperimentalKaitApi::class)
 
@@ -773,12 +788,14 @@ Opt in to each control in the builder; [docs/production.md](docs/production.md) 
 
 ## Testing without an API key
 
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
     testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
 }
 ```
 
+<!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#fake-model -->
 ```kotlin
 import dev.ryvn.kait.test.FakeModel
 
@@ -956,6 +973,7 @@ external metadata is not authorization, so a tool counts as read-only
 only when your code lists it in `readOnly`; every other imported tool
 is a write tool gated by your `allow` check, denying by default:
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/mcp/McpImport.kt#mcp-import -->
 ```kotlin
 @OptIn(ExperimentalKaitApi::class)
 suspend fun bookingAgent(client: Client, model: ChatModel): Agent<Unit> {

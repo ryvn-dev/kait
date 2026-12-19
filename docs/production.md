@@ -50,6 +50,7 @@ behaviour does not fit in ordinary Kotlin around the agent,
 middleware hooks into every step of the agent loop as plain
 suspend lambdas:
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/hooks/Hooks.kt#hooks -->
 ```kotlin
 val agent = createAgent {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
@@ -110,6 +111,7 @@ nothing.
 For reusable middleware, implement the `AgentMiddleware` interface instead —
 every hook has a no-op default, so you override only what you need:
 
+<!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#audit-middleware -->
 ```kotlin
 class AuditMiddleware : AgentMiddleware<Unit> {
     override suspend fun wrapModelCall(
@@ -176,6 +178,7 @@ run. Each re-ask costs a step and counts in usage; after
 `maxReasks` (default 2) rejections the run fails with
 `AnswerRejectedException` (`KAIT-E121`).
 
+<!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#reask -->
 ```kotlin
 middleware {
     afterModel { state ->
@@ -244,6 +247,7 @@ you assemble the modules yourself. Their exceptions, `GuardrailTripwireException
 
 ### Cost and content guardrails
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/guardrails/Guardrails.kt#guardrails -->
 ```kotlin
 val agent = createAgent {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
@@ -297,6 +301,7 @@ guardrail and your reason, never the checked text.
 
 ### Tool timeouts, output limits, and write checks
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolLimits.kt#tool-limits -->
 ```kotlin
 val agent = createAgent {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
@@ -354,6 +359,7 @@ and continued later. Side-effecting tools can dedupe retried runs on
 
 ### Run observability
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/observability/Metrics.kt#metrics-listener -->
 ```kotlin
 class MetricsListener : AgentListener<Unit> {
     override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
@@ -398,6 +404,7 @@ the `TimeoutCancellationException` as its error, and `onRunEnd` and
 
 ### Long conversations
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/summary/Summarization.kt#summarizer -->
 ```kotlin
 val summarizer = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
 

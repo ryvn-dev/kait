@@ -43,6 +43,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+// region support-routes
 @Serializable
 data class Ticket(val category: String, val urgent: Boolean)
 
@@ -76,6 +77,7 @@ fun Route.supportRoutes(agent: SimpleAgent) {
         }
     }
 }
+// endregion
 
 class ReadmeKtorExampleTest {
 
@@ -187,12 +189,14 @@ class ReadmeKtorExampleTest {
         }
         application {
             install(Authentication) { testBasic() }
+            // region install-with-context
             install(Kait) {
                 agentWithContext(agent) { call ->
                     ChatContext(userId = call.principal<UserIdPrincipal>()!!.name)
                 }
                 principalId = { call -> call.principal<UserIdPrincipal>()?.name }
             }
+            // endregion
             routing { authenticate { kaitAgent("/chat") } }
         }
         val response = client.post("/chat") {

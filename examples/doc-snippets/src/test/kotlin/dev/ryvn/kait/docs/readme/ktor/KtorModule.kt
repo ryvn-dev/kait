@@ -1,0 +1,30 @@
+package dev.ryvn.kait.docs.readme.ktor
+
+import dev.ryvn.kait.InMemoryCheckpointer
+import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.ktor.Kait
+import dev.ryvn.kait.ktor.kaitAgent
+import dev.ryvn.kait.openai.openAi
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.auth.UserIdPrincipal
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
+import io.ktor.server.routing.routing
+
+fun Application.module() {
+    // install(Authentication) { ... } — your existing auth, unchanged
+    install(Kait) {
+        agent = createAgent {
+            model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+            systemPrompt = "You are a helpful assistant."
+            checkpointer = InMemoryCheckpointer()
+        }
+        principalId = { call -> call.principal<UserIdPrincipal>()?.name }
+    }
+    routing {
+        authenticate {
+            kaitAgent("/chat")
+        }
+    }
+}

@@ -234,16 +234,29 @@ class ReadmeExamplesTest {
                 """Sure: {"label":"positive","score":2.0}""",
             )
         }
+        // region validator
         val checked: Sentiment? = try {
             agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'") { s ->
                 if (s.score in 0.0..1.0) null else "score must be between 0 and 1"
             }
         } catch (e: StructuredOutputException) {
             println("${e.causeKind} after ${e.attempts} replies: ${e.message}")
-            assertEquals(StructuredOutputFailure.RepairsExhausted, e.kind)
             null
         }
+        // endregion
         assertNull(checked)
+        val exhausted = createAgent {
+            model = FakeModel.scripted(
+                """{"label":"positive","score":1.5}""",
+                """{"label":"positive","score":2.0}""",
+            )
+        }
+        val repairs = assertFailsWith<StructuredOutputException> {
+            exhausted.invoke<Sentiment>("Classify") { s ->
+                if (s.score in 0.0..1.0) null else "score must be between 0 and 1"
+            }
+        }
+        assertEquals(StructuredOutputFailure.RepairsExhausted, repairs.kind)
         assertTrue(printed.single().startsWith("Domain after 2 replies:"), printed.single())
         assertTrue("score must be between 0 and 1" in printed.single())
 
@@ -316,11 +329,14 @@ class ReadmeExamplesTest {
 
     @Test
     fun `fake model example`() = runTest {
+        // region fake-model
         val agent = createAgent {
             model = FakeModel.scripted("Hello from the fake model.")
         }
+
         val result = agent.invoke("Hi")
         assertEquals("Hello from the fake model.", result.text)
+        // endregion
     }
 
     @Test
@@ -413,6 +429,7 @@ class ReadmeExamplesTest {
     fun `run reask example`() = runTest {
         val agent = createAgent {
             model = FakeModel.scripted("x".repeat(601), "Short answer.")
+            // region reask
             middleware {
                 afterModel { state ->
                     val answer = state.messages.lastOrNull() as? Message.Assistant
@@ -422,6 +439,7 @@ class ReadmeExamplesTest {
                     state
                 }
             }
+            // endregion
         }
         assertEquals("Short answer.", agent.invoke("Explain.").text)
     }
@@ -553,6 +571,7 @@ class ReadmeExamplesTest {
             }
         }
 
+        // region audit-middleware
         class AuditMiddleware : AgentMiddleware<Unit> {
             override suspend fun wrapModelCall(
                 request: ModelRequest,
@@ -565,6 +584,7 @@ class ReadmeExamplesTest {
                 return response
             }
         }
+        // endregion
 
         val agent = createAgent {
             model = FakeModel.scripted("Hi.")

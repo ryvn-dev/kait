@@ -25,6 +25,7 @@ the published alpha artifacts yet.
 
 ## Use it with an agent
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/jdbc/JdbcStore.kt#sqlite -->
 ```kotlin
 val dataSource = SQLiteDataSource().apply { url = "jdbc:sqlite:kait.db" }
 val store = JdbcConversationStore(dataSource, JdbcDialect.Sqlite)

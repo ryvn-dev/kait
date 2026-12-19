@@ -22,3 +22,4 @@ include(":examples:react-chat")
 
 include(":examples:booking")
 include(":examples:evaluate-then-grow")
+include(":examples:doc-snippets")

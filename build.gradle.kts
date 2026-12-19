@@ -181,6 +181,7 @@ tasks.register("apiDocs") {
 
 apply(from = "gradle/core-budget.gradle.kts")
 apply(from = "gradle/reports.gradle.kts")
+apply(from = "gradle/docs-checks.gradle.kts")
 
 val preflightRequested = gradle.startParameter.taskNames.any { it == "preflight" || it.endsWith(":preflight") }
 
@@ -266,12 +267,13 @@ val preflightModulePath = tasks.register("preflightModulePath") {
 
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, ABI dumps of every library module, local publish, a Java module-path check of the published jars, and a consumer smoke test."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, ABI dumps of every library module, documentation snippets against compiled sources, local publish, a Java module-path check of the published jars, and a consumer smoke test."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
     dependsOn(":kait-core:checkCoreBudget")
     dependsOn(":kait-middleware:checkMiddlewareBudget")
     dependsOn(publishedModules.keys.map { "$it:checkKotlinAbi" })
+    dependsOn("checkDocSnippets")
     dependsOn(preflightModulePath)
     dependsOn(preflightConsumer)
 }

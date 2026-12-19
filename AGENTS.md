@@ -90,6 +90,17 @@ machine-readable summary.
   must compile and run verbatim against the current API. If you
   change the API, update the examples and the example tests in the
   same commit.
+- Every ```kotlin block in README.md and docs/*.md has a marker on
+  the line above, checked by `./gradlew checkDocSnippets` (part of
+  `preflight`):
+  `<!-- snippet: <path>#<region>[+<region>] -->` names a compiled file
+  under `examples/*/src/*/kotlin` or `*/src/test/kotlin` and its
+  `// region <name>` ... `// endregion` parts (no `#`: the whole file
+  without package and imports). The block must equal them, ignoring
+  indentation; its `import` and `@file:` lines must be in that file or
+  come from its package. `<!-- illustrative: <reason> -->` exempts a
+  block. New snippet sources go in `examples/doc-snippets`; every
+  region there must be used by a block.
 - Error messages must name the fix (what is wrong, what to pass
   instead), so a developer or coding agent can self-correct.
   Every KaitException carries a stable code (E1xx runtime, E2xx
