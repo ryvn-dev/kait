@@ -396,6 +396,7 @@ public final class dev/ryvn/kait/ManagedTool {
 	public final fun call (Lkotlinx/serialization/json/JsonObject;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
+	public final fun getParallel ()Z
 	public final fun getParameters ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getWrites ()Z
 }
@@ -817,6 +818,7 @@ public final class dev/ryvn/kait/TokenPricing {
 public final class dev/ryvn/kait/Tool {
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
+	public final fun getParallel ()Z
 	public final fun getParameters ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getRetry ()Ldev/ryvn/kait/ToolRetryPolicy;
 	public final fun getSpec ()Ldev/ryvn/kait/ToolSpec;
@@ -1009,10 +1011,10 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public final fun addAll (Ljava/util/List;)V
 	public final fun build ()Ljava/util/List;
 	public final fun buildManaged ()Ljava/util/List;
-	public final fun externalTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function4;)V
-	public static synthetic fun externalTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
+	public final fun externalTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
+	public static synthetic fun externalTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
 	public final fun registerReadTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function3;)V
-	public final fun registerWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function4;)V
+	public final fun registerWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 }
 
 public final class dev/ryvn/kait/UnknownContentPart : dev/ryvn/kait/ContentPart {
