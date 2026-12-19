@@ -1,12 +1,15 @@
 # Releasing Kait
 
-Kait is released from a local machine. The only requirement is a JDK 21
-on the `PATH`; no Docker, WSL, bash, or CI service is needed. Commands
-are shown for Windows (`gradlew.bat`, PowerShell) and macOS/Linux
-(`./gradlew`).
+Kait is released from a local machine. Building and publishing need
+only a JDK 21 on the `PATH`; the Linux gate before a tag also needs
+Docker. No CI service is involved. Commands are shown for Windows
+(`gradlew.bat`, PowerShell) and macOS/Linux (`./gradlew`).
 
-Artifacts: `io.github.ryvn-dev:kait-core`, `kait-middleware`,
-`kait-openai`, `kait-ktor`, `kait-test`. The version is set in one place, `version` in the root
+Artifacts: `io.github.ryvn-dev:kait` (the default dependency: no code
+of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
+`kait-openai`), `kait-core`, `kait-middleware`, `kait-openai`,
+`kait-ktor`, `kait-test`. `kait-ktor` and `kait-test` are not part of
+`kait`. The version is set in one place, `version` in the root
 `build.gradle.kts`. Publishing uses the
 [`com.vanniktech.maven.publish`](https://vanniktech.github.io/gradle-maven-publish-plugin/central/)
 Gradle plugin against the Sonatype Central Portal.
@@ -15,7 +18,12 @@ Credentials are never stored in the repository, in `gradle.properties`
 inside the repository, or in shell history files. Supply them at run
 time as environment variables in the shell session you publish from.
 
-## One-time setup
+Only the owner does these: the Central Portal account and namespace,
+the user token, the signing key, putting credentials in a shell,
+the signing dry run, the upload, **Publish**, and the tag. Everything
+else on this page needs no credentials and uploads nothing.
+
+## One-time setup (owner only)
 
 1. Create a Central Portal account at <https://central.sonatype.com>.
    Signing in with the `ryvn-dev` GitHub account verifies the
@@ -43,25 +51,75 @@ time as environment variables in the shell session you publish from.
 
 ## Every release
 
+Steps 1 to 3 are the pre-tag sequence; they need no credentials.
+Steps 2 and 4 to 12 are owner only.
+
 1. Start from a clean checkout of the commit you want to release:
    `git status` shows nothing to commit.
-2. Set the release version in `build.gradle.kts` (`version = "..."`),
-   update the README, `docs/production.md`, and `llms.txt`/`llms-full.txt`
-   install snippets and `CHANGELOG.md` to match, and commit.
-3. Run the preflight. It needs no credentials and uploads nothing:
+2. Owner, in the release commit: set the release version in
+   `build.gradle.kts` (`version = "..."`) and cut the version section
+   in `CHANGELOG.md`: rename `## [Unreleased]` to
+   `## [<version>] - <YYYY-MM-DD>` and drop its "Nothing has been
+   released" sentence. Nobody else cuts a version section; between
+   releases all changes go under `[Unreleased]`. Then check every
+   install snippet:
 
    ```
-   gradlew.bat preflight
-   ./gradlew preflight
+   git grep -n "io.github.ryvn-dev:" -- README.md llms.txt llms-full.txt docs/production.md
    ```
 
-   It cleans every module, builds and runs all tests (including the
-   README and `docs/production.md` example contract tests in `kait-test`
-   and `kait-ktor`), publishes the five modules to `build/preflight-repo`,
-   and builds the separate consumer project in `preflight/consumer` against those
-   published artifacts only, running one `FakeModel` agent with a
-   `kait-middleware` listener. Stop if it
-   is not `BUILD SUCCESSFUL`.
+   Every line must use the release version and an artifact listed
+   above, the default install must be `io.github.ryvn-dev:kait` (plus
+   `kait-ktor` for Ktor routes and `kait-test` on test scope), and the
+   "not yet published" / "not yet on Maven Central" lines in README.md,
+   `llms.txt`, and `llms-full.txt` must go. Commit.
+3. Run the gates on that commit, in this order, and stop at the first
+   one that is not `BUILD SUCCESSFUL`:
+
+   1. Windows gate, on the Windows machine (also run once per batch of
+      changes, not only before a release):
+
+      ```
+      gradlew.bat preflight
+      ```
+
+   2. Linux gate in Docker, once per release, on a clean copy of the
+      commit so no local build output or untracked file takes part.
+      From the repository root (macOS/Linux shell):
+
+      ```bash
+      rm -rf /tmp/kait-release && mkdir /tmp/kait-release
+      git archive HEAD | tar -x -C /tmp/kait-release
+      cd /tmp/kait-release
+      docker run --rm -v "$PWD":/w -v kait-gradle-cache:/root/.gradle -w /w eclipse-temurin:21-jdk \
+        ./gradlew --console=plain preflight scorecard reliabilityTable --rerun-tasks
+      ```
+
+      It needs network access for Maven Central and the Gradle plugin
+      portal (the consumer project resolves its plugins there).
+   3. Read what the gates checked; each is part of `preflight`:
+      - Tests: every module is cleaned, built, and tested, including
+        the README and `docs/production.md` example contract tests in
+        `kait-test` and `kait-ktor`.
+      - API dumps: `checkKotlinAbi` compares every published module
+        with its committed `<module>/api/<module>.api` (`kait/api/kait.api`
+        is empty on purpose: the module has no code), and
+        `checkCoreBudget` / `checkMiddlewareBudget` hold the kait-core
+        surface and both dependency budgets. A failure means the
+        public API changed: review the change, run `updateKotlinAbi`
+        (and `updateCoreBudget` for kait-core), commit the dumps in
+        their own commit, and start again at step 1. Never update
+        dumps on the release commit just to make the gate pass.
+      - External consumer: all six modules are published unsigned to
+        `build/preflight-repo`, and the separate project in
+        `preflight/consumer` resolves `kait`, `kait-ktor`, and
+        `kait-test` from there only (other groups from Maven Central).
+        It runs a `FakeModel` agent with a `kait-middleware` listener,
+        a `kait-ktor` route whose `kait-openai` model calls a stub
+        Chat Completions endpoint, and builds the default OpenAI
+        client. `build/preflight-consumer/test-results/test` must
+        show 3 tests, 0 failures.
+      - `git status` still shows nothing to commit.
 4. Open a new terminal for the credentials, so they disappear when it
    closes. PowerShell:
 
@@ -86,8 +144,11 @@ time as environment variables in the shell session you publish from.
 
    Optionally set `ORG_GRADLE_PROJECT_signingInMemoryKeyId` to the short
    key id if the key has subkeys. Signing is switched on only when
-   `signingInMemoryKey` is present; without it the build publishes
-   unsigned artifacts, which Central rejects.
+   `signingInMemoryKey` is set and not blank. Without it, any task that
+   publishes to a repository other than `build/preflight-repo`
+   (`publishToMavenCentral`, `publish`) fails before the first task
+   runs. A build also fails if the repository's `gradle.properties`
+   sets any signing or Central credential property.
 5. Dry run of signing, still without uploading:
 
    ```
@@ -107,28 +168,31 @@ time as environment variables in the shell session you publish from.
    ```
 
 7. Open **Deployments** on <https://central.sonatype.com>. Wait for the
-   deployment to reach **Validated** and check it lists `kait-core`,
-   `kait-middleware`, `kait-openai`, `kait-ktor`, and `kait-test` with the expected
-   version, each with jar, sources, javadoc, pom, module, and `.asc`
-   files.
+   deployment to reach **Validated** and check it lists `kait`,
+   `kait-core`, `kait-middleware`, `kait-openai`, `kait-ktor`, and
+   `kait-test` with the expected version, each with jar, sources,
+   javadoc, pom, module, and `.asc` files. The `kait` jar and sources
+   jar hold only a manifest, and every javadoc jar is empty (no Dokka
+   yet).
 8. Press **Publish** on the deployment. Release is permanent: a
    published version can never be changed or deleted.
 9. Close the terminal that holds the credentials.
 10. Verify after 10 to 30 minutes:
     `https://repo1.maven.org/maven2/io/github/ryvn-dev/kait-core/<version>/`
     lists the files, and a new project that depends on
-    `io.github.ryvn-dev:kait-core:<version>` and `kait-test` resolves
-    from `mavenCentral()` alone.
+    `io.github.ryvn-dev:kait:<version>`, `kait-ktor`, and `kait-test`
+    resolves from `mavenCentral()` alone.
 11. Tag the released commit: `git tag v<version>` and
     `git push origin v<version>`.
 12. Set the next development version in `build.gradle.kts`, add a new
-    `Unreleased` section to `CHANGELOG.md`, and commit.
+    empty `## [Unreleased]` section above the released one in
+    `CHANGELOG.md`, and commit.
 
 ## Dropping a bad release
 
 1. Before **Publish**: press **Drop** on the deployment in the Portal.
    Nothing reaches Maven Central. Fix the problem, then repeat from
-   step 3 of "Every release" with the same version.
+   step 1 of "Every release" with the same version.
 2. After **Publish**: the version cannot be removed. Fix the problem,
    release the next version (for example `0.1.0-alpha.2`), and record
    in `CHANGELOG.md` that the previous version must not be used.

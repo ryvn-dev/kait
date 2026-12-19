@@ -7,12 +7,17 @@ pre-release: the API may change in any 0.x version.
 ## [Unreleased]
 
 Nothing has been released or published yet; this section describes
-the first release as it stands. Artifacts: `io.github.ryvn-dev:kait-core`,
-`kait-middleware`, `kait-openai`, `kait-ktor`, `kait-test`. JVM 17
-bytecode, Kotlin 2.5.
+the first release as it stands. Artifacts: `io.github.ryvn-dev:kait`,
+`kait-core`, `kait-middleware`, `kait-openai`, `kait-ktor`,
+`kait-test`. JVM 17 bytecode, Kotlin 2.5. The owner cuts the version
+section at tag time (RELEASING.md).
 
 ### Added
 
+- `io.github.ryvn-dev:kait`: the default dependency. It has no code
+  of its own and brings `kait-core`, `kait-middleware`, and
+  `kait-openai` as `api` dependencies. `kait-ktor` and `kait-test`
+  stay separate artifacts.
 - Positioning and docs: "build agents at the speed of thought, in
   Kotlin"; Time to First Correct Agent as the product metric under
   measurement (hypothesis, not a comparative claim); three levels
@@ -40,8 +45,11 @@ bytecode, Kotlin 2.5.
   limits, and `budgetMiddleware`.
 - `kait-middleware`: optional module with input and output
   guardrails, `toolTimeoutMiddleware`, `toolOutputLimitMiddleware`,
-  `listenerMiddleware`, and `summarizationMiddleware`, written against
-  the public `kait-core` API in the same `dev.ryvn.kait` package.
+  `listenerMiddleware`, and `summarizationMiddleware`, in the same
+  `dev.ryvn.kait` package. It is compiled as a friend module of
+  `kait-core` so summarization can charge the active `withBudget`
+  scope through internal functions; use `kait-middleware` and
+  `kait-core` at the same version.
   `GuardrailTripwireException` and `ToolTimeoutException` stay in
   `kait-core`.
 - Idempotency guarantee: a write tool's declared key is computed once
