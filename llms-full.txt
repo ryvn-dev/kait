@@ -205,6 +205,11 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 
 - README.md — full guide, comparison table, FAQ
 - docs/production.md — retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
+- docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
+- docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
+- docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
+- docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
+- CHANGELOG.md — Unreleased changes and the Upgrading list of source, binary, and behaviour breaks (nothing tagged or published yet)
 - DESIGN.md — positioning, principles, milestones
 - examples/live-test — real-endpoint smoke test
 - examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
@@ -463,7 +468,7 @@ agent.stream(message, conversationId?, context?) returns
 Flow<AgentEvent>: Token(text), ToolStarted(id, name, arguments),
 ToolFinished(id, name, result, isError, outcome), Completed(text,
 usage, finishReason); every event carries runId, eventId, sequence,
-schemaVersion=2, and SSE payloads emit the same envelope fields. Cold flow; cancelling collection cancels the model
+schemaVersion=2, and SSE payloads emit the same envelope fields. De-duplicate on eventId (runId + sequence); a sequence gap means loss with no replay API, and re-collecting starts a new run, never a resume. The experimental encodeAgentEvent/decodeAgentEvent pair writes schema version 2 and reads version 1 payloads (no envelope fields) with empty ids and sequence 0; unknown types decode as AgentEvent.Custom. See docs/events.md. Cold flow; cancelling collection cancels the model
 stream and running tools. Failure contract: the flow throws a
 typed KaitException on provider failure, including mid-stream, an
 in-stream error event, and a stream cut before its terminal
@@ -472,6 +477,26 @@ finishReason=Length for truncated output. Retries never replay a
 streaming call after its first chunk, and collector exceptions
 propagate as-is without retry. Tool errors are ToolFinished
 events with isError=true unless throwOnToolError.
+
+### Durable steps (experimental)
+
+agent.runScope(store, runId) { durableStep<T>("book-room", 1) { ... } }
+records intent in the execution store before the block runs, then its
+confirmed result (through the caller's serializer) or failure. A
+completed step returns the stored result without running the block,
+across scopes and processes sharing the store; a failed step rethrows
+DurableStepFailedException (KAIT-E127) with the recorded message; a
+step left started has an unknown outcome and throws
+ExecutionConflictException (KAIT-E126, StepOutcomeUnknown) instead of
+running again — reconcile with the other system, then record the
+outcome in the store. Cancellation or timeout mid-block leaves the
+step started. Without a store, durableStep fails with KAIT-E210.
+Store writes are version-checked; a stale write is KAIT-E126 and is
+never retried or re-run. StepKey(id, version) is the identity: bump
+the version when the step means something new, knowing a bumped
+version has no record and runs again. It does not make the external
+call idempotent, resume arbitrary Kotlin code, or finish the run.
+See docs/durable-steps.md and docs/stores.md.
 
 ### Time limits and retries
 
