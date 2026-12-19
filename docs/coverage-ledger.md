@@ -95,14 +95,6 @@ becomes a fix; the test flips when the behaviour changes.
 - Disabled acceptance tests: managed child runs, observing a run
   by id, and run-end hooks told `Completed` before the history commit. See
   [acceptance-scenarios.md](acceptance-scenarios.md).
-- RetryMiddleware backoff validation: negative `initialBackoff` or
-  `maxBackoff` is not rejected at construction
-  (`kait-core/src/main/kotlin/dev/ryvn/kait/core/BuiltInMiddleware.kt`,
-  init validates only `maxRetries` and `maxRetryAfter`); a negative
-  cap reaches `Random.nextLong` in `backoff()`. Decided behaviour
-  (negative or zero backoff rejected at construction) is pinned by
-  the `@Ignore`d test in `RetryMiddlewareValidationTest`; the fix is
-  two `require`s in `RetryMiddleware.init`.
 - PostgreSQL store contracts are assumption-skipped without
   `KAIT_TEST_POSTGRES_URL`; the release gate runs them in Docker
   (RELEASING.md), so a green local run does not prove them.
