@@ -87,3 +87,4 @@ class dev.ryvn.kait.ToolAdmissionTest = approval/guardrail/budget
 class dev.ryvn.kait.StructuredOutputCheckTest = matched only
 class dev.ryvn.kait.ExecutionPortTest = matched only
 class dev.ryvn.kait.AgentRuntimeTest = matched only
+class dev.ryvn.kait.mcp.McpPeerTest = approval/guardrail/budget
