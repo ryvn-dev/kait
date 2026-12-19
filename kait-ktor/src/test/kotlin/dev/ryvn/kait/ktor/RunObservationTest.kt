@@ -296,3 +296,40 @@ class RunObservationTest {
         assertEquals(1, booking.bookings.size)
     }
 }
+
+class RunObservationEdgeTest {
+
+    @Test
+    fun `a non-numeric or out-of-range from parameter is a bad request and starts nothing`() = testApplication {
+        val booking = BookingRun()
+        serveRuns(booking)
+        client.startRun("alice", "intent-1")
+        client.watch("/runs/intent-1/events", "alice")
+
+        for (bad in listOf("abc", "-1", "99", "1.5", "")) {
+            val response = client.get("/runs/intent-1/events?from=$bad") { header("X-User", "alice") }
+            assertEquals(HttpStatusCode.BadRequest, response.status, "from=$bad")
+        }
+        val huge = client.get("/runs/intent-1/events") {
+            header("X-User", "alice")
+            header("Last-Event-ID", "99999999999999999999")
+        }
+        assertEquals(HttpStatusCode.BadRequest, huge.status)
+        assertEquals(1, booking.executions.get())
+    }
+
+    @Test
+    fun `two principals using the same run id text each get their own execution`() = testApplication {
+        val booking = BookingRun()
+        serveRuns(booking)
+
+        assertEquals(HttpStatusCode.Accepted, client.startRun("alice", "intent-1").status)
+        assertEquals(HttpStatusCode.Accepted, client.startRun("bob", "intent-1").status)
+        val alice = client.watch("/runs/intent-1/events", "alice")
+        val bob = client.watch("/runs/intent-1/events", "bob")
+
+        assertEquals(setOf(runIdFor("alice", "intent-1")), alice.map { it.dataField("runId") }.toSet())
+        assertEquals(setOf(runIdFor("bob", "intent-1")), bob.map { it.dataField("runId") }.toSet())
+        assertEquals(2, booking.executions.get())
+    }
+}
