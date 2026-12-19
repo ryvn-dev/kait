@@ -54,9 +54,9 @@ Publication and stability come from `gradle/modules.txt`;
 list, README.md, llms.txt or llms-full.txt drift from it.
 
 - `kait`: default artifact, `kait-core` + `kait-middleware` + `kait-openai`, no code.
-- `kait-api`: contract module being split out of `kait-core`; empty
-  for now. Experimental and unpublished for the alpha, not in the
-  default artifact.
+- `kait-api`: contracts (agent, model, tool, middleware, store and
+  error types); `kait-core` brings it in. Providers, middleware and
+  stores depend on it alone.
 - `kait-core`
 - `kait-middleware`
 - `kait-openai`

@@ -15,6 +15,7 @@ java {
 }
 
 dependencies {
+    api(project(":kait-api"))
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
 

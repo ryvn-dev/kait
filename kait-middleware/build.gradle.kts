@@ -15,7 +15,7 @@ java {
 }
 
 dependencies {
-    api(project(":kait-core"))
+    api(project(":kait-api"))
 
     testImplementation(project(":kait-core"))
     testImplementation(project(":kait-test"))

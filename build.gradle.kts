@@ -24,7 +24,8 @@ allprojects {
 
 val publishedModules = mapOf(
     ":kait" to "Default Kait dependency: kait-core, kait-middleware, and kait-openai in one artifact. Add kait-ktor for Ktor routes and kait-test for tests.",
-    ":kait-core" to "Kotlin-native agent toolkit for JVM backends: createAgent, middleware hooks, typed tools, and structured output.",
+    ":kait-api" to "Kait contracts: agent, model, tool, middleware, store and error types, plus experimental runtime ports. Depend on it to write a provider, middleware, store or runtime.",
+    ":kait-core" to "Default Kait runtime: createAgent, the agent loop, built-in retry, call-limit and budget middleware, and in-memory stores.",
     ":kait-middleware" to "Optional production middleware for Kait: guardrails, tool timeouts and output limits, run listeners, and summarization.",
     ":kait-openai" to "OpenAI and OpenAI-compatible model provider for Kait (Chat Completions and Responses API).",
     ":kait-ktor" to "Ktor server plugin that exposes Kait agents as JSON and SSE chat routes.",
@@ -171,7 +172,7 @@ tasks.register("apiDocs") {
         val pages = root.walkTopDown().filter { it.isFile && it.extension == "html" }.toList()
         val marker = "builtin\">ExperimentalKaitApi</span></a>"
         val marked = pages.filter { marker in it.readText() }
-        val probe = root.resolve("kait-core/dev.ryvn.kait/-kait-run/attributes.html")
+        val probe = root.resolve("kait-api/dev.ryvn.kait/-kait-run/attributes.html")
         if (probe !in marked) {
             throw GradleException("API reference does not show @ExperimentalKaitApi on ${probe.relativeTo(rootDir).invariantSeparatorsPath}; check that gradle/dokka-experimental is on the dokkaPlugin classpath.")
         }
@@ -271,6 +272,7 @@ tasks.register("preflight") {
     description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, ABI dumps of every library module, documentation snippets against compiled sources, the module manifest, local publish, a Java module-path check of the published jars, and a consumer smoke test."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
+    dependsOn(":kait-api:checkCoreBudget")
     dependsOn(":kait-core:checkCoreBudget")
     dependsOn(":kait-middleware:checkMiddlewareBudget")
     dependsOn(publishedModules.keys.map { "$it:checkKotlinAbi" })

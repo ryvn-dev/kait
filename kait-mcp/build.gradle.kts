@@ -16,7 +16,7 @@ java {
 }
 
 dependencies {
-    api(project(":kait-core"))
+    api(project(":kait-api"))
     api(libs.mcp.kotlin.sdk)
     implementation(libs.kotlinx.serialization.json)
 

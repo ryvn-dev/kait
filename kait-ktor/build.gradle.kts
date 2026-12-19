@@ -15,7 +15,7 @@ java {
 }
 
 dependencies {
-    api(project(":kait-core"))
+    api(project(":kait-api"))
     api(libs.ktor.server.core)
     implementation(libs.kotlinx.serialization.json)
 

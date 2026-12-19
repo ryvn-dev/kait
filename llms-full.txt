@@ -67,9 +67,9 @@ suspend fun main() {
 - `kait`: default dependency; one artifact that brings in `kait-core`,
   `kait-middleware`, and `kait-openai`. No code of its own; add
   `kait-ktor` for Ktor routes and `kait-test` for tests.
-- `kait-api` (experimental, unpublished for the alpha, not in default
-  artifact; do not generate a `kait-api` dependency): contract module
-  being split out of `kait-core`; empty for now.
+- `kait-api`: contracts (agent, model, tool, middleware, store and
+  error types); `kait-core` brings it in. Depend on `kait-api` alone
+  only to write a provider, middleware, store or runtime.
 - `kait-core`: createAgent DSL, six middleware hooks, tools with
   generated JSON schema, structured output, checkpointer interface,
   typed per-run context `Agent<C>`, retry, call limits,

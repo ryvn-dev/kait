@@ -7,10 +7,10 @@ import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.w3c.dom.Element
 
-val libraryModules = listOf(":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor", ":kait-test")
+val libraryModules = listOf(":kait-api", ":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor", ":kait-test")
 @Suppress("UNCHECKED_CAST")
 val declarationBudgetModules = rootProject.extra["declarationBudgetModules"] as List<String>
-val reliabilityModules = listOf(":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor", ":kait-mcp", ":kait-store-jdbc")
+val reliabilityModules = listOf(":kait-api", ":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor", ":kait-mcp", ":kait-store-jdbc")
 val reliabilityClassPatterns = listOf("Contract", "Middleware", "Stream", "Retry", "Timeout", "Cancel")
 val matchedOnly = "matched only"
 val characterizationPrefix = "current behaviour"

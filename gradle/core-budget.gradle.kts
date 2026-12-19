@@ -135,14 +135,18 @@ fun Project.declarationBudget(allowed: Set<String>, allowedDescription: String) 
     }
 }
 
-val declarationBudgetModules = listOf(":kait-core")
+val declarationBudgetModules = listOf(":kait-api", ":kait-core")
 extra["declarationBudgetModules"] = declarationBudgetModules
 
-project(":kait-core") {
+project(":kait-api") {
     declarationBudget(coreDependencyBudget, "the Kotlin stdlib, kotlinx-coroutines-core and kotlinx-serialization (core, json)")
 }
 
-val middlewareDependencyBudget = coreDependencyBudget + "project :kait-core"
+project(":kait-core") {
+    declarationBudget(coreDependencyBudget + "project :kait-api", "kait-api, the Kotlin stdlib, kotlinx-coroutines-core and kotlinx-serialization (core, json)")
+}
+
+val middlewareDependencyBudget = coreDependencyBudget + "project :kait-api"
 
 project(":kait-middleware") {
     pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
@@ -150,7 +154,7 @@ project(":kait-middleware") {
 
         val checkMiddlewareBudget = tasks.register("checkMiddlewareBudget") {
             group = "verification"
-            description = "Fails when kait-middleware gains a runtime dependency other than kait-core and the core dependency budget."
+            description = "Fails when kait-middleware gains a runtime dependency other than kait-api and the core dependency budget."
             inputs.property("runtimeArtifacts", runtimeArtifacts.map { artifacts -> artifacts.map { describe(it).second }.sorted() })
             inputs.property("budget", middlewareDependencyBudget.sorted())
             doLast {
@@ -160,8 +164,8 @@ project(":kait-middleware") {
                         buildString {
                             appendLine("kait-middleware runtime classpath is over its dependency budget.")
                             outside.forEach { appendLine("  Not allowed: $it") }
-                            appendLine("kait-middleware may depend only on kait-core and the core dependency budget.")
-                            append("Write the middleware against kait-core's public API only, or move the code that needs these artifacts into its own module.")
+                            appendLine("kait-middleware may depend only on kait-api and the core dependency budget.")
+                            append("Write the middleware against kait-api's public API only, or move the code that needs these artifacts into its own module.")
                         },
                     )
                 }

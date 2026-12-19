@@ -4,7 +4,7 @@
 # the module lists in README.md, AGENTS.md, llms.txt and llms-full.txt.
 # Format: <module> <published|unpublished> <stable|experimental>
 kait             published    stable
-kait-api         unpublished  experimental
+kait-api         published    stable
 kait-core        published    stable
 kait-middleware  published    stable
 kait-openai      published    stable
