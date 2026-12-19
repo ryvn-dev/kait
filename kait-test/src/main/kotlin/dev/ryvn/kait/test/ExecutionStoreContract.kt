@@ -1,0 +1,693 @@
+package dev.ryvn.kait.test
+
+import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.ApprovalRecord
+import dev.ryvn.kait.ApprovalState
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunOutcome
+import dev.ryvn.kait.RunSnapshot
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StoredRun
+import dev.ryvn.kait.canonicalArgumentsHash
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+/**
+ * JUnit 5 contract every [ExecutionStore] must pass; extend it, implement [createStore], and add JUnit 5 to the test
+ * classpath. Override [openSameStorage] to return a store on a new connection or data source over the same storage, so
+ * the concurrency and restart cases cross instances.
+ */
+@ExperimentalKaitApi
+public abstract class ExecutionStoreContract {
+
+    /** Creates a store over new, empty storage that reads time from [clock]; called before each test. */
+    protected abstract fun createStore(clock: Clock): ExecutionStore
+
+    /** Opens another store over the storage of the last [createStore], as a second process would; the default reuses it. */
+    protected open fun openSameStorage(clock: Clock): ExecutionStore = store
+
+    /** Releases the storage after each test. */
+    protected open fun disposeStore() {}
+
+    private val clock = SettableClock(Instant.parse("2026-01-05T09:00:00Z"))
+    private lateinit var store: ExecutionStore
+    private val second: ExecutionStore by lazy { openSameStorage(clock) }
+
+    @BeforeEach
+    public fun openStore() {
+        store = createStore(clock)
+    }
+
+    @AfterEach
+    public fun closeStore() {
+        disposeStore()
+    }
+
+    @Test
+    public fun `load of an unknown run returns null`(): Unit = runBlocking {
+        assertNull(store.loadRun("unknown"))
+        assertNull(store.loadApproval("unknown", "approval"))
+    }
+
+    @Test
+    public fun `a new run is created at no version and round-trips its status and state`(): Unit = runBlocking {
+        val state = buildJsonObject {
+            put("input", "Book a room for 2, 今晚七點, \"quoted\" \\ backslash\nnew line")
+            put("party", 2)
+            put("budget", 240.5)
+            putJsonArray("areas") {
+                add("garden")
+                add(JsonNull)
+            }
+            putJsonObject("nested") { put("deep", true) }
+        }
+
+        val version = store.saveRun(RUN, RunStatus.Running, state, RunSnapshot.NO_VERSION)
+
+        assertTrue(version > RunSnapshot.NO_VERSION)
+        assertEquals(StoredRun(RunSnapshot(RUN, version, RunStatus.Running, state), emptyList(), emptyList()), store.loadRun(RUN))
+    }
+
+    @Test
+    public fun `each change returns a greater version that load reports`(): Unit = runBlocking {
+        val created = newRun()
+        val waiting = store.saveRun(RUN, RunStatus.Waiting, state("waiting"), created)
+        val started = store.startStep(RUN, book, intent, waiting)
+        val completed = store.completeStep(RUN, book, result, started)
+        val requested = store.requestApproval("ap-1", binding, inTenMinutes(), completed)
+
+        assertEquals(listOf(created, waiting, started, completed, requested), listOf(created, waiting, started, completed, requested).sorted().distinct())
+        assertEquals(RunSnapshot(RUN, requested, RunStatus.Waiting, state("waiting")), store.loadRun(RUN)!!.run)
+    }
+
+    @Test
+    public fun `stale run version conflicts and leaves the run unchanged`(): Unit = runBlocking {
+        val first = newRun()
+        val saved = store.saveRun(RUN, RunStatus.Running, state("second"), first)
+
+        val conflict = conflictOf { store.saveRun(RUN, RunStatus.Running, state("stale write"), first) }
+
+        assertEquals(ExecutionConflictReason.StaleVersion, conflict.reason)
+        assertEquals(RUN, conflict.runId)
+        assertEquals(first, conflict.expectedVersion)
+        assertEquals(saved, conflict.actualVersion)
+        assertEquals(RunSnapshot(RUN, saved, RunStatus.Running, state("second")), store.loadRun(RUN)!!.run)
+    }
+
+    @Test
+    public fun `creating a run that already exists conflicts`(): Unit = runBlocking {
+        val version = newRun()
+
+        val conflict = conflictOf { store.saveRun(RUN, RunStatus.Running, state("second creator"), RunSnapshot.NO_VERSION) }
+
+        assertEquals(ExecutionConflictReason.StaleVersion, conflict.reason)
+        assertEquals(version, conflict.actualVersion)
+        assertEquals(state("created"), store.loadRun(RUN)!!.run.state)
+    }
+
+    @Test
+    public fun `expected version that the run never reached conflicts and creates nothing`(): Unit = runBlocking {
+        val absent = conflictOf { store.saveRun("never-saved", RunStatus.Running, state("x"), 3) }
+        val absentStep = conflictOf { store.startStep("never-saved", book, intent, 1) }
+        val version = newRun()
+        val ahead = conflictOf { store.saveRun(RUN, RunStatus.Running, state("x"), version + 5) }
+
+        assertEquals(RunSnapshot.NO_VERSION, absent.actualVersion)
+        assertEquals(RunSnapshot.NO_VERSION, absentStep.actualVersion)
+        assertNull(store.loadRun("never-saved"))
+        assertEquals(ExecutionConflictReason.StaleVersion, ahead.reason)
+        assertEquals(version, ahead.actualVersion)
+    }
+
+    @Test
+    public fun `a finished run is never changed again`(): Unit = runBlocking {
+        val started = store.startStep(RUN, book, intent, newRun())
+        val finished = store.saveRun(RUN, RunStatus.Finished, state("done"), started)
+
+        val refusals = listOf(
+            conflictOf { store.saveRun(RUN, RunStatus.Running, state("again"), finished) },
+            conflictOf { store.saveRun(RUN, RunStatus.Running, state("recreate"), RunSnapshot.NO_VERSION) },
+            conflictOf { store.startStep(RUN, search, intent, finished) },
+            conflictOf { store.failStep(RUN, book, error, finished) },
+            conflictOf { store.requestApproval("ap-1", binding, inTenMinutes(), finished) },
+        )
+
+        refusals.forEach { assertEquals(ExecutionConflictReason.RunFinished, it.reason, it.message) }
+        val loaded = store.loadRun(RUN)!!
+        assertEquals(RunSnapshot(RUN, finished, RunStatus.Finished, state("done")), loaded.run)
+        assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.steps)
+    }
+
+    @Test
+    public fun `invalid versions limits and ids are rejected without touching the store`(): Unit = runBlocking {
+        val version = newRun()
+
+        rejects { store.saveRun(RUN, RunStatus.Running, state("x"), -1) }
+        rejects { store.startStep(RUN, book, intent, RunSnapshot.NO_VERSION) }
+        rejects { store.completeStep(RUN, book, result, -1) }
+        rejects { store.requestApproval("ap-1", binding, inTenMinutes(), RunSnapshot.NO_VERSION) }
+        rejects { store.requestApproval("ap-1", binding, clock.instant(), version) }
+        rejects { store.listResumableRuns(0) }
+
+        assertEquals(StoredRun(RunSnapshot(RUN, version, RunStatus.Running, state("created")), emptyList(), emptyList()), store.loadRun(RUN))
+    }
+
+    @Test
+    public fun `a started step keeps its intent and is reported as outcome unknown`(): Unit = runBlocking {
+        val started = store.startStep(RUN, book, intent, newRun())
+
+        val loaded = store.loadRun(RUN)!!
+
+        assertEquals(StepRecord.Started(book, intent, started), loaded.step(book))
+        assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.outcomeUnknown)
+        assertEquals(started, loaded.run.version)
+    }
+
+    @Test
+    public fun `a step whose outcome is unknown is never started again, not even at the current version with the same intent`(): Unit = runBlocking {
+        val started = store.startStep(RUN, book, intent, newRun())
+
+        val same = conflictOf { store.startStep(RUN, book, intent, started) }
+        val other = conflictOf { store.startStep(RUN, book, json("attempt" to "second"), started) }
+
+        listOf(same, other).forEach { conflict ->
+            assertEquals(ExecutionConflictReason.StepOutcomeUnknown, conflict.reason)
+            assertEquals(book, conflict.step)
+            assertEquals(RunOutcome.UnknownOutcome, conflict.outcome)
+            assertTrue(conflict.message!!.contains("completeStep or failStep"), conflict.message)
+        }
+        val loaded = store.loadRun(RUN)!!
+        assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.steps)
+        assertEquals(started, loaded.run.version)
+    }
+
+    @Test
+    public fun `completing a started step records the result and keeps the intent`(): Unit = runBlocking {
+        val started = store.startStep(RUN, book, intent, newRun())
+
+        val completed = store.completeStep(RUN, book, result, started)
+
+        val loaded = store.loadRun(RUN)!!
+        assertEquals(StepRecord.Completed(book, intent, result, completed), loaded.step(book))
+        assertEquals(emptyList<StepRecord.Started>(), loaded.outcomeUnknown)
+    }
+
+    @Test
+    public fun `repeating an identical completion is idempotent and returns the version that recorded it`(): Unit = runBlocking {
+        val started = store.startStep(RUN, book, intent, newRun())
+        val completed = store.completeStep(RUN, book, result, started)
+
+        val atCurrent = store.completeStep(RUN, book, result, completed)
+        val atStale = store.completeStep(RUN, book, result, started)
+        val later = store.saveRun(RUN, RunStatus.Running, state("later"), completed)
+        val afterLaterChange = store.completeStep(RUN, book, result, started)
+
+        assertEquals(listOf(completed, completed, completed), listOf(atCurrent, atStale, afterLaterChange))
+        val loaded = store.loadRun(RUN)!!
+        assertEquals(later, loaded.run.version)
+        assertEquals(listOf(StepRecord.Completed(book, intent, result, completed)), loaded.steps)
+    }
+
+    @Test
+    public fun `a completion with a different result conflicts and keeps the first result`(): Unit = runBlocking {
+        val completed = store.completeStep(RUN, book, result, store.startStep(RUN, book, intent, newRun()))
+
+        val conflict = conflictOf { store.completeStep(RUN, book, json("booking" to "B-2"), completed) }
+
+        assertEquals(ExecutionConflictReason.StepCompleted, conflict.reason)
+        assertEquals(book, conflict.step)
+        val loaded = store.loadRun(RUN)!!
+        assertEquals(StepRecord.Completed(book, intent, result, completed), loaded.step(book))
+        assertEquals(completed, loaded.run.version)
+    }
+
+    @Test
+    public fun `a completed step cannot be started or failed`(): Unit = runBlocking {
+        val completed = store.completeStep(RUN, book, result, store.startStep(RUN, book, intent, newRun()))
+
+        val start = conflictOf { store.startStep(RUN, book, intent, completed) }
+        val fail = conflictOf { store.failStep(RUN, book, error, completed) }
+
+        assertEquals(ExecutionConflictReason.StepCompleted, start.reason)
+        assertEquals(ExecutionConflictReason.StepCompleted, fail.reason)
+        assertEquals(StepRecord.Completed(book, intent, result, completed), store.loadRun(RUN)!!.step(book))
+    }
+
+    @Test
+    public fun `a confirmed failure is final and repeating the identical failure is idempotent`(): Unit = runBlocking {
+        val failed = store.failStep(RUN, book, error, store.startStep(RUN, book, intent, newRun()))
+
+        val repeated = store.failStep(RUN, book, error, failed)
+        val otherError = conflictOf { store.failStep(RUN, book, json("error" to "other"), failed) }
+        val complete = conflictOf { store.completeStep(RUN, book, result, failed) }
+        val start = conflictOf { store.startStep(RUN, book, intent, failed) }
+
+        assertEquals(failed, repeated)
+        listOf(otherError, complete, start).forEach { assertEquals(ExecutionConflictReason.StepFailed, it.reason, it.message) }
+        assertEquals(StepRecord.Failed(book, intent, error, failed), store.loadRun(RUN)!!.step(book))
+    }
+
+    @Test
+    public fun `a step can be completed or failed without a recorded start`(): Unit = runBlocking {
+        val completed = store.completeStep(RUN, search, result, newRun())
+        val failed = store.failStep(RUN, StepKey("validate", 1), error, completed)
+
+        val loaded = store.loadRun(RUN)!!
+        assertEquals(
+            listOf(
+                StepRecord.Completed(search, null, result, completed),
+                StepRecord.Failed(StepKey("validate", 1), null, error, failed),
+            ),
+            loaded.steps,
+        )
+    }
+
+    @Test
+    public fun `a new step version is a separate step`(): Unit = runBlocking {
+        val first = store.startStep(RUN, book, intent, newRun())
+
+        val next = store.startStep(RUN, StepKey(book.id, book.version + 1), intent, first)
+
+        val loaded = store.loadRun(RUN)!!
+        assertEquals(StepRecord.Started(book, intent, first), loaded.step(book))
+        assertEquals(StepRecord.Started(StepKey(book.id, book.version + 1), intent, next), loaded.step(StepKey(book.id, book.version + 1)))
+    }
+
+    @Test
+    public fun `an unknown outcome is reconciled by recording what the application confirmed`(): Unit = runBlocking {
+        val bookStarted = store.startStep(RUN, book, intent, newRun())
+        val searchStarted = store.startStep(RUN, search, intent, bookStarted)
+        assertEquals(listOf(book, search), store.loadRun(RUN)!!.outcomeUnknown.map { it.step })
+
+        val noEffect = store.failStep(RUN, book, error, searchStarted)
+        val effect = store.completeStep(RUN, search, result, noEffect)
+
+        val loaded = store.loadRun(RUN)!!
+        assertEquals(emptyList<StepRecord.Started>(), loaded.outcomeUnknown)
+        assertEquals(
+            listOf(StepRecord.Failed(book, intent, error, noEffect), StepRecord.Completed(search, intent, result, effect)),
+            loaded.steps,
+        )
+    }
+
+    @Test
+    public fun `a stale step write conflicts and records nothing`(): Unit = runBlocking {
+        val created = newRun()
+        val moved = store.saveRun(RUN, RunStatus.Running, state("moved on"), created)
+
+        val start = conflictOf { store.startStep(RUN, book, intent, created) }
+        val complete = conflictOf { store.completeStep(RUN, search, result, created) }
+
+        listOf(start, complete).forEach {
+            assertEquals(ExecutionConflictReason.StaleVersion, it.reason)
+            assertEquals(created, it.expectedVersion)
+            assertEquals(moved, it.actualVersion)
+        }
+        assertEquals(emptyList<StepRecord>(), store.loadRun(RUN)!!.steps)
+    }
+
+    @Test
+    public fun `steps load in the order their state was recorded`(): Unit = runBlocking {
+        val bookStarted = store.startStep(RUN, book, intent, newRun())
+        val searchStarted = store.startStep(RUN, search, intent, bookStarted)
+        store.completeStep(RUN, book, result, searchStarted)
+
+        assertEquals(listOf(search, book), store.loadRun(RUN)!!.steps.map { it.step })
+    }
+
+    @Test
+    public fun `a requested approval is pending, keeps its binding and moves the run version`(): Unit = runBlocking {
+        val created = newRun()
+        val expiresAt = inTenMinutes()
+
+        val requested = store.requestApproval("ap-1", binding, expiresAt, created)
+
+        val expected = ApprovalRecord("ap-1", binding, expiresAt, ApprovalState.Pending, null, null)
+        assertTrue(requested > created)
+        assertEquals(expected, store.loadApproval(RUN, "ap-1"))
+        val loaded = store.loadRun(RUN)!!
+        assertEquals(listOf(expected), loaded.approvals)
+        assertEquals(requested, loaded.run.version)
+    }
+
+    @Test
+    public fun `an approval id already used in the run conflicts`(): Unit = runBlocking {
+        val requested = store.requestApproval("ap-1", binding, inTenMinutes(), newRun())
+
+        val conflict = conflictOf { store.requestApproval("ap-1", binding.copy(domainVersion = "quote-7@4"), inTenMinutes(), requested) }
+
+        assertEquals(ExecutionConflictReason.ApprovalExists, conflict.reason)
+        assertEquals("ap-1", conflict.approvalId)
+        assertEquals(binding, store.loadApproval(RUN, "ap-1")!!.binding)
+        assertEquals(requested, store.loadRun(RUN)!!.run.version)
+    }
+
+    @Test
+    public fun `an approval request at a stale version conflicts`(): Unit = runBlocking {
+        val created = newRun()
+        store.saveRun(RUN, RunStatus.Running, state("moved on"), created)
+
+        val conflict = conflictOf { store.requestApproval("ap-1", binding, inTenMinutes(), created) }
+
+        assertEquals(ExecutionConflictReason.StaleVersion, conflict.reason)
+        assertNull(store.loadApproval(RUN, "ap-1"))
+    }
+
+    @Test
+    public fun `approving records who decided and permits exactly the bound call until expiry`(): Unit = runBlocking {
+        val expiresAt = inTenMinutes()
+        val requested = store.requestApproval("ap-1", binding, expiresAt, newRun())
+        clock.advance(Duration.ofMinutes(2))
+        val decidedAt = clock.instant()
+
+        val approved = store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice")
+
+        val expected = ApprovalRecord("ap-1", binding, expiresAt, ApprovalState.Approved, "alice", decidedAt)
+        assertEquals(expected, approved)
+        assertEquals(expected, store.loadApproval(RUN, "ap-1"))
+        assertEquals(requested, store.loadRun(RUN)!!.run.version)
+        assertTrue(expected.permits(binding, decidedAt))
+        listOf(
+            binding.copy(argumentsHash = canonicalArgumentsHash(buildJsonObject { put("hotel", "hotel-1"); put("price", 260) })),
+            binding.copy(principal = "bob"),
+            binding.copy(tenant = "other-tenant"),
+            binding.copy(domainVersion = "quote-7@4"),
+            binding.copy(toolName = "cancel_booking"),
+            binding.copy(step = StepKey(book.id, book.version + 1)),
+            binding.copy(runId = "another-run"),
+        ).forEach { assertFalse(expected.permits(it, decidedAt), "must not permit $it") }
+        assertFalse(expected.permits(binding, expiresAt))
+    }
+
+    @Test
+    public fun `a decided approval cannot be decided again`(): Unit = runBlocking {
+        store.requestApproval("ap-1", binding, inTenMinutes(), newRun())
+        val denied = store.decideApproval(RUN, "ap-1", approved = false, decidedBy = "alice")
+
+        val approveAfterDeny = conflictOf { store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "mallory") }
+        val denyAgain = conflictOf { store.decideApproval(RUN, "ap-1", approved = false, decidedBy = "alice") }
+
+        assertEquals(ApprovalState.Denied, denied!!.state)
+        listOf(approveAfterDeny, denyAgain).forEach {
+            assertEquals(ExecutionConflictReason.ApprovalDecided, it.reason)
+            assertEquals("ap-1", it.approvalId)
+        }
+        assertEquals(denied, store.loadApproval(RUN, "ap-1"))
+        assertFalse(denied.permits(binding, clock.instant()))
+    }
+
+    @Test
+    public fun `approving after expiry fails and the approval stays expired`(): Unit = runBlocking {
+        val expiresAt = inTenMinutes()
+        store.requestApproval("ap-1", binding, expiresAt, newRun())
+        clock.set(expiresAt)
+        assertEquals(ApprovalState.Expired, store.loadApproval(RUN, "ap-1")!!.state)
+
+        val approveLate = conflictOf { store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice") }
+        clock.set(expiresAt.minusSeconds(60))
+        val approveWithLaggingClock = conflictOf { store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice") }
+        val denyLate = conflictOf { store.decideApproval(RUN, "ap-1", approved = false, decidedBy = "alice") }
+
+        listOf(approveLate, approveWithLaggingClock, denyLate).forEach {
+            assertEquals(ExecutionConflictReason.ApprovalExpired, it.reason, it.message)
+        }
+        assertEquals(ApprovalRecord("ap-1", binding, expiresAt, ApprovalState.Expired, null, null), store.loadApproval(RUN, "ap-1"))
+    }
+
+    @Test
+    public fun `deciding an unknown approval returns null`(): Unit = runBlocking {
+        store.requestApproval("ap-1", binding, inTenMinutes(), newRun())
+
+        assertNull(store.decideApproval(RUN, "missing", approved = true, decidedBy = "alice"))
+        assertNull(store.decideApproval("another-run", "ap-1", approved = true, decidedBy = "alice"))
+        assertEquals(ApprovalState.Pending, store.loadApproval(RUN, "ap-1")!!.state)
+    }
+
+    @Test
+    public fun `listing resumable runs pages through running and waiting runs only`(): Unit = runBlocking {
+        val r1 = store.saveRun("r1", RunStatus.Running, state("r1"), RunSnapshot.NO_VERSION)
+        val r2 = store.saveRun("r2", RunStatus.Waiting, state("r2"), RunSnapshot.NO_VERSION)
+        store.saveRun("r3", RunStatus.Finished, state("r3"), RunSnapshot.NO_VERSION)
+        val r4 = store.saveRun("r4", RunStatus.Running, state("r4"), RunSnapshot.NO_VERSION)
+        val r5Created = store.saveRun("r5", RunStatus.Running, state("r5"), RunSnapshot.NO_VERSION)
+        store.saveRun("r5", RunStatus.Finished, state("r5 done"), r5Created)
+        val r6 = store.saveRun("r6", RunStatus.Waiting, state("r6"), RunSnapshot.NO_VERSION)
+
+        val first = store.listResumableRuns(limit = 2)
+        val next = store.listResumableRuns(limit = 2, afterRunId = first.last().runId)
+        val last = store.listResumableRuns(limit = 2, afterRunId = next.last().runId)
+
+        assertEquals(
+            listOf(RunSnapshot("r1", r1, RunStatus.Running, state("r1")), RunSnapshot("r2", r2, RunStatus.Waiting, state("r2"))),
+            first,
+        )
+        assertEquals(
+            listOf(RunSnapshot("r4", r4, RunStatus.Running, state("r4")), RunSnapshot("r6", r6, RunStatus.Waiting, state("r6"))),
+            next,
+        )
+        assertEquals(emptyList<RunSnapshot>(), last)
+    }
+
+    @Test
+    public fun `concurrent run saves on one version from two store instances have exactly one winner`(): Unit = runBlocking {
+        val base = newRun()
+
+        val outcomes = race { writer, store -> store.saveRun(RUN, RunStatus.Running, state("writer $writer"), base) }
+
+        val (winner, version) = outcomes.single { it.second.isSuccess }.let { it.first to it.second.getOrThrow() }
+        outcomes.filter { it.second.isFailure }.forEach { (_, outcome) ->
+            val conflict = conflictIn(outcome)
+            assertEquals(ExecutionConflictReason.StaleVersion, conflict.reason)
+            assertEquals(base, conflict.expectedVersion)
+            assertEquals(version, conflict.actualVersion)
+        }
+        assertEquals(RunSnapshot(RUN, version, RunStatus.Running, state("writer $winner")), store.loadRun(RUN)!!.run)
+    }
+
+    @Test
+    public fun `concurrent creators of one run from two store instances have exactly one winner`(): Unit = runBlocking {
+        val outcomes = race { writer, store -> store.saveRun(RUN, RunStatus.Running, state("writer $writer"), RunSnapshot.NO_VERSION) }
+
+        val (winner, version) = outcomes.single { it.second.isSuccess }.let { it.first to it.second.getOrThrow() }
+        outcomes.filter { it.second.isFailure }.forEach { (_, outcome) ->
+            assertEquals(ExecutionConflictReason.StaleVersion, conflictIn(outcome).reason)
+        }
+        assertEquals(RunSnapshot(RUN, version, RunStatus.Running, state("writer $winner")), store.loadRun(RUN)!!.run)
+    }
+
+    @Test
+    public fun `concurrent starts of one step from two store instances record the intent exactly once`(): Unit = runBlocking {
+        val base = newRun()
+
+        val outcomes = race { writer, store -> store.startStep(RUN, book, json("writer" to writer), base) }
+
+        val (winner, version) = outcomes.single { it.second.isSuccess }.let { it.first to it.second.getOrThrow() }
+        outcomes.filter { it.second.isFailure }.forEach { (_, outcome) ->
+            val reason = conflictIn(outcome).reason
+            assertTrue(reason == ExecutionConflictReason.StaleVersion || reason == ExecutionConflictReason.StepOutcomeUnknown, reason.name)
+        }
+        assertEquals(listOf(StepRecord.Started(book, json("writer" to winner), version)), store.loadRun(RUN)!!.steps)
+    }
+
+    @Test
+    public fun `concurrent writes of different steps at one version have exactly one winner`(): Unit = runBlocking {
+        val base = newRun()
+
+        val outcomes = race { writer, store -> store.startStep(RUN, StepKey("step-$writer", 1), intent, base) }
+
+        val (winner, version) = outcomes.single { it.second.isSuccess }.let { it.first to it.second.getOrThrow() }
+        outcomes.filter { it.second.isFailure }.forEach { (_, outcome) ->
+            assertEquals(ExecutionConflictReason.StaleVersion, conflictIn(outcome).reason)
+        }
+        assertEquals(listOf(StepRecord.Started(StepKey("step-$winner", 1), intent, version)), store.loadRun(RUN)!!.steps)
+    }
+
+    @Test
+    public fun `concurrent identical completions from two store instances all return the version that recorded it`(): Unit = runBlocking {
+        val started = store.startStep(RUN, book, intent, newRun())
+
+        val outcomes = race { _, store -> store.completeStep(RUN, book, result, started) }
+
+        val versions = outcomes.map { it.second.getOrThrow() }.toSet()
+        assertEquals(1, versions.size, "every identical completion returns the one recording version: $versions")
+        assertEquals(listOf(StepRecord.Completed(book, intent, result, versions.single())), store.loadRun(RUN)!!.steps)
+    }
+
+    @Test
+    public fun `concurrent approvers on two store instances - exactly one decision wins`(): Unit = runBlocking {
+        store.requestApproval("ap-1", binding, inTenMinutes(), newRun())
+
+        val outcomes = race { writer, store ->
+            store.decideApproval(RUN, "ap-1", approved = writer % 2 == 0, decidedBy = "approver-$writer")!!
+        }
+
+        val winner = outcomes.single { it.second.isSuccess }.second.getOrThrow()
+        outcomes.filter { it.second.isFailure }.forEach { (_, outcome) ->
+            assertEquals(ExecutionConflictReason.ApprovalDecided, conflictIn(outcome).reason)
+        }
+        assertEquals(winner, store.loadApproval(RUN, "ap-1"))
+        assertEquals(winner, second.loadApproval(RUN, "ap-1"))
+    }
+
+    @Test
+    public fun `a store reopened over the same storage resumes a run whose third step has an unknown outcome`(): Unit = runBlocking {
+        val searchResult = json("hotel" to "hotel-1")
+        val quoteResult = json("price" to "240 USD")
+        val bookIntent = json("hotel" to "hotel-1", "idempotencyKey" to "intent-42")
+        var version = store.saveRun(RUN, RunStatus.Running, state("booking"), RunSnapshot.NO_VERSION)
+        version = store.startStep(RUN, StepKey("1-search", 1), json("query" to "Lisbon"), version)
+        version = store.completeStep(RUN, StepKey("1-search", 1), searchResult, version)
+        version = store.completeStep(RUN, StepKey("2-quote", 1), quoteResult, version)
+        version = store.startStep(RUN, StepKey("3-book", 1), bookIntent, version)
+        store.saveRun("other-finished", RunStatus.Finished, state("done"), RunSnapshot.NO_VERSION)
+
+        val restarted = openSameStorage(clock)
+        val resumable = restarted.listResumableRuns(limit = 10)
+        val loaded = restarted.loadRun(RUN)!!
+        val restart = conflictOf { restarted.startStep(RUN, StepKey("3-book", 1), bookIntent, version) }
+
+        assertEquals(listOf(RunSnapshot(RUN, version, RunStatus.Running, state("booking"))), resumable)
+        assertEquals(searchResult, (loaded.step(StepKey("1-search", 1)) as StepRecord.Completed).result)
+        assertEquals(quoteResult, (loaded.step(StepKey("2-quote", 1)) as StepRecord.Completed).result)
+        assertEquals(listOf(StepRecord.Started(StepKey("3-book", 1), bookIntent, version)), loaded.outcomeUnknown)
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, restart.reason)
+
+        val reconciled = restarted.completeStep(RUN, StepKey("3-book", 1), json("booking" to "B-1"), version)
+        assertEquals(
+            StepRecord.Completed(StepKey("3-book", 1), bookIntent, json("booking" to "B-1"), reconciled),
+            store.loadRun(RUN)!!.step(StepKey("3-book", 1)),
+        )
+    }
+
+    private suspend fun newRun(): Long = store.saveRun(RUN, RunStatus.Running, state("created"), RunSnapshot.NO_VERSION)
+
+    private fun inTenMinutes(): Instant = clock.instant().plus(Duration.ofMinutes(10))
+
+    private suspend fun <T> race(action: suspend (writer: Int, store: ExecutionStore) -> T): List<Pair<Int, Result<T>>> {
+        val stores = listOf(store, second)
+        return withContext(Dispatchers.Default) {
+            val start = CompletableDeferred<Unit>()
+            val writers = (0 until WRITERS).map { writer ->
+                async {
+                    start.await()
+                    writer to runCatching { action(writer, stores[writer % stores.size]) }
+                }
+            }
+            start.complete(Unit)
+            writers.awaitAll()
+        }
+    }
+
+    private fun conflictIn(outcome: Result<*>): ExecutionConflictException {
+        val failure = outcome.exceptionOrNull()
+        if (failure !is ExecutionConflictException) {
+            return fail("Expected ExecutionConflictException (KAIT-E126), got $failure", failure)
+        }
+        assertConflictShape(failure)
+        return failure
+    }
+
+    private suspend fun conflictOf(block: suspend () -> Unit): ExecutionConflictException {
+        try {
+            block()
+        } catch (conflict: ExecutionConflictException) {
+            assertConflictShape(conflict)
+            return conflict
+        }
+        return fail("Expected ExecutionConflictException (KAIT-E126), but the change was applied.")
+    }
+
+    private fun assertConflictShape(conflict: ExecutionConflictException) {
+        assertEquals("KAIT-E126", conflict.code)
+        val message = conflict.message!!
+        assertTrue(message.startsWith("KAIT-E126: ") && !message.startsWith("KAIT-E126: KAIT-E126"), message)
+    }
+
+    private suspend fun rejects(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (expected: IllegalArgumentException) {
+            return
+        }
+        fail<Unit>("Expected IllegalArgumentException, but the call was accepted.")
+    }
+
+    private class SettableClock(private var now: Instant) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId?): Clock = this
+
+        @Synchronized
+        override fun instant(): Instant = now
+
+        @Synchronized
+        fun set(instant: Instant) {
+            now = instant
+        }
+
+        @Synchronized
+        fun advance(duration: Duration) {
+            now = now.plus(duration)
+        }
+    }
+
+    private companion object {
+        const val RUN = "run-1"
+        const val WRITERS = 8
+        val book = StepKey("book", 1)
+        val search = StepKey("search", 1)
+        val intent = json("hotel" to "hotel-1", "price" to "240 USD")
+        val result = json("booking" to "B-1")
+        val error = json("error" to "sold out")
+        val binding = ApprovalBinding(
+            runId = RUN,
+            step = book,
+            toolName = "create_booking",
+            argumentsHash = canonicalArgumentsHash(buildJsonObject { put("hotel", "hotel-1"); put("price", 240) }),
+            principal = "alice",
+            tenant = "acme",
+            domainVersion = "quote-7@3",
+        )
+
+        fun state(label: String): JsonElement = buildJsonObject { put("label", label) }
+
+        fun json(vararg pairs: Pair<String, Any>): JsonObject = buildJsonObject {
+            pairs.forEach { (key, value) ->
+                when (value) {
+                    is Number -> put(key, value)
+                    else -> put(key, value.toString())
+                }
+            }
+        }
+    }
+}

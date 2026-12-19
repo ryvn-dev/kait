@@ -16,6 +16,7 @@ java {
 
 dependencies {
     api(project(":kait-core"))
+    compileOnly(libs.kotlin.test.junit5)
 
     testImplementation(project(":kait-middleware"))
     testImplementation(libs.kotlin.test.junit5)
