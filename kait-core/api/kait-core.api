@@ -201,6 +201,61 @@ public final class dev/ryvn/kait/AnswerRejectedException : dev/ryvn/kait/KaitExc
 	public final fun getMessages ()Ljava/util/List;
 }
 
+public final class dev/ryvn/kait/ApprovalBinding {
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/ryvn/kait/StepKey;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalBinding;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ApprovalBinding;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ApprovalBinding;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArgumentsHash ()Ljava/lang/String;
+	public final fun getDomainVersion ()Ljava/lang/String;
+	public final fun getPrincipal ()Ljava/lang/String;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getStep ()Ldev/ryvn/kait/StepKey;
+	public final fun getTenant ()Ljava/lang/String;
+	public final fun getToolName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/ApprovalRecord {
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;Ldev/ryvn/kait/ApprovalState;Ljava/lang/String;Ljava/time/Instant;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/ryvn/kait/ApprovalBinding;
+	public final fun component3 ()Ljava/time/Instant;
+	public final fun component4 ()Ldev/ryvn/kait/ApprovalState;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/time/Instant;
+	public final fun copy (Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;Ldev/ryvn/kait/ApprovalState;Ljava/lang/String;Ljava/time/Instant;)Ldev/ryvn/kait/ApprovalRecord;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;Ldev/ryvn/kait/ApprovalState;Ljava/lang/String;Ljava/time/Instant;ILjava/lang/Object;)Ldev/ryvn/kait/ApprovalRecord;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApprovalId ()Ljava/lang/String;
+	public final fun getBinding ()Ldev/ryvn/kait/ApprovalBinding;
+	public final fun getDecidedAt ()Ljava/time/Instant;
+	public final fun getDecidedBy ()Ljava/lang/String;
+	public final fun getExpiresAt ()Ljava/time/Instant;
+	public final fun getState ()Ldev/ryvn/kait/ApprovalState;
+	public fun hashCode ()I
+	public final fun permits (Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/ApprovalState : java/lang/Enum {
+	public static final field Approved Ldev/ryvn/kait/ApprovalState;
+	public static final field Denied Ldev/ryvn/kait/ApprovalState;
+	public static final field Expired Ldev/ryvn/kait/ApprovalState;
+	public static final field Pending Ldev/ryvn/kait/ApprovalState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalState;
+	public static fun values ()[Ldev/ryvn/kait/ApprovalState;
+}
+
 public final class dev/ryvn/kait/BudgetExceededException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ldev/ryvn/kait/Usage;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;)V
 	public final fun getCost ()Ljava/lang/Double;
@@ -290,6 +345,52 @@ public final class dev/ryvn/kait/ConversationVersionConflictException : dev/ryvn
 	public final fun getExpectedVersion ()J
 }
 
+public final class dev/ryvn/kait/ExecutionConflictException : dev/ryvn/kait/KaitException {
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ExecutionConflictReason;Ljava/lang/Long;Ljava/lang/Long;Ldev/ryvn/kait/StepKey;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ExecutionConflictReason;Ljava/lang/Long;Ljava/lang/Long;Ldev/ryvn/kait/StepKey;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getActualVersion ()Ljava/lang/Long;
+	public final fun getApprovalId ()Ljava/lang/String;
+	public final fun getExpectedVersion ()Ljava/lang/Long;
+	public final fun getReason ()Ldev/ryvn/kait/ExecutionConflictReason;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getStep ()Ldev/ryvn/kait/StepKey;
+}
+
+public final class dev/ryvn/kait/ExecutionConflictReason : java/lang/Enum {
+	public static final field ApprovalDecided Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field ApprovalExists Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field ApprovalExpired Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field RunFinished Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field StaleVersion Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field StepCompleted Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field StepFailed Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field StepOutcomeUnknown Ldev/ryvn/kait/ExecutionConflictReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ExecutionConflictReason;
+	public static fun values ()[Ldev/ryvn/kait/ExecutionConflictReason;
+}
+
+public abstract interface class dev/ryvn/kait/ExecutionStore {
+	public abstract fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun failStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listResumableRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun loadApproval (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun loadRun (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun requestApproval (Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun saveRun (Ljava/lang/String;Ldev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun startStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/ExecutionStore$DefaultImpls {
+	public static synthetic fun listResumableRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/ExecutionStoreKt {
+	public static final fun canonicalArgumentsHash (Lkotlinx/serialization/json/JsonObject;)Ljava/lang/String;
+}
+
 public abstract interface annotation class dev/ryvn/kait/ExperimentalKaitApi : java/lang/annotation/Annotation {
 }
 
@@ -338,6 +439,24 @@ public final class dev/ryvn/kait/InMemoryConversationStore : dev/ryvn/kait/Conve
 	public final fun getMaxMessages ()I
 	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun save (Ljava/lang/String;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/InMemoryExecutionStore : dev/ryvn/kait/ExecutionStore {
+	public fun <init> ()V
+	public fun <init> (IIILjava/time/Clock;)V
+	public synthetic fun <init> (IIILjava/time/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun failStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getMaxApprovalsPerRun ()I
+	public final fun getMaxRuns ()I
+	public final fun getMaxStepsPerRun ()I
+	public fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun loadApproval (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun loadRun (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun requestApproval (Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun saveRun (Ljava/lang/String;Ldev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun startStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/KaitConfigurationException : dev/ryvn/kait/KaitException {
@@ -735,12 +854,129 @@ public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
 	public static fun values ()[Ldev/ryvn/kait/RunOutcome;
 }
 
+public final class dev/ryvn/kait/RunSnapshot {
+	public static final field Companion Ldev/ryvn/kait/RunSnapshot$Companion;
+	public static final field NO_VERSION J
+	public fun <init> (Ljava/lang/String;JLdev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ldev/ryvn/kait/RunStatus;
+	public final fun component4 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun copy (Ljava/lang/String;JLdev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;)Ldev/ryvn/kait/RunSnapshot;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/RunSnapshot;Ljava/lang/String;JLdev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;ILjava/lang/Object;)Ldev/ryvn/kait/RunSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getState ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getStatus ()Ldev/ryvn/kait/RunStatus;
+	public final fun getVersion ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/RunSnapshot$Companion {
+}
+
+public final class dev/ryvn/kait/RunStatus : java/lang/Enum {
+	public static final field Finished Ldev/ryvn/kait/RunStatus;
+	public static final field Running Ldev/ryvn/kait/RunStatus;
+	public static final field Waiting Ldev/ryvn/kait/RunStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/RunStatus;
+	public static fun values ()[Ldev/ryvn/kait/RunStatus;
+}
+
 public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun runScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stream (Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun stream$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class dev/ryvn/kait/StepKey {
+	public fun <init> (Ljava/lang/String;I)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun copy (Ljava/lang/String;I)Ldev/ryvn/kait/StepKey;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/StepKey;Ljava/lang/String;IILjava/lang/Object;)Ldev/ryvn/kait/StepKey;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getVersion ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/ryvn/kait/StepRecord {
+	public abstract fun getIntent ()Lkotlinx/serialization/json/JsonElement;
+	public abstract fun getRunVersion ()J
+	public abstract fun getStep ()Ldev/ryvn/kait/StepKey;
+}
+
+public final class dev/ryvn/kait/StepRecord$Completed : dev/ryvn/kait/StepRecord {
+	public fun <init> (Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonElement;J)V
+	public final fun component1 ()Ldev/ryvn/kait/StepKey;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component4 ()J
+	public final fun copy (Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonElement;J)Ldev/ryvn/kait/StepRecord$Completed;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/StepRecord$Completed;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonElement;JILjava/lang/Object;)Ldev/ryvn/kait/StepRecord$Completed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getIntent ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getResult ()Lkotlinx/serialization/json/JsonElement;
+	public fun getRunVersion ()J
+	public fun getStep ()Ldev/ryvn/kait/StepKey;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/StepRecord$Failed : dev/ryvn/kait/StepRecord {
+	public fun <init> (Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonElement;J)V
+	public final fun component1 ()Ldev/ryvn/kait/StepKey;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component4 ()J
+	public final fun copy (Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonElement;J)Ldev/ryvn/kait/StepRecord$Failed;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/StepRecord$Failed;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonElement;JILjava/lang/Object;)Ldev/ryvn/kait/StepRecord$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Lkotlinx/serialization/json/JsonElement;
+	public fun getIntent ()Lkotlinx/serialization/json/JsonElement;
+	public fun getRunVersion ()J
+	public fun getStep ()Ldev/ryvn/kait/StepKey;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/StepRecord$Started : dev/ryvn/kait/StepRecord {
+	public fun <init> (Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;J)V
+	public final fun component1 ()Ldev/ryvn/kait/StepKey;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component3 ()J
+	public final fun copy (Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;J)Ldev/ryvn/kait/StepRecord$Started;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/StepRecord$Started;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JILjava/lang/Object;)Ldev/ryvn/kait/StepRecord$Started;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getIntent ()Lkotlinx/serialization/json/JsonElement;
+	public fun getRunVersion ()J
+	public fun getStep ()Ldev/ryvn/kait/StepKey;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/StoredRun {
+	public fun <init> (Ldev/ryvn/kait/RunSnapshot;Ljava/util/List;Ljava/util/List;)V
+	public final fun approval (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalRecord;
+	public final fun component1 ()Ldev/ryvn/kait/RunSnapshot;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Ldev/ryvn/kait/RunSnapshot;Ljava/util/List;Ljava/util/List;)Ldev/ryvn/kait/StoredRun;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/StoredRun;Ldev/ryvn/kait/RunSnapshot;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ldev/ryvn/kait/StoredRun;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApprovals ()Ljava/util/List;
+	public final fun getOutcomeUnknown ()Ljava/util/List;
+	public final fun getRun ()Ldev/ryvn/kait/RunSnapshot;
+	public final fun getSteps ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun step (Ldev/ryvn/kait/StepKey;)Ldev/ryvn/kait/StepRecord;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/StructuredOutputException : dev/ryvn/kait/KaitException {
