@@ -1,3 +1,6 @@
+# The Linux gate from RELEASING.md ("Every release", step 3).
+# GitHub Actions is switched off for this repository; until the owner turns it on,
+# the same gate is run by hand. This workflow needs no secrets and publishes nothing.
 name: CI
 
 on:
@@ -9,13 +12,52 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  gate:
+    name: gate (JDK ${{ matrix.java }})
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every module targets JVM 17 (jvmTarget and Java compatibility); 21 is the release JDK.
+        java: [17, 21]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          # Throwaway credentials for a service container that lives only for this job.
+          POSTGRES_USER: kait
+          POSTGRES_PASSWORD: kait
+          POSTGRES_DB: kait
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kait -d kait"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Read by PostgresConversationStoreContractTest (kait-store-jdbc); without it that contract is skipped.
+      KAIT_TEST_POSTGRES_URL: jdbc:postgresql://localhost:5432/kait?user=kait&password=kait
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: ${{ matrix.java }}
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew test --console=plain
+      # preflight: clean build and tests of every module (kait-store-jdbc and kait-mcp included),
+      # core and middleware dependency budgets, checkKotlinAbi for every published module,
+      # local publish, the module-path check and the preflight/consumer project.
+      - run: ./gradlew --console=plain preflight scorecard reliabilityTable --continue
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-reports-jdk${{ matrix.java }}
+          path: |
+            build/reports/scorecard.md
+            build/reports/reliability.md
+            build/preflight-consumer/test-results/test/
+            */build/test-results/test/
+            examples/*/build/test-results/test/
+          if-no-files-found: warn
