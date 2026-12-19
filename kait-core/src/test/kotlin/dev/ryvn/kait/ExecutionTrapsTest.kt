@@ -102,27 +102,28 @@ class ExecutionTrapsTest {
     }
 
     @Test
-    fun afterAgentOwnTimeoutDoesNotReplaceTheResultOrSkipHooks() = runTest {
-        var secondHookRan = false
+    fun afterAgentOwnTimeoutFailsTheRunWithoutSkippingRemainingHooks() = runTest {
+        var remainingHookRan = false
         val agent = createAgent {
             model = FakeModel.scripted("answer")
             retries = 0
             middleware {
                 afterAgent { state ->
-                    withTimeout(1.milliseconds) { delay(100.milliseconds) }
+                    remainingHookRan = true
                     state
                 }
                 afterAgent { state ->
-                    secondHookRan = true
+                    withTimeout(1.milliseconds) { delay(100.milliseconds) }
                     state
                 }
             }
         }
         val failure = runCatching { agent.invoke("go") }.exceptionOrNull()
-        assertTrue(secondHookRan, "remaining afterAgent hooks were skipped")
+        assertTrue(remainingHookRan, "remaining afterAgent hooks were skipped")
+        assertTrue(failure is IllegalStateException, "unexpected failure: $failure")
         assertTrue(
-            failure !is kotlinx.coroutines.TimeoutCancellationException,
-            "hook timeout replaced the outcome as a cancellation: $failure",
+            "cleanupTimeout" in failure.message!!,
+            "failure does not name the fix: ${failure.message}",
         )
     }
 
