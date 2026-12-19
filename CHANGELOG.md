@@ -155,6 +155,13 @@ section at tag time (RELEASING.md).
   `writeAgentSse(flow, heartbeatInterval, exposeToolPayloads, write)`
   writes the built-in SSE events, and `kaitHttpError(error)` returns
   the built-in status and `KaitErrorResponse` for a failure.
+- Experimental versioned conversation store: `ConversationStore`
+  with compare-and-set saves that throw
+  `ConversationVersionConflictException` (KAIT-E123) and never
+  re-run a turn, `InMemoryConversationStore`,
+  `ConversationStoreCheckpointer` for today's `checkpointer`, and an
+  unpublished `kait-store-jdbc` module with SQLite and PostgreSQL
+  over plain JDBC (docs/stores.md).
 
 ### Changed
 
