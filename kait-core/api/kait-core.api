@@ -188,8 +188,7 @@ public final class dev/ryvn/kait/AnswerRejectedException : dev/ryvn/kait/KaitExc
 }
 
 public final class dev/ryvn/kait/BudgetExceededException : dev/ryvn/kait/KaitException {
-	public fun <init> (Ldev/ryvn/kait/Usage;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;Z)V
-	public synthetic fun <init> (Ldev/ryvn/kait/Usage;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/ryvn/kait/Usage;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;)V
 	public final fun getCost ()Ljava/lang/Double;
 	public final fun getMaxCost ()Ljava/lang/Double;
 	public final fun getMaxTokens ()Ljava/lang/Integer;
