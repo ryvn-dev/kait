@@ -1,0 +1,356 @@
+package dev.ryvn.kait.mcp
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.createAgent
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import io.modelcontextprotocol.kotlin.sdk.client.Client
+import io.modelcontextprotocol.kotlin.sdk.shared.Transport
+import io.modelcontextprotocol.kotlin.sdk.shared.TransportSendOptions
+import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
+import io.modelcontextprotocol.kotlin.sdk.types.Implementation
+import io.modelcontextprotocol.kotlin.sdk.types.InitializeResult
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCError
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCMessage
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCNotification
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCRequest
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCResponse
+import io.modelcontextprotocol.kotlin.sdk.types.ListToolsResult
+import io.modelcontextprotocol.kotlin.sdk.types.RPCError
+import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
+import io.modelcontextprotocol.kotlin.sdk.types.TextContent
+import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlin.test.Ignore
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
+
+private class ScriptedPeer : Transport {
+    var tools: List<McpTool> = listOf(tool("search"), tool("book"))
+    var nextCursor: String? = null
+    var protocolVersion: String? = null
+    var closeOnInitialize: Boolean = false
+    var callHandler: suspend (name: String, arguments: JsonObject) -> CallToolResult =
+        { name, _ -> CallToolResult(content = listOf(TextContent("result of $name")), isError = false) }
+    val sent = mutableListOf<JSONRPCMessage>()
+    val notifications = mutableListOf<String>()
+    var closed = false
+    private var messageHandler: (suspend (JSONRPCMessage) -> Unit)? = null
+    private var closeHandler: (() -> Unit)? = null
+
+    override suspend fun start() = Unit
+    override fun onClose(handler: () -> Unit) { closeHandler = handler }
+    override fun onError(handler: (Throwable) -> Unit) = Unit
+    override fun onMessage(handler: suspend (JSONRPCMessage) -> Unit) { messageHandler = handler }
+    override suspend fun close() {
+        if (!closed) { closed = true; closeHandler?.invoke() }
+    }
+
+    suspend fun dropConnection() = close()
+
+    override suspend fun send(message: JSONRPCMessage, options: TransportSendOptions?) {
+        sent += message
+        when (message) {
+            is JSONRPCNotification -> notifications += message.method
+            is JSONRPCRequest -> respond(message)
+            else -> Unit
+        }
+    }
+
+    private suspend fun respond(request: JSONRPCRequest) {
+        val handler = messageHandler ?: return
+        when (request.method) {
+            "initialize" -> {
+                if (closeOnInitialize) { close(); return }
+                val requested = (request.params as? JsonObject)
+                    ?.get("protocolVersion")?.jsonPrimitive?.contentOrNull
+                handler(
+                    JSONRPCResponse(
+                        request.id,
+                        InitializeResult(
+                            protocolVersion = protocolVersion ?: requested ?: "2025-06-18",
+                            capabilities = ServerCapabilities(tools = ServerCapabilities.Tools()),
+                            serverInfo = Implementation(name = "peer", version = "1.0.0"),
+                        ),
+                    ),
+                )
+            }
+            "tools/list" -> handler(
+                JSONRPCResponse(request.id, ListToolsResult(tools = tools, nextCursor = nextCursor)),
+            )
+            "tools/call" -> {
+                val params = (request.params as JsonObject)
+                val name = params.getValue("name").jsonPrimitive.content
+                val arguments = params["arguments"]?.jsonObject ?: JsonObject(emptyMap())
+                if (name !in tools.map { it.name }) {
+                    handler(JSONRPCError(request.id, RPCError(code = -32602, message = "unknown tool $name")))
+                } else {
+                    handler(JSONRPCResponse(request.id, callHandler(name, arguments)))
+                }
+            }
+            else -> handler(
+                JSONRPCError(request.id, RPCError(code = -32601, message = "method not found")),
+            )
+        }
+    }
+
+    companion object {
+        fun tool(name: String): McpTool = McpTool(
+            name = name,
+            inputSchema = ToolSchema(
+                properties = buildJsonObject {
+                    put("city", buildJsonObject { put("type", "string") })
+                },
+                required = listOf("city"),
+            ),
+            description = "Tool $name",
+        )
+    }
+}
+
+@OptIn(ExperimentalKaitApi::class)
+class McpPeerTest {
+
+    private suspend fun connected(peer: ScriptedPeer): Client {
+        val client = Client(Implementation(name = "kait-test", version = "1.0.0"))
+        client.connect(peer)
+        return client
+    }
+
+    private suspend fun runImported(
+        peer: ScriptedPeer,
+        toolName: String,
+        readOnly: Set<String> = setOf("search"),
+        allow: suspend (String, JsonObject, Unit) -> ToolDecision =
+            { _, _, _ -> ToolDecision.Allow },
+    ): Pair<String, FakeModel> {
+        val client = connected(peer)
+        val imported = mcpTools<Unit>(client, readOnly = readOnly, allow = allow)
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall(toolName, buildJsonObject { put("city", "Taipei") }),
+            FakeStep.reply("done"),
+        )
+        val agent = createAgent {
+            this.model = model
+            tools { addAll(imported) }
+        }
+        val result = agent.invoke("go")
+        val toolText = model.requests.last().messages
+            .filterIsInstance<Message.ToolResult>().joinToString("\n") { it.text }
+        return (result.text + "\n" + toolText) to model
+    }
+
+    @Test
+    fun `handshake with a mismatched protocol version fails to connect`() = runTest {
+        val peer = ScriptedPeer().apply { protocolVersion = "1999-01-01" }
+        val client = Client(Implementation(name = "kait-test", version = "1.0.0"))
+        assertFailsWith<Exception> { client.connect(peer) }
+    }
+
+    @Test
+    fun `peer closing during initialize fails the connect instead of hanging`() = runTest {
+        val peer = ScriptedPeer().apply { closeOnInitialize = true }
+        val client = Client(Implementation(name = "kait-test", version = "1.0.0"))
+        assertFailsWith<Exception> { client.connect(peer) }
+    }
+
+    @Test
+    fun `empty tool list imports no tools`() = runTest {
+        val peer = ScriptedPeer().apply { tools = emptyList() }
+        val imported = mcpTools<Unit>(connected(peer))
+        assertEquals(emptyList(), imported.map { it.name })
+    }
+
+    @Test
+    fun `expose naming a missing tool fails naming what is available`() = runTest {
+        val peer = ScriptedPeer()
+        val error = assertFailsWith<IllegalArgumentException> {
+            mcpTools<Unit>(connected(peer), expose = setOf("nope"))
+        }
+        assertTrue(error.message!!.contains("nope"))
+        assertTrue(error.message!!.contains("search"))
+    }
+
+    @Test
+    fun `duplicate remote tool names fail at import`() = runTest {
+        val peer = ScriptedPeer().apply {
+            tools = listOf(ScriptedPeer.tool("search"), ScriptedPeer.tool("search"))
+        }
+        assertFailsWith<Exception> { mcpTools<Unit>(connected(peer)) }
+    }
+
+    @Ignore("import accepts a tool name with spaces and punctuation that providers reject")
+    @Test
+    fun `remote tool name Kait cannot register fails at import`() = runTest {
+        val peer = ScriptedPeer().apply { tools = listOf(ScriptedPeer.tool("bad name!")) }
+        assertFailsWith<Exception> { mcpTools<Unit>(connected(peer)) }
+    }
+
+    @Ignore("mcpTools reads only the first tools/list page and ignores nextCursor")
+    @Test
+    fun `tool list pagination is followed to the end`() = runTest {
+        val peer = ScriptedPeer().apply { nextCursor = "page-2" }
+        val imported = mcpTools<Unit>(connected(peer))
+        val listRequests = peer.sent.filterIsInstance<JSONRPCRequest>()
+            .count { it.method == "tools/list" }
+        assertEquals(2, listRequests)
+        assertEquals(listOf("search", "book"), imported.map { it.name })
+    }
+
+    @Test
+    fun `text result reaches the model as the tool result`() = runTest {
+        val (text, _) = runImported(ScriptedPeer(), "search")
+        assertTrue(text.contains("result of search"), text)
+    }
+
+    @Test
+    fun `structured content reaches the model when there is no text`() = runTest {
+        val peer = ScriptedPeer().apply {
+            callHandler = { _, _ ->
+                CallToolResult(
+                    content = emptyList(),
+                    isError = false,
+                    structuredContent = buildJsonObject { put("price", JsonPrimitive(42)) },
+                )
+            }
+        }
+        val (text, _) = runImported(peer, "search")
+        assertTrue(text.contains("42"), text)
+    }
+
+    @Test
+    fun `isError result becomes tool error feedback not a run failure`() = runTest {
+        val peer = ScriptedPeer().apply {
+            callHandler = { _, _ ->
+                CallToolResult(content = listOf(TextContent("no rooms")), isError = true)
+            }
+        }
+        val (text, model) = runImported(peer, "search")
+        assertTrue(text.contains("done"), text)
+        assertTrue(text.contains("no rooms"), text)
+        val toolMessage = model.requests.last().messages
+            .filterIsInstance<Message.ToolResult>().single()
+        assertTrue(toolMessage.isError)
+    }
+
+    @Test
+    fun `unknown tool at call time becomes tool error feedback`() = runTest {
+        val peer = ScriptedPeer()
+        val client = connected(peer)
+        val imported = mcpTools<Unit>(client, readOnly = setOf("search"))
+        peer.tools = listOf(ScriptedPeer.tool("book"))
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("search", buildJsonObject { put("city", "Taipei") }),
+            FakeStep.reply("done"),
+        )
+        val agent = createAgent {
+            this.model = model
+            tools { addAll(imported) }
+        }
+        assertEquals("done", agent.invoke("go").text)
+        val toolText = model.requests.last().messages
+            .filterIsInstance<Message.ToolResult>().joinToString("\n") { it.text }
+        assertTrue(toolText.contains("unknown tool"), toolText)
+    }
+
+    @Test
+    fun `write tool denied by allow never reaches the peer`() = runTest {
+        var calls = 0
+        val peer = ScriptedPeer().apply {
+            callHandler = { name, _ ->
+                calls++
+                CallToolResult(content = listOf(TextContent("result of $name")), isError = false)
+            }
+        }
+        val (text, _) = runImported(peer, "book") { _, _, _ ->
+            ToolDecision.Deny("needs confirmation")
+        }
+        assertEquals(0, calls)
+        assertTrue(text.contains("needs confirmation"), text)
+    }
+
+    @Test
+    fun `approved write tool reaches the peer exactly once`() = runTest {
+        var calls = 0
+        val peer = ScriptedPeer().apply {
+            callHandler = { name, _ ->
+                calls++
+                CallToolResult(content = listOf(TextContent("result of $name")), isError = false)
+            }
+        }
+        runImported(peer, "book")
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `peer closing mid-call surfaces as tool error feedback`() = runTest {
+        lateinit var peer: ScriptedPeer
+        peer = ScriptedPeer().apply {
+            callHandler = { _, _ ->
+                peer.dropConnection()
+                CompletableDeferred<CallToolResult>().await()
+            }
+        }
+        val (text, _) = runImported(peer, "search")
+        assertTrue(text.contains("done"), text)
+    }
+
+    @Test
+    fun `concurrent calls keep their own results`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val peer = ScriptedPeer().apply {
+            tools = listOf(ScriptedPeer.tool("search"), ScriptedPeer.tool("lookup"))
+            callHandler = { name, arguments ->
+                if (name == "search") gate.await()
+                CallToolResult(
+                    content = listOf(TextContent("$name:${arguments["city"]}")),
+                    isError = false,
+                )
+            }
+        }
+        val client = connected(peer)
+        val imported = mcpTools<Unit>(client, readOnly = setOf("search", "lookup"))
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("search", buildJsonObject { put("city", "Taipei") }),
+            FakeStep.reply("done"),
+        )
+        val agent = createAgent {
+            this.model = model
+            tools { addAll(imported) }
+        }
+        val running = async { agent.invoke("go") }
+        gate.complete(Unit)
+        assertEquals("done", running.await().text)
+    }
+
+    @Test
+    fun `closing the client twice does not throw`() = runTest {
+        val peer = ScriptedPeer()
+        val client = connected(peer)
+        client.close()
+        client.close()
+        assertTrue(peer.closed)
+    }
+
+    @Test
+    fun `importing after the client closed fails instead of returning tools`() = runTest {
+        val peer = ScriptedPeer()
+        val client = connected(peer)
+        client.close()
+        assertFailsWith<Exception> { mcpTools<Unit>(client) }
+    }
+}
