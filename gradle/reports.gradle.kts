@@ -13,7 +13,7 @@ val reliabilityClassPatterns = listOf("Contract", "Middleware", "Stream", "Retry
 val matchedOnly = "matched only"
 val characterizationPrefix = "current behaviour"
 
-data class TestCase(val module: String, val className: String, val name: String, val skipped: Boolean)
+data class TestCase(val module: String, val className: String, val name: String, val skipped: Boolean, val notRunHere: Boolean = false)
 
 data class TestTotals(val tests: Int, val failures: Int, val skipped: Int)
 
@@ -48,6 +48,10 @@ fun testCases(module: Project): List<TestCase> =
                 case.getAttribute("classname"),
                 case.getAttribute("name").removeSuffix("()"),
                 skipped = case.getElementsByTagName("skipped").length > 0,
+                // A failed assumption (for example, no database configured) is not a disabled test.
+                notRunHere = (0 until case.getElementsByTagName("skipped").length).any {
+                    (case.getElementsByTagName("skipped").item(it) as Element).getAttribute("type").endsWith("TestAbortedException")
+                },
             )
         }
     }
@@ -198,7 +202,8 @@ tasks.register("reliabilityTable") {
             throw GradleException("gradle/reliability-scenarios.txt maps test classes that have no test results: ${stale.joinToString()}. Remove or rename those lines.")
         }
         val mapped = cases.filter { it.className in classes }
-        val gaps = mapped.filter { it.skipped }.sortedWith(compareBy({ it.className }, { it.name }))
+        val notRun = mapped.filter { it.notRunHere }
+        val gaps = mapped.filter { it.skipped && !it.notRunHere }.sortedWith(compareBy({ it.className }, { it.name }))
         val rows = mapped.filter { !it.skipped && !it.name.startsWith(characterizationPrefix) }.mapNotNull { case ->
             val text = guarantee(case.name)
             val scenario = scenarios.entries.firstOrNull { it.value.containsMatchIn(text) }?.key
@@ -235,10 +240,21 @@ tasks.register("reliabilityTable") {
                 gaps.forEach { appendLine("| ${guarantee(it.name).replace("|", "\\|")} | ${it.className.substringAfterLast('.')} (${it.module}) |") }
             }
         }
+        val environmentNote = if (notRun.isEmpty()) "" else buildString {
+            appendLine()
+            appendLine("## Not run in this environment")
+            appendLine()
+            appendLine("Tests that need an external service this build did not have. They are neither counted above nor known gaps.")
+            appendLine()
+            appendLine("| Test class | Tests |")
+            appendLine("|---|---|")
+            notRun.groupBy { it.className.substringAfterLast('.') + " (" + it.module + ")" }.toSortedMap()
+                .forEach { (name, list) -> appendLine("| $name | ${list.size} |") }
+        }
         val out = report.get().asFile
         out.parentFile.mkdirs()
-        out.writeText(markdown)
+        out.writeText(markdown + environmentNote)
         logger.lifecycle(grouped.entries.joinToString("\n") { "${it.key}: ${it.value.size}" })
-        logger.lifecycle("Reliability table written to ${out.relativeTo(rootDir).invariantSeparatorsPath} (${rows.size} rows, ${gaps.size} known gaps)")
+        logger.lifecycle("Reliability table written to ${out.relativeTo(rootDir).invariantSeparatorsPath} (${rows.size} rows, ${gaps.size} known gaps, ${notRun.size} not run in this environment)")
     }
 }
