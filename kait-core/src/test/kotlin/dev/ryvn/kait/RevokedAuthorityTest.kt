@@ -102,7 +102,7 @@ class RevokedAuthorityTest {
         val (resumed, childCall, childApproval) = process().runScope(after, store, RUN) {
             Triple(
                 refundAfterApproval(after),
-                child { tools.call("refund", buildJsonObject { put("orderId", "o-1") }) },
+                child { tools.call(ToolCall("refund-1", "refund", buildJsonObject { put("orderId", "o-1") }), step = 0, index = 0) },
                 child { refundAfterApproval(after) },
             )
         }

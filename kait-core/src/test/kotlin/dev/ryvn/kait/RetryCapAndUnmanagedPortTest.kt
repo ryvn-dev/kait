@@ -111,7 +111,7 @@ class RetryCapAndUnmanagedPortTest {
         }.build().single()
 
         val error = assertFailsWith<IllegalArgumentException> {
-            listOf(lookup(), lookup()).asUnmanagedPort(context = null)
+            listOf(lookup(), lookup()).asUnmanagedPort(context = null, runId = "run-1")
         }
         assertTrue("lookup" in error.message.orEmpty(), error.message.orEmpty())
     }
@@ -127,8 +127,8 @@ class RetryCapAndUnmanagedPortTest {
                 throw UnknownToolOutcomeException("book", "book-7")
             }
         }.build()
-        val result = tools.asUnmanagedPort(context = null)
-            .call("book", buildJsonObject { put("id", "7") })
+        val result = tools.asUnmanagedPort(context = null, runId = "run-1")
+            .call(ToolCall("call_book", "book", buildJsonObject { put("id", "7") }), step = 0, index = 0)
         assertTrue(result.isError)
         assertEquals(ToolCallOutcome.Unknown, result.outcome)
         assertTrue("KAIT-E123" in result.text, result.text)
@@ -142,8 +142,8 @@ class RetryCapAndUnmanagedPortTest {
                 throw CancellationException("caller went away")
             }
         }.build()
-        val port = tools.asUnmanagedPort(context = null)
-        val call = async { port.call("lookup", buildJsonObject { put("id", "7") }) }
+        val port = tools.asUnmanagedPort(context = null, runId = "run-1")
+        val call = async { port.call(ToolCall("call_lookup", "lookup", buildJsonObject { put("id", "7") }), step = 0, index = 0) }
         assertFailsWith<CancellationException> { call.await() }
     }
 }

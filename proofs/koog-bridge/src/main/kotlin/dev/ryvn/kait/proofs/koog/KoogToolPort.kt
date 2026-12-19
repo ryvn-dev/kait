@@ -12,6 +12,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
+import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
@@ -28,15 +29,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /** [ToolCallMetadata] keys under which [KoogToolPort] passes Kait's identities to a Koog tool. */
 public object KaitToolCallMetadata {
-    /** Kait operation id of this call, `runId:index`, unique per call through one port. */
+    /** Kait operation id of this call, `runId:step:index` from the caller, so a replay repeats it. */
     public const val OPERATION_ID: String = "dev.ryvn.kait.operationId"
 
     /** Key that names the logical write: the tool's declared idempotency key, else the operation id. */
@@ -72,44 +71,54 @@ public class KoogToolPort internal constructor(
     override val tools: List<ToolSpec> = kaitTools.map { it.spec }
 
     private val byName: Map<String, Tool> = kaitTools.associateBy { it.name }
-    private val sequence = AtomicLong(0)
 
-    override suspend fun call(name: String, arguments: JsonObject): ToolResult {
-        val operationId = "$runId:${sequence.getAndIncrement()}"
+    override suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult {
+        require(step >= 0 && index >= 0) { "step and index must not be negative; got step $step, index $index." }
+        val id = call.id
+        val name = call.name
+        if (call.argumentsError != null) {
+            return ToolResult(
+                id,
+                "Error: Arguments for tool '$name' were not valid JSON (${call.argumentsError}), so the tool was not executed. " +
+                    "Call the tool again with arguments matching its schema.",
+                isError = true,
+            ).withOutcome(ToolCallOutcome.Rejected)
+        }
         val tool = byName[name] ?: return ToolResult(
-            operationId,
+            id,
             "Error: Unknown tool '$name'. Call one of: ${byName.keys.sorted().joinToString()}.",
             isError = true,
         ).withOutcome(ToolCallOutcome.Rejected)
-        val admitted = when (val admission = tool.admit(arguments, context)) {
-            is ToolAdmission.Denied -> return rejected(operationId, admission.error)
+        val admitted = when (val admission = tool.admit(call.arguments, context)) {
+            is ToolAdmission.Denied -> return rejected(id, admission.error)
             is ToolAdmission.Admitted -> admission
         }
+        val operationId = "$runId:$step:$index"
         val key = admitted.declaredIdempotencyKey ?: operationId
         return try {
-            ToolResult(operationId, withContext(KoogCall(operationId)) { bounded { admitted.execute(key) } })
+            ToolResult(id, withContext(KoogCall(operationId)) { bounded { admitted.execute(key) } })
         } catch (e: TimeoutCancellationException) {
             if (!currentCoroutineContext().isActive) throw e
             if (tool.writes) {
-                unknown(operationId, UnknownToolOutcomeException(name, key, cause = e))
+                unknown(id, UnknownToolOutcomeException(name, key, cause = e))
             } else {
-                ToolResult(operationId, "Error: Tool '$name' timed out after $toolTimeout; it is a read, so it may be retried.", isError = true)
+                ToolResult(id, "Error: Tool '$name' timed out after $toolTimeout; it is a read, so it may be retried.", isError = true)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: UnknownToolOutcomeException) {
-            unknown(operationId, e)
+            unknown(id, e)
         } catch (e: ToolDeniedException) {
-            rejected(operationId, e)
+            rejected(id, e)
         } catch (e: KaitConfigurationException) {
             throw e
         } catch (e: ToolException) {
-            ToolResult(operationId, "Error: ${e.message}", isError = true)
+            ToolResult(id, "Error: ${e.message}", isError = true)
         } catch (e: Exception) {
             if (tool.writes) {
-                unknown(operationId, UnknownToolOutcomeException(name, key, cause = e))
+                unknown(id, UnknownToolOutcomeException(name, key, cause = e))
             } else {
-                ToolResult(operationId, "Error: Tool '$name' failed: ${e.message ?: e::class.simpleName}", isError = true)
+                ToolResult(id, "Error: Tool '$name' failed: ${e.message ?: e::class.simpleName}", isError = true)
             }
         }
     }
@@ -117,13 +126,13 @@ public class KoogToolPort internal constructor(
     private suspend fun bounded(block: suspend () -> String): String =
         if (toolTimeout == null) block() else withTimeout(toolTimeout) { block() }
 
-    private fun rejected(operationId: String, error: Exception): ToolResult {
+    private fun rejected(toolCallId: String, error: Exception): ToolResult {
         val text = if (error is ToolDeniedException) "Error: tool call denied: ${error.reason}" else "Error: ${error.message}"
-        return ToolResult(operationId, text, isError = true).withOutcome(ToolCallOutcome.Rejected)
+        return ToolResult(toolCallId, text, isError = true).withOutcome(ToolCallOutcome.Rejected)
     }
 
-    private fun unknown(operationId: String, error: UnknownToolOutcomeException): ToolResult =
-        ToolResult(operationId, "Error: ${error.message}", isError = true).withOutcome(ToolCallOutcome.Unknown)
+    private fun unknown(toolCallId: String, error: UnknownToolOutcomeException): ToolResult =
+        ToolResult(toolCallId, "Error: ${error.message}", isError = true).withOutcome(ToolCallOutcome.Unknown)
 }
 
 /** Registers Koog tools for [koogToolPort]; the Kait gate is declared here, in code, per tool. */
@@ -186,12 +195,13 @@ public class KoogToolsBuilder<C> internal constructor(private val serializer: JS
 }
 
 /**
- * Builds a [KoogToolPort] whose calls run with [context]. Operation ids are `runId:index` in call order;
- * a write running past [toolTimeout] or throwing anything but Kait's [ToolException] has an unknown outcome.
+ * Builds a [KoogToolPort] whose calls run with [context] for the caller's run [runId]. Operation ids are
+ * `runId:step:index` from each call; a write running past [toolTimeout] or throwing anything but Kait's
+ * [ToolException] has an unknown outcome.
  */
 public fun <C> koogToolPort(
     context: C,
-    runId: String = UUID.randomUUID().toString(),
+    runId: String,
     toolTimeout: Duration? = null,
     serializer: JSONSerializer = KotlinxSerializer(),
     block: KoogToolsBuilder<C>.() -> Unit,

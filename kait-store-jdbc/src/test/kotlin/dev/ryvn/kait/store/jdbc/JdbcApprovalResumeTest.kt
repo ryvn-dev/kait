@@ -13,6 +13,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
@@ -302,7 +303,7 @@ private class Desk {
 
 private suspend fun KaitRunScope<String>.book(quote: Quote): ApprovalCall {
     val hotel = durableStep<String>("search", 1) {
-        tools.call("search_hotels", buildJsonObject { put("city", "Lisbon") }).text
+        tools.call(ToolCall("search", "search_hotels", buildJsonObject { put("city", "Lisbon") }), step = 0, index = 0).text
     }
     val plan = durableStep<JsonObject>("plan", 1) {
         model.complete("Book $hotel at the quoted price.").message.toolCalls.single().arguments

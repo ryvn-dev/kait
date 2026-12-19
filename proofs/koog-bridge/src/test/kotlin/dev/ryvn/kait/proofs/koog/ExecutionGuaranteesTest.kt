@@ -26,7 +26,7 @@ class ExecutionGuaranteesTest {
 
     @Test
     fun theToolPortDeclaresAdmissionAndCancellation() {
-        val guarantees = koogToolPort(Unit) { read(weatherTool()) }.guarantees
+        val guarantees = koogToolPort(Unit, runId = "run-1") { read(weatherTool()) }.guarantees
 
         assertFalse(guarantees.metered)
         assertTrue(guarantees.admission)

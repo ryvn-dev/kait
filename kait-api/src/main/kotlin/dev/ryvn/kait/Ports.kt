@@ -2,7 +2,6 @@
 
 package dev.ryvn.kait
 
-import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Experimental: what a port enforces on each call, one flag per check; a plain class. */
@@ -67,7 +66,12 @@ public interface ModelPort {
         complete(listOf(Message.User(prompt)))
 }
 
-/** Experimental: tool operations a capability calls; denials and failures return error results. */
+/**
+ * Experimental: tool operations a capability calls; denials and failures return error results.
+ * The caller names each call: the result answers [ToolCall.id], and the operation id
+ * `runId:step:index` (a write's idempotency key unless the tool declares one) comes from the
+ * caller's step and index, so a replayed run repeats it. Ports mint no ids.
+ */
 @ExperimentalKaitApi
 public interface ToolPort {
     /** What this port enforces on each call. */
@@ -76,8 +80,8 @@ public interface ToolPort {
     /** Specs of the tools callable through this port. */
     public val tools: List<ToolSpec>
 
-    /** Calls the tool [name] with [arguments]. */
-    public suspend fun call(name: String, arguments: JsonObject): ToolResult
+    /** Runs [call] as the [index]th tool call (from 0) of model step [step] (from 0). */
+    public suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult
 }
 
 /** Experimental: plain Kotlin model port with no run; each call sends the next step number. */
@@ -86,13 +90,13 @@ public fun ChatModel.asUnmanagedPort(temperature: Double? = null): ModelPort =
     UnmanagedModelPort(this, temperature)
 
 /**
- * Experimental: plain Kotlin tool port with no run. Calls still pass
- * [Tool.admit] (allow check and idempotency key), so it declares
- * `admission = true`; restrictions and middleware do not run.
+ * Experimental: plain Kotlin tool port with no run, for the caller's run [runId]. Calls still
+ * pass [Tool.admit] (allow check and idempotency key), so it declares `admission = true`;
+ * restrictions and middleware do not run.
  */
 @ExperimentalKaitApi
-public fun List<Tool>.asUnmanagedPort(context: Any?): ToolPort =
-    UnmanagedToolPort(this, context)
+public fun List<Tool>.asUnmanagedPort(context: Any?, runId: String): ToolPort =
+    UnmanagedToolPort(this, context, runId)
 
 private class UnmanagedModelPort(
     private val model: ChatModel,
@@ -116,10 +120,12 @@ private class UnmanagedModelPort(
 private class UnmanagedToolPort(
     tools: List<Tool>,
     private val context: Any?,
+    private val runId: String,
 ) : ToolPort {
     private val byName: Map<String, Tool> = tools.associateBy { it.name }
 
     init {
+        require(runId.isNotBlank()) { "runId must not be blank; pass the id of the run these tool calls belong to." }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) {
             "Duplicate tool names: ${duplicates.joinToString()}. Pass each tool once to asUnmanagedPort."
@@ -133,11 +139,20 @@ private class UnmanagedToolPort(
 
     override val tools: List<ToolSpec> = tools.map { it.spec }
 
-    override suspend fun call(name: String, arguments: JsonObject): ToolResult {
-        val id = "unmanaged-${java.util.UUID.randomUUID()}"
-        val tool = byName[name] ?: return ToolResult(id, "Error: Unknown tool '$name'.", isError = true)
+    override suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult {
+        require(step >= 0 && index >= 0) { "step and index must not be negative; got step $step, index $index." }
+        val id = call.id
+        if (call.argumentsError != null) {
+            return ToolResult(
+                id,
+                "Error: Arguments for tool '${call.name}' were not valid JSON (${call.argumentsError}), " +
+                    "so the tool was not executed. Call the tool again with arguments matching its schema.",
+                isError = true,
+            ).withOutcome(ToolCallOutcome.Rejected)
+        }
+        val tool = byName[call.name] ?: return ToolResult(id, "Error: Unknown tool '${call.name}'.", isError = true)
             .withOutcome(ToolCallOutcome.Rejected)
-        val admitted = when (val admission = tool.admit(arguments, context)) {
+        val admitted = when (val admission = tool.admit(call.arguments, context)) {
             is ToolAdmission.Denied -> {
                 val error = admission.error
                 val text = if (error is ToolDeniedException) {
@@ -150,7 +165,7 @@ private class UnmanagedToolPort(
             is ToolAdmission.Admitted -> admission
         }
         return try {
-            ToolResult(id, admitted.execute(admitted.declaredIdempotencyKey ?: id))
+            ToolResult(id, admitted.execute(admitted.declaredIdempotencyKey ?: "$runId:$step:$index"))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: UnknownToolOutcomeException) {

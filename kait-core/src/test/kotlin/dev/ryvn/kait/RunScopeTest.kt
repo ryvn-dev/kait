@@ -40,7 +40,7 @@ class RunScopeTest {
         agent.runScope {
             assertEquals("plan", model.complete("plan").message.text)
             assertTrue(usage().totalTokens > 0)
-            val denied = tools.call("write", buildJsonObject { put("id", "1") })
+            val denied = tools.call(ToolCall("w1", "write", buildJsonObject { put("id", "1") }), step = 1, index = 0)
             assertEquals(ToolCallOutcome.Rejected, denied.outcome)
         }
         assertEquals(0, executions)

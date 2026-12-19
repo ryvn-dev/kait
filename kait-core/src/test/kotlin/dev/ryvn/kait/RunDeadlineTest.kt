@@ -174,7 +174,7 @@ class RunDeadlineTest {
             }
         }
         timesOutAt(5_000) {
-            agent.runScope { tools.call("create_order", buildJsonObject { put("item", "salt") }) }
+            agent.runScope { tools.call(ToolCall("order", "create_order", buildJsonObject { put("item", "salt") }), step = 0, index = 0) }
         }
         assertTrue(toolCancelled, "the write in flight was not cancelled")
     }

@@ -4,9 +4,12 @@ package dev.ryvn.kait.proofs.koog
 
 import ai.koog.agents.core.tools.ToolException.ValidationFailure
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.ToolPort
+import dev.ryvn.kait.ToolResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -23,6 +26,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private suspend fun ToolPort.callTool(name: String, arguments: JsonObject, step: Int = 0, index: Int = 0): ToolResult =
+    call(ToolCall("call-$name", name, arguments), step, index)
+
 class KoogToolPortTest {
     private val taipei = buildJsonObject { put("city", "Taipei") }
     private val booking = buildJsonObject {
@@ -35,7 +41,7 @@ class KoogToolPortTest {
         val weather = weatherTool()
         val port = koogToolPort(Unit, runId = "run-1") { read(weather) }
 
-        val result = port.call("weather", taipei)
+        val result = port.callTool("weather", taipei)
 
         assertEquals("sunny in Taipei", result.text)
         assertEquals(ToolCallOutcome.Completed, result.outcome)
@@ -46,11 +52,11 @@ class KoogToolPortTest {
     @Test
     fun aDeniedWriteNeverReachesTheKoogTool() = runTest {
         val book = bookTool()
-        val port = koogToolPort("guest") {
+        val port = koogToolPort("guest", runId = "run-1") {
             write(book, allow = { args, user -> if (user == "admin") ToolDecision.Allow else ToolDecision.Deny("${args.flight} needs an admin") })
         }
 
-        val result = port.call("book", booking)
+        val result = port.callTool("book", booking)
 
         assertEquals(ToolCallOutcome.Rejected, result.outcome)
         assertTrue(result.isError)
@@ -59,7 +65,7 @@ class KoogToolPortTest {
     }
 
     @Test
-    fun theKaitOperationIdAndIdempotencyKeyReachTheKoogToolMetadata() = runTest {
+    fun theOperationIdComesFromTheCallersStepAndIndexSoAReplayRepeatsIt() = runTest {
         val book = bookTool()
         val keyedBook = bookTool()
         val port = koogToolPort(Unit, runId = "run-7") {
@@ -68,25 +74,46 @@ class KoogToolPortTest {
         val keyedPort = koogToolPort(Unit, runId = "run-8") {
             write(keyedBook, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { args, _ -> "booking-${args.flight}" })
         }
+        val call = ToolCall("call_a", "book", booking)
 
-        port.call("book", booking)
-        port.call("book", booking)
-        keyedPort.call("book", booking)
+        val first = port.call(call, step = 2, index = 1)
+        val replay = port.call(call, step = 2, index = 1)
+        port.call(call, step = 3, index = 0)
+        keyedPort.call(call, step = 0, index = 0)
 
-        val (first, second) = book.calls.map { it.second }
-        assertEquals("run-7:0", first.kaitOperationId)
-        assertEquals("run-7:0", first.kaitIdempotencyKey)
-        assertEquals("run-7:1", second.kaitOperationId)
+        assertEquals("call_a", first.toolCallId)
+        assertEquals(first, replay)
+        val (firstMetadata, replayMetadata, nextMetadata) = book.calls.map { it.second }
+        assertEquals("run-7:2:1", firstMetadata.kaitOperationId)
+        assertEquals("run-7:2:1", firstMetadata.kaitIdempotencyKey)
+        assertEquals("run-7:2:1", replayMetadata.kaitOperationId)
+        assertEquals("run-7:2:1", replayMetadata.kaitIdempotencyKey)
+        assertEquals("run-7:3:0", nextMetadata.kaitOperationId)
         val declared = keyedBook.calls.single().second
-        assertEquals("run-8:0", declared.kaitOperationId)
+        assertEquals("run-8:0:0", declared.kaitOperationId)
         assertEquals("booking-BR198", declared.kaitIdempotencyKey)
     }
 
     @Test
-    fun aReadThatThrowsFailsAndMayBeRetried() = runTest {
-        val port = koogToolPort(Unit) { read(weatherTool { error("weather service down") }) }
+    fun aRunIdIsRequiredAndArgumentsThatWereNotJsonAreRejectedUnrun() = runTest {
+        val book = bookTool()
+        assertFailsWith<IllegalArgumentException> { koogToolPort(Unit, runId = " ") { write(book, allow = { _, _ -> ToolDecision.Allow }) } }
+        val port = koogToolPort(Unit, runId = "run-1") { write(book, allow = { _, _ -> ToolDecision.Allow }) }
 
-        val result = port.call("weather", taipei)
+        assertFailsWith<IllegalArgumentException> { port.call(ToolCall("call_a", "book", booking), step = 0, index = -1) }
+        val result = port.call(ToolCall("call_b", "book", JsonObject(emptyMap()), argumentsError = "Unexpected end of input"), step = 0, index = 0)
+
+        assertEquals(ToolCallOutcome.Rejected, result.outcome)
+        assertEquals("call_b", result.toolCallId)
+        assertTrue("not valid JSON" in result.text, result.text)
+        assertTrue(book.calls.isEmpty())
+    }
+
+    @Test
+    fun aReadThatThrowsFailsAndMayBeRetried() = runTest {
+        val port = koogToolPort(Unit, runId = "run-1") { read(weatherTool { error("weather service down") }) }
+
+        val result = port.callTool("weather", taipei)
 
         assertEquals(ToolCallOutcome.Failed, result.outcome)
         assertEquals("Error: Tool 'weather' failed: weather service down", result.text)
@@ -101,22 +128,22 @@ class KoogToolPortTest {
             write(bookTool { throw ValidationFailure("no such flight") }, allow = { _, _ -> ToolDecision.Allow })
         }
 
-        val crashed = crash.call("book", booking)
-        val invalid = koogValidation.call("book", booking)
+        val crashed = crash.callTool("book", booking)
+        val invalid = koogValidation.callTool("book", booking)
 
         assertEquals(ToolCallOutcome.Unknown, crashed.outcome)
         assertTrue(crashed.isError)
-        assertTrue("KAIT-E123" in crashed.text && "run-2:0" in crashed.text, crashed.text)
+        assertTrue("KAIT-E123" in crashed.text && "run-2:0:0" in crashed.text, crashed.text)
         assertEquals(ToolCallOutcome.Unknown, invalid.outcome)
     }
 
     @Test
     fun aWriteThatThrowsKaitToolExceptionFailedWithNoEffect() = runTest {
-        val port = koogToolPort(Unit) {
+        val port = koogToolPort(Unit, runId = "run-1") {
             write(bookTool { throw ToolException("book", "flight is full, nothing was booked") }, allow = { _, _ -> ToolDecision.Allow })
         }
 
-        val result = port.call("book", booking)
+        val result = port.callTool("book", booking)
 
         assertEquals(ToolCallOutcome.Failed, result.outcome)
         assertTrue("flight is full" in result.text)
@@ -129,11 +156,11 @@ class KoogToolPortTest {
             read(weatherTool { delay(10.seconds); "late" })
         }
 
-        val write = port.call("book", booking)
-        val read = port.call("weather", taipei)
+        val write = port.callTool("book", booking, step = 0, index = 0)
+        val read = port.callTool("weather", taipei, step = 0, index = 1)
 
         assertEquals(ToolCallOutcome.Unknown, write.outcome)
-        assertTrue("run-4:0" in write.text)
+        assertTrue("run-4:0:0" in write.text, write.text)
         assertEquals(ToolCallOutcome.Failed, read.outcome)
         assertTrue("timed out" in read.text)
     }
@@ -142,14 +169,14 @@ class KoogToolPortTest {
     fun argumentsThatDoNotDecodeNeverRunTheKoogTool() = runTest {
         val weather = weatherTool()
         val book = bookTool()
-        val port = koogToolPort(Unit) {
+        val port = koogToolPort(Unit, runId = "run-1") {
             read(weather)
             write(book, allow = { _, _ -> ToolDecision.Allow })
         }
         val wrong = buildJsonObject { put("town", "Taipei") }
 
-        val read = port.call("weather", wrong)
-        val write = port.call("book", wrong)
+        val read = port.callTool("weather", wrong)
+        val write = port.callTool("book", wrong)
 
         assertEquals(ToolCallOutcome.Failed, read.outcome)
         assertTrue("was not run" in read.text)
@@ -160,9 +187,9 @@ class KoogToolPortTest {
 
     @Test
     fun anUnknownToolIsRejected() = runTest {
-        val port = koogToolPort(Unit) { read(weatherTool()) }
+        val port = koogToolPort(Unit, runId = "run-1") { read(weatherTool()) }
 
-        val result = port.call("teleport", JsonObject(emptyMap()))
+        val result = port.callTool("teleport", JsonObject(emptyMap()))
 
         assertEquals(ToolCallOutcome.Rejected, result.outcome)
         assertEquals("Error: Unknown tool 'teleport'. Call one of: weather.", result.text)
@@ -171,11 +198,11 @@ class KoogToolPortTest {
     @Test
     fun cancellingTheCallerCancelsTheKoogToolInsteadOfReturningAResult() = runTest {
         var started = false
-        val port = koogToolPort(Unit) {
+        val port = koogToolPort(Unit, runId = "run-1") {
             write(bookTool { started = true; awaitCancellation() }, allow = { _, _ -> ToolDecision.Allow })
         }
 
-        val call = async(start = CoroutineStart.UNDISPATCHED) { port.call("book", booking) }
+        val call = async(start = CoroutineStart.UNDISPATCHED) { port.callTool("book", booking) }
         call.cancel()
 
         assertTrue(started)
@@ -184,14 +211,14 @@ class KoogToolPortTest {
 
     @Test
     fun aKoogSimpleToolRunsButCannotSeeTheMetadata() = runTest {
-        val port = koogToolPort(Unit) { read(EchoTool()) }
+        val port = koogToolPort(Unit, runId = "run-1") { read(EchoTool()) }
 
-        assertEquals("echo Taipei", port.call("echo", taipei).text)
+        assertEquals("echo Taipei", port.callTool("echo", taipei).text)
     }
 
     @Test
     fun theToolSpecsComeFromTheKoogDescriptors() {
-        val port = koogToolPort(Unit) {
+        val port = koogToolPort(Unit, runId = "run-1") {
             read(weatherTool())
             write(bookTool(), allow = { _, _ -> ToolDecision.Allow })
         }

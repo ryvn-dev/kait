@@ -43,15 +43,15 @@ suspend fun answerWithTools(
 ): CapabilityResult {
     val conversation = messages.toMutableList()
     var usage = Usage()
-    repeat(maxSteps) {
+    repeat(maxSteps) { step ->
         val response = model.complete(conversation)
         usage += response.usage ?: Usage()
         conversation += response.message
         if (response.message.toolCalls.isEmpty()) {
             return CapabilityResult(response.message.text, conversation, usage, response.finishReason)
         }
-        for (call in response.message.toolCalls) {
-            val result = tools.call(call.name, call.arguments)
+        for ((index, call) in response.message.toolCalls.withIndex()) {
+            val result = tools.call(call, step, index)
             conversation += Message.ToolResult(call.id, result.text, result.isError, toolName = call.name)
         }
     }
@@ -81,19 +81,21 @@ private class ToyAgent<C>(private val spec: AgentSpec<C>) : Agent<C>() {
 
     override suspend fun invoke(message: String, conversationId: String?, context: C): AgentResult {
         noHistory(conversationId)
-        val result = run(message, context)
+        val runId = UUID.randomUUID().toString()
+        val result = run(message, context, runId)
         return AgentResult(
             text = result.text,
             messages = result.messages,
             usage = result.usage,
             finishReason = result.finishReason,
-        ).withRunId(UUID.randomUUID().toString())
+        ).withRunId(runId)
     }
 
     override fun stream(message: String, conversationId: String?, context: C): Flow<AgentEvent> = flow {
         noHistory(conversationId)
-        val stamper = AgentEventStamper(UUID.randomUUID().toString())
-        val result = run(message, context)
+        val runId = UUID.randomUUID().toString()
+        val stamper = AgentEventStamper(runId)
+        val result = run(message, context, runId)
         emit(stamper.stamp(AgentEvent.Completed(result.text, result.usage, result.finishReason)))
     }
 
@@ -114,9 +116,9 @@ private class ToyAgent<C>(private val spec: AgentSpec<C>) : Agent<C>() {
         block: suspend KaitRunScope<C>.() -> T,
     ): T = unsupported("durable runScope")
 
-    private suspend fun run(message: String, context: C): CapabilityResult = answerWithTools(
+    private suspend fun run(message: String, context: C, runId: String): CapabilityResult = answerWithTools(
         model = spec.model.asUnmanagedPort(spec.temperature),
-        tools = spec.tools.asUnmanagedPort(context),
+        tools = spec.tools.asUnmanagedPort(context, runId),
         messages = listOfNotNull(spec.systemPrompt?.let { Message.System(it) }, Message.User(message)),
         maxSteps = spec.maxSteps,
     )

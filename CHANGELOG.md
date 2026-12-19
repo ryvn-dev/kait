@@ -450,6 +450,15 @@ pre-release build; see also Upgrading below):
   model port), so a port that runs only admission can say so. The
   unmanaged tool port from `List<Tool>.asUnmanagedPort` now declares
   `admission = true` and no longer equals `ExecutionGuarantees.Unmanaged`.
+- `ToolPort.call` takes the caller's `ToolCall`, model step and index
+  within the step instead of a name and arguments. The result answers
+  the call's id, and the operation id is `runId:step:index`, which a
+  write without a declared idempotency key uses as its key, so a
+  replayed run repeats the key. Ports mint no ids: the run scope's
+  port no longer makes up `scope-<uuid>` call ids or counts calls,
+  and `List<Tool>.asUnmanagedPort(context, runId)` takes the run id.
+  A call whose arguments were not valid JSON is rejected without
+  running, as in the loop.
 
 ### Fixed
 
@@ -547,6 +556,11 @@ Source breaks (code must change):
   middleware, deadline, cancellation)`; `guarantees.gated` becomes
   `guarantees.admission && guarantees.restrictions &&
   guarantees.middleware`, or the one check you rely on.
+- `tools.call("lookup", arguments)` becomes
+  `tools.call(ToolCall(callId, "lookup", arguments), step, index)`,
+  usually `tools.call(call, step, index)` with the model's call;
+  `tools.asUnmanagedPort(context)` becomes
+  `tools.asUnmanagedPort(context, runId)`.
 
 Binary breaks (source still compiles, old compiled callers do not):
 

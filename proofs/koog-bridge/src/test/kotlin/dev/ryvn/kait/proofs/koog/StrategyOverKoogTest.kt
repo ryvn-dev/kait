@@ -25,7 +25,7 @@ suspend fun answerWithTools(model: ModelPort, tools: ToolPort, prompt: String, r
     val events = mutableListOf<AgentEvent>()
     val conversation = mutableListOf<Message>(Message.User(prompt))
     var usage = Usage()
-    repeat(maxSteps) {
+    repeat(maxSteps) { step ->
         val response = model.complete(conversation)
         usage += response.usage ?: Usage()
         conversation += response.message
@@ -33,9 +33,9 @@ suspend fun answerWithTools(model: ModelPort, tools: ToolPort, prompt: String, r
             events += stamper.stamp(AgentEvent.Completed(response.message.text, usage, response.finishReason))
             return events
         }
-        for (call in response.message.toolCalls) {
+        for ((index, call) in response.message.toolCalls.withIndex()) {
             events += stamper.stamp(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
-            val result = tools.call(call.name, call.arguments)
+            val result = tools.call(call, step, index)
             events += stamper.stamp(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
             conversation += Message.ToolResult(call.id, result.text, result.isError, toolName = call.name)
         }

@@ -283,7 +283,6 @@ internal class LoopAgent<C>(
         val modelCalls = runModelCalls(context)
         fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
         val step = java.util.concurrent.atomic.AtomicInteger(0)
-        val toolIndex = java.util.concurrent.atomic.AtomicInteger(0)
         val scope = LoopRunScope<C>(
             runId = id,
             model = managedModelPort { messages ->
@@ -301,17 +300,13 @@ internal class LoopAgent<C>(
                 usage.updateAndGet { it + (providerUsage ?: response.usage ?: Usage()) }
                 response
             },
-            tools = managedToolPort(toolSpecs) { name, arguments ->
+            tools = managedToolPort(toolSpecs) { call, callStep, index ->
                 executeTool(
-                    ToolCall(
-                        id = "scope-${java.util.UUID.randomUUID()}",
-                        name = name,
-                        arguments = arguments,
-                    ),
+                    call,
                     context,
                     emit = null,
                     visibleTools = toolsByName.keys,
-                    operationId = operationIdFor(id, step.get(), toolIndex.getAndIncrement()),
+                    operationId = operationIdFor(id, callStep, index),
                 )
             },
             usageOf = ::scopeUsage,
@@ -1548,12 +1543,15 @@ private fun managedModelPort(send: suspend (List<Message>) -> ModelResponse): Mo
 @OptIn(ExperimentalKaitApi::class)
 private fun managedToolPort(
     specs: List<ToolSpec>,
-    callTool: suspend (String, JsonObject) -> ToolResult,
+    callTool: suspend (ToolCall, Int, Int) -> ToolResult,
 ): ToolPort =
     object : ToolPort {
         override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Managed
         override val tools: List<ToolSpec> = specs
-        override suspend fun call(name: String, arguments: JsonObject): ToolResult = callTool(name, arguments)
+        override suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult {
+            require(step >= 0 && index >= 0) { "step and index must not be negative; got step $step, index $index." }
+            return callTool(call, step, index)
+        }
     }
 
 @OptIn(ExperimentalKaitApi::class)

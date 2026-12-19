@@ -45,7 +45,7 @@ class ManagedStrategyOperationsTest {
                 managed.model.complete("two")
                 assertFailsWith<BudgetExceededException> { managed.model.complete("three") }
                 assertEquals(2, model.requests.size)
-                val denied = tools.call("write", buildJsonObject { put("id", "1") })
+                val denied = tools.call(ToolCall("w1", "write", buildJsonObject { put("id", "1") }), step = 2, index = 0)
                 assertEquals(ToolCallOutcome.Rejected, denied.outcome)
                 withDeadline(5.seconds) { assertEquals(0, executions) }
             }

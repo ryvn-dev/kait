@@ -91,7 +91,7 @@ class ApprovalCallBorrowTest {
     fun `an ungated round then a gated pause count provider attempts across both`() = runTest {
         val limited = agent(maxProviderAttempts = 1)
         val first = limited.runScope(store, "borrow-limits") {
-            val quote = tools.call("quote_charge", buildJsonObject { put("amount", 40) })
+            val quote = tools.call(ToolCall("quote", "quote_charge", buildJsonObject { put("amount", 40) }), step = 0, index = 0)
             val plan = model.complete("plan the charge").message.text
             quote.text to plan
         }

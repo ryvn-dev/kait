@@ -804,7 +804,7 @@ public abstract interface class dev/ryvn/kait/ModelTurn {
 
 public final class dev/ryvn/kait/PortsKt {
 	public static final fun asUnmanagedPort (Ldev/ryvn/kait/ChatModel;Ljava/lang/Double;)Ldev/ryvn/kait/ModelPort;
-	public static final fun asUnmanagedPort (Ljava/util/List;Ljava/lang/Object;)Ldev/ryvn/kait/ToolPort;
+	public static final fun asUnmanagedPort (Ljava/util/List;Ljava/lang/Object;Ljava/lang/String;)Ldev/ryvn/kait/ToolPort;
 	public static synthetic fun asUnmanagedPort$default (Ldev/ryvn/kait/ChatModel;Ljava/lang/Double;ILjava/lang/Object;)Ldev/ryvn/kait/ModelPort;
 }
 
@@ -1264,7 +1264,7 @@ public final class dev/ryvn/kait/ToolException : dev/ryvn/kait/KaitException {
 }
 
 public abstract interface class dev/ryvn/kait/ToolPort {
-	public abstract fun call (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun call (Ldev/ryvn/kait/ToolCall;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getGuarantees ()Ldev/ryvn/kait/ExecutionGuarantees;
 	public abstract fun getTools ()Ljava/util/List;
 }

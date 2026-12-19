@@ -55,7 +55,7 @@ class ToyRuntimeTest {
     fun unmanagedPortsDeclareTheirGuarantees() {
         val model = FakeModel.scripted("unused")
         assertEquals(ExecutionGuarantees.Unmanaged, model.asUnmanagedPort().guarantees)
-        val toolGuarantees = emptyList<dev.ryvn.kait.Tool>().asUnmanagedPort(Unit).guarantees
+        val toolGuarantees = emptyList<dev.ryvn.kait.Tool>().asUnmanagedPort(Unit, runId = "run-1").guarantees
         assertEquals(
             ExecutionGuarantees(
                 metered = false, admission = true, restrictions = false, middleware = false,

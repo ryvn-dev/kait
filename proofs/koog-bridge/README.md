@@ -67,14 +67,14 @@ Transitive dependencies of note:
 | Provider failure | `ProviderException`, `RateLimitException` | The HTTP status is read from `KoogHttpClientException` in the cause chain. 429 is a `RateLimitException` with `retryAfter = null` (unknown), because Koog 1.4.0 does not expose `Retry-After`; Kait's retry then uses its normal backoff. The Koog exception stays as the cause. |
 | Streaming | `executeStreaming` | Not used: `ModelPort` has no streaming member. |
 | Tool admission | before `ToolBase.execute` | Kait's `Tool.admit` decides first. A denied, unknown or undecodable write never reaches the Koog tool. |
-| Operation id | `ToolCallMetadata` | `runId:index` plus the idempotency key. Koog `Tool` and `SimpleTool` subclasses run, but in Koog 1.4.0 their `execute(args)` does not receive the metadata. |
+| Operation id | `ToolCallMetadata` | `runId:step:index` from the caller's step and index, so a replay repeats it, plus the idempotency key. The result answers the caller's tool call id. Koog `Tool` and `SimpleTool` subclasses run, but in Koog 1.4.0 their `execute(args)` does not receive the metadata. |
 
 Tool outcomes:
 
 | What happened | Outcome |
 | --- | --- |
 | Tool returned | `Completed` |
-| Unknown tool, denied by the allow check, allow check threw (including arguments that do not decode, which every write meets) | `Rejected` |
+| Arguments that were not valid JSON, unknown tool, denied by the allow check, allow check threw (including arguments that do not decode, which every write meets) | `Rejected` |
 | Read without an allow check whose arguments did not decode, read threw, read timed out | `Failed` |
 | Write threw Kait `ToolException` (nothing took effect) | `Failed` |
 | Write threw anything else, including Koog's `ToolException.ValidationFailure` | `Unknown` |
@@ -99,9 +99,6 @@ adds `admission`. `ExecutionGuaranteesTest` asserts each value.
 
 - `ModelPort.complete` takes no tools or parameters per call, so the
   offered tools and `LLMParams` are fixed when the port is built.
-- `ToolPort.call` does not receive the model's tool call id or the
-  step, so the port mints its own operation id. It is unique per port
-  but not stable across a replay.
 - `ToolPort.call` returns a result or throws, so a cancelled write
   cannot be reported as `Unknown`; it is rethrown.
 - `Tool` and `ToolAdmission` have internal constructors, so the bridge
