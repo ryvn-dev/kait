@@ -74,7 +74,10 @@ address (default `127.0.0.1`).
   the snapshot. When the model orders several things in parallel,
   each call waits for its own decision. The call is paused inside the
   write tool's `allow` check until a human decides (or the wait
-  times out after 110 seconds and counts as denied).
+  times out after 110 seconds and counts as denied). Exactly one
+  outcome wins: `200` means your decision was applied; `409` means
+  the approval was unknown, already decided, or had timed out, and
+  your decision changed nothing.
 
 ## Delivery semantics
 

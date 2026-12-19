@@ -52,6 +52,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 data class SalesInput(val storeId: String)
@@ -252,7 +253,10 @@ fun newApprovalToken(): String {
     return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 }
 
-class RunStore(private val finishedRetention: Duration = 5.minutes) {
+class RunStore(
+    private val finishedRetention: Duration = 5.minutes,
+    private val approvalTimeout: Duration = 110.seconds,
+) {
     private val runs = ConcurrentHashMap<String, RunState>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -295,11 +299,19 @@ class RunStore(private val finishedRetention: Duration = 5.minutes) {
             put("quantity", input.quantity)
             put("requestId", input.requestId)
         })
-        val approved = withTimeoutOrNull(110_000) { pending.decision.await() } ?: false
+        try {
+            withTimeoutOrNull(approvalTimeout) { pending.decision.await() }
+        } finally {
+            // One atomic decision: on timeout (or cancellation) this denies the order unless a
+            // human's decide() completed it first; whichever complete() loses changes nothing.
+            pending.decision.complete(false)
+        }
+        val approved = pending.decision.await()
         run.finishApproval(pending, approved)
         return approved
     }
 
+    /** True only if this call decided the order; false when it was already decided or timed out. */
     fun decide(runId: String, approvalId: String, approved: Boolean): Boolean {
         val pending = runs[runId]?.pendingApproval(approvalId) ?: return false
         return pending.decision.complete(approved)
@@ -478,10 +490,11 @@ fun Application.reactChatModule(store: RunStore = RunStore()) {
                 Json.parseToJsonElement(call.receiveText()).jsonObject["approved"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
             }.getOrNull()
             val approvalId = call.parameters["approvalId"] ?: ""
-            if (approved == null || !store.decide(run.id, approvalId, approved)) {
-                call.respond(HttpStatusCode.Conflict, "no such pending approval for this run")
-            } else {
-                call.respondText("""{"ok":true}""", ContentType.Application.Json)
+            when {
+                approved == null -> call.respond(HttpStatusCode.BadRequest, "approved must be true or false")
+                !store.decide(run.id, approvalId, approved) ->
+                    call.respond(HttpStatusCode.Conflict, "this approval is unknown, already decided, or timed out")
+                else -> call.respondText("""{"ok":true}""", ContentType.Application.Json)
             }
         }
     }

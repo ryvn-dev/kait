@@ -20,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.fail
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -289,5 +290,44 @@ class ReactChatTest {
         val results = model.requests.last().messages.filterIsInstance<Message.ToolResult>().map { it.toString() }
         assertEquals(1, results.count { it.contains("Purchase order created") })
         assertEquals(1, results.count { it.contains("a human declined the order") })
+    }
+
+    @Test
+    fun `a decision racing the approval timeout is reported as it was applied`() = runBlocking {
+        val store = RunStore(approvalTimeout = 50.milliseconds)
+        val run = store.start("hello") { reactAgent(offlineModel(it)) }
+        pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
+        val outcome = async(Dispatchers.Default) {
+            store.awaitApproval(run.id, PurchaseOrderInput("taipei-1", "chicken", 1, "race"))
+        }
+        val approvalId = pollFor("an approval request") { run.pendingApprovalIds().firstOrNull() }
+        // Holding the run's lock parks the timed-out wait just before it records its result,
+        // which is the moment a late human decision used to slip in.
+        val accepted = synchronized(run) {
+            Thread.sleep(300)
+            store.decide(run.id, approvalId, true)
+        }
+        assertEquals(accepted, outcome.await(), "the reply to the human must match the outcome")
+    }
+
+    @Test
+    fun `deciding after the approval timed out gets 409`() = testApplication {
+        val store = RunStore(approvalTimeout = 50.milliseconds)
+        application { reactChatModule(store) }
+        val run = store.start("order chicken") { reactAgent(offlineModel(it)) }
+        val approvalId = pollFor("an approval request") {
+            run.snapshot()["steps"]!!.jsonArray.firstNotNullOfOrNull {
+                it.jsonObject["approval"]?.jsonObject?.get("approvalId")?.jsonPrimitive?.content
+            }
+        }
+        pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
+        val late = client.post("/runs/${run.id}/approvals/$approvalId") {
+            contentType(ContentType.Application.Json)
+            header(APPROVAL_TOKEN_HEADER, run.approvalToken)
+            setBody("""{"approved":true}""")
+        }
+        assertEquals(409, late.status.value)
+        assertContains(run.snapshot().toString(), "\"approved\":false")
+        assertContains(run.snapshot().toString(), "a human declined the order")
     }
 }
