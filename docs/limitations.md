@@ -25,10 +25,25 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 - A tool that ran but whose result was not saved before a crash is an
   unknown outcome on resume; Kait throws instead of guessing, and the
   application asks the other system with the idempotency key.
-- A run cannot be started once and then watched by id. Every stream
-  request starts a new execution, so two frontends watching the same
-  conversation run the turn twice; only the caller's idempotency key
-  prevents a second write (`RunObservationTest`).
+- Starting a run once and watching it by id is experimental and
+  in-process only (`RunRegistry`, `kaitRuns`). Another process, or
+  this one after a restart, does not know the run, so a start there
+  runs the turn again; only the write tool's idempotency key prevents
+  a second effect. Events are not persisted
+  (`RunObservationTest`, `RunRegistryTest`).
+- A registry keeps the last `bufferCapacity` events per run (default
+  1024), counted in events, not bytes. An observer that needs an
+  evicted event gets a gap error (KAIT-E128) instead of a resumed
+  stream. A finished run is forgotten after `retention` (default 5
+  minutes), or earlier when `maxRuns` (default 1000) is reached; then
+  observing it answers 404 and starting its id runs the turn again.
+- A second start with the same run id is compared on message and
+  conversation id only; its context is not compared and is not used.
+- A runtime that implements only the plain `stream` gets its events
+  renamed to the run id, but its tools and listeners still see the
+  runtime's own run id.
+- The chat routes (`kaitAgent`) are unchanged: every stream request
+  starts a new execution, and a disconnect cancels it.
 - Run-end hooks are told the run `Completed` before the history commit
   that follows them, and that commit can still fail. The SSE and JSON
   routes do not report completion before the commit
