@@ -458,7 +458,9 @@ before `afterModel` runs, so a hook cannot retract them, and a
 `reask` on a stream fails (`KAIT-E122`). Set
 `streamOnlyAcceptedText = true` and each answer's text is sent
 only after `afterModel` accepted it, as the hooks left it; tool
-events stay live. The trade is latency: text arrives when the
+events stay live. An `afterAgent` rewrite is never streamed:
+`Completed` and saved history carry it, but tokens already sent
+do not, so redact in `afterModel`, not `afterAgent`. The trade is latency: text arrives when the
 answer is complete instead of word by word.
 
 Things that surprise:

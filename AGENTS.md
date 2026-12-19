@@ -130,7 +130,8 @@ milestones, llms.txt for a machine-readable summary.
   `AnswerRejectedException` KAIT-E121); rejected answers are not
   returned, saved, or executed. On streams it needs
   `streamOnlyAcceptedText = true`, else KAIT-E122; with it, text
-  is sent only after `afterModel` accepts it.
+  is sent only after `afterModel` accepts it. An `afterAgent`
+  rewrite is never streamed; redact in `afterModel`.
 - Provider API mode: `openAi(...)` defaults to Chat Completions
   (compatible endpoints); `api = OpenAiApi.Responses` selects the
   Responses API for keys that grant only that endpoint. A 401

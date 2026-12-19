@@ -237,7 +237,8 @@ ToolCalls, Length, ContentFilter, Unknown), refusal: String?.
 Surprises: Token events are delivered before wrapModelCall and
 afterModel see the response, so neither can retract them, unless
 streamOnlyAcceptedText = true holds each answer's text until
-afterModel accepts it (tool events stay live). reask(feedback)
+afterModel accepts it (tool events stay live); an afterAgent
+rewrite is never streamed, so redact in afterModel. reask(feedback)
 inside afterModel rejects the answer and asks the model again:
 the rejected answer is not returned, saved, or executed, each
 re-ask costs a step and counts in usage, and after maxReasks

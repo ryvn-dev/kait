@@ -190,7 +190,8 @@ suspend fun main() {
   call. Set `retries = 0` when you own the retry loop.
 - Middleware surprises: tokens stream before `wrapModelCall` and
   `afterModel` see the response unless
-  `streamOnlyAcceptedText = true`; `reask(feedback)` inside
+  `streamOnlyAcceptedText = true` (an `afterAgent` rewrite is
+  never streamed; redact in `afterModel`); `reask(feedback)` inside
   `afterModel` rejects the answer and asks again (bound
   `maxReasks` = 2, `AnswerRejectedException` KAIT-E121; on a
   stream without the property, KAIT-E122); a wrapping
