@@ -147,7 +147,7 @@ capabilities at three depths — not three runtimes:
 Features exist at different maturity levels, and the level is
 always labelled: **stable components** (the shipped surface above),
 **recipes** (complete copy-and-modify examples such as
-`examples/react-chat`; a recipe registry with versioned,
+`examples/booking` and `examples/react-chat`; a recipe registry with versioned,
 compiling entries is roadmap), and **labs** (research strategies
 that may change without the stable API's compatibility promise;
 roadmap, not shipped). Rich features and low abstraction burden

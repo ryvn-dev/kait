@@ -644,8 +644,11 @@ enforced — `check` and `preflight` enforce only the dependency and
 public-API budgets, and CI runs the tests only):
 cold start <=500 ms JVM fat jar / <=50 ms native p50; simple-invoke
 framework overhead <=25 us p50; idle RSS <=160 MB JVM / <=48 MB
-native; core jar <=250 KB; chatbot fat jar <=20 MB; native binary
-<=50 MB. Core stays reflection-free and native-image friendly.
+native; chatbot fat jar <=20 MB; native binary
+<=50 MB. The earlier core-jar <=250 KB target is not met: the
+compiled kait-core classes jar measures about 366 KB
+(2026-12-19), so the figure is removed until a measured budget
+replaces it. Core stays reflection-free and native-image friendly.
 
 Repository description (design decision 2026-12-18, to
 apply on GitHub): "Kait — Kotlin AI Toolkit. Build custom LLM

@@ -642,8 +642,10 @@ fake models live in benchmarks/ with documented methodology;
 numbers are published only after reproduction on a quiet machine.
 Executable budget targets (targets, not yet enforced): cold start
 <=500 ms JVM fat jar / <=50 ms native p50; simple-invoke overhead
-<=25 us p50; idle RSS <=160 MB JVM / <=48 MB native; core jar
-<=250 KB; chatbot fat jar <=20 MB; native binary <=50 MB. What runs
+<=25 us p50; idle RSS <=160 MB JVM / <=48 MB native;
+chatbot fat jar <=20 MB; native binary <=50 MB. The earlier
+core-jar <=250 KB target is not met (compiled classes jar about
+366 KB, 2026-12-19) and is removed until a measured budget replaces it. What runs
 today: the Gradle check and preflight tasks fail on a new runtime
 dependency of kait-core or kait-middleware and on a public API change
 not in the committed dumps; scorecard reports jar sizes; CI runs the
