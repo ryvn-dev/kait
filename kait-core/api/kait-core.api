@@ -626,6 +626,7 @@ public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
 	public static final field ProviderFailure Ldev/ryvn/kait/RunOutcome;
 	public static final field Rejected Ldev/ryvn/kait/RunOutcome;
 	public static final field ToolFailure Ldev/ryvn/kait/RunOutcome;
+	public static final field UnknownOutcome Ldev/ryvn/kait/RunOutcome;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/RunOutcome;
 	public static fun values ()[Ldev/ryvn/kait/RunOutcome;
@@ -760,6 +761,7 @@ public final class dev/ryvn/kait/ToolCallOutcome : java/lang/Enum {
 	public static final field Completed Ldev/ryvn/kait/ToolCallOutcome;
 	public static final field Failed Ldev/ryvn/kait/ToolCallOutcome;
 	public static final field Rejected Ldev/ryvn/kait/ToolCallOutcome;
+	public static final field Unknown Ldev/ryvn/kait/ToolCallOutcome;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ToolCallOutcome;
 	public static fun values ()[Ldev/ryvn/kait/ToolCallOutcome;
@@ -891,6 +893,13 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public final fun build ()Ljava/util/List;
 	public final fun registerReadTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function3;)V
 	public final fun registerWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function4;)V
+}
+
+public final class dev/ryvn/kait/UnknownToolOutcomeException : dev/ryvn/kait/KaitException {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIntentId ()Ljava/lang/String;
+	public final fun getToolName ()Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/Usage {
