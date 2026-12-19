@@ -481,6 +481,8 @@ public open class Agent<C> internal constructor(
         coroutineScope {
             val events = Channel<AgentEvent>(Channel.BUFFERED)
             val producerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+            val streamRunId = java.util.UUID.randomUUID().toString()
+            val sequence = java.util.concurrent.atomic.AtomicLong(0)
             val producer = launch {
                 try {
                     val result = run(
@@ -488,10 +490,16 @@ public open class Agent<C> internal constructor(
                         conversationId,
                         context,
                         structured = null,
-                        emit = { event -> events.send(event) },
+                        emit = { event ->
+                            events.send(
+                                event.stamped(streamRunId, sequence.getAndIncrement()),
+                            )
+                        },
+                        runIdOverride = streamRunId,
                     )
                     events.send(
-                        AgentEvent.Completed(result.text, result.usage, result.finishReason),
+                        AgentEvent.Completed(result.text, result.usage, result.finishReason)
+                            .stamped(streamRunId, sequence.getAndIncrement()),
                     )
                 } catch (e: Throwable) {
                     producerFailure.set(e)
@@ -587,6 +595,7 @@ public open class Agent<C> internal constructor(
         context: C,
         structured: StructuredSpec?,
         emit: (suspend (AgentEvent) -> Unit)?,
+        runIdOverride: String? = null,
     ): AgentResult {
         if (conversationId != null && checkpointer == null) {
             throw KaitConfigurationException(
@@ -607,7 +616,7 @@ public open class Agent<C> internal constructor(
                 runLoop(message, conversationId, context, structured, emit, modelCalls)
             }
         }
-        val run = KaitRun(java.util.UUID.randomUUID().toString(), modelCalls)
+        val run = KaitRun(runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls)
         val scoped: suspend () -> AgentResult = {
             try {
                 withContext(run) { body() }

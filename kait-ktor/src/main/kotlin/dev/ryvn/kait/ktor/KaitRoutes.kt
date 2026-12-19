@@ -307,11 +307,11 @@ private fun isWriteFailure(e: Exception): Boolean =
     e is java.io.IOException || e::class.simpleName == "ClosedWriteChannelException"
 
 private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) {
-    is AgentEvent.Token -> sseEvent("token", kaitJson.encodeToString(ChatTokenEvent(text)))
+    is AgentEvent.Token -> sseEvent("token", kaitJson.encodeToString(ChatTokenEvent(text, runId, eventId, sequence, schemaVersion)))
     is AgentEvent.ToolStarted -> sseEvent(
         "tool_started",
         kaitJson.encodeToString(
-            ChatToolStartedEvent(id, name, arguments.takeIf { exposeToolPayloads }),
+            ChatToolStartedEvent(id, name, arguments.takeIf { exposeToolPayloads }, runId, eventId, sequence, schemaVersion),
         ),
     )
     is AgentEvent.ToolFinished -> sseEvent(
@@ -319,6 +319,7 @@ private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) 
         kaitJson.encodeToString(
             ChatToolFinishedEvent(
                 id, name, result.takeIf { exposeToolPayloads }, isError, outcome.name,
+                runId, eventId, sequence, schemaVersion,
             ),
         ),
     )
@@ -328,12 +329,16 @@ private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) 
             buildJsonObject {
                 put("type", type)
                 put("payload", payload)
+                put("runId", runId)
+                put("eventId", eventId)
+                put("sequence", sequence)
+                put("schemaVersion", schemaVersion)
             },
         ),
     )
     is AgentEvent.Completed -> sseEvent(
         "completed",
-        kaitJson.encodeToString(ChatResponse(text, finishReason.wireName(), usage)),
+        kaitJson.encodeToString(ChatResponse(text, finishReason.wireName(), usage, runId, eventId, sequence, schemaVersion)),
     )
 }
 

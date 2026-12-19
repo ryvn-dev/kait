@@ -137,8 +137,26 @@ public enum class ToolCallOutcome {
 
 /** One streamed run event: token, tool start/finish, or completion. */
 public sealed interface AgentEvent {
+    /** Id of the run that emitted this event; empty when not assigned. */
+    public val runId: String
+    /** Unique id of this event within its run; empty when not assigned. */
+    public val eventId: String
+    /** Position of this event in its run, starting at 0. */
+    public val sequence: Long
+    /** Event payload schema version; current version is 2. */
+    public val schemaVersion: Int
+
     /** Streamed text delta. */
-    public data class Token(public val text: String) : AgentEvent
+    public data class Token(public val text: String) : AgentEvent {
+        override var runId: String = ""
+            internal set
+        override var eventId: String = ""
+            internal set
+        override var sequence: Long = 0
+            internal set
+        override var schemaVersion: Int = 2
+            internal set
+    }
     /** A tool call started executing. */
     public data class ToolStarted(
         /** Unique id of this call, tool event, or run. */
@@ -147,7 +165,16 @@ public sealed interface AgentEvent {
         public val name: String,
         /** Tool call arguments as a JSON object. */
         public val arguments: JsonObject,
-    ) : AgentEvent
+    ) : AgentEvent {
+        override var runId: String = ""
+            internal set
+        override var eventId: String = ""
+            internal set
+        override var sequence: Long = 0
+            internal set
+        override var schemaVersion: Int = 2
+            internal set
+    }
     /** A tool call reached its single terminal outcome. */
     public data class ToolFinished(
         /** Unique id of this call, tool event, or run. */
@@ -161,7 +188,16 @@ public sealed interface AgentEvent {
         /** Terminal outcome of the tool call. */
         public val outcome: ToolCallOutcome =
             if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
-    ) : AgentEvent
+    ) : AgentEvent {
+        override var runId: String = ""
+            internal set
+        override var eventId: String = ""
+            internal set
+        override var sequence: Long = 0
+            internal set
+        override var schemaVersion: Int = 2
+            internal set
+    }
 
     /** Third-party event kind carried as a type/payload envelope. */
     @ExperimentalKaitApi
@@ -170,7 +206,16 @@ public sealed interface AgentEvent {
         public val type: String,
         /** JSON payload of this event. */
         public val payload: JsonObject,
-    ) : AgentEvent
+    ) : AgentEvent {
+        override var runId: String = ""
+            internal set
+        override var eventId: String = ""
+            internal set
+        override var sequence: Long = 0
+            internal set
+        override var schemaVersion: Int = 2
+            internal set
+    }
 
     /** Run completed successfully, or the successful run end. */
     public data class Completed(
@@ -180,5 +225,63 @@ public sealed interface AgentEvent {
         public val usage: Usage,
         /** Why the final model response finished; check for Length truncation. */
         public val finishReason: FinishReason,
-    ) : AgentEvent
+    ) : AgentEvent {
+        override var runId: String = ""
+            internal set
+        override var eventId: String = ""
+            internal set
+        override var sequence: Long = 0
+            internal set
+        override var schemaVersion: Int = 2
+            internal set
+    }
+}
+
+internal fun AgentEvent.stamped(runId: String, sequence: Long): AgentEvent {
+    val eventId = if (runId.isEmpty()) "" else "$runId:$sequence"
+    when (this) {
+        is AgentEvent.Token -> {
+            this.runId = runId; this.eventId = eventId; this.sequence = sequence
+        }
+        is AgentEvent.ToolStarted -> {
+            this.runId = runId; this.eventId = eventId; this.sequence = sequence
+        }
+        is AgentEvent.ToolFinished -> {
+            this.runId = runId; this.eventId = eventId; this.sequence = sequence
+        }
+        is AgentEvent.Custom -> {
+            this.runId = runId; this.eventId = eventId; this.sequence = sequence
+        }
+        is AgentEvent.Completed -> {
+            this.runId = runId; this.eventId = eventId; this.sequence = sequence
+        }
+    }
+    return this
+}
+
+internal fun AgentEvent.withEnvelope(
+    runId: String,
+    eventId: String,
+    sequence: Long,
+    schemaVersion: Int,
+): AgentEvent {
+    stamped(runId, sequence)
+    when (this) {
+        is AgentEvent.Token -> {
+            this.eventId = eventId; this.schemaVersion = schemaVersion
+        }
+        is AgentEvent.ToolStarted -> {
+            this.eventId = eventId; this.schemaVersion = schemaVersion
+        }
+        is AgentEvent.ToolFinished -> {
+            this.eventId = eventId; this.schemaVersion = schemaVersion
+        }
+        is AgentEvent.Custom -> {
+            this.eventId = eventId; this.schemaVersion = schemaVersion
+        }
+        is AgentEvent.Completed -> {
+            this.eventId = eventId; this.schemaVersion = schemaVersion
+        }
+    }
+    return this
 }

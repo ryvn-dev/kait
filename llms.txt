@@ -102,7 +102,7 @@ suspend fun main() {
 - `agent.invoke(message, conversationId?)` returns `AgentResult(text,
   messages, usage, finishReason, runId, providerAttempts)`;
   `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
-  ToolFinished, Completed(text, usage, finishReason)). Stream failures throw a typed
+  ToolFinished, Completed(text, usage, finishReason)); every event carries runId, eventId, sequence, schemaVersion=2. Stream failures throw a typed
   `KaitException` from the flow, including a stream cut before its
   terminal marker; `Completed` means success and may carry
   `finishReason = Length`. Retries never replay a stream after its

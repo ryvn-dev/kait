@@ -214,6 +214,10 @@ What we optimize for Kotlin:
   already expect.
 - **Typed streaming events.** `agent.stream(...)` is a `Flow<AgentEvent>`
   (tokens, tool start/finish, completion), not loosely-typed chunks.
+  Every event carries an envelope (`runId`, `eventId`, `sequence`,
+  `schemaVersion` 2); the Ktor SSE payloads emit the same fields, and
+  the experimental `encodeAgentEvent`/`decodeAgentEvent` reader still
+  reads version 1 payloads without envelope fields.
 
 ## 3. MVP scope (v0.1)
 

@@ -22,6 +22,14 @@ public data class ChatResponse(
     public val finishReason: String,
     /** Token usage for the run; defaults to null when omitted. */
     public val usage: Usage? = null,
+    /** Id of the run that emitted this event; empty when not assigned. */
+    public val runId: String = "",
+    /** Unique id of this event within its run; empty when not assigned. */
+    public val eventId: String = "",
+    /** Position of this event in its run, starting at 0. */
+    public val sequence: Long = 0,
+    /** Event payload schema version; current version is 2. */
+    public val schemaVersion: Int = 2,
 )
 
 @Serializable
@@ -49,6 +57,14 @@ public data class KaitErrorResponse(
 public data class ChatTokenEvent(
     /** Streamed text chunk to append to the answer so far. */
     public val text: String,
+    /** Id of the run that emitted this event; empty when not assigned. */
+    public val runId: String = "",
+    /** Unique id of this event within its run; empty when not assigned. */
+    public val eventId: String = "",
+    /** Position of this event in its run, starting at 0. */
+    public val sequence: Long = 0,
+    /** Event payload schema version; current version is 2. */
+    public val schemaVersion: Int = 2,
 )
 
 @Serializable
@@ -60,6 +76,14 @@ public data class ChatToolStartedEvent(
     public val name: String,
     /** Tool arguments; null unless `exposeToolPayloads` is enabled. */
     public val arguments: JsonObject? = null,
+    /** Id of the run that emitted this event; empty when not assigned. */
+    public val runId: String = "",
+    /** Unique id of this event within its run; empty when not assigned. */
+    public val eventId: String = "",
+    /** Position of this event in its run, starting at 0. */
+    public val sequence: Long = 0,
+    /** Event payload schema version; current version is 2. */
+    public val schemaVersion: Int = 2,
 )
 
 @Serializable
@@ -75,4 +99,12 @@ public data class ChatToolFinishedEvent(
     public val isError: Boolean,
     /** Tool-call outcome name for this call; defaults to `Failed` when [isError], else `Completed`. */
     public val outcome: String = if (isError) "Failed" else "Completed",
+    /** Id of the run that emitted this event; empty when not assigned. */
+    public val runId: String = "",
+    /** Unique id of this event within its run; empty when not assigned. */
+    public val eventId: String = "",
+    /** Position of this event in its run, starting at 0. */
+    public val sequence: Long = 0,
+    /** Event payload schema version; current version is 2. */
+    public val schemaVersion: Int = 2,
 )

@@ -41,6 +41,10 @@ class PublicSseApiTest {
         val body = chunks.joinToString("")
         assertTrue("event: token" in body, body)
         assertTrue("event: completed" in body, body)
+        assertTrue("\"schemaVersion\":2" in body, body)
+        assertTrue("\"sequence\":" in body, body)
+        assertTrue("\"runId\":" in body, body)
+        assertTrue("\"eventId\":" in body, body)
         assertTrue("secret result" !in body, body)
         assertTrue("\"id\":7" !in body, body)
     }

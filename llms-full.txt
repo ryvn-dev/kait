@@ -459,7 +459,8 @@ invokeStructured<T>(same arguments) returns StructuredResult(value, usage, runId
 agent.stream(message, conversationId?, context?) returns
 Flow<AgentEvent>: Token(text), ToolStarted(id, name, arguments),
 ToolFinished(id, name, result, isError, outcome), Completed(text,
-usage, finishReason). Cold flow; cancelling collection cancels the model
+usage, finishReason); every event carries runId, eventId, sequence,
+schemaVersion=2, and SSE payloads emit the same envelope fields. Cold flow; cancelling collection cancels the model
 stream and running tools. Failure contract: the flow throws a
 typed KaitException on provider failure, including mid-stream, an
 in-stream error event, and a stream cut before its terminal
