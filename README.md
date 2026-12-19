@@ -97,16 +97,17 @@ capabilities at three depths — not three runtimes:
    A booking agent is read tools for search and availability plus a
    `writeTool` for the booking itself, whose required `allow` check
    carries the user's confirmation and whose declared idempotency
-   key makes a retry safe:
+   key — minted by trusted application code in the caller context,
+   never invented by the model — makes a retry safe:
 
    ```kotlin
    @Serializable
    data class SearchHotels(val city: String, val checkIn: String, val checkOut: String)
 
    @Serializable
-   data class CreateBooking(val hotelId: String, val requestId: String)
+   data class CreateBooking(val hotelId: String)
 
-   data class BookingCaller(val confirmed: Boolean)
+   data class BookingCaller(val confirmed: Boolean, val intentId: String)
 
    val bookingAgent = createAgent<BookingCaller> {
        model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
@@ -117,13 +118,13 @@ capabilities at three depths — not three runtimes:
            writeTool<CreateBooking>(
                "create_booking", "Create a booking after the user confirms",
                allow = { input, caller ->
-                   if (caller.confirmed && input.requestId.isNotBlank()) {
+                   if (caller.confirmed && caller.intentId.isNotBlank()) {
                        ToolDecision.Allow
                    } else {
                        ToolDecision.Deny("booking needs user confirmation")
                    }
                },
-               idempotencyKey = { input, _ -> input.requestId },
+               idempotencyKey = { _, caller -> caller.intentId },
            ) { input, _, key -> bookings.createOnce(input, key) }
        }
    }
@@ -351,13 +352,13 @@ import dev.ryvn.kait.openai.openAi
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class CreateOrder(val storeId: String, val requestId: String)
+data class CreateOrder(val storeId: String)
 
-data class Caller(val canOrder: Boolean)
+data class Caller(val canOrder: Boolean, val intentId: String)
 
 class Orders {
     fun createOnce(order: CreateOrder, key: String): String =
-        "created ${order.requestId} ($key)"
+        "created ${order.storeId} ($key)"
 }
 
 val orders = Orders()
@@ -368,13 +369,13 @@ val agent = createAgent<Caller> {
         writeTool<CreateOrder>(
             "purchase.create", "Create a purchase order",
             allow = { input, caller ->
-                if (caller.canOrder && input.requestId.isNotBlank()) {
+                if (caller.canOrder && caller.intentId.isNotBlank()) {
                     ToolDecision.Allow
                 } else {
                     ToolDecision.Deny("caller may not create orders")
                 }
             },
-            idempotencyKey = { input, _ -> input.requestId },
+            idempotencyKey = { _, caller -> caller.intentId },
         ) { input, _, key -> orders.createOnce(input, key) }
     }
 }
@@ -517,6 +518,7 @@ data class RequestContext(val userId: String, val tenantId: String)
 
 val agent = createAgent<RequestContext> {
     model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    checkpointer = InMemoryCheckpointer()
     tools {
         readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
             accounts.find(input.accountId, tenantId = context.tenantId)
@@ -597,7 +599,7 @@ This registers two routes:
 - `POST /chat/stream` — Server-Sent Events. Event names are `token`
   (`{"text": "..."}`), `tool_started` (`{"id": "call_1", "name": "get_weather", "arguments": null}`),
   `tool_finished` (`{"id": "call_1", "name": "get_weather", "result": null, "isError": false, "outcome": "Completed"}`,
-  where `outcome` is `Completed`, `Failed`, `Rejected`, or `Cancelled`),
+  where `outcome` is `Completed`, `Failed`, `Rejected`, `Cancelled`, or `Unknown`),
   `completed` (same shape as the JSON response), and a terminal
   `error` event (below). Tool arguments and results stay on the
   server (`null`) by default; set `exposeToolPayloads = true` in
@@ -613,8 +615,8 @@ authenticated principal, never from the request body. The client's
 `conversationId` only selects a conversation *within* that
 principal: two users sending the same `conversationId` get isolated
 histories, and guessing another user's `conversationId` reveals
-nothing. Omitting `conversationId` uses one default conversation per
-principal. This is the IDOR-safe shape: do not key history by a
+nothing. Omitting `conversationId` is stateless; supplying one requires a
+checkpointer or the run fails with `KAIT-E210`. This is the IDOR-safe shape: do not key history by a
 client-supplied id alone, and do not derive `principalId` from a
 request header or body field — return your authenticated principal's
 stable id (user id, tenant + user, API-key id), or `null` when

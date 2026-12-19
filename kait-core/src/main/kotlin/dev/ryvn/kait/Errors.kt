@@ -32,6 +32,8 @@ public enum class RunOutcome {
     ModelRefusal,
     /** Invalid configuration or API misuse. */
     ConfigurationError,
+    /** A write may have taken effect, but its outcome is not known. */
+    UnknownOutcome,
 }
 
 /** Base of all Kait failures; [message] starts with the stable [code]. */
@@ -226,3 +228,16 @@ public class ModelRefusalException(
     outcome = RunOutcome.ModelRefusal,
     code = "KAIT-E117",
 )
+
+/** A write tool may have taken effect, but no confirmed result arrived (KAIT-E123). */
+public class UnknownToolOutcomeException(
+    /** Name of the tool involved in this failure. */
+    public val toolName: String,
+    /** Stable intent/idempotency identity for reconciliation; never invent a new one to retry. */
+    public val intentId: String,
+    message: String = "Tool '$toolName' outcome is unknown for intent '$intentId'. " +
+        "Do not retry under a new identity; query or reconcile intent " +
+        "'$intentId' first, then retry only with that same identity if the " +
+        "application confirms no effect occurred.",
+    cause: Throwable? = null,
+) : KaitException(message, cause, RunOutcome.UnknownOutcome, "KAIT-E123")

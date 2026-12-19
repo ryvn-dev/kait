@@ -23,6 +23,7 @@ class ErrorCodesTest {
             ToolDeniedException("purchase.create", "not allowed"),
             AnswerRejectedException("shorter", 3),
             ModelRefusalException("no"),
+            UnknownToolOutcomeException("t", "intent-1"),
             KaitConfigurationException("KAIT-E209", "retry without key"),
             ProviderException(500, "boom"),
             RateLimitException(),
@@ -31,7 +32,7 @@ class ErrorCodesTest {
             listOf(
                 "KAIT-E101", "KAIT-E102", "KAIT-E103", "KAIT-E104", "KAIT-E105",
                 "KAIT-E106", "KAIT-E107", "KAIT-E111", "KAIT-E112", "KAIT-E113", "KAIT-E114",
-                "KAIT-E121", "KAIT-E117", "KAIT-E209", "KAIT-E301", "KAIT-E302",
+                "KAIT-E121", "KAIT-E117", "KAIT-E123", "KAIT-E209", "KAIT-E301", "KAIT-E302",
             ),
             codes,
         )
@@ -58,6 +59,7 @@ class ErrorCodesTest {
             ProviderException(500, "boom"),
             RateLimitException(),
             ModelRefusalException("no"),
+            UnknownToolOutcomeException("t", "intent-1"),
         )
         for (exception in exceptions) {
             val message = exception.message!!
@@ -83,7 +85,7 @@ class ErrorCodesTest {
                 "BudgetExceeded", "ProviderFailure",
                 "ToolFailure", "InvalidOutput", "CheckpointFailure",
                 "CleanupFailure", "Rejected", "ModelRefusal",
-                "ConfigurationError",
+                "ConfigurationError", "UnknownOutcome",
             ),
             RunOutcome.entries.map { it.name },
         )

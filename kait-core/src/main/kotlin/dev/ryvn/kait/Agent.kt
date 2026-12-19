@@ -1171,18 +1171,34 @@ public open class Agent<C> internal constructor(
                 ToolResult(call.id, executeWithRetry(gate, context))
             } catch (e: TimeoutCancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
-                if (throwOnToolError) {
+                if (tool.writes) {
+                    val unknown = UnknownToolOutcomeException(
+                        call.name, gate.idempotencyKey, cause = e,
+                    )
+                    if (throwOnToolError) throw unknown
+                    ToolResult(
+                        call.id, "Error: ${unknown.message}", isError = true,
+                        outcome = ToolCallOutcome.Unknown,
+                    )
+                } else if (throwOnToolError) {
                     throw ToolException(
                         call.name,
                         "Tool '${call.name}' timed out: ${e.message}",
                         e,
                     )
+                } else {
+                    ToolResult(
+                        call.id,
+                        "Error: Tool '${call.name}' timed out (${e.message}). " +
+                            "Retry with a narrower request or raise the tool timeout.",
+                        isError = true,
+                    )
                 }
+            } catch (e: UnknownToolOutcomeException) {
+                if (throwOnToolError) throw e
                 ToolResult(
-                    call.id,
-                    "Error: Tool '${call.name}' timed out (${e.message}). " +
-                        "Retry with a narrower request or raise the tool timeout.",
-                    isError = true,
+                    call.id, "Error: ${e.message}", isError = true,
+                    outcome = ToolCallOutcome.Unknown,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -1226,6 +1242,8 @@ public open class Agent<C> internal constructor(
             }
         } catch (e: Throwable) {
             val outcome = when {
+                e is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
+                e is CancellationException && tool.writes -> ToolCallOutcome.Unknown
                 e is CancellationException -> ToolCallOutcome.Cancelled
                 e is ToolDeniedException ->
                     ToolCallOutcome.Rejected
@@ -1266,6 +1284,8 @@ public open class Agent<C> internal constructor(
                     request.arguments, context, request.idempotencyKey,
                 )
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: UnknownToolOutcomeException) {
                 throw e
             } catch (e: ToolDeniedException) {
                 throw e

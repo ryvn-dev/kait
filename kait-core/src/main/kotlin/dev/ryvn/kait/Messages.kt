@@ -122,6 +122,8 @@ public enum class ToolCallOutcome {
     Rejected,
     /** Tool call was cancelled before completing. */
     Cancelled,
+    /** A write may have taken effect; reconcile its intent identity before any retry. */
+    Unknown,
 }
 
 /** One streamed run event: token, tool start/finish, or completion. */

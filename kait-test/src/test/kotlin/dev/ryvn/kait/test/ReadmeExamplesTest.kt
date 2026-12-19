@@ -63,9 +63,9 @@ data class OrderQuery(val customerId: String)
 data class RefundInput(val orderId: String)
 
 @Serializable
-data class CreateOrder(val storeId: String, val requestId: String)
+data class CreateOrder(val storeId: String)
 
-data class Caller(val canOrder: Boolean)
+data class Caller(val canOrder: Boolean, val intentId: String)
 
 @Serializable
 data class AccountInput(val accountId: String)
@@ -76,9 +76,9 @@ data class RequestContext(val userId: String, val tenantId: String)
 private data class SearchHotels(val city: String, val checkIn: String, val checkOut: String)
 
 @Serializable
-private data class CreateBooking(val hotelId: String, val requestId: String)
+private data class CreateBooking(val hotelId: String)
 
-private data class BookingCaller(val confirmed: Boolean)
+private data class BookingCaller(val confirmed: Boolean, val intentId: String)
 
 class ReadmeExamplesTest {
 
@@ -502,7 +502,7 @@ class ReadmeExamplesTest {
 
         class Orders {
             fun createOnce(order: CreateOrder, key: String): String =
-                "created ${order.requestId} ($key)".also { created += it }
+                "created ${order.storeId} ($key)".also { created += it }
         }
 
         val orders = Orders()
@@ -513,28 +513,27 @@ class ReadmeExamplesTest {
                 writeTool<CreateOrder>(
                     "purchase.create", "Create a purchase order",
                     allow = { input, caller ->
-                        if (caller.canOrder && input.requestId.isNotBlank()) {
+                        if (caller.canOrder && caller.intentId.isNotBlank()) {
                             ToolDecision.Allow
                         } else {
                             ToolDecision.Deny("caller may not create orders")
                         }
                     },
-                    idempotencyKey = { input, _ -> input.requestId },
+                    idempotencyKey = { _, caller -> caller.intentId },
                 ) { input, _, key -> orders.createOnce(input, key) }
             }
         }
 
         val order = buildJsonObject {
             put("storeId", "s1")
-            put("requestId", "r-1")
         }
         val allowed = FakeModel.ofSteps(FakeStep.toolCall("purchase.create", order), FakeStep.reply("Ordered."))
-        assertEquals("Ordered.", agentWith(allowed).invoke("Buy", Caller(canOrder = true)).text)
-        assertEquals(listOf("created r-1 (r-1)"), created)
+        assertEquals("Ordered.", agentWith(allowed).invoke("Buy", Caller(canOrder = true, intentId = "intent-1")).text)
+        assertEquals(listOf("created s1 (intent-1)"), created)
 
         val denied = FakeModel.ofSteps(FakeStep.toolCall("purchase.create", order), FakeStep.reply("Not allowed."))
-        assertEquals("Not allowed.", agentWith(denied).invoke("Buy", Caller(canOrder = false)).text)
-        assertEquals(listOf("created r-1 (r-1)"), created)
+        assertEquals("Not allowed.", agentWith(denied).invoke("Buy", Caller(canOrder = false, intentId = "intent-1")).text)
+        assertEquals(listOf("created s1 (intent-1)"), created)
         val denial = denied.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
         assertEquals("Error: tool call denied: caller may not create orders", denial.text)
     }
@@ -589,6 +588,7 @@ class ReadmeExamplesTest {
 
         val agent = createAgent<RequestContext> {
             this.model = model
+            checkpointer = InMemoryCheckpointer()
             tools {
                 readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
                     accounts.find(input.accountId, tenantId = context.tenantId)
@@ -631,7 +631,7 @@ class ReadmeExamplesTest {
                     put("city", "Taipei"); put("checkIn", "2027-01-10"); put("checkOut", "2027-01-12")
                 }),
                 FakeStep.toolCall("create_booking", buildJsonObject {
-                    put("hotelId", "hotel-1"); put("requestId", "req-1")
+                    put("hotelId", "hotel-1")
                 }),
                 FakeStep.reply("Booked hotel-1."),
             )
@@ -642,18 +642,18 @@ class ReadmeExamplesTest {
                 writeTool<CreateBooking>(
                     "create_booking", "Create a booking after the user confirms",
                     allow = { input, caller ->
-                        if (caller.confirmed && input.requestId.isNotBlank()) {
+                        if (caller.confirmed && caller.intentId.isNotBlank()) {
                             ToolDecision.Allow
                         } else {
                             ToolDecision.Deny("booking needs user confirmation")
                         }
                     },
-                    idempotencyKey = { input, _ -> input.requestId },
+                    idempotencyKey = { _, caller -> caller.intentId },
                 ) { input, _, key -> bookings.createOnce(input, key) }
             }
         }
-        val result = bookingAgent.invoke("Book it", context = BookingCaller(confirmed = true))
-        assertEquals(listOf("req-1"), created)
+        val result = bookingAgent.invoke("Book it", context = BookingCaller(confirmed = true, intentId = "intent-1"))
+        assertEquals(listOf("intent-1"), created)
         assertEquals("Booked hotel-1.", result.text)
     }
 }

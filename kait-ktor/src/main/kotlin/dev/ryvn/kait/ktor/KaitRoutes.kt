@@ -380,6 +380,11 @@ private fun kaitErrorByCode(
         "limit_exceeded", "The agent exceeded its configured limit. Simplify the request.",
         retryable = false, code = code,
     )
+    "KAIT-E123" -> HttpStatusCode.Conflict to errorResponse(
+        "unknown_outcome",
+        "The action may already have taken effect. Reconcile its intent identity before retrying.",
+        retryable = false, code = code,
+    )
     "KAIT-E111" -> HttpStatusCode.UnprocessableEntity to errorResponse(
         "budget_exceeded", "The agent exceeded its configured budget.",
         retryable = false, code = code,

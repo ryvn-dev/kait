@@ -35,12 +35,30 @@ internal class ToolTimeoutMiddleware<C>(
     ): ToolResult {
         val limit = perTool[request.name] ?: timeout
         return withTimeoutOrNull(limit) { handler(request) } ?: when (onTimeout) {
-            ToolTimeoutBehavior.ErrorResult -> ToolResult(
-                request.call.id,
-                "Error: tool '${request.name}' timed out after $limit.",
-                isError = true,
-            )
-            ToolTimeoutBehavior.Throw -> throw ToolTimeoutException(request.name, limit)
+            ToolTimeoutBehavior.ErrorResult -> if (request.tool.writes) {
+                ToolResult(
+                    request.call.id,
+                    "Error: tool '${request.name}' timed out after $limit and its " +
+                        "outcome is unknown for intent '${request.idempotencyKey}'. " +
+                        "Do not retry under a new identity; reconcile that intent first.",
+                    isError = true,
+                    outcome = ToolCallOutcome.Unknown,
+                )
+            } else {
+                ToolResult(
+                    request.call.id,
+                    "Error: tool '${request.name}' timed out after $limit.",
+                    isError = true,
+                )
+            }
+            ToolTimeoutBehavior.Throw -> if (request.tool.writes) {
+                throw UnknownToolOutcomeException(
+                    request.name, request.idempotencyKey,
+                    cause = ToolTimeoutException(request.name, limit),
+                )
+            } else {
+                throw ToolTimeoutException(request.name, limit)
+            }
         }
     }
 }
