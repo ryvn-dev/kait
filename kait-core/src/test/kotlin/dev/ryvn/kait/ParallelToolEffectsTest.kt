@@ -14,7 +14,6 @@ import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNotEquals
 
 @Serializable
 private data class ItemInput(val item: String)
@@ -130,16 +129,8 @@ class ParallelToolEffectsTest {
     }
 
     @Test
-    @Ignore("A started write that a sibling failure cancels is reported as Cancelled; the Unknown effect outcome does not exist yet.")
     fun `a started write cancelled by a failing sibling is reported as unknown, not as cancelled`() = runTest {
-        // The decided outcome is Unknown: the write may have reached the external system.
-        // Cancelled reads as "did not happen", which is the rolled-back misjudgement this test forbids.
-        val outcome = writeBesideFailingRead().writeOutcome()
-        assertNotEquals(ToolCallOutcome.Cancelled, outcome)
-    }
-
-    @Test
-    fun `current behaviour - a started write cancelled by a failing sibling is reported as Cancelled`() = runTest {
-        assertEquals(ToolCallOutcome.Cancelled, writeBesideFailingRead().writeOutcome())
+        // The write may have reached the external system; Cancelled would read as "did not happen".
+        assertEquals(ToolCallOutcome.Unknown, writeBesideFailingRead().writeOutcome())
     }
 }
