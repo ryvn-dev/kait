@@ -331,13 +331,14 @@ fun AgentEvent.toStep(): JsonObject = when (this) {
         put("name", name)
         put("arguments", arguments)
     }
+    // The raw result goes to the model only; the browser gets a short summary.
     is AgentEvent.ToolFinished -> buildJsonObject {
         put("type", "tool_finished")
         put("id", id)
         put("name", name)
-        put("result", result)
-        put("isError", isError)
         put("outcome", outcome.name)
+        put("isError", isError)
+        put("resultChars", result.length)
     }
     is AgentEvent.Completed -> buildJsonObject {
         put("type", "completed")

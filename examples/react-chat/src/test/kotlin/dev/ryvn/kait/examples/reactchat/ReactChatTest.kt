@@ -48,6 +48,10 @@ private fun <T : Any> pollFor(what: String, timeoutMillis: Long = 5_000, probe: 
 private fun RunState.pendingApprovalIds(): List<String> =
     snapshot()["pendingApprovals"]!!.jsonArray.map { it.jsonObject["approvalId"]!!.jsonPrimitive.content }
 
+/** Tool results as the model saw them in its last request; the browser only gets a summary. */
+private fun FakeModel.toolResults(): List<String> =
+    requests.last().messages.filterIsInstance<Message.ToolResult>().map { it.text }
+
 private fun pollUntil(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
     pollFor(what, timeoutMillis) { if (condition()) Unit else null }
 }
@@ -107,7 +111,7 @@ class ReactChatTest {
         assertContains(body, "get_sales")
         assertContains(body, "approval_required")
         assertContains(body, "approval_decided")
-        assertContains(body, "Purchase order created")
+        assertContains(body, "\"name\":\"create_purchase_order\",\"outcome\":\"Completed\"")
         assertContains(body, "\"type\":\"completed\"")
         val final = client.get("/runs/$runId").bodyAsText()
         assertContains(final, "\"status\":\"completed\"")
@@ -118,15 +122,15 @@ class ReactChatTest {
     @Test
     fun `denied approval never executes the write`() = testApplication {
         val store = RunStore()
-        val run = store.start("order chicken") { reactAgent(offlineModel(it)) }
+        val model = offlineModel("order chicken") as FakeModel
+        val run = store.start("order chicken") { reactAgent(model) }
         pollUntil("the run awaits approval") { run.snapshot().toString().contains("awaiting_approval") }
         assertContains(run.snapshot().toString(), "awaiting_approval")
         assertEquals(true, store.decide(run.id, run.pendingApprovalIds().single(), false))
         pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
-        val snapshot = run.snapshot().toString()
-        assertContains(snapshot, "\"status\":\"completed\"")
-        assertContains(snapshot, "a human declined the order")
-        assertEquals(false, snapshot.contains("Purchase order created"))
+        assertContains(run.snapshot().toString(), "\"name\":\"create_purchase_order\",\"outcome\":\"Rejected\"")
+        assertContains(model.toolResults().joinToString(), "a human declined the order")
+        assertEquals(false, model.toolResults().any { it.contains("Purchase order created") })
     }
 
     @Test
@@ -148,9 +152,9 @@ class ReactChatTest {
         pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
         val snapshot = run.snapshot().toString()
         assertContains(snapshot, "\"status\":\"completed\"")
-        assertContains(snapshot, "quantity must be between 1 and 500")
+        assertContains(model.toolResults().joinToString(), "quantity must be between 1 and 500")
         assertEquals(false, snapshot.contains("approval_required"))
-        assertEquals(false, snapshot.contains("Purchase order created"))
+        assertEquals(false, model.toolResults().any { it.contains("Purchase order created") })
     }
 
     @Test
@@ -287,7 +291,7 @@ class ReactChatTest {
         assertContains(run.snapshot().toString(), "\"waitingFor\":\"human approval\"")
         assertEquals(true, store.decide(run.id, second, false))
         pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
-        val results = model.requests.last().messages.filterIsInstance<Message.ToolResult>().map { it.toString() }
+        val results = model.toolResults()
         assertEquals(1, results.count { it.contains("Purchase order created") })
         assertEquals(1, results.count { it.contains("a human declined the order") })
     }
@@ -314,7 +318,8 @@ class ReactChatTest {
     fun `deciding after the approval timed out gets 409`() = testApplication {
         val store = RunStore(approvalTimeout = 50.milliseconds)
         application { reactChatModule(store) }
-        val run = store.start("order chicken") { reactAgent(offlineModel(it)) }
+        val model = offlineModel("order chicken") as FakeModel
+        val run = store.start("order chicken") { reactAgent(model) }
         val approvalId = pollFor("an approval request") {
             run.snapshot()["steps"]!!.jsonArray.firstNotNullOfOrNull {
                 it.jsonObject["approval"]?.jsonObject?.get("approvalId")?.jsonPrimitive?.content
@@ -328,6 +333,24 @@ class ReactChatTest {
         }
         assertEquals(409, late.status.value)
         assertContains(run.snapshot().toString(), "\"approved\":false")
-        assertContains(run.snapshot().toString(), "a human declined the order")
+        assertContains(model.toolResults().joinToString(), "a human declined the order")
+    }
+
+    @Test
+    fun `tool results reach the browser only as a short summary`() = testApplication {
+        val store = RunStore()
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("get_sales", buildJsonObject { put("storeId", "taipei-1") }),
+            FakeStep.reply("Done."),
+        )
+        val run = store.start("check sales") { reactAgent(model) }
+        pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
+        val result = model.toolResults().single()
+        assertContains(result, "sales up 18%")
+        val finished = run.snapshot()["steps"]!!.jsonArray.map { it.jsonObject }
+            .single { it["type"]?.jsonPrimitive?.content == "tool_finished" }
+        assertEquals(setOf("type", "id", "name", "outcome", "isError", "resultChars"), finished.keys)
+        assertEquals(result.length.toString(), finished["resultChars"]?.jsonPrimitive?.content)
+        assertEquals(false, run.snapshot().toString().contains("sales up 18%"))
     }
 }

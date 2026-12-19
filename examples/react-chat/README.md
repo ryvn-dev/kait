@@ -26,6 +26,9 @@ its HTTP layer as is:
   order still executes.
 - Errors reach the client as a generic message plus the KAIT code
   when there is one; details go to the server's standard error.
+- Tool results go to the model only. The browser's `tool_finished`
+  event carries the outcome, `isError`, and the result's length
+  (`resultChars`), never the result text.
 
 ## Run
 
@@ -128,7 +131,7 @@ What this prototype proves and what it does not:
   this state writes the same reduction. That duplication — not
   the field list — is the evidence for a future core snapshot.
 - Public-safe fields are the application's choice: this demo
-  exposes tool arguments and results in steps because it is a
-  local demo. A real API should expose names, counts, waiting
+  exposes tool arguments in steps because it is a local demo, and
+  summarizes tool results as outcome and length. A real API should expose names, counts, waiting
   reason, and approval state by default, like the built-in Ktor
   SSE routes hide tool payloads.
