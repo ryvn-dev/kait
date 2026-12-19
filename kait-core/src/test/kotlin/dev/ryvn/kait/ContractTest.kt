@@ -88,7 +88,7 @@ class ContractTest {
                 afterModel { state ->
                     val messages = state.messages.map { message ->
                         if (message is Message.Assistant) {
-                            message.copy(toolCalls = emptyList())
+                            message.copy(text = "blocked", toolCalls = emptyList())
                         } else {
                             message
                         }
@@ -97,7 +97,7 @@ class ContractTest {
                 }
             }
         }
-        agent.invoke("weather?")
+        assertEquals("blocked", agent.invoke("weather?").text)
         assertEquals(0, executions)
     }
 

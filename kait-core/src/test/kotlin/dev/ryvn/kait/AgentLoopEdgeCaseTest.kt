@@ -18,6 +18,7 @@ import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -247,7 +248,7 @@ class AgentLoopEdgeCaseTest {
     }
 
     @Test
-    fun `afterModel deleting the assistant message does not revive history`() = runTest {
+    fun `afterModel deleting the assistant message fails without reviving history`() = runTest {
         var executed = false
         val checkpointer = InMemoryCheckpointer()
         checkpointer.save(
@@ -275,8 +276,10 @@ class AgentLoopEdgeCaseTest {
                 afterModel { state -> state.copy(messages = state.messages.dropLast(1)) }
             }
         }
-        val result = agent.invoke("hi", conversationId = "t1")
-        assertEquals("", result.text)
+        val error = assertFailsWith<KaitConfigurationException> {
+            agent.invoke("hi", conversationId = "t1")
+        }
+        assertEquals("KAIT-E122", error.code)
         assertEquals(false, executed)
     }
 
