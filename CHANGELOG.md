@@ -14,6 +14,25 @@ section at tag time (RELEASING.md).
 
 ### Added
 
+- Experimental run observation (`RunRegistry`, `kaitRuns`,
+  `runIdFor`, docs/events.md): a run starts once under a run id the
+  caller chooses and any number of observers watch it by that id;
+  observing never runs anything. A late or reconnecting observer
+  replays from a sequence (`Last-Event-ID` or `?from=` over SSE, with
+  an `id:` line per event), then gets live events and the terminal
+  event once. An event the registry no longer keeps raises
+  `RunEventGapException` (KAIT-E128, Ktor 410 `event_gap`) naming the
+  first missing sequence. A second start with the same request
+  attaches; a different one throws `RunStartConflictException`
+  (KAIT-E129, Ktor 409 `run_conflict`). The run completes with nobody
+  observing; only `RunRegistry.cancel` or the registry's scope cancel
+  it (`RunCancelledException`, KAIT-E130). Run routes scope run ids
+  to the principal, so another principal's run is 404. Defaults:
+  1024 events per run, 5 minutes retention, 1000 runs.
+- Experimental `Agent.stream(message, conversationId, context,
+  runId)` streams one run under the caller's run id; the built-in
+  runtime uses it for the run's events, scope and default tool
+  idempotency keys.
 - Experimental approval that survives a restart
   (`KaitRunScope.callAfterApproval`, `ApprovalCall`, `clock` on the
   agent builder, docs/stores.md): on a store-backed run scope a write
@@ -418,3 +437,8 @@ Behaviour breaks (same code, different result):
 - The JDBC conversation and execution stores are experimental and
   unpublished for the alpha; the in-memory checkpointer is the
   published default.
+- Run observation is in-process only: events are not persisted, so
+  another process or a restart does not know the run and a start
+  there runs the turn again, guarded only by idempotency keys. An
+  observer that needs an evicted event gets a gap error, and a
+  finished run is forgotten after its retention.
