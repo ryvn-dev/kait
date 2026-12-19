@@ -607,9 +607,10 @@ body can pass it to a downstream system that dedupes. The key is
 stable across a rerun of the same logical call exactly when the
 declared function is deterministic for that call (derive it from
 input/context identity, never from randomness or time). Without a
-declared key the default is `runId:callId`: it identifies one call
-within one run only and changes on a rerun, so it dedupes nothing
-across runs.
+declared key the default is the operation id `runId:step:index`: it
+names one call position within one run, so a run resumed under the
+same run id repeats it, and a new run id changes it, so it dedupes
+nothing across runs.
 
 Streaming rules: (1) tokens of one response arrive in provider
 order; (2) `ToolStarted` for every call of a step is emitted in
@@ -678,6 +679,25 @@ counts only the agent's calls. `budgetMiddleware` stays a soft
 ceiling: a call made after its check in the same step is seen at the
 next check. A direct `ChatModel.complete` call bypasses all of this and
 is not metered. After the run ends `callModel` fails with KAIT-E125.
+
+Runtime ports (experimental): `ModelPort` and `ToolPort` are the model
+and tool operations a plain Kotlin strategy calls, and
+`ExecutionGuarantees` says per port which checks run (`metered`,
+`admission`, `restrictions`, `middleware`, `deadline`,
+`cancellation`). The run scope's ports are `Managed`; `asUnmanagedPort`
+gives plain ports with no run. `ModelPort.complete(ModelPortRequest)`
+offers exactly the request's tools at the request's temperature, or
+the port's when it sets none. `ToolPort.call(call, step, index)` takes
+its identity from the caller: the result answers `call.id`, and the
+operation id `runId:step:index` (the write's key unless the tool
+declares one) repeats when the run is replayed; ports mint no ids. A
+write that started and then crashed, timed out or was cancelled is
+unknown on every port, as in the loop: a crash or timeout returns an
+`Unknown` result, and a cancellation hands one to the caller's
+`InterruptedWriteRecorder` before it is rethrown. Reads keep each
+port's mapping. `Tool` and `ToolAdmission` keep internal constructors;
+a port over another framework's tools registers them with
+`ToolsBuilder.externalTool` and calls `Tool.admit` before running one.
 
 ## 6. Milestones
 
