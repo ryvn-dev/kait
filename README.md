@@ -1001,6 +1001,7 @@ artifact is published with the alpha release.
 
 | Module | What it is |
 |---|---|
+| `kait` | Default dependency: `kait-core`, `kait-middleware`, and `kait-openai` in one artifact, no code of its own |
 | `kait-core` | `createAgent`, middleware hooks, tools, state, checkpointer interface, retry, call limits, budget, write checks |
 | `kait-middleware` | Optional middleware: guardrails, tool timeouts and output limits, run listeners, summarization |
 | `kait-openai` | OpenAI provider: Chat Completions (Ollama, vLLM, …) and Responses API modes |

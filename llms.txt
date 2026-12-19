@@ -67,6 +67,9 @@ suspend fun main() {
 
 ## Modules
 
+- `kait`: default dependency; one artifact that brings in `kait-core`,
+  `kait-middleware`, and `kait-openai`. No code of its own; add
+  `kait-ktor` for Ktor routes and `kait-test` for tests.
 - `kait-core`: createAgent DSL, six middleware hooks, tools with
   generated JSON schema, structured output, checkpointer interface,
   typed per-run context `Agent<C>`, retry, call limits,

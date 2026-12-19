@@ -152,3 +152,105 @@ tasks.register("checkDocSnippets") {
         logger.lifecycle("Doc snippets: $checked blocks match compiled sources, $illustrative marked illustrative.")
     }
 }
+
+val moduleManifest = file("gradle/modules.txt")
+val moduleListPages = files("README.md", "AGENTS.md", "llms.txt", "llms-full.txt")
+
+tasks.register("checkModuleManifest") {
+    group = "verification"
+    description = "Checks gradle/modules.txt against settings.gradle.kts, the published modules, and the module lists in README.md, AGENTS.md, llms.txt and llms-full.txt."
+    inputs.file(moduleManifest).withPropertyName("manifest")
+    inputs.files(moduleListPages).withPropertyName("pages")
+    @Suppress("UNCHECKED_CAST")
+    val published = (rootProject.extra["publishedModulePaths"] as Collection<String>).map { it.removePrefix(":") }.toSet()
+    val modules = rootProject.subprojects.filter { it.parent == rootProject && it.name.startsWith("kait") }
+    val projectDependencies = modules.associate { module ->
+        module.name to listOf("api", "implementation", "runtimeOnly").flatMap { name ->
+            module.configurations.findByName(name)?.dependencies?.withType<ProjectDependency>()?.map { it.path.removePrefix(":") }.orEmpty()
+        }.toSet()
+    }
+    inputs.property("published", published.sorted())
+    inputs.property("projectDependencies", projectDependencies.mapValues { it.value.sorted() })
+    val stamp = layout.buildDirectory.file("module-manifest/checked.txt")
+    outputs.file(stamp)
+    val root = rootDir
+    val manifestFile = moduleManifest
+    val pages = moduleListPages
+    doLast {
+        val problems = mutableListOf<String>()
+        val row = Regex("^(\\S+)\\s+(published|unpublished)\\s+(stable|experimental)$")
+        val manifest = linkedMapOf<String, Pair<Boolean, Boolean>>()
+        manifestFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.forEach { line ->
+            val match = row.matchEntire(line)
+            if (match == null) {
+                problems += "gradle/modules.txt: cannot read `$line`; expected `<module> <published|unpublished> <stable|experimental>`."
+            } else {
+                val (name, publication, stability) = match.destructured
+                if (manifest.put(name, (publication == "published") to (stability == "experimental")) != null) {
+                    problems += "gradle/modules.txt: $name is listed twice."
+                }
+            }
+        }
+        val missing = projectDependencies.keys - manifest.keys
+        val unknown = manifest.keys - projectDependencies.keys
+        if (missing.isNotEmpty()) problems += "gradle/modules.txt is missing ${missing.sorted()} (included in settings.gradle.kts)."
+        if (unknown.isNotEmpty()) problems += "gradle/modules.txt lists ${unknown.sorted()}, which settings.gradle.kts does not include."
+        val manifestPublished = manifest.filterValues { it.first }.keys
+        if (manifestPublished != published) {
+            problems += "gradle/modules.txt marks ${manifestPublished.sorted()} published, but publishedModules in build.gradle.kts is ${published.sorted()}."
+        }
+        manifestPublished.forEach { module ->
+            val unpublishedDeps = projectDependencies[module].orEmpty().filter { manifest[it]?.first == false }
+            if (unpublishedDeps.isNotEmpty()) problems += "$module is published but depends on unpublished ${unpublishedDeps.sorted()}."
+        }
+
+        val tableRow = Regex("^\\|\\s*`(kait[\\w-]*)`\\s*\\|")
+        val bullet = Regex("^- `(kait[\\w-]*)`")
+        pages.files.sortedBy { it.name }.forEach { page ->
+            val name = page.relativeTo(root).invariantSeparatorsPath
+            val lines = page.readLines()
+            val start = lines.indexOfFirst { it.trim() == "## Modules" }
+            if (start < 0) {
+                problems += "$name: no `## Modules` section."
+                return@forEach
+            }
+            val end = (start + 1 until lines.size).firstOrNull { lines[it].startsWith("## ") } ?: lines.size
+            val entries = mutableListOf<Pair<String, StringBuilder>>()
+            for (line in lines.subList(start + 1, end)) {
+                val module = (tableRow.find(line) ?: bullet.find(line))?.groupValues?.get(1)
+                when {
+                    module != null -> entries += module to StringBuilder(line)
+                    line.startsWith("- ") || line.startsWith("|") || line.isBlank() -> entries += "" to StringBuilder()
+                    entries.isNotEmpty() -> entries.last().second.append(' ').append(line.trim())
+                }
+            }
+            val listed = entries.filter { it.first.isNotEmpty() }
+            listed.groupBy { it.first }.forEach { (module, found) ->
+                val expected = manifest[module]
+                when {
+                    expected == null -> problems += "$name: `## Modules` lists $module, which is not in gradle/modules.txt."
+                    found.size > 1 -> problems += "$name: `## Modules` lists $module ${found.size} times."
+                    else -> {
+                        val text = found.single().second.toString().lowercase()
+                        val (isPublished, isExperimental) = expected
+                        if (("experimental" in text) != isExperimental) {
+                            problems += "$name: the $module entry must ${if (isExperimental) "say" else "not say"} experimental (gradle/modules.txt: ${if (isExperimental) "experimental" else "stable"})."
+                        }
+                        if (("unpublished" in text) == isPublished) {
+                            problems += "$name: the $module entry must ${if (isPublished) "not say" else "say"} unpublished (gradle/modules.txt: ${if (isPublished) "published" else "unpublished"})."
+                        }
+                    }
+                }
+            }
+            (manifest.keys - listed.map { it.first }.toSet()).sorted().forEach { module ->
+                problems += "$name: `## Modules` has no entry for $module."
+            }
+        }
+
+        if (problems.isNotEmpty()) {
+            throw GradleException("checkModuleManifest found ${problems.size} problem(s):\n" + problems.joinToString("\n"))
+        }
+        stamp.get().asFile.apply { parentFile.mkdirs() }.writeText(manifest.entries.joinToString("\n", postfix = "\n") { "${it.key} ${it.value}" })
+        logger.lifecycle("Module manifest: ${manifest.size} modules match settings, publishing, and ${pages.files.size} module lists.")
+    }
+}
