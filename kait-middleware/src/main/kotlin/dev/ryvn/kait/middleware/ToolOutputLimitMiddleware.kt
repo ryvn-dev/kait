@@ -1,4 +1,8 @@
-package dev.ryvn.kait
+package dev.ryvn.kait.middleware
+
+import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ToolCallRequest
+import dev.ryvn.kait.ToolResult
 
 /** What [toolOutputLimitMiddleware] does with over-limit success output: `Truncate` shortens it with a notice, `ErrorResult` replaces it with an error result. */
 public enum class ToolOutputOverflow { Truncate, ErrorResult }

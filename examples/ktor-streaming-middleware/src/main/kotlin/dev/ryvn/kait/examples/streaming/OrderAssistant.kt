@@ -10,9 +10,9 @@ import dev.ryvn.kait.budgetMiddleware
 import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.ktor.Kait
 import dev.ryvn.kait.ktor.kaitAgent
+import dev.ryvn.kait.middleware.toolTimeoutMiddleware
 import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.test.FakeModel
-import dev.ryvn.kait.toolTimeoutMiddleware
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication

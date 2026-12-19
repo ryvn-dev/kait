@@ -1,9 +1,9 @@
-import dev.ryvn.kait.AgentListener
-import dev.ryvn.kait.ModelCallRecord
 import dev.ryvn.kait.createAgent
 import dev.ryvn.kait.ktor.Kait
 import dev.ryvn.kait.ktor.kaitAgent
-import dev.ryvn.kait.listenerMiddleware
+import dev.ryvn.kait.middleware.AgentListener
+import dev.ryvn.kait.middleware.ModelCallRecord
+import dev.ryvn.kait.middleware.listenerMiddleware
 import dev.ryvn.kait.openai.OpenAiChatModel
 import dev.ryvn.kait.test.FakeModel
 import io.ktor.client.request.post

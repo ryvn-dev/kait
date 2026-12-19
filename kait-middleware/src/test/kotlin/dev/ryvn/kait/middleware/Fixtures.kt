@@ -1,4 +1,4 @@
-package dev.ryvn.kait
+package dev.ryvn.kait.middleware
 
 import kotlinx.serialization.Serializable
 
