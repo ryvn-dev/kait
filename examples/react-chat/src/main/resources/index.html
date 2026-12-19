@@ -117,6 +117,7 @@ document.getElementById('composer').onsubmit = async (e) => {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let truncated = false;
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -124,18 +125,23 @@ document.getElementById('composer').onsubmit = async (e) => {
     const parts = buffer.split('\n\n');
     buffer = parts.pop();
     for (const part of parts) {
-      if (!part.startsWith('data: ')) continue;
-      const event = JSON.parse(part.slice(6));
+      const data = part.split('\n').find(line => line.startsWith('data: '));
+      if (!data) continue;
+      const event = JSON.parse(data.slice(6));
       addStep(event);
       if (event.type === 'run_started') runId = event.runId;
       if (event.type === 'token') answer.textContent += event.text;
+      if (event.type === 'tokens_truncated') truncated = true;
       if (event.type === 'approval_required') {
         statusEl.textContent = 'awaiting human approval';
         document.getElementById('approvalDetail').textContent = JSON.stringify(event.approval);
         approvalBox.style.display = 'block';
       }
       if (event.type === 'approval_decided') statusEl.textContent = event.approved ? 'approved, executing' : 'denied';
-      if (event.type === 'completed') statusEl.textContent = 'completed';
+      if (event.type === 'completed') {
+        statusEl.textContent = 'completed';
+        if (truncated) answer.textContent = (await (await fetch('/runs/' + runId)).json()).answer;
+      }
       if (event.type === 'error') statusEl.textContent = 'error: ' + event.message;
       messages.scrollTop = messages.scrollHeight;
     }

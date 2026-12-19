@@ -13,6 +13,7 @@ import dev.ryvn.kait.test.FakeStep
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -34,8 +35,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -61,9 +64,22 @@ class RunContext(val runId: String, val store: RunStore)
 const val APPROVAL_TOKEN_HEADER = "X-Approval-Token"
 const val RUN_ID_HEADER = "X-Run-Id"
 
-class RunState(val id: String, val message: String, val approvalToken: String = newApprovalToken()) {
-    val events = MutableSharedFlow<String>(replay = 256, extraBufferCapacity = 256)
-    val steps = mutableListOf<JsonObject>()
+/**
+ * One run's state. [record] appends to an append-only event log, the single source of truth:
+ * every SSE subscriber reads the log from its own index, so a slow or reconnecting client
+ * never loses an event. Past [maxEvents], answer tokens are no longer logged (one
+ * `tokens_truncated` event says so; the snapshot's `answer` still has the whole text), which
+ * bounds a run's memory; every other event is always logged.
+ */
+class RunState(
+    val id: String,
+    val message: String,
+    val approvalToken: String = newApprovalToken(),
+    private val maxEvents: Int = 5_000,
+) {
+    private val log = mutableListOf<JsonObject>()
+    private val logSize = MutableStateFlow(0)
+    private var tokensTruncated = false
     var status: String = "running"
     var answer: String = ""
     var waitingFor: String? = null
@@ -77,10 +93,14 @@ class RunState(val id: String, val message: String, val approvalToken: String = 
     var why: String = "the run was started"
     var lastResult: String? = null
 
+    val eventCount: Int get() = logSize.value
+
+    private val finished: Boolean get() = status == "completed" || status == "failed"
+
     @Synchronized
     fun record(event: JsonObject) {
-        steps += event
-        when (event["type"]?.jsonPrimitive?.content) {
+        val type = event["type"]?.jsonPrimitive?.content
+        when (type) {
             "token" -> answer += event["text"]?.jsonPrimitive?.content ?: ""
             "approval_required" -> {
                 status = "awaiting_approval"
@@ -140,7 +160,29 @@ class RunState(val id: String, val message: String, val approvalToken: String = 
                 lastResult = "model responded"
             }
         }
-        events.tryEmit(event.toString())
+        if (type == "token" && log.size >= maxEvents) {
+            if (!tokensTruncated) {
+                tokensTruncated = true
+                log += step("tokens_truncated", "message" to "Read GET /runs/$id for the whole answer.")
+            }
+        } else {
+            log += event
+        }
+        logSize.value = log.size
+    }
+
+    /** Events from index [from] on; completes after the run's last event (`completed` or `error`). */
+    fun events(from: Int = 0): Flow<JsonObject> = flow {
+        var next = from.coerceAtLeast(0)
+        while (true) {
+            val (batch, done) = synchronized(this@RunState) {
+                log.subList(next.coerceAtMost(log.size), log.size).toList() to finished
+            }
+            batch.forEach { emit(it) }
+            next += batch.size
+            if (done) return@flow
+            logSize.first { it > next }
+        }
     }
 
     fun acceptsApprovalToken(token: String?): Boolean =
@@ -164,7 +206,7 @@ class RunState(val id: String, val message: String, val approvalToken: String = 
             put("modelCalls", modelCalls)
             put("toolCalls", toolCalls)
         }
-        putJsonArray("steps") { steps.forEach { add(it) } }
+        putJsonArray("steps") { log.forEach { add(it) } }
     }
 }
 
@@ -179,7 +221,7 @@ class RunStore(private val finishedRetention: Duration = 5.minutes) {
 
     fun get(id: String): RunState? = runs[id]
 
-    fun latest(): RunState? = runs.values.maxByOrNull { it.steps.size }
+    fun latest(): RunState? = runs.values.maxByOrNull { it.eventCount }
 
     fun start(message: String, agentFor: (String) -> Agent<RunContext>): RunState {
         val run = RunState(UUID.randomUUID().toString(), message)
@@ -361,6 +403,17 @@ fun modelFromEnvironment(message: String): ChatModel {
     }
 }
 
+/** Server-Sent Events from the run's log; each event's `id` is its index, so a client resumes with `from = id + 1`. */
+suspend fun ApplicationCall.streamEvents(run: RunState, from: Int) {
+    respondTextWriter(ContentType.Text.EventStream) {
+        var index = from.coerceAtLeast(0)
+        run.events(index).collect { event ->
+            write("id: ${index++}\ndata: $event\n\n")
+            flush()
+        }
+    }
+}
+
 fun Application.reactChatModule(store: RunStore = RunStore()) {
     routing {
         get("/") {
@@ -377,15 +430,14 @@ fun Application.reactChatModule(store: RunStore = RunStore()) {
             val run = store.start(message) { reactAgent(modelFromEnvironment(it)) }
             call.response.header(APPROVAL_TOKEN_HEADER, run.approvalToken)
             call.response.header(RUN_ID_HEADER, run.id)
-            call.respondTextWriter(ContentType.Text.EventStream) {
-                run.events.transformWhile { event ->
-                    emit(event)
-                    val type = Json.parseToJsonElement(event).jsonObject["type"]?.jsonPrimitive?.content
-                    type != "completed" && type != "error"
-                }.collect { event ->
-                    write("data: $event\n\n")
-                    flush()
-                }
+            call.streamEvents(run, from = 0)
+        }
+        get("/runs/{id}/events") {
+            val run = call.parameters["id"]?.let { store.get(it) }
+            if (run == null) {
+                call.respond(HttpStatusCode.NotFound, "run not found")
+            } else {
+                call.streamEvents(run, from = call.request.queryParameters["from"]?.toIntOrNull() ?: 0)
             }
         }
         get("/runs/{id}") {

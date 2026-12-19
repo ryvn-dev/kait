@@ -19,6 +19,12 @@ import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -200,5 +206,42 @@ class ReactChatTest {
         assertContains(snapshot, "\"status\":\"failed\"")
         assertContains(snapshot, "The run failed.")
         assertEquals(false, snapshot.contains("hunter2"))
+    }
+
+    @Test
+    fun `a slow subscriber still receives every event and the last one`() = runBlocking {
+        val run = RunState("r", "m")
+        val received = async(Dispatchers.Default) { run.events().onEach { delay(1) }.toList() }
+        delay(100)
+        repeat(1_000) { run.record(step("token", "text" to "t$it")) }
+        run.record(step("completed"))
+        val events = withTimeout(30_000) { received.await() }
+        assertEquals(1_001, events.size)
+        assertEquals("completed", events.last()["type"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `a client that reconnects replays the stream from any index`() = testApplication {
+        val store = RunStore()
+        application { reactChatModule(store) }
+        val run = store.start("hello") { reactAgent(offlineModel(it)) }
+        pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
+        val all = client.get("/runs/${run.id}/events").bodyAsText()
+        assertContains(all, "id: 0\ndata: {\"type\":\"run_started\"")
+        assertContains(all, "\"type\":\"completed\"")
+        val tail = client.get("/runs/${run.id}/events?from=1").bodyAsText()
+        assertEquals(false, tail.contains("run_started"))
+        assertContains(tail, "id: 1\n")
+        assertContains(tail, "\"type\":\"completed\"")
+    }
+
+    @Test
+    fun `tokens past the event cap are not logged but stay in the answer`() = runBlocking {
+        val run = RunState("r", "m", maxEvents = 3)
+        repeat(10) { run.record(step("token", "text" to "$it")) }
+        run.record(step("completed"))
+        val types = withTimeout(5_000) { run.events().toList() }.map { it["type"]?.jsonPrimitive?.content }
+        assertEquals(listOf("token", "token", "token", "tokens_truncated", "completed"), types)
+        assertContains(run.snapshot().toString(), "\"answer\":\"0123456789\"")
     }
 }

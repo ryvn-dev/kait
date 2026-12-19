@@ -53,10 +53,15 @@ address (default `127.0.0.1`).
 - `POST /chat` with `{"message": "..."}` streams Server-Sent
   Events, one JSON object per step: `run_started`, `model_step`,
   `model_responded`, `token`, `tool_started`, `tool_finished`,
-  `approval_required`, `approval_decided`, `completed`, `error`
-  (with the KAIT code and a generic message). The response carries
-  the run's `X-Approval-Token` header. Tokens are the answer; the other events
-  are the middle state a frontend renders as a step timeline.
+  `approval_required`, `approval_decided`, `tokens_truncated`,
+  `completed`, `error` (with the KAIT code and a generic message).
+  Each event's SSE `id` is its index in the run's log. The response
+  carries the run's `X-Approval-Token` header. Tokens are the answer;
+  the other events are the middle state a frontend renders as a step
+  timeline.
+- `GET /runs/{id}/events?from=N` streams the same events again,
+  starting at index `N` (default `0`), and ends after the run's last
+  event.
 - `GET /runs/{id}` returns the current run snapshot: status
   (`running`, `awaiting_approval`, `completed`, `failed`), what it
   is waiting for, the answer so far, the pending approval, and all
@@ -70,12 +75,15 @@ address (default `127.0.0.1`).
 
 ## Delivery semantics
 
-Step events are ordered and best-effort, matching the ReAct loop
-that produces them: there is no exactly-once promise. A frontend
-that reconnects or misses events reads `GET /runs/{id}` for the
-latest snapshot instead of replaying the stream. Answer tokens
-ride the same stream; the snapshot's `answer` field holds the
-text accumulated so far.
+Each run keeps an append-only event log, and every stream reads it
+from its own index, so a slow client gets every event in order and
+always gets the final `completed` or `error`. A client that
+disconnects resumes with `GET /runs/{id}/events?from=<last id + 1>`
+while the run is still in memory. To bound memory, a run logs at
+most 5,000 events before it stops logging answer tokens; it then
+sends one `tokens_truncated` event, and the snapshot's `answer`
+field still holds the whole text. All other events are always
+logged.
 
 ## How it maps to Kait
 
@@ -96,17 +104,18 @@ The snapshot also carries an `inspect` object — where the run is,
 why, what it waits for, the last result, and round/model/tool
 counts — and `POST /chat` returns the run id in `X-Run-Id` so the
 frontend can poll `GET /runs/{id}` and render current state
-without reducing the event stream. The timeline still uses the
-ordered best-effort step events; tokens still ride the stream.
+without reducing the event stream. The timeline still reads the
+run's event log; tokens still ride the stream.
 
 What this prototype proves and what it does not:
 
 - The frontend renders progress from the snapshot alone; no
   event-reduction logic is needed for current state.
-- Latest-state conflation is acceptable here (owner ruling:
-  ordered best-effort steps plus latest snapshot, not
-  exactly-once). A refreshed frontend recovers from one snapshot
-  read, no replay.
+- Latest-state conflation is acceptable for `inspect` (owner
+  ruling: ordered steps plus latest snapshot, not exactly-once).
+  A refreshed frontend recovers current state from one snapshot
+  read; it replays the log with `?from=N` only if it wants the
+  timeline back.
 - The example still reconstructs `inspect` itself, from stream
   events plus `beforeModel`/`afterModel` hooks. Core exposes no
   run handle or snapshot today, so every application that wants
