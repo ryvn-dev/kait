@@ -27,8 +27,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A run saves history before its run-end hooks and again after them; the second save is the
- * commit that makes the finished run durable. This store accepts the first and fails the second.
+ * A run saves history before its run-end hooks, and again after them when a hook rewrote it;
+ * that second save is the commit that makes the finished run durable. This store accepts the
+ * first and fails the second.
  */
 private class FinalCommitFails : Checkpointer {
     private val saved = ConcurrentHashMap<String, List<Message>>()
@@ -44,7 +45,10 @@ private class FinalCommitFails : Checkpointer {
 
 class CompletionAfterCommitTest {
 
-    /** Serves an agent whose final commit fails; [runEnds] records what run-end hooks were told. */
+    /**
+     * Serves an agent whose run-end hook redacts the user's message, so the run commits again
+     * after the hooks, and that final commit fails; [runEnds] records what run-end hooks were told.
+     */
     private fun ApplicationTestBuilder.serve(runEnds: MutableList<RunEnd> = CopyOnWriteArrayList()) {
         val agent = createAgent {
             model = FakeModel.scripted("Booked.")
@@ -53,7 +57,7 @@ class CompletionAfterCommitTest {
             middleware {
                 afterAgent { state, end, _ ->
                     runEnds += end
-                    state
+                    state.copy(messages = state.messages.map { if (it is Message.User) Message.User("[redacted]") else it })
                 }
             }
         }
@@ -95,7 +99,7 @@ class CompletionAfterCommitTest {
     }
 
     @Test
-    @Ignore("Run-end hooks are told the run completed before the final history commit, which can still fail.")
+    @Ignore("When a run-end hook rewrites history, hooks are told Completed before the commit after them, which can still fail.")
     fun `run-end hooks that notify frontends are not told the run completed when the final history commit fails`() = testApplication {
         val runEnds = CopyOnWriteArrayList<RunEnd>()
         serve(runEnds)
