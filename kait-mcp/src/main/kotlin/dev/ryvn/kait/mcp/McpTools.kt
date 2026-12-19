@@ -59,12 +59,6 @@ public suspend fun <C> mcpTools(
         },
 ): List<Tool> = mcpTools(ClientToolCaller(client), expose, readOnly, allow)
 
-/** Adds previously built tools, for example imported MCP tools. */
-@ExperimentalKaitApi
-public fun <C> ToolsBuilder<C>.addAll(tools: List<Tool>) {
-    tools.forEach { add(it) }
-}
-
 internal suspend fun <C> mcpTools(
     caller: McpToolCaller,
     expose: Set<String>?,

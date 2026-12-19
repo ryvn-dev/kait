@@ -282,6 +282,94 @@ public class ToolsBuilder<C> public constructor() {
         )
     }
 
+    /**
+     * Experimental: registers an external tool from a JSON [parameters] schema.
+     * External metadata is not authorization: [writes] defaults to true and a
+     * write requires [allow]; declare `writes = false` only from trusted code.
+     */
+    @ExperimentalKaitApi
+    public fun externalTool(
+        name: String,
+        description: String,
+        parameters: JsonObject,
+        writes: Boolean = true,
+        allow: (suspend (JsonObject, C) -> ToolDecision)? = null,
+        idempotencyKey: ((JsonObject, C) -> String)? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        handler: suspend (JsonObject, C, String) -> String,
+    ) {
+        require(name.isNotBlank()) { "Tool name must not be blank." }
+        require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
+        val schemaType = (parameters["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        require(schemaType == "object") {
+            "External tool '$name' parameters must be a JSON schema object with " +
+                "\"type\": \"object\"; pass the operation input schema, not a " +
+                "scalar schema."
+        }
+        if (writes && allow == null) {
+            throw KaitConfigurationException(
+                "KAIT-E211",
+                "External tool '$name' is side-effecting by default and needs " +
+                    "an allow check. Pass allow = { arguments, context -> ... }, " +
+                    "or declare writes = false only when trusted code knows it " +
+                    "has no side effects.",
+            )
+        }
+        if (writes && retry is ToolRetryPolicy.Transient && idempotencyKey == null) {
+            throw KaitConfigurationException(
+                "KAIT-E209",
+                "External write tool '$name' declares retry without an " +
+                    "idempotency key. Pass idempotencyKey = { arguments, context -> ... } " +
+                    "returning a stable intent identity, or use ToolRetryPolicy.Never.",
+            )
+        }
+        register(
+            Tool(
+                name = name,
+                description = description,
+                parameters = parameters,
+                writes = writes,
+                hasAllow = allow != null,
+                hasIdempotencyKey = idempotencyKey != null,
+                retry = retry,
+                guard = allow?.let { check ->
+                    { arguments, context ->
+                        @Suppress("UNCHECKED_CAST")
+                        val decision = try {
+                            check(arguments, context as C)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            ToolDecision.Deny(
+                                "allow check failed (${e.message ?: e.javaClass.simpleName}); " +
+                                    "external tools fail closed",
+                            )
+                        }
+                        when (decision) {
+                            ToolDecision.Allow -> null
+                            is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                        }
+                    }
+                },
+                idempotencyKeyOf = idempotencyKey?.let { keyOf ->
+                    { arguments, context ->
+                        @Suppress("UNCHECKED_CAST")
+                        keyOf(arguments, context as C)
+                    }
+                },
+            ) { arguments, context, key ->
+                @Suppress("UNCHECKED_CAST")
+                handler(arguments, context as C, key)
+            },
+        )
+    }
+
+    /** Adds previously built tools, for example imported external tools. */
+    @ExperimentalKaitApi
+    public fun addAll(tools: List<Tool>) {
+        tools.forEach { add(it) }
+    }
+
     /** Adds a previously built [tool]; duplicate names fail. */
     public fun add(tool: Tool) {
         register(tool)
