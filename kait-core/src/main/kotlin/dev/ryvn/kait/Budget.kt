@@ -114,7 +114,7 @@ public object RunBudget {
  * Soft ceiling shared by every invoke inside [block], including parallel
  * children and nested scopes (both limits apply). Checked before each
  * provider call and charged after it, so parallel calls already in flight
- * can overshoot. Composes with per-invoke [budgetMiddleware] limits.
+ * can overshoot. Composes with per-invoke `budgetMiddleware` limits.
  * Only provider calls made by the agent loop are charged: cached
  * responses a wrapper returns without calling the provider, usage a
  * wrapper adds, and streamed calls that fail part-way are not charged.

@@ -881,7 +881,7 @@ internal class LoopAgent<C>(
                     chunk.refusalDelta?.let { refusal.append(it) }
                     if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
                     if (chunk.usage != null) usage = chunk.usage
-                    if (chunk.finishReason != null) finishReason = chunk.finishReason
+                    chunk.finishReason?.let { finishReason = it }
                 }
             } finally {
                 producer.cancel()
