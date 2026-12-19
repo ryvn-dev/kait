@@ -254,7 +254,8 @@ not a comparative claim. The three philosophies stand — Calm
 Technology, Agent Experience, thinking-order writing; speed of
 thought and TTFC express and measure them, not replace them.
 Three levels over one capability set:
-ready-to-use, composable recipes, Kotlin primitives; maturity
+ready-to-use strategies and components, composable recipes and
+building blocks, Kotlin execution primitives; maturity
 labelled stable / recipes / labs.
 
 ## Links

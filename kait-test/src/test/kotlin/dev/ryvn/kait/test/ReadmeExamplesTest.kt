@@ -63,9 +63,11 @@ data class OrderQuery(val customerId: String)
 data class RefundInput(val orderId: String)
 
 @Serializable
-data class CreateOrder(val storeId: String)
+data class CreateOrder(val storeId: String, val totalUsd: Int)
 
-data class Caller(val canOrder: Boolean, val intentId: String)
+data class ConfirmedOrder(val intentId: String, val storeId: String, val totalUsd: Int)
+
+data class Caller(val confirmed: ConfirmedOrder?)
 
 @Serializable
 data class AccountInput(val accountId: String)
@@ -76,9 +78,11 @@ data class RequestContext(val userId: String, val tenantId: String)
 private data class SearchHotels(val city: String, val checkIn: String, val checkOut: String)
 
 @Serializable
-private data class CreateBooking(val hotelId: String)
+private data class CreateBooking(val hotelId: String, val totalUsd: Int)
 
-private data class BookingCaller(val confirmed: Boolean, val intentId: String)
+data class ConfirmedOffer(val intentId: String, val hotelId: String, val totalUsd: Int)
+
+   data class BookingCaller(val confirmed: ConfirmedOffer?)
 
 class ReadmeExamplesTest {
 
@@ -513,29 +517,31 @@ class ReadmeExamplesTest {
                 writeTool<CreateOrder>(
                     "purchase.create", "Create a purchase order",
                     allow = { input, caller ->
-                        if (caller.canOrder && caller.intentId.isNotBlank()) {
-                            ToolDecision.Allow
-                        } else {
-                            ToolDecision.Deny("caller may not create orders")
+                        val confirmed = caller.confirmed
+                        when {
+                            confirmed == null -> ToolDecision.Deny("order needs user confirmation")
+                            input.storeId != confirmed.storeId || input.totalUsd != confirmed.totalUsd ->
+                                ToolDecision.Deny("order differs from what the user confirmed")
+                            else -> ToolDecision.Allow
                         }
                     },
-                    idempotencyKey = { _, caller -> caller.intentId },
+                    idempotencyKey = { _, caller -> caller.confirmed?.intentId ?: "unconfirmed" },
                 ) { input, _, key -> orders.createOnce(input, key) }
             }
         }
 
         val order = buildJsonObject {
-            put("storeId", "s1")
+            put("storeId", "s1"); put("totalUsd", 42)
         }
         val allowed = FakeModel.ofSteps(FakeStep.toolCall("purchase.create", order), FakeStep.reply("Ordered."))
-        assertEquals("Ordered.", agentWith(allowed).invoke("Buy", Caller(canOrder = true, intentId = "intent-1")).text)
+        assertEquals("Ordered.", agentWith(allowed).invoke("Buy", Caller(ConfirmedOrder("intent-1", "s1", 42))).text)
         assertEquals(listOf("created s1 (intent-1)"), created)
 
         val denied = FakeModel.ofSteps(FakeStep.toolCall("purchase.create", order), FakeStep.reply("Not allowed."))
-        assertEquals("Not allowed.", agentWith(denied).invoke("Buy", Caller(canOrder = false, intentId = "intent-1")).text)
+        assertEquals("Not allowed.", agentWith(denied).invoke("Buy", Caller(null)).text)
         assertEquals(listOf("created s1 (intent-1)"), created)
         val denial = denied.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
-        assertEquals("Error: tool call denied: caller may not create orders", denial.text)
+        assertEquals("Error: tool call denied: order needs user confirmation", denial.text)
     }
 
     @Test
@@ -631,7 +637,7 @@ class ReadmeExamplesTest {
                     put("city", "Taipei"); put("checkIn", "2027-01-10"); put("checkOut", "2027-01-12")
                 }),
                 FakeStep.toolCall("create_booking", buildJsonObject {
-                    put("hotelId", "hotel-1")
+                    put("hotelId", "hotel-1"); put("totalUsd", 240)
                 }),
                 FakeStep.reply("Booked hotel-1."),
             )
@@ -642,17 +648,19 @@ class ReadmeExamplesTest {
                 writeTool<CreateBooking>(
                     "create_booking", "Create a booking after the user confirms",
                     allow = { input, caller ->
-                        if (caller.confirmed && caller.intentId.isNotBlank()) {
-                            ToolDecision.Allow
-                        } else {
-                            ToolDecision.Deny("booking needs user confirmation")
+                        val offer = caller.confirmed
+                        when {
+                            offer == null -> ToolDecision.Deny("booking needs user confirmation")
+                            input.hotelId != offer.hotelId || input.totalUsd != offer.totalUsd ->
+                                ToolDecision.Deny("booking differs from the offer the user confirmed")
+                            else -> ToolDecision.Allow
                         }
                     },
-                    idempotencyKey = { _, caller -> caller.intentId },
+                    idempotencyKey = { _, caller -> caller.confirmed?.intentId ?: "unconfirmed" },
                 ) { input, _, key -> bookings.createOnce(input, key) }
             }
         }
-        val result = bookingAgent.invoke("Book it", context = BookingCaller(confirmed = true, intentId = "intent-1"))
+        val result = bookingAgent.invoke("Book it", context = BookingCaller(ConfirmedOffer("intent-1", "hotel-1", 240)))
         assertEquals(listOf("intent-1"), created)
         assertEquals("Booked hotel-1.", result.text)
     }

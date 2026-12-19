@@ -92,7 +92,7 @@ Simple things in one line. Complex things composed freely. New
 agent architectures without reinventing the bottom layer. The same
 capabilities at three depths — not three runtimes:
 
-1. **Ready to use.** `createAgent { }` with typed tools, structured
+1. **Ready-to-use strategies and components.** `createAgent { }` with typed tools, structured
    output, streaming, middleware, and production-shaped defaults.
    A booking agent is read tools for search and availability plus a
    `writeTool` for the booking itself, whose required `allow` check
@@ -105,9 +105,11 @@ capabilities at three depths — not three runtimes:
    data class SearchHotels(val city: String, val checkIn: String, val checkOut: String)
 
    @Serializable
-   data class CreateBooking(val hotelId: String)
+   data class CreateBooking(val hotelId: String, val totalUsd: Int)
 
-   data class BookingCaller(val confirmed: Boolean, val intentId: String)
+   data class ConfirmedOffer(val intentId: String, val hotelId: String, val totalUsd: Int)
+
+   data class BookingCaller(val confirmed: ConfirmedOffer?)
 
    val bookingAgent = createAgent<BookingCaller> {
        model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
@@ -118,13 +120,15 @@ capabilities at three depths — not three runtimes:
            writeTool<CreateBooking>(
                "create_booking", "Create a booking after the user confirms",
                allow = { input, caller ->
-                   if (caller.confirmed && caller.intentId.isNotBlank()) {
-                       ToolDecision.Allow
-                   } else {
-                       ToolDecision.Deny("booking needs user confirmation")
+                   val offer = caller.confirmed
+                   when {
+                       offer == null -> ToolDecision.Deny("booking needs user confirmation")
+                       input.hotelId != offer.hotelId || input.totalUsd != offer.totalUsd ->
+                           ToolDecision.Deny("booking differs from the offer the user confirmed")
+                       else -> ToolDecision.Allow
                    }
                },
-               idempotencyKey = { _, caller -> caller.intentId },
+               idempotencyKey = { _, caller -> caller.confirmed?.intentId ?: "unconfirmed" },
            ) { input, _, key -> bookings.createOnce(input, key) }
        }
    }
@@ -134,12 +138,12 @@ capabilities at three depths — not three runtimes:
    checkpointer and `kait-ktor`; see below. Mock providers and
    `FakeModel` make the POC runnable before any real booking API
    exists.
-2. **Composable.** Replace one part, keep the rest: parallel
+2. **Composable recipes and building blocks.** Replace one part, keep the rest: parallel
    searches across sources are ordinary `coroutineScope` + `async`,
    a planner is a structured-output invoke, an evaluator is a
    function. No parallel-agent node to learn; the framework
    manages, observes, cancels, and tests the calls.
-3. **Kotlin primitives.** Research-grade architectures are plain
+3. **Kotlin execution primitives.** Research-grade architectures are plain
    `suspend` functions over the same model, tool, budget, and
    streaming contracts — no new graph node, no core change — and a
    proven composition can be packaged back up as a ready-to-use
@@ -352,9 +356,11 @@ import dev.ryvn.kait.openai.openAi
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class CreateOrder(val storeId: String)
+data class CreateOrder(val storeId: String, val totalUsd: Int)
 
-data class Caller(val canOrder: Boolean, val intentId: String)
+data class ConfirmedOrder(val intentId: String, val storeId: String, val totalUsd: Int)
+
+data class Caller(val confirmed: ConfirmedOrder?)
 
 class Orders {
     fun createOnce(order: CreateOrder, key: String): String =
@@ -369,13 +375,15 @@ val agent = createAgent<Caller> {
         writeTool<CreateOrder>(
             "purchase.create", "Create a purchase order",
             allow = { input, caller ->
-                if (caller.canOrder && caller.intentId.isNotBlank()) {
-                    ToolDecision.Allow
-                } else {
-                    ToolDecision.Deny("caller may not create orders")
+                val confirmed = caller.confirmed
+                when {
+                    confirmed == null -> ToolDecision.Deny("order needs user confirmation")
+                    input.storeId != confirmed.storeId || input.totalUsd != confirmed.totalUsd ->
+                        ToolDecision.Deny("order differs from what the user confirmed")
+                    else -> ToolDecision.Allow
                 }
             },
-            idempotencyKey = { _, caller -> caller.intentId },
+            idempotencyKey = { _, caller -> caller.confirmed?.intentId ?: "unconfirmed" },
         ) { input, _, key -> orders.createOnce(input, key) }
     }
 }
