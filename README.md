@@ -578,6 +578,9 @@ same behaviour as `kaitAgent`, without `install(Kait)`:
   `500` with no internal detail.
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ktor.ChatRequest
