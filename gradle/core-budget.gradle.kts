@@ -66,22 +66,23 @@ fun describe(artifact: ResolvedArtifactResult): Pair<String, String> =
         else -> id.displayName to id.displayName
     }
 
-project(":kait-core") {
+fun Project.declarationBudget(allowed: Set<String>, allowedDescription: String) {
+    val moduleName = name
     pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
-        val baselineDump = layout.projectDirectory.file("api/${project.name}.api")
-        val baselinePath = "${project.name}/api/${project.name}.api"
+        val baselineDump = layout.projectDirectory.file("api/$moduleName.api")
+        val baselinePath = "$moduleName/api/$moduleName.api"
         val runtimeArtifacts = configurations.named("runtimeClasspath").flatMap { it.incoming.artifacts.resolvedArtifacts }
         val declarationsReport = layout.buildDirectory.file("core-budget/public-declarations.txt")
 
         val updateCoreBudget = tasks.register("updateCoreBudget") {
             group = "verification"
-            description = "Rewrites the committed kait-core API dump that checkCoreBudget compares against."
+            description = "Rewrites the committed $moduleName API dump that checkCoreBudget compares against."
             dependsOn("updateKotlinAbi")
         }
 
         val checkCoreBudget = tasks.register("checkCoreBudget") {
             group = "verification"
-            description = "Fails when kait-core gains a runtime dependency outside its budget or its public top-level surface differs from the committed API dump."
+            description = "Fails when $moduleName gains a runtime dependency outside its budget or its public top-level surface differs from the committed API dump."
             val currentDump = tasks.named("internalDumpKotlinAbi").map { task ->
                 task.outputs.files.asFileTree.matching { include("*.api") }.singleFile
             }
@@ -90,16 +91,16 @@ project(":kait-core") {
             inputs.files(tasks.named("internalDumpKotlinAbi")).withPropertyName("currentDump")
             inputs.file(baselineDump).withPropertyName("baselineDump").optional()
             inputs.property("runtimeArtifacts", runtimeArtifacts.map { artifacts -> artifacts.map { describe(it).second }.sorted() })
-            inputs.property("budget", coreDependencyBudget.sorted())
+            inputs.property("budget", allowed.sorted())
             outputs.file(declarationsReport)
             doLast {
-                val outside = runtimeArtifacts.get().map(::describe).filter { it.first !in coreDependencyBudget }.map { it.second }.distinct().sorted()
+                val outside = runtimeArtifacts.get().map(::describe).filter { it.first !in allowed }.map { it.second }.distinct().sorted()
                 if (outside.isNotEmpty()) {
                     throw GradleException(
                         buildString {
-                            appendLine("kait-core runtime classpath is over the core dependency budget.")
+                            appendLine("$moduleName runtime classpath is over the core dependency budget.")
                             outside.forEach { appendLine("  Not allowed: $it") }
-                            appendLine("kait-core may depend only on the Kotlin stdlib, kotlinx-coroutines-core and kotlinx-serialization (core, json).")
+                            appendLine("$moduleName may depend only on $allowedDescription.")
                             append("Move the code that needs these artifacts into a provider or integration module, or record the reason in DESIGN.md (Dependency budget) and extend coreDependencyBudget in gradle/core-budget.gradle.kts.")
                         },
                     )
@@ -110,7 +111,7 @@ project(":kait-core") {
                 report.writeText(current.joinToString("\n", postfix = "\n"))
                 val baselineFile = baselineDump.asFile
                 if (!baselineFile.isFile) {
-                    throw GradleException("kait-core has no committed API dump at $baselinePath. Run ./gradlew updateCoreBudget (gradlew.bat updateCoreBudget on Windows) and commit $baselinePath.")
+                    throw GradleException("$moduleName has no committed API dump at $baselinePath. Run ./gradlew updateCoreBudget (gradlew.bat updateCoreBudget on Windows) and commit $baselinePath.")
                 }
                 val baseline = topLevelDeclarations(baselineFile)
                 val added = current - baseline.toSet()
@@ -118,20 +119,27 @@ project(":kait-core") {
                 if (added.isNotEmpty() || removed.isNotEmpty()) {
                     throw GradleException(
                         buildString {
-                            appendLine("kait-core public top-level surface differs from the committed API dump (baseline ${baseline.size} declarations, current ${current.size}).")
+                            appendLine("$moduleName public top-level surface differs from the committed API dump (baseline ${baseline.size} declarations, current ${current.size}).")
                             appendLine("  Added: ${added.joinToString().ifEmpty { "none" }}")
                             appendLine("  Removed: ${removed.joinToString().ifEmpty { "none" }}")
                             append("If the change is intended, run ./gradlew updateCoreBudget (gradlew.bat updateCoreBudget on Windows) and commit $baselinePath; otherwise make the new declarations internal.")
                         },
                     )
                 }
-                logger.lifecycle("kait-core budget: ${runtimeArtifacts.get().size} runtime artifacts within budget, ${current.size} public top-level declarations match $baselinePath.")
+                logger.lifecycle("$moduleName budget: ${runtimeArtifacts.get().size} runtime artifacts within budget, ${current.size} public top-level declarations match $baselinePath.")
             }
         }
 
         tasks.matching { it.name == "checkKotlinAbi" }.configureEach { mustRunAfter(checkCoreBudget) }
         tasks.matching { it.name == "check" }.configureEach { dependsOn(checkCoreBudget) }
     }
+}
+
+val declarationBudgetModules = listOf(":kait-core")
+extra["declarationBudgetModules"] = declarationBudgetModules
+
+project(":kait-core") {
+    declarationBudget(coreDependencyBudget, "the Kotlin stdlib, kotlinx-coroutines-core and kotlinx-serialization (core, json)")
 }
 
 val middlewareDependencyBudget = coreDependencyBudget + "project :kait-core"

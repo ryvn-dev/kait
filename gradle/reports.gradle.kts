@@ -8,6 +8,8 @@ import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.w3c.dom.Element
 
 val libraryModules = listOf(":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor", ":kait-test")
+@Suppress("UNCHECKED_CAST")
+val declarationBudgetModules = rootProject.extra["declarationBudgetModules"] as List<String>
 val reliabilityModules = listOf(":kait-core", ":kait-middleware", ":kait-openai", ":kait-ktor", ":kait-mcp", ":kait-store-jdbc")
 val reliabilityClassPatterns = listOf("Contract", "Middleware", "Stream", "Retry", "Timeout", "Cancel")
 val matchedOnly = "matched only"
@@ -115,13 +117,15 @@ tasks.register("scorecard") {
     val report = layout.buildDirectory.file("reports/scorecard.md")
     val modules = libraryModules.map { project(it) }
     dependsOn(libraryModules.map { "$it:scorecardData" })
-    dependsOn(":kait-core:checkCoreBudget")
+    dependsOn(declarationBudgetModules.map { "$it:checkCoreBudget" })
     mustRunAfter(libraryModules.map { "$it:test" })
     outputs.file(report)
     outputs.upToDateWhen { false }
     doLast {
-        val declarations = project(":kait-core").layout.buildDirectory.file("core-budget/public-declarations.txt").get().asFile
-            .readLines().filter { it.isNotBlank() }
+        val declarationCounts = declarationBudgetModules.map { project(it) }.map { module ->
+            module.name to module.layout.buildDirectory.file("core-budget/public-declarations.txt").get().asFile
+                .readLines().count { it.isNotBlank() }
+        }
         val markdown = buildString {
             appendLine("# Kait scorecard")
             appendLine()
@@ -139,7 +143,9 @@ tasks.register("scorecard") {
                 )
             }
             appendLine()
-            appendLine("kait-core public top-level declarations: ${declarations.size} (from kait-core/api/kait-core.api)")
+            declarationCounts.forEach { (name, count) ->
+                appendLine("$name public top-level declarations: $count (from $name/api/$name.api)")
+            }
             appendLine()
             appendLine("## Direct runtime dependencies")
             appendLine()
