@@ -10,7 +10,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -61,20 +60,26 @@ class ParallelToolEffectsTest {
         }
     }
 
-    /** A read fails after the write started; the failure ends the run and cancels the in-flight write. */
+    /** A parallel write fails after its sibling started; the failure cancels the in-flight write. */
     private fun writeBesideFailingRead() = createAgent {
         val writeStarted = CompletableDeferred<Unit>()
-        model = oneStep("book" to "room-1", "lookup" to "room-1")
+        model = oneStep("book" to "room-1", "cancel" to "room-1")
         retries = 0
         throwOnToolError = true
         tools {
-            writeTool<ItemInput>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }) { _ ->
+            writeTool<ItemInput>(
+                "book", "Book a room",
+                allow = { _, _ -> ToolDecision.Allow }, parallel = true,
+            ) { _ ->
                 writeStarted.complete(Unit)
                 awaitCancellation()
             }
-            readTool<ItemInput>("lookup", "Look up a room") { _ ->
+            writeTool<ItemInput>(
+                "cancel", "Cancel a room",
+                allow = { _, _ -> ToolDecision.Allow }, parallel = true,
+            ) { _ ->
                 writeStarted.await()
-                throw IllegalStateException("lookup service down")
+                throw ToolException("cancel", "cancel service down")
             }
         }
     }
@@ -114,7 +119,6 @@ class ParallelToolEffectsTest {
     }
 
     @Test
-    @Ignore("Write tools in one model step still run in parallel; the serial-by-default write policy does not exist yet.")
     fun `two write calls in one step run one after another by default`() = runTest {
         val overlap = Overlap()
         twoWrites(overlap).invoke("book both")
@@ -122,9 +126,20 @@ class ParallelToolEffectsTest {
     }
 
     @Test
-    fun `current behaviour - two write calls in one step run in parallel`() = runTest {
+    fun `write calls declared parallel may overlap`() = runTest {
         val overlap = Overlap()
-        twoWrites(overlap).invoke("book both")
+        val agent = createAgent {
+            model = oneStep("book" to "room-1", "book" to "room-2")
+            retries = 0
+            tools {
+                writeTool<ItemInput>(
+                    "book", "Book a room",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    parallel = true,
+                ) { _ -> overlap.write() }
+            }
+        }
+        agent.invoke("book both")
         assertEquals(2, overlap.peak.get())
     }
 

@@ -35,6 +35,7 @@ internal fun agentManifest(
                     put("name", tool.name)
                     put("description", tool.description)
                     put("writes", tool.writes)
+                    put("parallel", tool.parallel)
                     put("allow", tool.hasAllow)
                     put("idempotencyKey", tool.hasIdempotencyKey)
                     put(

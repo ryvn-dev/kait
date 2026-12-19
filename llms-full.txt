@@ -235,8 +235,9 @@ val agent = createAgent {
 
 There is no bare `tool<...>`: use readTool for read-only tools and
 writeTool (required allow check) for tools that modify state.
-Tool calls within one step run in parallel (maxParallelTools,
-default 8), results keep call order. Tool exceptions are fed back
+Tool calls within one step run in model order: consecutive reads
+form one parallel group (maxParallelTools, default 8), each write
+runs alone unless declared parallel = true, results keep call order. Tool exceptions are fed back
 to the model as error results by default; set
 throwOnToolError = true to fail the invoke instead.
 

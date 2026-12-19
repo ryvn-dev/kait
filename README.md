@@ -235,7 +235,7 @@ one line in the builder:
 | `maxSteps` (model-call rounds per run) | 8 | `maxSteps = 20` |
 | `timeout` (whole invoke, incl. structured repair) | 120 seconds | `timeout = 30.seconds`, or `null` to disable |
 | `retries` (429 / 5xx / network, jittered backoff) | 3 | `retries = 0` to disable |
-| `maxParallelTools` (tool calls per step, order preserved) | 8 | `maxParallelTools = 1` for sequential |
+| `maxParallelTools` (concurrent reads / parallel writes per step, order preserved; writes serial by default) | 8 | `maxParallelTools = 1` for sequential reads; `parallel = true` on a write tool to overlap writes |
 | `structuredRepairAttempts` (in-loop JSON repair turns) | 1 | `structuredRepairAttempts = 0` to disable |
 | `maxReasks` (answers `afterModel` may reject per run) | 2 | `maxReasks = 0` to disable |
 | `streamOnlyAcceptedText` (hold stream text until `afterModel` accepts it) | `false` | `streamOnlyAcceptedText = true` |

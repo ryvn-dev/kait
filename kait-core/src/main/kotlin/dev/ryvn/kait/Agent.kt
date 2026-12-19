@@ -114,7 +114,7 @@ public class AgentBuilder<C> internal constructor() {
     /** Maximum model rounds per run; default 8, exceeding it throws [MaxStepsExceededException]. */
     public var maxSteps: Int = 8
 
-    /** Maximum tool calls executed concurrently; default 8. */
+    /** Maximum read or parallel-write tool calls executed concurrently; default 8. Writes run serially unless declared parallel. */
     public var maxParallelTools: Int = 8
 
     /** Whole-run timeout including repair; default 120 seconds, null disables it. */
@@ -1237,11 +1237,47 @@ public open class Agent<C> internal constructor(
             { event: AgentEvent -> emitMutex.withLock { target(event) } }
         }
         val semaphore = Semaphore(maxParallelTools)
-        return coroutineScope {
-            calls.map { call ->
-                async { semaphore.withPermit { executeTool(call, context, guardedEmit, visibleTools) } }
-            }.awaitAll()
+        val results = ArrayList<ToolResult>(calls.size)
+        var index = 0
+        while (index < calls.size) {
+            val tool = toolsByName[calls[index].name]
+            val groupKind = when {
+                tool == null -> 0
+                !tool.writes -> 1
+                tool.parallel -> 2
+                else -> 0
+            }
+            var end = index + 1
+            if (groupKind != 0) {
+                while (end < calls.size) {
+                    val next = toolsByName[calls[end].name]
+                    val nextKind = when {
+                        next == null -> 0
+                        !next.writes -> 1
+                        next.parallel -> 2
+                        else -> 0
+                    }
+                    if (nextKind != groupKind) break
+                    end++
+                }
+            }
+            val group = calls.subList(index, end)
+            results += if (group.size == 1) {
+                listOf(executeTool(group.single(), context, guardedEmit, visibleTools))
+            } else {
+                coroutineScope {
+                    group.map { call ->
+                        async {
+                            semaphore.withPermit {
+                                executeTool(call, context, guardedEmit, visibleTools)
+                            }
+                        }
+                    }.awaitAll()
+                }
+            }
+            index = end
         }
+        return results
     }
 
     private suspend fun executeTool(

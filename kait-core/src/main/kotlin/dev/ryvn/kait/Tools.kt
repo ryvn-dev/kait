@@ -56,6 +56,8 @@ public class Tool internal constructor(
     internal val hasIdempotencyKey: Boolean = false,
     /** Retry policy for transient tool failures; default Never. */
     public val retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+    /** True when write calls may run in parallel with other parallel writes; default false. */
+    public val parallel: Boolean = false,
     internal val guard: (suspend (JsonObject, Any?) -> KaitException?)? = null,
     internal val idempotencyKeyOf: ((JsonObject, Any?) -> String)? = null,
     internal val execute: suspend (JsonObject, Any?, String) -> String,
@@ -81,6 +83,8 @@ public class ManagedTool<C> internal constructor(
     public val parameters: JsonObject get() = tool.parameters
     /** True when the tool modifies external state. */
     public val writes: Boolean get() = tool.writes
+    /** True when write calls may run in parallel with other parallel writes. */
+    public val parallel: Boolean get() = tool.parallel
 
     /** Runs the gate, then the handler with its idempotency key. */
     public suspend fun call(arguments: JsonObject, context: C): String {
@@ -173,10 +177,11 @@ public class ToolsBuilder<C> public constructor() {
         noinline allow: suspend (Input, C) -> ToolDecision,
         noinline idempotencyKey: ((Input, C) -> String)? = null,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
         noinline handler: suspend (Input, C) -> String,
     ) {
         registerWriteTool(
-            name, description, serializer<Input>(), allow, idempotencyKey, retry,
+            name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel,
         ) { input, context, _ -> handler(input, context) }
     }
 
@@ -188,10 +193,11 @@ public class ToolsBuilder<C> public constructor() {
         noinline allow: suspend (Input, C) -> ToolDecision,
         noinline idempotencyKey: ((Input, C) -> String)? = null,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
         noinline handler: suspend (Input) -> String,
     ) {
         registerWriteTool(
-            name, description, serializer<Input>(), allow, idempotencyKey, retry,
+            name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel,
         ) { input, _, _ -> handler(input) }
     }
 
@@ -203,10 +209,11 @@ public class ToolsBuilder<C> public constructor() {
         noinline allow: suspend (Input, C) -> ToolDecision,
         noinline idempotencyKey: ((Input, C) -> String)? = null,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
         noinline handler: suspend (Input, C, String) -> String,
     ) {
         registerWriteTool(
-            name, description, serializer<Input>(), allow, idempotencyKey, retry, handler,
+            name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel, handler,
         )
     }
 
@@ -260,6 +267,7 @@ public class ToolsBuilder<C> public constructor() {
         allow: suspend (Input, C) -> ToolDecision,
         idempotencyKey: ((Input, C) -> String)?,
         retry: ToolRetryPolicy,
+        parallel: Boolean,
         handler: suspend (Input, C, String) -> String,
     ) {
         require(name.isNotBlank()) { "Tool name must not be blank." }
@@ -283,6 +291,7 @@ public class ToolsBuilder<C> public constructor() {
                 hasAllow = true,
                 hasIdempotencyKey = idempotencyKey != null,
                 retry = retry,
+                parallel = parallel,
                 guard = { arguments, context ->
                     val input = decodeToolInput(name, serializer, arguments)
                     @Suppress("UNCHECKED_CAST")
@@ -328,6 +337,7 @@ public class ToolsBuilder<C> public constructor() {
         allow: (suspend (JsonObject, C) -> ToolDecision)? = null,
         idempotencyKey: ((JsonObject, C) -> String)? = null,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
         handler: suspend (JsonObject, C, String) -> String,
     ) {
         require(name.isNotBlank()) { "Tool name must not be blank." }
@@ -364,6 +374,7 @@ public class ToolsBuilder<C> public constructor() {
                 hasAllow = allow != null,
                 hasIdempotencyKey = idempotencyKey != null,
                 retry = retry,
+                parallel = parallel,
                 guard = allow?.let { check ->
                     { arguments, context ->
                         @Suppress("UNCHECKED_CAST")

@@ -74,6 +74,7 @@ class ManifestTest {
                         "name": "get_weather",
                         "description": "Get weather",
                         "writes": false,
+                        "parallel": false,
                         "allow": false,
                         "idempotencyKey": false,
                         "retryMaxAttempts": 1
