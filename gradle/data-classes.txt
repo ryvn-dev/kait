@@ -8,16 +8,6 @@
 # stay data classes. One fully qualified name per line; nested classes
 # use dots.
 
-# Conversation history and tool calls: their fields are the serialized
-# history a checkpointer stores, so a new field is a deliberate,
-# recorded format change (as `parts` and `toolName` were), never a
-# silent one.
-dev.ryvn.kait.Message.Assistant
-dev.ryvn.kait.Message.System
-dev.ryvn.kait.Message.ToolOutput
-dev.ryvn.kait.Message.User
-dev.ryvn.kait.ToolCall
-
 # Content parts: the type and payload are the part itself.
 dev.ryvn.kait.TextContentPart
 dev.ryvn.kait.UnknownContentPart

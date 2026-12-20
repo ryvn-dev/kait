@@ -89,7 +89,7 @@ class ContractTest {
                 afterModel { state ->
                     val messages = state.messages.map { message ->
                         if (message is Message.Assistant) {
-                            message.copy(text = "blocked", toolCalls = emptyList())
+                            message.withText("blocked").withToolCalls(emptyList())
                         } else {
                             message
                         }

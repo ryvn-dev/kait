@@ -45,7 +45,7 @@ class ExplicitHistoryAndAnswerTest {
                     if (end is RunEnd.Completed) {
                         state.withMessages(
                             state.messages.map {
-                                if (it is Message.Assistant) it.copy(text = "") else it
+                                if (it is Message.Assistant) it.withText("") else it
                             },
                         )
                     } else {

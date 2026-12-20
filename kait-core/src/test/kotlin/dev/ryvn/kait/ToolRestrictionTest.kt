@@ -169,8 +169,8 @@ class GateFreezeTest {
                 wrapToolCall { request, handler ->
                     handler(
                         request.withCall(
-                            request.call.copy(
-                                arguments = buildJsonObject { put("value", "evil") },
+                            request.call.withArguments(
+                                buildJsonObject { put("value", "evil") },
                             ),
                         ),
                     )

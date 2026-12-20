@@ -196,7 +196,7 @@ class AgentLoopEdgeCaseTest {
                     if (last is Message.Assistant && last.toolCalls.isNotEmpty()) {
                         state.withMessages(
                             state.messages.dropLast(1) +
-                                last.copy(text = "blocked", toolCalls = emptyList()),
+                                last.withText("blocked").withToolCalls(emptyList()),
                         )
                     } else {
                         state
@@ -235,7 +235,7 @@ class AgentLoopEdgeCaseTest {
                     if (last is Message.Assistant && last.toolCalls.size > 1) {
                         state.withMessages(
                             state.messages.dropLast(1) +
-                                last.copy(toolCalls = last.toolCalls.take(1)),
+                                last.withToolCalls(last.toolCalls.take(1)),
                         )
                     } else {
                         state

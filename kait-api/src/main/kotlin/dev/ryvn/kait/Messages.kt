@@ -9,37 +9,73 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 @Serializable
-/** One conversation message: system, user, assistant, or tool result. */
+/** One conversation message: system, user, assistant, or tool result. Each kind is a plain class: changed copies come from the `with` functions. */
 public sealed interface Message {
     @Serializable
     /** System instruction message. */
-    public data class System(
+    public class System(
         /** Instruction text sent to the model. */
         public val text: String,
-    ) : Message
+    ) : Message {
+        override fun equals(other: Any?): Boolean = other is System && text == other.text
+
+        override fun hashCode(): Int = text.hashCode()
+
+        override fun toString(): String = "System(text=$text)"
+    }
+
     @Serializable
     /** User message. */
-    public data class User(
+    public class User(
         /** Text the user sent. */
         public val text: String,
         /** Extensible content parts beyond text; empty by default. */
         public val parts: List<ContentPart> = emptyList(),
-    ) : Message
+    ) : Message {
+        /** Returns a copy with [text] replaced. */
+        public fun withText(text: String): User = User(text, parts)
+
+        /** Returns a copy with [parts] replaced. */
+        public fun withParts(parts: List<ContentPart>): User = User(text, parts)
+
+        override fun equals(other: Any?): Boolean = other is User && text == other.text && parts == other.parts
+
+        override fun hashCode(): Int = listOf(text, parts).hashCode()
+
+        override fun toString(): String = "User(text=$text, parts=$parts)"
+    }
+
     @Serializable
     /** Assistant message, optionally carrying tool calls. */
-    public data class Assistant(
+    public class Assistant(
         /** Reply text; empty when the model only called tools. */
         public val text: String,
         /** Tool calls the model made in this reply; empty by default. */
         public val toolCalls: List<ToolCall> = emptyList(),
         /** Extensible content parts beyond text; empty by default. */
         public val parts: List<ContentPart> = emptyList(),
-    ) : Message
+    ) : Message {
+        /** Returns a copy with [text] replaced. */
+        public fun withText(text: String): Assistant = Assistant(text, toolCalls, parts)
+
+        /** Returns a copy with [toolCalls] replaced. */
+        public fun withToolCalls(toolCalls: List<ToolCall>): Assistant = Assistant(text, toolCalls, parts)
+
+        /** Returns a copy with [parts] replaced. */
+        public fun withParts(parts: List<ContentPart>): Assistant = Assistant(text, toolCalls, parts)
+
+        override fun equals(other: Any?): Boolean =
+            other is Assistant && text == other.text && toolCalls == other.toolCalls && parts == other.parts
+
+        override fun hashCode(): Int = listOf(text, toolCalls, parts).hashCode()
+
+        override fun toString(): String = "Assistant(text=$text, toolCalls=$toolCalls, parts=$parts)"
+    }
 
     @Serializable
     @SerialName("dev.ryvn.kait.Message.ToolResult")
     /** History entry for one tool call's output, as stored and sent back to the model; the [ToolResult] middleware sees also carries the outcome. The JSON type name stays the one written before the rename. */
-    public data class ToolOutput(
+    public class ToolOutput(
         /** Id of the tool call this result answers. */
         public val toolCallId: String,
         /** Tool result text the model reads, or the error feedback when [isError]. */
@@ -49,12 +85,36 @@ public sealed interface Message {
         /** Name of the tool the model called; the loop fills it, and null is omitted from JSON. */
         @EncodeDefault(EncodeDefault.Mode.NEVER)
         public val toolName: String? = null,
-    ) : Message
+    ) : Message {
+        /** Returns a copy answering [toolCallId]. */
+        public fun withToolCallId(toolCallId: String): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+
+        /** Returns a copy with [text] replaced. */
+        public fun withText(text: String): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+
+        /** Returns a copy with [isError] replaced. */
+        public fun withIsError(isError: Boolean): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+
+        /** Returns a copy with [toolName] replaced. */
+        public fun withToolName(toolName: String?): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+
+        override fun equals(other: Any?): Boolean =
+            other is ToolOutput &&
+                toolCallId == other.toolCallId &&
+                text == other.text &&
+                isError == other.isError &&
+                toolName == other.toolName
+
+        override fun hashCode(): Int = listOf(toolCallId, text, isError, toolName).hashCode()
+
+        override fun toString(): String =
+            "ToolOutput(toolCallId=$toolCallId, text=$text, isError=$isError, toolName=$toolName)"
+    }
 }
 
 @Serializable
-/** One model-requested tool invocation. */
-public data class ToolCall(
+/** One model-requested tool invocation. A plain class: changed copies come from the `with` functions. */
+public class ToolCall(
     /** Provider-assigned id of this call; the matching [Message.ToolOutput.toolCallId] answers it. */
     public val id: String,
     /** Name of the tool the model asked to call. */
@@ -63,7 +123,30 @@ public data class ToolCall(
     public val arguments: JsonObject,
     /** Why argument parsing failed, or null when arguments parsed cleanly. */
     public val argumentsError: String? = null,
-)
+) {
+    /** Returns a copy with [id] replaced. */
+    public fun withId(id: String): ToolCall = ToolCall(id, name, arguments, argumentsError)
+
+    /** Returns a copy with [name] replaced. */
+    public fun withName(name: String): ToolCall = ToolCall(id, name, arguments, argumentsError)
+
+    /** Returns a copy with [arguments] replaced. */
+    public fun withArguments(arguments: JsonObject): ToolCall = ToolCall(id, name, arguments, argumentsError)
+
+    /** Returns a copy with [argumentsError] replaced. */
+    public fun withArgumentsError(argumentsError: String?): ToolCall = ToolCall(id, name, arguments, argumentsError)
+
+    override fun equals(other: Any?): Boolean =
+        other is ToolCall &&
+            id == other.id &&
+            name == other.name &&
+            arguments == other.arguments &&
+            argumentsError == other.argumentsError
+
+    override fun hashCode(): Int = listOf(id, name, arguments, argumentsError).hashCode()
+
+    override fun toString(): String = "ToolCall(id=$id, name=$name, arguments=$arguments, argumentsError=$argumentsError)"
+}
 
 @Serializable
 /** Token counts for one or more model calls; both default to 0. A plain class: changed copies come from the `with` functions. */

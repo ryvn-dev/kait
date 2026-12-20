@@ -199,6 +199,56 @@ class PublicValueTypesTest {
     }
 
     @Test
+    fun `messages keep value semantics and each with function changes one field`() {
+        assertValueContract(Message.System("be brief"), same = Message.System("be brief"), variants = mapOf("text" to Message.System("other")))
+
+        val user = Message.User("hi", listOf(TextContentPart("hi")))
+        assertValueContract(
+            user,
+            same = Message.User("hi", listOf(TextContentPart("hi"))),
+            variants = mapOf("text" to user.withText("other"), "parts" to user.withParts(emptyList())),
+        )
+
+        val assistant = Message.Assistant("ok", listOf(call), listOf(TextContentPart("ok")))
+        assertValueContract(
+            assistant,
+            same = Message.Assistant("ok", listOf(ToolCall("call_1", "lookup", JsonObject(emptyMap()))), listOf(TextContentPart("ok"))),
+            variants = mapOf(
+                "text" to assistant.withText("other"),
+                "toolCalls" to assistant.withToolCalls(emptyList()),
+                "parts" to assistant.withParts(emptyList()),
+            ),
+        )
+
+        val output = Message.ToolOutput("call_1", "ok", toolName = "lookup")
+        assertValueContract(
+            output,
+            same = Message.ToolOutput("call_1", "ok", isError = false, toolName = "lookup"),
+            variants = mapOf(
+                "toolCallId" to output.withToolCallId("call_2"),
+                "text" to output.withText("other"),
+                "isError" to output.withIsError(true),
+                "toolName" to output.withToolName(null),
+            ),
+        )
+    }
+
+    @Test
+    fun `ToolCall keeps value semantics and each with function changes one field`() {
+        val base = call.withArgumentsError("bad json")
+        assertValueContract(
+            base,
+            same = ToolCall("call_1", "lookup", JsonObject(emptyMap()), "bad json"),
+            variants = mapOf(
+                "id" to base.withId("call_2"),
+                "name" to base.withName("search"),
+                "arguments" to base.withArguments(schema),
+                "argumentsError" to base.withArgumentsError(null),
+            ),
+        )
+    }
+
+    @Test
     fun `ToolCallRequest keeps value semantics and each with function changes one field`() {
         val tool = Tool("lookup", "Lookup", schema, execute = { _, _, _ -> "ok" })
         val base = ToolCallRequest(call, tool).withRunId("run-1").withDeclaredIdempotencyKey("k").withOperationId("run-1:0:0")

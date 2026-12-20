@@ -599,17 +599,15 @@ public final class dev/ryvn/kait/Message$Assistant : dev/ryvn/kait/Message {
 	public static final field Companion Ldev/ryvn/kait/Message$Assistant$Companion;
 	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/util/List;
-	public final fun component3 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)Ldev/ryvn/kait/Message$Assistant;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/Message$Assistant;Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ldev/ryvn/kait/Message$Assistant;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getParts ()Ljava/util/List;
 	public final fun getText ()Ljava/lang/String;
 	public final fun getToolCalls ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withParts (Ljava/util/List;)Ldev/ryvn/kait/Message$Assistant;
+	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/Message$Assistant;
+	public final fun withToolCalls (Ljava/util/List;)Ldev/ryvn/kait/Message$Assistant;
 }
 
 public final synthetic class dev/ryvn/kait/Message$Assistant$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
@@ -634,9 +632,6 @@ public final class dev/ryvn/kait/Message$Companion {
 public final class dev/ryvn/kait/Message$System : dev/ryvn/kait/Message {
 	public static final field Companion Ldev/ryvn/kait/Message$System$Companion;
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/Message$System;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/Message$System;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/Message$System;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -662,12 +657,6 @@ public final class dev/ryvn/kait/Message$ToolOutput : dev/ryvn/kait/Message {
 	public static final field Companion Ldev/ryvn/kait/Message$ToolOutput$Companion;
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Z
-	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)Ldev/ryvn/kait/Message$ToolOutput;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/Message$ToolOutput;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/Message$ToolOutput;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getText ()Ljava/lang/String;
 	public final fun getToolCallId ()Ljava/lang/String;
@@ -675,6 +664,10 @@ public final class dev/ryvn/kait/Message$ToolOutput : dev/ryvn/kait/Message {
 	public fun hashCode ()I
 	public final fun isError ()Z
 	public fun toString ()Ljava/lang/String;
+	public final fun withIsError (Z)Ldev/ryvn/kait/Message$ToolOutput;
+	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/Message$ToolOutput;
+	public final fun withToolCallId (Ljava/lang/String;)Ldev/ryvn/kait/Message$ToolOutput;
+	public final fun withToolName (Ljava/lang/String;)Ldev/ryvn/kait/Message$ToolOutput;
 }
 
 public final synthetic class dev/ryvn/kait/Message$ToolOutput$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
@@ -696,15 +689,13 @@ public final class dev/ryvn/kait/Message$User : dev/ryvn/kait/Message {
 	public static final field Companion Ldev/ryvn/kait/Message$User$Companion;
 	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ljava/util/List;)Ldev/ryvn/kait/Message$User;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/Message$User;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Ldev/ryvn/kait/Message$User;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getParts ()Ljava/util/List;
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withParts (Ljava/util/List;)Ldev/ryvn/kait/Message$User;
+	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/Message$User;
 }
 
 public final synthetic class dev/ryvn/kait/Message$User$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
@@ -1190,12 +1181,6 @@ public final class dev/ryvn/kait/ToolCall {
 	public static final field Companion Ldev/ryvn/kait/ToolCall$Companion;
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;)Ldev/ryvn/kait/ToolCall;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ToolCall;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolCall;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getArgumentsError ()Ljava/lang/String;
@@ -1203,6 +1188,10 @@ public final class dev/ryvn/kait/ToolCall {
 	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withArguments (Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/ToolCall;
+	public final fun withArgumentsError (Ljava/lang/String;)Ldev/ryvn/kait/ToolCall;
+	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/ToolCall;
+	public final fun withName (Ljava/lang/String;)Ldev/ryvn/kait/ToolCall;
 }
 
 public final synthetic class dev/ryvn/kait/ToolCall$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
