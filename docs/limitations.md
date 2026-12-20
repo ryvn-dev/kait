@@ -32,14 +32,32 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `durableStep` and `callAfterApproval` on `runScope(executionStore,
   runId, context)`. The built-in loop (`invoke`, `stream`) does
   not pause for approval or resume after a restart.
-- A tool that ran but whose result was not saved before a crash is an
-  unknown outcome on resume; Kait throws instead of guessing, and the
+- A run scope runs no `beforeAgent`, `beforeModel`, `afterModel` or
+  `afterAgent` hook, so the input guardrail, summarization, a
+  listener's run start and run end, and any policy written in those
+  hooks are off there; the `wrapModelCall` and `wrapToolCall` hooks,
+  the output guardrail among them, do run. Its model port emits no
+  events and does not stream.
+- Inside a durable step or approval call, a tool that ran but whose
+  outcome was not recorded before a crash is an unknown outcome on
+  resume; Kait throws KAIT-E126 instead of guessing, and the
   application asks the other system with the idempotency key.
+  Nothing else in a run scope is recorded: after a restart a plain
+  `tools.call(...)` runs again with the same key, model calls run
+  and are billed again, and the budget starts from zero
+  (`TwoProcessTest`, [durable-steps.md](durable-steps.md)).
+- A write tool can run more than once: when the model calls it again
+  after an unknown outcome, under a transient retry policy, when a
+  client retries a failed turn, in two concurrent turns, and in the
+  run-scope cases above. Kait passes an idempotency key and does not
+  drop repeats itself. See
+  [When a write can run twice](production.md#when-a-write-can-run-twice).
 - Starting a run once and watching it by id is experimental and
   in-process only (`RunRegistry`, `kaitRuns`). Another process, or
   this one after a restart, does not know the run, so a start there
-  runs the turn again; only the write tool's idempotency key prevents
-  a second effect. Events are not persisted
+  runs the turn again and calls its write tools again. Only a system
+  that drops a repeated idempotency key makes the effect happen once.
+  Events are not persisted
   (`RunObservationTest`, `RunRegistryTest`).
 - A registry keeps the last `maxEventsPerRun` events per run (default
   1024), counted in events, not bytes. An observer that needs an
@@ -54,10 +72,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   runtime's own run id.
 - The chat routes (`kaitAgent`) are unchanged: every stream request
   starts a new execution, and a disconnect cancels it.
-- Run-end hooks are told the run `Completed` before the history commit
-  that follows them, and that commit can still fail. The SSE and JSON
-  routes do not report completion before the commit
-  (`CompletionAfterCommitTest`).
+- History is committed before the run-end hooks run, so they see
+  `RunEnd.Completed` only after the commit succeeded and
+  `RunEnd.Failed` when it failed; the SSE and JSON routes do not
+  report completion before the commit either
+  (`CompletionAfterCommitTest`). The commit itself can still fail
+  after the tools ran.
 
 ## Tools and concurrency
 
@@ -87,6 +107,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 
 ## Storage
 
-`kait-store-jdbc` stores conversation history only. It does not manage
-your domain state, run schema migrations, manage connection pools,
-retention or deletion, or store execution state ([stores.md](stores.md)).
+`kait-store-jdbc` is experimental and unpublished. It stores
+conversation history (`JdbcConversationStore`) and execution state:
+runs, durable steps and approvals (`JdbcExecutionStore`). It does not
+manage your domain state, run schema migrations (`createSchema()`
+refuses tables of another shape instead), manage connection pools,
+retention or deletion ([stores.md](stores.md)).
