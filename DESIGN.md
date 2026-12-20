@@ -68,7 +68,10 @@ Explicit non-goals (at least before 1.0):
 
 - No LangChain API compatibility layer. Concepts transfer; code does not
   have to.
-- No multi-agent orchestration or graph workflows.
+- No multi-agent orchestration runtime or graph workflows. Several
+  agents compose as plain Kotlin (one agent's `invoke` inside a
+  strategy, a tool or `async`); Kait adds no scheduler or graph for
+  that.
 - No vector database of our own.
 - No fifty integrations. Few and polished beats many and shallow.
 
@@ -312,7 +315,7 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E124 | Conversation version conflict; stale save rejected, turn not re-run (`ConversationVersionConflictException`) |
   | KAIT-E125 | `KaitRun.callModel` called after its run ended; model not called (`KaitConfigurationException`) |
   | KAIT-E126 | Execution store change refused, or an approval expired before it was decided or used; nothing written, reload the run before deciding again (`ExecutionConflictException`) |
-  | KAIT-E127 | Durable step already failed with no effect; not run again, use a new step id or version (`DurableStepFailedException`, experimental) |
+  | KAIT-E127 | Durable step recorded as failed: its block threw, and whether its effect happened is unknown; not run again, so reconcile with the other system before running the work under a new step id or version (`DurableStepFailedException`, experimental) |
   | KAIT-E128 | Observer needs run events no longer kept; nothing skipped, the first missing sequence is named (`RunEventGapException`, experimental, outcome `BudgetExceeded`) |
   | KAIT-E129 | Run id already started with a different request; this request not run (`RunStartConflictException`, experimental, outcome `ConfigurationError`) |
   | KAIT-E130 | Run cancelled before it finished; started tools may have taken effect (`RunCancelledException`, experimental, outcome `UnknownOutcome`) |
@@ -420,12 +423,16 @@ for the runtime; every other artifact has its own subpackage
 
 ### Out of scope (later versions)
 
-- v0.2: Anthropic and Gemini providers; human-in-the-loop pause and
-  resume, and PII-redaction middleware; persistent checkpointers
-  (e.g. Postgres).
+- Already in the repository, experimental and unpublished or opt-in:
+  approval pause and resume in a run scope (`callAfterApproval`),
+  durable steps, SQLite and PostgreSQL stores for conversations and
+  execution state (kait-store-jdbc), and an MCP tool bridge
+  (kait-mcp).
+- v0.2: Anthropic and Gemini providers; pause and resume in the
+  built-in loop; PII-redaction middleware.
 - v0.3: minimal RAG — embeddings, chunking, vector store interface
   (in-memory and pgvector implementations).
-- Later, if demand shows: MCP client, Spring Boot starter, KMP targets.
+- Later, if demand shows: Spring Boot starter, KMP targets.
 - v1.0: API freeze, documentation site, stable Maven Central release.
 
 ## 4. API design principles
@@ -455,9 +462,13 @@ for the runtime; every other artifact has its own subpackage
 ### Core types (sketch)
 
 ```kotlin
-fun createAgent(block: AgentBuilder.() -> Unit): Agent
+fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent
+fun <C> createAgent(block: AgentBuilder<C>.() -> Unit): Agent<C>
 
-class Agent internal constructor(/* model, tools, middleware, checkpointer */) {
+@SubclassOptInRequired(ExperimentalKaitApi::class)
+abstract class Agent<C> { /* invoke and stream with a context, runScope */ }
+
+class SimpleAgent internal constructor(/* an Agent<Unit> */) : Agent<Unit>() {
     suspend fun invoke(message: String, conversationId: String? = null): AgentResult
     suspend inline fun <reified T> invoke(message: String, conversationId: String? = null): T
     fun stream(message: String, conversationId: String? = null): Flow<AgentEvent>
@@ -529,21 +540,28 @@ afterAgent             (reverse order, once)
 
 ```
 kait/
+├── kait/              the default artifact: core, middleware, openai
 ├── kait-api/
 ├── kait-core/
 ├── kait-middleware/
 ├── kait-openai/
 ├── kait-ktor/
 ├── kait-test/
-├── examples/
-│   ├── live-test/
-│   └── benchmark/
-├── gradle/libs.versions.toml
+├── kait-mcp/          experimental, unpublished
+├── kait-store-jdbc/   experimental, unpublished
+├── examples/          thirteen example projects
+├── proofs/
+│   └── koog-bridge/   unpublished proof over Koog primitives
+├── preflight/         consumer builds run by ./gradlew preflight
+├── benchmarks/
+├── experiments/
+├── integration/
+├── gradle/            version catalog, module manifest, build checks
 ├── build.gradle.kts
 ├── settings.gradle.kts
-├── README.md
+├── README.md, AGENTS.md, CHANGELOG.md, RELEASING.md
+├── llms.txt, llms-full.txt
 ├── docs/
-│   └── production.md
 ├── DESIGN.md
 └── LICENSE
 ```
@@ -575,9 +593,10 @@ but every breaking change lands in the CHANGELOG.
   documented in one README table.
 - Memory is history-only for v0.1/v0.2: `Checkpointer` load/save of
   message history, written once per completed run. Conversation
-  memory is not durable execution; run-state types stay out of the
-  0.1 public surface until the SessionStore/ExecutionStore split is
-  designed from prior art.
+  memory is not durable execution. (Since then run-state types have
+  shipped as experimental public API: `ExecutionStore`, `RunSnapshot`
+  and the step and approval records in kait-api, with an in-memory
+  store in kait-core and a JDBC store in kait-store-jdbc.)
 - AEO is factual only: llms.txt/llms-full.txt, public AGENTS.md,
   quotable definition, when-to-use/not, dated comparison, FAQ.
   No manipulative or hidden instruction text, ever.
@@ -629,10 +648,16 @@ but every breaking change lands in the CHANGELOG.
 | Saving | final answer | write history | CheckpointException; effects already happened | history if the write lands |
 | Done / Failed | terminal | emit Completed, or throw | n/a | everything saved |
 
-A side effect is never repeated without a new decision by the
-model, and nothing is reported as success that the provider did
-not finish. Tools may run again after a failed run (at-least-once).
-Core does not dedupe execution itself. The exact idempotency
+Kait does not guarantee that a side effect happens once, and
+nothing is reported as success that the provider did not finish.
+Within one run a write runs again when the model calls it again
+after an unknown outcome, and up to `maxAttempts` times under
+`ToolRetryPolicy.Transient`. Across runs it runs again when a client
+retries a turn, when two turns run at once, and when a run scope's
+plain tool call is resumed or run by two processes
+(docs/production.md, "When a write can run twice"). Only
+`durableStep` and `callAfterApproval` refuse to re-run recorded
+work. Core does not dedupe execution itself. The exact idempotency
 guarantee: a write tool's declared key is computed once at the
 gate from the gated arguments and the per-run context
 (`idempotencyKey { input, context -> ... }`), a blank key is
@@ -645,8 +670,9 @@ declared function is deterministic for that call (derive it from
 input/context identity, never from randomness or time). Without a
 declared key the default is the operation id `runId:step:index`: it
 names one call position within one run, so a run resumed under the
-same run id repeats it, and a new run id changes it, so it dedupes
-nothing across runs.
+same run id repeats it, a new run id changes it, so it dedupes
+nothing across runs, and a run id reused for different work gives
+two different writes one key.
 
 Streaming rules: (1) tokens of one response arrive in provider
 order; (2) `ToolStarted` for every call of a step is emitted in
@@ -694,8 +720,14 @@ whose authority matches its job. `budgetMiddleware` checks usage in
 `beforeModel` and in `afterModel` when tools are pending, so it is a
 soft ceiling that can overshoot by one model call; a run scope's
 managed model port applies the same two checks around each call,
-against the scope's usage. Its other hooks (guardrails,
-summarization) do not run on a port. The input
+against the scope's usage, which is kept in memory, so it starts
+from zero in a process that resumes the run. A run scope runs the
+`wrapModelCall` and `wrapToolCall` hooks but no `beforeAgent`,
+`beforeModel`, `afterModel` or `afterAgent` hook: the output
+guardrail runs on its model port, while the input guardrail,
+summarization, a listener's run start and run end, and any policy in
+those hooks do not, and the model port emits no events and does not
+stream. The input
 guardrail runs in `beforeAgent`, before any paid call; the output
 guardrail runs in `wrapModelCall` on final answers, so under
 streaming it fires after tokens were delivered. Tool timeout and
@@ -706,8 +738,9 @@ model and records in the run scope that the kept tail is still over
 the trigger, so it does not compact again in that run until history
 drops under it.
 
-Every model call made during a run goes through one metered path.
-Middleware and tools call another model with `KaitRun.callModel`
+The agent's own model calls, a run scope's port calls and
+`KaitRun.callModel` share one metered terminal; calls outside it are
+not metered. Middleware and tools call another model with `KaitRun.callModel`
 (experimental), whatever the model instance: the call takes the same
 terminal as the agent's own calls, so provider attempts, the budget
 scope, `modelCallTimeout` and `maxRetries` apply, and its usage is added
@@ -717,11 +750,15 @@ judge model does not re-enter itself and `modelCallLimitMiddleware`
 counts only the agent's calls. `budgetMiddleware` stays a soft
 ceiling: a call made after its check in the same step is seen at the
 next check. A direct `ChatModel.complete` call bypasses all of this and
-is not metered. After the run ends `callModel` fails with KAIT-E125.
+is not metered. Neither is a port call launched on a coroutine scope
+outside the run, such as an application scope: it loses the run's
+deadline, budget scope and attempt cap while the port still reports
+`Managed`. After the run ends `callModel` fails with KAIT-E125.
 
 Runtime ports (experimental): `ModelPort` and `ToolPort` are the model
 and tool operations a plain Kotlin strategy calls, and
-`ExecutionGuarantees` says per port which checks run (`metered`,
+`ExecutionGuarantees` is what a port declares about which checks run
+(nothing verifies the declaration) (`metered`,
 `admission`, `restrictions`, `middleware`, `deadlineBound`,
 `cancellable`). The run scope's ports are `Managed`; `asUnmanagedPort`
 gives plain ports with no run. `ModelPort.complete(ModelPortRequest)`
@@ -730,6 +767,8 @@ the port's when it sets none. `ToolPort.call(call, step, index)` takes
 its identity from the caller: the result answers `call.id`, and the
 operation id `runId:step:index` (the write's key unless the tool
 declares one) repeats when the run is replayed; ports mint no ids.
+Nothing records a port call, so a replayed run scope runs it again
+under that key.
 Within one run scope an operation id names one call: repeating the
 same tool with the same arguments reuses it, and using it for another
 tool or other arguments fails with KAIT-E215 before anything runs. The
