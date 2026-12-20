@@ -68,6 +68,21 @@ is `@Serializable` on your own data classes.
 >
 > Kait is an independent project, not affiliated with LangChain.
 
+## Contents
+
+**Start:** [Why Kait?](#why-kait) · [Three levels](#three-levels-one-capability-set) ·
+[Quickstart](#quickstart) · [Examples](#examples)
+**Build:** [Tools](#tools) · [Structured output](#structured-output) ·
+[Conversation memory](#conversation-memory) ·
+[Typed per-request context](#typed-per-request-context) ·
+[Ktor integration](#ktor-integration) · [MCP tools](#mcp-tools-experimental)
+**Ship:** [Production controls](#production-controls) ·
+[Testing without an API key](#testing-without-an-api-key) ·
+[When to use Kait](#when-to-use-kait--and-when-not-to) · [FAQ](#faq)
+**Reference:** [API stability](#api-stability) · [Modules](#modules) ·
+[Requirements](#requirements) · [Documentation](#documentation) ·
+[Roadmap](#roadmap)
+
 ## Why Kait?
 
 Kait is for Kotlin developers who want AI ability inside their
@@ -98,7 +113,9 @@ capabilities at three depths — not three runtimes:
    `writeTool` for the booking itself, whose required `allow` check
    carries the user's confirmation and whose declared idempotency
    key — minted by trusted application code in the caller context,
-   never invented by the model — makes a retry safe:
+   never invented by the model — lets your system drop a repeat:
+   Kait still calls the tool again on a retry, so the booking
+   system deduplicates on that key:
 
    <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/booking/Booking.kt#booking -->
    ```kotlin
@@ -151,13 +168,13 @@ capabilities at three depths — not three runtimes:
    strategy for the next developer.
 
 Features exist at different maturity levels, and the level is
-always labelled: **stable components** (the shipped surface above),
-**recipes** (complete copy-and-modify examples such as
-`examples/booking` and `examples/react-chat`; a recipe registry with versioned,
-compiling entries is roadmap), and **labs** (research strategies
-that may change without the stable API's compatibility promise;
-roadmap, not shipped). Rich features and low abstraction burden
-are separate axes: a missing capability forces a coding agent to
+always labelled: **stable** (the shipped surface above) or
+**experimental**, marked `@ExperimentalKaitApi` in code and listed
+under [API stability](#api-stability). Complete copy-and-modify
+examples such as `examples/booking` and `examples/react-chat` ship
+today; a recipe registry with versioned, compiling entries and
+research labs are roadmap, not shipped labels. Rich features and
+low abstraction burden are separate axes: a missing capability forces a coding agent to
 reinvent it inconsistently, so breadth itself is an AX feature —
 as long as each feature states its maturity.
 
@@ -418,9 +435,10 @@ is handed to the handler as its third parameter, so your repository
 can deduplicate retries of the same logical write. The default key
 is the operation id `runId:step:index`: the run id, the model step
 (from 0) and the call's position in that step (from 0). Core does
-not dedupe execution itself, and the default key changes on a rerun
-under a new run id; stability comes from your declared key being
-deterministic for the same logical call.
+not dedupe execution itself. Each `invoke` and `stream` mints a new
+run id, so a retried turn gets a new default key; reusing one run id
+makes the default keys of different writes collide. Stability comes
+from your declared key being deterministic for the same logical call.
 
 Every `KaitException` carries a stable diagnostic `code`:
 `KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
@@ -458,8 +476,9 @@ throws `StructuredOutputException`. Repair never re-executes
 tools (the repair turn offers none), shares the invoke `timeout`
 and same-`conversationId` lock, and the bad reply plus correction turn
 are stripped before history is saved — checkpoint history holds
-one clean turn. Non-object root schemas skip the native format
-and use the prompt schema only; `structuredOutputStrict = false`
+one clean turn. A non-object root (`List<Int>`, `String`, `Int`)
+fails with `KAIT-E207`: wrap the value in a `@Serializable` data
+class. `structuredOutputStrict = false`
 on `openAi(...)` turns strict mode off for compatible endpoints.
 Validation has three layers — JSON syntax, schema, and your domain
 rules (the validator below), and domain failures feed the same repair
@@ -569,7 +588,11 @@ val result = agent.invoke(message, conversationId = sessionId, context = Request
 ```
 
 Context is passed per call, reaches every tool and hook, and is never
-stored in agent state or conversation history. Without
+stored in agent state or conversation history. Namespace a
+client-supplied `sessionId` per user before using it as the
+`conversationId` — `conversationIdFor(userId, sessionId)` from
+`kait-ktor` — so two users cannot join each other's history by
+sending the same id. Without
 `createAgent<Ctx>`, everything works exactly as in the quickstart.
 
 ## Ktor integration
@@ -805,7 +828,7 @@ validation is yours: the built-in routes also reject a blank
 
 Opt in to each control in the builder; [docs/production.md](docs/production.md) has the full contract.
 
-- **Budgets:** `budgetMiddleware` caps a run's tokens or cost, and `withBudget { }` caps several invokes together ([details](docs/production.md#cost-and-content-guardrails)).
+- **Budgets:** `budgetMiddleware` and `withBudget { }` set a soft ceiling on tokens or cost — checked before each model call, in memory per process, so a call already in flight can overshoot and another process starts from zero — for one run or several invokes together ([details](docs/production.md#cost-and-content-guardrails)).
 - **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops ([details](docs/production.md#advanced-middleware-hooks)).
 - **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](docs/production.md#cost-and-content-guardrails)).
 - **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](docs/production.md#tool-timeouts-output-limits-and-write-checks)).
@@ -1041,10 +1064,15 @@ suspend fun bookingAgent(client: Client, model: ChatModel): Agent<Unit> {
 }
 ```
 
-Export works the other way: `server.kaitTools(context) { readTool(...);
-writeTool(...) }` registers the same gated tools on an MCP `Server`,
-and a denied write returns an MCP error result without executing.
-A write without a declared `idempotencyKey` gets a new key on every
+An imported write sends its Kait idempotency key (the tool's
+operation id) in the `tools/call` request's `_meta` under
+`dev.ryvn.kait/idempotencyKey` — a Kait convention, not part of MCP,
+so the server deduplicates a repeated write only if it reads that
+key; read calls send none. Export works the other way:
+`server.kaitTools(context) { readTool(...); writeTool(...) }`
+registers the same gated tools on an MCP `Server`, and a denied
+write returns an MCP error result without executing. An exported
+write without a declared `idempotencyKey` gets a new key on every
 MCP call, so declare one when clients may retry.
 Transport setup, OAuth, and tenant scoping stay with your application
 and the SDK; `kait-mcp` is experimental and unpublished for the alpha:
@@ -1062,7 +1090,7 @@ artifact is published with the alpha release.
 | `kait-openai` | OpenAI provider: Chat Completions (Ollama, vLLM, …) and Responses API modes |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history |
 | `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
-| `kait-store-jdbc` | Experimental JDBC conversation store (SQLite, PostgreSQL) behind the versioned `ConversationStore` port. Experimental and unpublished for the alpha; not in the default `kait` artifact |
+| `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL): `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable steps and approvals. Experimental and unpublished for the alpha; not in the default `kait` artifact |
 | `kait-test` | `FakeModel` for offline tests |
 
 On the Java module path each published jar is an automatic module with a
