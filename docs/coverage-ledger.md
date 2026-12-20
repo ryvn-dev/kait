@@ -10,21 +10,21 @@ test file, so the ledger never claims coverage the tree does not have.
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 54 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 60 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 101 |
-| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 67 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 71 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 105 |
+| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 68 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 73 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 42 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 52 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 74 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 76 |
 
-Sections B, C and D share `kait-core/src/test` (463 tests)
+Sections B, C and D share `kait-core/src/test` (468 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 36 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 960 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 980 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -36,8 +36,11 @@ behaviour coverage, not scenario closure.
   and malformed envelopes fail loudly; the canonical argument hash is
   key-order independent; an approval permits only its exact binding
   (run, step, tool, hash, principal, tenant, domain version) before
-  expiry; `withBudget` and `TokenPricing` reject invalid limits.
-- B: the loop bounds steps, provider attempts, retries and timeouts;
+  expiry; `withBudget` and `TokenPricing` reject invalid limits;
+  `Usage`, `TokenPricing` and `ToolSpec` compare by value; a tool
+  result's outcome follows `isError` unless set explicitly.
+- B: the loop bounds steps, provider attempts, retries and timeouts,
+  and invalid retry settings fail with KAIT-E214;
   hooks and `reask` cannot resurrect rejected text into history;
   structured repair never re-executes tools; cancelling a stream
   cancels the model call and running tools.
@@ -46,7 +49,8 @@ behaviour coverage, not scenario closure.
   outcome is unknown is reported as unknown, never as rolled back;
   builder and restriction names are validated at build time. Every
   tool port keys a write by the caller's run id, step and index, and
-  reports a write that crashed, timed out or was cancelled as unknown.
+  reports a write that crashed, timed out or was cancelled as unknown;
+  a run scope's tool port refuses a tool the run did not offer.
 - D: a stale conversation save fails with KAIT-E124 and the turn is
   not re-run; a started durable step reads as unknown and is never
   started again; execution-store changes are compare-and-set on the
@@ -55,13 +59,15 @@ behaviour coverage, not scenario closure.
   [production.md](production.md)).
 - E: guardrails trip before any model call on input and never leak
   the checked text; listener failures do not change the run unless
-  mandatory; summarization keeps tool pairs together; middleware
-  model calls are metered like loop calls.
+  mandatory; listener records carry their run id and each tool call's
+  outcome; summarization keeps tool pairs together; middleware model
+  calls are metered like loop calls.
 - F: request shapes for both API modes; mid-stream failure throws a
   typed provider error; error bodies are redacted and bounded.
 - G: the same client conversation id is isolated per authenticated
   principal, and the anonymous namespace cannot collide with a
-  principal; the documented error table matches the route mapping.
+  principal; a missing or blank conversation id is stateless; the
+  documented error table matches the route mapping.
 - H: a server's `readOnlyHint` never makes a tool read-only;
   undeclared imported tools are write-gated and deny by default;
   nested schemas survive import and export; a tool removed on the
