@@ -479,8 +479,8 @@ invokeStructured<T>(same arguments) returns StructuredResult (value, usage, runI
 agent.stream(message, conversationId?, context?) returns
 Flow<AgentEvent>: Token(text), ToolStarted(id, name, arguments),
 ToolFinished(id, name, result, isError, outcome), Completed(text,
-usage, finishReason); every event carries runId, eventId, sequence,
-schemaVersion=2, and SSE payloads emit the same envelope fields. De-duplicate on eventId (runId + sequence); a sequence gap means loss with no replay API, and re-collecting starts a new run, never a resume. The experimental encodeAgentEvent/decodeAgentEvent pair writes schema version 2 and reads version 1 payloads (no envelope fields) with empty ids and sequence 0; unknown types decode as AgentEvent.Custom. See docs/events.md. Cold flow; cancelling collection cancels the model
+usage, finishReason); every event carries the experimental (opt-in)
+runId, eventId, sequence, schemaVersion=2, and SSE payloads emit the same envelope fields. De-duplicate on eventId (runId + sequence); a sequence gap means loss with no replay API, and re-collecting starts a new run, never a resume. The experimental encodeAgentEvent/decodeAgentEvent pair writes schema version 2 and reads version 1 payloads (no envelope fields) with empty ids and sequence 0; unknown types decode as AgentEvent.Custom. See docs/events.md. Cold flow; cancelling collection cancels the model
 stream and running tools. Failure contract: the flow throws a
 typed KaitException on provider failure, including mid-stream, an
 in-stream error event, and a stream cut before its terminal

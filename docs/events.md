@@ -12,7 +12,11 @@ throws a typed `KaitException` from the flow instead of emitting
 
 ## The envelope
 
-Every event a stream emits carries four envelope fields:
+Every event a stream emits carries four envelope fields. On
+`AgentEvent` they are experimental, like the `encodeAgentEvent` /
+`decodeAgentEvent` codec that writes them: reading them needs
+`@OptIn(ExperimentalKaitApi::class)`. The kait-ktor SSE payloads and
+the `POST` response carry them as plain JSON fields.
 
 | Field | Meaning |
 |---|---|

@@ -237,23 +237,31 @@ public enum class ToolCallOutcome {
 
 /** One streamed run event: token, tool start/finish, or completion. */
 public sealed interface AgentEvent {
-    /** Id of the run that emitted this event; empty when not assigned. */
+    /** Experimental, like the envelope codec that writes it: id of the run that emitted this event; empty when not assigned. */
+    @ExperimentalKaitApi
     public val runId: String
-    /** Unique id of this event within its run; empty when not assigned. */
+    /** Experimental, like the envelope codec that writes it: id of this event within its run; empty when not assigned. */
+    @ExperimentalKaitApi
     public val eventId: String
-    /** Position of this event in its run, starting at 0. */
+    /** Experimental, like the envelope codec that writes it: position of this event in its run, starting at 0. */
+    @ExperimentalKaitApi
     public val sequence: Long
-    /** Event payload schema version; current version is 2. */
+    /** Experimental, like the envelope codec that writes it: event payload schema version; current version is 2. */
+    @ExperimentalKaitApi
     public val schemaVersion: Int
 
     /** Streamed text delta. */
     public data class Token(public val text: String) : AgentEvent {
+        @ExperimentalKaitApi
         override var runId: String = ""
             internal set
+        @ExperimentalKaitApi
         override var eventId: String = ""
             internal set
+        @ExperimentalKaitApi
         override var sequence: Long = 0
             internal set
+        @ExperimentalKaitApi
         override var schemaVersion: Int = 2
             internal set
     }
@@ -266,12 +274,16 @@ public sealed interface AgentEvent {
         /** Tool call arguments as a JSON object. */
         public val arguments: JsonObject,
     ) : AgentEvent {
+        @ExperimentalKaitApi
         override var runId: String = ""
             internal set
+        @ExperimentalKaitApi
         override var eventId: String = ""
             internal set
+        @ExperimentalKaitApi
         override var sequence: Long = 0
             internal set
+        @ExperimentalKaitApi
         override var schemaVersion: Int = 2
             internal set
     }
@@ -289,12 +301,16 @@ public sealed interface AgentEvent {
         public val outcome: ToolCallOutcome =
             if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
     ) : AgentEvent {
+        @ExperimentalKaitApi
         override var runId: String = ""
             internal set
+        @ExperimentalKaitApi
         override var eventId: String = ""
             internal set
+        @ExperimentalKaitApi
         override var sequence: Long = 0
             internal set
+        @ExperimentalKaitApi
         override var schemaVersion: Int = 2
             internal set
     }
@@ -307,12 +323,16 @@ public sealed interface AgentEvent {
         /** JSON payload of this event. */
         public val payload: JsonObject,
     ) : AgentEvent {
+        @ExperimentalKaitApi
         override var runId: String = ""
             internal set
+        @ExperimentalKaitApi
         override var eventId: String = ""
             internal set
+        @ExperimentalKaitApi
         override var sequence: Long = 0
             internal set
+        @ExperimentalKaitApi
         override var schemaVersion: Int = 2
             internal set
     }
@@ -326,12 +346,16 @@ public sealed interface AgentEvent {
         /** Why the final model response finished; check for Length truncation. */
         public val finishReason: FinishReason,
     ) : AgentEvent {
+        @ExperimentalKaitApi
         override var runId: String = ""
             internal set
+        @ExperimentalKaitApi
         override var eventId: String = ""
             internal set
+        @ExperimentalKaitApi
         override var sequence: Long = 0
             internal set
+        @ExperimentalKaitApi
         override var schemaVersion: Int = 2
             internal set
     }
