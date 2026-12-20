@@ -587,11 +587,14 @@ The default key is the operation id, `<run id>:<step>:<index>`: the
 run id, the model step (from 0) and the call's place in that step
 (from 0). A tool that declares `idempotencyKey = { input, context ->
 ... }` gets that key instead, so it depends only on what you derive it
-from. An external tool (from kait-mcp or `externalTool`) with no
-declared key gets `external:<name>:<random UUID>`, new on every call.
-Tools imported with kait-mcp's `mcpTools` never declare one, and the
-import does not send any key to the MCP server, so the server cannot
-tell a repeated call from a new one.
+from. A tool called outside a run through a `ManagedTool` from
+`buildManaged` (as kait-mcp's export does) with no declared key gets
+`external:<name>:<random UUID>`, new on every call. Tools imported with
+kait-mcp's `mcpTools` never declare one: an imported write sends the
+key Kait hands it, in a run the operation id, in the `tools/call`
+request's `_meta` under `dev.ryvn.kait/idempotencyKey` (`McpPeerTest`).
+That is a Kait convention, not part of MCP, so the server tells a
+repeated call from a new one only if it reads that key.
 
 A write tool runs more than once in these cases:
 
