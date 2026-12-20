@@ -5,7 +5,9 @@ import com.vanniktech.maven.publish.MavenPublishBaseExtension
 import com.vanniktech.maven.publish.SourcesJar
 import org.jetbrains.dokka.gradle.DokkaExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     alias(libs.plugins.kotlin.jvm) apply false
@@ -37,6 +39,8 @@ fun automaticModuleName(artifact: String): String =
     if (artifact == "kait") "dev.ryvn.kait" else "dev.ryvn.kait." + artifact.removePrefix("kait-").replace('-', '.')
 
 val documentedModules = publishedModules.keys - ":kait"
+val publishedKotlinLanguage = KotlinVersion.KOTLIN_2_2
+val publishedKotlinStdlib = "2.2.0"
 val dokkaExperimentalMarker = ":dokka-experimental"
 
 val buildableModules = subprojects.filter { it.buildFile.exists() && it.path != dokkaExperimentalMarker }
@@ -91,6 +95,15 @@ configure(subprojects.filter { it.path in publishedModules }) {
             explicitApi()
             @OptIn(ExperimentalAbiValidation::class)
             abiValidation()
+            coreLibrariesVersion = publishedKotlinStdlib
+        }
+        // Published code is compiled for the lowest language and API version Kotlin 2.5 accepts (docs/compatibility.md).
+        tasks.named<KotlinCompile>("compileKotlin") {
+            compilerOptions {
+                languageVersion.set(publishedKotlinLanguage)
+                apiVersion.set(publishedKotlinLanguage)
+                freeCompilerArgs.add("-Xsuppress-version-warnings")
+            }
         }
         tasks.named<Jar>("jar") {
             manifest.attributes("Automatic-Module-Name" to automaticModuleName(project.name))

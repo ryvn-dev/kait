@@ -127,6 +127,7 @@ internal fun cleanDecoderMessage(message: String?): String {
     return cleaned.ifEmpty { "the reply could not be decoded" }
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 private fun structuredFieldOf(error: Exception): String? {
     if (error is kotlinx.serialization.MissingFieldException) {
         error.missingFields.firstOrNull()?.let { return it }
