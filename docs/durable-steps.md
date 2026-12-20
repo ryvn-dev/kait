@@ -60,8 +60,9 @@ reused for a different order, or a step called with a changed amount,
 fails instead of returning the old order's result. For new input use
 a new step id or version, or a new run id; reconcile a Started step
 first. This alpha does not migrate records from an earlier one: the
-JDBC execution tables are schema version 2 and version 1 tables are
-refused with KAIT-E217 ([docs/stores.md](stores.md#schema-checks)).
+JDBC execution tables are schema version 3 and version 1 and 2
+tables are refused with KAIT-E217
+([docs/stores.md](stores.md#schema-checks)).
 
 ## What it guarantees
 

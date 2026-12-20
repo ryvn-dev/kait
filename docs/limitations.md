@@ -40,7 +40,8 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   record bound to other input, or to none, is refused with KAIT-E133.
   This alpha has no migration from an earlier one: its step records
   carry no binding and are refused, and JDBC execution tables of
-  schema version 1 are refused at `createSchema()` with KAIT-E217.
+  schema version 1 or 2 are refused at `createSchema()` with
+  KAIT-E217.
 - A run scope has no conversation history and no checkpointer. Its
   `beforeAgent` and `afterAgent` hooks see no messages and a state
   they return is not used; the `Completed` result they see has empty
