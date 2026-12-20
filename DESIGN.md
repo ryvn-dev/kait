@@ -347,7 +347,10 @@ for the runtime; every other artifact has its own subpackage
   `Failed` (`KAIT-E104`); any other non-fatal throwable (an `Error`
   such as `NotImplementedError` included), timeout, or cancellation
   after a write handler started is `Unknown` (`KAIT-E123`) and must be
-  reconciled by intent identity before any re-attempt. A transient
+  reconciled by intent identity before any re-attempt; inside
+  `durableStep` such a write through the scope's tool port keeps the
+  step Started even when the block returns, and the step throws
+  `KAIT-E123` with that write's key. A transient
   retry policy resends such a write only when the tool derives its
   idempotency key from the call, always with that same key, and the call ends
   `Unknown` if the last attempt still fails that way. Fatal JVM errors

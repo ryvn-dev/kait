@@ -110,6 +110,20 @@ tables are now schema version 2, so `createSchema()` refuses version 1
 tables with KAIT-E217. Finish those runs with the build that wrote
 them, then start new tables (another `tablePrefix`).
 
+A write through a run scope's tool port inside `durableStep` whose
+result has outcome `Unknown` now keeps the step Started when the
+block returns normally: the call throws `UnknownToolOutcomeException`
+(KAIT-E123) with that write's key instead of recording the block's
+value as Completed. The block cannot opt out; drop the outcome check
+it no longer needs and reconcile by the exception's `intentId`:
+
+```kotlin
+// before
+durableStep<String>("pay", 1, boundTo = order.id) { tools.call(pay, 0, 0).also { if (it.outcome == ToolCallOutcome.Unknown) throw UnknownToolOutcomeException("pay", order.id) }.text }
+// after
+durableStep<String>("pay", 1, boundTo = order.id) { tools.call(pay, 0, 0).text }
+```
+
 ### Added
 
 #### `kait` (published, stable)
@@ -245,7 +259,10 @@ store or runtime can be written against it alone.
   `callAfterApproval` runs a write tool only after a person approved
   that exact call, in whichever process resumes the run
   (docs/durable-steps.md, docs/stores.md). A step whose block throws
-  an unknown outcome (KAIT-E123) stays started, never failed. Any
+  an unknown outcome (KAIT-E123) stays started, never failed, and so
+  does one where a write through the scope's tool port ended Unknown,
+  even when the block returns: the call throws KAIT-E123 with that
+  write's key instead of recording the step completed. Any
   other exception from the block is recorded as the step's failure
   and rethrown later as `DurableStepFailedException` (KAIT-E127),
   though Kait does not know whether the block's effect happened:
@@ -417,10 +434,6 @@ main ones:
 - A key function's key is passed on unchanged, so one not derived
   from the write's arguments can name two different writes after a
   restart.
-- A `ToolResult` with outcome `Unknown` that a `durableStep` block
-  returns (from `tools.call`, say) is recorded as the step's
-  completed value; check `ToolResult.outcome` in the block and throw
-  `UnknownToolOutcomeException` to leave the step started instead.
 - `restrictTools` rules run only on calls that go through the agent
   (its loop, its run scope's tool port, `callAfterApproval`), not on
   an unmanaged port, `ManagedTool` (so not `Server.kaitTools`) or

@@ -248,7 +248,7 @@ class DurableStepRecordingTest {
     }
 
     @Test
-    fun `an unknown tool result returned from a durable step is recorded as its completed value`() = runTest {
+    fun `an unknown tool result returned from a durable step leaves it started`() = runTest {
         val store = InMemoryExecutionStore()
         var charges = 0
         val agent = createAgent {
@@ -261,16 +261,23 @@ class DurableStepRecordingTest {
             }
         }
         val pay = ToolCall("c1", "pay", buildJsonObject { put("id", "o-1") })
-        val first = agent.runScope(store, "run-k") {
-            durableStep<String>("pay", 1, boundTo = "pay") { tools.call(pay, step = 0, index = 0).outcome.name }
+        var outcome: ToolCallOutcome? = null
+        val first = assertFailsWith<UnknownToolOutcomeException> {
+            agent.runScope(store, "run-k") {
+                durableStep<String>("pay", 1, boundTo = "pay") {
+                    tools.call(pay, step = 0, index = 0).outcome.also { outcome = it }.name
+                }
+            }
         }
-        assertEquals(ToolCallOutcome.Unknown.name, first)
-        val record = assertIs<StepRecord.Completed>(store.loadRun("run-k")!!.stepRecord(StepKey("pay", 1)))
-        assertEquals(envelope(JsonPrimitive(ToolCallOutcome.Unknown.name)), record.result)
-        val resumed = agent.runScope(store, "run-k") {
-            durableStep<String>("pay", 1, boundTo = "pay") { tools.call(pay, step = 0, index = 0).outcome.name }
+        assertEquals(ToolCallOutcome.Unknown, outcome)
+        assertEquals("run-k:pay@1:0:0", first.intentId)
+        assertIs<StepRecord.Started>(store.loadRun("run-k")!!.stepRecord(StepKey("pay", 1)))
+        val resumed = assertFailsWith<ExecutionConflictException> {
+            agent.runScope(store, "run-k") {
+                durableStep<String>("pay", 1, boundTo = "pay") { tools.call(pay, step = 0, index = 0).outcome.name }
+            }
         }
-        assertEquals(ToolCallOutcome.Unknown.name, resumed)
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, resumed.reason)
         assertEquals(1, charges)
     }
 }

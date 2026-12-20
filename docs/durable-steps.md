@@ -107,10 +107,15 @@ write inside the step, for example an agent run with
 `throwOnToolError = true` — is not recorded as failed: the step stays
 Started and the exception is rethrown, because Kait already knows
 that outcome is unknown. A port `tools.call` never throws for an
-unknown write: it returns a result with `outcome = Unknown`, so a
-block that returns that result is recorded as Completed, and the
-Unknown is lost. Check the outcome inside the block and throw
-`UnknownToolOutcomeException` yourself to keep the step Started.
+unknown write: it returns a result with `outcome = Unknown`. The step
+notes it, and when the block then returns normally the step is not
+recorded as Completed: it stays Started and the call throws
+`UnknownToolOutcomeException` (KAIT-E123) with the first such
+write's tool name and idempotency key as `intentId`, so the next call
+throws KAIT-E126 until you reconcile the step by that key
+([Reconciling a started step](#reconciling-a-started-step)). The
+block cannot complete such a step itself; one that throws after it is
+recorded as Failed, like any other throw.
 
 If recording a failure itself fails (for example a stale run
 version), the block's failure is still the one thrown, with the

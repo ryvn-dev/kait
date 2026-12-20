@@ -160,8 +160,8 @@ public interface ToolPort {
      * lives in memory: on a scope with an execution store, a write tool declared with
      * [RepeatIsNewWrite] is refused outside [KaitRunScope.durableStep] before it runs, with KAIT-E218, since a resumed
      * run could name a different write at the same step and index. Inside
-     * [KaitRunScope.durableStep], an Unknown result is returned, not thrown, so what the block returns
-     * from it is recorded as the step's completed value; the caller must check [ToolResult.outcome].
+     * [KaitRunScope.durableStep], an Unknown result is returned, not thrown, and the step is left
+     * started when its block returns (KAIT-E123), never recorded completed.
      */
     public suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult
 }

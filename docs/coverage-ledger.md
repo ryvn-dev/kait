@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 65 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
 
-Sections B, C and D share `kait-core/src/test` (582 tests)
+Sections B, C and D share `kait-core/src/test` (583 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1248 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1249 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -110,7 +110,9 @@ behaviour coverage, not scenario closure.
   result is returned, while the same input in another key order
   resumes (`DurableStepBindingTest`); a started durable step reads as unknown and is never
   started again, and an unknown write outcome thrown in a step leaves
-  it started; a recorded result durableStep cannot read fails with
+  it started, as does a write through the scope's tool port that
+  returns `Unknown` when the block then returns: KAIT-E123 with the
+  write's key, never Completed (`DurableStepUnknownWriteTest`); a recorded result durableStep cannot read fails with
   KAIT-E132 without running the step, while a hand-recorded failure
   of any shape is rethrown; a step reconciled by hand in the
   documented shapes resumes; a store failure while recording a

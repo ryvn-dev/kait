@@ -332,6 +332,7 @@ internal class LoopAgent<C>(
                     throwErrors = false,
                     recordInterrupted = true,
                     refuseUndeclaredWrite = durable != null && inStep == null,
+                    onUnknownWrite = inStep?.let { element -> { key -> element.noteUnknownWrite(call.name, key) } },
                 )
             },
             usageOf = ::scopeUsage,
@@ -1241,6 +1242,7 @@ internal class LoopAgent<C>(
         beforeRun: (suspend (ToolCallRequest) -> ToolResult?)? = null,
         recordInterrupted: Boolean = false,
         refuseUndeclaredWrite: Boolean = false,
+        onUnknownWrite: ((String) -> Unit)? = null,
     ): ToolResult {
         if (call.argumentsError != null) {
             return toolError(
@@ -1423,6 +1425,9 @@ internal class LoopAgent<C>(
                 call.id, call.name, result.text, result.isError, result.outcome,
             ),
         )
+        if (tool.writes && result.outcome == ToolCallOutcome.Unknown) {
+            onUnknownWrite?.invoke(approved?.request?.idempotencyKey ?: request.idempotencyKey)
+        }
         return result
     }
 
@@ -1663,8 +1668,9 @@ internal class LoopRunScope<C>(
             }
             state.version = state.store.startStep(state.runId, key, durableStepIntent(id, version, bound), state.version)
         }
+        val element = DurableStepElement(state, key)
         val result = try {
-            withContext(DurableStepElement(state, key)) { block() }
+            withContext(element) { block() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -1686,6 +1692,7 @@ internal class LoopRunScope<C>(
             }
             throw e
         }
+        element.unknownWrite?.let { (toolName, intentId) -> throw unknownWriteInStep(state.runId, key, toolName, intentId) }
         val encoded = try {
             Json.encodeToJsonElement(serializer, result)
         } catch (e: Exception) {
@@ -1729,6 +1736,16 @@ internal fun boundToHash(boundTo: JsonElement): String = canonicalArgumentsHash(
 /** The intent durableStep records when it starts step [id] at [version] bound to the [boundToHash] [bound]. */
 internal fun durableStepIntent(id: String, version: Int, bound: String): JsonObject =
     buildJsonObject { put("step", id); put("version", version); put("boundTo", bound) }
+
+private fun unknownWriteInStep(runId: String, step: StepKey, toolName: String, intentId: String): UnknownToolOutcomeException =
+    UnknownToolOutcomeException(
+        toolName, intentId,
+        "Tool '$toolName' outcome is unknown for intent '$intentId', a write in durable step '${step.id}' version " +
+            "${step.version} of run '$runId'. The block returned, but the step was not recorded completed: it stays " +
+            "started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by intent " +
+            "'$intentId', then record what it says with completeStep ({\"v\":1,\"result\":<value>}) or failStep. " +
+            "Do not retry under a new identity.",
+    )
 
 @OptIn(ExperimentalKaitApi::class)
 private fun boundToConflict(runId: String, step: StepKey, recorded: String?, requested: String): KaitConfigurationException =
@@ -2023,6 +2040,15 @@ internal fun operationIdFor(runId: String, step: Int, index: Int, durableStep: S
 /** Marks the coroutines of durable step [stepKey] of the run scope that holds [state]. */
 internal class DurableStepElement(val state: DurableRunState, stepKey: StepKey) : AbstractCoroutineContextElement(Key) {
     val step: String = "${stepKey.id}@${stepKey.version}"
+
+    private val firstUnknownWrite = java.util.concurrent.atomic.AtomicReference<Pair<String, String>?>(null)
+
+    /** Tool name and idempotency key of the first write through the scope's tool port in this step that ended Unknown. */
+    val unknownWrite: Pair<String, String>? get() = firstUnknownWrite.get()
+
+    fun noteUnknownWrite(toolName: String, key: String) {
+        firstUnknownWrite.compareAndSet(null, toolName to key)
+    }
 
     companion object Key : CoroutineContext.Key<DurableStepElement>
 }

@@ -86,11 +86,12 @@ public abstract class KaitRunScope<C> {
      * Any other exception [block] throws is recorded as the step's failure, though
      * Kait does not know whether the block's effect happened: check the other
      * system, then reconcile. Cancellation mid-block, or a [KaitException] with
-     * outcome `UnknownOutcome` from it, leaves the step started. A [ToolResult]
-     * with outcome [ToolCallOutcome.Unknown], from [ToolPort.call] for example,
-     * is a returned value, not a throw: whatever the block returns from it is
-     * recorded as the step's completed value, so check [ToolResult.outcome] in the
-     * block and throw [UnknownToolOutcomeException] to leave the step started. A
+     * outcome `UnknownOutcome` from it, leaves the step started. A write through
+     * [tools] in here whose result has outcome [ToolCallOutcome.Unknown] is noted:
+     * when the block then returns normally, the step is not recorded completed but
+     * stays started, and this call throws [UnknownToolOutcomeException] (KAIT-E123)
+     * with the first such write's tool name and idempotency key; reconcile the step
+     * by that key. The block cannot override this. A
      * value [serializer] cannot encode throws [KaitConfigurationException]
      * KAIT-E132 and leaves the step started, since its effect may have happened.
      * A recorded result that is not `{"v":1,"result":<value>}` with a value
