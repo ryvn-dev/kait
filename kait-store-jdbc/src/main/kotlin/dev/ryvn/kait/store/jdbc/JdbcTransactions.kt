@@ -1,12 +1,16 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import java.sql.Connection
 import java.sql.SQLException
 import javax.sql.DataSource
 
 /** Tries a store transaction gets in all when the database aborts it because of another transaction. */
 internal const val CONTENTION_ATTEMPTS: Int = 3
+
+/** Version written to the schema marker table by this release of the module. */
+internal const val SCHEMA_VERSION: Int = 1
 
 /**
  * Runs store transactions on [dataSource]. A transaction that the database aborts because of another transaction
@@ -56,6 +60,44 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
             failure.addSuppressed(readFailure)
             null
         }
+
+    /**
+     * Checks inside a createSchema transaction that each table has the columns this module writes, then that
+     * [markerTable] holds [SCHEMA_VERSION] for [component]; anything else throws KAIT-E217 and the transaction rolls
+     * back, so nothing is created.
+     */
+    fun checkTables(connection: Connection, columns: Map<String, List<String>>) {
+        columns.forEach { (table, names) ->
+            try {
+                connection.createStatement().use { it.executeQuery("SELECT ${names.joinToString()} FROM $table WHERE 1 = 0").close() }
+            } catch (failure: SQLException) {
+                if (isContention(failure)) throw failure
+                throw KaitConfigurationException(
+                    "KAIT-E217",
+                    "Table $table does not have the columns this version of kait-store-jdbc reads and writes " +
+                        "(${names.joinToString()}); the database said: ${failure.message}. It was made by another " +
+                        "version or by hand, and nothing was created. Change it to the statements in store.schema, " +
+                        "or pass another table name or prefix so that new tables are created.",
+                    failure,
+                )
+            }
+        }
+    }
+
+    fun checkMarker(connection: Connection, markerTable: String, component: String, tables: String) {
+        val recorded = connection.prepareStatement("SELECT version FROM $markerTable WHERE name = ?").use { statement ->
+            statement.setString(1, component)
+            statement.executeQuery().use { row -> if (row.next()) row.getLong(1) else null }
+        }
+        if (recorded != SCHEMA_VERSION.toLong()) {
+            throw KaitConfigurationException(
+                "KAIT-E217",
+                "Table $markerTable records schema version $recorded for $tables; this version of kait-store-jdbc " +
+                    "reads and writes schema version $SCHEMA_VERSION, and nothing was changed. Use the kait-store-jdbc " +
+                    "version that wrote these tables, or pass another table name or prefix so that new tables are created.",
+            )
+        }
+    }
 
     private fun <T> once(consistentRead: Boolean, block: (Connection) -> T): T =
         dataSource.connection.use { connection ->

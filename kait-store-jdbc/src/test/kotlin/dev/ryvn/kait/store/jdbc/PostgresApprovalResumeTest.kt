@@ -25,7 +25,7 @@ class PostgresApprovalResumeTest : JdbcApprovalResumeTest() {
         if (databaseUrl.isNullOrBlank()) return
         newDataSource().connection.use { connection ->
             connection.createStatement().use { statement ->
-                listOf("runs", "steps", "approvals").forEach { statement.execute("DROP TABLE IF EXISTS $tablePrefix$it") }
+                listOf("runs", "steps", "approvals", "schema").forEach { statement.execute("DROP TABLE IF EXISTS $tablePrefix$it") }
             }
         }
     }

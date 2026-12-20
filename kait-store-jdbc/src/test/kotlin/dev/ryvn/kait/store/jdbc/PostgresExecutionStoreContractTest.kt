@@ -21,7 +21,7 @@ abstract class PostgresExecutionStoreContract(private val isolation: String) : J
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource(isolation)
 
     override fun disposeStore() {
-        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals").map { tablePrefix + it }.toTypedArray())
+        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema").map { tablePrefix + it }.toTypedArray())
     }
 
     @Test

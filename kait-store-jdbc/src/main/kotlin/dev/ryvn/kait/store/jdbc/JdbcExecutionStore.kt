@@ -7,6 +7,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -25,13 +26,13 @@ import java.time.Instant
 import javax.sql.DataSource
 
 /**
- * [ExecutionStore] in three SQL tables (`<prefix>runs`, `<prefix>steps`, `<prefix>approvals`) over plain JDBC. Each
- * change is one transaction that first moves the run row's version with `UPDATE ... WHERE version = ?`, so two
- * connections or processes changing one run are serialized by the database and the loser gets KAIT-E126; a
- * transaction the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is run again,
- * store SQL only, at most three times in all, and then also ends in KAIT-E126. A load is one read transaction
- * (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default [Dispatchers.IO]); approval expiry is
- * read from [clock]; the tables must exist first ([createSchema] or [schema]); an invalid [tablePrefix] throws
+ * [ExecutionStore] in three SQL tables (`<prefix>runs`, `<prefix>steps`, `<prefix>approvals`) and a schema marker
+ * (`<prefix>schema`) over plain JDBC. Each change is one transaction that first moves the run row's version with
+ * `UPDATE ... WHERE version = ?`, so two connections or processes changing one run are serialized by the database and
+ * the loser gets KAIT-E126; a transaction the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY
+ * or LOCKED) is run again, store SQL only, at most three times in all, and then also ends in KAIT-E126. A load is one
+ * read transaction (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default [Dispatchers.IO]);
+ * approval expiry is read from [clock]; call [createSchema] at start-up; an invalid [tablePrefix] throws
  * [IllegalArgumentException].
  */
 @ExperimentalKaitApi
@@ -66,10 +67,27 @@ public class JdbcExecutionStore(
     private val runs = "${tablePrefix}runs"
     private val steps = "${tablePrefix}steps"
     private val approvals = "${tablePrefix}approvals"
+    private val marker = "${tablePrefix}schema"
     private val transactions = JdbcTransactions(dataSource, dialect)
+    private val columns = mapOf(
+        runs to listOf("run_id", "version", "status", "payload", "updated_at"),
+        steps to listOf("run_id", "step_id", "step_version", "state", "run_version", "payload", "updated_at"),
+        approvals to listOf("run_id", "approval_id", "state", "payload", "decided_by", "decided_at", "updated_at"),
+        marker to listOf("name", "version"),
+    )
 
-    /** `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` statements in [dialect], in order; run them with your migration tool or call [createSchema]. */
-    public val schema: List<String> = run {
+    private val createTables: List<String>
+
+    private val afterTables: List<String>
+
+    /**
+     * Statements in [dialect], in order: `CREATE TABLE IF NOT EXISTS` for the three tables and the schema marker,
+     * `CREATE INDEX IF NOT EXISTS`, and the marker row. Run them with your migration tool, and still call
+     * [createSchema] at start-up: it creates nothing that exists and checks the tables.
+     */
+    public val schema: List<String>
+
+    init {
         val integer = if (dialect == JdbcDialect.Sqlite) "INTEGER" else "BIGINT"
         val timestamp = if (dialect == JdbcDialect.Sqlite) "TEXT" else "TIMESTAMP WITH TIME ZONE"
         val schemaName = tablePrefix.substringBeforeLast('.', "")
@@ -80,7 +98,7 @@ public class JdbcExecutionStore(
         } else {
             "CREATE INDEX IF NOT EXISTS ${baseName}runs_by_status ON $runs (status, run_id)"
         }
-        listOf(
+        createTables = listOf(
             """
             CREATE TABLE IF NOT EXISTS $runs (
                 run_id TEXT NOT NULL PRIMARY KEY,
@@ -90,7 +108,6 @@ public class JdbcExecutionStore(
                 updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
             """.trimIndent(),
-            statusIndex,
             """
             CREATE TABLE IF NOT EXISTS $steps (
                 run_id TEXT NOT NULL,
@@ -115,7 +132,18 @@ public class JdbcExecutionStore(
                 PRIMARY KEY (run_id, approval_id)
             )
             """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS $marker (
+                name TEXT NOT NULL PRIMARY KEY,
+                version INTEGER NOT NULL
+            )
+            """.trimIndent(),
         )
+        afterTables = listOf(
+            statusIndex,
+            "INSERT INTO $marker (name, version) VALUES ('$SCHEMA_COMPONENT', $SCHEMA_VERSION) ON CONFLICT (name) DO NOTHING",
+        )
+        schema = createTables + afterTables
     }
 
     private val selectRunSql = "SELECT version, status, payload FROM $runs WHERE run_id = ?"
@@ -158,11 +186,18 @@ public class JdbcExecutionStore(
         "UPDATE $approvals SET state = 'expired', decided_by = NULL, decided_at = NULL, updated_at = CURRENT_TIMESTAMP " +
             "WHERE run_id = ? AND approval_id = ?"
 
-    /** Runs [schema] in one transaction; does nothing for tables and indexes that exist, and throws the driver's [SQLException] on failure. */
+    /**
+     * Runs [schema] in one transaction, creating nothing that exists, and checks the tables: a table without the
+     * columns this version writes, or a schema marker with another version, throws [KaitConfigurationException]
+     * KAIT-E217 and nothing is created. Other failures throw the driver's [SQLException].
+     */
     public suspend fun createSchema() {
         withContext(dispatcher) {
             transactions.run { connection ->
-                connection.createStatement().use { statement -> schema.forEach { statement.execute(it) } }
+                connection.createStatement().use { statement -> createTables.forEach { statement.execute(it) } }
+                transactions.checkTables(connection, columns)
+                connection.createStatement().use { statement -> afterTables.forEach { statement.execute(it) } }
+                transactions.checkMarker(connection, marker, SCHEMA_COMPONENT, "the execution tables")
             }
         }
     }
@@ -429,5 +464,7 @@ private fun java.sql.PreparedStatement.bind(parameters: Array<out Any?>) {
         }
     }
 }
+
+private const val SCHEMA_COMPONENT = "execution"
 
 private val prefixPattern = Regex("([A-Za-z_][A-Za-z0-9_]*\\.)?[A-Za-z_][A-Za-z0-9_]*")

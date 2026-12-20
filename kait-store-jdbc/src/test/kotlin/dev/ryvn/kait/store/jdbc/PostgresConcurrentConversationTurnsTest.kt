@@ -24,7 +24,9 @@ class PostgresConcurrentConversationTurnsTest : ConcurrentConversationTurns() {
     override fun disposeStorage() {
         if (databaseUrl.isNullOrBlank()) return
         newDataSource().connection.use { connection ->
-            connection.createStatement().use { it.execute("DROP TABLE IF EXISTS $tableName") }
+            connection.createStatement().use { statement ->
+                listOf(tableName, "${tableName}_schema").forEach { statement.execute("DROP TABLE IF EXISTS $it") }
+            }
         }
     }
 

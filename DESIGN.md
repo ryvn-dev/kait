@@ -327,6 +327,7 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E214 | Retry backoff (`initialBackoff`, `maxBackoff`) zero or negative, or `maxRetries` or `maxRetryAfter` negative; retry middleware not built (`KaitConfigurationException`) |
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
   | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, or two tools with one name (at registration or build); nothing built (`KaitConfigurationException`) |
+  | KAIT-E217 | `createSchema()` of a JDBC store found a table without the columns this version reads and writes, or a schema marker with another version; nothing created (`KaitConfigurationException`, kait-store-jdbc, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

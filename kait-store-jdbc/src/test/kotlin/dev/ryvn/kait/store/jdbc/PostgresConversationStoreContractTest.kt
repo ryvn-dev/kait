@@ -21,7 +21,7 @@ abstract class PostgresConversationStoreContract(private val isolation: String) 
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource(isolation)
 
     override fun disposeStore() {
-        PostgresTestDatabase.dropTables(tableName)
+        PostgresTestDatabase.dropTables(tableName, "${tableName}_schema")
     }
 
     @Test

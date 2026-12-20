@@ -3,6 +3,7 @@ package dev.ryvn.kait.store.jdbc
 import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.VersionedConversation
 import kotlinx.coroutines.CoroutineDispatcher
@@ -23,11 +24,11 @@ public enum class JdbcDialect {
 }
 
 /**
- * [ConversationStore] in one SQL table over plain JDBC: each save is a single compare-and-set statement in its own
- * transaction; a save the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is run
- * again, store SQL only, at most three times in all, and then throws KAIT-E124. Blocking calls run on [dispatcher]
- * (default [Dispatchers.IO]), the table must exist first ([createSchema] or [schema]), and an invalid [tableName]
- * throws [IllegalArgumentException].
+ * [ConversationStore] in one SQL table and a schema marker (`<tableName>_schema`) over plain JDBC: each save is a
+ * single compare-and-set statement in its own transaction; a save the database aborts for contention (PostgreSQL
+ * 40001 or 40P01, SQLite BUSY or LOCKED) is run again, store SQL only, at most three times in all, and then throws
+ * KAIT-E124. Blocking calls run on [dispatcher] (default [Dispatchers.IO]); call [createSchema] at start-up; an
+ * invalid [tableName] throws [IllegalArgumentException].
  */
 @ExperimentalKaitApi
 public class JdbcConversationStore(
@@ -46,29 +47,51 @@ public class JdbcConversationStore(
         }
     }
 
+    private val marker = "${tableName}_schema"
     private val transactions = JdbcTransactions(dataSource, dialect)
+    private val columns = mapOf(
+        tableName to listOf("conversation_id", "version", "payload", "updated_at"),
+        marker to listOf("name", "version"),
+    )
 
-    /** `CREATE TABLE IF NOT EXISTS` statement for [tableName] in [dialect]; run it with your migration tool or call [createSchema]. */
-    public val schema: String = when (dialect) {
-        JdbcDialect.Sqlite ->
-            """
-            CREATE TABLE IF NOT EXISTS $tableName (
-                conversation_id TEXT NOT NULL PRIMARY KEY,
-                version INTEGER NOT NULL,
-                payload TEXT NOT NULL,
-                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent()
-        JdbcDialect.PostgreSql ->
-            """
-            CREATE TABLE IF NOT EXISTS $tableName (
-                conversation_id TEXT NOT NULL PRIMARY KEY,
-                version BIGINT NOT NULL,
-                payload TEXT NOT NULL,
-                updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-            """.trimIndent()
-    }
+    private val createTables: List<String> = listOf(
+        when (dialect) {
+            JdbcDialect.Sqlite ->
+                """
+                CREATE TABLE IF NOT EXISTS $tableName (
+                    conversation_id TEXT NOT NULL PRIMARY KEY,
+                    version INTEGER NOT NULL,
+                    payload TEXT NOT NULL,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """.trimIndent()
+            JdbcDialect.PostgreSql ->
+                """
+                CREATE TABLE IF NOT EXISTS $tableName (
+                    conversation_id TEXT NOT NULL PRIMARY KEY,
+                    version BIGINT NOT NULL,
+                    payload TEXT NOT NULL,
+                    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """.trimIndent()
+        },
+        """
+        CREATE TABLE IF NOT EXISTS $marker (
+            name TEXT NOT NULL PRIMARY KEY,
+            version INTEGER NOT NULL
+        )
+        """.trimIndent(),
+    )
+
+    private val markerRow =
+        "INSERT INTO $marker (name, version) VALUES ('$SCHEMA_COMPONENT', $SCHEMA_VERSION) ON CONFLICT (name) DO NOTHING"
+
+    /**
+     * Statements in [dialect], in order: `CREATE TABLE IF NOT EXISTS` for [tableName] and its schema marker, and the
+     * marker row. Run them with your migration tool, and still call [createSchema] at start-up: it creates nothing
+     * that exists and checks the tables.
+     */
+    public val schema: List<String> = createTables + markerRow
 
     private val selectSql = "SELECT version, payload FROM $tableName WHERE conversation_id = ?"
     private val selectVersionSql = "SELECT version FROM $tableName WHERE conversation_id = ?"
@@ -79,11 +102,18 @@ public class JdbcConversationStore(
         "UPDATE $tableName SET version = ?, payload = ?, updated_at = CURRENT_TIMESTAMP " +
             "WHERE conversation_id = ? AND version = ?"
 
-    /** Runs [schema] in one transaction; does nothing when the table already exists, and throws the driver's [SQLException] on failure. */
+    /**
+     * Runs [schema] in one transaction, creating nothing that exists, and checks the tables: a table without the
+     * columns this version writes, or a schema marker with another version, throws [KaitConfigurationException]
+     * KAIT-E217 and nothing is created. Other failures throw the driver's [SQLException].
+     */
     public suspend fun createSchema() {
         withContext(dispatcher) {
             transactions.run { connection ->
-                connection.createStatement().use { it.execute(schema) }
+                connection.createStatement().use { statement -> createTables.forEach { statement.execute(it) } }
+                transactions.checkTables(connection, columns)
+                connection.createStatement().use { it.execute(markerRow) }
+                transactions.checkMarker(connection, marker, SCHEMA_COMPONENT, "the conversation table $tableName")
             }
         }
     }
@@ -152,5 +182,7 @@ public class JdbcConversationStore(
         }
 
 }
+
+private const val SCHEMA_COMPONENT = "conversation"
 
 private val tableNamePattern = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?")

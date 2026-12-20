@@ -8,6 +8,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
+import java.sql.SQLException
 import java.time.Clock
 import java.time.Instant
 import javax.sql.DataSource
@@ -136,11 +138,66 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         assertNull(loaded.approvals.single().decidedBy)
     }
 
+    @Test
+    fun `createSchema records the schema version once and accepts the tables it made`(): Unit = runBlocking {
+        JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
+        JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
+
+        assertEquals(listOf("execution" to "1"), rows("SELECT name, version FROM ${tablePrefix}schema"))
+    }
+
+    @Test
+    fun `createSchema refuses a table that lacks a column this store writes and creates nothing`(): Unit = runBlocking {
+        listOf("runs", "steps", "approvals", "schema").forEach { execute("DROP TABLE IF EXISTS $tablePrefix$it") }
+        execute(
+            "CREATE TABLE ${tablePrefix}runs (run_id TEXT NOT NULL PRIMARY KEY, version BIGINT NOT NULL, " +
+                "status TEXT NOT NULL, payload TEXT NOT NULL)",
+        )
+
+        val failure = assertFailsWith<KaitConfigurationException> {
+            JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
+        }
+
+        assertEquals("KAIT-E217", failure.code)
+        assertTrue(failure.message!!.contains("${tablePrefix}runs") && failure.message!!.contains("updated_at"), failure.message)
+        assertFalse(tableExists("${tablePrefix}steps"), "createSchema left a table behind after refusing the schema")
+        assertFalse(tableExists("${tablePrefix}schema"), "createSchema left the schema marker behind after refusing the schema")
+    }
+
+    @Test
+    fun `createSchema refuses tables whose schema marker names another version`(): Unit = runBlocking {
+        execute("UPDATE ${tablePrefix}schema SET version = 2 WHERE name = 'execution'")
+
+        val failure = assertFailsWith<KaitConfigurationException> {
+            JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
+        }
+
+        assertEquals("KAIT-E217", failure.code)
+        assertTrue(failure.message!!.contains("version 2"), failure.message)
+    }
+
     private fun binding(runId: String) = ApprovalBinding(runId, StepKey("book", 2), "create_booking", "sha256:00", "alice", "acme", "quote@1")
 
     private fun execute(sql: String) {
         rawSource.connection.use { connection -> connection.createStatement().use { it.executeUpdate(sql) } }
     }
+
+    private fun rows(sql: String): List<Pair<String, String>> =
+        rawSource.connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery(sql).use { row ->
+                    buildList { while (row.next()) add(row.getString(1) to row.getString(2)) }
+                }
+            }
+        }
+
+    private fun tableExists(table: String): Boolean =
+        try {
+            rawSource.connection.use { connection -> connection.createStatement().use { it.executeQuery("SELECT 1 FROM $table WHERE 1 = 0").close() } }
+            true
+        } catch (missing: SQLException) {
+            false
+        }
 
     private fun raw(sql: String): Pair<String, String> =
         rawSource.connection.use { connection ->

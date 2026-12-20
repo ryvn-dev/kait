@@ -60,8 +60,8 @@ class StoresDocExampleTest {
 
         assertEquals(
             listOf(
-                JdbcConversationStore(dataSource, JdbcDialect.Sqlite).schema,
-                JdbcConversationStore(dataSource, JdbcDialect.PostgreSql).schema,
+                JdbcConversationStore(dataSource, JdbcDialect.Sqlite).schema.joinToString(";\n\n", postfix = ";"),
+                JdbcConversationStore(dataSource, JdbcDialect.PostgreSql).schema.joinToString(";\n\n", postfix = ";"),
                 JdbcExecutionStore(dataSource, JdbcDialect.Sqlite).schema.joinToString(";\n\n", postfix = ";"),
                 JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql).schema.joinToString(";\n\n", postfix = ";"),
             ),

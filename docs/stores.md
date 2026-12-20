@@ -44,11 +44,14 @@ saves against that version.
 
 ## Schema
 
-One table. `createSchema()` runs `CREATE TABLE IF NOT EXISTS`. To
-manage the table with your own migration tool, take the statement
-from `store.schema` instead. The default table name is
-`kait_conversations`; pass `tableName` for another name or a
-schema-qualified one.
+One table and a schema marker, `<tableName>_schema`. The default
+table name is `kait_conversations`; pass `tableName` for another name
+or a schema-qualified one. Call `createSchema()` at start-up. In one
+transaction it runs `CREATE TABLE IF NOT EXISTS` for both tables,
+checks them, and adds the marker row. To manage the tables with your
+own migration tool, take the statements from `store.schema`, and
+still call `createSchema()`: it creates nothing that exists. See
+[Schema checks](#schema-checks) for what it refuses.
 
 SQLite:
 
@@ -58,7 +61,14 @@ CREATE TABLE IF NOT EXISTS kait_conversations (
     version INTEGER NOT NULL,
     payload TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-)
+);
+
+CREATE TABLE IF NOT EXISTS kait_conversations_schema (
+    name TEXT NOT NULL PRIMARY KEY,
+    version INTEGER NOT NULL
+);
+
+INSERT INTO kait_conversations_schema (name, version) VALUES ('conversation', 1) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -69,7 +79,14 @@ CREATE TABLE IF NOT EXISTS kait_conversations (
     version BIGINT NOT NULL,
     payload TEXT NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
-)
+);
+
+CREATE TABLE IF NOT EXISTS kait_conversations_schema (
+    name TEXT NOT NULL PRIMARY KEY,
+    version INTEGER NOT NULL
+);
+
+INSERT INTO kait_conversations_schema (name, version) VALUES ('conversation', 1) ON CONFLICT (name) DO NOTHING;
 ```
 
 `payload` is JSON, `{"format":1,"messages":[...]}`, with each
@@ -124,6 +141,8 @@ fails with an error that names the format; it is never guessed.
 - Domain state. Bookings, orders and customers stay in your own
   tables; conversation history is not the source of business truth.
 - Migrations. Kait gives you the DDL, not a migration framework.
+  `createSchema()` refuses tables of another shape instead of changing
+  them.
 - Pools, retention, deletion. Bring your own `DataSource`; delete or
   expire rows with SQL.
 - Execution state in the conversation store. It holds messages
@@ -379,12 +398,14 @@ out.
 
 ### Execution schema
 
-Three tables: `<prefix>runs`, `<prefix>steps` and
-`<prefix>approvals`. `createSchema()` runs the statements below in
-one transaction; to manage them yourself, take them from
-`store.schema`. The default prefix is `kait_`; pass `tablePrefix`
-for another one or a schema-qualified one such as `app.kait_`. Each
-change is one transaction that starts with an
+Three tables, `<prefix>runs`, `<prefix>steps` and
+`<prefix>approvals`, and a schema marker, `<prefix>schema`. The
+default prefix is `kait_`; pass `tablePrefix` for another one or a
+schema-qualified one such as `app.kait_`. Call `createSchema()` at
+start-up: it runs the statements below in one transaction and checks
+the tables ([Schema checks](#schema-checks)). To manage them
+yourself, take them from `store.schema`, and still call
+`createSchema()`. Each change is one transaction that starts with an
 `UPDATE ... WHERE version = ?` on the run row.
 
 SQLite:
@@ -397,8 +418,6 @@ CREATE TABLE IF NOT EXISTS kait_runs (
     payload TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
-CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
 CREATE TABLE IF NOT EXISTS kait_steps (
     run_id TEXT NOT NULL,
@@ -421,6 +440,15 @@ CREATE TABLE IF NOT EXISTS kait_approvals (
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (run_id, approval_id)
 );
+
+CREATE TABLE IF NOT EXISTS kait_schema (
+    name TEXT NOT NULL PRIMARY KEY,
+    version INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
+
+INSERT INTO kait_schema (name, version) VALUES ('execution', 1) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -433,8 +461,6 @@ CREATE TABLE IF NOT EXISTS kait_runs (
     payload TEXT NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
-CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
 CREATE TABLE IF NOT EXISTS kait_steps (
     run_id TEXT NOT NULL,
@@ -457,4 +483,34 @@ CREATE TABLE IF NOT EXISTS kait_approvals (
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (run_id, approval_id)
 );
+
+CREATE TABLE IF NOT EXISTS kait_schema (
+    name TEXT NOT NULL PRIMARY KEY,
+    version INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
+
+INSERT INTO kait_schema (name, version) VALUES ('execution', 1) ON CONFLICT (name) DO NOTHING;
 ```
+
+## Schema checks
+
+Both stores write their marker row, `('conversation', 1)` or
+`('execution', 1)`, once. Within the same transaction, after
+`CREATE TABLE IF NOT EXISTS`, `createSchema()` checks two things:
+
+- Every table has the columns this version reads and writes. It
+  selects them with `WHERE 1 = 0`, so a table made by another version
+  or by hand, for example a runs table without `updated_at`, fails
+  here and not on the first write.
+- The marker row says schema version 1.
+
+Either failure throws `KaitConfigurationException` KAIT-E217, which
+names the table and the expected columns or version, and the
+transaction rolls back, so nothing is created. The check covers
+column names only, not their types, keys or indexes. Kait does not
+migrate tables: change them yourself, or pass another `tableName` or
+`tablePrefix` to start new ones. Tested in
+`JdbcExecutionStoreContract` and `JdbcConversationStoreContract`, on
+SQLite and on PostgreSQL.
