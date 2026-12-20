@@ -203,7 +203,8 @@ store or runtime can be written against it alone.
   `Failed`, `Cancelled`). Once a `wrapToolCall` handler ran, the
   runtime owns the outcome: middleware may change the text, but an
   `Unknown` outcome stays `Unknown` and a write keeps the outcome it
-  ran with, in events, durable steps, approval calls and the result.
+  ran with, in events, durable steps, approval calls and the result,
+  which answers the wrapped call whatever tool call id it names.
 - History: a `Checkpointer` keeps history by `conversationId`;
   passing a `conversationId` to an agent without one fails with
   KAIT-E210. Every checkpointer declares `versioning`:

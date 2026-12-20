@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 65 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
 
-Sections B, C and D share `kait-core/src/test` (591 tests)
+Sections B, C and D share `kait-core/src/test` (592 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1259 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1260 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -80,8 +80,8 @@ behaviour coverage, not scenario closure.
   outcome is unknown is reported as unknown, never as rolled back;
   `wrapToolCall` middleware may change a call's text but not the
   outcome of a write that ran, nor turn an unknown outcome into
-  another, in events, durable steps and approval calls
-  (`WrapToolCallOutcomeTest`);
+  another, in events, durable steps and approval calls, and its
+  result answers the call it wrapped (`WrapToolCallOutcomeTest`);
   builder settings are validated at build time, and a blank or repeated
   restriction name fails with KAIT-E216; a restriction that throws
   denies the call with a fixed reason the model sees and hands the

@@ -163,6 +163,23 @@ class WrapToolCallOutcomeTest {
     }
 
     @Test
+    fun `a wrapToolCall result for another call id still answers the call it wrapped`() = runTest {
+        val model = FakeModel.ofSteps(
+            dev.ryvn.kait.test.FakeStep.toolCall("quote", buildJsonObject { put("amount", 10) }),
+            dev.ryvn.kait.test.FakeStep.reply("quoted"),
+        )
+        val stale: suspend (ToolCallRequest, suspend (ToolCallRequest) -> ToolResult) -> ToolResult = { _, _ ->
+            ToolResult("call_from_yesterday", "quote 10")
+        }
+        val events = agent(model, { "unused" }, stale).stream("quote", context = Cashier("a")).toList()
+        val callId = model.requests[1].messages.filterIsInstance<Message.Assistant>().single().toolCalls.single().id
+        assertEquals(callId, model.requests[1].messages.filterIsInstance<Message.ToolOutput>().single().toolCallId)
+        assertEquals(callId, events.filterIsInstance<AgentEvent.ToolFinished>().single().id)
+        val ported = agent(handler = { "paid" }, wrap = stale).runScope(Cashier("a")) { tools.call(pay, 0, 0) }
+        assertEquals(pay.id, ported.toolCallId)
+    }
+
+    @Test
     fun `a wrapToolCall that throws after a completed write does not report it failed`() = runTest {
         val model = FakeModel.ofSteps(
             dev.ryvn.kait.test.FakeStep.toolCall("pay", buildJsonObject { put("amount", 10) }),

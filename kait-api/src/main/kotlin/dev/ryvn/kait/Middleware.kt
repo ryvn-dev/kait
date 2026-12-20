@@ -58,7 +58,8 @@ public interface AgentMiddleware<C> {
      * write cannot become `Failed`, nor a failed one `Completed`), its error flag following that outcome. That
      * outcome is what durable steps, approval calls, [AgentEvent.ToolFinished] and the unknown-write check use. Only a
      * read's error flag and outcome are the middleware's to change. A middleware that throws after a write ran fails
-     * the call, and its `ToolFinished` still carries the write's outcome; a cancelled write is `Unknown`.
+     * the call, and its `ToolFinished` still carries the write's outcome; a cancelled write is `Unknown`. The result
+     * answers the wrapped call whatever [ToolResult.toolCallId] the middleware returns.
      */
     public suspend fun wrapToolCall(
         request: ToolCallRequest,

@@ -1397,7 +1397,7 @@ internal class LoopAgent<C>(
             beforeRun?.invoke(approval.request)?.let { return finishTool(call, emit, it) }
             approved = approval
             try {
-                settleToolResult(handler(approval.request), executed.get(), tool.writes)
+                settleToolResult(handler(approval.request), executed.get(), tool.writes).withToolCallId(call.id)
             } finally {
                 handlerClosed.set(true)
             }
