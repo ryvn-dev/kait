@@ -233,7 +233,9 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
   "an approval of a finished run cannot be decided and stays
   pending"). `listResumableRuns(limit, afterRunId)` pages through the
   others by run id. A listed run may still be running in another
-  process: the store records no owner, lease or heartbeat. Do not
+  process: the store records no owner, lease or heartbeat (an
+  approval step's intent carries a lease; see
+  [The approval lease](#the-approval-lease)). Do not
   resume or reconcile one until you know its process is gone, or its
   started steps are older than your longest step
   ([Reconciling a started step](durable-steps.md#reconciling-a-started-step)).

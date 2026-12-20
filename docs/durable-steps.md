@@ -230,6 +230,12 @@ block. The store records no owner, lease or heartbeat, so
 a step in progress exactly like one whose process crashed. Kait
 refuses only the late writer: whoever records the step's outcome
 first wins, and the other's record attempt fails with KAIT-E126.
+A step `callAfterApproval` started is the exception: its intent
+carries `owner` and `leaseUntil`, and its owner calls the tool only
+before `leaseUntil` on the store's time. Kait does not enforce that
+lease on your own `completeStep` or `failStep`, so reconcile such a
+step only once `ExecutionStore.now()` has passed `leaseUntil`
+([The approval lease](stores.md#the-approval-lease)).
 Reconcile a started step like this:
 
 1. Decide that the step's owner is gone. Either you know it (the
