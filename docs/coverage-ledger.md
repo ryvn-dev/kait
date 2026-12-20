@@ -158,8 +158,8 @@ becomes a fix; the test flips when the behaviour changes.
   (`TwoProcessTest`). See
   [When a write can run twice](production.md#when-a-write-can-run-twice).
 - No test in any gate talks to a real provider, a real MCP server or a
-  real Koog executor, or makes HTTP calls outside Ktor's test host and
-  mock engine.
+  real Koog executor: they use `FakeModel`, Ktor's test host and mock
+  engine, scripted transports and a scripted executor.
 - PostgreSQL store contracts are assumption-skipped without
   `KAIT_TEST_POSTGRES_URL`; the release gate runs them in Docker
   (RELEASING.md), so a green local run does not prove them.
