@@ -420,7 +420,7 @@ class OpenAiWireEdgeCaseTest {
 
     @Test
     fun `default CIO client has no engine request timeout`() {
-        val model = openAi(apiKey = "k", model = "m") as OpenAiChatModel
+        val model: OpenAiChatModel = openAi(apiKey = "k", model = "m")
         val clientField = OpenAiChatModel::class.java.getDeclaredField("client")
         clientField.isAccessible = true
         val client = clientField.get(model) as HttpClient

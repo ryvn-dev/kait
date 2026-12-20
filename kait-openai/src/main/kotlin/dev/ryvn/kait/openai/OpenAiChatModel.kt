@@ -55,7 +55,13 @@ public enum class OpenAiApi {
     Responses,
 }
 
-/** OpenAI-compatible model at [baseUrl] (API root; the endpoint path is appended); a null or blank [apiKey] sends no Authorization header, [extraBody] overrides optional request fields but not model/stream/messages/tools/format, and [configureClient] applies only when [httpClient] is null. Some reasoning models need reasoningEffort = "none" for tool calling. */
+/**
+ * OpenAI-compatible model at [baseUrl] (API root; the endpoint path is appended); a null or blank [apiKey] sends no
+ * Authorization header, [extraBody] overrides optional request fields but not model/stream/messages/tools/format, and
+ * [configureClient] applies only when [httpClient] is null. Some reasoning models need reasoningEffort = "none" for
+ * tool calling. Returns the [OpenAiChatModel], so a caller that passed no [httpClient] can [OpenAiChatModel.close] the
+ * client it created.
+ */
 public fun openAi(
     apiKey: String? = null,
     model: String,
@@ -66,7 +72,7 @@ public fun openAi(
     extraBody: JsonObject = JsonObject(emptyMap()),
     httpClient: HttpClient? = null,
     configureClient: HttpClientConfig<*>.() -> Unit = {},
-): ChatModel = OpenAiChatModel(
+): OpenAiChatModel = OpenAiChatModel(
     apiKey = apiKey,
     model = model,
     baseUrl = baseUrl,

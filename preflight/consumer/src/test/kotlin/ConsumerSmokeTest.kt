@@ -8,6 +8,7 @@ import dev.ryvn.kait.middleware.AgentListener
 import dev.ryvn.kait.middleware.ModelCallRecord
 import dev.ryvn.kait.middleware.listenerMiddleware
 import dev.ryvn.kait.openai.OpenAiChatModel
+import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.test.FakeModel
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -93,5 +94,7 @@ class ConsumerSmokeTest {
         val model = OpenAiChatModel(apiKey = "test-key", model = "gpt-test")
         assertEquals("openai", model.providerKind)
         model.close()
+        val fromFactory: OpenAiChatModel = openAi(apiKey = "test-key", model = "gpt-test")
+        fromFactory.close()
     }
 }

@@ -17,7 +17,7 @@ public final class dev/ryvn/kait/openai/OpenAiChatModel : dev/ryvn/kait/ChatMode
 }
 
 public final class dev/ryvn/kait/openai/OpenAiChatModelKt {
-	public static final fun openAi (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/openai/OpenAiApi;Ljava/lang/String;ZLkotlinx/serialization/json/JsonObject;Lio/ktor/client/HttpClient;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/ChatModel;
-	public static synthetic fun openAi$default (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/openai/OpenAiApi;Ljava/lang/String;ZLkotlinx/serialization/json/JsonObject;Lio/ktor/client/HttpClient;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/ryvn/kait/ChatModel;
+	public static final fun openAi (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/openai/OpenAiApi;Ljava/lang/String;ZLkotlinx/serialization/json/JsonObject;Lio/ktor/client/HttpClient;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/openai/OpenAiChatModel;
+	public static synthetic fun openAi$default (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/openai/OpenAiApi;Ljava/lang/String;ZLkotlinx/serialization/json/JsonObject;Lio/ktor/client/HttpClient;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/ryvn/kait/openai/OpenAiChatModel;
 }
 

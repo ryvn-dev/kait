@@ -700,7 +700,8 @@ Kait appends /chat/completions or /responses. reasoningEffort =
 for tool calling on some reasoning models (for example
 gpt-6-luna). extraBody merges arbitrary JSON fields into the
 request. Inject an HttpClient for proxies or custom engines.
-Provider options never appear in core types.
+openAi returns OpenAiChatModel: call close() when done if you passed
+no httpClient. Provider options never appear in core types.
 
 ### Performance posture
 
