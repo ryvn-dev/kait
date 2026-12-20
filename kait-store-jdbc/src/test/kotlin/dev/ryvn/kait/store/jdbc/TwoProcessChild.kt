@@ -1,0 +1,164 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.store.jdbc
+
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.sqlite.SQLiteDataSource
+import java.sql.SQLException
+import javax.sql.DataSource
+
+@Serializable
+internal data class Booking(val room: String)
+
+/** What each process does per run; the hanging modes record their effect and then block until they are killed. */
+internal enum class TwoProcessMode(val toolCall: Boolean, val hangs: Boolean, val createsRuns: Boolean) {
+    Durable(toolCall = false, hangs = false, createsRuns = false),
+    Create(toolCall = false, hangs = false, createsRuns = true),
+    Tool(toolCall = true, hangs = false, createsRuns = true),
+    HangDurable(toolCall = false, hangs = true, createsRuns = true),
+    HangTool(toolCall = true, hangs = true, createsRuns = true),
+}
+
+/** The test's own tables next to the store's: one row per effect, per process at the barrier, and per outcome. */
+internal class TwoProcessTables(private val source: DataSource, private val prefix: String) {
+
+    fun create() = execute(
+        "CREATE TABLE ${prefix}effects (run_id TEXT NOT NULL, proc TEXT NOT NULL, idempotency_key TEXT NOT NULL)",
+        "CREATE TABLE ${prefix}barrier (run_id TEXT NOT NULL, proc TEXT NOT NULL)",
+        "CREATE TABLE ${prefix}outcomes (run_id TEXT NOT NULL, proc TEXT NOT NULL, outcome TEXT NOT NULL)",
+    )
+
+    fun drop() = execute(*listOf("effects", "barrier", "outcomes").map { "DROP TABLE IF EXISTS $prefix$it" }.toTypedArray())
+
+    fun effect(runId: String, proc: String, key: String) = insert("effects", runId, proc, key)
+
+    fun outcome(runId: String, proc: String, outcome: String) = insert("outcomes", runId, proc, outcome)
+
+    fun effects(runId: String): List<String> = strings("SELECT idempotency_key FROM ${prefix}effects WHERE run_id = ?", runId)
+
+    fun outcomes(runId: String): List<String> = strings("SELECT outcome FROM ${prefix}outcomes WHERE run_id = ?", runId)
+
+    /** Arrives at the barrier of [runId] and returns once both processes did, or fails after a minute. */
+    fun barrier(runId: String, proc: String) {
+        insert("barrier", runId, proc)
+        await("both processes at the barrier of $runId") { strings("SELECT proc FROM ${prefix}barrier WHERE run_id = ?", runId).size >= 2 }
+    }
+
+    fun await(what: String, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + WAIT_NANOS
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "Timed out after 60 s waiting for $what." }
+            Thread.sleep(5)
+        }
+    }
+
+    private fun insert(table: String, vararg values: String) {
+        source.connection.use { connection ->
+            val marks = values.joinToString { "?" }
+            connection.prepareStatement("INSERT INTO $prefix$table VALUES ($marks)").use { statement ->
+                values.forEachIndexed { index, value -> statement.setString(index + 1, value) }
+                statement.executeUpdate()
+            }
+        }
+    }
+
+    private fun strings(sql: String, runId: String): List<String> =
+        source.connection.use { connection ->
+            connection.prepareStatement(sql).use { statement ->
+                statement.setString(1, runId)
+                statement.executeQuery().use { rows -> buildList { while (rows.next()) add(rows.getString(1)) } }
+            }
+        }
+
+    private fun execute(vararg statements: String) {
+        source.connection.use { connection -> connection.createStatement().use { statement -> statements.forEach { statement.execute(it) } } }
+    }
+
+    private companion object {
+        const val WAIT_NANOS = 60_000_000_000L
+    }
+}
+
+internal fun twoProcessSource(dialect: JdbcDialect, sqliteFile: String): DataSource = when (dialect) {
+    JdbcDialect.Sqlite -> SQLiteDataSource().apply { url = "jdbc:sqlite:$sqliteFile" }
+    JdbcDialect.PostgreSql -> PostgresTestDatabase.dataSource()
+}
+
+/** An agent whose one write tool, `book`, records an effect under the idempotency key Kait passes it. */
+internal fun bookingAgent(onBook: (room: String, key: String) -> Unit): SimpleAgent = createAgent {
+    model = FakeModel(emptyList())
+    maxRetries = 0
+    tools {
+        writeTool<Booking>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }) { booking: Booking, _: Unit, key: String ->
+            onBook(booking.room, key)
+            "booked"
+        }
+    }
+}
+
+/** One booking in the run scope of [runId]: a plain tool call, or the same effect inside `durableStep("book", 1)`. */
+internal suspend fun bookOnce(agent: SimpleAgent, store: ExecutionStore, runId: String, toolCall: Boolean, durableEffect: () -> Unit): String =
+    agent.runScope(store, runId) {
+        if (toolCall) {
+            tools.call(ToolCall("c0", "book", buildJsonObject { put("room", runId) }), 0, 0).outcome.name
+        } else {
+            durableStep<String>("book", 1) {
+                durableEffect()
+                "ok"
+            }
+        }
+    }
+
+internal fun outcomeLabel(failure: Throwable): String =
+    (failure as? KaitException)?.code
+        ?: generateSequence(failure) { it.cause }.filterIsInstance<SQLException>().firstOrNull()?.let { "${it::class.simpleName} ${it.sqlState}" }
+        ?: failure::class.java.name
+
+/** Entry point of a child JVM: dialect, SQLite file (or -), table prefix, process name, number of runs, mode. */
+object TwoProcessChild {
+    @JvmStatic
+    fun main(argv: Array<String>) {
+        val dialect = JdbcDialect.valueOf(argv[0])
+        val prefix = argv[2]
+        val proc = argv[3]
+        val runs = argv[4].toInt()
+        val mode = TwoProcessMode.valueOf(argv[5])
+        val source = twoProcessSource(dialect, argv[1])
+        val tables = TwoProcessTables(source, prefix)
+        val store = JdbcExecutionStore(source, dialect, prefix)
+        val hang = { if (mode.hangs) Thread.sleep(HANG_MILLIS) }
+        val agent = bookingAgent { room, key ->
+            tables.effect(room, proc, key)
+            hang()
+        }
+        runBlocking {
+            repeat(runs) { index ->
+                val runId = "${mode.name}-$index"
+                if (!mode.hangs) tables.barrier(runId, proc)
+                val outcome = try {
+                    bookOnce(agent, store, runId, mode.toolCall) {
+                        tables.effect(runId, proc, "durable")
+                        hang()
+                    }
+                    "ok"
+                } catch (failure: Exception) {
+                    outcomeLabel(failure)
+                }
+                tables.outcome(runId, proc, outcome)
+            }
+        }
+    }
+
+    private const val HANG_MILLIS = 600_000L
+}

@@ -121,3 +121,5 @@ class dev.ryvn.kait.MiddlewareBuilderHookNamesTest = hook authority
 class dev.ryvn.kait.DurableStepUndecodableResultTest = matched only
 class dev.ryvn.kait.BuilderValidationTableTest = matched only
 class dev.ryvn.kait.ktor.PostResponseRunIdListenerTest = matched only
+class dev.ryvn.kait.store.jdbc.SqliteTwoProcessTest = version conflict
+class dev.ryvn.kait.store.jdbc.PostgresTwoProcessTest = version conflict

@@ -122,9 +122,26 @@ opened with `runScope(executionStore, runId, context)` write to it
 (see [docs/durable-steps.md](durable-steps.md)); the built-in loop
 does not. An execution store records a run in flight so that another process can
 resume it: the run's own state, the intent and outcome of each
-external step, and pending approvals. It never re-runs a completed
-step, and it never lets a resumed process start a step again whose
-outcome it does not know.
+external step, and pending approvals. Through `durableStep` and
+`callAfterApproval` it never re-runs a completed step, and it never
+lets a resumed process start a step again whose outcome it does not
+know. Nothing else in a run scope is recorded: a plain
+`tools.call(...)`, a model call or the budget runs again in a
+resuming process (see [When a write can run twice](production.md#when-a-write-can-run-twice)).
+
+`TwoProcessTest` checks this with two JVMs on one SQLite file, and on
+PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
+
+- Two processes meet at a barrier, then run the same
+  `durableStep("book", 1)` in the same run, 20 runs each, both for
+  runs that exist and for runs they both create. Each run gets exactly
+  one effect; the other process gets KAIT-E126 or the recorded result.
+- A process killed with `SIGKILL` inside the step leaves it Started;
+  a new process gets KAIT-E126 (`StepOutcomeUnknown`) and the block
+  does not run again.
+- The same races with a plain write tool call in a store-backed run
+  scope run the tool in both processes, under one idempotency key;
+  after a kill, the resuming process runs it again.
 
 | Deployment | Store |
 |---|---|
@@ -284,7 +301,11 @@ What is not guaranteed:
   `completeStep` or `failStep`; the next call returns that record as
   the tool result.
 - When two processes resume one run at once, one runs the tool and
-  the other gets `ExecutionConflictException`.
+  the other gets `ExecutionConflictException`. For `callAfterApproval`
+  this is tested with two store instances in one JVM
+  (`ApprovalCallTest`, `SqliteApprovalResumeTest`,
+  `PostgresApprovalResumeTest`); two JVMs are tested for `durableStep`
+  only (`TwoProcessTest`).
 - The binding names the tool only by name. If a different tool is
   registered under that name when the run resumes, the approval
   applies to it; its own `allow` check still runs. Put a tool version
