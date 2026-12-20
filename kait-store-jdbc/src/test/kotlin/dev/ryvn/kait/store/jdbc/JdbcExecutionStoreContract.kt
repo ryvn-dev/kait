@@ -3,6 +3,9 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.ApprovalState
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunSnapshot
@@ -24,6 +27,7 @@ import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
@@ -111,6 +115,25 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
 
         assertTrue(status.message!!.contains("status 'paused'"), status.message)
         assertTrue(state.message!!.contains("state 'maybe'"), state.message)
+    }
+
+    @Test
+    fun `an approval of a finished run cannot be decided and stays pending`(): Unit = runBlocking {
+        var version = jdbcStore.saveRun("r1", RunStatus.Running, JsonPrimitive("waiting"), RunSnapshot.NO_VERSION)
+        version = jdbcStore.requestApproval("r1", "ap-1", binding("r1"), Instant.now().plusSeconds(600), version)
+        val finished = jdbcStore.saveRun("r1", RunStatus.Finished, JsonPrimitive("done"), version)
+
+        val refused = assertFailsWith<ExecutionConflictException> {
+            jdbcStore.decideApproval("r1", "ap-1", approved = true, decidedBy = "manager-bob")
+        }
+
+        assertEquals("KAIT-E126", refused.code)
+        assertEquals(ExecutionConflictReason.RunFinished, refused.reason)
+        assertEquals(finished, refused.actualVersion)
+        val loaded = jdbcStore.loadRun("r1")!!
+        assertEquals(finished, loaded.run.version)
+        assertEquals(ApprovalState.Pending, loaded.approvals.single().state)
+        assertNull(loaded.approvals.single().decidedBy)
     }
 
     private fun binding(runId: String) = ApprovalBinding(runId, StepKey("book", 2), "create_booking", "sha256:00", "alice", "acme", "quote@1")

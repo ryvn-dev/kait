@@ -161,8 +161,12 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
   `StepCompleted`, `StepFailed`, `ApprovalExists`,
   `ApprovalDecided` or `ApprovalExpired`.
 - A run is `Running`, `Waiting` or `Finished`. A finished run never
-  changes again. `listResumableRuns(limit, afterRunId)` pages through
-  the others by run id.
+  changes again: a save, a step or an approval request conflicts with
+  `RunFinished`, and in the JDBC store so does deciding one of its
+  pending approvals, which stays pending (`JdbcExecutionStoreContract`,
+  "an approval of a finished run cannot be decided and stays
+  pending"). `listResumableRuns(limit, afterRunId)` pages through the
+  others by run id.
 
 ### Steps
 

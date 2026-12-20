@@ -146,6 +146,8 @@ public class JdbcExecutionStore(
     private val insertApprovalSql =
         "INSERT INTO $approvals (run_id, approval_id, state, payload, updated_at) VALUES (?, ?, 'pending', ?, CURRENT_TIMESTAMP) " +
             "ON CONFLICT (run_id, approval_id) DO NOTHING"
+    private val selectRunForDecisionSql =
+        "SELECT status, version FROM $runs WHERE run_id = ?" + if (dialect == JdbcDialect.PostgreSql) " FOR SHARE" else ""
     private val decideApprovalSql =
         "UPDATE $approvals SET state = ?, decided_by = ?, decided_at = ?, updated_at = CURRENT_TIMESTAMP " +
             "WHERE run_id = ? AND approval_id = ? AND state = 'pending'"
@@ -259,6 +261,17 @@ public class JdbcExecutionStore(
                 val decided = connection.update(decideApprovalSql, state, decidedBy, now.toString(), runId, approvalId) == 1
                 val row = connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()
                     ?: return@transaction null
+                if (decided) {
+                    val run = connection.query(selectRunForDecisionSql, runId) { it.getString(1) to it.getLong(2) }.singleOrNull()
+                    if (run?.first == RUN_FINISHED) {
+                        throw ExecutionConflictException(
+                            runId,
+                            ExecutionConflictReason.RunFinished,
+                            actualVersion = run.second,
+                            approvalId = approvalId,
+                        )
+                    }
+                }
                 when {
                     !decided && row.state == ApprovalState.Expired ->
                         throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExpired, approvalId = approvalId)
