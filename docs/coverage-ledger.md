@@ -23,7 +23,7 @@ test file, so the ledger never claims coverage the tree does not have.
 
 Sections B, C and D share `kait-core/src/test` (659 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 52 tests, of which the PostgreSQL ones only run when
+adds 55 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1372 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
