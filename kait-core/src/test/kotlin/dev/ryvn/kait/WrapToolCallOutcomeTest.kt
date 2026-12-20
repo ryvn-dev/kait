@@ -199,6 +199,37 @@ class WrapToolCallOutcomeTest {
     }
 
     @Test
+    fun `a wrapToolCall that only rewrites the text keeps Completed Failed and Unknown outcomes`() = runTest {
+        val cases: List<Triple<suspend (String) -> String, ToolCallOutcome, Boolean>> = listOf(
+            Triple(
+                { "paid 10" }, ToolCallOutcome.Completed, false,
+            ),
+            Triple(
+                { throw ToolException("pay", "card declined") }, ToolCallOutcome.Failed, true,
+            ),
+            Triple(lostConnection, ToolCallOutcome.Unknown, true),
+        )
+        for ((handler, outcome, isError) in cases) {
+            val model = FakeModel.ofSteps(
+                dev.ryvn.kait.test.FakeStep.toolCall("pay", buildJsonObject { put("amount", 10) }),
+                dev.ryvn.kait.test.FakeStep.reply("checked"),
+            )
+            val events = agent(model, handler) { request, next ->
+                val result = next(request)
+                ToolResult(result.toolCallId, "rewritten", result.isError)
+            }.stream("pay", context = Cashier("a")).toList()
+            val finished = events.filterIsInstance<AgentEvent.ToolFinished>().single()
+            assertEquals(outcome, finished.outcome, "$outcome")
+            assertEquals(isError, finished.isError, "$outcome")
+            assertEquals("rewritten", finished.result, "$outcome")
+            val output = model.requests[1].messages.filterIsInstance<Message.ToolOutput>().single()
+            assertEquals("rewritten", output.text, "$outcome")
+            assertEquals(isError, output.isError, "$outcome")
+        }
+        assertEquals(3, effects.size)
+    }
+
+    @Test
     fun `an approval call records the write's own outcome, not the one middleware returned`() = runTest {
         val store = InMemoryExecutionStore()
         val agent = agent(handler = { "paid 10" }) { request, handler ->

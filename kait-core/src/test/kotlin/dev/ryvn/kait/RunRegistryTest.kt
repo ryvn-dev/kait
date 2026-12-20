@@ -173,6 +173,30 @@ class RunRegistryTest {
     }
 
     @Test
+    fun `two concurrent registry runs started inside one withBudget share that budget`() = runTest {
+        val model = bookingModel()
+        val toolGate = CompletableDeferred<Unit>()
+        val runs = RunRegistry(bookingAgent(model, toolGate), backgroundScope)
+
+        withBudget(maxTokens = 4) {
+            assertTrue(runs.start("Book hotel-1.", null, intent, "intent-1"))
+            assertTrue(runs.start("Book hotel-2.", null, RegistryIntent("intent-2"), "intent-2"))
+        }
+        toolEntered.await()
+        repeat(10) { if (executions.get() < 2) runCurrent() }
+        assertEquals(2, executions.get())
+        toolGate.complete(Unit)
+        val first = runs.observe("intent-1")!!.observed()
+        val second = runs.observe("intent-2")!!.observed()
+
+        assertIs<BudgetExceededException>(first.failure)
+        assertIs<BudgetExceededException>(second.failure)
+        assertEquals("KAIT-E111", assertIs<BudgetExceededException>(first.failure).code)
+        assertEquals(2, model.requests.size)
+        assertEquals(2, executions.get())
+    }
+
+    @Test
     fun `a run started inside another run is its own run with its own id and keys`() = runTest {
         val runs = RunRegistry(bookingAgent(bookingModel()), backgroundScope)
 
