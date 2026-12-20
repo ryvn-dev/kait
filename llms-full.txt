@@ -159,7 +159,12 @@ suspend fun main() {
   the handler `{ input, context, key -> ... }`; a blank key fails the
   call with KAIT-E118. Core does not dedupe; the default key is the
   operation id `runId:step:index` (model step and position in it,
-  from 0) and changes on a rerun under a new run id.
+  from 0) and changes on a rerun under a new run id. `invoke` and
+  `stream` mint a new run id on every call, so a client retry gets a
+  new default key; a run id reused for another turn
+  (`stream(..., runId)`) gives two different writes one key. Declare a
+  key from the business intent. See docs/production.md, "When a write
+  can run twice".
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
   `readTool`/`writeTool` retries a failed call with the same key and a
   linear backoff (`initialBackoff * n`, no jitter); a write tool with
