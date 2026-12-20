@@ -26,7 +26,9 @@ private const val SUMMARY_PREFIX: String = "Here is a summary of the conversatio
  * Compacts history before a model call once [estimator] (default `TokenEstimator.Approximate`) puts it at
  * [triggerTokens] or more: the messages before the last [keepMessages] (default 20), cut at a user message, are
  * replaced with one summary written by [model] from [summaryPrompt] (default: keep the user's goals, decisions,
- * facts, tool results that still matter, and open questions). Inside a run the summary call is made through the
+ * facts, tool results that still matter, and open questions). The summary is one `Message.User` that starts with
+ * "Here is a summary of the conversation to date:", and the checkpointer saves it in place of the messages it replaced,
+ * so later turns load it as history. Inside a run the summary call is made through the
  * experimental [KaitRun.callModel], so the run's usage, withBudget, provider attempts, modelCallTimeout and retries
  * apply to it, and wrapModelCall middleware does not see it; the middleware itself is stable and needs no opt-in.
  * Outside a run (no [KaitRun] in the coroutine context, as when code calls `beforeModel` itself) it calls [model]

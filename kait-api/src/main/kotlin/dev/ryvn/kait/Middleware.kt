@@ -307,7 +307,10 @@ public abstract class KaitRun(
     public val runId: String,
 ) : AbstractCoroutineContextElement(KaitRun) {
     @ExperimentalKaitApi
-    /** Experimental: per-run attribute bag for middleware state. */
+    /**
+     * Experimental: per-run attribute bag for middleware state. Kait's own middleware keep their entries under keys
+     * that end in a random UUID, so they never read or replace an entry another middleware put.
+     */
     public val attributes: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
     private val counters = ConcurrentHashMap<String, AtomicInteger>()
 
