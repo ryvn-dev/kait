@@ -3,12 +3,21 @@
 Experimental proof. Not published, not part of the artifact list, no
 compatibility promise.
 
-Question: can `ModelPort` and `ToolPort` from `kait-api` be implemented
-honestly on JetBrains Koog 1.4.0, without `kait-core`?
-
-Answer: yes. Both ports work over Koog's `PromptExecutorAPI` and Koog
-tools, and a small strategy written against the ports alone runs end to
-end. The gaps are listed under [What the ports could not carry](#what-the-ports-could-not-carry).
+What is proven, and in which direction. This module proves that Kait's
+ports can be implemented on JetBrains Koog 1.4.0 without `kait-core`:
+`KoogModelPort` and `koogToolPort` run Koog's executor and Koog tools,
+and code written against `ModelPort` and `ToolPort` alone drives them
+end to end. Here that code is a test, not a Koog application, so this
+module does not show a Koog app using Kait. That direction, an existing
+Koog `AIAgent` that owns the run and calls a `kait-api` capability from
+a graph node and a Koog tool, is proven in
+[`proofs/koog-host`](../koog-host/README.md), with a guarantee table
+naming what survives and what is lost. Not proven anywhere: a Kait agent
+(`createAgent` from `kait-core`) running on these ports, since this
+build forbids `kait-core`; Koog features applied to a Kait run; and any
+live provider, since every test uses a scripted executor. The gaps of
+the ports themselves are listed under
+[What the ports could not carry](#what-the-ports-could-not-carry).
 
 Direction: the proof runs one way only. A Kait-shaped strategy,
 written against `ModelPort` and `ToolPort`, runs over Koog primitives:
