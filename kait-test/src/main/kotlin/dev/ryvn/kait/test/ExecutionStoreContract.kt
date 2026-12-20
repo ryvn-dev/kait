@@ -489,6 +489,27 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `a decider the approver rule refuses leaves the approval pending`(): Unit = runBlocking {
+        store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
+        val asked = mutableListOf<Pair<ApprovalRecord, String>>()
+        val managersOnly: suspend (ApprovalRecord, String) -> Boolean = { approval, decider ->
+            asked += approval to decider
+            decider.startsWith("manager-")
+        }
+
+        val refused = conflictOf { store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "intern", approvers = managersOnly) }
+
+        assertEquals(ExecutionConflictReason.ApproverRefused, refused.reason)
+        assertEquals(ApprovalState.Pending, store.loadApproval(RUN, "ap-1")!!.state)
+        assertEquals(ApprovalState.Pending, second.loadApproval(RUN, "ap-1")!!.state)
+        assertEquals(listOf("ap-1" to "intern"), asked.map { it.first.approvalId to it.second })
+        assertEquals(binding, asked.single().first.binding)
+        val decided = store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "manager-bob", approvers = managersOnly)
+        assertEquals(ApprovalState.Approved, decided!!.state)
+        assertEquals("manager-bob", second.loadApproval(RUN, "ap-1")!!.decidedBy)
+    }
+
+    @Test
     public fun `a decided approval cannot be decided again`(): Unit = runBlocking {
         store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
         val denied = store.decideApproval(RUN, "ap-1", approved = false, decidedBy = "alice")

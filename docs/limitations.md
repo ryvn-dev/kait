@@ -107,6 +107,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
 - A `StepRecord.Failed` means the step threw or someone recorded a
   failure; Kait never claims the effect did not happen.
+- Without an approver rule, `decideApproval` lets anyone who can
+  call it decide an approval, the principal that requested the call
+  included. Pass the same rule to `decideApproval(..., approvers)` and
+  `callAfterApproval(..., approvers)` to refuse self-approval or
+  deciders outside the tenant (`ApproverRuleTest`).
 - Approval expiry is checked at the store's time, `ExecutionStore.now()`,
   which each store instance reads from its own clock. Processes on
   different hosts over one JDBC storage disagree by their clock skew,

@@ -388,7 +388,10 @@ returned and not recorded. Then, by the step's approval:
   `decideApproval` from any process.
 - Pending for this call: `Waiting` with the same approval.
 - Denied: the step is recorded as failed, and every call returns the
-  denial as a rejected `ApprovalCall.Done`.
+  denial as a rejected `ApprovalCall.Done`, whoever decided it.
+- Approved by a decider the call's approver rule refuses (see
+  below): not used; a new pending approval is requested and `Waiting`
+  returns it.
 - Approved and `permits` this call at the store's time
   (`ExecutionStore.now()`): the call goes through the `wrapToolCall`
   middleware, and where the tool's handler is called the approval is
@@ -399,6 +402,23 @@ returned and not recorded. Then, by the step's approval:
   own, and the result is recorded. A middleware that answers without
   calling the handler, or throws before it, starts no step: its
   answer is returned and not recorded, and the approval stays usable.
+
+Who may decide is the application's rule, a function of the pending
+approval and the decider's principal. Pass it to
+`decideApproval(runId, approvalId, approved, decidedBy, approvers)`,
+which refuses a decider the rule does not accept with
+`ExecutionConflictException` (`ApproverRefused`) and leaves the
+approval pending, and to `callAfterApproval(..., approvers)`, which
+asks it again before it uses the approval. Without a rule anyone may
+decide, the requester included:
+
+<!-- illustrative: a rule's shape; `directory` stands for the application's own role lookup (ApproverRuleTest runs a rule like it). -->
+```kotlin
+val notTheRequester: suspend (ApprovalRecord, String) -> Boolean = { approval, decider ->
+    decider != approval.binding.principal && directory.isManager(decider, approval.binding.tenant)
+}
+store.decideApproval(runId, approvalId, approved = true, decidedBy = manager, approvers = notTheRequester)
+```
 
 Approvals live in the execution store as records of their own, next
 to the run's steps, never inside the run's state. The step's approval

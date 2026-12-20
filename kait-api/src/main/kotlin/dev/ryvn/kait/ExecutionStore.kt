@@ -97,8 +97,31 @@ public interface ExecutionStore {
     /**
      * Approves or denies a pending, unexpired approval of a run that is not finished, once, and returns it; null when
      * the run has no such approval. An approval of a finished run conflicts with [ExecutionConflictReason.RunFinished].
+     * Anyone may decide; the overload with an approver rule refuses deciders the application does not accept.
      */
     public suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord?
+
+    /**
+     * [decideApproval] that first asks the application's [approvers] rule whether [decidedBy] may decide the pending
+     * approval: a decider the rule refuses gets [ExecutionConflictException] ([ExecutionConflictReason.ApproverRefused])
+     * and the approval stays pending. The rule sees the pending record, its binding included, so it can refuse the
+     * requesting principal or anyone outside the tenant. An approval that is not pending, or a run without it, is passed
+     * to [decideApproval] unasked, which reports it as that call does. Without a rule anyone may decide; pass the same
+     * rule to `callAfterApproval`, which checks it again before it uses the approval.
+     */
+    public suspend fun decideApproval(
+        runId: String,
+        approvalId: String,
+        approved: Boolean,
+        decidedBy: String,
+        approvers: suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean,
+    ): ApprovalRecord? {
+        val pending = loadApproval(runId, approvalId) ?: return null
+        if (pending.state == ApprovalState.Pending && !approvers(pending, decidedBy)) {
+            throw ExecutionConflictException(runId, ExecutionConflictReason.ApproverRefused, approvalId = approvalId)
+        }
+        return decideApproval(runId, approvalId, approved, decidedBy)
+    }
 
     /** Returns the approval [approvalId] of [runId], or null; a pending approval past its expiry reads as [ApprovalState.Expired]. */
     public suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord?
@@ -526,13 +549,17 @@ public enum class ExecutionConflictReason {
 
     /** The approval expired before this decision, or before the resumed run could use it. */
     ApprovalExpired,
+
+    /** The application's approver rule does not accept this decider for this approval, which stays pending. */
+    ApproverRefused,
 }
 
 /**
  * An [ExecutionStore] change was refused for [reason] and nothing was written (KAIT-E126); reload the run before
  * deciding again. Unlike other Kait exceptions its [outcome] depends on [reason]: `UnknownOutcome` for
- * [ExecutionConflictReason.StepOutcomeUnknown], `Rejected` for [ExecutionConflictReason.ApprovalDecided] and
- * [ExecutionConflictReason.ApprovalExpired], and `CheckpointFailure` for every other reason.
+ * [ExecutionConflictReason.StepOutcomeUnknown], `Rejected` for [ExecutionConflictReason.ApprovalDecided],
+ * [ExecutionConflictReason.ApprovalExpired] and [ExecutionConflictReason.ApproverRefused], and `CheckpointFailure` for
+ * every other reason.
  */
 @ExperimentalKaitApi
 public class ExecutionConflictException(
@@ -552,7 +579,9 @@ public class ExecutionConflictException(
     conflictMessage(runId, reason, expectedVersion, actualVersion, step, approvalId),
     outcome = when (reason) {
         ExecutionConflictReason.StepOutcomeUnknown -> RunOutcome.UnknownOutcome
-        ExecutionConflictReason.ApprovalDecided, ExecutionConflictReason.ApprovalExpired -> RunOutcome.Rejected
+        ExecutionConflictReason.ApprovalDecided, ExecutionConflictReason.ApprovalExpired,
+        ExecutionConflictReason.ApproverRefused,
+        -> RunOutcome.Rejected
         else -> RunOutcome.CheckpointFailure
     },
     code = "KAIT-E126",
@@ -595,6 +624,9 @@ private fun conflictMessage(
         ExecutionConflictReason.ApprovalExpired ->
             "Approval '$approvalId' of run '$runId' expired before it could be decided or used; nothing was applied. " +
                 "Request a new approval on current data, with a new expiresAt."
+        ExecutionConflictReason.ApproverRefused ->
+            "Approval '$approvalId' of run '$runId' may not be decided by this decider: the application's approver " +
+                "rule refused them, and the approval stays pending. Ask an approver the rule accepts to decide it."
     }
 }
 

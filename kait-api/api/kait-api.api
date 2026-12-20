@@ -440,6 +440,7 @@ public final class dev/ryvn/kait/ExecutionConflictReason : java/lang/Enum {
 	public static final field ApprovalDecided Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field ApprovalExists Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field ApprovalExpired Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field ApproverRefused Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field RunFinished Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field StaleVersion Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field StepCompleted Ldev/ryvn/kait/ExecutionConflictReason;
@@ -472,6 +473,7 @@ public final class dev/ryvn/kait/ExecutionGuarantees$Companion {
 public abstract interface class dev/ryvn/kait/ExecutionStore {
 	public abstract fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun failStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun listResumableRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -484,6 +486,7 @@ public abstract interface class dev/ryvn/kait/ExecutionStore {
 }
 
 public final class dev/ryvn/kait/ExecutionStore$DefaultImpls {
+	public static fun decideApproval (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun listResumableRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
@@ -560,6 +563,8 @@ public final class dev/ryvn/kait/KaitRun$Key : kotlin/coroutines/CoroutineContex
 public abstract class dev/ryvn/kait/KaitRunScope {
 	public fun <init> ()V
 	public abstract fun callAfterApproval (Ljava/lang/String;ILjava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun callAfterApproval (Ljava/lang/String;ILjava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun callAfterApproval$default (Ldev/ryvn/kait/KaitRunScope;Ljava/lang/String;ILjava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun childScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun durableStep (Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getModel ()Ldev/ryvn/kait/ModelPort;

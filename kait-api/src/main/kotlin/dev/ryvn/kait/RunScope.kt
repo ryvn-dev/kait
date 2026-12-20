@@ -157,7 +157,8 @@ public abstract class KaitRunScope<C> {
      *   processes only one starts it; the tool runs once with idempotency key `<runId>:<id>@<version>` unless it
      *   declares its own, and its result is recorded. A middleware that answers without calling the handler, or throws
      *   before it, starts no step: its answer is returned and not recorded, and the approval stays usable.
-     * Expiry is always checked at the store's time, [ExecutionStore.now]; the agent builder's clock is not read.
+     * Expiry is always checked at the store's time, [ExecutionStore.now]; the agent builder's clock is not read. This
+     * call lets anyone decide the approval; the overload with an approver rule restricts who may.
      * A recorded step returns its stored result without the tool or the gate running again. A step started but not
      * recorded (the process stopped between the call and saving its result) has an unknown outcome and throws
      * [ExecutionConflictException]; once the process that started it is gone (see [ExecutionStore.listResumableRuns]),
@@ -184,6 +185,35 @@ public abstract class KaitRunScope<C> {
         domainVersion: String,
         expiresAt: Instant,
     ): ApprovalCall
+
+    /**
+     * Experimental: [callAfterApproval] that uses an approval only when the application's [approvers] rule accepts
+     * whoever decided it, the same rule `ExecutionStore.decideApproval` takes. The rule is asked where the approval is
+     * read and again where the tool's handler is called. An approval approved by a decider the rule refuses is not used:
+     * a new pending approval is requested and [ApprovalCall.Waiting] returns it. A denial is final whoever decided it.
+     * A null [approvers] lets anyone decide, as the call without it does. A run scope that cannot check a rule throws
+     * UnsupportedOperationException for a non-null one.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun callAfterApproval(
+        id: String,
+        version: Int,
+        toolName: String,
+        arguments: JsonObject,
+        principal: String,
+        tenant: String,
+        domainVersion: String,
+        expiresAt: Instant,
+        approvers: (suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean)? = null,
+    ): ApprovalCall {
+        if (approvers != null) {
+            throw UnsupportedOperationException(
+                "This run scope cannot check an approver rule, so no approval was read or used; call " +
+                    "callAfterApproval on a run scope from Kait's runtime.",
+            )
+        }
+        return callAfterApproval(id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt)
+    }
 
     /**
      * Bounds [block] by [timeout]; expiry throws [KaitTimeoutException] (KAIT-E103) with `perModelCall = false`, the

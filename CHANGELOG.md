@@ -6,6 +6,19 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+### Added
+
+- Experimental approver rules: `ExecutionStore.decideApproval(...,
+  approvers)` asks the application's rule, a function of the pending
+  approval and the decider's principal, before it decides, and a
+  decider the rule refuses gets KAIT-E126 with the new reason
+  `ApproverRefused` while the approval stays pending.
+  `KaitRunScope.callAfterApproval(..., approvers)` asks the same rule
+  where the approval is read and where the tool's handler is called;
+  an approval decided by someone the rule refuses is not used and a
+  new one is requested. A denial stays final whoever decided it.
+  Without a rule anyone may decide, as before.
+
 ### Fixed
 
 - Two different tool operations no longer share an operation id, and

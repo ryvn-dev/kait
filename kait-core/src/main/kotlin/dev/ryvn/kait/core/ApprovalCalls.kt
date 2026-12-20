@@ -39,6 +39,9 @@ internal class ApprovalStep(
     val atHandler: (suspend () -> Unit)? = null,
 )
 
+/** The application's rule for who may decide an approval: the approval and the decider's principal. */
+internal typealias ApproverRule = suspend (ApprovalRecord, String) -> Boolean
+
 /** Runtime side of callAfterApproval; [gated] calls its hook after the gate allowed the call, and a hook result replaces the run. */
 internal class ApprovalCalls(
     private val gated: suspend (ToolCall, suspend (ToolCallRequest) -> ApprovalStep) -> ToolResult,
@@ -59,6 +62,7 @@ internal class ApprovalCalls(
         tenant: String,
         domainVersion: String,
         expiresAt: Instant,
+        approvers: ApproverRule?,
     ): ApprovalCall {
         val state = durable ?: throw KaitConfigurationException(
             "KAIT-E210",
@@ -76,14 +80,14 @@ internal class ApprovalCalls(
         var decision: Decision? = null
         var started = false
         val result = gated(ToolCall(callId, name, arguments)) { request ->
-            val decided = state.mutex.withLock { decide(state, step, callId, binding, request, expiresAt) }
+            val decided = state.mutex.withLock { decide(state, step, callId, binding, request, expiresAt, approvers) }
             decision = decided
             when (decided) {
                 is Decision.Settled -> ApprovalStep(decided.event, decided.result)
                 is Decision.Wait ->
                     ApprovalStep(null, ToolResult(callId, "Waiting for approval '${decided.approval.approvalId}'.", isError = true))
                 is Decision.Run -> ApprovalStep(OperationEvent.ApprovalGranted, null) {
-                    state.mutex.withLock { start(state, step, binding, request, decided.approval) }
+                    state.mutex.withLock { start(state, step, binding, request, decided.approval, approvers) }
                     started = true
                 }
             }
@@ -104,6 +108,7 @@ internal class ApprovalCalls(
         binding: ApprovalBinding,
         request: ToolCallRequest,
         expiresAt: Instant,
+        approvers: ApproverRule?,
     ): Decision {
         val stored = state.loadOrCreate()
         stored.stepRecord(step)?.let { record ->
@@ -114,7 +119,7 @@ internal class ApprovalCalls(
         val now = state.store.now()
         return when {
             approval != null && approval.state == ApprovalState.Denied -> deny(state, stored, step, callId, approval)
-            approval != null && approval.permits(binding, now) -> Decision.Run(approval)
+            approval != null && approval.permits(binding, now) && accepts(approvers, approval) -> Decision.Run(approval)
             approval != null && approval.state == ApprovalState.Pending && approval.binding == binding &&
                 now.isBefore(approval.expiresAt) -> Decision.Wait(approval)
             else -> {
@@ -149,11 +154,17 @@ internal class ApprovalCalls(
         binding: ApprovalBinding,
         request: ToolCallRequest,
         approval: ApprovalRecord,
+        approvers: ApproverRule?,
     ) {
         val stored = state.loadOrCreate()
         if (!approval.permits(binding, state.store.now())) {
             throw ExecutionConflictException(
                 state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
+            )
+        }
+        if (!accepts(approvers, approval)) {
+            throw ExecutionConflictException(
+                state.runId, ExecutionConflictReason.ApproverRefused, step = step, approvalId = approval.approvalId,
             )
         }
         state.version = state.store.startStep(
@@ -169,6 +180,10 @@ internal class ApprovalCalls(
         )
         withStatus(state, stored, RunStatus.Running)
     }
+
+    /** True without a rule; otherwise the rule's answer for whoever decided [approval]. */
+    private suspend fun accepts(approvers: ApproverRule?, approval: ApprovalRecord): Boolean =
+        approvers == null || approval.decidedBy?.let { approvers(approval, it) } == true
 
     private suspend fun deny(
         state: DurableRunState,

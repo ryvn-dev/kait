@@ -11,6 +11,7 @@ import dev.ryvn.kait.AgentSpec
 import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.AnswerRejectedException
 import dev.ryvn.kait.ApprovalCall
+import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.CheckpointException
 import dev.ryvn.kait.CheckpointVersioning
@@ -1826,7 +1827,22 @@ internal class LoopRunScope<C>(
         domainVersion: String,
         expiresAt: java.time.Instant,
     ): ApprovalCall = approvalCalls.call(
-        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt,
+        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers = null,
+    )
+
+    @ExperimentalKaitApi
+    override suspend fun callAfterApproval(
+        id: String,
+        version: Int,
+        toolName: String,
+        arguments: JsonObject,
+        principal: String,
+        tenant: String,
+        domainVersion: String,
+        expiresAt: java.time.Instant,
+        approvers: (suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean)?,
+    ): ApprovalCall = approvalCalls.call(
+        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers,
     )
 }
 
