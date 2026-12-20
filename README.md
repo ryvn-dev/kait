@@ -1019,10 +1019,12 @@ by setting `baseUrl` to the API root including `/v1`. For OpenAI keys
 that grant only the Responses API, pass `api = OpenAiApi.Responses`.
 Provider-specific options (for example `reasoningEffort` or arbitrary
 `extraBody` fields) live in the provider module and do not leak into
-core types. `extraBody` overrides optional fields such as `tool_choice` and
-`temperature`; structural fields (`model`, `messages`/`input`,
-`tools`, the structured-output format) are reserved and always
-written by Kait. Examples default to `gpt-6-luna`; Luna tool calling
+core types. Each top-level `extraBody` field replaces the whole field
+Kait sets by default, such as `tool_choice`, `temperature`,
+`reasoning` or `stream_options` (whose `include_usage` reports
+streamed usage to budgets); `model`, `stream` and `messages`/`input`
+are always Kait's, and `tools` and the structured-output format are
+Kait's whenever the request has them. Examples default to `gpt-6-luna`; Luna tool calling
 on Chat Completions needs `reasoningEffort = "none"`, which the
 runnable examples set.
 

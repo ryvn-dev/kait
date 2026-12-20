@@ -827,8 +827,11 @@ https://api.openai.com/v1; http://localhost:11434/v1 for Ollama);
 Kait appends /chat/completions or /responses. reasoningEffort =
 "none" is required
 for tool calling on some reasoning models (for example
-gpt-6-luna). extraBody merges arbitrary JSON fields into the
-request. Inject an HttpClient for proxies or custom engines.
+gpt-6-luna). Each top-level extraBody field replaces the whole
+field Kait sets by default (temperature, tool_choice, reasoning,
+store, stream_options); model, stream and messages/input are always
+Kait's, and tools and the structured-output format are Kait's
+whenever the request has them. Inject an HttpClient for proxies or custom engines.
 openAi returns OpenAiChatModel: call close() when done if you passed
 no httpClient. Provider options never appear in core types.
 

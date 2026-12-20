@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -56,6 +57,7 @@ class OpenAiRequestOptionsTest {
         strict: Boolean = true,
         extraBody: JsonObject = JsonObject(emptyMap()),
         schema: JsonObject = objectSchema,
+        reasoningEffort: String? = null,
     ): JsonObject {
         var captured = ""
         val engine = MockEngine { request ->
@@ -77,6 +79,7 @@ class OpenAiRequestOptionsTest {
             api = api,
             structuredOutputStrict = strict,
             extraBody = extraBody,
+            reasoningEffort = reasoningEffort,
             httpClient = HttpClient(engine) { expectSuccess = false },
         )
         model.complete(request(model, schema))
@@ -121,6 +124,44 @@ class OpenAiRequestOptionsTest {
         assertFalse(captureBody(schema = arraySchema).containsKey("response_format"))
         val responses = captureBody(api = OpenAiApi.Responses, schema = arraySchema)
         assertFalse(responses.containsKey("text"))
+    }
+
+    @Test
+    fun extraBodyReplacesWholeDefaultFieldsAndNeverTheFieldsTheRequestFills() = runTest {
+        val chat = captureBody(
+            reasoningEffort = "low",
+            extraBody = buildJsonObject {
+                put("temperature", 0.1)
+                put("reasoning_effort", "high")
+                put("model", "other")
+                put("stream", true)
+                put("messages", "from extraBody")
+                put("tools", "from extraBody")
+                put("response_format", "from extraBody")
+            },
+        )
+        assertEquals("0.1", chat["temperature"]!!.jsonPrimitive.content)
+        assertEquals("high", chat["reasoning_effort"]!!.jsonPrimitive.content)
+        assertEquals("m", chat["model"]!!.jsonPrimitive.content)
+        assertEquals("false", chat["stream"]!!.jsonPrimitive.content)
+        assertEquals("hi", chat["messages"]!!.jsonArray.single().jsonObject["content"]!!.jsonPrimitive.content)
+        assertEquals("t", chat["tools"]!!.jsonArray.single().jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("json_schema", chat["response_format"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+
+        val responses = captureBody(
+            api = OpenAiApi.Responses,
+            reasoningEffort = "low",
+            extraBody = buildJsonObject {
+                put("store", true)
+                put("reasoning", buildJsonObject { put("summary", "auto") })
+                put("text", buildJsonObject { put("verbosity", "low") })
+                put("input", "from extraBody")
+            },
+        )
+        assertEquals("true", responses["store"]!!.jsonPrimitive.content)
+        assertEquals(buildJsonObject { put("summary", "auto") }, responses["reasoning"])
+        assertEquals(setOf("format"), responses["text"]!!.jsonObject.keys)
+        assertEquals("hi", responses["input"]!!.jsonArray.single().jsonObject["content"]!!.jsonPrimitive.content)
     }
 
     @Test

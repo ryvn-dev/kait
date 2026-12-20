@@ -57,8 +57,12 @@ public enum class OpenAiApi {
 
 /**
  * OpenAI-compatible model at [baseUrl] (API root; the endpoint path is appended); a null or blank [apiKey] sends no
- * Authorization header, [extraBody] overrides optional request fields but not model/stream/messages/tools/format, and
- * [configureClient] applies only when [httpClient] is null. Some reasoning models need reasoningEffort = "none" for
+ * Authorization header, and [configureClient] applies only when [httpClient] is null. Each top-level [extraBody] field
+ * replaces the whole field Kait sets by default, never merging into it: `temperature`, `tool_choice`,
+ * `reasoning_effort` or `reasoning`, `store`, and on a stream `stream_options`, whose `include_usage` is how streamed
+ * usage reaches budgets. `model`, `stream` and `messages` or `input` are always Kait's; `instructions`, `tools` and the
+ * structured-output format (`response_format`, or the whole `text` object on Responses) are Kait's whenever the request
+ * has them, and an [extraBody] value goes through otherwise. Some reasoning models need reasoningEffort = "none" for
  * tool calling. Returns the [OpenAiChatModel], so a caller that passed no [httpClient] can [OpenAiChatModel.close] the
  * client it created.
  */
