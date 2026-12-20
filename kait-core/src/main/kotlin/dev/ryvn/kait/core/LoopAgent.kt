@@ -1538,12 +1538,17 @@ internal class LoopRunScope<C>(
             }
             throw e
         }
+        val encoded = try {
+            Json.encodeToJsonElement(serializer, result)
+        } catch (e: Exception) {
+            throw unencodableResult(state.runId, key, serializer, e)
+        }
         state.mutex.withLock {
             state.version = state.store.completeStep(
                 state.runId, key,
                 buildJsonObject {
                     put("v", 1)
-                    put("result", Json.encodeToJsonElement(serializer, result))
+                    put("result", encoded)
                 },
                 state.version,
             )
@@ -1591,8 +1596,23 @@ private fun undecodableResult(
     "Durable step '${step.id}' version ${step.version} of run '$runId' has a recorded result that cannot be read as " +
         "${serializer.descriptor.serialName}, so it was not returned and the step was not run again. durableStep " +
         "records {\"v\":1,\"result\":<value>}, the value encoded by the step's serializer, and $problem. Record a " +
-        "reconciled result in that shape. A recorded result is final: correct it in the store itself, or raise the " +
-        "step version only if running the step again is safe.",
+        "reconciled result in that shape. A recorded result is final: correct it in the store itself.",
+    cause,
+)
+
+@OptIn(ExperimentalKaitApi::class)
+private fun unencodableResult(
+    runId: String,
+    step: StepKey,
+    serializer: KSerializer<*>,
+    cause: Throwable,
+): KaitConfigurationException = KaitConfigurationException(
+    "KAIT-E132",
+    "Durable step '${step.id}' version ${step.version} of run '$runId' returned a value that " +
+        "${serializer.descriptor.serialName} cannot encode, so no result was recorded. The block ran and its effect " +
+        "may have happened, so the step stays started and is not run again (KAIT-E126 on the next call). Make the " +
+        "step return a value its serializer encodes, such as a finite number; then check the other system and record " +
+        "what you find with completeStep as {\"v\":1,\"result\":<value>} or with failStep.",
     cause,
 )
 

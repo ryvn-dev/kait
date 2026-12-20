@@ -145,11 +145,16 @@ store or runtime can be written against it alone.
   `callAfterApproval` runs a write tool only after a person approved
   that exact call, in whichever process resumes the run
   (docs/durable-steps.md, docs/stores.md). A step whose block throws
-  an unknown outcome (KAIT-E123) stays started, never failed; a
-  recorded result `durableStep` cannot read fails with
-  `KaitConfigurationException` KAIT-E132 instead of running the step
-  again; docs/durable-steps.md shows the payloads to record when
-  reconciling a step by hand.
+  an unknown outcome (KAIT-E123) stays started, never failed. Any
+  other exception from the block is recorded as the step's failure
+  and rethrown later as `DurableStepFailedException` (KAIT-E127),
+  though Kait does not know whether the block's effect happened:
+  check the other system, then reconcile. A result the step's
+  serializer cannot encode fails with `KaitConfigurationException`
+  KAIT-E132 and leaves the step started; a recorded result
+  `durableStep` cannot read fails with KAIT-E132 instead of running
+  the step again; docs/durable-steps.md shows the payloads to record
+  when reconciling a step by hand.
 - Experimental stores and run observation: `ConversationStore`
   (compare-and-set saves); `ExecutionStore` (run snapshots, step
   records and approvals, written with compare-and-set so a stale view
@@ -284,6 +289,10 @@ main ones:
 - Child run scopes key tool calls by the root scope's operation ids
   (`runId:step:index`), so two child scopes that name the same step
   and index repeat one call under one idempotency key.
+- A `ToolResult` with outcome `Unknown` that a `durableStep` block
+  returns (from `tools.call`, say) is recorded as the step's
+  completed value; check `ToolResult.outcome` in the block and throw
+  `UnknownToolOutcomeException` to leave the step started instead.
 - `OpenAiChatModel` retries without the native response format only
   in `complete`; `stream` surfaces the provider's 400 instead.
 - Binary compatibility between 0.x releases is not promised;

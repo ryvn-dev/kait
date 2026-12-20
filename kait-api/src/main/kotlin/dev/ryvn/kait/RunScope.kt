@@ -52,14 +52,22 @@ public abstract class KaitRunScope<C> {
 
     /**
      * Experimental durable step: records intent in the execution store before
-     * running [block], then its confirmed result or failure. A completed step
+     * running [block], then the value it returned or its failure. A completed step
      * returns the stored result without running [block] again; a failed step
      * rethrows [DurableStepFailedException]; a step left started has an unknown
      * outcome and throws [ExecutionConflictException] instead of running again.
-     * Cancellation mid-block, or a [KaitException] with outcome `UnknownOutcome`
-     * from it, leaves the step started. A recorded result that is not
-     * `{"v":1,"result":<value>}` with a value [serializer] decodes throws
-     * [KaitConfigurationException] KAIT-E132 without running [block]. Requires a
+     * Any other exception [block] throws is recorded as the step's failure, though
+     * Kait does not know whether the block's effect happened: check the other
+     * system, then reconcile. Cancellation mid-block, or a [KaitException] with
+     * outcome `UnknownOutcome` from it, leaves the step started. A [ToolResult]
+     * with outcome [ToolCallOutcome.Unknown], from [ToolPort.call] for example,
+     * is a returned value, not a throw: whatever the block returns from it is
+     * recorded as the step's completed value, so check [ToolResult.outcome] in the
+     * block and throw [UnknownToolOutcomeException] to leave the step started. A
+     * value [serializer] cannot encode throws [KaitConfigurationException]
+     * KAIT-E132 and leaves the step started, since its effect may have happened.
+     * A recorded result that is not `{"v":1,"result":<value>}` with a value
+     * [serializer] decodes throws KAIT-E132 without running [block]. Requires a
      * scope opened with an execution store and a stable run id.
      */
     @ExperimentalKaitApi

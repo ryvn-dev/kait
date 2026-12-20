@@ -133,7 +133,9 @@ public interface ToolPort {
      * with its caller goes to the [InterruptedWriteRecorder] in the caller's context as Unknown, and
      * the cancellation is rethrown. On a run scope's port, one step and index name one call: calling
      * it again with the same tool and arguments repeats that call with the same key, and naming a
-     * different tool or different arguments throws [KaitConfigurationException] KAIT-E215.
+     * different tool or different arguments throws [KaitConfigurationException] KAIT-E215. Inside
+     * [KaitRunScope.durableStep], an Unknown result is returned, not thrown, so what the block returns
+     * from it is recorded as the step's completed value; the caller must check [ToolResult.outcome].
      */
     public suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult
 }

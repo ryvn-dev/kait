@@ -6,6 +6,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -23,7 +24,9 @@ class RecordedFailureMessageTest {
         assertEquals("KAIT-E127", failure.code)
         assertEquals(RunOutcome.ToolFailure, failure.outcome)
         assertTrue(failure.message!!.contains("card declined"), failure.message)
-        assertTrue(failure.message!!.contains("new step id or version"), failure.message)
+        assertTrue(failure.message!!.contains("does not know whether its effect happened"), failure.message)
+        assertTrue(failure.message!!.contains("check the other system, then reconcile"), failure.message)
+        assertFalse(failure.message!!.contains("new step id"), failure.message)
     }
 }
 

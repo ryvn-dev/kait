@@ -8,6 +8,7 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -192,5 +194,81 @@ class DurableStepRecordingTest {
         assertTrue(suppressed is ExecutionConflictException, suppressed.toString())
         assertEquals(ExecutionConflictReason.StaleVersion, suppressed.reason)
         assertTrue(store.loadRun("run-s")!!.stepRecord(StepKey("pay", 1)) is StepRecord.Started)
+    }
+
+    @Test
+    fun `a block that throws is recorded failed and the failure says its effect is unknown`() = runTest {
+        val store = InMemoryExecutionStore()
+        var runs = 0
+        assertFailsWith<IOException> {
+            agent().runScope(store, "run-t") {
+                durableStep<String>("charge", 1) { runs++; throw IOException("read timed out after the charge was sent") }
+            }
+        }
+        assertIs<StepRecord.Failed>(store.loadRun("run-t")!!.stepRecord(StepKey("charge", 1)))
+        val failure = assertFailsWith<DurableStepFailedException> {
+            agent().runScope(store, "run-t") { durableStep<String>("charge", 1) { runs++; "charged" } }
+        }
+        assertEquals(1, runs)
+        val message = failure.message!!
+        assertTrue("read timed out after the charge was sent" in message, message)
+        assertTrue("does not know whether its effect happened" in message, message)
+        assertTrue("check the other system" in message, message)
+        assertFalse("new step id" in message, message)
+        assertFalse("version to try again" in message, message)
+        val conflict = assertFailsWith<ExecutionConflictException> {
+            store.completeStep("run-t", StepKey("charge", 1), envelope(JsonPrimitive("charged")), store.loadRun("run-t")!!.run.version)
+        }
+        assertEquals(ExecutionConflictReason.StepFailed, conflict.reason)
+        assertFalse("new step id" in conflict.message!!, conflict.message)
+        assertTrue("check the other system" in conflict.message!!, conflict.message)
+    }
+
+    @Test
+    fun `a result its serializer cannot encode fails with KAIT-E132 and leaves the step started`() = runTest {
+        val store = InMemoryExecutionStore()
+        var effects = 0
+        val failure = assertFailsWith<KaitConfigurationException> {
+            agent().runScope(store, "run-e") { durableStep<Double>("price", 1) { effects++; Double.NaN } }
+        }
+        assertEquals("KAIT-E132", failure.code)
+        assertIs<SerializationException>(failure.cause)
+        val message = failure.message!!
+        assertTrue("'price' version 1 of run 'run-e'" in message, message)
+        assertTrue("cannot encode" in message, message)
+        assertFalse("new step id" in message, message)
+        assertIs<StepRecord.Started>(store.loadRun("run-e")!!.stepRecord(StepKey("price", 1)))
+        val resumed = assertFailsWith<ExecutionConflictException> {
+            agent().runScope(store, "run-e") { durableStep<Double>("price", 1) { effects++; 1.0 } }
+        }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, resumed.reason)
+        assertEquals(1, effects)
+    }
+
+    @Test
+    fun `an unknown tool result returned from a durable step is recorded as its completed value`() = runTest {
+        val store = InMemoryExecutionStore()
+        var charges = 0
+        val agent = createAgent {
+            model = FakeModel.scripted("x")
+            tools {
+                writeTool<PayInput>("pay", "Pay an order", allow = { _, _ -> ToolDecision.Allow }) { _, _, _ ->
+                    charges++
+                    throw IOException("connection reset after the charge was sent")
+                }
+            }
+        }
+        val pay = ToolCall("c1", "pay", buildJsonObject { put("id", "o-1") })
+        val first = agent.runScope(store, "run-k") {
+            durableStep<String>("pay", 1) { tools.call(pay, step = 0, index = 0).outcome.name }
+        }
+        assertEquals(ToolCallOutcome.Unknown.name, first)
+        val record = assertIs<StepRecord.Completed>(store.loadRun("run-k")!!.stepRecord(StepKey("pay", 1)))
+        assertEquals(envelope(JsonPrimitive(ToolCallOutcome.Unknown.name)), record.result)
+        val resumed = agent.runScope(store, "run-k") {
+            durableStep<String>("pay", 1) { tools.call(pay, step = 0, index = 0).outcome.name }
+        }
+        assertEquals(ToolCallOutcome.Unknown.name, resumed)
+        assertEquals(1, charges)
     }
 }

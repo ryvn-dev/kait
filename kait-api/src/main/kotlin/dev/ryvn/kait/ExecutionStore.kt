@@ -53,7 +53,11 @@ public interface ExecutionStore {
     /** Records the confirmed [result] of [step], keeping its intent, and returns the new version; an identical result already recorded returns the version that recorded it. */
     public suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long
 
-    /** Records that [step] failed with no effect, as confirmed by the application, and returns the new version; an identical error already recorded returns the version that recorded it. */
+    /**
+     * Records that [step] failed and returns the new version; an identical error already recorded returns the version
+     * that recorded it. `durableStep` calls it when its block threw, without knowing whether the block's effect
+     * happened; an application reconciling a started step calls it once the other system confirmed no effect.
+     */
     public suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long
 
     /**
@@ -221,7 +225,11 @@ public sealed class StepRecord {
             "Completed(step=$step, intent=$intent, result=$result, runVersion=$runVersion)"
     }
 
-    /** Confirmed failure with no effect; final for this step key. */
+    /**
+     * Recorded failure; final for this step key. Written by `durableStep` when its block threw, so the effect may or
+     * may not have happened; by `callAfterApproval` when the approver denied the call, which never ran; or by the
+     * application with [ExecutionStore.failStep].
+     */
     public class Failed(
         /** The step that failed. */
         override val step: StepKey,
@@ -521,8 +529,9 @@ private fun conflictMessage(
             "$stepName already completed with a recorded result; this change was not applied. Use the stored result " +
                 "from loadRun, or use a new step id or version for new work."
         ExecutionConflictReason.StepFailed ->
-            "$stepName already failed with a recorded error; this change was not applied. Use a new step id or version " +
-                "to try again."
+            "$stepName already failed with a recorded error, which is final; this change was not applied. When " +
+                "durableStep recorded it, the block threw and Kait does not know whether its effect happened: check " +
+                "the other system, then reconcile."
         ExecutionConflictReason.ApprovalExists ->
             "Run '$runId' already has approval '$approvalId'; this request was not applied. Use a new approval id."
         ExecutionConflictReason.ApprovalDecided ->

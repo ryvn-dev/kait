@@ -218,8 +218,8 @@ public class AnswerRejectedException(
  * outside it), KAIT-E207 and E209 to E214 and E216 for setup rejected before it
  * runs (schema root, tool retry without a key, history without a checkpointer, external write without allow, unsendable
  * content part, tool name, retry settings, agent builder settings), KAIT-E215 for a run scope operation id reused
- * for a different call, and KAIT-E132 for a durable step whose recorded result cannot be read. See the error table in
- * DESIGN.md.
+ * for a different call, and KAIT-E132 for a durable step whose recorded result cannot be read or whose result cannot be
+ * encoded. See the error table in DESIGN.md.
  */
 public class KaitConfigurationException(
     override val code: String,
@@ -279,7 +279,11 @@ public class UnknownToolOutcomeException(
     cause: Throwable? = null,
 ) : KaitException(message, cause, RunOutcome.UnknownOutcome, "KAIT-E123")
 
-/** A durable step already failed with no effect, as recorded in the execution store (KAIT-E127). */
+/**
+ * A durable step has a recorded failure in the execution store (KAIT-E127), so it is not run again. When `durableStep`
+ * recorded it, the block threw and Kait does not know whether its effect happened: check the other system, then
+ * reconcile.
+ */
 @ExperimentalKaitApi
 public class DurableStepFailedException(
     /** Run the step belongs to. */
@@ -290,7 +294,8 @@ public class DurableStepFailedException(
     public val recordedMessage: String,
 ) : KaitException(
     "Durable step '${step.id}' version ${step.version} of run '$runId' already failed: $recordedMessage " +
-        "It is not run again; use a new step id or version to try again.",
+        "It is not run again. When durableStep recorded this failure, the block threw and Kait does not know " +
+        "whether its effect happened: check the other system, then reconcile.",
     outcome = RunOutcome.ToolFailure,
     code = "KAIT-E127",
 )
