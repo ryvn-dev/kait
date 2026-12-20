@@ -406,7 +406,9 @@ already done are not undone. The run timeout still surfaces as
 KaitTimeoutException. toolOutputLimitMiddleware(maxChars, perTool,
 onOverflow = ToolOutputOverflow.Truncate): trims the result the
 model sees, with a notice; ToolOutputOverflow.ErrorResult replaces
-it with an error result. Both act at
+it with an error result. A completed write's over-limit output stays
+successful in both modes, with a notice that the write completed and
+no request to call it again. Both act at
 the tool boundary, not on model output.
 
 There is no approval middleware. A check on one write tool is its

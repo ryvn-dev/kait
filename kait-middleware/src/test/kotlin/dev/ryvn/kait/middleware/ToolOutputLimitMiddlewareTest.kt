@@ -4,7 +4,10 @@ import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.createAgent
@@ -283,6 +286,74 @@ class ToolOutputLimitMiddlewareTest {
         val events = agent.stream("go").toList()
         assertTrue(AgentEvent.ToolFinished("call_1", "lookup", truncated("xxxx", 20), isError = false) in events)
         assertIs<AgentEvent.Completed>(events.last())
+    }
+
+    private fun payAgainAfterAnError(): FakeModel = FakeModel { request ->
+        val outputs = request.messages.filterIsInstance<Message.ToolOutput>()
+        if (outputs.isEmpty() || (outputs.last().isError && outputs.size < 2)) {
+            ModelResponse(
+                Message.Assistant("", listOf(ToolCall("call_${outputs.size}", "pay", city))),
+                Usage(1, 1),
+                FinishReason.ToolCalls,
+            )
+        } else {
+            ModelResponse(Message.Assistant("Done."), Usage(1, 1))
+        }
+    }
+
+    @Test
+    fun `an over-limit completed write stays successful and never invites a second write`() = runTest {
+        for (mode in ToolOutputOverflow.entries) {
+            val model = payAgainAfterAnError()
+            val keys = mutableListOf<String>()
+            val agent = createAgent {
+                this.model = model
+                tools {
+                    writeTool<CityInput>(
+                        "pay", "Pay",
+                        allow = { _, _ -> ToolDecision.Allow },
+                        idempotencyKey = RepeatIsNewWrite,
+                    ) { _, _, key ->
+                        keys += key
+                        "paid; receipt " + "x".repeat(500)
+                    }
+                }
+                middleware { use(toolOutputLimitMiddleware(100, onOverflow = mode)) }
+            }
+            val events = agent.stream("pay").toList()
+            val finished = events.filterIsInstance<AgentEvent.ToolFinished>()
+            val seen = model.requests[1].messages.filterIsInstance<Message.ToolOutput>().single()
+            assertEquals(1, keys.size, "$mode ran the completed write again")
+            assertEquals(listOf(ToolCallOutcome.Completed), finished.map { it.outcome }, "$mode")
+            assertEquals(listOf(false), finished.map { it.isError }, "$mode")
+            assertEquals(false, seen.isError, "$mode")
+            assertTrue("completed" in seen.text && "514 characters" in seen.text, "$mode: ${seen.text}")
+            assertTrue("Do not call it again" in seen.text, "$mode: ${seen.text}")
+            assertTrue("narrower" !in seen.text && "Narrow" !in seen.text, "$mode: ${seen.text}")
+        }
+    }
+
+    @Test
+    fun `an over-limit write error keeps its outcome and does not ask for a narrower request`() = runTest {
+        val model = lookupThenReply()
+        val events = createAgent {
+            this.model = model
+            tools {
+                writeTool<CityInput>(
+                    "lookup", "Book",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { input, _ -> "book:${input.city}" },
+                ) { _, _, _ -> error("connection reset " + "e".repeat(300)) }
+            }
+            middleware { use(toolOutputLimitMiddleware(150, onOverflow = ToolOutputOverflow.ErrorResult)) }
+        }.stream("go").toList()
+        val finished = events.filterIsInstance<AgentEvent.ToolFinished>().single()
+        assertEquals(ToolCallOutcome.Unknown, finished.outcome)
+        assertTrue(finished.isError)
+        val seen = lastToolResult(model)
+        assertTrue(seen.isError)
+        assertTrue(seen.text.startsWith("Error: KAIT-E123: Tool 'lookup' outcome is unknown for intent 'book:A'"), seen.text)
+        assertTrue("[Output truncated:" in seen.text && "Narrow" !in seen.text, seen.text)
     }
 
     @Test

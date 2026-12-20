@@ -332,7 +332,10 @@ built on `kait-api` alone.
 - `toolTimeoutMiddleware` (an error result for the model by default,
   or `ToolTimeoutException`, KAIT-E113) and
   `toolOutputLimitMiddleware` (truncate or error), each with per-tool
-  overrides.
+  overrides. A write whose call completed stays successful under the
+  output limit in both modes, with a notice that the write completed
+  and no request to call it again, so a model that follows the notice
+  does not write twice.
 - `listenerMiddleware(AgentListener)`: run, model-call and tool-call
   records; a failing listener does not change the run unless
   `ListenerFailureBehavior.Throw` is set.

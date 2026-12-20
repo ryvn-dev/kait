@@ -153,7 +153,8 @@ suspend fun main() {
   maxCost, pricing)` (soft ceiling, can overshoot by one model call; withBudget(...) { ... } shares one ceiling across invokes),
   `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
   stream() the output check fires after tokens were delivered),
-  `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`,
+  `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`
+  (a completed write's over-limit output stays successful, never an error),
   `listenerMiddleware(AgentListener)`,
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no
   second compaction in a run while still over the trigger; its

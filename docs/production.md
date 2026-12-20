@@ -265,7 +265,7 @@ you assemble the modules yourself. Their exceptions, `GuardrailTripwireException
 | `inputGuardrailMiddleware(name) { text -> }` | `kait-middleware` | — | `GuardrailTripwireException` before any model call |
 | `outputGuardrailMiddleware(name) { text -> }` | `kait-middleware` | — | `GuardrailTripwireException` |
 | `toolTimeoutMiddleware(timeout, perTool)` | `kait-middleware` | `onTimeout = ErrorResult` | error result the model sees, or `ToolTimeoutException` |
-| `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result |
+| `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result; a completed write stays successful |
 | `listenerMiddleware(listener)` | `kait-middleware` | — | observes only |
 | `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`; the run's `maxRetries` and `modelCallTimeout` | older history replaced by one summary |
 
@@ -413,7 +413,12 @@ notice asking for a narrower request; it does not bound what the
 tool fetches, and `onOverflow = ToolOutputOverflow.ErrorResult`
 replaces oversized output with an error result. Error results are
 always truncated, in both modes, and the truncation notice itself
-can push the text past `maxChars`.
+can push the text past `maxChars`. A write tool whose call completed
+is never turned into an error: in both modes its result stays
+successful (`outcome = Completed`), truncated (`Truncate`) or replaced
+(`ErrorResult`) by a notice that the write completed and its output
+was too large, and neither notice nor a truncated write error asks
+the model to call the tool again (`ToolOutputLimitMiddlewareTest`).
 
 The gate, not middleware, is the authorization boundary: a
 `wrapToolCall` can short-circuit a call it was allowed to see, but
@@ -611,6 +616,11 @@ A write tool runs more than once in these cases:
 | A client retries a turn that failed after the write: a provider error, a timeout, or a crash before the turn's history was saved (history is saved at turn end) | the whole turn | new: `invoke`, and `stream` without a run id, mint a new run id on every call | the same, when derived from the same input |
 | Two turns on one conversation run at once | both turns, and both writes take effect; one history save fails with KAIT-E124 and that turn's messages are not saved (`SqliteConcurrentConversationTurnsTest`) | different: two run ids | the same, when the inputs match |
 | A plain `tools.call(...)` in a run scope, after a restart or from two processes running the same store run id (`TwoProcessTest`); also calling it again with the same step and index in one scope | the call: nothing about it is recorded | refused before it runs (KAIT-E218) when the scope has an execution store and the call is outside `durableStep`; otherwise the same, since the run id is yours and `<run id>:<step>:<index>` repeats | the same |
+
+A write that completed is not reported as failed, so the model is
+not invited to repeat it: `toolOutputLimitMiddleware` keeps a
+completed write successful whatever the size of its output, with a
+notice that says the write happened (`ToolOutputLimitMiddlewareTest`).
 
 When the key changes, a system that drops repeated keys cannot tell
 the repeat from a new write. Give a write tool a key derived from the

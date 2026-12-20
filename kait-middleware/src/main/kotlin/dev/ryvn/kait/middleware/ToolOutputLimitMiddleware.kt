@@ -4,10 +4,18 @@ import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolResult
 
-/** What [toolOutputLimitMiddleware] does with over-limit success output: `Truncate` shortens it with a notice, `ErrorResult` replaces it with an error result. */
+/**
+ * What [toolOutputLimitMiddleware] does with a read tool's over-limit success output: `Truncate` shortens it with a
+ * notice, `ErrorResult` replaces it with an error result. A write's output is never turned into an error.
+ */
 public enum class ToolOutputOverflow { Truncate, ErrorResult }
 
-/** Caps tool result text at [maxChars] characters ([perTool] overrides by tool name; all limits must be positive); error results are always truncated, and the truncation notice can push text past the limit. */
+/**
+ * Caps tool result text at [maxChars] characters ([perTool] overrides by tool name; all limits must be positive);
+ * error results are always truncated, and the truncation notice can push text past the limit. A write tool whose
+ * call completed stays successful in both modes: its text is truncated (`Truncate`) or replaced (`ErrorResult`) by a
+ * notice that the write completed and its output was too large, never an invitation to call it again.
+ */
 public fun <C> toolOutputLimitMiddleware(
     maxChars: Int,
     perTool: Map<String, Int> = emptyMap(),
@@ -34,8 +42,25 @@ internal class ToolOutputLimitMiddleware<C>(
         val limit = perTool[request.name] ?: maxChars
         val size = result.text.length
         if (size <= limit) return result
+        val writes = request.tool.writes
+        if (writes && !result.isError) {
+            return result.withText(
+                if (onOverflow == ToolOutputOverflow.Truncate) {
+                    val (kept, end) = head(result.text, limit)
+                    kept + "\n\n[Output truncated: the write completed; its output has $size characters and only the " +
+                        "first $end are shown. Do not call it again to see the rest.]"
+                } else {
+                    "Tool '${request.name}' completed its write, but its output of $size characters is over the " +
+                        "limit of $limit and is not shown. Do not call it again to see the output."
+                },
+            )
+        }
         if (result.isError || onOverflow == ToolOutputOverflow.Truncate) {
-            return result.withText(truncate(result.text, limit))
+            val (kept, end) = head(result.text, limit)
+            val advice = if (writes) "" else " Narrow the request to see the rest."
+            return result.withText(
+                kept + "\n\n[Output truncated: the tool returned $size characters and only the first $end are shown.$advice]",
+            )
         }
         return ToolResult(
             result.toolCallId,
@@ -45,10 +70,8 @@ internal class ToolOutputLimitMiddleware<C>(
         )
     }
 
-    private fun truncate(text: String, limit: Int): String {
+    private fun head(text: String, limit: Int): Pair<String, Int> {
         val end = if (text[limit - 1].isHighSurrogate()) limit - 1 else limit
-        return text.substring(0, end) +
-            "\n\n[Output truncated: the tool returned ${text.length} characters and only the first $end " +
-            "are shown. Narrow the request to see the rest.]"
+        return text.substring(0, end) to end
     }
 }
