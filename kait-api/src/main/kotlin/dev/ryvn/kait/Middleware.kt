@@ -254,7 +254,7 @@ public class MiddlewareBuilder<C> internal constructor() {
 @SubclassOptInRequired(ExperimentalKaitApi::class)
 public abstract class KaitRun(
     /** Id of this run, the same as [AgentResult.runId]. */
-    public val id: String,
+    public val runId: String,
 ) : AbstractCoroutineContextElement(KaitRun) {
     @ExperimentalKaitApi
     /** Experimental: per-run attribute bag for middleware state. */

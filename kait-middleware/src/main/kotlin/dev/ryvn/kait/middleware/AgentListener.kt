@@ -189,7 +189,7 @@ internal class ListenerMiddleware<C>(
         return response
     }
 
-    private suspend fun runId(): String = currentCoroutineContext()[KaitRun]?.id ?: ""
+    private suspend fun runId(): String = currentCoroutineContext()[KaitRun]?.runId ?: ""
 
     private suspend fun attemptsSince(before: Int): Int =
         ((currentCoroutineContext()[KaitRun]?.providerAttemptCount() ?: before) - before)

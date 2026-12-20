@@ -139,7 +139,7 @@ Lower-level types a reusable middleware may meet:
   `idempotencyKey` when the tool declares none. Pass it to
   `handler` unchanged: a changed copy fails the run with `KAIT-E119`,
   because the gate approved the original.
-- `currentCoroutineContext()[KaitRun]` is the per-run scope: `id`, a
+- `currentCoroutineContext()[KaitRun]` is the per-run scope: `runId`, a
   mutable `attributes` map shared by every middleware in the run, and
   `counter(name)`. Prefix your keys so they cannot collide with
   another middleware's.

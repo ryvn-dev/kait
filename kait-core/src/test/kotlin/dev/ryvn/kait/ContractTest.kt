@@ -120,7 +120,7 @@ class ContractTest {
             middleware {
                 wrapToolCall { request, handler ->
                     keys += request.idempotencyKey
-                    seenRunId = currentCoroutineContext()[KaitRun]?.id ?: ""
+                    seenRunId = currentCoroutineContext()[KaitRun]?.runId ?: ""
                     handler(request)
                 }
             }

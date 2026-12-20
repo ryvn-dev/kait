@@ -49,5 +49,5 @@ public class ConversationStoreCheckpointer(
     }
 
     private suspend fun runKey(conversationId: String): RunKey =
-        RunKey(currentCoroutineContext()[KaitRun]?.id, conversationId)
+        RunKey(currentCoroutineContext()[KaitRun]?.runId, conversationId)
 }

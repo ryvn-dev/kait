@@ -737,7 +737,7 @@ internal class LoopAgent<C>(
             committedResult = result!!
                 .withMessages(messages.toList())
                 .withUsage(usage)
-                .withRunId(run?.id ?: "")
+                .withRunId(run?.runId ?: "")
                 .withProviderAttempts(run?.providerAttemptCount() ?: 0)
             if (conversationId != null && checkpointer != null) {
                 try {
@@ -857,7 +857,7 @@ internal class LoopAgent<C>(
             .withText(finalText)
             .withMessages(messages.toList())
             .withUsage(usage)
-            .withRunId(run?.id ?: "")
+            .withRunId(run?.runId ?: "")
             .withProviderAttempts(run?.providerAttemptCount() ?: 0)
         return finalResult
     }
@@ -1015,7 +1015,7 @@ internal class LoopAgent<C>(
         visibleTools: Set<String>? = null,
         step: Int = 0,
     ): List<ToolResult> {
-        val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
+        val runId = currentCoroutineContext()[KaitRun]?.runId ?: ""
         fun operationId(index: Int): String = operationIdFor(runId, step, index)
         if (calls.size == 1) {
             return listOf(
@@ -1201,7 +1201,7 @@ internal class LoopAgent<C>(
             val next = handler
             handler = { req -> mw.wrapToolCall(req, context, next) }
         }
-        val runId = currentCoroutineContext()[KaitRun]?.id ?: ""
+        val runId = currentCoroutineContext()[KaitRun]?.runId ?: ""
         val request = ToolCallRequest(call, tool).withRunId(runId).withOperationId(operationId)
         val result = try {
             val approval = when (val gate = enforcePolicyGate(request, tool, context)) {
@@ -1597,13 +1597,13 @@ internal class DurableRunState(
 
 @OptIn(ExperimentalKaitApi::class)
 internal class LoopRun(
-    id: String,
+    runId: String,
     private val modelCalls: RunModelCalls? = null,
     val providerAttempts: AtomicInteger = AtomicInteger(0),
-) : KaitRun(id) {
+) : KaitRun(runId) {
     @ExperimentalKaitApi
     override suspend fun callModel(request: ModelRequest): ModelResponse =
-        (modelCalls ?: throw RunModelCalls.outsideRun(id)).call(request, id)
+        (modelCalls ?: throw RunModelCalls.outsideRun(runId)).call(request, runId)
 
     override fun providerAttemptCount(): Int = providerAttempts.get()
 }
