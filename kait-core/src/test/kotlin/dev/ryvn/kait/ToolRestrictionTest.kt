@@ -225,7 +225,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<RestrictionInput>("work", "Work", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
+                writeTool<RestrictionInput>("work", "Work", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.value }) { _, _, _ -> executed++; "ok" }
             }
             middleware {
                 wrapToolCall { request, handler ->
@@ -250,7 +250,7 @@ class GateFreezeTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<RestrictionInput>("work", "Work", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.value }) { _ -> executed++; "ok" }
+                writeTool<RestrictionInput>("work", "Work", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> input.value }) { _, _, _ -> executed++; "ok" }
             }
         }
         assertEquals("done", agent.invoke("go").text)

@@ -380,48 +380,11 @@ public class ToolsBuilder<C> public constructor() {
     @OptIn(ExperimentalSerializationApi::class)
     /**
      * Registers a write tool; [allow] is required and denials never execute, and [idempotencyKey] is required: a
-     * function deriving a stable key from the input and context, or [RepeatIsNewWrite]. The handler receives the
-     * input and the run context.
-     */
-    public inline fun <reified Input> writeTool(
-        name: String,
-        description: String,
-        noinline allow: suspend (Input, C) -> ToolDecision,
-        noinline idempotencyKey: (Input, C) -> String,
-        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
-        parallel: Boolean = false,
-        noinline handler: suspend (Input, C) -> String,
-    ) {
-        registerWriteTool(
-            name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel,
-        ) { input, context, _ -> handler(input, context) }
-    }
-
-    @OptIn(ExperimentalSerializationApi::class)
-    /**
-     * Registers a write tool; [allow] is required and denials never execute, and [idempotencyKey] is required: a
-     * function deriving a stable key from the input and context, or [RepeatIsNewWrite]. The handler receives only
-     * the input.
-     */
-    public inline fun <reified Input> writeTool(
-        name: String,
-        description: String,
-        noinline allow: suspend (Input, C) -> ToolDecision,
-        noinline idempotencyKey: (Input, C) -> String,
-        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
-        parallel: Boolean = false,
-        noinline handler: suspend (Input) -> String,
-    ) {
-        registerWriteTool(
-            name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel,
-        ) { input, _, _ -> handler(input) }
-    }
-
-    @OptIn(ExperimentalSerializationApi::class)
-    /**
-     * Registers a write tool; [allow] is required and denials never execute, and [idempotencyKey] is required: a
-     * function deriving a stable key from the input and context, or [RepeatIsNewWrite]. The handler receives the
-     * input, the run context, and the call's idempotency key, to pass on to the system it writes to.
+     * function deriving a stable key from the input and context, or [RepeatIsNewWrite]. The handler always receives
+     * the input, the run context, and the call's idempotency key, to pass on to the system it writes to: the derived
+     * key, the same on every [ToolRetryPolicy.Transient] attempt, or under [RepeatIsNewWrite] the operation id.
+     * There is no handler shape without the key; write `{ input, context, _ -> }` only where the other system
+     * cannot take one.
      */
     public inline fun <reified Input> writeTool(
         name: String,

@@ -62,7 +62,7 @@ fun orderAgent(chatModel: ChatModel, orders: OrderStore): Agent<Caller> = create
                 if (caller.isAdmin) ToolDecision.Allow else ToolDecision.Deny("only admins can cancel orders")
             },
             idempotencyKey = RepeatIsNewWrite,
-        ) { input, _ -> orders.ensureCancelled(input.orderId) }
+        ) { input, _, _ -> orders.ensureCancelled(input.orderId) }
     }
     middleware {
         use(budgetMiddleware(maxTokens = 20_000))

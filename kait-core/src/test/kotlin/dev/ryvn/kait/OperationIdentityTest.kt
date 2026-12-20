@@ -78,7 +78,7 @@ class OperationIdentityTest {
                     "charge", "Charge",
                     allow = { _, _ -> ToolDecision.Allow },
                     idempotencyKey = RepeatIsNewWrite,
-                ) { _ ->
+                ) { _, _, _ ->
                     executions.incrementAndGet()
                     throw IOException("response lost after commit")
                 }

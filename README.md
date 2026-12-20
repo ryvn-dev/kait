@@ -461,7 +461,7 @@ denies. A denial never executes the write: the model sees
 a person, bounded by the run timeout; this is not pause and
 resume. The declared idempotency key is computed at the gate,
 replaces the default key on `ToolCallRequest.idempotencyKey`, and
-is handed to the handler as its third parameter, so your repository
+is always handed to the handler as its third parameter, so your repository
 can deduplicate retries of the same logical write. Under
 `idempotencyKey = RepeatIsNewWrite` the key is the operation id
 `runId:step:index`: the run id, the model step (from 0) and the

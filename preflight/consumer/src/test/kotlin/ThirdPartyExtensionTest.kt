@@ -80,7 +80,7 @@ class ThirdPartyExtensionTest {
                 "Publish a draft",
                 allow = { _, desk -> if (desk.canPublish) ToolDecision.Allow else ToolDecision.Deny("desk may not publish") },
                 idempotencyKey = { input, _ -> "publish:${input.text}" },
-            ) { input ->
+            ) { input, _, _ ->
                 published += input.text
                 "published"
             }

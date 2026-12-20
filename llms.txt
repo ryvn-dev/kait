@@ -168,7 +168,8 @@ suspend fun main() {
   middleware: `writeTool<Input>(name, description, allow = { input,
   context -> ToolDecision.Allow | ToolDecision.Deny(reason) },
   idempotencyKey = { input, context -> key } | RepeatIsNewWrite) {
-  input, context -> }` (both are required; allow may suspend, e.g. to
+  input, context, key -> }` (both are required; the handler always
+  gets the key; allow may suspend, e.g. to
   ask a person inside the run timeout), and agent-wide
   `restrictTools(name) { request, context -> ToolDecision }`. The
   tool's own allow runs first, then each restriction in order; the

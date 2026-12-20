@@ -44,7 +44,7 @@ class CapabilityMiddlewareTest {
                 ToolDecision.Allow
             }
             tools {
-                writeTool<CreateOrder>("purchase_create", "Create a purchase order", allow = { input, context -> if ((context.canOrder)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> counters.executions.incrementAndGet()
+                writeTool<CreateOrder>("purchase_create", "Create a purchase order", allow = { input, context -> if ((context.canOrder)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input, _, _ -> counters.executions.incrementAndGet()
                         "created ${input.requestId}" }
             }
             middleware {

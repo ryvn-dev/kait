@@ -63,7 +63,7 @@ class EventEnvelopeMoreTest {
                     "book", "Book",
                     allow = { _, _ -> ToolDecision.Deny("no") },
                     idempotencyKey = RepeatIsNewWrite,
-                ) { "booked" }
+                ) { _, _, _ -> "booked" }
             }
         }
         assertGapFree(agent.stream("hi").toList())

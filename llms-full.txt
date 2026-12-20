@@ -142,7 +142,8 @@ suspend fun main() {
   middleware: `writeTool<Input>(name, description, allow = { input,
   context -> ToolDecision.Allow | ToolDecision.Deny(reason) },
   idempotencyKey = { input, context -> key } | RepeatIsNewWrite) {
-  input, context -> }` (both are required; allow may suspend, e.g. to
+  input, context, key -> }` (both are required; the handler always
+  gets the key; allow may suspend, e.g. to
   ask a person inside the run timeout), and agent-wide
   `restrictTools(name) { request, context -> ToolDecision }`. The
   tool's own allow runs first, then each restriction in order; the
@@ -412,7 +413,7 @@ There is no approval middleware. A check on one write tool is its
 required allow: writeTool<Input>(name, description, allow = { input,
 context -> ToolDecision.Allow | ToolDecision.Deny(reason) },
 idempotencyKey = { input, context -> key } | RepeatIsNewWrite) { input,
-context -> }. A rule for every tool is restrictTools(name) { request,
+context, key -> }. A rule for every tool is restrictTools(name) { request,
 context -> ToolDecision } on the agent builder. Both run in the core
 gate before the wrapToolCall chain: allow first, then restrictions in
 order, first Deny wins, a throwing check denies. A denied tool never

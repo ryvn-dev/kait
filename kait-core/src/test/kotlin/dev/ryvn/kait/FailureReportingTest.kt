@@ -67,7 +67,7 @@ class FailureReportingTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
+                writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _, _, _ -> executed++
                         "created" }
             }
         }
@@ -94,7 +94,7 @@ class FailureReportingTest {
                 )
                 throwOnToolError = true
                 tools {
-                    writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
+                    writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _, _, _ -> "created" }
                 }
             }
             val events = mutableListOf<AgentEvent>()

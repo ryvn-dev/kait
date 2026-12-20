@@ -34,7 +34,7 @@ class ManagedStrategyOperationsTest {
                     "write", "write",
                     allow = { _, _ -> ToolDecision.Deny("no") },
                     idempotencyKey = RepeatIsNewWrite,
-                ) {
+                ) { _, _, _ ->
                     executions++
                     "done"
                 }

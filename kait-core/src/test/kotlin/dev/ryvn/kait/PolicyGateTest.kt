@@ -61,7 +61,7 @@ class PolicyGateTest {
             )
             throwOnToolError = true
             tools {
-                writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> "created" }
+                writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _, _, _ -> "created" }
             }
         }
         val error = assertFailsWith<ToolDeniedException> { agent.invoke("go") }
@@ -95,7 +95,7 @@ class PolicyGateTest {
         )
         restrictTools("gate") { _, _ -> decision }
         tools {
-            writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> if (authorized) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executions.incrementAndGet()
+            writeTool<CreateOrder>("purchase_create", "Create", allow = { _, _ -> if (authorized) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _, _, _ -> executions.incrementAndGet()
                     "created" }
         }
         middleware {

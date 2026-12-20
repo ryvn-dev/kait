@@ -237,9 +237,11 @@ list, README.md, llms.txt or llms-full.txt drift from it.
 - Tools that modify external state must use
   `writeTool<Input>(name, description, allow = { input, context ->
   ToolDecision.Allow | ToolDecision.Deny(reason) }, idempotencyKey =
-  { input, context -> key }) { ... }`; `allow` is required and may
-  suspend, and so is `idempotencyKey`: a key derived from the call, or
-  `RepeatIsNewWrite` only where a repeated call is harmless. In a
+  { input, context -> key }) { input, context, key -> ... }`; `allow`
+  is required and may suspend, and so is `idempotencyKey`: a key
+  derived from the call, or `RepeatIsNewWrite` only where a repeated
+  call is harmless. The handler always receives the key; pass it to
+  the system the tool writes to. In a
   store-backed run scope, a `RepeatIsNewWrite` write outside
   `durableStep` is refused before it runs (KAIT-E218). Read-only tools use
   `readTool<Input>(...)`; there is no bare `tool`. Agent-wide rules

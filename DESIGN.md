@@ -262,7 +262,7 @@ for the runtime; every other artifact has its own subpackage
   never re-execute, repair turns offer no tools, and the bad reply
   plus correction are stripped before history is saved.
 - `agent.stream(message, conversationId?): Flow<AgentEvent>`.
-- Tools: `readTool<Input>("name", "description") / writeTool<Input>(..., allow = { ... }, idempotencyKey = { ... }) { input -> ... }`. Supported
+- Tools: `readTool<Input>("name", "description") / writeTool<Input>(..., allow = { ... }, idempotencyKey = { ... }) { input, context, key -> ... }`. Supported
   input types: String, Int, Long, Double, Boolean, enums, lists, nested
   data classes, nullables. Unsupported types fail fast at registration
   with a clear error, not at runtime.
@@ -670,8 +670,9 @@ gate from the gated arguments and the per-run context
 (`idempotencyKey = { input, context -> ... }`), a blank key is
 rejected (`KAIT-E118`, tool not executed), and that same key is
 what middleware sees on `ToolCallRequest.idempotencyKey` and what
-`execute { input, context, key -> ... }` receives, so the tool
-body can pass it to a downstream system that dedupes. The key is
+every write handler `{ input, context, key -> ... }` receives (no
+handler shape drops it), so the tool body can pass it to a
+downstream system that dedupes. The key is
 stable across a rerun of the same logical call exactly when the
 declared function is deterministic for that call (derive it from
 input/context identity, never from randomness or time). Under

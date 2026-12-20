@@ -62,7 +62,7 @@ class SaveFailureAndConsumerTest {
                     "book", "Book",
                     allow = { _, _ -> ToolDecision.Allow },
                     idempotencyKey = RepeatIsNewWrite,
-                ) { toolRuns++; "ok" }
+                ) { _, _, _ -> toolRuns++; "ok" }
             }
         }
         val error = assertFailsWith<CheckpointException> {

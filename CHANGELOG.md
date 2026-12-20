@@ -36,8 +36,9 @@ lists the data classes that remain.
 
 ### Upgrading
 
-Code written against the unreleased source needs one change: every
-write tool names its idempotency key. `writeTool` without
+Code written against the unreleased source needs the changes below.
+
+Every write tool names its idempotency key. `writeTool` without
 `idempotencyKey` no longer compiles, and `externalTool` with
 `writes = true` and no `idempotencyKey` fails registration with
 KAIT-E211. Pass a function deriving the key from the call, or
@@ -49,13 +50,26 @@ writeTool<Refund>("refund", "Refund an order", allow = { _, _ -> ToolDecision.Al
 // after
 writeTool<Refund>("refund", "Refund an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { refund, _ -> "refund:${refund.orderId}" }) { refund, _, key -> refunds.issue(refund, key) }
 // or, where a repeat is harmless (the old default key)
-writeTool<Cancel>("cancel_order", "Cancel an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { input, _ -> orders.ensureCancelled(input.orderId) }
+writeTool<Cancel>("cancel_order", "Cancel an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { input, _, _ -> orders.ensureCancelled(input.orderId) }
 ```
 
 A `RepeatIsNewWrite` write called through a run scope's tool port
 inside `durableStep` is now keyed
 `runId:<step id>@<version>:step:index` instead of `runId:step:index`.
 Reconcile a step left Started before the upgrade by its old key.
+
+A write tool's handler always receives the input, the context and the
+call's idempotency key. The `writeTool` overloads whose handler took
+only `(input)` or `(input, context)` are removed, because they could
+not pass a declared key on to the system the tool writes to. Take the
+key and pass it on, or name it `_` where that system cannot take one:
+
+```kotlin
+// before
+writeTool<Charge>("charge", "Charge a card", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { c, _ -> "charge:${c.orderId}" }) { charge -> payments.charge(charge) }
+// after
+writeTool<Charge>("charge", "Charge a card", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { c, _ -> "charge:${c.orderId}" }) { charge, _, key -> payments.charge(charge, key) }
+```
 
 ### Added
 
@@ -105,9 +119,10 @@ store or runtime can be written against it alone.
   not valid JSON never run the tool; the model gets an error result.
 - Idempotency and tool retry: every write tool names its idempotency
   key, and leaving it out does not compile: a function computing the
-  key from its input and context, passed to its handler, or
-  `RepeatIsNewWrite`, which says a repeated call is a new write and
-  keys the call by its operation id `runId:step:index`.
+  key from its input and context, or `RepeatIsNewWrite`, which says a
+  repeated call is a new write and keys the call by its operation id
+  `runId:step:index`. Either way the handler always receives the key
+  (`{ input, context, key -> }`).
   `ToolRetryPolicy.Transient` retries a tool with linear backoff,
   reusing the key; a write tool needs a key function for it
   (KAIT-E209).

@@ -408,7 +408,7 @@ class ReadmeExamplesTest {
                         else ToolDecision.Deny("refunds over the limit need a human")
                     },
                     idempotencyKey = { input, _ -> "refund:${input.orderId}" },
-                ) { input, _ -> payments.refund(input.orderId) }
+                ) { input, _, _ -> payments.refund(input.orderId) }
             }
 
             middleware {

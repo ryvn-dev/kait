@@ -129,7 +129,7 @@ class McpToolsTest {
                 "Create a booking",
                 allow = { _, _ -> ToolDecision.Deny("confirmation required") },
                 idempotencyKey = RepeatIsNewWrite,
-            ) { input ->
+            ) { input, _, _ ->
                 executed++
                 "booked ${input.hotelId}"
             }

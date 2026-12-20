@@ -60,7 +60,7 @@ class UnknownToolOutcomeTest {
                     "create_booking", "Create booking",
                     allow = { _, _ -> ToolDecision.Allow },
                     idempotencyKey = { _, _ -> "intent-2" },
-                ) {
+                ) { _, _, _ ->
                     withTimeout(1.milliseconds) {
                         kotlinx.coroutines.delay(100)
                         "booked"

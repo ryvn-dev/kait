@@ -33,10 +33,10 @@ class ExecutionPortTest {
                     if (input.id == "0") ToolDecision.Deny("order 0 is locked") else ToolDecision.Allow
                 },
                 idempotencyKey = { input, _ -> "cancel-${input.id}" },
-            ) {
+            ) { input, _, _ ->
                 onWrite()
                 if (failWrite) error("upstream refused")
-                "cancelled ${it.id}"
+                "cancelled ${input.id}"
             }
         }.build()
 
@@ -289,8 +289,8 @@ class ExecutionPortTest {
     fun `unmanaged tool port reports a write that threw ToolException, or a read that crashed, as failed`() = runTest {
         val port = ToolsBuilder<Any?>().apply {
             readTool<PortOrder>("lookup", "Lookup") { error("index offline") }
-            writeTool<PortOrder>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) {
-                throw ToolException("cancel", "order ${it.id} is already shipped, nothing changed")
+            writeTool<PortOrder>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { input, _, _ ->
+                throw ToolException("cancel", "order ${input.id} is already shipped, nothing changed")
             }
         }.build().asUnmanagedPort(context = null, runId = "run-1")
 

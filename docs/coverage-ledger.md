@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 58 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 82 |
 
-Sections B, C and D share `kait-core/src/test` (576 tests)
+Sections B, C and D share `kait-core/src/test` (578 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1234 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1236 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -91,7 +91,8 @@ behaviour coverage, not scenario closure.
   runs, in one process and from two JVMs (KAIT-E218), keys a call
   inside `durableStep` by the step's id and version, and is capped by
   `budgetMiddleware`. A keyed write retries with its key and ends
-  unknown; a write that throws an `Error` is unknown; argument decode
+  unknown; every `writeTool` handler takes `(input, context, key)`,
+  and a declared key reaches it unchanged on each transient retry; a write that throws an `Error` is unknown; argument decode
   errors are never retried; a call over the tool-call limit is
   rejected. A `CancellationException` a tool throws while its run is
   still active is a failed read or an unknown write, in the loop and

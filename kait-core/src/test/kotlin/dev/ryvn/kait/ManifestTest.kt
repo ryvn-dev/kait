@@ -52,7 +52,7 @@ class ManifestTest {
             timeout = 30.seconds
             tools {
                 readTool<WeatherInput>("get_weather", "Get weather") { input -> "sunny" }
-                writeTool<CreateOrder>("purchase_create", "Create a purchase order", allow = { input, context -> if ((context.canOrder) && (true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> "created" }
+                writeTool<CreateOrder>("purchase_create", "Create a purchase order", allow = { input, context -> if ((context.canOrder) && (true)) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input, _, _ -> "created" }
             }
         }
         val manifest = agent.manifest()

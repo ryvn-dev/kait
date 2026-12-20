@@ -142,7 +142,7 @@ class AgentListenerTest {
             tools {
                 readTool<CityInput>("lookup", "Lookup") { "pong" }
                 readTool<CityInput>("broken", "Broken") { error("down") }
-                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { error("connection lost") }
+                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> error("connection lost") }
             }
             middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
@@ -165,7 +165,7 @@ class AgentListenerTest {
             model = FakeModel.ofSteps(FakeStep.ToolCallStep(name = "book", arguments = city, id = "call_1"))
             throwOnToolError = true
             tools {
-                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { error("connection lost") }
+                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> error("connection lost") }
             }
             middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }

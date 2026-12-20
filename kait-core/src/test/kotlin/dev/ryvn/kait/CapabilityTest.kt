@@ -36,7 +36,7 @@ class CapabilityTest {
         )
         throwOnToolError = throwOnError
         tools {
-            writeTool<CreateOrder>("purchase_create", "Create a purchase order", allow = { input, context -> if ((context.canOrder && input.storeId == "s1") && (input.requestId.isNotBlank())) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input -> executed += input.requestId
+            writeTool<CreateOrder>("purchase_create", "Create a purchase order", allow = { input, context -> if ((context.canOrder && input.storeId == "s1") && (input.requestId.isNotBlank())) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { input, _, _ -> executed += input.requestId
                     "created ${input.requestId}" }
         }
         middleware {

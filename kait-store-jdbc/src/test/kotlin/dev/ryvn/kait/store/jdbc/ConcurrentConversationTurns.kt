@@ -112,7 +112,7 @@ abstract class ConcurrentConversationTurns {
         maxRetries = 0
         this.checkpointer = checkpointer
         tools {
-            writeTool<SeatInput>("book", "Book a seat", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _ ->
+            writeTool<SeatInput>("book", "Book a seat", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
                 race.booked.incrementAndGet()
                 "booked"
             }

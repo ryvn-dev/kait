@@ -149,7 +149,7 @@ abstract class StrategyConformanceTest {
                     if (caller.canOrder) ToolDecision.Allow else ToolDecision.Deny("caller may not order")
                 },
                 idempotencyKey = RepeatIsNewWrite,
-            ) { input ->
+            ) { input, _, _ ->
                 val result = execute(input)
                 executed += input.item
                 result

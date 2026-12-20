@@ -186,7 +186,7 @@ class TripDeskTest {
                 description = "Move a booking to another flight.",
                 allow = { _, _ -> ToolDecision.Allow },
                 idempotencyKey = { input, who -> "rebook:${who.name}:${input.flight}" },
-            ) { _: BookingInput -> throw IOException("airline connection reset") }
+            ) { _: BookingInput, _, _ -> throw IOException("airline connection reset") }
         }.build()
         val events = KoogEvents()
         val executor = ScriptedExecutor()

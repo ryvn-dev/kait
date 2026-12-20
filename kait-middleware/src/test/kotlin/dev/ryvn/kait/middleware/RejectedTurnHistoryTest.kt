@@ -146,7 +146,7 @@ class RejectedTurnHistoryTest {
             checkpointer = store
             throwOnToolError = true
             tools {
-                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Deny("needs approval") }, idempotencyKey = RepeatIsNewWrite) {
+                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Deny("needs approval") }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
                     executions++
                     "booked"
                 }
@@ -175,11 +175,11 @@ class RejectedTurnHistoryTest {
             checkpointer = store
             throwOnToolError = true
             tools {
-                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) {
+                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
                     executed += "book"
                     "booked"
                 }
-                writeTool<CreateOrder>("charge", "Charge", allow = { _, _ -> ToolDecision.Deny("needs approval") }, idempotencyKey = RepeatIsNewWrite) {
+                writeTool<CreateOrder>("charge", "Charge", allow = { _, _ -> ToolDecision.Deny("needs approval") }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
                     executed += "charge"
                     "charged"
                 }
@@ -208,7 +208,7 @@ class RejectedTurnHistoryTest {
             this.model = model
             checkpointer = store
             tools {
-                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { "booked" }
+                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> "booked" }
             }
             middleware {
                 use(
@@ -257,7 +257,7 @@ class RejectedTurnHistoryTest {
             this.model = model
             checkpointer = store
             tools {
-                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Deny("needs approval") }, idempotencyKey = RepeatIsNewWrite) { "booked" }
+                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Deny("needs approval") }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> "booked" }
             }
         }
         agent.invoke("book it", conversationId = "t1")

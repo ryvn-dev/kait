@@ -146,7 +146,7 @@ class RetryCapAndUnmanagedPortTest {
                 "book", "Book",
                 allow = { _, _ -> ToolDecision.Allow },
                 idempotencyKey = { input, _ -> "book-${input.id}" },
-            ) {
+            ) { _, _, _ ->
                 throw UnknownToolOutcomeException("book", "book-7")
             }
         }.build()

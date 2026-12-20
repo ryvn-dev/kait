@@ -44,7 +44,7 @@ class PlanExecuteStrategyTest {
                     else ToolDecision.Deny("caller may not order")
                 },
                 idempotencyKey = RepeatIsNewWrite,
-            ) { input -> executed += input.item; "ordered ${input.item}" }
+            ) { input, _, _ -> executed += input.item; "ordered ${input.item}" }
         }
         if (maxTokens != null) {
             middleware { use(budgetMiddleware(maxTokens = maxTokens)) }
@@ -139,7 +139,7 @@ class PlanExecuteStrategyTest {
                     "Create an order",
                     allow = { _, _ -> ToolDecision.Allow },
                     idempotencyKey = RepeatIsNewWrite,
-                ) {
+                ) { _, _, _ ->
                     started.complete(Unit)
                     delay(10_000)
                     completed = true

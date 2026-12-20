@@ -35,7 +35,7 @@ class UnknownWriteOutcomeTest {
                 allow = { _, _ -> ToolDecision.Allow },
                 idempotencyKey = { _, _ -> "transfer-1" },
                 retry = retry,
-            ) { _ ->
+            ) { _, _, _ ->
                 landed.incrementAndGet()
                 throw SocketTimeoutException("Read timed out")
             }
@@ -88,7 +88,7 @@ class UnknownWriteOutcomeTest {
                     allow = { _, _ -> ToolDecision.Allow },
                     idempotencyKey = { _, _ -> "transfer-1" },
                     retry = ToolRetryPolicy.Transient(maxAttempts = 3),
-                ) { _ ->
+                ) { _, _, _ ->
                     landed.incrementAndGet()
                     throw IllegalStateException("connection reset after commit")
                 }
@@ -108,7 +108,7 @@ class UnknownWriteOutcomeTest {
         maxRetries = 0
         throwOnToolError = throwErrors
         tools {
-            writeTool<TransferInput>("transfer", "Transfer money", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _ ->
+            writeTool<TransferInput>("transfer", "Transfer money", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
                 landed.incrementAndGet()
                 throw error()
             }
@@ -166,7 +166,7 @@ class UnknownWriteOutcomeTest {
                     "transfer", "Transfer money",
                     allow = { _, _ -> ToolDecision.Allow },
                     idempotencyKey = RepeatIsNewWrite,
-                ) { _ -> throw ToolException("transfer", "insufficient funds; nothing was transferred") }
+                ) { _, _, _ -> throw ToolException("transfer", "insufficient funds; nothing was transferred") }
             }
         }
         val outcome = agent.stream("pay").toList()

@@ -65,7 +65,7 @@ class ToolRetryAndRefusalTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> " " }) { _ -> executed++
+                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> " " }) { _, _, _ -> executed++
                         "created" }
             }
         }
@@ -175,7 +175,7 @@ class ToolRetryAndRefusalTest {
             createAgent {
                 model = FakeModel.scripted("x")
                 tools {
-                    writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2), idempotencyKey = RepeatIsNewWrite) { _ -> "created" }
+                    writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2), idempotencyKey = RepeatIsNewWrite) { _, _, _ -> "created" }
                 }
             }
         }
@@ -255,7 +255,7 @@ class ToolRetryAndRefusalTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { input, context -> if ((input.requestId == "good")) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _ -> executed++
+                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { input, context -> if ((input.requestId == "good")) ToolDecision.Allow else ToolDecision.Deny("not allowed for this caller") }, idempotencyKey = { input, _ -> input.requestId }) { _, _, _ -> executed++
                         "created" }
             }
             middleware { use(toolCallLimitMiddleware(1)) }
@@ -347,7 +347,7 @@ class ToolRetryAndRefusalTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _ ->
+                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
                     runs++
                     throw java.io.IOException("connection reset")
                 }

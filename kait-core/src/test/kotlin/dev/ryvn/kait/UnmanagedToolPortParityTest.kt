@@ -24,7 +24,7 @@ class UnmanagedToolPortParityTest {
             "charge", "Charge an order",
             allow = { _, _ -> ToolDecision.Allow },
             idempotencyKey = { input, _ -> "charge-${input.id}" },
-        ) { throw failure }
+        ) { _, _, _ -> throw failure }
     }
 
     private val agent = createAgent {
