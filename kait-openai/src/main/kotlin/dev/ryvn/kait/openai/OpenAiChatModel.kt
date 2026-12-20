@@ -660,11 +660,10 @@ public class OpenAiChatModel(
         return responsesModelResponse(root, bodyText)
     }
 
-    private fun responsesModelResponse(root: JsonObject, bodyText: String): ModelResponse {
+    private fun checkResponseFailure(root: JsonObject, bodyText: String) {
         root["error"]?.takeUnless { it is JsonNull }
             ?.let { throw providerError(it) }
-        val status = root["status"].stringOrNull()
-        if (status == "failed") {
+        if (root["status"].stringOrNull() == "failed") {
             throw ProviderException(
                 null,
                 "Provider response failed from $messageEndpoint " +
@@ -672,12 +671,30 @@ public class OpenAiChatModel(
                     "Check the provider status and request, then retry.",
             )
         }
-        val output = root["output"].arrayOrNull()
-            ?: throw ProviderException(
-                null,
-                "Provider response had no output (${bodyDescription(bodyText)}). " +
-                    "Check the provider status and request, then retry.",
-            )
+    }
+
+    private fun noOutput(bodyText: String): ProviderException = ProviderException(
+        null,
+        "Provider response had no output (${bodyDescription(bodyText)}). " +
+            "Check the provider status and request, then retry.",
+    )
+
+    private fun responsesFinishReason(status: String?, root: JsonObject?, hasToolCalls: Boolean): FinishReason {
+        val incompleteReason = root?.get("incomplete_details").objectOrNull()
+            ?.get("reason").stringOrNull()
+        return when {
+            status == "incomplete" && incompleteReason == "max_output_tokens" -> FinishReason.Length
+            status == "incomplete" && incompleteReason == "content_filter" -> FinishReason.ContentFilter
+            status == "incomplete" -> FinishReason.Unknown
+            hasToolCalls -> FinishReason.ToolCalls
+            else -> FinishReason.Stop
+        }
+    }
+
+    private fun responsesModelResponse(root: JsonObject, bodyText: String): ModelResponse {
+        checkResponseFailure(root, bodyText)
+        val status = root["status"].stringOrNull()
+        val output = root["output"].arrayOrNull() ?: throw noOutput(bodyText)
         val text = StringBuilder()
         val refusal = StringBuilder()
         val toolCalls = mutableListOf<ToolCall>()
@@ -704,21 +721,10 @@ public class OpenAiChatModel(
         if (text.isEmpty()) {
             root["output_text"].textOrNull()?.let { text.append(it) }
         }
-        val incompleteReason = root["incomplete_details"].objectOrNull()
-            ?.get("reason").stringOrNull()
-        val finishReason = when {
-            status == "incomplete" && incompleteReason == "max_output_tokens" ->
-                FinishReason.Length
-            status == "incomplete" && incompleteReason == "content_filter" ->
-                FinishReason.ContentFilter
-            status == "incomplete" -> FinishReason.Unknown
-            toolCalls.isNotEmpty() -> FinishReason.ToolCalls
-            else -> FinishReason.Stop
-        }
         return ModelResponse(
             message = Message.Assistant(text.toString(), toolCalls),
             usage = parseUsage(root["usage"].objectOrNull(), "input_tokens", "output_tokens"),
-            finishReason = finishReason,
+            finishReason = responsesFinishReason(status, root, toolCalls.isNotEmpty()),
         )
             .withRefusal(refusal.toString().takeIf { it.isNotEmpty() })
     }
@@ -957,34 +963,7 @@ public class OpenAiChatModel(
                 }
                 "response.completed", "response.incomplete" -> {
                     isDone = true
-                    val response = root["response"].objectOrNull()
-                    terminalChunk = if (response != null) {
-                        val parsed = responsesModelResponse(response, trimmedData)
-                        ModelChunk(
-                            textDelta = if (sawTextDelta) "" else parsed.message.text,
-                            toolCalls = parsed.message.toolCalls,
-                            usage = parsed.usage,
-                            finishReason = parsed.finishReason,
-                        )
-                            .withRefusalDelta(if (sawRefusalDelta) null else parsed.refusal)
-                    } else {
-                        ModelChunk(
-                            toolCalls = partialCalls.values.map { partial ->
-                                toolCall(
-                                    partial.id.ifEmpty { partial.itemId },
-                                    partial.name,
-                                    partial.arguments.toString(),
-                                )
-                            },
-                            finishReason = if (
-                                root["type"].stringOrNull() == "response.incomplete"
-                            ) {
-                                FinishReason.Length
-                            } else {
-                                FinishReason.Stop
-                            },
-                        )
-                    }
+                    terminalChunk = terminal(root, trimmedData)
                     terminalChunk
                 }
                 "response.failed" -> {
@@ -1010,6 +989,49 @@ public class OpenAiChatModel(
                     null
                 }
             }
+        }
+
+        // A terminal response without output items completes from what was streamed; with nothing streamed it fails.
+        private fun terminal(root: JsonObject, trimmedData: String): ModelChunk {
+            val incompleteEvent = root["type"].stringOrNull() == "response.incomplete"
+            val response = root["response"].objectOrNull()
+            val streamed = sawTextDelta || sawRefusalDelta || partialCalls.isNotEmpty()
+            val streamedCalls = partialCalls.values.map { partial ->
+                toolCall(partial.id.ifEmpty { partial.itemId }, partial.name, partial.arguments.toString())
+            }
+            if (response != null && (!response["output"].arrayOrNull().isNullOrEmpty() || !streamed)) {
+                val parsed = responsesModelResponse(response, trimmedData)
+                val calls = parsed.message.toolCalls.ifEmpty { streamedCalls }
+                return ModelChunk(
+                    textDelta = if (sawTextDelta) "" else parsed.message.text,
+                    toolCalls = calls,
+                    usage = parsed.usage,
+                    finishReason = if (calls.isNotEmpty() && parsed.finishReason == FinishReason.Stop) {
+                        FinishReason.ToolCalls
+                    } else {
+                        parsed.finishReason
+                    },
+                )
+                    .withRefusalDelta(if (sawRefusalDelta) null else parsed.refusal)
+            }
+            if (!streamed) throw noOutput(trimmedData)
+            if (response == null) {
+                return ModelChunk(
+                    toolCalls = streamedCalls,
+                    finishReason = when {
+                        incompleteEvent -> FinishReason.Length
+                        streamedCalls.isNotEmpty() -> FinishReason.ToolCalls
+                        else -> FinishReason.Stop
+                    },
+                )
+            }
+            checkResponseFailure(response, trimmedData)
+            val status = response["status"].stringOrNull() ?: if (incompleteEvent) "incomplete" else null
+            return ModelChunk(
+                toolCalls = streamedCalls,
+                usage = parseUsage(response["usage"].objectOrNull(), "input_tokens", "output_tokens"),
+                finishReason = responsesFinishReason(status, response, streamedCalls.isNotEmpty()),
+            )
         }
 
         // An event names its call by item id, output index, or neither (the current call).

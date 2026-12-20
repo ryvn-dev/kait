@@ -148,4 +148,5 @@ class dev.ryvn.kait.TruncatedToolCallTest = disconnect or truncated stream
 class dev.ryvn.kait.middleware.ReadToolTimeoutRetryTest = timeout
 class dev.ryvn.kait.openai.OpenAiContentShapeTest = matched only
 class dev.ryvn.kait.openai.OpenAiUsageNotationTest = matched only
+class dev.ryvn.kait.openai.ResponsesCompletedWithoutOutputTest = provider failure
 class dev.ryvn.kait.ZeroReportedOutputBudgetTest = approval/guardrail/budget

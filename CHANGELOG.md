@@ -465,7 +465,13 @@ A token count in another integral notation (`12.0`, `"12"`) is read
 as that integer; usage with a count missing, negative or not an
 integer, or with only `total_tokens`, is reported as unknown (`null`),
 never as zeros, in both APIs and both streaming modes, so budgets
-estimate the call.
+estimate the call. A Responses stream whose `response.completed` or
+`response.incomplete` carries no output items (absent or empty)
+completes from the text and function calls already streamed, with the
+terminal event's usage and status; only when nothing was streamed
+either is a missing output (or a missing `response` object) a
+`ProviderException`. A streamed function call that a non-empty output
+leaves out is kept.
 
 #### `kait-ktor` (published, stable; experimental parts need opt-in)
 
