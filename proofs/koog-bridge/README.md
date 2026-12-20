@@ -10,6 +10,12 @@ Answer: yes. Both ports work over Koog's `PromptExecutorAPI` and Koog
 tools, and a small strategy written against the ports alone runs end to
 end. The gaps are listed under [What the ports could not carry](#what-the-ports-could-not-carry).
 
+Direction: the proof runs one way only. A Kait-shaped strategy,
+written against `ModelPort` and `ToolPort`, runs over Koog primitives:
+a Koog `PromptExecutorAPI` and Koog tools. The other way, a Koog
+application or Koog agent hosting Kait code (a Kait agent, strategy or
+tool running inside Koog's own agent loop), is not shown here.
+
 The module depends on `kait-api` and Koog only. `build.gradle.kts`
 fails any resolution that brings in `kait` or `kait-core`, and a test
 asserts `dev.ryvn.kait.core.KaitRuntime` cannot be loaded, the same
@@ -47,8 +53,10 @@ Transitive dependencies of note:
   `kotlinx-coroutines-jdk9`, `-reactive` and `-slf4j`; `reactive-streams`.
 - Koog 1.4.0 is built with Kotlin 2.3.10, coroutines 1.10.2 and
   serialization 1.10.0 for Java 17. Gradle resolves them to the repo's
-  coroutines 1.11.0, serialization 1.13.0 and standard library 2.5.0.
-  No repo pin changed.
+  coroutines 1.11.0, serialization 1.11.0 and standard library 2.5.0
+  (`./gradlew :proofs:koog-bridge:dependencies --configuration
+  runtimeClasspath`). Ktor stays at Koog's 3.3.3, since nothing else
+  on this classpath brings Ktor. No repo pin changed.
 
 ## Mapping
 
