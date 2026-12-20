@@ -68,4 +68,8 @@ the one store write that uses its approval, where the handler is
 called, after every `wrapToolCall` middleware. A call that ends before
 that point, Substituted, Failed from Authorized, or Expired because the
 approval expired while middleware ran, started no step, so the
-approval stays usable and the next call can still run the tool.
+approval stays usable and the next call can still run the tool. One
+Failed from Authorized comes after that write: when the lease the
+write recorded has already ended by the time it returns, the call
+throws `StepOutcomeUnknown` without calling the handler, and the
+started step is an unknown outcome for every later call.
