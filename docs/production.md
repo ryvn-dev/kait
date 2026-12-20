@@ -382,7 +382,12 @@ can push the text past `maxChars`.
 
 The gate, not middleware, is the authorization boundary: a
 `wrapToolCall` can short-circuit a call it was allowed to see, but
-it can never approve a call the gate denied.
+it can never approve a call the gate denied. The full gate runs where
+the agent runs the call: in the loop and on a run scope's ports. A
+tool called outside them, through `List<Tool>.asUnmanagedPort(...)`
+or a `ManagedTool` from `buildManaged` (as kait-mcp's export does),
+gets its own `allow` check and idempotency key but no
+`restrictTools` rule, and no middleware.
 A `writeTool` must pass `allow`, which receives the decoded input
 and the run context and returns `ToolDecision.Allow` or
 `ToolDecision.Deny(reason)`. A rule for every tool goes on the
