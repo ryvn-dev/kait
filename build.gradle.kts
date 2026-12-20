@@ -80,7 +80,7 @@ gradle.taskGraph.whenReady {
         throw GradleException(
             "Publishing to $repositories needs a signing key, and none is set. " +
                 "Set ORG_GRADLE_PROJECT_signingInMemoryKey (and ORG_GRADLE_PROJECT_signingInMemoryKeyPassword) " +
-                "in the publishing shell, see RELEASING.md step 4. " +
+                "in the publishing shell, see RELEASING.md step 5. " +
                 "Unsigned publishing is only allowed to build/preflight-repo (publishAllPublicationsToPreflightRepository).",
         )
     }
@@ -128,7 +128,7 @@ configure(subprojects.filter { it.path in publishedModules }) {
     }
 
     configure<MavenPublishBaseExtension> {
-        // Upload only: the owner presses Publish in the Central Portal (RELEASING.md step 8).
+        // Upload only: the owner presses Publish in the Central Portal (RELEASING.md step 9).
         publishToMavenCentral(automaticRelease = false, validateDeployment = DeploymentValidation.VALIDATED)
         if (signingConfigured) {
             signAllPublications()
@@ -171,6 +171,12 @@ configure(subprojects.filter { it.path in publishedModules }) {
 
     tasks.matching { it.name == "publishAllPublicationsToPreflightRepository" }.configureEach {
         dependsOn(cleanPreflightRepository)
+    }
+    tasks.matching {
+        it.name == "publishToMavenCentral" || it.name == "publishAndReleaseToMavenCentral" ||
+            it.name.endsWith("ToMavenCentralRepository")
+    }.configureEach {
+        dependsOn(":releaseGuard")
     }
 }
 
@@ -228,7 +234,7 @@ subprojects {
 
 val preflightConsumer = tasks.register<GradleBuild>("preflightConsumer") {
     group = "verification"
-    description = "Builds a separate consumer project against the artifacts in build/preflight-repo and runs a FakeModel agent."
+    description = "Builds a separate consumer project against the artifacts in build/preflight-repo, runs a FakeModel agent, and checks that every consumer test ran and passed."
     dir = file("preflight/consumer")
     tasks = listOf("test")
     startParameter.projectProperties = mapOf(
@@ -237,6 +243,26 @@ val preflightConsumer = tasks.register<GradleBuild>("preflightConsumer") {
     )
     dependsOn(publishedModules.keys.map { "$it:publishAllPublicationsToPreflightRepository" })
     mustRunAfter(buildableModules.map { "${it.path}:build" })
+    val sources = file("preflight/consumer/src/test/kotlin")
+    val results = layout.buildDirectory.dir("preflight-consumer/test-results/test")
+    doLast {
+        val testAnnotation = Regex("""^\s*@Test\b""")
+        val declared = sources.walk().filter { it.isFile && it.extension == "kt" }
+            .sumOf { source -> source.readLines().count { testAnnotation.containsMatchIn(it) } }
+        val suites = results.get().asFile.listFiles { file -> file.name.startsWith("TEST-") && file.name.endsWith(".xml") }.orEmpty()
+        fun count(attribute: String): Int = suites.sumOf { suite ->
+            Regex("""<testsuite [^>]*\b$attribute="(\d+)"""").find(suite.readText())?.groupValues?.get(1)?.toInt() ?: 0
+        }
+        val (tests, failures, errors, skipped) = listOf("tests", "failures", "errors", "skipped").map(::count)
+        if (tests != declared || failures + errors + skipped != 0) {
+            throw GradleException(
+                "External consumer: ${suites.size} result files in ${results.get().asFile} report $tests tests, " +
+                    "$failures failures, $errors errors and $skipped skipped, but preflight/consumer declares $declared " +
+                    "@Test functions. Every declared test must run and pass; delete stale results and run again.",
+            )
+        }
+        logger.lifecycle("External consumer: $tests tests, 0 failures, 0 skipped.")
+    }
 }
 
 val preflightApiConsumer = tasks.register<GradleBuild>("preflightApiConsumer") {
@@ -269,11 +295,13 @@ val preflightKotlinFloor = tasks.register<GradleBuild>("preflightKotlinFloor") {
 
 tasks.register("checkKotlinFloor") {
     group = "verification"
-    description = "Checks that docs/compatibility.md and README.md state the consumer Kotlin floor that preflight/kotlin-floor compiles with (kotlin-consumer-floor in gradle/libs.versions.toml)."
+    description = "Checks that docs/compatibility.md, README.md, llms.txt and llms-full.txt state the consumer Kotlin floor that preflight/kotlin-floor compiles with (kotlin-consumer-floor in gradle/libs.versions.toml)."
     val floor = consumerKotlinFloor
     val pages = mapOf(
         "docs/compatibility.md" to file("docs/compatibility.md"),
         "README.md" to file("README.md"),
+        "llms.txt" to file("llms.txt"),
+        "llms-full.txt" to file("llms-full.txt"),
     )
     inputs.files(pages.values)
     inputs.property("floor", floor)
@@ -288,7 +316,7 @@ tasks.register("checkKotlinFloor") {
             }
         }
         if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
-        logger.lifecycle("Consumer Kotlin floor: docs/compatibility.md and README.md state $floor, the version preflight/kotlin-floor compiles with.")
+        logger.lifecycle("Consumer Kotlin floor: ${pages.keys.joinToString()} state $floor, the version preflight/kotlin-floor compiles with.")
     }
 }
 

@@ -2,7 +2,8 @@
 
 Kait is released from a local machine. Building and publishing need
 only a JDK 21 on the `PATH`; the Linux gate before a tag also needs
-Docker. Commands are shown for Windows (`gradlew.bat`, PowerShell) and
+Docker, which runs it on JDK 21 and repeats the release rehearsal on
+JDK 17. Commands are shown for Windows (`gradlew.bat`, PowerShell) and
 macOS/Linux (`./gradlew`).
 
 CI: GitHub Actions is switched off for this repository, so no CI runs
@@ -64,12 +65,16 @@ else on this page needs no credentials and uploads nothing.
 
 ## Every release
 
-Steps 1 to 3 are the pre-tag sequence; they need no credentials.
-Steps 2 and 4 to 12 are owner only.
+Steps 1 to 4 are the pre-tag sequence; they need no publishing
+credentials. Steps 2 and 4 to 12 are owner only. Each step says where
+its commands run: the repository checkout (its root directory), the
+clean copy in `/tmp/kait-release`, or a Windows machine.
 
-1. Start from a clean checkout of the commit you want to release:
-   `git status` shows nothing to commit.
-2. Owner, in the release commit: set the release version in
+1. In the repository checkout, start from a clean checkout of the
+   commit you want to release: `git status` shows nothing to commit
+   and `HEAD` is `origin/main`.
+2. Owner, in the repository checkout: make the release commit locally
+   and do not push it yet. Set the release version in
    `build.gradle.kts` (`version = "..."`) and cut the version section
    in `CHANGELOG.md`: rename `## [Unreleased]` to
    `## [<version>] - <YYYY-MM-DD>` and drop its "Nothing has been
@@ -85,34 +90,26 @@ Steps 2 and 4 to 12 are owner only.
    above, the default install must be `io.github.ryvn-dev:kait` (plus
    `kait-ktor` for Ktor routes and `kait-test` on test scope), and the
    "not yet published" / "not yet on Maven Central" lines in README.md,
-   `llms.txt`, and `llms-full.txt` must go. Commit, push to `main`, and
-   run the release guard:
+   `llms.txt`, `llms-full.txt`, and `AGENTS.md` must go. Some of them
+   wrap across two lines, so search for the shorter phrase and read
+   every line it prints:
 
    ```
-   gradlew.bat releaseGuard
-   ./gradlew releaseGuard
+   git grep -n -i "not yet" -- README.md llms.txt llms-full.txt AGENTS.md
    ```
 
-   It fetches `origin` (tags included), reads nothing else from the
-   network, and stops unless the working tree is clean, `HEAD` is
-   `origin/main`, and the version in `build.gradle.kts` is newer than the
-   latest `v*` tag by semantic-version order (`0.1.0-alpha.1` <
-   `0.1.0-alpha.2` < `0.1.0-beta.1` < `0.1.0`; no `-SNAPSHOT`). Its last
-   line is the exact tag command for step 11. Run it again right before
-   step 6.
-3. Run the gates on that commit, in this order, and stop at the first
-   one that is not `BUILD SUCCESSFUL`:
+   Commit.
+3. Run the gates on that commit before it reaches `main`, in this
+   order, and stop at the first one that is not `BUILD SUCCESSFUL`.
+   If one fails, nothing has reached `main`: drop the local release
+   commit, fix the problem in a normal change, and start again at
+   step 1. The Linux gates (sub-steps 1, 3 and 4) are required; the
+   Windows gate (sub-step 5) is recommended.
 
-   1. Windows gate, on the Windows machine (also run once per batch of
-      changes, not only before a release):
-
-      ```
-      gradlew.bat preflight
-      ```
-
-   2. Linux gate in Docker, once per release, on a clean copy of the
-      commit so no local build output or untracked file takes part.
-      From the repository root (macOS/Linux shell):
+   1. Linux gate in Docker, on a clean copy of the commit so no local
+      build output or untracked file takes part. Start in the
+      repository checkout, in a macOS/Linux shell; the commands copy
+      the commit to `/tmp/kait-release` and run there:
 
       ```bash
       rm -rf /tmp/kait-release && mkdir /tmp/kait-release
@@ -124,12 +121,12 @@ Steps 2 and 4 to 12 are owner only.
         ./gradlew --console=plain rehearseRelease --rerun-tasks
       ```
 
-      The second command repeats the release rehearsal on JDK 17, the
-      oldest JDK Kait supports.
+      The first command is the gate on JDK 21; the second repeats the
+      release rehearsal on JDK 17, the oldest JDK Kait supports.
 
       It needs network access for Maven Central and the Gradle plugin
       portal (the consumer project resolves its plugins there).
-   3. Read what the gates checked; each is part of `preflight`:
+   2. Read what the gates checked; each is part of `preflight`:
       - Tests: every module is cleaned, built, and tested, including
         the README and `docs/production.md` example contract tests in
         `kait-test` and `kait-ktor`.
@@ -141,9 +138,10 @@ Steps 2 and 4 to 12 are owner only.
         allows only the public data classes listed in
         `gradle/data-classes.txt`. A failure means the
         public API changed: review the change, run `updateKotlinAbi`
-        (and `updateCoreBudget` for kait-core), commit the dumps in
-        their own commit, and start again at step 1. Never update
-        dumps on the release commit just to make the gate pass.
+        (and `updateCoreBudget` for kait-core) in the repository
+        checkout, commit the dumps in their own commit, and start again
+        at step 1. Never update dumps on the release commit just to
+        make the gate pass.
       - Release rehearsal: `rehearseRelease` (run it alone with
         `./gradlew rehearseRelease`) holds the checks below. All seven
         modules are published unsigned to `build/preflight-repo`, and
@@ -168,8 +166,11 @@ Steps 2 and 4 to 12 are owner only.
         Chat Completions endpoint, and builds the default OpenAI
         client. It also runs a third-party strategy built only on the
         public API (acceptance scenario 12, `docs/acceptance-scenarios.md`).
-        `build/preflight-consumer/test-results/test` must show 7 tests,
-        0 failures, 0 skipped.
+        `preflightConsumer` counts the `@Test` functions in
+        `preflight/consumer/src/test/kotlin`, fails unless the results
+        in `build/preflight-consumer/test-results/test` report that
+        many tests with no failure and none skipped, and prints
+        `External consumer: <n> tests, 0 failures, 0 skipped.`
       - API-only consumer: `preflight/api-consumer` builds a toy runtime
         against `kait-api` and `kait-test` alone and fails if `kait` or
         `kait-core` is resolved.
@@ -199,10 +200,11 @@ Steps 2 and 4 to 12 are owner only.
         compiles a `module-info.java` that requires them all. It fails
         with "reads package ... from both" when two artifacts share a
         package.
-      - `git status` still shows nothing to commit.
+      - In the repository checkout, `git status` shows only the
+        unpushed release commit and nothing to commit.
 
-   4. Real Maven, once per release, in `/tmp/kait-release` right after
-      the Linux gate, which left the artifacts in `build/preflight-repo`
+   3. Real Maven, in `/tmp/kait-release` right after the Linux gate,
+      which left the artifacts in `build/preflight-repo`
       (needs network for Maven's own plugins and for Kait's third-party
       dependencies; Kait itself comes only from that directory):
 
@@ -222,8 +224,8 @@ Steps 2 and 4 to 12 are owner only.
       plugins. A fresh local repository (`/tmp/m2` inside the
       container) makes sure no earlier rehearsal's jars are reused.
 
-   5. `releaseGuard`'s git steps, once per release in
-      `/tmp/kait-release`: the Docker image has no git, so
+   4. `releaseGuard`'s git steps, in `/tmp/kait-release`: the Docker
+      image has no git, so
       `ReleaseGuardGitTest` skips there with a message. Run it with git
       installed in the same container:
 
@@ -237,8 +239,42 @@ Steps 2 and 4 to 12 are owner only.
       newer than the latest `v*` tag on origin are refused, and that a
       clean release prints the tag command. Its 5 tests must not be
       skipped (`gradle/release-guard/build/test-results/test`).
-4. Open a new terminal for the credentials, so they disappear when it
-   closes. PowerShell:
+
+   5. Windows gate, recommended, on a Windows machine (also run once
+      per batch of changes, not only before a release). To get the
+      unpushed commit there, push it from the repository checkout to a
+      branch that is not `main`
+      (`git push origin HEAD:refs/heads/release-check`), check that
+      branch out on the Windows machine, and run:
+
+      ```
+      gradlew.bat preflight
+      ```
+
+      Delete the branch afterwards
+      (`git push origin --delete release-check`). Without a Windows
+      machine, skip this sub-step: the Linux gates above are the
+      required ones.
+4. Owner, back in the repository checkout (`cd` to its root; the
+   `/tmp/kait-release` copy has no `.git`, so nothing below works
+   there): push the release commit to `main` (`git push origin
+   HEAD:main`) and run the release guard:
+
+   ```
+   gradlew.bat releaseGuard
+   ./gradlew releaseGuard
+   ```
+
+   It fetches `origin` (tags included), reads nothing else from the
+   network, and stops unless the working tree is clean, `HEAD` is
+   `origin/main`, and the version in `build.gradle.kts` is newer than the
+   latest `v*` tag by semantic-version order (`0.1.0-alpha.1` <
+   `0.1.0-alpha.2` < `0.1.0-beta.1` < `0.1.0`; no `-SNAPSHOT`). Its last
+   line is the exact tag command for step 11. Every Central upload task
+   (step 7) runs it again first and stops when it fails. Steps 5 to 9,
+   11 and 12 run in the repository checkout.
+5. Open a new terminal for the credentials, so they disappear when it
+   closes, and `cd` to the repository root in it. PowerShell:
 
    ```powershell
    function Read-Secret($prompt) { [System.Net.NetworkCredential]::new("", (Read-Host $prompt -AsSecureString)).Password }
@@ -266,7 +302,7 @@ Steps 2 and 4 to 12 are owner only.
    (`publishToMavenCentral`, `publish`) fails before the first task
    runs. A build also fails if the repository's `gradle.properties`
    sets any signing or Central credential property.
-5. Dry run of signing, still without uploading:
+6. Dry run of signing, still without uploading:
 
    ```
    gradlew.bat cleanPreflightRepository publishAllPublicationsToPreflightRepository
@@ -276,7 +312,7 @@ Steps 2 and 4 to 12 are owner only.
    Every `.jar`, `.pom`, and `.module` under
    `build/preflight-repo/io/github/ryvn-dev/` must now have a matching
    `.asc` file. Verify one: `gpg --verify <file>.pom.asc <file>.pom`.
-6. Upload to the Central Portal as a deployment that is not released
+7. Upload to the Central Portal as a deployment that is not released
    yet:
 
    ```
@@ -284,10 +320,11 @@ Steps 2 and 4 to 12 are owner only.
    ./gradlew publishToMavenCentral
    ```
 
-   The build uploads the deployment and waits until the Portal has
-   validated it; it never releases it (`automaticRelease = false` in
-   `build.gradle.kts`, which no Gradle property overrides).
-7. Open **Deployments** on <https://central.sonatype.com>. Wait for the
+   The build runs `releaseGuard` first, then uploads the deployment
+   and waits until the Portal has validated it; it never releases it
+   (`automaticRelease = false` in `build.gradle.kts`, which no Gradle
+   property overrides).
+8. Open **Deployments** on <https://central.sonatype.com>. Wait for the
    deployment to reach **Validated** and check it lists every published
    artifact with the expected version:
 
@@ -307,9 +344,9 @@ Steps 2 and 4 to 12 are owner only.
    sources jar hold only a manifest, and so does its javadoc jar. Every
    other javadoc jar holds that module's Dokka HTML, from the publishing
    plugin's `JavadocJar.Dokka("dokkaGeneratePublicationHtml")` option.
-8. Press **Publish** on the deployment. Release is permanent: a
-   published version can never be changed or deleted.
-9. Close the terminal that holds the credentials.
+9. Press **Publish** on the deployment. Release is permanent: a
+   published version can never be changed or deleted. Then close the
+   terminal that holds the credentials.
 10. Verify after 10 to 30 minutes:
     `https://repo1.maven.org/maven2/io/github/ryvn-dev/kait-core/<version>/`
     lists the files, and a new project that depends on
@@ -317,9 +354,11 @@ Steps 2 and 4 to 12 are owner only.
     resolves from `mavenCentral()` alone.
 11. Tag the released commit with the last line `releaseGuard` printed
     (`git tag v<version> <commit>`), then `git push origin v<version>`.
-12. Set the next development version in `build.gradle.kts`, add a new
-    empty `## [Unreleased]` section above the released one in
-    `CHANGELOG.md`, and commit.
+12. Add a new empty `## [Unreleased]` section above the released one
+    in `CHANGELOG.md`, commit, and push to `main`. The version in
+    `build.gradle.kts` stays the released one: Kait has no `-SNAPSHOT`
+    or development version (see "No snapshot channel"), and the next
+    release commit (step 2) sets the next version.
 
 ## Version policy
 
