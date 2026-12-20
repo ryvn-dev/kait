@@ -599,7 +599,12 @@ public class ToolsBuilder<C> public constructor() {
         tools.forEach { add(it) }
     }
 
-    /** Adds a previously built [tool]; a name already registered throws [KaitConfigurationException] KAIT-E216. */
+    /**
+     * Adds a previously built [tool]; a name already registered throws [KaitConfigurationException] KAIT-E216. A
+     * [Tool] does not carry its context type, so one built by a `ToolsBuilder` of another context type is accepted
+     * and fails only when called: its handler or allow check gets this agent's context and throws
+     * ClassCastException, which reaches the model as an error result or a denial.
+     */
     public fun add(tool: Tool) {
         register(tool)
     }

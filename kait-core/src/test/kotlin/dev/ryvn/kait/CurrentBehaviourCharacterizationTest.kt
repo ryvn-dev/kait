@@ -11,10 +11,13 @@ import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable
 private data class CharacterizationInput(val value: String)
+
+private class Desk(val name: String)
 
 class CurrentBehaviourCharacterizationTest {
 
@@ -74,5 +77,34 @@ class CurrentBehaviourCharacterizationTest {
         assertFailsWith<KaitTimeoutException> { agent.invoke("second") }
         slow = false
         assertEquals("ok", agent.invoke("third").text)
+    }
+
+    @Test
+    @OptIn(ExperimentalKaitApi::class)
+    fun `current behaviour - a tool built for another context type registers and fails only when called`() = runTest {
+        var bookings = 0
+        val deskTools = ToolsBuilder<Desk>().apply {
+            readTool<CharacterizationInput>("whoami", "Who am I") { _, desk -> desk.name }
+            writeTool<CharacterizationInput>("book_desk", "Book a desk", allow = { _, desk -> ToolDecision.Allow.also { desk.name } }) {
+                bookings++
+                "booked"
+            }
+        }.build()
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("whoami", buildJsonObject { put("value", "x") }),
+            FakeStep.toolCall("book_desk", buildJsonObject { put("value", "x") }),
+            FakeStep.reply("done"),
+        )
+        val agent = createAgent<String> {
+            this.model = model
+            tools { addAll(deskTools) }
+        }
+        assertEquals("done", agent.invoke("go", context = "tenant-1").text)
+        val outputs = model.requests.last().messages.filterIsInstance<Message.ToolOutput>()
+        val read = outputs.first()
+        assertTrue(read.isError && "cannot be cast" in read.text, read.text)
+        val write = outputs.last()
+        assertTrue(write.isError && "allow check failed" in write.text, write.text)
+        assertEquals(0, bookings)
     }
 }

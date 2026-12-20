@@ -305,6 +305,10 @@ main ones:
   not deduplicated. `KaitRun.callModel` skips `wrapModelCall`
   middleware. `ExecutionGuarantees` are declared by the port's
   author and checked by nothing.
+- A `Tool` does not carry its context type: one built by a
+  `ToolsBuilder` of another context type registers on any agent and
+  fails only when called, as a `ClassCastException` error result or a
+  denied allow check.
 - `OpenAiChatModel` retries without the native response format only
   in `complete`; `stream` surfaces the provider's 400 instead.
 - Binary compatibility between 0.x releases is not promised;
