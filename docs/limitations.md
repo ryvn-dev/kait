@@ -124,6 +124,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   step left started is an unknown outcome at once, as before
   (`ApprovalLeaseTest`, `SqliteApprovalResumeTest`,
   `PostgresApprovalResumeTest`).
+- The experimental `Tool.admit` route reaches a tool's handler
+  without any approval check: it runs the tool's own allow check and
+  key only, not `restrictTools`, middleware or a person's approval,
+  so code holding a `Tool` can run a write that `callAfterApproval`
+  would have held for approval. Refusing such tools in `admit` waits
+  for a tool-level approval declaration.
 - A recorded approval result is returned only under its own binding,
   but a recorded denial is returned to every call of the step,
   whatever its principal, tenant or arguments: the denial's text names

@@ -130,7 +130,9 @@ pre-release: the API may change in any 0.x version.
   clock, both when it is decided and when `callAfterApproval` uses
   it. Experimental `ExecutionStore` gains `now()`, the store's time,
   which a store of your own must implement (return the clock it
-  checks expiry with); the built-in stores return their `clock`. The
+  checks expiry with); the built-in stores return their `clock`.
+  `now()` is a new abstract member of the experimental port, so a
+  custom `ExecutionStore` implementation must add it to compile. The
   experimental agent builder `clock` and `AgentSpec.clock` are
   deprecated and no longer read: give the store the clock instead. A
   test that set the agent clock apart from the store's now sees the
