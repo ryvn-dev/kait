@@ -179,7 +179,7 @@ no conversation history and has no checkpointer
 PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
 
 - Two processes meet at a barrier, then run the same
-  `durableStep("book", 1)` in the same run, 20 runs each, both for
+  `durableStep("book", 1, boundTo = "book")` in the same run, 20 runs each, both for
   runs that exist and for runs they both create. Each run gets exactly
   one effect; the other process gets KAIT-E126 or the recorded result.
 - A process killed with `SIGKILL` inside the step leaves it Started;

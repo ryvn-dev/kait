@@ -375,7 +375,7 @@ To cap a strategy that composes several invokes, wrap it in
 `withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }`:
 every invoke inside, including parallel children and nested scopes,
 charges one shared meter (nested limits both apply). A run started
-inside with `RunRegistry.start`, or through the `kaitRuns` routes
+inside with the suspending `RunRegistry.start`, or through the `kaitRuns` routes
 under a `withBudget` around the request, charges it too, also after
 the block returned (`RunRegistryTest`, `RunObservationTest`). It is the same
 soft ceiling — checked before each provider call and charged after,
