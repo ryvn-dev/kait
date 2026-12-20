@@ -633,8 +633,8 @@ principalId from a request header/body. Registration fails fast
 when no resolver is set; allowAnonymous = true opts into one shared
 anonymous namespace for local single-user apps. Typed context:
 agentWithContext(agent) { call -> context } in install(Kait), or
-route overloads kaitAgent(path, agent) and
-kaitAgent(path, agent) { call -> context } for multiple agents; the
+route overloads kaitAgent(agent, path) and
+kaitAgent(agent, context = { call -> context }, path) for multiple agents; the
 installed principal resolver and heartbeat apply to all routes. The
 module depends on Ktor server core only; engine, authentication
 provider, request-size/rate limits, CORS, and TLS stay with the host

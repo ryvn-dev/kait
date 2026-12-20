@@ -685,8 +685,8 @@ install(Kait) {
 ```
 
 To serve several agents from one application, pass the agent at the
-route instead: `kaitAgent("/support", supportAgent)` or
-`kaitAgent("/billing", billingAgent) { call -> context }`. The
+route instead: `kaitAgent(supportAgent, path = "/support")` or
+`kaitAgent(billingAgent, context = { call -> context }, path = "/billing")`. The
 installed `principalId` and heartbeat settings apply to every route.
 Structured output over HTTP is your own route calling
 `agent.invoke<MyType>(message, conversationIdFor(principal, conversationId))`

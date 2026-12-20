@@ -44,21 +44,21 @@ public fun Route.kaitAgent(path: String = "/chat") {
     val handler = requireNotNull(runtime.handler) {
         "kaitAgent(\"$path\") has no agent: set agent = createAgent { ... } or " +
             "agentWithContext(agent) { call -> ... } inside install(Kait) { ... }, " +
-            "or pass an agent to kaitAgent(path, agent)."
+            "or pass an agent to kaitAgent(agent, path)."
     }
     registerKaitRoutes(path, runtime, handler)
 }
 
 /** Registers chat routes for [agent], using the installed principal resolver and SSE settings inside your authenticate block; throws IllegalArgumentException at registration when the plugin or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
-public fun Route.kaitAgent(path: String = "/chat", agent: SimpleAgent) {
+public fun Route.kaitAgent(agent: SimpleAgent, path: String = "/chat") {
     registerKaitRoutes(path, kaitRuntime(), agent.toHandler())
 }
 
 /** Registers chat routes for a typed-context [agent]; [context] is resolved per request, its exceptions become a 500 error response, registration throws IllegalArgumentException when the plugin or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
 public fun <C> Route.kaitAgent(
-    path: String = "/chat",
     agent: Agent<C>,
     context: suspend (ApplicationCall) -> C,
+    path: String = "/chat",
 ) {
     registerKaitRoutes(path, kaitRuntime(), agent.toHandler(context))
 }

@@ -94,7 +94,7 @@ private fun ApplicationTestBuilder.serveRuns(booking: BookingRun, maxEventsPerRu
         }
         runs = RunRegistry(booking.agent, this, maxEventsPerRun = maxEventsPerRun)
         routing {
-            kaitRuns("/runs", runs) { call -> ConfirmedIntent(call.request.headers["X-Intent"] ?: "missing") }
+            kaitRuns(runs, context = { call -> ConfirmedIntent(call.request.headers["X-Intent"] ?: "missing") }, path = "/runs")
         }
     }
     return { runs }

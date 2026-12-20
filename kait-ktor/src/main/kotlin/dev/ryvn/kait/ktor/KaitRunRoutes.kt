@@ -26,9 +26,9 @@ import kotlinx.serialization.json.put
  */
 @ExperimentalKaitApi
 public fun <C> Route.kaitRuns(
-    path: String = "/runs",
     runs: RunRegistry<C>,
     context: suspend (ApplicationCall) -> C,
+    path: String = "/runs",
 ) {
     val runtime = kaitRuntime("kaitRuns")
     requirePrincipalResolver(runtime, "kaitRuns", path)

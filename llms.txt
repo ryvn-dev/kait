@@ -233,8 +233,8 @@ allowAnonymous = true (local single-user only). Disconnect cancels
 model/tools. SSE tool events carry id, name, isError and outcome;
 `arguments` and `result` are null unless `exposeToolPayloads = true`
 in install(Kait). Typed context: `agentWithContext(agent) { call -> ctx }`
-or route overloads `kaitAgent(path, agent)` /
-`kaitAgent(path, agent) { call -> ctx }`. No structured-output HTTP
+or route overloads `kaitAgent(agent, path)` /
+`kaitAgent(agent, context = { call -> ctx }, path)`. No structured-output HTTP
 endpoint in v0.1. Own routes reuse the built-in behaviour:
 `conversationIdFor(principalId, conversationId)` (principal-namespaced
 thread id; null/blank -> null, a stateless turn), `writeAgentSse(flow,

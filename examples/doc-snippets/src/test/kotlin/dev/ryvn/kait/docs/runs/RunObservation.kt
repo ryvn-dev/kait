@@ -25,9 +25,11 @@ fun Application.bookingRuns(agent: Agent<Traveller>) {
     val runs = RunRegistry(agent, scope = this, maxEventsPerRun = 1024, retention = 5.minutes)
     routing {
         authenticate {
-            kaitRuns("/runs", runs) { call ->
-                Traveller(requireNotNull(call.principal<UserIdPrincipal>()).name)
-            }
+            kaitRuns(
+                runs,
+                context = { call -> Traveller(requireNotNull(call.principal<UserIdPrincipal>()).name) },
+                path = "/runs",
+            )
         }
     }
     // endregion

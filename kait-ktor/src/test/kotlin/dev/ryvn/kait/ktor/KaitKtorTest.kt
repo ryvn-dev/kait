@@ -462,10 +462,12 @@ class KaitKtorTest {
                 principalId = { call -> call.request.headers["X-User"] }
             }
             routing {
-                kaitAgent("/simple", simple)
-                kaitAgent("/typed", typed) { call ->
-                    ChatContext(call.request.headers["X-User"] ?: "missing")
-                }
+                kaitAgent(simple, path = "/simple")
+                kaitAgent(
+                    typed,
+                    context = { call -> ChatContext(call.request.headers["X-User"] ?: "missing") },
+                    path = "/typed",
+                )
             }
         }
         assertTrue(
