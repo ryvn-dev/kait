@@ -413,12 +413,14 @@ denies. A denial never executes the write: the model sees
 `throwOnToolError = true`. `allow` may suspend, for example to ask
 a person, bounded by the run timeout; this is not pause and
 resume. The declared idempotency key is computed at the gate,
-replaces the default `runId:callId` key on
-`ToolCallRequest.idempotencyKey`, and is handed to the handler as
-its third parameter, so your repository can deduplicate retries of
-the same logical write. Core does not dedupe execution itself, and
-the default key changes on a rerun; stability comes from your
-declared key being deterministic for the same logical call.
+replaces the default key on `ToolCallRequest.idempotencyKey`, and
+is handed to the handler as its third parameter, so your repository
+can deduplicate retries of the same logical write. The default key
+is the operation id `runId:step:index`: the run id, the model step
+(from 0) and the call's position in that step (from 0). Core does
+not dedupe execution itself, and the default key changes on a rerun
+under a new run id; stability comes from your declared key being
+deterministic for the same logical call.
 
 Every `KaitException` carries a stable diagnostic `code`:
 `KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
@@ -447,7 +449,9 @@ println(sentiment.label) // "positive"
 The JSON schema is sent natively (`response_format` on Chat
 Completions, `text.format` on Responses) and also described in the
 prompt; if an endpoint rejects the native format with a 400, Kait
-retries once with the prompt schema only. If the reply cannot be
+retries once with the prompt schema only. That fallback is in
+`OpenAiChatModel.complete` only: a streamed call (`stream`) has none,
+so there the 400 is a `ProviderException` (`KAIT-E301`). If the reply cannot be
 used, Kait feeds the reason back as a correction turn
 inside the same run (`structuredRepairAttempts`, default 1), then
 throws `StructuredOutputException`. Repair never re-executes
@@ -478,7 +482,7 @@ provider max output tokens or shorten the prompt.
 | Agent | Overloads |
 |---|---|
 | `createAgent { }` | `invoke<T>(message: String, conversationId: String? = null, validator: (T) -> String? = { null }): T` |
-| `createAgent<C> { }` | `invoke<T>(message, context: C, validator)`, `invoke<T>(message, conversationId: String?, context: C, validator)` |
+| `createAgent<C> { }` | `invoke<T>(message, conversationId: String? = null, context: C, validator)`; without a conversation id, pass `context = ...` by name |
 
 The validator is a plain (not `suspend`) function called on each
 decoded reply: return `null` to accept it, or a message for the
@@ -624,14 +628,20 @@ This registers two routes:
 
 - `POST /chat` — JSON in, JSON out:
   `{"message": "...", "conversationId": "support-1"}` →
-  `{"text": "...", "finishReason": "STOP", "usage": {"inputTokens": 10, "outputTokens": 5}}`.
+  `{"text": "...", "finishReason": "STOP", "usage": {"inputTokens": 10, "outputTokens": 5}, "runId": "...", "eventId": "", "sequence": 0, "schemaVersion": 2}`.
   Check `finishReason`: `"LENGTH"` means the answer was truncated.
-- `POST /chat/stream` — Server-Sent Events. Event names are `token`
+  `runId` is the id of the run that answered; `eventId` and `sequence`
+  are for streamed events, so they are empty and 0 here.
+- `POST /chat/stream` — Server-Sent Events. The stream opens with a
+  `: connected` comment line, which SSE clients ignore. Event names are `token`
   (`{"text": "..."}`), `tool_started` (`{"id": "call_1", "name": "get_weather", "arguments": null}`),
   `tool_finished` (`{"id": "call_1", "name": "get_weather", "result": null, "isError": false, "outcome": "Completed"}`,
   where `outcome` is `Completed`, `Failed`, `Rejected`, `Cancelled`, or `Unknown`),
   `completed` (same shape as the JSON response), and a terminal
-  `error` event (below). Tool arguments and results stay on the
+  `error` event (below). The `token`, `tool_*` and `completed` bodies
+  also carry the envelope `runId`, `eventId` (`runId:sequence`), `sequence` (from 0 in the
+  run) and `schemaVersion` (2); see [docs/events.md](docs/events.md).
+  Tool arguments and results stay on the
   server (`null`) by default; set `exposeToolPayloads = true` in
   `install(Kait)` to send them. `: heartbeat` comment lines are sent every
   15 seconds while waiting (`heartbeatInterval` in `install(Kait)`;
@@ -989,8 +999,7 @@ runtime seam (`AgentSpec`, `AgentRuntime`, the
 `KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`),
 `invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
 `StructuredOutput`, `StructuredCheck`, and `RunBudget`; content parts
-and event envelopes (`TextContentPart`, `UnknownContentPart`,
-`ContentPart.toJson`, `contentPartFromJson`, `ContentPartSerializer`,
+and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 `AgentEvent.Custom`, `encodeAgentEvent` / `decodeAgentEvent`,
 `AgentEventStamper`); the ports and gated tools
 (`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
@@ -1063,7 +1072,8 @@ so on), declared as `Automatic-Module-Name` in the jar manifest.
 
 ## Requirements
 
-- Java 17 bytecode; tested on JDK 21 only
+- Java 17 bytecode; the release gates run on JDK 21 (`preflight`) and
+  JDK 17 (`rehearseRelease`)
 - Kotlin in your build: Oldest consumer Kotlin tested: 2.2.0 (the quickstart
   compiles and runs with it). Kait is built and tested with 2.5.0; other
   versions are not checked by the gate.

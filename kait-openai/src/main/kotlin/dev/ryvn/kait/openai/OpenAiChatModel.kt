@@ -129,7 +129,7 @@ public class OpenAiChatModel(
         configureClient()
     }
 
-    /** Runs one non-streaming completion; throws [RateLimitException] (KAIT-E302) on HTTP 429 and [ProviderException] (KAIT-E301) on other provider or network failures, an unsendable content part fails before any HTTP call (KAIT-E212), and cancellation propagates unwrapped. */
+    /** Runs one non-streaming completion; a 400 that rejects the native response schema is retried once with the prompt schema only. Throws [RateLimitException] (KAIT-E302) on HTTP 429 and [ProviderException] (KAIT-E301) on other provider or network failures, an unsendable content part fails before any HTTP call (KAIT-E212), and cancellation propagates unwrapped. */
     override suspend fun complete(request: ModelRequest): ModelResponse {
         try {
             return completeOnce(request)
@@ -180,7 +180,7 @@ public class OpenAiChatModel(
         }
     }
 
-    /** Cold flow streaming one completion per collection; provider failures throw from the flow ([ProviderException] KAIT-E301, [RateLimitException] KAIT-E302, KAIT-E212 for unsendable content parts), cancelling collection cancels the HTTP call, and collector exceptions propagate as-is. */
+    /** Cold flow streaming one completion per collection; provider failures throw from the flow ([ProviderException] KAIT-E301, [RateLimitException] KAIT-E302, KAIT-E212 for unsendable content parts), cancelling collection cancels the HTTP call, and collector exceptions propagate as-is. Unlike [complete], a 400 that rejects the native response schema is not retried with the prompt schema: it throws [ProviderException]. */
     override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
         var downstreamFailure: Throwable? = null
         suspend fun emitDownstream(chunk: ModelChunk) {

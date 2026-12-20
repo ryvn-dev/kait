@@ -28,7 +28,7 @@ the `POST` response carry them as plain JSON fields.
 Events constructed by hand, outside a stream, have empty ids,
 sequence 0, and schema version 2 until a stream stamps them. The
 envelope fields are body properties, not constructor parameters, so
-they do not take part in `equals`/`hashCode` of the event data
+they do not take part in `equals`/`hashCode` of the event
 classes.
 
 ## Ordering
@@ -104,8 +104,9 @@ Observing never runs anything.
 - A finished run stays observable, and its id attaches, for
   `retention` (default 5 minutes). At most `maxRuns` runs (default
   1000) are held. A full registry forgets its oldest finished run
-  first, and refuses a start with `IllegalStateException` when every
-  run is unfinished.
+  first, and refuses a start with `RunCapacityException` (KAIT-E131,
+  outcome `BudgetExceeded`; no run started) when every run is
+  unfinished.
 
 The run id goes into the run's events and its default tool
 idempotency keys, so derive it from the business operation, such as

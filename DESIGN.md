@@ -274,17 +274,14 @@ for the runtime; every other artifact has its own subpackage
 - Agent loop semantics: model → tool calls → results → repeat until the
   model answers without tool calls or `maxSteps` is hit. Tool exceptions
   are fed back to the model as error results by default (configurable to
-  throw). Cancellation propagates; the timeout covers the whole invoke.
+  throw). Cancelling the run propagates; a `CancellationException` a
+  tool throws while its run is still active is a tool failure, and
+  `Unknown` for a write, like a tool timeout. The timeout covers the
+  whole invoke.
 - Memory: `Checkpointer` interface + `InMemoryCheckpointer`, keyed by
   `conversationId`, with message-count trimming.
-- Errors: sealed `KaitException` — `ProviderException` (HTTP status and
-  response summary), `RateLimitException` (with `retryAfter`, null when the provider gave none),
-  `ToolException`, `MaxStepsExceededException`, `LimitExceededException`,
-  `StructuredOutputException`, `KaitTimeoutException`,
-  `CheckpointException`, and from production middleware
-  `BudgetExceededException`, `GuardrailTripwireException`,
-  `ToolTimeoutException`, and from the tool-call gate
-  `ToolDeniedException`. Provider exceptions
+- Errors: sealed `KaitException`; the table below names every
+  subclass by its code. Provider exceptions
   never leak raw; a configured API key echoed in a provider error body
   is redacted before it reaches an exception message. Every
   `KaitException` carries a stable diagnostic `code`; messages name the
@@ -320,6 +317,7 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E129 | Run id already started with a different request; this request not run (`RunStartConflictException`, experimental, outcome `ConfigurationError`) |
   | KAIT-E130 | Run cancelled before it finished; started tools may have taken effect (`RunCancelledException`, experimental, outcome `UnknownOutcome`) |
   | KAIT-E131 | Run registry full of unfinished runs; this run not started, retry after one finishes (`RunCapacityException`, experimental, outcome `BudgetExceeded`) |
+  | KAIT-E132 | Durable step's recorded result is not `{"v":1,"result":...}` or does not decode with the step's serializer; not returned and the step not run again, correct the record (`KaitConfigurationException`, experimental) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry without an idempotency key |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost |
@@ -438,8 +436,9 @@ for the runtime; every other artifact has its own subpackage
    DSL for configuration, immutable value types, `Flow` for streaming.
    The only annotation a user writes is `@Serializable` on their own
    data classes. A Kait type that may gain fields is a plain class with
-   value equality and `withX(...)` functions, not a data class, so
-   adding a field keeps binary compatibility.
+   value equality and a `withX(...)` function per property (none when
+   it has a single property), not a data class, so adding a field keeps
+   binary compatibility.
 3. **Sensible defaults, discoverable knobs.** Temperature, max steps, and
    timeouts have defaults; people who need them find them in the DSL,
    people who do not never learn they exist.

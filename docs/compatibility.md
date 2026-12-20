@@ -10,7 +10,7 @@ Oldest consumer Kotlin tested: 2.2.0
 
 | | Built with | Checked on |
 |---|---|---|
-| JVM bytecode | Java 17 target (`jvmTarget = 17`) in every module | JDK 21 (Temurin) for the release gate `preflight`, run by hand while GitHub Actions is switched off; `.github/workflows/ci.yml` holds the same gate on JDK 17 and 21 for when it is switched on (see RELEASING.md) |
+| JVM bytecode | Java 17 target (`jvmTarget = 17`) in every module | JDK 21 (Temurin) for the release gate `preflight`, and JDK 17 (Temurin) for `rehearseRelease` before each release, both run by hand while GitHub Actions is switched off; `.github/workflows/ci.yml` holds the gate on JDK 17 and 21 for when it is switched on (see RELEASING.md) |
 | Kotlin, library | Kotlin 2.5.0 compiler; the published modules' main code uses `languageVersion` and `apiVersion` 2.2, so their class metadata is version 2.2.0 | Every module's tests run on Kotlin 2.5.0 |
 | Kotlin, consumer | | `preflight/kotlin-floor` with the Kotlin Gradle and serialization plugins 2.2.0; `preflight/consumer`, `preflight/api-consumer` and `preflight/maven-consumer` with 2.5.0 |
 | kotlin-stdlib | POMs declare 2.2.0 | Resolved by each build: the 2.2.0 consumer runs on 2.3.21, which Ktor 3.6.3 requires |
@@ -149,7 +149,10 @@ shows `@ExperimentalKaitApi` on each experimental declaration.
   cannot gain a field without breaking binary compatibility, so a type
   that may grow is a plain class: value `equals`, `hashCode` and
   `toString`, a constructor that takes only its base fields, and a
-  `withX(...)` function for every other field.
+  `withX(...)` function for each of its properties (computed
+  properties and the event envelope Kait stamps excepted). A class
+  with a single property, such as `Message.System` or
+  `AgentEvent.Token`, gets no `withX(...)`: construct a new one.
 - The consumer projects in `preflight/consumer` and
   `preflight/api-consumer` build against the locally published
   artifacts, as an application and as a `kait-api`-only runtime

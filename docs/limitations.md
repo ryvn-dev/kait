@@ -71,6 +71,13 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 - There are no runtime-owned child runs and no ownership policy for
   them; only child work the caller starts and owns is cancelled with
   its parent (`ChildRunCancellationTest`).
+- A child run scope keys tool calls by the root scope's operation ids
+  (`runId:step:index`), not by its own run id, so two child scopes
+  that name the same step and index repeat one call under one
+  idempotency key (`RunScopeTest`).
+- `OpenAiChatModel` retries without the native response format only in
+  `complete`; `stream` surfaces the provider's 400 as a
+  `ProviderException`.
 - `timeout` bounds each `invoke`. One deadline spans a strategy only
   when it runs inside a run scope: the scope's `timeout` bounds every
   run in it (`StrategyConformanceCases`, `RunDeadlineTest`). A

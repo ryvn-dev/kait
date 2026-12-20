@@ -44,7 +44,7 @@ dependencies {
 }
 ```
 
-Requires JDK 17+, Kotlin 2.x. Apply the Kotlin serialization plugin (`kotlin("plugin.serialization")`) for `@Serializable` tool inputs and structured output. Package: `dev.ryvn.kait`.
+Requires JDK 17+ (the release gates run on JDK 21 and JDK 17) and Kotlin 2.2.0 or newer in your build. Oldest consumer Kotlin tested: 2.2.0. Apply the Kotlin serialization plugin (`kotlin("plugin.serialization")`) for `@Serializable` tool inputs and structured output. Package: `dev.ryvn.kait`.
 
 ## Minimal example
 
@@ -143,7 +143,8 @@ suspend fun main() {
   `outcome` (`RunOutcome`, e.g. `Rejected`, `ModelRefusal`);
   `ToolResult.outcome` and `ToolFinished.outcome` are
   `ToolCallOutcome` (`Completed`, `Failed`, `Rejected`,
-  `Cancelled`). A gate-rejected call never counts toward
+  `Cancelled`, `Unknown`: a write that may have taken effect,
+  KAIT-E123). A gate-rejected call never counts toward
   `toolCallLimitMiddleware`.
 - Model refusals arrive as `ModelResponse.refusal`, never as answer
   text: the run throws `ModelRefusalException` (KAIT-E117,
@@ -153,8 +154,9 @@ suspend fun main() {
   (`idempotencyKey = { input, context -> ... }`), is the
   `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
   the handler `{ input, context, key -> ... }`; a blank key fails the
-  call with KAIT-E118. Core does not dedupe; the default key
-  `runId:callId` changes on a rerun.
+  call with KAIT-E118. Core does not dedupe; the default key is the
+  operation id `runId:step:index` (model step and position in it,
+  from 0) and changes on a rerun under a new run id.
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
   `readTool`/`writeTool` retries a failed call with the same key and a
   linear backoff (`initialBackoff * n`, no jitter); a write tool with
@@ -190,8 +192,9 @@ subclassing Agent), maxReasks/streamOnlyAcceptedText/clock, reask,
 subclassing KaitRun, KaitRun.attributes/callModel, manifest,
 invokeStructuredOutput, stream(..., runId), runScope/KaitRunScope
 (childScope/durableStep/callAfterApproval/withDeadline/ApprovalCall),
-StructuredOutput/StructuredCheck/RunBudget, content parts and event
-envelopes, ports and gated tools (ModelPort/ToolPort/
+StructuredOutput/StructuredCheck/RunBudget, the content part JSON
+helpers (ContentPart.toJson/contentPartFromJson) and event envelopes,
+ports and gated tools (ModelPort/ToolPort/
 ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
 ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), the
 conversation/execution stores and their types and implementations,
@@ -458,7 +461,8 @@ val sentiment = agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'")
 Schema sent natively (response_format on Chat Completions,
 text.format on Responses) and described in the prompt; a 400
 rejecting the native format retries once with the prompt schema
-only. The JSON object may sit inside prose or a code fence; it is
+only, in OpenAiChatModel.complete only (stream has no such fallback:
+the 400 is a ProviderException, KAIT-E301). The JSON object may sit inside prose or a code fence; it is
 decoded strictly (unquoted keys, trailing commas, and unknown
 keys fail). A reply with several JSON objects is a Parse failure,
 never a guess. A failed reply gets a correction turn
@@ -470,9 +474,9 @@ are stripped from saved history. Truncated output
 
 Overloads: on createAgent { }, invoke<T>(message: String,
 conversationId: String? = null, validator: (T) -> String? =
-{ null }): T. On Agent<C>, invoke<T>(message, context: C, validator)
-and invoke<T>(message, conversationId: String?, context: C,
-validator). The validator is not suspend: null accepts, a string
+{ null }): T. On Agent<C>, invoke<T>(message, conversationId:
+String? = null, context: C, validator); without a conversation id,
+pass context = ... by name. The validator is not suspend: null accepts, a string
 feeds the correction turn, a throw counts as a schema failure.
 When the turns run out it throws StructuredOutputException
 (KAIT-E105, RunOutcome.InvalidOutput): kind = RepairsExhausted,
@@ -509,8 +513,13 @@ DurableStepFailedException (KAIT-E127) with the recorded message; a
 step left started has an unknown outcome and throws
 ExecutionConflictException (KAIT-E126, StepOutcomeUnknown) instead of
 running again — reconcile with the other system, then record the
-outcome in the store. Cancellation or timeout mid-block leaves the
-step started. Without a store, durableStep fails with KAIT-E210.
+outcome with completeStep({"v":1,"result":<value as the serializer
+encodes it>}) or failStep({"v":1,"type":...,"message":...}); never
+retry it under a new step id or version. A recorded result that is
+not in that shape or does not decode is KaitConfigurationException
+KAIT-E132, and the block is not run again. Cancellation or timeout
+mid-block, or an unknown-outcome exception (KAIT-E123) from it, leaves
+the step started. Without a store, durableStep fails with KAIT-E210.
 Store writes are version-checked; a stale write is KAIT-E126 and is
 never retried or re-run. StepKey(id, version) is the identity: bump
 the version when the step means something new, knowing a bumped
