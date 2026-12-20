@@ -757,7 +757,9 @@ serialization is per agent instance.
 Production middleware placement: each built-in sits on the hook
 whose authority matches its job. `budgetMiddleware` checks usage in
 `beforeModel` and in `afterModel` when tools are pending, so it is a
-soft ceiling that can overshoot by one model call; in a run scope
+soft ceiling: every call already in flight when the limit is crossed
+completes, so the overshoot is bounded by the calls in flight, one
+model call when they are sequential; in a run scope
 the same hooks run around each model port call, against the scope's
 usage, which is kept in memory, so it starts from zero in a process
 that resumes the run. A run scope runs all six hooks: `beforeAgent`

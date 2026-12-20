@@ -200,8 +200,10 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   exceptions propagate as-is, never relabelled or retried. Tool
   errors arrive as `ToolFinished(isError = true)` events.
 - Production middleware (`budgetMiddleware` is in kait-core; the
-  rest need `kait-middleware`): `budgetMiddleware` (soft ceiling, can
-  overshoot by one model call), `inputGuardrailMiddleware` /
+  rest need `kait-middleware`): `budgetMiddleware` (soft ceiling:
+  calls in flight when it is crossed complete, so the overshoot is
+  bounded by the calls in flight, one call when they are sequential),
+  `inputGuardrailMiddleware` /
   `outputGuardrailMiddleware` (under `stream()` the output check
   fires after tokens were delivered), `toolTimeoutMiddleware`,
   `toolOutputLimitMiddleware` (both act at the tool boundary),

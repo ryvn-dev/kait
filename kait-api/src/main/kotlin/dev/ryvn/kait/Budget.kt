@@ -139,8 +139,10 @@ public object RunBudget {
 /**
  * Soft ceiling shared by every invoke inside [block], including parallel
  * children and nested scopes (both limits apply). Checked before each
- * provider call and charged after it, so parallel calls already in flight
- * can overshoot. Composes with per-run `budgetMiddleware` limits from
+ * provider call and charged after it, so every call already in flight
+ * when the limit is crossed completes: the overshoot is bounded by the
+ * calls in flight, one call when calls are sequential. Composes with
+ * per-run `budgetMiddleware` limits from
  * kait-core; runtimes honour it through the experimental [RunBudget].
  * A missing limit, a limit that is not positive, or maxCost without
  * pricing throws IllegalArgumentException; a spent budget throws

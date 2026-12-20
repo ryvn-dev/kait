@@ -12,7 +12,9 @@ import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.Usage
 
 /**
- * Middleware enforcing a soft per-run token/cost ceiling; may overshoot by one model call. It checks before each model
+ * Middleware enforcing a soft per-run token/cost ceiling: every model call already in flight when the limit is crossed
+ * completes, so the overshoot is bounded by the calls in flight, one call when calls are sequential as in the agent
+ * loop. It checks before each model
  * call and after one that asks for tools, in the agent loop and on the managed model port of a run scope alike. For a
  * ceiling shared by several runs, use [dev.ryvn.kait.withBudget]. The returned middleware's class is internal, so these parameters are
  * the only way to configure it.

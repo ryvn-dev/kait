@@ -370,8 +370,10 @@ The default runtime in package `dev.ryvn.kait.core`.
 - Built-in middleware: `retryMiddleware` (added automatically when
   `maxRetries > 0`; a streaming call is not retried after its first
   chunk), `modelCallLimitMiddleware`, `toolCallLimitMiddleware`, and
-  `budgetMiddleware`, a soft per-run token and cost ceiling that can
-  overshoot by one model call.
+  `budgetMiddleware`, a soft per-run token and cost ceiling: every
+  call already in flight when the limit is crossed completes, so the
+  overshoot is bounded by the calls in flight, one model call when
+  they are sequential.
 - `InMemoryCheckpointer`, bounded by `maxMessages` (default 100) and
   least-recently-used `maxConversations` (default 1000), with
   version-checked saves.

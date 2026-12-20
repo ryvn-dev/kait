@@ -868,7 +868,7 @@ validation is yours: the built-in routes also reject a blank
 
 Opt in to each control in the builder; [docs/production.md](docs/production.md) has the full contract.
 
-- **Budgets:** `budgetMiddleware` and `withBudget { }` set a soft ceiling on tokens or cost, checked before each model call and kept in memory per process, so a call already in flight can overshoot and another process starts from zero (your wallet has been warned), for one run or several invokes together ([details](docs/production.md#cost-and-content-guardrails)).
+- **Budgets:** `budgetMiddleware` and `withBudget { }` set a soft ceiling on tokens or cost, checked before each model call and charged after it, so every call already in flight when the limit is crossed completes (the overshoot is bounded by the calls in flight, one call when they are sequential); it is kept in memory per process, so another process starts from zero (your wallet has been warned), for one run or several invokes together ([details](docs/production.md#cost-and-content-guardrails)).
 - **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops ([details](docs/production.md#advanced-middleware-hooks)).
 - **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](docs/production.md#cost-and-content-guardrails)).
 - **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](docs/production.md#tool-timeouts-output-limits-and-write-checks)).

@@ -323,9 +323,12 @@ val agent = createAgent {
 `budgetMiddleware` counts the run's usage against `maxTokens`,
 `maxCost` (priced by `TokenPricing`), or both. The budget is a soft
 ceiling: it is checked before each model call and before tools run,
-so the call that crosses the limit completes and a run can overshoot
-by one model call. A final answer that crosses the limit is still
-returned. When a provider reports no usage, the call is estimated
+and charged after a call, so every call already in flight when the
+limit is crossed completes. The overshoot is bounded by the calls in
+flight: one model call when calls are sequential, as in the agent
+loop, and every parallel call on a run scope's model port that
+passed its check (`ParallelCallBoundsTest`). A final answer that
+crosses the limit is still returned. When a provider reports no usage, the call is estimated
 with `TokenEstimator.Approximate` (about four characters per token).
 In an experimental run scope the same two checks run on the scope's
 managed model port, through the same `beforeModel` and `afterModel`
@@ -375,9 +378,15 @@ charges one shared meter (nested limits both apply). A run started
 inside with `RunRegistry.start`, or through the `kaitRuns` routes
 under a `withBudget` around the request, charges it too, also after
 the block returned (`RunRegistryTest`, `RunObservationTest`). It is the same
-soft ceiling — checked before each provider call, charged after, so
-calls already in flight can overshoot — and it composes with
-per-invoke `budgetMiddleware` limits; either can stop the work.
+soft ceiling — checked before each provider call and charged after,
+so every call already in flight when the limit is crossed completes
+and the overshoot is bounded by the calls in flight, one call when
+they are sequential — and it composes with per-invoke
+`budgetMiddleware` limits; either can stop the work. The other bounds
+are not overshot by parallel calls: `modelCallLimitMiddleware`, the
+tool-call limit and `maxProviderAttempts` count a call before it
+starts, and the run deadline cancels the calls in flight
+(`ParallelCallBoundsTest`).
 
 The input guardrail checks the latest user message once, before the
 first model call; a tripwire throws and saves nothing to history. In

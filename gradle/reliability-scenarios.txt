@@ -49,6 +49,7 @@ class dev.ryvn.kait.PlanExecuteStrategyTest = matched only
 class dev.ryvn.kait.ReflectionStrategyTest = matched only
 class dev.ryvn.kait.StructuredResultTest = approval/guardrail/budget
 class dev.ryvn.kait.SharedBudgetTest = approval/guardrail/budget
+class dev.ryvn.kait.ParallelCallBoundsTest = approval/guardrail/budget
 class dev.ryvn.kait.RunEndTest = hook authority
 class dev.ryvn.kait.openai.OpenAiStreamingAndErrorPrivacyTest = matched only
 class dev.ryvn.kait.HistoryCleanupAndRunEndTest = hook authority

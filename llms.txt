@@ -153,7 +153,7 @@ suspend fun main() {
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
   `toolCallLimitMiddleware(n)`.
 - Production middleware factories: `budgetMiddleware(maxTokens,
-  maxCost, pricing)` (soft ceiling, can overshoot by one model call; withBudget(...) { ... } shares one ceiling across invokes and runs started in it with RunRegistry.start),
+  maxCost, pricing)` (soft ceiling: calls in flight when it is crossed complete, so the overshoot is bounded by the calls in flight, one call when they are sequential; withBudget(...) { ... } shares one ceiling across invokes and runs started in it with RunRegistry.start),
   `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
   stream() the output check fires after tokens were delivered),
   `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`

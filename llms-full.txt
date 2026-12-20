@@ -128,7 +128,9 @@ suspend fun main() {
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
   `toolCallLimitMiddleware(n)`.
 - Production middleware factories: `budgetMiddleware(maxTokens,
-  maxCost, pricing)` (soft ceiling, can overshoot by one model call),
+  maxCost, pricing)` (soft ceiling: calls in flight when it is
+  crossed complete, so the overshoot is bounded by the calls in
+  flight, one call when they are sequential),
   `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
   stream() the output check fires after tokens were delivered),
   `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`,
@@ -383,9 +385,11 @@ middleware {
 
 budgetMiddleware(maxTokens?, maxCost?, pricing?, estimator):
 at least one limit; maxCost needs TokenPricing. Checked before each
-model call and before tools run, so it is a soft ceiling: the call
-that crosses the limit completes, a run can overshoot by one model
-call, and a final answer over the limit is still returned. Throws
+model call and before tools run and charged after a call, so it is
+a soft ceiling: every call already in flight when the limit is
+crossed completes, the overshoot is bounded by the calls in flight
+(one model call when they are sequential, as in the agent loop), and
+a final answer over the limit is still returned. Throws
 BudgetExceededException. Missing provider usage is estimated with
 TokenEstimator.Approximate (about 4 characters per token).
 withBudget(maxTokens?, maxCost?, pricing?) { ... } caps the total
@@ -393,7 +397,10 @@ across every invoke in the block (parallel children and nested
 scopes share the meter, nested limits both apply), and every run
 started in it with the suspending RunRegistry.start (kaitRuns starts
 inside the request), also after the block returned; same soft
-ceiling, composes with budgetMiddleware.
+ceiling, composes with budgetMiddleware. Call limits,
+maxProviderAttempts and the run deadline are not overshot by parallel
+calls: a call counts before it starts, and the deadline cancels the
+calls in flight.
 
 inputGuardrailMiddleware(name) { text -> GuardrailResult }: checks
 the latest user message once before the first model call (in a run
