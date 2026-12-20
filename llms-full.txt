@@ -569,7 +569,9 @@ streaming call after its first chunk, and collector exceptions
 propagate as-is without retry. Tool errors are ToolFinished
 events with isError=true unless throwOnToolError. Cancelling the
 collection delivers no further event: a tool call still running has
-ToolStarted without ToolFinished; treat such a write as Unknown.
+ToolStarted without ToolFinished; treat such a write as Unknown. A
+write tool starts only after the collector took its ToolStarted, so
+a write with no ToolStarted never started (read tools not waited for).
 
 ### Durable steps (experimental)
 

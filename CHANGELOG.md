@@ -249,7 +249,9 @@ store or runtime can be written against it alone.
 - Tool outcomes: every `ToolStarted` event gets one `ToolFinished`
   while the collector keeps collecting (a collector that cancels gets
   no further event, so a write it cut off has no `ToolFinished` and
-  is `Unknown`), and results carry a `ToolCallOutcome` (`Completed`, `Failed`,
+  is `Unknown`; a write starts only after the collector took its
+  `ToolStarted`, so one it got no `ToolStarted` for never started),
+  and results carry a `ToolCallOutcome` (`Completed`, `Failed`,
   `Rejected`, `Cancelled`, `Unknown`). A started write that is
   cancelled is `Unknown`, never `Cancelled`; a write that may have
   taken effect without a confirmed result is

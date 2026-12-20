@@ -342,7 +342,10 @@ set. Cancelling the collecting coroutine (for example on client
 disconnect) cancels the model stream and any running tools, and
 no event reaches the cancelled collector afterwards: a running tool
 call's `ToolFinished` is not delivered, so treat a write with a
-`ToolStarted` and no `ToolFinished` as `Unknown`;
+`ToolStarted` and no `ToolFinished` as `Unknown`. A write tool's
+handler starts only after your collector took its `ToolStarted`, so a
+write you got no `ToolStarted` for never started
+([docs/events.md](docs/events.md));
 `afterAgent` hooks still run to completion for cleanup, so keep
 them fast. The default provider HTTP client sets no engine request
 timeout, so the invoke `timeout` above is the governing deadline;

@@ -72,6 +72,7 @@ import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.NonCancellable
@@ -226,7 +227,7 @@ internal class LoopAgent<C>(
         var held: DisposableHandle? = null
         try {
             coroutineScope {
-                val events = Channel<AgentEvent>(Channel.BUFFERED)
+                val events = Channel<StreamDelivery>(Channel.BUFFERED)
                 val producerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
                 val streamRunId = newRunId()
                 val stamper = AgentEventStamper(streamRunId)
@@ -237,12 +238,20 @@ internal class LoopAgent<C>(
                             conversationId,
                             context,
                             structured = null,
-                            emit = { event -> events.send(stamper.stamp(event)) },
+                            emit = { event ->
+                                val startsWrite = event is AgentEvent.ToolStarted && toolsByName[event.name]?.writes == true
+                                val taken = if (startsWrite) CompletableDeferred<Unit>() else null
+                                events.send(StreamDelivery(stamper.stamp(event), taken))
+                                taken?.await()
+                            },
                             runIdOverride = streamRunId,
                             holdsDeadline = false,
                         )
                         events.send(
-                            stamper.stamp(AgentEvent.Completed(result.text, result.usage, result.finishReason)),
+                            StreamDelivery(
+                                stamper.stamp(AgentEvent.Completed(result.text, result.usage, result.finishReason)),
+                                taken = null,
+                            ),
                         )
                     } catch (e: Throwable) {
                         producerFailure.set(e)
@@ -252,7 +261,10 @@ internal class LoopAgent<C>(
                 }
                 held = deadline?.hold { cause, _ -> producer.cancel(cause) }
                 try {
-                    for (event in events) emit(event)
+                    for (delivery in events) {
+                        emit(delivery.event)
+                        delivery.taken?.complete(Unit)
+                    }
                 } catch (e: Throwable) {
                     producer.cancel()
                     throw e
@@ -1600,6 +1612,12 @@ internal class LoopAgent<C>(
             .withOutcome(ToolCallOutcome.Rejected)
     }
 }
+
+/**
+ * One streamed event on its way to the collector. A write's [AgentEvent.ToolStarted] carries [taken], completed once
+ * the collector's emit returned, and its handler waits for it: a write the collector never saw start never starts.
+ */
+private class StreamDelivery(val event: AgentEvent, val taken: CompletableDeferred<Unit>?)
 
 private sealed interface GateOutcome
 

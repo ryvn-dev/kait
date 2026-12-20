@@ -15,9 +15,27 @@ Cancelling the collection cancels the run, and no event reaches the
 cancelled collector after that: a tool call still running gets its
 outcome (`Unknown` for a started write, `Cancelled` for a read) but
 its `ToolFinished` is never delivered, and `afterAgent` sees
-`RunEnd.Cancelled`. Treat a `ToolStarted` without a `ToolFinished` in
-a cancelled stream as `Unknown` for a write tool, and reconcile it by
-its idempotency key.
+`RunEnd.Cancelled`.
+
+A write tool's `ToolStarted` is handed to the collector before the
+write starts: the run waits until the collector's emit for that event
+returns, and when the collector is cancelled first the write never
+starts (neither its `allow` check nor its handler runs). Events of
+read tools are buffered and not waited for. So, in a cancelled
+stream:
+
+- a write tool call with no `ToolStarted` did not start;
+- a `ToolStarted` without a `ToolFinished` is `Unknown`: the write
+  may have taken effect, or may never have reached its handler.
+  Reconcile it by its idempotency key.
+
+The wait is for the coroutine that collects `agent.stream(...)`. An
+operator that buffers or moves collection to another coroutine before
+your code (`buffer`, `conflate`, `flowOn`, `produceIn`, `shareIn`) is
+that collector, so an event it holds can still be lost when you
+cancel. On the kait-ktor SSE route the route is the collector: a write
+starts after its `ToolStarted` was written to the response, which
+does not prove that the client read it.
 
 ## The envelope
 

@@ -339,6 +339,9 @@ public abstract class Agent<C> {
      * each collection starts a run. As with [invoke], a call without history names the context: `stream(message,
      * context = ctx)`. Cancelling the collection cancels the run and delivers no further event, so a tool call still
      * running has an [AgentEvent.ToolStarted] without its [AgentEvent.ToolFinished]: treat such a write as `Unknown`.
+     * A write tool's handler starts only after the coroutine collecting this flow took its [AgentEvent.ToolStarted]
+     * (its emit returned), so a write the collector got no `ToolStarted` for never started; read tools are not waited
+     * for, and an operator that buffers before your code (`buffer`, `flowOn`) is the collector this wait sees.
      */
     public abstract fun stream(
         message: String,
