@@ -32,11 +32,11 @@ public abstract class KaitRunScope<C> {
     public abstract val tools: ToolPort
 
     /** Usage recorded by managed model calls in this scope so far. */
-    public abstract fun usage(): Usage
+    public abstract val usage: Usage
 
     /** Child scope: new run id, same managed operations and usage meter. */
     @ExperimentalKaitApi
-    public abstract suspend fun <T> child(block: suspend KaitRunScope<C>.() -> T): T
+    public abstract suspend fun <T> childScope(block: suspend KaitRunScope<C>.() -> T): T
 
     /**
      * Experimental durable step: records intent in the execution store before

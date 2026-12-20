@@ -83,7 +83,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `Agent`), `maxReasks`/`streamOnlyAcceptedText`/`clock`, re-ask,
   subclassing `KaitRun`, `KaitRun.attributes`/`callModel`, the
   manifest, `invokeStructuredOutput`, `stream(..., runId)`,
-  `runScope`/`KaitRunScope` (with `child`/`durableStep`/
+  `runScope`/`KaitRunScope` (with `childScope`/`durableStep`/
   `callAfterApproval`/`withDeadline`/`ApprovalCall`),
   `StructuredOutput`/`StructuredCheck`/`RunBudget`, content parts and
   event envelopes, the ports and gated tools (`ModelPort`/`ToolPort`/

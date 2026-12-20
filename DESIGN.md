@@ -370,7 +370,7 @@ for the runtime; every other artifact has its own subpackage
   `ToolPort`, both `asUnmanagedPort` overloads, `ToolRestriction`,
   `Tool.admit`, `ToolAdmission`, `ManagedTool`,
   `ToolsBuilder.buildManaged`/`externalTool`/`addAll`); the run scope
-  (`KaitRunScope` with `child`/`durableStep`/`callAfterApproval`/
+  (`KaitRunScope` with `childScope`/`durableStep`/`callAfterApproval`/
   `withDeadline`, `ApprovalCall`, `DurableStepFailedException`); the
   stores (`ConversationStore`, `VersionedConversation`,
   `ConversationVersionConflictException`, `ExecutionStore`,

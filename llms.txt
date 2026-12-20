@@ -246,7 +246,7 @@ before 1.0): the runtime seam (AgentSpec/AgentRuntime/KaitRuntime,
 subclassing Agent), maxReasks/streamOnlyAcceptedText/clock, reask,
 subclassing KaitRun, KaitRun.attributes/callModel, manifest,
 invokeStructuredOutput, stream(..., runId), runScope/KaitRunScope
-(child/durableStep/callAfterApproval/withDeadline/ApprovalCall),
+(childScope/durableStep/callAfterApproval/withDeadline/ApprovalCall),
 StructuredOutput/StructuredCheck/RunBudget, content parts and event
 envelopes, ports and gated tools (ModelPort/ToolPort/
 ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/

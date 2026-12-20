@@ -39,7 +39,7 @@ class RunScopeTest {
         }
         agent.runScope {
             assertEquals("plan", model.ask("plan").message.text)
-            assertTrue(usage().totalTokens > 0)
+            assertTrue(usage.totalTokens > 0)
             val denied = tools.call(ToolCall("w1", "write", buildJsonObject { put("id", "1") }), step = 1, index = 0)
             assertEquals(ToolCallOutcome.Rejected, denied.outcome)
         }
@@ -90,9 +90,9 @@ class RunScopeTest {
         agent.runScope {
             val parent = runId
             model.ask("x")
-            child {
+            childScope {
                 assertNotEquals(parent, runId)
-                assertTrue(usage().totalTokens > 0)
+                assertTrue(usage.totalTokens > 0)
             }
         }
     }
@@ -125,7 +125,7 @@ class RunScopeTest {
         assertFailsWith<LimitExceededException> {
             agent.runScope {
                 model.ask("x")
-                child { model.ask("y") }
+                childScope { model.ask("y") }
             }
         }
     }

@@ -153,7 +153,7 @@ class RunDeadlineTest {
     @Test
     fun `a child scope shares the run scope deadline`() = runTest {
         timesOutAt(5_000) {
-            scopeAgent().runScope { child { model.ask("x") } }
+            scopeAgent().runScope { childScope { model.ask("x") } }
         }
         assertTrue(modelCancelled, "the model call in flight was not cancelled")
     }

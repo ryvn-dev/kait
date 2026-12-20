@@ -976,7 +976,7 @@ and event envelopes (`TextContentPart`, `UnknownContentPart`,
 (`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
 `ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
 `buildManaged`, `externalTool`, `addAll`); the run scope
-(`KaitRunScope`, `child`, `durableStep`, `callAfterApproval`,
+(`KaitRunScope`, `childScope`, `durableStep`, `callAfterApproval`,
 `withDeadline`, `ApprovalCall`, `DurableStepFailedException`); the
 conversation and execution stores and their record, conflict, and
 hash types, the in-memory and JDBC store implementations,

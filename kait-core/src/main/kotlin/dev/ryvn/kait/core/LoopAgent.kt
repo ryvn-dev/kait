@@ -1458,10 +1458,10 @@ internal class LoopRunScope<C>(
     private val durable: DurableRunState?,
     private val approvalCalls: ApprovalCalls,
 ) : KaitRunScope<C>() {
-    override fun usage(): Usage = usageOf()
+    override val usage: Usage get() = usageOf()
 
     @ExperimentalKaitApi
-    override suspend fun <T> child(block: suspend KaitRunScope<C>.() -> T): T {
+    override suspend fun <T> childScope(block: suspend KaitRunScope<C>.() -> T): T {
         val child = LoopRunScope<C>(
             java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable, approvalCalls,
         )

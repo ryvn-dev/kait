@@ -219,8 +219,8 @@ class MiddlewareModelCallAccountingTest {
         val agent = createAgent { model = FakeModel.scripted("unused") }
         val usage = agent.runScope {
             currentCoroutineContext()[KaitRun]!!.callModel(judgeRequest(helper, "a"))
-            child { currentCoroutineContext()[KaitRun]!!.callModel(judgeRequest(helper, "b")) }
-            usage()
+            childScope { currentCoroutineContext()[KaitRun]!!.callModel(judgeRequest(helper, "b")) }
+            usage
         }
         assertEquals(2, helper.requests.size)
         assertEquals(Usage(800, 200), usage)
