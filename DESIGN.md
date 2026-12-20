@@ -711,8 +711,8 @@ is not metered. After the run ends `callModel` fails with KAIT-E125.
 Runtime ports (experimental): `ModelPort` and `ToolPort` are the model
 and tool operations a plain Kotlin strategy calls, and
 `ExecutionGuarantees` says per port which checks run (`metered`,
-`admission`, `restrictions`, `middleware`, `deadline`,
-`cancellation`). The run scope's ports are `Managed`; `asUnmanagedPort`
+`admission`, `restrictions`, `middleware`, `deadlineBound`,
+`cancellable`). The run scope's ports are `Managed`; `asUnmanagedPort`
 gives plain ports with no run. `ModelPort.complete(ModelPortRequest)`
 offers exactly the request's tools at the request's temperature, or
 the port's when it sets none. `ToolPort.call(call, step, index)` takes

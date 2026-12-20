@@ -45,20 +45,20 @@ class ExecutionPortTest {
         assertEquals(
             ExecutionGuarantees(
                 metered = true, admission = true, restrictions = true, middleware = true,
-                deadline = true, cancellation = true,
+                deadlineBound = true, cancellable = true,
             ),
             ExecutionGuarantees.Managed,
         )
         assertEquals(
             ExecutionGuarantees(
                 metered = false, admission = false, restrictions = false, middleware = false,
-                deadline = false, cancellation = true,
+                deadlineBound = false, cancellable = true,
             ).hashCode(),
             ExecutionGuarantees.Unmanaged.hashCode(),
         )
         assertEquals(
             "ExecutionGuarantees(metered=false, admission=false, restrictions=false, middleware=false, " +
-                "deadline=false, cancellation=true)",
+                "deadlineBound=false, cancellable=true)",
             ExecutionGuarantees.Unmanaged.toString(),
         )
     }
@@ -78,8 +78,8 @@ class ExecutionPortTest {
         assertEquals(listOf(false, true, false, false, false, false), flags.map { it.admission })
         assertEquals(listOf(false, false, true, false, false, false), flags.map { it.restrictions })
         assertEquals(listOf(false, false, false, true, false, false), flags.map { it.middleware })
-        assertEquals(listOf(false, false, false, false, true, false), flags.map { it.deadline })
-        assertEquals(listOf(false, false, false, false, false, true), flags.map { it.cancellation })
+        assertEquals(listOf(false, false, false, false, true, false), flags.map { it.deadlineBound })
+        assertEquals(listOf(false, false, false, false, false, true), flags.map { it.cancellable })
     }
 
     private fun <C> keyedCharge(seenKeys: MutableList<String>): ToolsBuilder<C>.() -> Unit = {
@@ -237,7 +237,7 @@ class ExecutionPortTest {
         assertEquals(
             ExecutionGuarantees(
                 metered = false, admission = true, restrictions = false, middleware = false,
-                deadline = false, cancellation = true,
+                deadlineBound = false, cancellable = true,
             ),
             port.guarantees,
         )

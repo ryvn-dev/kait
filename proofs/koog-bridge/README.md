@@ -93,8 +93,8 @@ Tool outcomes:
 | `admission` | false | true | Every tool call passes `Tool.admit` (argument decoding, the write tool's allow check, its idempotency key) before Koog sees it. The model port calls no tools. |
 | `restrictions` | false | false | No agent, so no `restrictTools` rules run. |
 | `middleware` | false | false | No `wrapModelCall` for the model and no `wrapToolCall` for tools. |
-| `deadline` | false | false | No run timeout, `modelCallTimeout` or `maxProviderAttempts`. The optional per-tool timeout is not a run deadline. |
-| `cancellation` | true | true | Both are plain suspend calls. Cancelling the caller cancels the Koog call or tool; tested. |
+| `deadlineBound` | false | false | No run timeout, `modelCallTimeout` or `maxProviderAttempts`. The optional per-tool timeout is not a run deadline. |
+| `cancellable` | true | true | Both are plain suspend calls. Cancelling the caller cancels the Koog call or tool; tested. |
 
 The model port equals `ExecutionGuarantees.Unmanaged`; the tool port
 adds `admission`. `ExecutionGuaranteesTest` asserts each value.

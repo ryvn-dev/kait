@@ -65,8 +65,8 @@ public class KoogToolPort internal constructor(
         admission = true,
         restrictions = false,
         middleware = false,
-        deadline = false,
-        cancellation = true,
+        deadlineBound = false,
+        cancellable = true,
     )
 
     override val tools: List<ToolSpec> = kaitTools.map { it.spec }

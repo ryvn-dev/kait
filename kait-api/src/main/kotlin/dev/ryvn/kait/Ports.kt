@@ -24,9 +24,9 @@ public class ExecutionGuarantees(
     /** Middleware runs: wrapToolCall on a tool port, wrapModelCall on a model port. */
     public val middleware: Boolean,
     /** Run timeout, modelCallTimeout and maxProviderAttempts apply. */
-    public val deadline: Boolean,
+    public val deadlineBound: Boolean,
     /** Cancelling the caller cancels the call. */
-    public val cancellation: Boolean,
+    public val cancellable: Boolean,
 ) {
     override fun equals(other: Any?): Boolean =
         other is ExecutionGuarantees &&
@@ -34,28 +34,28 @@ public class ExecutionGuarantees(
             admission == other.admission &&
             restrictions == other.restrictions &&
             middleware == other.middleware &&
-            deadline == other.deadline &&
-            cancellation == other.cancellation
+            deadlineBound == other.deadlineBound &&
+            cancellable == other.cancellable
 
     override fun hashCode(): Int =
-        listOf(metered, admission, restrictions, middleware, deadline, cancellation).hashCode()
+        listOf(metered, admission, restrictions, middleware, deadlineBound, cancellable).hashCode()
 
     override fun toString(): String =
         "ExecutionGuarantees(metered=$metered, admission=$admission, restrictions=$restrictions, " +
-            "middleware=$middleware, deadline=$deadline, cancellation=$cancellation)"
+            "middleware=$middleware, deadlineBound=$deadlineBound, cancellable=$cancellable)"
 
     /** Built-in guarantee sets. */
     public companion object {
         /** Inside a run: metered, every check runs, bounded, and cancellable. */
         public val Managed: ExecutionGuarantees = ExecutionGuarantees(
             metered = true, admission = true, restrictions = true, middleware = true,
-            deadline = true, cancellation = true,
+            deadlineBound = true, cancellable = true,
         )
 
         /** Plain Kotlin outside a run: only cancellation. */
         public val Unmanaged: ExecutionGuarantees = ExecutionGuarantees(
             metered = false, admission = false, restrictions = false, middleware = false,
-            deadline = false, cancellation = true,
+            deadlineBound = false, cancellable = true,
         )
     }
 }
@@ -201,7 +201,7 @@ private class UnmanagedToolPort(
 
     override val guarantees: ExecutionGuarantees = ExecutionGuarantees(
         metered = false, admission = true, restrictions = false, middleware = false,
-        deadline = false, cancellation = true,
+        deadlineBound = false, cancellable = true,
     )
 
     override val tools: List<ToolSpec> = tools.map { it.spec }

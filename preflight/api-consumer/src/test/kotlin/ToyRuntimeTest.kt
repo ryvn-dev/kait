@@ -60,7 +60,7 @@ class ToyRuntimeTest {
         assertEquals(
             ExecutionGuarantees(
                 metered = false, admission = true, restrictions = false, middleware = false,
-                deadline = false, cancellation = true,
+                deadlineBound = false, cancellable = true,
             ),
             toolGuarantees,
         )

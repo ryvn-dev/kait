@@ -19,8 +19,8 @@ class ExecutionGuaranteesTest {
         assertFalse(guarantees.admission)
         assertFalse(guarantees.restrictions)
         assertFalse(guarantees.middleware)
-        assertFalse(guarantees.deadline)
-        assertTrue(guarantees.cancellation)
+        assertFalse(guarantees.deadlineBound)
+        assertTrue(guarantees.cancellable)
         assertEquals(ExecutionGuarantees.Unmanaged, guarantees)
     }
 
@@ -32,7 +32,7 @@ class ExecutionGuaranteesTest {
         assertTrue(guarantees.admission)
         assertFalse(guarantees.restrictions)
         assertFalse(guarantees.middleware)
-        assertFalse(guarantees.deadline)
-        assertTrue(guarantees.cancellation)
+        assertFalse(guarantees.deadlineBound)
+        assertTrue(guarantees.cancellable)
     }
 }

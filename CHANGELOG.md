@@ -639,7 +639,7 @@ Source breaks (code must change):
   `e.retryAfter?.inWholeSeconds`.
 - `ExecutionGuarantees(metered, gated, deadline, cancellation)`
   becomes `ExecutionGuarantees(metered, admission, restrictions,
-  middleware, deadline, cancellation)`; `guarantees.gated` becomes
+  middleware, deadlineBound, cancellable)`; `guarantees.gated` becomes
   `guarantees.admission && guarantees.restrictions &&
   guarantees.middleware`, or the one check you rely on.
 - `model.complete("plan")` becomes
