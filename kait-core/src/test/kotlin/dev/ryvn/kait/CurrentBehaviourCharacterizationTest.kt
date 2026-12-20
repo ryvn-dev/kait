@@ -4,12 +4,14 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -106,5 +108,49 @@ class CurrentBehaviourCharacterizationTest {
         val write = outputs.last()
         assertTrue(write.isError && "allow check failed" in write.text, write.text)
         assertEquals(0, bookings)
+    }
+
+    private fun bookingAgent(keys: MutableList<String>, vararg steps: FakeStep) = createAgent {
+        model = FakeModel.ofSteps(*steps)
+        maxRetries = 0
+        tools {
+            writeTool<CharacterizationInput>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }) { _, _, key ->
+                keys += key
+                "booked"
+            }
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalKaitApi::class)
+    fun `current behaviour - a caller run id reused for a second stream turn repeats its operation ids`() = runTest {
+        val keys = mutableListOf<String>()
+        val agent = bookingAgent(
+            keys,
+            FakeStep.toolCall("book", buildJsonObject { put("value", "room 11") }),
+            FakeStep.reply("ok"),
+            FakeStep.toolCall("book", buildJsonObject { put("value", "room 12") }),
+            FakeStep.reply("ok"),
+        )
+        agent.stream("book room 11", null, Unit, "order-42").toList()
+        agent.stream("book room 12", null, Unit, "order-42").toList()
+        assertEquals(listOf("order-42:0:0", "order-42:0:0"), keys)
+    }
+
+    @Test
+    fun `current behaviour - a retried invoke gets a new run id and so a new default key`() = runTest {
+        val keys = mutableListOf<String>()
+        val agent = bookingAgent(
+            keys,
+            FakeStep.toolCall("book", buildJsonObject { put("value", "room 8") }),
+            FakeStep.error(ProviderException(503, "provider unavailable")),
+            FakeStep.toolCall("book", buildJsonObject { put("value", "room 8") }),
+            FakeStep.reply("booked"),
+        )
+        assertFailsWith<ProviderException> { agent.invoke("book room 8") }
+        assertEquals("booked", agent.invoke("book room 8").text)
+        assertEquals(2, keys.size)
+        assertTrue(keys.all { it.endsWith(":0:0") }, keys.toString())
+        assertNotEquals(keys[0], keys[1])
     }
 }
