@@ -1,3 +1,4 @@
+import com.vanniktech.maven.publish.DeploymentValidation
 import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.KotlinJvm
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
@@ -81,8 +82,9 @@ gradle.taskGraph.whenReady {
     }
 }
 
+// The base plugin takes no Maven Central, signing or POM settings from Gradle properties; they are all set here.
 configure(subprojects.filter { it.path in publishedModules }) {
-    apply(plugin = "com.vanniktech.maven.publish")
+    apply(plugin = "com.vanniktech.maven.publish.base")
 
     pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
         configure<KotlinJvmProjectExtension> {
@@ -111,7 +113,8 @@ configure(subprojects.filter { it.path in publishedModules }) {
     }
 
     configure<MavenPublishBaseExtension> {
-        publishToMavenCentral()
+        // Upload only: the owner presses Publish in the Central Portal (RELEASING.md step 8).
+        publishToMavenCentral(automaticRelease = false, validateDeployment = DeploymentValidation.VALIDATED)
         if (signingConfigured) {
             signAllPublications()
         }
