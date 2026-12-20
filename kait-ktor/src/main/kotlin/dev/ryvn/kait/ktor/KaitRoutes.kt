@@ -380,7 +380,12 @@ internal suspend fun ApplicationCall.respondError(
     respondText(kaitJson.encodeToString(error), ContentType.Application.Json, status)
 }
 
-/** Maps a run failure to the HTTP status and structured error body the built-in routes return, keyed by the exception's KAIT code; unknown failures become a generic 500 without internal detail. Never throws; rethrow CancellationException before calling, as it would map to a generic 500. */
+/**
+ * Maps a run failure to the HTTP status and structured error body the built-in routes return, keyed by the exception's
+ * KAIT code; unknown failures become a generic 500 without internal detail. Returns the pair in that order, status
+ * first: `val (status, body) = kaitHttpError(e)`. Never throws; rethrow CancellationException before calling, as it
+ * would map to a generic 500.
+ */
 @ExperimentalKaitApi
 public fun kaitHttpError(error: Throwable): Pair<HttpStatusCode, KaitErrorResponse> {
     if (error is KaitException) return kaitErrorByCode(error.code, error)

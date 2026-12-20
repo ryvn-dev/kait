@@ -4,7 +4,11 @@ import dev.ryvn.kait.Usage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-/** Request body for the chat routes; [conversationId] is namespaced under the authenticated principal. */
+/**
+ * Request body for the chat routes; [conversationId] is namespaced under the authenticated principal. Unlike the
+ * response bodies, which the routes build and clients only decode, this is a data class with a public constructor
+ * because clients build it; its fields are the JSON request schema, and a field added later will be optional.
+ */
 @Serializable
 public data class ChatRequest(
     /** User message for this turn; must not be blank. */
@@ -18,17 +22,17 @@ public data class ChatRequest(
 public class ChatResponse internal constructor(
     /** Final answer text. */
     public val text: String,
-    /** Wire finish reason, e.g. `STOP`, `TOOL_CALLS`, or `LENGTH` for a truncated answer. */
+    /** Wire finish reason, one of `STOP`, `TOOL_CALLS`, `LENGTH` (a truncated answer), `CONTENT_FILTER` or `UNKNOWN`. */
     public val finishReason: String,
-    /** Token usage for the run; defaults to null when omitted. */
+    /** Token usage for the run; absent from the JSON, and so null, when the run reported none. */
     public val usage: Usage? = null,
-    /** Id of the run that emitted this event; empty when not assigned. */
+    /** Id of the run on a streamed event; empty in a `POST` response or when the run had none. */
     public val runId: String = "",
-    /** Unique id of this event within its run; empty when not assigned. */
+    /** `runId:sequence` on a streamed event; empty in a `POST` response or when the run had none. */
     public val eventId: String = "",
-    /** Position of this event in its run, starting at 0. */
+    /** Position of a streamed event in its run, starting at 0; 0 in a `POST` response. */
     public val sequence: Long = 0,
-    /** Event payload schema version; current version is 2. */
+    /** Body schema version; currently 2. */
     public val schemaVersion: Int = 2,
 ) {
     override fun equals(other: Any?): Boolean =
@@ -93,13 +97,13 @@ public class KaitErrorResponse internal constructor(
 public class ChatTokenEvent internal constructor(
     /** Streamed text chunk to append to the answer so far. */
     public val text: String,
-    /** Id of the run that emitted this event; empty when not assigned. */
+    /** Id of the run on a streamed event; empty in a `POST` response or when the run had none. */
     public val runId: String = "",
-    /** Unique id of this event within its run; empty when not assigned. */
+    /** `runId:sequence` on a streamed event; empty in a `POST` response or when the run had none. */
     public val eventId: String = "",
-    /** Position of this event in its run, starting at 0. */
+    /** Position of a streamed event in its run, starting at 0; 0 in a `POST` response. */
     public val sequence: Long = 0,
-    /** Event payload schema version; current version is 2. */
+    /** Body schema version; currently 2. */
     public val schemaVersion: Int = 2,
 ) {
     override fun equals(other: Any?): Boolean =
@@ -126,13 +130,13 @@ public class ChatToolStartedEvent internal constructor(
     public val name: String,
     /** Tool arguments; null unless `exposeToolPayloads` is enabled. */
     public val arguments: JsonObject? = null,
-    /** Id of the run that emitted this event; empty when not assigned. */
+    /** Id of the run on a streamed event; empty in a `POST` response or when the run had none. */
     public val runId: String = "",
-    /** Unique id of this event within its run; empty when not assigned. */
+    /** `runId:sequence` on a streamed event; empty in a `POST` response or when the run had none. */
     public val eventId: String = "",
-    /** Position of this event in its run, starting at 0. */
+    /** Position of a streamed event in its run, starting at 0; 0 in a `POST` response. */
     public val sequence: Long = 0,
-    /** Event payload schema version; current version is 2. */
+    /** Body schema version; currently 2. */
     public val schemaVersion: Int = 2,
 ) {
     override fun equals(other: Any?): Boolean =
@@ -163,15 +167,15 @@ public class ChatToolFinishedEvent internal constructor(
     public val result: String? = null,
     /** True when the tool returned an error result or failed. */
     public val isError: Boolean,
-    /** Tool-call outcome name for this call; defaults to `Failed` when [isError], else `Completed`. */
+    /** Tool-call outcome, one of `Completed`, `Failed`, `Rejected`, `Cancelled` or `Unknown`; `Failed` or `Completed` (by [isError]) when absent. */
     public val outcome: String = if (isError) "Failed" else "Completed",
-    /** Id of the run that emitted this event; empty when not assigned. */
+    /** Id of the run on a streamed event; empty in a `POST` response or when the run had none. */
     public val runId: String = "",
-    /** Unique id of this event within its run; empty when not assigned. */
+    /** `runId:sequence` on a streamed event; empty in a `POST` response or when the run had none. */
     public val eventId: String = "",
-    /** Position of this event in its run, starting at 0. */
+    /** Position of a streamed event in its run, starting at 0; 0 in a `POST` response. */
     public val sequence: Long = 0,
-    /** Event payload schema version; current version is 2. */
+    /** Body schema version; currently 2. */
     public val schemaVersion: Int = 2,
 ) {
     override fun equals(other: Any?): Boolean =

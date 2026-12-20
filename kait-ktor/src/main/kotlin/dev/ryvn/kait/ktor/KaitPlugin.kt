@@ -29,12 +29,12 @@ internal fun <C> Agent<C>.toHandler(
     stream = { call, message, conversationId -> stream(message, conversationId, context(call)) },
 )
 
-/** Configuration for `install(Kait) { ... }`; values are captured at install, so configure it only inside the install block. */
+/** Configuration for `install(Kait) { ... }`, the block's receiver; values are captured at install, so configure it only inside the install block. Build it there, not with its constructor. */
 public class KaitConfig {
     internal var handler: AgentHandler? = null
         private set
 
-    /** Agent served by [kaitAgent] routes; setting it replaces any [agentWithContext] agent, and it reads null after [agentWithContext]. */
+    /** Plain agent served by [kaitAgent] routes; setting it replaces any [agentWithContext] agent. It reads only a plain agent, so it reads null after [agentWithContext]. */
     public var agent: SimpleAgent? = null
         set(value) {
             field = value
