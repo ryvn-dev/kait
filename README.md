@@ -70,6 +70,8 @@ is `@Serializable` on your own data classes.
 
 ## Contents
 
+Jump straight to the part you need. No scavenger hunt, no 47 open tabs.
+
 **Start:** [Why Kait?](#why-kait) · [Three levels](#three-levels-one-capability-set) ·
 [Quickstart](#quickstart) · [Examples](#examples)
 **Build:** [Tools](#tools) · [Structured output](#structured-output) ·
@@ -99,7 +101,8 @@ backend without adopting a whole new programming model:
   JSON and SSE agent endpoints with auth-namespaced conversation
   history.
 - **Testable.** A fake model ships with the toolkit, so your tests
-  never need a network connection or an API key.
+  never need a network connection or an API key. Your CI stays
+  blissfully offline.
 
 ## Three levels, one capability set
 
@@ -828,7 +831,7 @@ validation is yours: the built-in routes also reject a blank
 
 Opt in to each control in the builder; [docs/production.md](docs/production.md) has the full contract.
 
-- **Budgets:** `budgetMiddleware` and `withBudget { }` set a soft ceiling on tokens or cost, checked before each model call and kept in memory per process, so a call already in flight can overshoot and another process starts from zero, for one run or several invokes together ([details](docs/production.md#cost-and-content-guardrails)).
+- **Budgets:** `budgetMiddleware` and `withBudget { }` set a soft ceiling on tokens or cost, checked before each model call and kept in memory per process, so a call already in flight can overshoot and another process starts from zero (your wallet has been warned), for one run or several invokes together ([details](docs/production.md#cost-and-content-guardrails)).
 - **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops ([details](docs/production.md#advanced-middleware-hooks)).
 - **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](docs/production.md#cost-and-content-guardrails)).
 - **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](docs/production.md#tool-timeouts-output-limits-and-write-checks)).
