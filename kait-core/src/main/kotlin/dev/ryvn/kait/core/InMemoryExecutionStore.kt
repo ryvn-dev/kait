@@ -30,7 +30,7 @@ public class InMemoryExecutionStore(
     public val maxStepsPerRun: Int = 1_000,
     /** Maximum approvals per run; default 100. */
     public val maxApprovalsPerRun: Int = 100,
-    /** Clock that approval expiry and decision times are read from; default the system UTC clock. Private, unlike the bounds: it is a test seam, not configuration to read back. */
+    /** Clock that approval expiry, decision times and [StepRecord.Started.startedAt] are read from; default the system UTC clock. Private, unlike the bounds: it is a test seam, not configuration to read back. */
     private val clock: Clock = Clock.systemUTC(),
 ) : ExecutionStore {
     private class StoredApproval(
@@ -184,7 +184,7 @@ public class InMemoryExecutionStore(
             val next = expectedVersion + 1
             run.steps.remove(step)
             run.steps[step] = when (change) {
-                StepChange.Start -> StepRecord.Started(step, payload, next)
+                StepChange.Start -> StepRecord.Started(step, payload, next).withStartedAt(clock.instant())
                 StepChange.Complete -> StepRecord.Completed(step, existing?.intent, payload, next)
                 StepChange.Fail -> StepRecord.Failed(step, existing?.intent, payload, next)
             }

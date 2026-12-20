@@ -1039,11 +1039,13 @@ public final class dev/ryvn/kait/StepRecord$Started : dev/ryvn/kait/StepRecord {
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getIntent ()Lkotlinx/serialization/json/JsonElement;
 	public fun getRunVersion ()J
+	public final fun getStartedAt ()Ljava/time/Instant;
 	public fun getStep ()Ldev/ryvn/kait/StepKey;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun withIntent (Lkotlinx/serialization/json/JsonElement;)Ldev/ryvn/kait/StepRecord$Started;
 	public final fun withRunVersion (J)Ldev/ryvn/kait/StepRecord$Started;
+	public final fun withStartedAt (Ljava/time/Instant;)Ldev/ryvn/kait/StepRecord$Started;
 	public final fun withStep (Ldev/ryvn/kait/StepKey;)Ldev/ryvn/kait/StepRecord$Started;
 }
 

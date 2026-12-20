@@ -23,6 +23,13 @@ import java.sql.SQLException
 import java.sql.Types
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.temporal.ChronoField
+import java.time.temporal.ChronoUnit
 import javax.sql.DataSource
 
 /**
@@ -32,8 +39,8 @@ import javax.sql.DataSource
  * the loser gets KAIT-E126; a transaction the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY
  * or LOCKED) is run again, store SQL only, at most three times in all, and then also ends in KAIT-E126. A load is one
  * read transaction (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default [Dispatchers.IO]);
- * approval expiry is read from [clock]; call [createSchema] at start-up; an invalid [tablePrefix] throws
- * [IllegalArgumentException].
+ * approval expiry and a started step's [StepRecord.Started.startedAt] are read from [clock]; call [createSchema] at
+ * start-up; an invalid [tablePrefix] throws [IllegalArgumentException].
  */
 @ExperimentalKaitApi
 public class JdbcExecutionStore(
@@ -163,12 +170,12 @@ public class JdbcExecutionStore(
     private val bumpRunSql =
         "UPDATE $runs SET version = ?, updated_at = CURRENT_TIMESTAMP WHERE run_id = ? AND version = ? AND status <> '$RUN_FINISHED'"
     private val selectStepsSql =
-        "SELECT step_id, step_version, state, run_version, payload FROM $steps WHERE run_id = ? ORDER BY run_version"
+        "SELECT step_id, step_version, state, run_version, payload, updated_at FROM $steps WHERE run_id = ? ORDER BY run_version"
     private val selectStepSql =
-        "SELECT step_id, step_version, state, run_version, payload FROM $steps WHERE run_id = ? AND step_id = ? AND step_version = ?"
+        "SELECT step_id, step_version, state, run_version, payload, updated_at FROM $steps WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val insertStepSql =
         "INSERT INTO $steps (run_id, step_id, step_version, state, run_version, payload, updated_at) " +
-            "VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
+            "VALUES (?, ?, ?, ?, ?, ?, ?)"
     private val updateStepSql =
         "UPDATE $steps SET state = ?, run_version = ?, payload = ?, updated_at = CURRENT_TIMESTAMP " +
             "WHERE run_id = ? AND step_id = ? AND step_version = ?"
@@ -377,7 +384,7 @@ public class JdbcExecutionStore(
                 }
                 val stored = encodeStepPayload(record)
                 if (existing == null) {
-                    connection.update(insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored)
+                    connection.update(insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored, timestampParameter(clock.instant()))
                 } else {
                     connection.update(updateStepSql, stepStateColumn(record), next, stored, runId, step.id, step.version)
                 }
@@ -407,7 +414,24 @@ public class JdbcExecutionStore(
         }.singleOrNull()
 
     private fun stepOf(runId: String, row: ResultSet): StepRecord =
-        decodeStepRecord(runId, StepKey(row.getString(1), row.getInt(2)), row.getString(3), row.getLong(4), row.getString(5))
+        when (val record = decodeStepRecord(runId, StepKey(row.getString(1), row.getInt(2)), row.getString(3), row.getLong(4), row.getString(5))) {
+            is StepRecord.Started -> record.withStartedAt(timestampOf(row, 6))
+            else -> record
+        }
+
+    /** A step's `updated_at`: TEXT in SQLite's `YYYY-MM-DD HH:MM:SS[.SSS]` form in UTC, a `TIMESTAMP WITH TIME ZONE` in PostgreSQL. */
+    private fun timestampParameter(at: Instant): Any = when (dialect) {
+        JdbcDialect.Sqlite -> sqliteTimestamp.format(at.truncatedTo(ChronoUnit.MILLIS))
+        JdbcDialect.PostgreSql -> at.truncatedTo(ChronoUnit.MILLIS).atOffset(ZoneOffset.UTC)
+    }
+
+    /** Reads what [timestampParameter] wrote or `CURRENT_TIMESTAMP` set; null for a value it cannot read. */
+    private fun timestampOf(row: ResultSet, column: Int): Instant? = when (dialect) {
+        JdbcDialect.Sqlite -> row.getString(column)?.let { text ->
+            runCatching { LocalDateTime.parse(text.trim(), sqliteTimestampReader).toInstant(ZoneOffset.UTC) }.getOrNull()
+        }
+        JdbcDialect.PostgreSql -> row.getObject(column, OffsetDateTime::class.java)?.toInstant()
+    }
 
     private fun approvalOf(runId: String, row: ResultSet): ApprovalRow {
         val approvalId = row.getString(1)
@@ -465,11 +489,20 @@ private fun java.sql.PreparedStatement.bind(parameters: Array<out Any?>) {
             is String -> setString(index + 1, value)
             is Long -> setLong(index + 1, value)
             is Int -> setInt(index + 1, value)
+            is OffsetDateTime -> setObject(index + 1, value)
             else -> throw IllegalArgumentException("Unsupported SQL parameter type ${value::class}.")
         }
     }
 }
 
 private const val SCHEMA_COMPONENT = "execution"
+
+private val sqliteTimestamp: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneOffset.UTC)
+
+private val sqliteTimestampReader: DateTimeFormatter = DateTimeFormatterBuilder()
+    .appendPattern("yyyy-MM-dd HH:mm:ss")
+    .optionalStart().appendFraction(ChronoField.NANO_OF_SECOND, 0, 9, true).optionalEnd()
+    .toFormatter()
 
 private val prefixPattern = Regex("([A-Za-z_][A-Za-z0-9_]*\\.)?[A-Za-z_][A-Za-z0-9_]*")

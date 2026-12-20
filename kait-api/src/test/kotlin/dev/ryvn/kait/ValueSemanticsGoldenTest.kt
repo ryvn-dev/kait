@@ -176,8 +176,17 @@ class ValueSemanticsGoldenTest {
         assertPinned(
             StepRecord.Started(book, intent, 2),
             StepRecord.Started(StepKey("book", 1), intent, 2),
-            "Started(step=StepKey(id=book, version=1), intent={\"hotel\":\"h-1\"}, runVersion=2)",
-            listOf(StepRecord.Started(StepKey("book", 2), intent, 2), StepRecord.Started(book, JsonPrimitive(1), 2), StepRecord.Started(book, intent, 3)),
+            "Started(step=StepKey(id=book, version=1), intent={\"hotel\":\"h-1\"}, runVersion=2, startedAt=null)",
+            listOf(
+                StepRecord.Started(StepKey("book", 2), intent, 2),
+                StepRecord.Started(book, JsonPrimitive(1), 2),
+                StepRecord.Started(book, intent, 3),
+                StepRecord.Started(book, intent, 2).withStartedAt(Instant.parse("2026-01-01T00:00:00Z")),
+            ),
+        )
+        assertEquals(
+            "Started(step=StepKey(id=book, version=1), intent={\"hotel\":\"h-1\"}, runVersion=2, startedAt=2026-01-01T00:00:00Z)",
+            StepRecord.Started(book, intent, 2).withStartedAt(Instant.parse("2026-01-01T00:00:00Z")).toString(),
         )
         assertPinned(
             StepRecord.Completed(book, intent, JsonPrimitive("ok"), 3),
@@ -237,7 +246,7 @@ class ValueSemanticsGoldenTest {
             StoredRun(snapshot, steps, listOf(record)),
             StoredRun(RunSnapshot("run-1", RunStatus.Waiting, intent, 4), listOf(StepRecord.Started(book, intent, 2)), listOf(record)),
             "StoredRun(run=RunSnapshot(runId=run-1, status=Waiting, state={\"hotel\":\"h-1\"}, version=4), " +
-                "steps=[Started(step=StepKey(id=book, version=1), intent={\"hotel\":\"h-1\"}, runVersion=2)], " +
+                "steps=[Started(step=StepKey(id=book, version=1), intent={\"hotel\":\"h-1\"}, runVersion=2, startedAt=null)], " +
                 "approvals=[ApprovalRecord(approvalId=ap-1, binding=$bindingText, expiresAt=2026-01-01T00:10:00Z, " +
                 "state=Approved, decidedBy=bob, decidedAt=2026-01-01T00:01:00Z)])",
             listOf(

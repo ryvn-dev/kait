@@ -165,33 +165,50 @@ public sealed class StepRecord {
     /** Run version at which this state was recorded. */
     public abstract val runVersion: Long
 
-    /** Intent recorded, outcome not: on resume the call may or may not have happened, and the step is never started again. */
-    public class Started(
+    /**
+     * Intent recorded, outcome not: on resume the call may or may not have happened, and the step is never started
+     * again. The process that started it may still be running it; see [StoredRun.outcomeUnknown] before you reconcile.
+     */
+    public class Started private constructor(
         /** The step that was started. */
         override val step: StepKey,
         /** Intent recorded before the call; never null for a started step. */
         override val intent: JsonElement,
         /** Run version at which the start was recorded. */
         override val runVersion: Long,
+        /**
+         * When the store recorded the start, read from the store's clock, so an operator can tell how long a step has
+         * been Started; null when the store does not record it (a store of your own, or a record written before it
+         * did). Read-only: Kait never decides anything by it.
+         */
+        public val startedAt: Instant?,
     ) : StepRecord() {
+        /** Record with no [startedAt]; a store that records it sets it with [withStartedAt]. */
+        public constructor(step: StepKey, intent: JsonElement, runVersion: Long) : this(step, intent, runVersion, null)
+
         /** Returns a copy with [step] replaced. */
-        public fun withStep(step: StepKey): Started = Started(step, intent, runVersion)
+        public fun withStep(step: StepKey): Started = Started(step, intent, runVersion, startedAt)
 
         /** Returns a copy with [intent] replaced. */
-        public fun withIntent(intent: JsonElement): Started = Started(step, intent, runVersion)
+        public fun withIntent(intent: JsonElement): Started = Started(step, intent, runVersion, startedAt)
 
         /** Returns a copy with [runVersion] replaced. */
-        public fun withRunVersion(runVersion: Long): Started = Started(step, intent, runVersion)
+        public fun withRunVersion(runVersion: Long): Started = Started(step, intent, runVersion, startedAt)
+
+        /** Returns a copy with [startedAt] replaced. */
+        public fun withStartedAt(startedAt: Instant?): Started = Started(step, intent, runVersion, startedAt)
 
         override fun equals(other: Any?): Boolean =
             other is Started &&
                 step == other.step &&
                 intent == other.intent &&
-                runVersion == other.runVersion
+                runVersion == other.runVersion &&
+                startedAt == other.startedAt
 
-        override fun hashCode(): Int = listOf(step, intent, runVersion).hashCode()
+        override fun hashCode(): Int = listOf(step, intent, runVersion, startedAt).hashCode()
 
-        override fun toString(): String = "Started(step=$step, intent=$intent, runVersion=$runVersion)"
+        override fun toString(): String =
+            "Started(step=$step, intent=$intent, runVersion=$runVersion, startedAt=$startedAt)"
     }
 
     /** Confirmed result; resume returns it instead of calling again. */

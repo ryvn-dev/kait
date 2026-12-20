@@ -12,6 +12,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.test.ExecutionStoreContract
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -24,11 +25,15 @@ import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
 import java.sql.SQLException
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -55,6 +60,32 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
     }
 
     override fun openSameStorage(clock: Clock): ExecutionStore = JdbcExecutionStore(newDataSource(), dialect, tablePrefix, clock)
+
+    @Test
+    fun `a started step records the store clock's instant to the millisecond as startedAt`(): Unit = runBlocking {
+        val at = Instant.parse("2026-03-01T10:15:30.123456789Z")
+        val clocked = JdbcExecutionStore(newDataSource(), dialect, tablePrefix, Clock.fixed(at, ZoneOffset.UTC))
+        var version = clocked.saveRun("r1", RunStatus.Running, buildJsonObject { put("label", "x") }, RunSnapshot.NO_VERSION)
+        version = clocked.startStep("r1", StepKey("book", 1), JsonPrimitive("intent"), version)
+        clocked.completeStep("r1", StepKey("quote", 1), JsonPrimitive("done"), clocked.startStep("r1", StepKey("quote", 1), JsonPrimitive("q"), version))
+
+        val loaded = jdbcStore.loadRun("r1")!!
+
+        assertEquals(listOf(StepKey("book", 1) to Instant.parse("2026-03-01T10:15:30.123Z")), loaded.outcomeUnknown.map { it.step to it.startedAt })
+        assertIs<StepRecord.Completed>(loaded.stepRecord(StepKey("quote", 1)))
+    }
+
+    @Test
+    fun `a started step stamped by the database clock reads back as startedAt`(): Unit = runBlocking {
+        var version = jdbcStore.saveRun("r1", RunStatus.Running, buildJsonObject { put("label", "x") }, RunSnapshot.NO_VERSION)
+        version = jdbcStore.startStep("r1", StepKey("book", 1), JsonPrimitive("intent"), version)
+        execute("UPDATE ${tablePrefix}steps SET updated_at = CURRENT_TIMESTAMP WHERE run_id = 'r1'")
+
+        val startedAt = jdbcStore.loadRun("r1")!!.outcomeUnknown.single().startedAt
+
+        assertNotNull(startedAt)
+        assertTrue(Duration.between(startedAt, Instant.now()).abs() < Duration.ofMinutes(5), startedAt.toString())
+    }
 
     @Test
     fun `stored payloads are versioned json envelopes that name no Kait class`(): Unit = runBlocking {

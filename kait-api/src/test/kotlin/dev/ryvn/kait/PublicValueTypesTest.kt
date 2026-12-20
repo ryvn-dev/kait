@@ -338,6 +338,7 @@ class PublicValueTypesTest {
                 "step" to started.withStep(other),
                 "intent" to started.withIntent(changedJson),
                 "runVersion" to started.withRunVersion(2),
+                "startedAt" to started.withStartedAt(java.time.Instant.parse("2026-01-01T00:00:00Z")),
             ),
         )
         val completed = StepRecord.Completed(step, json, json, 1)

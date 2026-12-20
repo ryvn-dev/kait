@@ -366,7 +366,10 @@ store or runtime can be written against it alone.
   records and approvals, written with compare-and-set so a stale view
   records nothing, KAIT-E126; a finished run is never changed again,
   an approval of a finished run cannot be decided, and a run's
-  approvals load in the order they were requested); `RunRegistry`, which starts a run once
+  approvals load in the order they were requested;
+  `StepRecord.Started.startedAt` says when the store recorded a start,
+  by the store's clock, null when a store does not record it, so an
+  operator can tell how long a step has been Started); `RunRegistry`, which starts a run once
   (charged to every `withBudget` around its suspending `start`)
   under a caller-chosen run id and lets observers replay its events
   from a sequence and follow it live (defaults: 1024 events per run,
@@ -470,7 +473,9 @@ client it created.
   records every request in `requests`.
 - Experimental: `ExecutionStoreContract`, a JUnit 5 test class that
   checks any `ExecutionStore` implementation; declare JUnit Jupiter
-  in the tests that extend it, as `kait-test` brings no JUnit.
+  in the tests that extend it, as `kait-test` brings no JUnit. A
+  store may leave `StepRecord.Started.startedAt` null; one that fills
+  it must use the clock the contract passes, at the start.
 
 #### `kait-mcp` (experimental, unpublished)
 
@@ -493,7 +498,10 @@ Source only in this repository, not in the `kait` artifact.
 `JdbcConversationStore` and `JdbcExecutionStore` over plain JDBC for
 SQLite and PostgreSQL (`JdbcDialect`); each exposes its table SQL as
 `schema` and can create it with `createSchema()`
-([docs/stores.md](docs/stores.md)).
+([docs/stores.md](docs/stores.md)). `JdbcExecutionStore` reads a
+started step's `startedAt` from the steps table's existing
+`updated_at` column, which it now sets from its clock, to the
+millisecond; no schema change.
 
 ### Known limitations
 

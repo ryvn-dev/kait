@@ -10,6 +10,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun a requested approval is pending, keeps its binding and moves the run version ()V
 	public final fun a stale step write conflicts and records nothing ()V
 	public final fun a started step keeps its intent and is reported as outcome unknown ()V
+	public final fun a started step's start time is the store clock's instant at the start, or is not recorded ()V
 	public final fun a step can be completed or failed without a recorded start ()V
 	public final fun a step whose outcome is unknown is never started again, not even at the current version with the same intent ()V
 	public final fun a store reopened over the same storage resumes a run whose third step has an unknown outcome ()V

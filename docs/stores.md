@@ -268,6 +268,10 @@ On resume, `loadRun(runId)` returns every step's record:
   its intent holds the step id, the version and the `boundTo` hash of
   the step's input, not your key, so ask by the key your own code
   sent. `StoredRun.outcomeUnknown` lists these steps.
+  `startedAt` is when the store recorded the start, read from the
+  store's clock (the JDBC store keeps it to the millisecond in the
+  steps table's `updated_at`); it is null from a store that does not
+  record it.
 - No record: the step was never started.
 
 Recording an identical `completeStep` or `failStep` again returns

@@ -145,7 +145,12 @@ behaviour coverage, not scenario closure.
   whatever its shape, `completeStep` as a success and `failStep` as a
   failure;
   stores load a run's approvals in request order and `saveRun` never
-  changes them (`ExecutionStoreContract`); a scope creates a missing
+  changes them (`ExecutionStoreContract`); a started step's
+  `startedAt` is null or the store clock's instant at the start
+  (`ExecutionStoreContract`), and both built-in stores fill it, the
+  JDBC store to the millisecond and also from a row the database
+  stamped (`InMemoryExecutionStoreContractTest`,
+  `JdbcExecutionStoreContract`); a scope creates a missing
   run with the state `{}` and its durable steps never change the
   state (`DurableStepTest`). The JDBC stores pass their contracts on PostgreSQL under
   read committed, repeatable read and serializable, where a database

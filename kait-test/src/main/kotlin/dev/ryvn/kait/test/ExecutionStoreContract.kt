@@ -176,7 +176,7 @@ public abstract class ExecutionStoreContract {
         refusals.forEach { assertEquals(ExecutionConflictReason.RunFinished, it.reason, it.message) }
         val loaded = store.loadRun(RUN)!!
         assertEquals(RunSnapshot(RUN, RunStatus.Finished, state("done"), finished), loaded.run)
-        assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.steps)
+        assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.steps.map { it.startTimeChecked() })
     }
 
     @Test
@@ -199,8 +199,8 @@ public abstract class ExecutionStoreContract {
 
         val loaded = store.loadRun(RUN)!!
 
-        assertEquals(StepRecord.Started(book, intent, started), loaded.stepRecord(book))
-        assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.outcomeUnknown)
+        assertEquals(StepRecord.Started(book, intent, started), loaded.stepRecord(book).startTimeChecked())
+        assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.outcomeUnknown.map { it.startTimeChecked() })
         assertEquals(started, loaded.run.version)
     }
 
@@ -218,8 +218,26 @@ public abstract class ExecutionStoreContract {
             assertTrue(conflict.message!!.contains("completeStep or failStep"), conflict.message)
         }
         val loaded = store.loadRun(RUN)!!
-        assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.steps)
+        assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.steps.map { it.startTimeChecked() })
         assertEquals(started, loaded.run.version)
+    }
+
+    @Test
+    public fun `a started step's start time is the store clock's instant at the start, or is not recorded`(): Unit = runBlocking {
+        val firstAt = clock.instant()
+        val first = store.startStep(RUN, book, intent, newRun())
+        clock.advance(Duration.ofSeconds(90))
+        val secondAt = clock.instant()
+        store.startStep(RUN, search, intent, first)
+        clock.advance(Duration.ofMinutes(5))
+
+        listOf(store.loadRun(RUN)!!, second.loadRun(RUN)!!).forEach { loaded ->
+            val times = loaded.outcomeUnknown.associate { it.step to it.startedAt }
+            assertEquals(setOf(book, search), times.keys)
+            if (times.values.any { it != null }) {
+                assertEquals(mapOf(book to firstAt, search to secondAt), times)
+            }
+        }
     }
 
     @Test
@@ -310,8 +328,11 @@ public abstract class ExecutionStoreContract {
         val next = store.startStep(RUN, StepKey(book.id, book.version + 1), intent, first)
 
         val loaded = store.loadRun(RUN)!!
-        assertEquals(StepRecord.Started(book, intent, first), loaded.stepRecord(book))
-        assertEquals(StepRecord.Started(StepKey(book.id, book.version + 1), intent, next), loaded.stepRecord(StepKey(book.id, book.version + 1)))
+        assertEquals(StepRecord.Started(book, intent, first), loaded.stepRecord(book).startTimeChecked())
+        assertEquals(
+            StepRecord.Started(StepKey(book.id, book.version + 1), intent, next),
+            loaded.stepRecord(StepKey(book.id, book.version + 1)).startTimeChecked(),
+        )
     }
 
     @Test
@@ -584,7 +605,7 @@ public abstract class ExecutionStoreContract {
             val reason = conflictIn(outcome).reason
             assertTrue(reason == ExecutionConflictReason.StaleVersion || reason == ExecutionConflictReason.StepOutcomeUnknown, reason.name)
         }
-        assertEquals(listOf(StepRecord.Started(book, json("writer" to winner), version)), store.loadRun(RUN)!!.steps)
+        assertEquals(listOf(StepRecord.Started(book, json("writer" to winner), version)), store.loadRun(RUN)!!.steps.map { it.startTimeChecked() })
     }
 
     @Test
@@ -597,7 +618,7 @@ public abstract class ExecutionStoreContract {
         outcomes.filter { it.second.isFailure }.forEach { (_, outcome) ->
             assertEquals(ExecutionConflictReason.StaleVersion, conflictIn(outcome).reason)
         }
-        assertEquals(listOf(StepRecord.Started(StepKey("step-$winner", 1), intent, version)), store.loadRun(RUN)!!.steps)
+        assertEquals(listOf(StepRecord.Started(StepKey("step-$winner", 1), intent, version)), store.loadRun(RUN)!!.steps.map { it.startTimeChecked() })
     }
 
     @Test
@@ -647,7 +668,7 @@ public abstract class ExecutionStoreContract {
         assertEquals(listOf(RunSnapshot(RUN, RunStatus.Running, state("booking"), version)), resumable)
         assertEquals(searchResult, (loaded.stepRecord(StepKey("1-search", 1)) as StepRecord.Completed).result)
         assertEquals(quoteResult, (loaded.stepRecord(StepKey("2-quote", 1)) as StepRecord.Completed).result)
-        assertEquals(listOf(StepRecord.Started(StepKey("3-book", 1), bookIntent, version)), loaded.outcomeUnknown)
+        assertEquals(listOf(StepRecord.Started(StepKey("3-book", 1), bookIntent, version)), loaded.outcomeUnknown.map { it.startTimeChecked() })
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, restart.reason)
 
         val reconciled = restarted.completeStep(RUN, StepKey("3-book", 1), json("booking" to "B-1"), version)
@@ -658,6 +679,16 @@ public abstract class ExecutionStoreContract {
     }
 
     private suspend fun newRun(): Long = store.saveRun(RUN, RunStatus.Running, state("created"), RunSnapshot.NO_VERSION)
+
+    /**
+     * A started step's [StepRecord.Started.startedAt] is null, for a store that does not record it, or [at], the
+     * clock's instant when the step was started; returns the record without it, for comparing the other fields.
+     */
+    private fun StepRecord?.startTimeChecked(at: Instant = clock.instant()): StepRecord? {
+        if (this !is StepRecord.Started || startedAt == null) return this
+        assertEquals(at, startedAt, "startedAt of $step must be the store clock's instant when it was started")
+        return withStartedAt(null)
+    }
 
     private fun inTenMinutes(): Instant = clock.instant().plus(Duration.ofMinutes(10))
 
