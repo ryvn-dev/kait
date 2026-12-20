@@ -214,7 +214,8 @@ public class AnswerRejectedException(
 /**
  * Invalid configuration or API misuse (outcome `ConfigurationError`); [code] names the specific rule: KAIT-E118 to
  * E120, E122 and E125 for misuse during a run (blank idempotency key, a call changed after the gate, a handler called
- * twice, reask misuse, `callModel` after the run), KAIT-E207 and E209 to E214 and E216 for setup rejected before it
+ * twice, reask misuse, `callModel` after the run or a run scope port called after the scope or from a coroutine
+ * outside it), KAIT-E207 and E209 to E214 and E216 for setup rejected before it
  * runs (schema root, tool retry without a key, history without a checkpointer, external write without allow, unsendable
  * content part, tool name, retry settings, agent builder settings), KAIT-E215 for a run scope operation id reused
  * for a different call, and KAIT-E132 for a durable step whose recorded result cannot be read. See the error table in

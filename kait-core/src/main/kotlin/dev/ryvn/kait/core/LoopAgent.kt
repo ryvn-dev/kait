@@ -88,6 +88,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -293,9 +295,10 @@ internal class LoopAgent<C>(
         val offered = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
         val operationIds = OperationIds()
         val budgets = middleware.filterIsInstance<BudgetMiddleware<*>>()
+        val coroutines = ScopeCoroutines(id)
         val scope = LoopRunScope<C>(
             runId = id,
-            model = managedModelPort { portRequest ->
+            model = managedModelPort(coroutines) { portRequest ->
                 for (budget in budgets) budget.checkBudget(scopeUsage())
                 val messages = portRequest.messages
                 val request = ModelRequest(
@@ -318,7 +321,7 @@ internal class LoopAgent<C>(
                 }
                 response
             },
-            tools = managedToolPort(toolSpecs) { call, callStep, index ->
+            tools = managedToolPort(toolSpecs, coroutines) { call, callStep, index ->
                 val operationId = operationIdFor(id, callStep, index)
                 operationIds.claim(operationId, call)
                 executeTool(
@@ -343,8 +346,12 @@ internal class LoopAgent<C>(
         )
         val body: suspend () -> T = {
             try {
-                withContext(LoopRun(id, modelCalls)) { scope.block() }
+                withContext(LoopRun(id, modelCalls)) {
+                    coroutines.open(coroutineContext.job)
+                    scope.block()
+                }
             } finally {
+                coroutines.close()
                 modelCalls.close()
             }
         }
@@ -1595,15 +1602,22 @@ private fun recordedMessage(error: JsonElement): String =
         ?: error.toString()
 
 @OptIn(ExperimentalKaitApi::class)
-private fun managedModelPort(send: suspend (ModelPortRequest) -> ModelResponse): ModelPort =
+private fun managedModelPort(
+    coroutines: ScopeCoroutines,
+    send: suspend (ModelPortRequest) -> ModelResponse,
+): ModelPort =
     object : ModelPort {
         override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Managed
-        override suspend fun complete(request: ModelPortRequest): ModelResponse = send(request)
+        override suspend fun complete(request: ModelPortRequest): ModelResponse {
+            coroutines.check("model port", "the model was not called")
+            return send(request)
+        }
     }
 
 @OptIn(ExperimentalKaitApi::class)
 private fun managedToolPort(
     specs: List<ToolSpec>,
+    coroutines: ScopeCoroutines,
     callTool: suspend (ToolCall, Int, Int) -> ToolResult,
 ): ToolPort =
     object : ToolPort {
@@ -1611,9 +1625,42 @@ private fun managedToolPort(
         override val tools: List<ToolSpec> = specs
         override suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult {
             require(step >= 0 && index >= 0) { "step and index must not be negative; got step $step, index $index." }
+            coroutines.check("tool port", "the tool did not run")
             return callTool(call, step, index)
         }
     }
+
+/** The coroutines of one run scope; its managed ports run only inside them, where the deadline and limits apply. */
+internal class ScopeCoroutines(private val runId: String) {
+    @Volatile
+    private var root: Job? = null
+
+    @Volatile
+    private var closed = false
+
+    fun open(job: Job) {
+        root = job
+    }
+
+    fun close() {
+        closed = true
+    }
+
+    suspend fun check(port: String, notDone: String) {
+        val scope = root
+        val caller = currentCoroutineContext()[Job]
+        if (!closed && scope != null && caller != null && (caller === scope || scope.isAncestorOf(caller))) return
+        throw KaitConfigurationException(
+            "KAIT-E125",
+            "The $port of run scope '$runId' was called after the scope returned or from a coroutine outside it " +
+                "(another CoroutineScope, GlobalScope, runBlocking or NonCancellable), where the run's deadline, " +
+                "budget and provider attempt limit cannot bound it, so $notDone. Call the port from the runScope " +
+                "block or from coroutines it starts, such as coroutineScope { async { } }, before the block returns.",
+        )
+    }
+
+    private fun Job.isAncestorOf(job: Job): Boolean = children.any { it === job || it.isAncestorOf(job) }
+}
 
 @OptIn(ExperimentalKaitApi::class)
 internal class DurableRunState(

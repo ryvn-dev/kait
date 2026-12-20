@@ -14,7 +14,12 @@ import kotlin.time.Duration
  * Experimental run scope: plain Kotlin strategies use managed model/tool
  * operations without entering the ReAct loop. Agent-level before/after hooks
  * do not run; wrapModelCall/wrapToolCall, gate, budget, timeout, retries,
- * provider-attempt limits, and usage accounting do.
+ * provider-attempt limits, and usage accounting do. [model] and [tools] run
+ * only inside the scope: from its block or coroutines the block starts, such
+ * as `coroutineScope { async { } }`, which stay under the same limits. Called
+ * after the block returned or from a coroutine outside it (another
+ * CoroutineScope, GlobalScope, runBlocking or NonCancellable) they throw
+ * [KaitConfigurationException] KAIT-E125 and call nothing.
  */
 @ExperimentalKaitApi
 public abstract class KaitRunScope<C> {

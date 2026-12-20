@@ -134,6 +134,12 @@ store or runtime can be written against it alone.
   managed model and tool ports (`ModelPort`, `ToolPort`) with the
   loop's gate, `wrapModelCall` / `wrapToolCall`, budget, timeout,
   retries and usage accounting, plus `childScope` and `withDeadline`.
+  The ports work only inside the scope: coroutines its block starts
+  (`coroutineScope { async { } }`) stay under the deadline, budget
+  and provider attempt limit, and a call after the block returned or
+  from a coroutine outside it (another `CoroutineScope`,
+  `GlobalScope`, `runBlocking`, `NonCancellable`) throws
+  `KaitConfigurationException` KAIT-E125 and calls nothing.
   On a scope backed by an execution store, `durableStep` records
   intent before running and never starts a step twice, and
   `callAfterApproval` runs a write tool only after a person approved
