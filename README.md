@@ -33,9 +33,9 @@ code. Three ideas shape it:
   tool is one lambda. Nothing asks for your attention until a call
   can move money, delete data, or retry a side effect — then the
   tool is a `writeTool` whose `allow` check is a required
-  parameter, so a write without a check does not compile, and a
-  write with retry but no idempotency key fails fast with a
-  diagnostic that names the fix. Decisions, not knowledge-base articles.
+  parameter and whose `idempotencyKey` is a required choice, so a
+  write without a check, or without a decision about repeats, does
+  not compile. Decisions, not knowledge-base articles.
 - **Agent Experience (AX) — correctness by construction.** The
   design target is that even the weakest coding agent can build a
   highly customised agent and get it right: one obvious way per
@@ -467,11 +467,12 @@ can deduplicate retries of the same logical write. Under
 `runId:step:index`: the run id, the model step (from 0) and the
 call's position in that step (from 0). Core does
 not dedupe execution itself. Each `invoke` and `stream` mints a new
-run id, so a retried turn gets a new default key; reusing one run id
-makes the default keys of different writes collide. Stability comes
+run id, so under `RepeatIsNewWrite` a retried turn gets a new key
+and the write happens again; reusing one run id makes those keys
+collide across different writes. Stability comes
 from your declared key being deterministic for the same logical call.
-One write is refused outright: in a store-backed run scope, a write
-with no declared key, called outside `durableStep`, is refused
+One write is refused outright: in a store-backed run scope, a
+`RepeatIsNewWrite` write, called outside `durableStep`, is refused
 before it runs (`KAIT-E218`), because a resumed scope could hand a
 different write an earlier write's key. Declare a key on the write
 tool, or call it inside `durableStep` ([details](docs/production.md#when-a-write-can-run-twice)).
@@ -1110,8 +1111,8 @@ key; read calls send none. Export works the other way:
 `server.kaitTools(context) { readTool(...); writeTool(...) }`
 registers the same gated tools on an MCP `Server`, and a denied
 write returns an MCP error result without executing. An exported
-write without a declared `idempotencyKey` gets a new key on every
-MCP call, so declare one when clients may retry.
+write declared with `RepeatIsNewWrite` gets a new key on every
+MCP call, so declare a derived key when clients may retry.
 Transport setup, OAuth, and tenant scoping stay with your application
 and the SDK; `kait-mcp` is experimental and unpublished for the alpha:
 it is not part of the default `kait` artifact and no `kait-mcp`
