@@ -85,7 +85,21 @@ Steps 2 and 4 to 12 are owner only.
    above, the default install must be `io.github.ryvn-dev:kait` (plus
    `kait-ktor` for Ktor routes and `kait-test` on test scope), and the
    "not yet published" / "not yet on Maven Central" lines in README.md,
-   `llms.txt`, and `llms-full.txt` must go. Commit.
+   `llms.txt`, and `llms-full.txt` must go. Commit, push to `main`, and
+   run the release guard:
+
+   ```
+   gradlew.bat releaseGuard
+   ./gradlew releaseGuard
+   ```
+
+   It fetches `origin` (tags included), reads nothing else from the
+   network, and stops unless the working tree is clean, `HEAD` is
+   `origin/main`, and the version in `build.gradle.kts` is newer than the
+   latest `v*` tag by semantic-version order (`0.1.0-alpha.1` <
+   `0.1.0-alpha.2` < `0.1.0-beta.1` < `0.1.0`; no `-SNAPSHOT`). Its last
+   line is the exact tag command for step 11. Run it again right before
+   step 6.
 3. Run the gates on that commit, in this order, and stop at the first
    one that is not `BUILD SUCCESSFUL`:
 
@@ -205,8 +219,8 @@ Steps 2 and 4 to 12 are owner only.
     lists the files, and a new project that depends on
     `io.github.ryvn-dev:kait:<version>`, `kait-ktor`, and `kait-test`
     resolves from `mavenCentral()` alone.
-11. Tag the released commit: `git tag v<version>` and
-    `git push origin v<version>`.
+11. Tag the released commit with the last line `releaseGuard` printed
+    (`git tag v<version> <commit>`), then `git push origin v<version>`.
 12. Set the next development version in `build.gradle.kts`, add a new
     empty `## [Unreleased]` section above the released one in
     `CHANGELOG.md`, and commit.

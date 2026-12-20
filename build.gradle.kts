@@ -299,6 +299,26 @@ val preflightModulePath = tasks.register("preflightModulePath") {
     }
 }
 
+val releaseGuardClasspath = configurations.create("releaseGuardClasspath") {
+    isCanBeConsumed = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+    }
+}
+dependencies { releaseGuardClasspath(project(":release-guard")) }
+
+tasks.register<JavaExec>("releaseGuard") {
+    group = "publishing"
+    description = "Refuses a release from a dirty tree, from a HEAD that is not origin/main, or with a version not newer than the latest v* tag; prints the tag command last. Fetches origin; uploads nothing."
+    classpath = releaseGuardClasspath
+    mainClass.set("dev.ryvn.kait.release.ReleaseGuardKt")
+    args(version.toString())
+    workingDir = rootDir
+    outputs.upToDateWhen { false }
+}
+
 tasks.register("preflight") {
     group = "verification"
     description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the module manifest, local publish, a Java module-path check of the published jars, a consumer smoke test, and a toy runtime built on kait-api alone."
