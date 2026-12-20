@@ -256,7 +256,7 @@ section at tag time (RELEASING.md).
 - Experimental `KaitRun.callModel(request)`: middleware and tools
   call any model during a run through the agent's own metered path,
   so usage, `withBudget`, `budgetMiddleware`, `maxProviderAttempts`,
-  `modelCallTimeout`, and `retries` count it; other `wrapModelCall`
+  `modelCallTimeout`, and `maxRetries` count it; other `wrapModelCall`
   middleware does not run on it. A direct `ChatModel.complete` call is
   not metered. Called after its run ended it throws
   `KaitConfigurationException` (KAIT-E125) without calling the model.
@@ -319,8 +319,8 @@ section at tag time (RELEASING.md).
   (`ChatCompletions` by default, `Responses` opt-in). A null or blank
   `apiKey` sends no Authorization header.
 - `kait-ktor` routes: `kaitAgent(path)` serves the installed agent,
-  `kaitAgent(path, agent)` a `SimpleAgent`, and
-  `kaitAgent(path, agent, context)` a typed-context agent;
+  `kaitAgent(agent, path)` a `SimpleAgent`, and
+  `kaitAgent(agent, context, path)` a typed-context agent;
   `KaitConfig.agentWithContext(agent) { call -> ... }` binds one at
   install time. `allowAnonymous` serves unauthenticated requests
   under a shared anonymous namespace instead of 401. `ChatRequest`
@@ -348,6 +348,43 @@ section at tag time (RELEASING.md).
 
 ### Changed
 
+- Renamed and reordered before alpha, so the first release ships one
+  naming and parameter-order convention and nobody migrates twice.
+  Behaviour is unchanged. `Agent<C>` has one `invoke`, `stream` and
+  structured `invoke<T>` signature, `(message, conversationId = null,
+  context)`; the two-argument `(message, context)` overloads are gone,
+  so a turn without history names the context (`context = ctx`), and
+  `SimpleAgent` keeps its conveniences. Identifiers lead and options
+  trail: `runScope(executionStore, runId, context)`,
+  `requestApproval(runId, approvalId, binding, expiresAt,
+  expectedVersion)` (a binding for another run is rejected),
+  `RunSnapshot(runId, status, state, version)`,
+  `RunRegistry.start(message, conversationId, context, runId)`,
+  `kaitAgent(agent, path)`, `kaitAgent(agent, context, path)` and
+  `kaitRuns(runs, context, path)`, `listenerMiddleware(listener,
+  onListenerFailure, onListenerError, timeSource)`, and in kait-test
+  `FakeStep.ToolCallStep(id, name, arguments, argumentsError, text,
+  usage, finishReason)` and `FakeStep.Reply(text, usage, finishReason,
+  refusal, chunks)`. Exception constructors take domain fields first,
+  then `message`, `cause` and extras: `BudgetExceededException(usage,
+  cost, maxTokens, maxCost)` and `StructuredOutputException(kind,
+  message, cause, causeKind, attempts, field, rawReply)`. Limits say
+  what they bound and whether the first attempt counts:
+  `maxModelCalls`, `maxToolCalls`, builder and `AgentSpec`
+  `maxRetries`, `InMemoryCheckpointer(maxMessages, maxConversations)`,
+  `RunRegistry(maxEventsPerRun)`. Renamed: `Message.ToolResult` to
+  `Message.ToolOutput` (history JSON is byte-identical),
+  `KaitRun.id` to `runId`, `ExecutionGuarantees.deadline` and
+  `cancellation` to `deadlineBound` and `cancellable`,
+  `KaitRunScope.usage()` to the property `usage`, `child` to
+  `childScope`, `StoredRun.step` and `approval` to `stepRecord` and
+  `approvalRecord`, the `callAfterApproval` parameter `name` to
+  `toolName`, and the `decodeAgentEvent` parameter to `envelope`.
+  `UnknownContentPart` is read through `payload()` only;
+  `KaitRun.counter` and `AgentSpec.manifest` are experimental; the
+  middleware builder gains `onToolRejected { request, error -> }`.
+  The Upgrading table below maps every old form to the new one.
+
 - The README keeps the path to a first working agent; middleware
   hooks, production middleware, and the full retry and timeout
   contract moved to `docs/production.md`, and the README's
@@ -368,7 +405,7 @@ section at tag time (RELEASING.md).
   `dev.ryvn.kait.middleware`, so `kait-core` and `kait-middleware` no
   longer share a package and both jars work on the Java module path.
 - `summarizationMiddleware` sends its summary request through
-  `KaitRun.callModel`: the agent's `retries`, `modelCallTimeout`, and
+  `KaitRun.callModel`: the agent's `maxRetries`, `modelCallTimeout`, and
   `maxProviderAttempts` now govern it and `providerAttempts` counts
   it. Its own `retries` and `modelCallTimeout` parameters are removed,
   and `kait-middleware` is no longer a friend module of `kait-core`.
@@ -587,6 +624,38 @@ tracking the repository directly. Recompile against the new
 artifacts in every case; binary-only consumers must not mix old and
 new jars.
 
+Renamed and reordered before alpha (source breaks; see Changed):
+
+| Old | New |
+| --- | --- |
+| `agent.invoke(message, ctx)`, `stream(message, ctx)`, `invoke<T>(message, ctx)` on `Agent<C>` | `invoke(message, context = ctx)` (or `invoke(message, conversationId, ctx)`); same for `stream` and `invoke<T>` |
+| `runScope(context, executionStore, runId) { }` | `runScope(executionStore, runId, context) { }` |
+| `BudgetExceededException(usage, maxTokens, cost, maxCost)` | `BudgetExceededException(usage, cost, maxTokens, maxCost)` |
+| `StructuredOutputException(message, cause, kind, causeKind, attempts, field, rawReply)` | `StructuredOutputException(kind, message, cause, causeKind, attempts, field, rawReply)` |
+| `requestApproval(approvalId, binding, expiresAt, expectedVersion)` | `requestApproval(runId, approvalId, binding, expiresAt, expectedVersion)` |
+| `RunSnapshot(runId, version, status, state)` | `RunSnapshot(runId, status, state, version)` |
+| `Message.ToolResult` | `Message.ToolOutput` (stored JSON unchanged) |
+| `KaitRun.id` | `KaitRun.runId` |
+| `ExecutionGuarantees(..., deadline = , cancellation = )`, `.deadline`, `.cancellation` | `ExecutionGuarantees(..., deadlineBound = , cancellable = )`, `.deadlineBound`, `.cancellable` |
+| `RunRegistry(..., bufferCapacity = n)` | `RunRegistry(..., maxEventsPerRun = n)` |
+| `runs.start(runId, message, conversationId, context)` | `runs.start(message, conversationId, context, runId)` |
+| `usage()`, `child { }` in `KaitRunScope` | `usage`, `childScope { }` |
+| `modelCallLimitMiddleware(limit = n)`, `ModelCallLimitMiddleware.limit` | `modelCallLimitMiddleware(maxModelCalls = n)`, `.maxModelCalls` |
+| `toolCallLimitMiddleware(limit = n)`, `ToolCallLimitMiddleware.limit` | `toolCallLimitMiddleware(maxToolCalls = n)`, `.maxToolCalls` |
+| `createAgent { retries = n }`, `AgentSpec.retries` | `createAgent { maxRetries = n }`, `AgentSpec.maxRetries` |
+| `InMemoryCheckpointer(maxThreads = n)` | `InMemoryCheckpointer(maxConversations = n)` |
+| `kaitAgent(path, agent)` | `kaitAgent(agent, path)` |
+| `kaitAgent(path, agent) { call -> ctx }` | `kaitAgent(agent, context = { call -> ctx }, path = path)` |
+| `kaitRuns(path, runs) { call -> ctx }` | `kaitRuns(runs, context = { call -> ctx }, path = path)` |
+| `listenerMiddleware(listener, timeSource)` | `listenerMiddleware(listener, timeSource = timeSource)` |
+| `FakeStep.ToolCallStep("tool", args)` (positional) | `FakeStep.ToolCallStep(name = "tool", arguments = args)`, or `FakeStep.toolCall("tool", args)` |
+| `FakeStep.Reply(text, usage, chunks)` (positional) | `FakeStep.Reply(text, usage, chunks = chunks)` |
+| `unknownPart.payload` | `unknownPart.payload()` |
+| `KaitRun.counter(name)`, `AgentSpec.manifest(...)` | the same, inside `@OptIn(ExperimentalKaitApi::class)` |
+| `storedRun.step(key)`, `storedRun.approval(id)` | `storedRun.stepRecord(key)`, `storedRun.approvalRecord(id)` |
+| `callAfterApproval(..., name = "tool", ...)` | `callAfterApproval(..., toolName = "tool", ...)` |
+| `decodeAgentEvent(payload = json)` | `decodeAgentEvent(envelope = json)` |
+
 Source breaks (code must change):
 
 - Middleware imports moved: `import dev.ryvn.kait.listenerMiddleware`
@@ -611,7 +680,7 @@ Source breaks (code must change):
 - `summarizationMiddleware(model, triggerTokens, retries = ...,
   modelCallTimeout = ...)` no longer takes `retries` or
   `modelCallTimeout`; set them on the agent instead:
-  `createAgent { retries = 3; modelCallTimeout = 30.seconds }`.
+  `createAgent { maxRetries = 3; modelCallTimeout = 30.seconds }`.
 - The tool guard model is `readTool` / `writeTool(allow = ...)` /
   `restrictTools(name) { ... }`. Removed: `capability<...>()`,
   `policy()` / `PolicyDecision`, `approvalMiddleware`, and the bare
@@ -729,7 +798,7 @@ Behaviour breaks (same code, different result):
   `mcpTools`; leave it out with `expose` or rename it on the server.
 - `RetryMiddleware(initialBackoff = Duration.ZERO)` (or a zero or
   negative `maxBackoff`) now fails with KAIT-E214; pass a positive
-  duration, or `retries = 0` to turn retries off.
+  duration, or `maxRetries = 0` to turn retries off.
 - `RateLimitException()` without a delay, and an OpenAI 429 without
   a readable `Retry-After`, now retry after the normal backoff
   (200 ms doubling to at most 5 s, jittered) instead of 1 s.
