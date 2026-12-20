@@ -140,10 +140,13 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   included. Pass the same rule to `decideApproval(..., approvers)` and
   `callAfterApproval(..., approvers)` to refuse self-approval or
   deciders outside the tenant (`ApproverRuleTest`).
-- Approval expiry is checked at the store's time, `ExecutionStore.now()`,
-  which each store instance reads from its own clock. Processes on
-  different hosts over one JDBC storage disagree by their clock skew,
-  and an approval expires that much earlier or later in one of them.
+- Approval expiry and approval leases are checked at the store's
+  time, `ExecutionStore.now()`. A `JdbcExecutionStore` without a
+  `clock` reads it from the database, so on PostgreSQL every process
+  reads the server's time; on SQLite, and for a store given a
+  `clock`, each process reads its own host's clock, and processes on
+  different hosts disagree by their clock skew: an approval expires,
+  and a lease ends, that much earlier or later in one of them.
 - A store-backed run scope refuses a `RepeatIsNewWrite` write
   through its tool port outside `durableStep` (KAIT-E218), because a
   resumed run could give a different write the old write's

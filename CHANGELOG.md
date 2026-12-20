@@ -131,6 +131,13 @@ pre-release: the API may change in any 0.x version.
   it. Experimental `ExecutionStore` gains `now()`, the store's time,
   which a store of your own must implement (return the clock it
   checks expiry with); the built-in stores return their `clock`.
+  Experimental `JdbcExecutionStore` without a `clock` now reads its
+  time from the database instead of the host clock: PostgreSQL's
+  `CURRENT_TIMESTAMP`, so processes on several hosts over one server
+  agree on expiry, approval leases and `startedAt`; on SQLite the
+  time is that of the host running the process. Its `clock`
+  parameter is now nullable, default null; pass a clock to keep the
+  host's or a test's time.
   `now()` is a new abstract member of the experimental port, so a
   custom `ExecutionStore` implementation must add it to compile. The
   experimental agent builder `clock` and `AgentSpec.clock` are

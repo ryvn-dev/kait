@@ -39,8 +39,11 @@ import javax.sql.DataSource
  * the loser gets KAIT-E126; a transaction the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY
  * or LOCKED) is run again, store SQL only, at most three times in all, and then also ends in KAIT-E126. A load is one
  * read transaction (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default [Dispatchers.IO]);
- * approval expiry and a started step's [StepRecord.Started.startedAt] are read from [clock]; call [createSchema] at
- * start-up; an invalid [tablePrefix] throws [IllegalArgumentException].
+ * the store's time ([now]), which approval expiry and a started step's [StepRecord.Started.startedAt] are read at,
+ * is [clock] when one is passed, and otherwise the database's: one `SELECT CURRENT_TIMESTAMP` on PostgreSQL, so every
+ * process over one server reads the server's time, and `SELECT strftime('%Y-%m-%d %H:%M:%f', 'now')` on SQLite, which
+ * is the clock of the host running the process. Call [createSchema] at start-up; an invalid [tablePrefix] throws
+ * [IllegalArgumentException].
  */
 @ExperimentalKaitApi
 public class JdbcExecutionStore(
@@ -49,7 +52,7 @@ public class JdbcExecutionStore(
     public val dialect: JdbcDialect,
     /** Prefix of the three table names, optionally schema-qualified, letters, digits and underscores only; default `kait_`. */
     public val tablePrefix: String = "kait_",
-    private val clock: Clock = Clock.systemUTC(),
+    private val clock: Clock? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ExecutionStore {
 
@@ -155,6 +158,11 @@ public class JdbcExecutionStore(
         schema = createTables + afterTables
     }
 
+    private val currentTimeSql = when (dialect) {
+        JdbcDialect.Sqlite -> "SELECT strftime('%Y-%m-%d %H:%M:%f', 'now')"
+        JdbcDialect.PostgreSql -> "SELECT CURRENT_TIMESTAMP"
+    }
+
     private val selectRunSql = "SELECT version, status, payload FROM $runs WHERE run_id = ?"
     private val listFirstSql =
         "SELECT run_id, version, status, payload FROM $runs WHERE status IN ('running', 'waiting') ORDER BY run_id LIMIT ?"
@@ -215,10 +223,10 @@ public class JdbcExecutionStore(
     }
 
     override suspend fun loadRun(runId: String): StoredRun? {
-        val now = clock.instant()
         return withContext(dispatcher) {
             transactions.run(consistentRead = true) { connection ->
                 val run = readRun(connection, runId) ?: return@run null
+                val now = timeOn(connection)
                 val stepRecords = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
                 val approvalRecords = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row).toRecord(now) }
                 StoredRun(
@@ -284,7 +292,7 @@ public class JdbcExecutionStore(
         require(runId == binding.runId) {
             "binding.runId '${binding.runId}' is not runId '$runId'; build the ApprovalBinding for the run that requests the approval."
         }
-        require(clock.instant().isBefore(expiresAt)) {
+        require(now().isBefore(expiresAt)) {
             "expiresAt $expiresAt is not in the future; pass the instant until which the approved data stays valid."
         }
         val payload = encodeApprovalPayload(binding, expiresAt)
@@ -304,10 +312,10 @@ public class JdbcExecutionStore(
 
     override suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord? {
         require(decidedBy.isNotBlank()) { "decidedBy must name who decided, such as the approver's principal id." }
-        val now = clock.instant()
         val state = approvalStateColumn(if (approved) ApprovalState.Approved else ApprovalState.Denied)
         val decision = withContext(dispatcher) {
             transactions.run(contended = { contention(runId, null, it) }) { connection ->
+                val now = timeOn(connection)
                 val decided = connection.update(decideApprovalSql, state, decidedBy, now.toString(), runId, approvalId) == 1
                 val row = connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()
                     ?: return@run null
@@ -343,15 +351,23 @@ public class JdbcExecutionStore(
     }
 
     override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? {
-        val now = clock.instant()
         return withContext(dispatcher) {
             transactions.run { connection ->
+                val now = timeOn(connection)
                 connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()?.toRecord(now)
             }
         }
     }
 
-    override suspend fun now(): Instant = clock.instant()
+    override suspend fun now(): Instant =
+        clock?.instant() ?: withContext(dispatcher) { transactions.run { connection -> databaseTime(connection) } }
+
+    /** [clock]'s instant, or the database's time read on [connection] when no clock was passed. */
+    private fun timeOn(connection: Connection): Instant = clock?.instant() ?: databaseTime(connection)
+
+    private fun databaseTime(connection: Connection): Instant =
+        connection.query(currentTimeSql) { timestampOf(it, 1) }.singleOrNull()
+            ?: throw SQLException("The database returned no readable time for: $currentTimeSql")
 
     private suspend fun changeStep(
         runId: String,
@@ -386,7 +402,7 @@ public class JdbcExecutionStore(
                 }
                 val stored = encodeStepPayload(record)
                 if (existing == null) {
-                    connection.update(insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored, timestampParameter(clock.instant()))
+                    connection.update(insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored, timestampParameter(timeOn(connection)))
                 } else {
                     connection.update(updateStepSql, stepStateColumn(record), next, stored, runId, step.id, step.version)
                 }

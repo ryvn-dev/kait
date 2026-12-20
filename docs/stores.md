@@ -472,9 +472,15 @@ What is not guaranteed:
 - Expiry, both when an approval is decided and when it is used, is
   checked at one time: the store's clock, read through
   `ExecutionStore.now()`. The agent builder's `clock` is deprecated
-  and not read. Processes that share one storage each read their own
-  store instance's clock, so keep their hosts' clocks in sync; a skew
-  moves the expiry by that much.
+  and not read. A `JdbcExecutionStore` without a `clock` reads that
+  time from the database in the statement's transaction: on
+  PostgreSQL `SELECT CURRENT_TIMESTAMP`, the server's time, so
+  processes on several hosts over one server agree; on SQLite
+  `strftime('%Y-%m-%d %H:%M:%f', 'now')`, the time of the host running
+  the process. A store given a `clock`, and `InMemoryExecutionStore`,
+  read that clock; processes that each read their own host's clock
+  disagree by their skew, which moves expiry and lease ends by that
+  much.
 - Kait never marks the run finished, so `listResumableRuns` keeps
   listing it. When your strategy is done, `loadRun` it and
   `saveRun(runId, RunStatus.Finished, state, version)`.

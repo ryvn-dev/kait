@@ -23,8 +23,8 @@ test file, so the ledger never claims coverage the tree does not have.
 
 Sections B, C and D share `kait-core/src/test` (746 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 60 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1557 `@Test`
+adds 62 tests, of which the PostgreSQL ones only run when
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1559 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -204,7 +204,9 @@ behaviour coverage, not scenario closure.
   (`ExecutionStoreContract`), and both built-in stores fill it, the
   JDBC store to the millisecond and also from a row the database
   stamped (`InMemoryExecutionStoreContractTest`,
-  `JdbcExecutionStoreContract`); a scope creates a missing
+  `JdbcExecutionStoreContract`); a JDBC store without a clock reads
+  its time from the database and one with a clock from the clock
+  (`JdbcExecutionStoreContract`); a scope creates a missing
   run with the state `{}` and its durable steps never change the
   state (`DurableStepTest`). The JDBC stores pass their contracts on PostgreSQL under
   read committed, repeatable read and serializable, where a database

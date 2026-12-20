@@ -23,10 +23,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
+import java.lang.reflect.Proxy
 import java.sql.SQLException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import javax.sql.DataSource
 import kotlin.test.assertEquals
@@ -85,6 +87,29 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
 
         assertNotNull(startedAt)
         assertTrue(Duration.between(startedAt, Instant.now()).abs() < Duration.ofMinutes(5), startedAt.toString())
+    }
+
+    @Test
+    fun `without a clock the store's time is read from the database, and with one from the clock`(): Unit = runBlocking {
+        val at = Instant.parse("2026-03-01T10:15:30Z")
+        val unreachable = Proxy.newProxyInstance(DataSource::class.java.classLoader, arrayOf(DataSource::class.java)) { _, method, _ ->
+            if (method.name == "getConnection") throw SQLException("the database is unreachable")
+            throw UnsupportedOperationException(method.name)
+        } as DataSource
+
+        assertFailsWith<SQLException> { JdbcExecutionStore(unreachable, dialect, tablePrefix).now() }
+        assertEquals(at, JdbcExecutionStore(unreachable, dialect, tablePrefix, Clock.fixed(at, ZoneOffset.UTC)).now())
+    }
+
+    @Test
+    fun `without a clock the store's time lies between two readings of the database's time`(): Unit = runBlocking {
+        val unclocked = JdbcExecutionStore(newDataSource(), dialect, tablePrefix)
+
+        val before = databaseTime()
+        val now = unclocked.now()
+        val after = databaseTime()
+
+        assertTrue(!before.isAfter(now) && !now.isAfter(after), "$before <= $now <= $after")
     }
 
     @Test
@@ -231,6 +256,22 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
     }
 
     private fun binding(runId: String) = ApprovalBinding(runId, StepKey("book", 2), "create_booking", "sha256:00", "alice", "acme", "quote@1")
+
+    private fun databaseTime(): Instant =
+        rawSource.connection.use { connection ->
+            connection.createStatement().use { statement ->
+                when (dialect) {
+                    JdbcDialect.PostgreSql -> statement.executeQuery("SELECT CURRENT_TIMESTAMP").use { row ->
+                        check(row.next())
+                        row.getObject(1, OffsetDateTime::class.java).toInstant()
+                    }
+                    JdbcDialect.Sqlite -> statement.executeQuery("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").use { row ->
+                        check(row.next())
+                        Instant.parse(row.getString(1))
+                    }
+                }
+            }
+        }
 
     private fun execute(sql: String) {
         rawSource.connection.use { connection -> connection.createStatement().use { it.executeUpdate(sql) } }
