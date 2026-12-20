@@ -19,12 +19,6 @@ live provider, since every test uses a scripted executor. The gaps of
 the ports themselves are listed under
 [What the ports could not carry](#what-the-ports-could-not-carry).
 
-Direction: the proof runs one way only. A Kait-shaped strategy,
-written against `ModelPort` and `ToolPort`, runs over Koog primitives:
-a Koog `PromptExecutorAPI` and Koog tools. The other way, a Koog
-application or Koog agent hosting Kait code (a Kait agent, strategy or
-tool running inside Koog's own agent loop), is not shown here.
-
 The module depends on `kait-api` and Koog only. `build.gradle.kts`
 fails any resolution that brings in `kait` or `kait-core`, and a test
 asserts `dev.ryvn.kait.core.KaitRuntime` cannot be loaded, the same
