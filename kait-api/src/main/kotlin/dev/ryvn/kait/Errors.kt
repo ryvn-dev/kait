@@ -41,7 +41,8 @@ public enum class RunOutcome {
 
 /**
  * Base of all Kait failures; [message] starts with the stable [code]. Every subclass passes its own [outcome] and
- * [code]: neither has a default, so a new failure cannot be misclassified silently.
+ * [code]: neither has a default, so a new failure cannot be misclassified silently. Public subclass constructors take
+ * their domain fields first, then `message`, then `cause`, then optional extras.
  */
 public sealed class KaitException(
     message: String,
@@ -137,10 +138,10 @@ public enum class StructuredOutputFailure {
 
 /** Structured output invalid after any repairs (KAIT-E105, outcome `InvalidOutput`); [rawReply] is the model's last reply, kept off [message] so logs stay clean. */
 public class StructuredOutputException(
-    message: String,
-    cause: Throwable? = null,
     /** Final failure kind after any repair attempts. */
     public val kind: StructuredOutputFailure = StructuredOutputFailure.Parse,
+    message: String,
+    cause: Throwable? = null,
     /** Failure kind of the first invalid reply. */
     public val causeKind: StructuredOutputFailure = kind,
     /** Number of attempts made before giving up or being rejected. */

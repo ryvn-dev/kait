@@ -176,6 +176,7 @@ internal class LoopAgent<C>(
         )
         val result = run(message, conversationId, context, structured, emit = null)
         val value = decoded ?: throw StructuredOutputException(
+            StructuredOutputFailure.Parse,
             "Structured output did not decode as ${output.typeName}. " +
                 "Inspect exception.kind and cause, simplify the type, or raise " +
                 "structuredRepairAttempts.",
@@ -667,11 +668,11 @@ internal class LoopAgent<C>(
                             else -> ""
                         }
                         throw StructuredOutputException(
+                            StructuredOutputFailure.RepairsExhausted,
                             "Structured output for ${structured!!.typeName} failed " +
                                 "validation after ${repairsUsed + 1} attempt(s)$domainReason. " +
                                 "Inspect exception.causeKind, simplify the type, " +
                                 "or raise structuredRepairAttempts.",
-                            kind = StructuredOutputFailure.RepairsExhausted,
                             causeKind = validation.kind,
                             attempts = repairsUsed + 1,
                             field = validation.field,

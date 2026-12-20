@@ -63,6 +63,6 @@ internal class BudgetMiddleware<C>(
         val cost = pricing?.cost(usage)
         val tokensReached = maxTokens != null && usage.totalTokens >= maxTokens
         val costReached = maxCost != null && cost != null && cost >= maxCost
-        if (tokensReached || costReached) throw BudgetExceededException(usage, maxTokens, cost, maxCost)
+        if (tokensReached || costReached) throw BudgetExceededException(usage, cost, maxTokens, maxCost)
     }
 }

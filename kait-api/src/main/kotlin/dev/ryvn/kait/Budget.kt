@@ -46,10 +46,10 @@ public class TokenPricing(
 public class BudgetExceededException internal constructor(
     /** Token usage recorded for the run or call. */
     public val usage: Usage,
-    /** Token ceiling that was reached, or null when only a cost ceiling applied. */
-    public val maxTokens: Int?,
     /** Recorded cost, or null when no pricing applied. */
     public val cost: Double?,
+    /** Token ceiling that was reached, or null when only a cost ceiling applied. */
+    public val maxTokens: Int?,
     /** Cost ceiling that was reached, or null when only a token ceiling applied. */
     public val maxCost: Double?,
     internal val scoped: Boolean,
@@ -64,10 +64,10 @@ public class BudgetExceededException internal constructor(
      */
     public constructor(
         usage: Usage,
-        maxTokens: Int?,
         cost: Double?,
+        maxTokens: Int?,
         maxCost: Double?,
-    ) : this(usage, maxTokens, cost, maxCost, scoped = false)
+    ) : this(usage, cost, maxTokens, maxCost, scoped = false)
 }
 
 private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost: Double?, scoped: Boolean = false): String {
@@ -102,7 +102,7 @@ internal class BudgetMeter(
         if ((maxTokens != null && used.totalTokens >= maxTokens) ||
             (maxCost != null && cost != null && cost >= maxCost)
         ) {
-            throw BudgetExceededException(used, maxTokens, cost, maxCost, scoped = true)
+            throw BudgetExceededException(used, cost, maxTokens, maxCost, scoped = true)
         }
     }
 

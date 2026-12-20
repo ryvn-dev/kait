@@ -329,7 +329,7 @@ public final class dev/ryvn/kait/ApprovalState : java/lang/Enum {
 }
 
 public final class dev/ryvn/kait/BudgetExceededException : dev/ryvn/kait/KaitException {
-	public fun <init> (Ldev/ryvn/kait/Usage;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;)V
+	public fun <init> (Ldev/ryvn/kait/Usage;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Double;)V
 	public final fun getCost ()Ljava/lang/Double;
 	public final fun getMaxCost ()Ljava/lang/Double;
 	public final fun getMaxTokens ()Ljava/lang/Integer;
@@ -1086,8 +1086,8 @@ public final class dev/ryvn/kait/StructuredOutput {
 }
 
 public final class dev/ryvn/kait/StructuredOutputException : dev/ryvn/kait/KaitException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/StructuredOutputFailure;Ldev/ryvn/kait/StructuredOutputFailure;ILjava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/StructuredOutputFailure;Ldev/ryvn/kait/StructuredOutputFailure;ILjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/ryvn/kait/StructuredOutputFailure;Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/StructuredOutputFailure;ILjava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/ryvn/kait/StructuredOutputFailure;Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/StructuredOutputFailure;ILjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAttempts ()I
 	public final fun getCauseKind ()Ldev/ryvn/kait/StructuredOutputFailure;
 	public final fun getField ()Ljava/lang/String;
