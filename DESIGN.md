@@ -701,8 +701,9 @@ step or a new version never shares it; the step's record, not that
 key, keeps a completed step from running again.
 
 Streaming rules: (1) tokens of one response arrive in provider
-order; (2) `ToolStarted` for every call of a step is emitted in
-declaration order before any tool of that step runs; (3)
+order; (2) `ToolStarted` events of a step are emitted in declaration
+order, and a write tool starts only after the collector has taken
+its own `ToolStarted` (read tools may already be running); (3)
 `ToolFinished` is emitted in completion order while the model
 receives results in declaration order; (4) every `ToolStarted`
 has exactly one `ToolFinished`, including on error and timeout,
