@@ -78,7 +78,9 @@ Observing never runs anything.
   the registry's scope and returns true. The same id with the same
   message and conversation id attaches and returns false. A
   different request under that id throws `RunStartConflictException`
-  (KAIT-E129). Only the first start's `context` is used.
+  (KAIT-E129, outcome `ConfigurationError`: reusing a run id for
+  another request is misuse). Only the first start's `context` is
+  used.
 - `observe(runId, fromSequence)` returns the kept events from
   `fromSequence`, then live ones, and ends after `Completed`; a
   failed run throws its failure to every observer, after the same
@@ -87,11 +89,14 @@ Observing never runs anything.
   observer. It completes with nobody watching, and an observer that
   stops never cancels it. Only `cancel(runId)`, or cancelling the
   scope, does; observers then get `RunCancelledException`
-  (KAIT-E130).
+  (KAIT-E130, outcome `UnknownOutcome`: tools the run started may
+  have taken effect).
 - Each run keeps its last `bufferCapacity` events (default 1024).
   An observer that asks for, or falls behind to, an event no longer
-  kept gets `RunEventGapException` (KAIT-E128), naming the first
-  missing sequence. Events are never skipped silently.
+  kept gets `RunEventGapException` (KAIT-E128, outcome
+  `BudgetExceeded`: the event limit stopped the observer, not the
+  run), naming the first missing sequence. Events are never skipped
+  silently.
 - A finished run stays observable, and its id attaches, for
   `retention` (default 5 minutes). At most `maxRuns` runs (default
   1000) are held. A full registry forgets its oldest finished run

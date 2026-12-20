@@ -232,7 +232,7 @@ class RunRegistryTest {
         }
 
         assertEquals("KAIT-E129", otherMessage.code)
-        assertEquals(RunOutcome.Rejected, otherMessage.outcome)
+        assertEquals(RunOutcome.ConfigurationError, otherMessage.outcome)
         assertEquals("intent-1", otherConversation.runId)
         assertEquals(2, model.requests.size)
         assertEquals(1, executions.get())
@@ -252,6 +252,7 @@ class RunRegistryTest {
         assertEquals(0L, gap.firstMissingSequence)
         assertEquals(4L, gap.firstKeptSequence)
         assertEquals("KAIT-E128", gap.code)
+        assertEquals(RunOutcome.BudgetExceeded, gap.outcome)
         assertTrue("from sequence 0" in gap.message!!, gap.message)
 
         val kept = runs.observe("chunks", fromSequence = 4)!!.toList()

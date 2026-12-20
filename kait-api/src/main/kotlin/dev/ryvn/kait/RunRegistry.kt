@@ -210,7 +210,11 @@ public class RunRegistry<C>(
     }
 }
 
-/** The run was already started under this id with a different request (KAIT-E129); this request was not run. */
+/**
+ * The run was already started under this id with a different request (KAIT-E129); this request was not run.
+ * Outcome `ConfigurationError`: reusing a run id for another request is API misuse, not a rejection by a tool or
+ * guardrail.
+ */
 @ExperimentalKaitApi
 public class RunStartConflictException(
     /** Id of the run already held. */
@@ -218,11 +222,15 @@ public class RunStartConflictException(
 ) : KaitException(
     "Run '$runId' was already started with a different message or conversation id; this request was not run. " +
         "Repeat the original request to attach to the run, or use a new run id for a new request.",
-    outcome = RunOutcome.Rejected,
+    outcome = RunOutcome.ConfigurationError,
     code = "KAIT-E129",
 )
 
-/** An observer needs run events that are no longer kept (KAIT-E128); [firstMissingSequence] is the first it cannot get. */
+/**
+ * An observer needs run events that are no longer kept (KAIT-E128); [firstMissingSequence] is the first it cannot
+ * get. Outcome `BudgetExceeded`: the registry's event limit (`bufferCapacity` or retention) stopped this observer;
+ * the run itself is not affected.
+ */
 @ExperimentalKaitApi
 public class RunEventGapException(
     /** Run being observed. */
@@ -240,7 +248,10 @@ public class RunEventGapException(
     code = "KAIT-E128",
 )
 
-/** The run was cancelled before it finished (KAIT-E130); tools it already started may have taken effect. */
+/**
+ * The run was cancelled before it finished (KAIT-E130). Outcome `UnknownOutcome`: tools it already started may
+ * have taken effect, so check them by their idempotency keys before running the request again.
+ */
 @ExperimentalKaitApi
 public class RunCancelledException(
     /** Run that was cancelled. */
