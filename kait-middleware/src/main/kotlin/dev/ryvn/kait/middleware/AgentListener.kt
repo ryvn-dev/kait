@@ -136,9 +136,9 @@ public enum class ListenerFailureBehavior { Continue, Throw }
 /** Reports run, model-call, and tool-call events to [listener]; listener failures default to `Continue` and are reported to [onListenerError]. */
 public fun <C> listenerMiddleware(
     listener: AgentListener<C>,
-    timeSource: TimeSource = TimeSource.Monotonic,
     onListenerFailure: ListenerFailureBehavior = ListenerFailureBehavior.Continue,
     onListenerError: (Throwable) -> Unit = {},
+    timeSource: TimeSource = TimeSource.Monotonic,
 ): AgentMiddleware<C> = ListenerMiddleware(listener, timeSource, onListenerFailure, onListenerError)
 
 internal class ListenerMiddleware<C>(

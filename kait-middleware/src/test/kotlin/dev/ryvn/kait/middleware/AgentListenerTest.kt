@@ -81,7 +81,7 @@ class AgentListenerTest {
         val agent = createAgent {
             model = lookupThenReply()
             tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
-            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
         val runId = agent.invoke("go").runId
         assertTrue(runId.isNotBlank())
@@ -119,7 +119,7 @@ class AgentListenerTest {
                 readTool<CityInput>("broken", "Broken") { error("down") }
                 writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }) { error("connection lost") }
             }
-            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
         val result = agent.invoke("go")
         assertEquals(
@@ -142,7 +142,7 @@ class AgentListenerTest {
             tools {
                 writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }) { error("connection lost") }
             }
-            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
         assertFailsWith<UnknownToolOutcomeException> { agent.invoke("go") }
         val record = recorder.toolCalls().single()
@@ -162,7 +162,7 @@ class AgentListenerTest {
                     "pong"
                 }
             }
-            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
         agent.invoke("go")
         assertEquals(250.milliseconds, recorder.toolCalls().single().duration)
@@ -174,7 +174,7 @@ class AgentListenerTest {
         val recorder = Recorder<Unit>()
         val agent = createAgent {
             model = FakeModel.ofSteps(FakeStep.error(ProviderException(503, "unavailable")), FakeStep.reply("ok"))
-            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
         assertEquals("ok", agent.invoke("go").text)
         val calls = recorder.modelCalls()
@@ -190,7 +190,7 @@ class AgentListenerTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(FakeStep.error(ProviderException(400, "bad request")))
             maxRetries = 0
-            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
         val error = assertFailsWith<ProviderException> { agent.invoke("go") }
         assertEquals(400, error.statusCode)
@@ -214,7 +214,7 @@ class AgentListenerTest {
         val agent = createAgent {
             model = FakeModel.ofSteps(FakeStep.error(ProviderException(400, "bad request")))
             maxRetries = 0
-            middleware { use(listenerMiddleware(listener, testTimeSource)) }
+            middleware { use(listenerMiddleware(listener, timeSource = testTimeSource)) }
         }
         val error = assertFailsWith<ProviderException> { agent.invoke("go") }
         val suppressed = (error.suppressedExceptions + error.cause?.suppressedExceptions.orEmpty())
@@ -234,7 +234,7 @@ class AgentListenerTest {
                 use(
                     listenerMiddleware(
                         listener,
-                        testTimeSource,
+                        timeSource = testTimeSource,
                         onListenerFailure = ListenerFailureBehavior.Throw,
                     ),
                 )
@@ -252,8 +252,8 @@ class AgentListenerTest {
             }
         }
         for (listening in listOf(
-            listenerMiddleware(listener, testTimeSource),
-            listenerMiddleware(listener, testTimeSource, onListenerFailure = ListenerFailureBehavior.Continue),
+            listenerMiddleware(listener, timeSource = testTimeSource),
+            listenerMiddleware(listener, timeSource = testTimeSource, onListenerFailure = ListenerFailureBehavior.Continue),
         )) {
             val agent = createAgent {
                 model = FakeModel.scripted("Hello.")
@@ -297,9 +297,9 @@ class AgentListenerTest {
             this.checkpointer = checkpointer
             tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware {
-                use(listenerMiddleware(before, testSource))
+                use(listenerMiddleware(before, timeSource = testSource))
                 if (extra != null) use(extra)
-                use(listenerMiddleware(after, testSource))
+                use(listenerMiddleware(after, timeSource = testSource))
             }
         }
         val result = agent.invoke("go", conversationId = "t1")
@@ -337,7 +337,7 @@ class AgentListenerTest {
             val observed = runObserved(
                 listenerMiddleware(
                     ThrowingListener(callback) { IllegalStateException("sink down in $callback") },
-                    testSource,
+                    timeSource = testSource,
                     onListenerError = { reported += it },
                 ),
             )
@@ -365,7 +365,7 @@ class AgentListenerTest {
                 model = lookupThenReply()
                 tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
                 middleware {
-                    use(listenerMiddleware(ThrowingListener(callback) { CancellationException("stop $callback") }, testSource))
+                    use(listenerMiddleware(ThrowingListener(callback) { CancellationException("stop $callback") }, timeSource = testSource))
                 }
             }
             assertFailsWith<CancellationException>(callback) { agent.invoke("go") }
@@ -383,7 +383,7 @@ class AgentListenerTest {
                     "pong"
                 }
             }
-            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
         val failure = CompletableDeferred<Throwable>()
         val job = launch {
@@ -411,7 +411,7 @@ class AgentListenerTest {
                 delay(10_000)
                 ModelResponse(Message.Assistant("late"))
             }
-            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
         val job = launch { agent.invoke("go") }
         delay(1_000)
@@ -431,7 +431,7 @@ class AgentListenerTest {
             }
             timeout = 100.milliseconds
             maxRetries = 0
-            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
         assertFailsWith<KaitTimeoutException> { agent.invoke("go") }
         val call = recorder.modelCalls().single()
@@ -467,7 +467,7 @@ class AgentListenerTest {
                     "pong"
                 }
             }
-            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
         agent.invoke("go")
         val calls = recorder.toolCalls()
@@ -496,7 +496,7 @@ class AgentListenerTest {
                 delay(100)
                 ModelResponse(Message.Assistant("hi ${request.messages.size}"), Usage(1, 1))
             }
-            middleware { use(listenerMiddleware(listener, testTimeSource)) }
+            middleware { use(listenerMiddleware(listener, timeSource = testTimeSource)) }
         }
         val first = async { agent.invoke("a", context = RequestContext("u1", "t")) }
         val second = async { agent.invoke("b", context = RequestContext("u2", "t")) }
@@ -512,7 +512,7 @@ class AgentListenerTest {
         val invokeAgent = createAgent {
             model = lookupThenReply()
             tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
-            middleware { use(listenerMiddleware(invokeRecorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(invokeRecorder, timeSource = testTimeSource)) }
         }
         invokeAgent.invoke("go")
 
@@ -520,7 +520,7 @@ class AgentListenerTest {
         val streamAgent = createAgent {
             model = lookupThenReply()
             tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
-            middleware { use(listenerMiddleware(streamRecorder, testTimeSource)) }
+            middleware { use(listenerMiddleware(streamRecorder, timeSource = testTimeSource)) }
         }
         streamAgent.stream("go").collect()
 
