@@ -261,10 +261,13 @@ the new code does not run for that run.
   survive; your function re-enters from the top and must reach the
   same steps with the same ids. Keep step ids stable and independent
   of loop order that can change between attempts.
-- It does not finish the run. The scope creates the run as
-  `Running` and records steps; marking it `Finished` or `Waiting`,
-  and pending approvals, are store operations you drive yourself
-  for now.
+- It does not finish the run. A scope whose run id the store does
+  not know creates the run as `Running` with the state `{}`; after
+  that the state is yours, and durable steps never read or change it
+  (`DurableStepTest`). Marking the run `Finished` is a store
+  operation you drive yourself; `callAfterApproval` only switches
+  the status between `Running` and `Waiting` and keeps its approvals
+  beside the state ([stores.md](stores.md)).
 - It does not coordinate two scopes racing the same step in
   different processes beyond the store's version check: one writer
   wins, the other gets KAIT-E126 or, once the winner completed, the

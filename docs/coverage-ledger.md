@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 66 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
 
-Sections B, C and D share `kait-core/src/test` (610 tests)
+Sections B, C and D share `kait-core/src/test` (611 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 52 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1286 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1287 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -134,7 +134,9 @@ behaviour coverage, not scenario closure.
   whatever its shape, `completeStep` as a success and `failStep` as a
   failure;
   stores load a run's approvals in request order and `saveRun` never
-  changes them (`ExecutionStoreContract`). The JDBC stores pass their contracts on PostgreSQL under
+  changes them (`ExecutionStoreContract`); a scope creates a missing
+  run with the state `{}` and its durable steps never change the
+  state (`DurableStepTest`). The JDBC stores pass their contracts on PostgreSQL under
   read committed, repeatable read and serializable, where a database
   abort for contention becomes the same version conflict, and on
   SQLite with a held lock; the JDBC store refuses to decide an

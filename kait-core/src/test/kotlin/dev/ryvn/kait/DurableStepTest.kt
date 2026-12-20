@@ -12,6 +12,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,6 +25,21 @@ private data class StepResult(val value: String)
 
 class DurableStepTest {
     private fun agent() = createAgent { model = FakeModel.scripted("x") }
+
+    @Test fun `a scope creates a missing run with an empty object state and its steps never change the state`() = runTest {
+        val store = InMemoryExecutionStore()
+        agent().runScope(store, "fresh") { durableStep<StepResult>("search", 1, boundTo = "search") { StepResult("found") } }
+        val own = JsonArray(listOf(JsonPrimitive("cart")))
+        store.saveRun("owned", RunStatus.Waiting, own, RunSnapshot.NO_VERSION)
+        agent().runScope(store, "owned") { durableStep<StepResult>("search", 1, boundTo = "search") { StepResult("found") } }
+
+        val fresh = store.loadRun("fresh")!!.run
+        assertEquals(JsonObject(emptyMap()), fresh.state)
+        assertEquals(RunStatus.Running, fresh.status)
+        val owned = store.loadRun("owned")!!.run
+        assertEquals(own, owned.state)
+        assertEquals(RunStatus.Waiting, owned.status)
+    }
 
     @Test fun `completed step is not re-run by a second scope on the same run id`() = runTest {
         val store = InMemoryExecutionStore()
