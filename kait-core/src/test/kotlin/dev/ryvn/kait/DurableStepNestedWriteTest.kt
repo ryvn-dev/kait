@@ -22,8 +22,10 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 @Serializable
 private data class NestedCharge(val account: String, val cents: Int)
@@ -287,6 +289,64 @@ class DurableStepNestedWriteTest {
 
         assertEquals("quoted 10 USD", first)
         assertEquals(first, resumed)
+        assertEquals(1, model.requests.size)
+    }
+
+    @Test
+    fun `a nested RepeatIsNewWrite write runs under the nested run's id, which the step record does not keep`() = runTest {
+        val keys = CopyOnWriteArrayList<String>()
+        val agent = createAgent {
+            model = chargeThenReply()
+            maxRetries = 0
+            tools {
+                writeTool<NestedCharge>(
+                    "charge", "Charge an account",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = RepeatIsNewWrite,
+                ) { _, _, key ->
+                    keys += key
+                    throw IOException("read timed out after the provider committed the charge")
+                }
+            }
+        }
+        val store = InMemoryExecutionStore()
+
+        val thrown = assertFailsWith<UnknownToolOutcomeException> {
+            agent.runScope(store, "run-repeat") {
+                durableStep<String>("pay", 1, boundTo = "order-1") { agent.invoke("Charge acme 10 USD").text }
+            }
+        }
+
+        val key = keys.single()
+        assertEquals(key, thrown.intentId)
+        assertTrue(key.endsWith(":0:0"), key)
+        assertFalse(key.startsWith("run-repeat"), key)
+        assertFalse("pay@1" in key, key)
+        val record = store.loadRun("run-repeat")!!.stepRecord(pay)
+        assertIs<StepRecord.Started>(record)
+        assertFalse(key in record.intent.toString(), record.intent.toString())
+    }
+
+    @Test
+    fun `a failed step that ran a nested invoke makes no model call on resume`() = runTest {
+        val model = FakeModel.scripted("quoted 10 USD")
+        val agent = createAgent { this.model = model }
+        val store = InMemoryExecutionStore()
+        assertFailsWith<IllegalStateException> {
+            agent.runScope(store, "run-quote-failed") {
+                durableStep<String>("quote", 1, boundTo = "order-1") {
+                    agent.invoke("Quote order 1")
+                    error("quote rejected by the block")
+                }
+            }
+        }
+
+        assertFailsWith<DurableStepFailedException> {
+            agent.runScope(store, "run-quote-failed") {
+                durableStep<String>("quote", 1, boundTo = "order-1") { agent.invoke("Quote order 1").text }
+            }
+        }
+
         assertEquals(1, model.requests.size)
     }
 

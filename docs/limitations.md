@@ -66,6 +66,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `runId:step:index` key. A key function's key is passed on
   unchanged, so one not derived from the write's arguments can name
   two writes (`ResumedOperationIdTest`).
+- A `RepeatIsNewWrite` write in a nested run inside `durableStep`
+  (an `agent.invoke`, say) is keyed `<nested run id>:<step>:<index>`
+  with a random run id that no record keeps; when it ends Unknown,
+  only the step's KAIT-E123 names the key, so a crash before you
+  store it loses it. Give such writes a key function
+  (`DurableStepNestedWriteTest`).
 - A write tool can run more than once: when the model calls it again
   after an unknown outcome, under a transient retry policy, when a
   client retries a failed turn, in two concurrent turns, and in the

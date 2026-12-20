@@ -530,8 +530,9 @@ main ones:
 - `RepeatIsNewWrite` keys come from the run id: passing one caller
   `runId` to `stream` for two turns repeats the operation ids, so both
   turns' writes share keys, while a client retrying `invoke` gets a
-  new run id and so new keys. Give writes that may be repeated a key
-  function.
+  new run id and so new keys. A nested `invoke` inside `durableStep`
+  keys such a write by its own random run id, which no record keeps.
+  Give writes that may be repeated a key function.
 - A `Tool` does not carry its context type: one built by a
   `ToolsBuilder` of another context type registers on any agent and
   fails only when called, as a `ClassCastException` error result or a

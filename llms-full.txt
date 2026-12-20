@@ -614,7 +614,12 @@ run could give a different write the old runId:step:index key: pass a
 key function or call it inside durableStep, where a call's operation
 id is runId:<step id>@<version>:step:index, so no other step or
 version shares its key, and the step record, not the key, keeps a
-completed step from running again; a result field equal to
+completed step from running again; a RepeatIsNewWrite write in a
+nested invoke or stream inside the step is keyed by the nested run's
+random id, which no record keeps (only the step's KAIT-E123 names it),
+so give writes that may run inside a step a key function; a recorded
+or started step never runs its block again, so its nested model calls
+are not made or billed again; a result field equal to
 its default is not stored, so a changed default changes a replayed
 value (use @EncodeDefault or bump the version). A run scope is one
 run for the agent's middleware: beforeAgent and afterAgent run once

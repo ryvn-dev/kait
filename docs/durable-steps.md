@@ -192,6 +192,22 @@ never runs its block again, and a Started one throws KAIT-E126. A
 step rerun under a new version runs its write again under a new key
 (`ResumedOperationIdTest`).
 
+A write in a nested run inside the block (`agent.invoke`, `stream`,
+a run scope without a store) is keyed by that run, not by the step.
+Under `RepeatIsNewWrite` its key is `<nested run id>:<step>:<index>`,
+with a new random run id per run. It is not refused with KAIT-E218,
+because no other run can name that key, but nothing records it
+either: when the write ends Unknown, the step's KAIT-E123 names the
+key as `intentId`, and the step's record does not keep it. Store the
+`intentId` before the process can stop, or give a write that may run
+inside a step a key function that derives its key from the request,
+so you can find it again after a crash (`DurableStepNestedWriteTest`).
+
+A step that is Completed, Failed or Started never runs its block
+again, so model calls the block made, nested ones included, are not
+made or billed again on resume; those of the first attempt were
+billed once (`DurableStepNestedWriteTest`).
+
 ## Cancellation
 
 Cancelling the coroutine while the block runs leaves the step
