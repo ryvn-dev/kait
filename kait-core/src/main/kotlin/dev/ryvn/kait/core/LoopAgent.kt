@@ -338,7 +338,7 @@ internal class LoopAgent<C>(
             },
             tools = managedToolPort(toolSpecs, coroutines) { call, callStep, index ->
                 val inStep = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state === durable }
-                val operationId = operationIdFor(id, callStep, index, inStep?.step)
+                val operationId = OperationId.ToolCall(id, callStep, index, inStep?.step).encoded
                 operationIds.claim(operationId, call)
                 executeTool(
                     call,
@@ -2159,9 +2159,8 @@ private fun notExecuted(toolCalls: List<ToolCall>): List<Message.ToolOutput> = t
     )
 }
 
-/** `runId:step:index`, or `runId:<step id>@<version>:step:index` for a call inside the durable step [durableStep]. */
-internal fun operationIdFor(runId: String, step: Int, index: Int, durableStep: String? = null): String =
-    if (durableStep == null) "$runId:$step:$index" else "$runId:$durableStep:$step:$index"
+/** The encoded [OperationId.ToolCall] of call [index] of model step [step] in run [runId]. */
+internal fun operationIdFor(runId: String, step: Int, index: Int): String = OperationId.ToolCall(runId, step, index).encoded
 
 /**
  * Marks the coroutines of durable step [stepKey] of the run scope that holds [state], inside the durable step
@@ -2170,10 +2169,9 @@ internal fun operationIdFor(runId: String, step: Int, index: Int, durableStep: S
  */
 internal class DurableStepElement(
     val state: DurableRunState,
-    stepKey: StepKey,
+    val step: StepKey,
     private val enclosing: DurableStepElement?,
 ) : AbstractCoroutineContextElement(Key) {
-    val step: String = "${stepKey.id}@${stepKey.version}"
 
     private val firstUnknownWrite = java.util.concurrent.atomic.AtomicReference<Pair<String, String>?>(null)
 

@@ -277,7 +277,7 @@ private class UnmanagedToolPort(
             }
             is ToolAdmission.Admitted -> admission
         }
-        val key = admitted.declaredIdempotencyKey ?: "$runId:$step:$index"
+        val key = admitted.declaredIdempotencyKey ?: "${operationIdPart(runId)}:$step:$index"
         return try {
             ToolResult(id, admitted.execute(key))
         } catch (e: TimeoutCancellationException) {

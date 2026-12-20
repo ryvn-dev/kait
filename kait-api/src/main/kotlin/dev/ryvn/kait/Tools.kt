@@ -275,11 +275,12 @@ public class ToolCallRequest private constructor(
     public val arguments: JsonObject get() = call.arguments
     /**
      * Declared key when present, else the Kait-assigned [operationId]. A request with a blank [operationId], such as
-     * one built outside a run, falls back to `runId:callId`, which is `:callId` when [runId] is empty too.
+     * one built outside a run, falls back to `runId:callId`, which is `:callId` when [runId] is empty too; as in an
+     * operation id, '%', ':' and '@' in either part are written `%25`, `%3A` and `%40`.
      */
     public val idempotencyKey: String
         get() = declaredIdempotencyKey
-            ?: operationId.ifBlank { "$runId:${call.id}" }
+            ?: operationId.ifBlank { "${operationIdPart(runId)}:${operationIdPart(call.id)}" }
 
     /** Returns a copy with [call] replaced. */
     public fun withCall(call: ToolCall): ToolCallRequest =
@@ -315,6 +316,14 @@ public class ToolCallRequest private constructor(
         "ToolCallRequest(call=$call, tool=$tool, runId=$runId, declaredIdempotencyKey=$declaredIdempotencyKey, " +
             "operationId=$operationId)"
 }
+
+/** [text] as one part of an operation id: '%', ':' and '@' percent-encoded, the encoding kait-core's operation ids use. */
+internal fun operationIdPart(text: String): String =
+    if (text.none { it == '%' || it == ':' || it == '@' }) {
+        text
+    } else {
+        text.replace("%", "%25").replace(":", "%3A").replace("@", "%40")
+    }
 
 @DslMarker
 /** DSL marker preventing implicit receiver leakage in Kait builders. */

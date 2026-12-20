@@ -58,7 +58,7 @@ internal class ApprovalCalls(
                 "recorded. Open the scope with runScope(executionStore, runId, context) using a stable run id.",
         )
         val step = StepKey(id, version)
-        val callId = "${state.runId}:$id@$version"
+        val callId = OperationId.ApprovalCall(state.runId, step).encoded
         val binding = ApprovalBinding(
             state.runId, step, name, canonicalArgumentsHash(arguments), principal, tenant, domainVersion,
         )
