@@ -1048,6 +1048,7 @@ internal class LoopAgent<C>(
     ): Pair<ModelResponse, Usage?> {
         val providerUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
         val lastProviderUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
+        val lastProvider = java.util.concurrent.atomic.AtomicReference<ModelResponse?>(null)
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
             RunBudget.check()
@@ -1078,6 +1079,7 @@ internal class LoopAgent<C>(
                     TokenEstimator.Approximate.estimate(listOf(response.message)),
                 ),
             )
+            lastProvider.set(response)
             response
         }
         for (mw in chain.asReversed()) {
@@ -1087,11 +1089,12 @@ internal class LoopAgent<C>(
                 mw.wrapModelCall(req, context, next)
             }
         }
-        val response = if (emit == null) {
+        val returned = if (emit == null) {
             handler(request)
         } else {
             withContext(StreamEmission()) { handler(request) }
         }
+        val response = keepProviderSignals(returned, lastProvider.get())
         val summed = providerUsage.get()
         val total = if (summed == null) {
             response.usage
@@ -1104,6 +1107,21 @@ internal class LoopAgent<C>(
             )
         }
         return response to total
+    }
+
+    /**
+     * A `wrapModelCall` middleware may rewrite the message, but not hide what the last provider response it got
+     * signalled: a [FinishReason.Length] truncation, so a cut-off tool call never runs, or a refusal. A middleware
+     * that asks again keeps the newer response's signals; one that never called the provider keeps its own.
+     */
+    private fun keepProviderSignals(returned: ModelResponse, provider: ModelResponse?): ModelResponse {
+        if (provider == null) return returned
+        var kept = returned
+        if (provider.finishReason == FinishReason.Length && kept.finishReason != FinishReason.Length) {
+            kept = kept.withFinishReason(FinishReason.Length)
+        }
+        if (!provider.refusal.isNullOrBlank() && kept.refusal.isNullOrBlank()) kept = kept.withRefusal(provider.refusal)
+        return kept
     }
 
     private suspend fun collectStream(

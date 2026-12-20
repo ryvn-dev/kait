@@ -130,7 +130,9 @@ outcome it ran with and an error flag that follows it, and `Unknown`
 stays `Unknown`, whatever result the middleware returns. Middleware
 that marked a completed write as an error to steer the model keeps
 its text, but the call is reported `Completed`; to refuse a write,
-return without calling the handler.
+return without calling the handler. Likewise a `wrapModelCall` can no
+longer clear a refusal or a `Length` finish reason of the provider
+response it got; to recover, call the handler again.
 
 ### Added
 
@@ -204,7 +206,10 @@ store or runtime can be written against it alone.
   runtime owns the outcome: middleware may change the text, but an
   `Unknown` outcome stays `Unknown` and a write keeps the outcome it
   ran with, in events, durable steps, approval calls and the result,
-  which answers the wrapped call whatever tool call id it names.
+  which answers the wrapped call whatever tool call id it names. A
+  `wrapModelCall` cannot hide a `Length` finish reason or a refusal
+  of the last provider response it got, so a rebuilt response never
+  runs a truncated tool call.
 - History: a `Checkpointer` keeps history by `conversationId`;
   passing a `conversationId` to an agent without one fails with
   KAIT-E210. Every checkpointer declares `versioning`:

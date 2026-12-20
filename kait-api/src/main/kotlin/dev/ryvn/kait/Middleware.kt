@@ -43,7 +43,12 @@ public interface AgentMiddleware<C> {
     /** Runs before each model call; returned state shapes the request. */
     public suspend fun beforeModel(state: AgentState, context: C): AgentState = state
 
-    /** Wraps one logical model call; call [handler] to proceed. */
+    /**
+     * Wraps one logical model call; call [handler] to proceed, more than once to ask again. The returned response's
+     * message is what the run uses, but a [FinishReason.Length] or a refusal of the last provider response [handler]
+     * returned stands, so a rebuilt response cannot run a truncated tool call or hide a refusal; usage is metered
+     * from the provider responses. A response returned without calling [handler] stands as it is.
+     */
     public suspend fun wrapModelCall(
         request: ModelRequest,
         context: C,
@@ -140,7 +145,10 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Wraps one logical model call; call the handler to proceed. */
+    /**
+     * Wraps one logical model call; call the handler to proceed. A truncation or refusal the provider signalled stands
+     * whatever response the hook returns, as [AgentMiddleware.wrapModelCall] says.
+     */
     public fun wrapModelCall(
         hook: suspend (ModelRequest, suspend (ModelRequest) -> ModelResponse) -> ModelResponse,
     ) {
@@ -155,7 +163,10 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Wraps one logical model call with the run context; call the handler to proceed. */
+    /**
+     * Wraps one logical model call with the run context; call the handler to proceed. A truncation or refusal the
+     * provider signalled stands whatever response the hook returns, as [AgentMiddleware.wrapModelCall] says.
+     */
     public fun wrapModelCall(
         hook: suspend (ModelRequest, C, suspend (ModelRequest) -> ModelResponse) -> ModelResponse,
     ) {

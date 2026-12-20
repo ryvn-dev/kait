@@ -108,6 +108,18 @@ without calling the handler is charged exactly the usage it carries, so
 return `usage = null` (or `Usage()`) for a cache hit that should cost
 nothing.
 
+What a call signalled belongs to the runtime too. A `wrapModelCall`
+may rewrite the message, but a `Length` finish reason or a refusal on
+the last provider response it got stands, so a response rebuilt with
+`ModelResponse(message, usage)` cannot run a truncated tool call or
+turn a refusal into an empty answer (`WrapModelCallGuaranteeTest`).
+A `wrapToolCall` may rewrite a result's text, but once its handler
+ran, an `Unknown` outcome stays `Unknown`, a write keeps the outcome
+it ran with and an error flag that follows it, and the result answers
+the call it wrapped; only a read's error flag and outcome are the
+middleware's to change. Returning without calling the handler runs
+nothing, and that result stands (`WrapToolCallOutcomeTest`).
+
 For reusable middleware, implement the `AgentMiddleware` interface instead —
 every hook has a no-op default, so you override only what you need:
 
