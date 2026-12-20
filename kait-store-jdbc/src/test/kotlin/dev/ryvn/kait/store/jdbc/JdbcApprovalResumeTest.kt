@@ -215,7 +215,7 @@ abstract class JdbcApprovalResumeTest {
 
         assertIs<ApprovalCall.Waiting>(resumed)
         assertNotEquals(waiting.approval.approvalId, resumed.approval.approvalId)
-        assertNull(process().loadRun(RUN)!!.step(BOOK), "the booking step was started on an expired approval")
+        assertNull(process().loadRun(RUN)!!.stepRecord(BOOK), "the booking step was started on an expired approval")
         assertEquals(0, desk.bookings.get())
     }
 
@@ -231,7 +231,7 @@ abstract class JdbcApprovalResumeTest {
         val done = assertIs<ApprovalCall.Done>(resumed)
         assertEquals(ToolCallOutcome.Rejected, done.result.outcome)
         assertTrue("booking authority revoked" in done.result.text, done.result.text)
-        assertNull(process().loadRun(RUN)!!.step(BOOK), "a rejected call was recorded as the booking step")
+        assertNull(process().loadRun(RUN)!!.stepRecord(BOOK), "a rejected call was recorded as the booking step")
         assertEquals(0, desk.bookings.get())
     }
 
@@ -314,7 +314,7 @@ private suspend fun KaitRunScope<String>.book(quote: Quote): ApprovalCall {
     return callAfterApproval(
         id = BOOK.id,
         version = BOOK.version,
-        name = "create_booking",
+        toolName = "create_booking",
         arguments = buildJsonObject {
             put("hotel", plan.getValue("hotel").jsonPrimitive.content)
             put("price", JsonPrimitive(quote.price))

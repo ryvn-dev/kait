@@ -63,58 +63,58 @@ public fun encodeAgentEvent(event: AgentEvent): JsonObject = buildJsonObject {
  * empty run and event ids and sequence 0.
  */
 @ExperimentalKaitApi
-public fun decodeAgentEvent(payload: JsonObject): AgentEvent {
-    val schemaVersion = payload["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
+public fun decodeAgentEvent(envelope: JsonObject): AgentEvent {
+    val schemaVersion = envelope["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
     require(schemaVersion in 1..2) {
         "Unsupported AgentEvent schemaVersion $schemaVersion; this reader " +
             "supports versions 1 and 2. Upgrade Kait or send a version 2 payload."
     }
-    val type = payload["type"]?.jsonPrimitive?.contentOrNull
+    val type = envelope["type"]?.jsonPrimitive?.contentOrNull
         ?: throw IllegalArgumentException(
             "AgentEvent payload has no \"type\" field; send an envelope " +
                 "written by encodeAgentEvent.",
         )
     fun text(name: String): String =
-        payload[name]?.jsonPrimitive?.contentOrNull ?: ""
+        envelope[name]?.jsonPrimitive?.contentOrNull ?: ""
     val event: AgentEvent = when (type) {
         "token" -> AgentEvent.Token(text("text"))
         "tool_started" -> AgentEvent.ToolStarted(
             text("id"),
             text("name"),
-            payload["arguments"]?.jsonObject ?: JsonObject(emptyMap()),
+            envelope["arguments"]?.jsonObject ?: JsonObject(emptyMap()),
         )
         "tool_finished" -> {
-            val isError = payload["isError"]?.jsonPrimitive?.contentOrNull == "true"
+            val isError = envelope["isError"]?.jsonPrimitive?.contentOrNull == "true"
             AgentEvent.ToolFinished(
                 text("id"),
                 text("name"),
                 text("result"),
                 isError,
-                payload["outcome"]?.jsonPrimitive?.contentOrNull
+                envelope["outcome"]?.jsonPrimitive?.contentOrNull
                     ?.let { name -> ToolCallOutcome.entries.firstOrNull { it.name == name } }
                     ?: if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
             )
         }
         "custom" -> AgentEvent.Custom(
             text("customType"),
-            payload["payload"]?.jsonObject ?: JsonObject(emptyMap()),
+            envelope["payload"]?.jsonObject ?: JsonObject(emptyMap()),
         )
         "completed" -> AgentEvent.Completed(
             text("text"),
             Usage(
-                payload["usage"]?.jsonObject?.get("inputTokens")
+                envelope["usage"]?.jsonObject?.get("inputTokens")
                     ?.jsonPrimitive?.intOrNull ?: 0,
-                payload["usage"]?.jsonObject?.get("outputTokens")
+                envelope["usage"]?.jsonObject?.get("outputTokens")
                     ?.jsonPrimitive?.intOrNull ?: 0,
             ),
             finishReasonOf(text("finishReason")),
         )
-        else -> AgentEvent.Custom(type, payload)
+        else -> AgentEvent.Custom(type, envelope)
     }
     return event.withEnvelope(
         runId = text("runId"),
         eventId = text("eventId"),
-        sequence = payload["sequence"]?.jsonPrimitive?.longOrNull ?: 0,
+        sequence = envelope["sequence"]?.jsonPrimitive?.longOrNull ?: 0,
         schemaVersion = schemaVersion,
     )
 }

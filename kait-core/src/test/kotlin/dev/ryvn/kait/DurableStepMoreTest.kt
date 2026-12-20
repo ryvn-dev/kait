@@ -33,8 +33,8 @@ class DurableStepMoreTest {
         assertEquals("v2", second.value)
         assertEquals(2, runs)
         val stored = store.loadRun("r")!!
-        assertTrue(stored.step(StepKey("book", 1)) is StepRecord.Completed)
-        assertTrue(stored.step(StepKey("book", 2)) is StepRecord.Completed)
+        assertTrue(stored.stepRecord(StepKey("book", 1)) is StepRecord.Completed)
+        assertTrue(stored.stepRecord(StepKey("book", 2)) is StepRecord.Completed)
     }
 
     @Test

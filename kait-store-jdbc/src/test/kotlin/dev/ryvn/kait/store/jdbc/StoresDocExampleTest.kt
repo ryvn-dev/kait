@@ -96,7 +96,7 @@ class StoresDocExampleTest {
             "version = store.completeStep(\"run-7\", book, confirmation, version)",
         ).forEach { assertTrue(doc.contains(it), it) }
         val reopened = JdbcExecutionStore(SQLiteDataSource().apply { url = databaseUrl }, JdbcDialect.Sqlite).loadRun("run-7")!!
-        assertEquals(StepRecord.Completed(book, intent, confirmation, version), reopened.step(book))
+        assertEquals(StepRecord.Completed(book, intent, confirmation, version), reopened.stepRecord(book))
         assertEquals(version, reopened.run.version)
     }
 }

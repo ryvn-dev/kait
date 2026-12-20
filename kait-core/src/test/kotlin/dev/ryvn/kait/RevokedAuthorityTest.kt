@@ -86,7 +86,7 @@ class RevokedAuthorityTest {
             }
         }
         suspend fun KaitRunScope<Session>.refundAfterApproval(session: Session) = callAfterApproval(
-            id = "refund", version = 1, name = "refund",
+            id = "refund", version = 1, toolName = "refund",
             arguments = buildJsonObject { put("orderId", "o-1") },
             principal = session.principal, tenant = "acme", domainVersion = "order-o-1@1",
             expiresAt = at("10:00"),
@@ -114,8 +114,8 @@ class RevokedAuthorityTest {
         assertIs<ApprovalCall.Done>(childApproval)
         assertEquals(ToolCallOutcome.Rejected, childApproval.result.outcome)
         val stored = store.loadRun(RUN)!!
-        assertEquals("alice", stored.approval(waiting.approval.approvalId)!!.binding.principal)
-        assertNull(stored.step(StepKey("refund", 1)))
+        assertEquals("alice", stored.approvalRecord(waiting.approval.approvalId)!!.binding.principal)
+        assertNull(stored.stepRecord(StepKey("refund", 1)))
         val persisted = listOf(stored.run.state.toString()) +
             stored.steps.map { "${it.intent}" } +
             stored.approvals.flatMap { record ->

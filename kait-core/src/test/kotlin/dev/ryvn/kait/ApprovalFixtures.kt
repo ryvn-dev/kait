@@ -106,7 +106,7 @@ internal suspend fun KaitRunScope<Traveller>.bookHotel(traveller: Traveller, quo
     return callAfterApproval(
         id = BOOK.id,
         version = BOOK.version,
-        name = "create_booking",
+        toolName = "create_booking",
         arguments = arguments,
         principal = traveller.principal,
         tenant = "acme",

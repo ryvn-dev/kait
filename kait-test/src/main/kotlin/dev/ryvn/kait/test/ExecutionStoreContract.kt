@@ -197,7 +197,7 @@ public abstract class ExecutionStoreContract {
 
         val loaded = store.loadRun(RUN)!!
 
-        assertEquals(StepRecord.Started(book, intent, started), loaded.step(book))
+        assertEquals(StepRecord.Started(book, intent, started), loaded.stepRecord(book))
         assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.outcomeUnknown)
         assertEquals(started, loaded.run.version)
     }
@@ -227,7 +227,7 @@ public abstract class ExecutionStoreContract {
         val completed = store.completeStep(RUN, book, result, started)
 
         val loaded = store.loadRun(RUN)!!
-        assertEquals(StepRecord.Completed(book, intent, result, completed), loaded.step(book))
+        assertEquals(StepRecord.Completed(book, intent, result, completed), loaded.stepRecord(book))
         assertEquals(emptyList<StepRecord.Started>(), loaded.outcomeUnknown)
     }
 
@@ -256,7 +256,7 @@ public abstract class ExecutionStoreContract {
         assertEquals(ExecutionConflictReason.StepCompleted, conflict.reason)
         assertEquals(book, conflict.step)
         val loaded = store.loadRun(RUN)!!
-        assertEquals(StepRecord.Completed(book, intent, result, completed), loaded.step(book))
+        assertEquals(StepRecord.Completed(book, intent, result, completed), loaded.stepRecord(book))
         assertEquals(completed, loaded.run.version)
     }
 
@@ -269,7 +269,7 @@ public abstract class ExecutionStoreContract {
 
         assertEquals(ExecutionConflictReason.StepCompleted, start.reason)
         assertEquals(ExecutionConflictReason.StepCompleted, fail.reason)
-        assertEquals(StepRecord.Completed(book, intent, result, completed), store.loadRun(RUN)!!.step(book))
+        assertEquals(StepRecord.Completed(book, intent, result, completed), store.loadRun(RUN)!!.stepRecord(book))
     }
 
     @Test
@@ -283,7 +283,7 @@ public abstract class ExecutionStoreContract {
 
         assertEquals(failed, repeated)
         listOf(otherError, complete, start).forEach { assertEquals(ExecutionConflictReason.StepFailed, it.reason, it.message) }
-        assertEquals(StepRecord.Failed(book, intent, error, failed), store.loadRun(RUN)!!.step(book))
+        assertEquals(StepRecord.Failed(book, intent, error, failed), store.loadRun(RUN)!!.stepRecord(book))
     }
 
     @Test
@@ -308,8 +308,8 @@ public abstract class ExecutionStoreContract {
         val next = store.startStep(RUN, StepKey(book.id, book.version + 1), intent, first)
 
         val loaded = store.loadRun(RUN)!!
-        assertEquals(StepRecord.Started(book, intent, first), loaded.step(book))
-        assertEquals(StepRecord.Started(StepKey(book.id, book.version + 1), intent, next), loaded.step(StepKey(book.id, book.version + 1)))
+        assertEquals(StepRecord.Started(book, intent, first), loaded.stepRecord(book))
+        assertEquals(StepRecord.Started(StepKey(book.id, book.version + 1), intent, next), loaded.stepRecord(StepKey(book.id, book.version + 1)))
     }
 
     @Test
@@ -600,15 +600,15 @@ public abstract class ExecutionStoreContract {
         val restart = conflictOf { restarted.startStep(RUN, StepKey("3-book", 1), bookIntent, version) }
 
         assertEquals(listOf(RunSnapshot(RUN, RunStatus.Running, state("booking"), version)), resumable)
-        assertEquals(searchResult, (loaded.step(StepKey("1-search", 1)) as StepRecord.Completed).result)
-        assertEquals(quoteResult, (loaded.step(StepKey("2-quote", 1)) as StepRecord.Completed).result)
+        assertEquals(searchResult, (loaded.stepRecord(StepKey("1-search", 1)) as StepRecord.Completed).result)
+        assertEquals(quoteResult, (loaded.stepRecord(StepKey("2-quote", 1)) as StepRecord.Completed).result)
         assertEquals(listOf(StepRecord.Started(StepKey("3-book", 1), bookIntent, version)), loaded.outcomeUnknown)
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, restart.reason)
 
         val reconciled = restarted.completeStep(RUN, StepKey("3-book", 1), json("booking" to "B-1"), version)
         assertEquals(
             StepRecord.Completed(StepKey("3-book", 1), bookIntent, json("booking" to "B-1"), reconciled),
-            store.loadRun(RUN)!!.step(StepKey("3-book", 1)),
+            store.loadRun(RUN)!!.stepRecord(StepKey("3-book", 1)),
         )
     }
 

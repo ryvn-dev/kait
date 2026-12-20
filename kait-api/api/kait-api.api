@@ -1045,7 +1045,7 @@ public final class dev/ryvn/kait/StepRecord$Started : dev/ryvn/kait/StepRecord {
 
 public final class dev/ryvn/kait/StoredRun {
 	public fun <init> (Ldev/ryvn/kait/RunSnapshot;Ljava/util/List;Ljava/util/List;)V
-	public final fun approval (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalRecord;
+	public final fun approvalRecord (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalRecord;
 	public final fun component1 ()Ldev/ryvn/kait/RunSnapshot;
 	public final fun component2 ()Ljava/util/List;
 	public final fun component3 ()Ljava/util/List;
@@ -1057,7 +1057,7 @@ public final class dev/ryvn/kait/StoredRun {
 	public final fun getRun ()Ldev/ryvn/kait/RunSnapshot;
 	public final fun getSteps ()Ljava/util/List;
 	public fun hashCode ()I
-	public final fun step (Ldev/ryvn/kait/StepKey;)Ldev/ryvn/kait/StepRecord;
+	public final fun stepRecord (Ldev/ryvn/kait/StepKey;)Ldev/ryvn/kait/StepRecord;
 	public fun toString ()Ljava/lang/String;
 }
 

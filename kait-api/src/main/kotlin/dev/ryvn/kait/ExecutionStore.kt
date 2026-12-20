@@ -183,10 +183,10 @@ public data class StoredRun(
         get() = steps.filterIsInstance<StepRecord.Started>()
 
     /** The record of [step], or null when the step has none. */
-    public fun step(step: StepKey): StepRecord? = steps.firstOrNull { it.step == step }
+    public fun stepRecord(step: StepKey): StepRecord? = steps.firstOrNull { it.step == step }
 
     /** The approval [approvalId], or null. */
-    public fun approval(approvalId: String): ApprovalRecord? = approvals.firstOrNull { it.approvalId == approvalId }
+    public fun approvalRecord(approvalId: String): ApprovalRecord? = approvals.firstOrNull { it.approvalId == approvalId }
 }
 
 /** Exactly what an approval allows: one tool call with these arguments, in this run and step, for this principal, tenant and domain version. */

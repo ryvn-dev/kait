@@ -79,7 +79,7 @@ class ApprovalCallTest {
         assertTrue("denied by manager-bob" in denied.result.text, denied.result.text)
         assertIs<ApprovalCall.Done>(again)
         assertEquals(denied.result.text, again.result.text)
-        assertIs<StepRecord.Failed>(store.loadRun(RUN)!!.step(BOOK))
+        assertIs<StepRecord.Failed>(store.loadRun(RUN)!!.stepRecord(BOOK))
         assertEquals(1, store.loadRun(RUN)!!.approvals.size)
         assertEquals(0, desk.bookings.get())
     }
@@ -106,7 +106,7 @@ class ApprovalCallTest {
         val booked = process()
 
         assertIs<ApprovalCall.Done>(booked)
-        val step = assertIs<StepRecord.Completed>(store.loadRun(RUN)!!.step(BOOK))
+        val step = assertIs<StepRecord.Completed>(store.loadRun(RUN)!!.stepRecord(BOOK))
         val intent = step.intent!!.jsonObject
         assertEquals(listOf("$RUN:book@1"), desk.keys.toList())
         assertEquals("$RUN:book@1", intent.text("idempotencyKey"))
@@ -128,7 +128,7 @@ class ApprovalCallTest {
 
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
         assertEquals(RunOutcome.UnknownOutcome, unknown.outcome)
-        assertIs<StepRecord.Started>(store.loadRun(RUN)!!.step(BOOK))
+        assertIs<StepRecord.Started>(store.loadRun(RUN)!!.stepRecord(BOOK))
         assertEquals(1, desk.bookings.get())
     }
 
@@ -201,7 +201,7 @@ class ApprovalCallTest {
 
         assertIs<ApprovalCall.Waiting>(resumed)
         assertNotEquals(pending.approvalId, resumed.approval.approvalId)
-        assertNull(store.loadRun(RUN)!!.step(BOOK))
+        assertNull(store.loadRun(RUN)!!.stepRecord(BOOK))
         assertEquals(0, desk.bookings.get())
     }
 

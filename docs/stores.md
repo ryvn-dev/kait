@@ -231,7 +231,7 @@ val call = agent.runScope(store, "refund-o-1", session) {
     callAfterApproval(
         id = "refund",
         version = 1,
-        name = "refund",
+        toolName = "refund",
         arguments = buildJsonObject {
             put("orderId", "o-1")
             put("amount", 40)

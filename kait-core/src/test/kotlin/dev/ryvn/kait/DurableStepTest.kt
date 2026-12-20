@@ -102,6 +102,6 @@ class DurableStepTest {
         job.cancel()
         job.join()
         val stored = store.loadRun("run-5")
-        assertTrue(stored?.step(StepKey("wait", 1)) is StepRecord.Started)
+        assertTrue(stored?.stepRecord(StepKey("wait", 1)) is StepRecord.Started)
     }
 }

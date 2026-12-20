@@ -56,7 +56,7 @@ class ApprovalCallBorrowTest {
         callAfterApproval(
             id = id,
             version = 1,
-            name = "charge",
+            toolName = "charge",
             arguments = buildJsonObject { put("amount", amount) },
             principal = "alice",
             tenant = "acme",
@@ -71,7 +71,7 @@ class ApprovalCallBorrowTest {
             callAfterApproval(
                 id = "charge",
                 version = 1,
-                name = "charge",
+                toolName = "charge",
                 arguments = buildJsonObject { put("amount", "forty") },
                 principal = "alice",
                 tenant = "acme",
@@ -106,7 +106,7 @@ class ApprovalCallBorrowTest {
             val call = callAfterApproval(
                 id = "charge",
                 version = 1,
-                name = "charge",
+                toolName = "charge",
                 arguments = buildJsonObject { put("amount", 40) },
                 principal = "alice",
                 tenant = "acme",

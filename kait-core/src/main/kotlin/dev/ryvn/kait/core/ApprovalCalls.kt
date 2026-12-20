@@ -69,7 +69,7 @@ internal class ApprovalCalls(
             state.runId, step, name, canonicalArgumentsHash(arguments), principal, tenant, domainVersion,
         )
         state.mutex.withLock {
-            state.loadOrCreate().step(step)?.let { return ApprovalCall.Done(replay(state.runId, it, callId)) }
+            state.loadOrCreate().stepRecord(step)?.let { return ApprovalCall.Done(replay(state.runId, it, callId)) }
         }
         var decision: Decision? = null
         val result = gated(ToolCall(callId, name, arguments)) { request ->
@@ -98,9 +98,9 @@ internal class ApprovalCalls(
         expiresAt: Instant,
     ): Decision {
         val stored = state.loadOrCreate()
-        stored.step(step)?.let { return Decision.Settled(replay(state.runId, it, callId)) }
+        stored.stepRecord(step)?.let { return Decision.Settled(replay(state.runId, it, callId)) }
         val approvalId = approvalIdOf(stored, step)
-        val approval = approvalId?.let(stored::approval)
+        val approval = approvalId?.let(stored::approvalRecord)
         val now = clock.instant()
         return when {
             approval != null && approval.state == ApprovalState.Denied -> deny(state, stored, step, callId, approval)

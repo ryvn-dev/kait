@@ -1487,7 +1487,7 @@ internal class LoopRunScope<C>(
         val key = StepKey(id, version)
         state.mutex.withLock {
             val stored = state.loadOrCreate()
-            when (val record = stored.step(key)) {
+            when (val record = stored.stepRecord(key)) {
                 is StepRecord.Completed -> return Json.decodeFromJsonElement(
                     serializer, record.result.jsonObject.getValue("result"),
                 )
@@ -1542,14 +1542,14 @@ internal class LoopRunScope<C>(
     override suspend fun callAfterApproval(
         id: String,
         version: Int,
-        name: String,
+        toolName: String,
         arguments: JsonObject,
         principal: String,
         tenant: String,
         domainVersion: String,
         expiresAt: java.time.Instant,
     ): ApprovalCall = approvalCalls.call(
-        durable, id, version, name, arguments, principal, tenant, domainVersion, expiresAt,
+        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt,
     )
 }
 

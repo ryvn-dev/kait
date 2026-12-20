@@ -81,11 +81,11 @@ class ApprovalAndBudgetContractTest {
             approvals = listOf(record(ApprovalState.Pending)),
         )
 
-        assertEquals(started, run.step(StepKey("book", 1)))
-        assertEquals(null, run.step(StepKey("book", 2)))
+        assertEquals(started, run.stepRecord(StepKey("book", 1)))
+        assertEquals(null, run.stepRecord(StepKey("book", 2)))
         assertEquals(listOf(started), run.outcomeUnknown)
-        assertEquals("approval-1", run.approval("approval-1")?.approvalId)
-        assertEquals(null, run.approval("missing"))
+        assertEquals("approval-1", run.approvalRecord("approval-1")?.approvalId)
+        assertEquals(null, run.approvalRecord("missing"))
         assertEquals(0L, RunSnapshot.NO_VERSION)
     }
 

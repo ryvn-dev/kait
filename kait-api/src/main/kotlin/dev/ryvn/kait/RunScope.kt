@@ -64,7 +64,7 @@ public abstract class KaitRunScope<C> {
     ): T = durableStep(id, version, serializer<T>(), block)
 
     /**
-     * Experimental: calls tool [name] with [arguments] as durable step [id] at [version], only once a person approved
+     * Experimental: calls tool [toolName] with [arguments] as durable step [id] at [version], only once a person approved
      * exactly this call. Each call first runs the tool's allow check and the agent's restrictions with this scope's
      * context, so authority comes from the current process, never from the store; a rejection there is returned and
      * not recorded. Then, by the step's approval:
@@ -82,7 +82,7 @@ public abstract class KaitRunScope<C> {
      * [ExecutionConflictException]; ask the other system with the idempotency key and record the outcome with
      * [ExecutionStore.completeStep] or [ExecutionStore.failStep], which the next call returns as the tool result. Two
      * processes resuming one run at once: one proceeds and the other gets [ExecutionConflictException]. Tool outcomes
-     * are returned, not thrown, whatever `throwOnToolError` says. The binding names the tool only by [name]: if
+     * are returned, not thrown, whatever `throwOnToolError` says. The binding names the tool only by [toolName]: if
      * another tool is registered under that name when the run resumes, the approval applies to it (its own allow
      * check still runs); include a tool version in [domainVersion] to rule that out. Call it in the scope, not inside
      * [durableStep]. Requires a scope opened with an execution store.
@@ -91,7 +91,7 @@ public abstract class KaitRunScope<C> {
     public abstract suspend fun callAfterApproval(
         id: String,
         version: Int,
-        name: String,
+        toolName: String,
         arguments: JsonObject,
         principal: String,
         tenant: String,

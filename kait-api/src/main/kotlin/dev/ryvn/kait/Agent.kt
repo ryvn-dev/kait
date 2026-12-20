@@ -192,7 +192,8 @@ public class AgentSpec<C> internal constructor(
     /** Experimental: wall clock that approval expiry is checked against. */
     public val clock: Clock,
 ) {
-    /** Versioned manifest; pass the [middleware] the runtime actually runs. */
+    /** Experimental: versioned manifest; pass the [middleware] the runtime actually runs. */
+    @ExperimentalKaitApi
     public fun manifest(middleware: List<AgentMiddleware<C>> = this.middleware): JsonObject = agentManifest(
         providerKind = model.providerKind,
         tools = tools,

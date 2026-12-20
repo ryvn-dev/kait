@@ -100,7 +100,7 @@ class DurablePayouts(
                 callAfterApproval(
                     id = "pay",
                     version = 1,
-                    name = "pay_invoice",
+                    toolName = "pay_invoice",
                     arguments = payoutArguments(draft),
                     principal = principal,
                     tenant = tenant,
@@ -165,7 +165,7 @@ class DurablePayouts(
             callAfterApproval(
                 id = "pay",
                 version = 1,
-                name = "pay_invoice",
+                toolName = "pay_invoice",
                 arguments = payoutArguments(draft),
                 principal = principal,
                 tenant = tenant,

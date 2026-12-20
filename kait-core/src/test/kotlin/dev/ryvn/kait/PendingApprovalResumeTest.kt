@@ -90,7 +90,7 @@ class PendingApprovalResumeTest {
         assertIs<ApprovalCall.Waiting>(changed)
         assertNotEquals(afterExpiry.approval.approvalId, changed.approval.approvalId)
         assertEquals(canonicalArgumentsHash(bookingArguments("hotel-1", 260)), changed.approval.binding.argumentsHash)
-        assertNull(store.loadRun(RUN)!!.step(BOOK), "the booking step was started on an approval that does not cover it")
+        assertNull(store.loadRun(RUN)!!.stepRecord(BOOK), "the booking step was started on an approval that does not cover it")
         val bookings = desk.bookings
         assertEquals(0, bookings.get())
     }
