@@ -172,7 +172,7 @@ public class FakeModel private constructor(
     public constructor(handler: suspend (ModelRequest) -> ModelResponse) : this(null, handler)
 
     private val recorded = mutableListOf<ModelRequest>()
-    private val callCounter = AtomicInteger(0)
+    private val toolCallIds = AtomicInteger(0)
 
     /** Snapshot copy of every request received so far, including failed and exhausted calls; safe to read from any thread. */
     public val requests: List<ModelRequest>
@@ -180,9 +180,9 @@ public class FakeModel private constructor(
 
     /** Records [request], then returns the next scripted step or handler response; throws the scripted exception as-is, or IllegalStateException when the script is exhausted. */
     override suspend fun complete(request: ModelRequest): ModelResponse {
-        record(request)
+        val call = record(request)
         handler?.let { return it(request) }
-        return when (val step = nextStep()) {
+        return when (val step = nextStep(call)) {
             is FakeStep.Reply -> ModelResponse(
                 Message.Assistant(step.text),
                 step.usage,
@@ -200,7 +200,7 @@ public class FakeModel private constructor(
 
     /** Cold flow: records [request] and consumes one step (or invokes the handler) per collection; cancelling collection does not refund the step. */
     override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
-        record(request)
+        val call = record(request)
         if (handler != null) {
             val response = handler(request)
             if (response.message.text.isNotEmpty()) {
@@ -216,7 +216,7 @@ public class FakeModel private constructor(
             )
             return@flow
         }
-        when (val step = nextStep()) {
+        when (val step = nextStep(call)) {
             is FakeStep.Reply -> {
                 val chunks = step.chunks ?: defaultChunks(step.text)
                 for (chunk in chunks) emit(ModelChunk(textDelta = chunk))
@@ -237,20 +237,20 @@ public class FakeModel private constructor(
         }
     }
 
-    private fun record(request: ModelRequest) {
-        synchronized(recorded) { recorded += request }
+    private fun record(request: ModelRequest): Int = synchronized(recorded) {
+        recorded += request
+        recorded.size
     }
 
-    private fun nextStep(): FakeStep =
+    private fun nextStep(call: Int): FakeStep =
         steps?.poll()
             ?: throw IllegalStateException(
-                "FakeModel script exhausted: no step left for model call " +
-                    "#${callCounter.incrementAndGet()}. Add more scripted steps.",
+                "FakeModel script exhausted: no step left for model call #$call. Add more scripted steps.",
             )
 
     private fun FakeStep.ToolCallStep.toToolCall(): ToolCall =
         ToolCall(
-            id = id ?: "call_${callCounter.incrementAndGet()}",
+            id = id ?: "call_${toolCallIds.incrementAndGet()}",
             name = name,
             arguments = arguments,
             argumentsError = argumentsError,

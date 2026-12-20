@@ -29,6 +29,25 @@ class FakeModelBehaviourTest {
     }
 
     @Test
+    fun `exhausted script names the model call by its position`() = runTest {
+        val model = FakeModel.scripted("one")
+        model.complete(request())
+        val error = assertFailsWith<IllegalStateException> { model.complete(request()) }
+        assertTrue("model call #2." in error.message!!, error.message)
+    }
+
+    @Test
+    fun `generated tool call ids do not shift the model call number of an exhausted script`() = runTest {
+        val model = FakeModel.ofSteps(FakeStep.toolCall("lookup"), FakeStep.toolCall("lookup"), FakeStep.reply("done"))
+        assertEquals("call_1", model.complete(request()).message.toolCalls.single().id)
+        assertEquals("call_2", model.stream(request()).toList().flatMap { it.toolCalls }.single().id)
+        model.complete(request())
+        val error = assertFailsWith<IllegalStateException> { model.stream(request()).toList() }
+        assertTrue("model call #4." in error.message!!, error.message)
+        assertEquals(4, model.requests.size)
+    }
+
+    @Test
     fun `exhausted stream fails the same way as complete`() = runTest {
         val model = FakeModel.scripted()
         assertFailsWith<IllegalStateException> { model.stream(request()).toList() }
