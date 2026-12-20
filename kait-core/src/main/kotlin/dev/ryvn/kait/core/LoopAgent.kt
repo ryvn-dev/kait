@@ -1164,7 +1164,7 @@ internal class LoopAgent<C>(
             }
             try {
                 ToolResult(call.id, executeWithRetry(gate, approval.admitted))
-            } catch (e: TimeoutCancellationException) {
+            } catch (e: CancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
                 if (tool.writes) {
                     val unknown = UnknownToolOutcomeException(
@@ -1173,17 +1173,25 @@ internal class LoopAgent<C>(
                     if (throwErrors) throw unknown
                     ToolResult(call.id, "Error: ${unknown.message}", isError = true)
                         .withOutcome(ToolCallOutcome.Unknown)
-                } else if (throwErrors) {
-                    throw ToolException(
-                        call.name,
-                        "Tool '${call.name}' timed out: ${e.message}",
-                        e,
-                    )
-                } else {
+                } else if (e is TimeoutCancellationException) {
+                    if (throwErrors) throw ToolException(call.name, "Tool '${call.name}' timed out: ${e.message}", e)
                     ToolResult(
                         call.id,
                         "Error: Tool '${call.name}' timed out (${e.message}). " +
                             "Retry with a narrower request or raise the tool timeout.",
+                        isError = true,
+                    )
+                } else {
+                    if (throwErrors) {
+                        throw ToolException(
+                            call.name,
+                            "Tool '${call.name}' was cancelled while its run was still active: ${e.message}",
+                            e,
+                        )
+                    }
+                    ToolResult(
+                        call.id,
+                        "Error: Tool '${call.name}' was cancelled while its run was still active (${e.message}).",
                         isError = true,
                     )
                 }
@@ -1191,8 +1199,6 @@ internal class LoopAgent<C>(
                 if (throwErrors) throw e
                 ToolResult(call.id, "Error: ${e.message}", isError = true)
                     .withOutcome(ToolCallOutcome.Unknown)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: KaitConfigurationException) {
                 throw e
             } catch (e: ToolDeniedException) {

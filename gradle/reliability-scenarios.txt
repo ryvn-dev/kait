@@ -116,4 +116,5 @@ class dev.ryvn.kait.mcp.McpImportExportEdgeTest = tool failure
 class dev.ryvn.kait.test.FakeModelEdgeTest = provider failure
 class dev.ryvn.kait.RetryMiddlewareValidationTest = matched only
 class dev.ryvn.kait.PortCancellationTest = cancellation
+class dev.ryvn.kait.ToolOwnCancellationTest = cancellation
 class dev.ryvn.kait.MiddlewareBuilderHookNamesTest = hook authority
