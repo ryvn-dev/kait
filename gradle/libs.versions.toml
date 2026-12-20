@@ -41,6 +41,8 @@ koog-prompt-llm = { module = "ai.koog:prompt-llm", version.ref = "koog" }
 koog-agents-tools = { module = "ai.koog:agents-tools", version.ref = "koog" }
 koog-serialization-core = { module = "ai.koog:serialization-core", version.ref = "koog" }
 koog-http-client-core = { module = "ai.koog:http-client-core", version.ref = "koog" }
+koog-agents-core = { module = "ai.koog:agents-core", version.ref = "koog" }
+koog-agents-features-event-handler = { module = "ai.koog:agents-features-event-handler", version.ref = "koog" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
