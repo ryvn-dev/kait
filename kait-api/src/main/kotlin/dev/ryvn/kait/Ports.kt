@@ -79,6 +79,9 @@ public class ModelPortRequest private constructor(
     /** Request for [messages] with no tools and the port's temperature. */
     public constructor(messages: List<Message>) : this(messages, tools = emptyList(), temperature = null)
 
+    /** Returns a copy sending [messages]. */
+    public fun withMessages(messages: List<Message>): ModelPortRequest = ModelPortRequest(messages, tools, temperature)
+
     /** Returns a copy offering [tools]. */
     public fun withTools(tools: List<ToolSpec>): ModelPortRequest = ModelPortRequest(messages, tools, temperature)
 

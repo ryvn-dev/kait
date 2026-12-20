@@ -199,6 +199,18 @@ class ExecutionPortTest {
     }
 
     @Test
+    fun `model port request withMessages replaces only the messages`() {
+        val spec = portTools().first().spec
+        val tuned = ModelPortRequest(listOf(Message.User("hi"))).withTools(listOf(spec)).withTemperature(0.7)
+        val next = tuned.withMessages(listOf(Message.User("hi"), Message.Assistant("hello"), Message.User("again")))
+        assertEquals(listOf(Message.User("hi"), Message.Assistant("hello"), Message.User("again")), next.messages)
+        assertEquals(listOf(spec), next.tools)
+        assertEquals(0.7, next.temperature)
+        assertEquals(listOf(Message.User("hi")), tuned.messages)
+        assertEquals(tuned, next.withMessages(listOf(Message.User("hi"))))
+    }
+
+    @Test
     fun `unmanaged model port sends each request's tools and temperature, else its own temperature`() = runTest {
         val model = FakeModel.scripted("one", "two")
         val port = model.asUnmanagedPort(temperature = 0.2)

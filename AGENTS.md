@@ -98,8 +98,10 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   public API without explicit visibility and return types.
 - A public type that may gain fields is a plain class, not a data
   class: value `equals`, `hashCode` and `toString`, a constructor with
-  only the base fields, `withX(...)` for the rest, and no public
-  constructor when only Kait creates it. `checkDataClasses` (part of
+  only the base fields, a `withX(...)` for each of its properties
+  (computed properties and the event envelope Kait stamps excepted),
+  and no public constructor when only Kait creates it. A class with a
+  single property gets no `withX(...)`: construct a new one. `checkDataClasses` (part of
   `preflight`) fails on a public data class missing from
   `gradle/data-classes.txt`.
 - `kait-middleware` holds middleware that can be written against

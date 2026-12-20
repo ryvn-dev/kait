@@ -748,6 +748,7 @@ public final class dev/ryvn/kait/ModelPortRequest {
 	public final fun getTools ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withMessages (Ljava/util/List;)Ldev/ryvn/kait/ModelPortRequest;
 	public final fun withTemperature (Ljava/lang/Double;)Ldev/ryvn/kait/ModelPortRequest;
 	public final fun withTools (Ljava/util/List;)Ldev/ryvn/kait/ModelPortRequest;
 }
