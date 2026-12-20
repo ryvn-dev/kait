@@ -73,7 +73,12 @@ public sealed interface FakeStep {
     }
 }
 
-/** Scripted [ChatModel] for offline tests; records every request in [requests]. Safe to share across concurrent calls, but scripted steps are then assigned in arrival order and a handler may run concurrently. */
+/**
+ * Scripted [ChatModel] for offline tests; records every request in [requests]. Prefer [scripted] for plain replies and
+ * [ofSteps] for tool calls, errors or usage; use the list constructor when the steps are built as a list, and the
+ * handler constructor only when a reply depends on the request. Safe to share across concurrent calls, but scripted
+ * steps are then assigned in arrival order and a handler may run concurrently.
+ */
 public class FakeModel private constructor(
     private val steps: ConcurrentLinkedQueue<FakeStep>?,
     private val handler: (suspend (ModelRequest) -> ModelResponse)?,

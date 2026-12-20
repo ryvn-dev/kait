@@ -64,13 +64,19 @@ public abstract class ExecutionStoreContract {
     private lateinit var store: ExecutionStore
     private val second: ExecutionStore by lazy { openSameStorage(clock) }
 
-    /** Creates the store under test before each contract case; not for direct calls. */
+    /**
+     * Creates the store under test before each contract case. Public only because JUnit runs it, like the test cases;
+     * do not call it, and customise setup through [createStore] instead.
+     */
     @BeforeEach
     public fun openStore() {
         store = createStore(clock)
     }
 
-    /** Releases the store after each contract case via [disposeStore]; not for direct calls. */
+    /**
+     * Releases the store after each contract case via [disposeStore]. Public only because JUnit runs it; do not call
+     * it, and customise cleanup through [disposeStore] instead.
+     */
     @AfterEach
     public fun closeStore() {
         disposeStore()
