@@ -13,8 +13,20 @@ public sealed interface GuardrailResult {
     /** The checked text is allowed. */
     public data object Pass : GuardrailResult
 
-    /** The checked text is blocked; [reason] is surfaced in the thrown `GuardrailTripwireException`, never the checked text. */
-    public data class Tripwire(public val reason: String) : GuardrailResult
+    /**
+     * The checked text is blocked; [reason] is surfaced in the thrown `GuardrailTripwireException`, never the checked
+     * text. A plain class, so a field can be added later.
+     */
+    public class Tripwire(
+        /** Why the text was blocked; never the checked text itself. */
+        public val reason: String,
+    ) : GuardrailResult {
+        override fun equals(other: Any?): Boolean = other is Tripwire && reason == other.reason
+
+        override fun hashCode(): Int = reason.hashCode()
+
+        override fun toString(): String = "Tripwire(reason=$reason)"
+    }
 }
 
 /**

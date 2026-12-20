@@ -36,9 +36,6 @@ public final class dev/ryvn/kait/middleware/GuardrailResult$Pass : dev/ryvn/kait
 
 public final class dev/ryvn/kait/middleware/GuardrailResult$Tripwire : dev/ryvn/kait/middleware/GuardrailResult {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/middleware/GuardrailResult$Tripwire;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/middleware/GuardrailResult$Tripwire;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/middleware/GuardrailResult$Tripwire;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Ljava/lang/String;
 	public fun hashCode ()I
