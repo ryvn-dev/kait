@@ -41,6 +41,7 @@ import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ModelTurn
 import dev.ryvn.kait.RunBudget
 import dev.ryvn.kait.RunEnd
+import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -91,8 +92,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
@@ -1491,13 +1494,8 @@ internal class LoopRunScope<C>(
         state.mutex.withLock {
             val stored = state.loadOrCreate()
             when (val record = stored.stepRecord(key)) {
-                is StepRecord.Completed -> return Json.decodeFromJsonElement(
-                    serializer, record.result.jsonObject.getValue("result"),
-                )
-                is StepRecord.Failed -> throw DurableStepFailedException(
-                    state.runId, key,
-                    record.error.jsonObject["message"]?.jsonPrimitive?.content ?: "recorded failure",
-                )
+                is StepRecord.Completed -> return recordedResult(state.runId, key, record.result, serializer)
+                is StepRecord.Failed -> throw DurableStepFailedException(state.runId, key, recordedMessage(record.error))
                 is StepRecord.Started -> throw ExecutionConflictException(
                     state.runId, ExecutionConflictReason.StepOutcomeUnknown,
                     expectedVersion = state.version, actualVersion = stored.run.version, step = key,
@@ -1515,16 +1513,21 @@ internal class LoopRunScope<C>(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            state.mutex.withLock {
-                state.version = state.store.failStep(
-                    state.runId, key,
-                    buildJsonObject {
-                        put("v", 1)
-                        put("type", e::class.qualifiedName ?: "Throwable")
-                        put("message", e.message ?: e.toString())
-                    },
-                    state.version,
-                )
+            if (e is KaitException && e.outcome == RunOutcome.UnknownOutcome) throw e
+            try {
+                state.mutex.withLock {
+                    state.version = state.store.failStep(
+                        state.runId, key,
+                        buildJsonObject {
+                            put("v", 1)
+                            put("type", e::class.qualifiedName ?: "Throwable")
+                            put("message", e.message ?: e.toString())
+                        },
+                        state.version,
+                    )
+                }
+            } catch (storeFailure: Throwable) {
+                e.addSuppressed(storeFailure)
             }
             throw e
         }
@@ -1555,6 +1558,41 @@ internal class LoopRunScope<C>(
         durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt,
     )
 }
+
+@OptIn(ExperimentalKaitApi::class)
+private fun <T> recordedResult(runId: String, step: StepKey, payload: JsonElement, serializer: KSerializer<T>): T {
+    val result = (payload as? JsonObject)
+        ?.takeIf { (it["v"] as? JsonPrimitive)?.intOrNull == 1 }
+        ?.get("result")
+        ?: throw undecodableResult(runId, step, serializer, "it is not in that shape", null)
+    return try {
+        Json.decodeFromJsonElement(serializer, result)
+    } catch (e: Exception) {
+        throw undecodableResult(runId, step, serializer, "its result does not decode with the step's serializer", e)
+    }
+}
+
+@OptIn(ExperimentalKaitApi::class)
+private fun undecodableResult(
+    runId: String,
+    step: StepKey,
+    serializer: KSerializer<*>,
+    problem: String,
+    cause: Throwable?,
+): KaitConfigurationException = KaitConfigurationException(
+    "KAIT-E132",
+    "Durable step '${step.id}' version ${step.version} of run '$runId' has a recorded result that cannot be read as " +
+        "${serializer.descriptor.serialName}, so it was not returned and the step was not run again. durableStep " +
+        "records {\"v\":1,\"result\":<value>}, the value encoded by the step's serializer, and $problem. Record a " +
+        "reconciled result in that shape. A recorded result is final: correct it in the store itself, or raise the " +
+        "step version only if running the step again is safe.",
+    cause,
+)
+
+private fun recordedMessage(error: JsonElement): String =
+    ((error as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull
+        ?: (error as? JsonPrimitive)?.contentOrNull
+        ?: error.toString()
 
 @OptIn(ExperimentalKaitApi::class)
 private fun managedModelPort(send: suspend (ModelPortRequest) -> ModelResponse): ModelPort =

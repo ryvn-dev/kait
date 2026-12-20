@@ -44,8 +44,11 @@ public abstract class KaitRunScope<C> {
      * returns the stored result without running [block] again; a failed step
      * rethrows [DurableStepFailedException]; a step left started has an unknown
      * outcome and throws [ExecutionConflictException] instead of running again.
-     * Cancellation mid-block leaves the step started. Requires a scope opened
-     * with an execution store and a stable run id.
+     * Cancellation mid-block, or a [KaitException] with outcome `UnknownOutcome`
+     * from it, leaves the step started. A recorded result that is not
+     * `{"v":1,"result":<value>}` with a value [serializer] decodes throws
+     * [KaitConfigurationException] KAIT-E132 without running [block]. Requires a
+     * scope opened with an execution store and a stable run id.
      */
     @ExperimentalKaitApi
     public abstract suspend fun <T> durableStep(

@@ -83,11 +83,14 @@ class DurableStepMoreTest {
         agent().runScope(store, "r") {
             durableStep<MoreStepResult>("book", 1) { MoreStepResult("done") }
         }
-        assertFailsWith<Exception> {
+        var runs = 0
+        val error = assertFailsWith<KaitConfigurationException> {
             agent().runScope(store, "r") {
-                durableStep<Int>("book", 1) { 42 }
+                durableStep<Int>("book", 1) { runs++; 42 }
             }
         }
+        assertEquals("KAIT-E132", error.code)
+        assertEquals(0, runs)
     }
 
     @Test
