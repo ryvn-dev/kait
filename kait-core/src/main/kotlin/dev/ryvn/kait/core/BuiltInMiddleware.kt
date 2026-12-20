@@ -1,6 +1,7 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.KaitTimeoutException
@@ -137,6 +138,7 @@ public class ModelCallLimitMiddleware<C>(
         handler: suspend (ModelRequest) -> ModelResponse,
     ): ModelResponse {
         val run = currentCoroutineContext()[KaitRun]
+        @OptIn(ExperimentalKaitApi::class)
         val count = run?.counter(counterName) ?: unscopedCount
         if (count.incrementAndGet() > maxModelCalls) {
             throw LimitExceededException(
@@ -166,6 +168,7 @@ public class ToolCallLimitMiddleware<C>(
         handler: suspend (ToolCallRequest) -> ToolResult,
     ): ToolResult {
         val run = currentCoroutineContext()[KaitRun]
+        @OptIn(ExperimentalKaitApi::class)
         val count = run?.counter(counterName) ?: unscopedCount
         if (count.incrementAndGet() > maxToolCalls) {
             throw LimitExceededException(

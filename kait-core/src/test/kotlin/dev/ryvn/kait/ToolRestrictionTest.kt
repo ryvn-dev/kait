@@ -77,6 +77,31 @@ class ToolRestrictionTest {
     }
 
     @Test
+    fun `middleware builder onToolRejected hooks see the gate denial with and without the context`() = runTest {
+        var executed = 0
+        val rejected = mutableListOf<String>()
+        val agent = createAgent<String> {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("work", buildJsonObject { put("value", "blocked") }),
+                FakeStep.reply("done"),
+            )
+            restrictTools("deny") { request, _ ->
+                if ("blocked" in request.arguments.toString()) ToolDecision.Deny("closed") else ToolDecision.Allow
+            }
+            tools { readTool<RestrictionInput>("work", "Work") { executed++; "ok" } }
+            middleware {
+                onToolRejected { request, error -> rejected += "${request.name}:${error.code}" }
+                onToolRejected { request, error, context -> rejected += "${request.name}:${error.code}:$context" }
+            }
+        }
+        assertEquals("done", agent.invoke("go", context = "tenant-a").text)
+        assertEquals(listOf("work:KAIT-E114", "work:KAIT-E114:tenant-a"), rejected)
+        assertEquals(0, executed)
+        val json = agent.manifestJson()
+        assertTrue(json.contains("\"onToolRejected\"") && json.contains("\"onToolRejected#2\""), json)
+    }
+
+    @Test
     fun `manifest disambiguates repeated middleware names`() {
         class Contributor : AgentMiddleware<Unit>
         val agent = createAgent {

@@ -731,6 +731,8 @@ public final class dev/ryvn/kait/MiddlewareBuilder {
 	public final fun beforeAgent (Lkotlin/jvm/functions/Function3;)V
 	public final fun beforeModel (Lkotlin/jvm/functions/Function2;)V
 	public final fun beforeModel (Lkotlin/jvm/functions/Function3;)V
+	public final fun onToolRejected (Lkotlin/jvm/functions/Function3;)V
+	public final fun onToolRejected (Lkotlin/jvm/functions/Function4;)V
 	public final fun use (Ldev/ryvn/kait/AgentMiddleware;)V
 	public final fun wrapModelCall (Lkotlin/jvm/functions/Function3;)V
 	public final fun wrapModelCall (Lkotlin/jvm/functions/Function4;)V
@@ -1363,11 +1365,9 @@ public final class dev/ryvn/kait/ToolsBuilder {
 public final class dev/ryvn/kait/UnknownContentPart : dev/ryvn/kait/ContentPart {
 	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
 	public final fun copy (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/UnknownContentPart;
 	public static synthetic fun copy$default (Ldev/ryvn/kait/UnknownContentPart;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/ryvn/kait/UnknownContentPart;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPayload ()Lkotlinx/serialization/json/JsonObject;
 	public fun getType ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun payload ()Lkotlinx/serialization/json/JsonObject;

@@ -160,6 +160,28 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
+    /** Called when a tool call is denied at the gate, before the model sees the rejection; the tool never ran. */
+    public fun onToolRejected(hook: suspend (ToolCallRequest, KaitException) -> Unit) {
+        middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "onToolRejected"
+
+            override suspend fun onToolRejected(request: ToolCallRequest, error: KaitException, context: C) {
+                hook(request, error)
+            }
+        }
+    }
+
+    /** Called with the run context when a tool call is denied at the gate; the tool never ran. */
+    public fun onToolRejected(hook: suspend (ToolCallRequest, KaitException, C) -> Unit) {
+        middleware += object : AgentMiddleware<C> {
+            override val middlewareName: String = "onToolRejected"
+
+            override suspend fun onToolRejected(request: ToolCallRequest, error: KaitException, context: C) {
+                hook(request, error, context)
+            }
+        }
+    }
+
     /** Wraps one gated tool call; calling the handler more than once fails. */
     public fun wrapToolCall(
         hook: suspend (ToolCallRequest, suspend (ToolCallRequest) -> ToolResult) -> ToolResult,
@@ -268,7 +290,8 @@ public abstract class KaitRun(
     /** Provider attempts spent so far in this run, retries and [callModel] calls included. */
     public abstract fun providerAttemptCount(): Int
 
-    /** Returns the named per-run counter, creating it at zero when absent. */
+    @ExperimentalKaitApi
+    /** Experimental: returns the named per-run counter, creating it at zero when absent. */
     public fun counter(name: String): AtomicInteger =
         counters.computeIfAbsent(name) { AtomicInteger(0) }
 

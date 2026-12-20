@@ -141,7 +141,7 @@ Lower-level types a reusable middleware may meet:
   because the gate approved the original.
 - `currentCoroutineContext()[KaitRun]` is the per-run scope: `runId`, a
   mutable `attributes` map shared by every middleware in the run, and
-  `counter(name)`. Prefix your keys so they cannot collide with
+  `counter(name)`, both experimental. Prefix your keys so they cannot collide with
   another middleware's.
 - `ToolSpec` (`name`, `description`, `parameters` JSON schema) is how
   a tool appears in `ModelRequest.tools`; `GuardrailStage` (`Input`,

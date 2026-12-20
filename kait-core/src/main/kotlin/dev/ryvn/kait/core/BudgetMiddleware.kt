@@ -11,7 +11,11 @@ import dev.ryvn.kait.TokenEstimator
 import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.Usage
 
-/** Middleware enforcing a soft per-run token/cost ceiling; may overshoot by one model call. For a ceiling shared by several runs, use [dev.ryvn.kait.withBudget]. */
+/**
+ * Middleware enforcing a soft per-run token/cost ceiling; may overshoot by one model call. For a ceiling shared by
+ * several runs, use [dev.ryvn.kait.withBudget]. The returned middleware's class is internal, so these parameters are
+ * the only way to configure it.
+ */
 public fun <C> budgetMiddleware(
     maxTokens: Int? = null,
     maxCost: Double? = null,

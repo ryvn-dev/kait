@@ -788,7 +788,7 @@ Opt in to each control in the builder; [docs/production.md](docs/production.md) 
 - **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](docs/production.md#tool-timeouts-output-limits-and-write-checks)).
 - **Run observability:** `listenerMiddleware` reports every model call, tool call, and run end to your `AgentListener` ([details](docs/production.md#run-observability)).
 - **Summarization:** `summarizationMiddleware` replaces older history with one summary from a model you pass ([details](docs/production.md#long-conversations)).
-- **Custom hooks:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`, and `afterAgent` cover anything else ([details](docs/production.md#advanced-middleware-hooks)).
+- **Custom hooks:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`, `afterAgent`, and the observer `onToolRejected` cover anything else ([details](docs/production.md#advanced-middleware-hooks)).
 
 ## Testing without an API key
 

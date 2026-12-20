@@ -32,7 +32,7 @@ class ContentPartSerializerTest {
                 kotlinx.serialization.json.JsonPrimitive(1),
                 kotlinx.serialization.json.JsonPrimitive(2),
             ))) },
-            unknown.payload,
+            unknown.payload(),
         )
         assertEquals(decoded, Json.decodeFromString(
             ContentPartSerializer,

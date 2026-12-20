@@ -243,7 +243,12 @@ public enum class ToolCallOutcome {
     Unknown,
 }
 
-/** One streamed run event: token, tool start/finish, experimental [Custom], or completion. */
+/**
+ * One streamed run event: token, tool start/finish, experimental [Custom], or completion. The envelope fields [runId],
+ * [eventId], [sequence] and [schemaVersion] are not constructor properties, so `equals`, `hashCode`, `toString` and
+ * `copy` ignore them: two events with the same content are equal whichever run emitted them, and a copy has the
+ * envelope fields reset to their defaults.
+ */
 public sealed interface AgentEvent {
     /** Experimental, like the envelope codec that writes it: id of the run that emitted this event; empty when not assigned. */
     @ExperimentalKaitApi

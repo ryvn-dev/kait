@@ -136,7 +136,8 @@ suspend fun main() {
   never runs, never reaches `wrapToolCall`, and the model sees
   `Error: tool call denied: <reason>`; with `throwOnToolError = true`
   it throws `ToolDeniedException` (KAIT-E114). Not pause and resume.
-  Observers get `onToolRejected(request, error, context)` for gate
+  Observers get `onToolRejected(request, error, context)`, or
+  `middleware { onToolRejected { request, error -> } }`, for gate
   rejections.
 - Every `KaitException` has a stable `code` (`KAIT-E*`) and an
   `outcome` (`RunOutcome`, e.g. `Rejected`, `ModelRefusal`);

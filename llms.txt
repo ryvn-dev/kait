@@ -162,7 +162,8 @@ suspend fun main() {
   never runs, never reaches `wrapToolCall`, and the model sees
   `Error: tool call denied: <reason>`; with `throwOnToolError = true`
   it throws `ToolDeniedException` (KAIT-E114). Not pause and resume.
-  Observers get `onToolRejected(request, error, context)` for gate
+  Observers get `onToolRejected(request, error, context)`, or
+  `middleware { onToolRejected { request, error -> } }`, for gate
   rejections. Read tools use `readTool<Input>(name, description) {
   input -> }` (or `{ input, context -> }`, with an optional `allow`);
   there is no bare `tool<...>`. `agent.manifestJson()` returns the

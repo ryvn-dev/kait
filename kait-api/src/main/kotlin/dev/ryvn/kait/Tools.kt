@@ -273,7 +273,12 @@ public class ToolCallRequest private constructor(
 public annotation class KaitDsl
 
 @KaitDsl
-/** Builder registering read and write tools; every tool name must match `^[a-zA-Z0-9_-]{1,64}$`, a Kait rule chosen to stay portable across providers, or registration throws [KaitConfigurationException] (KAIT-E213). */
+/**
+ * Builder registering read and write tools; every tool name must match `^[a-zA-Z0-9_-]{1,64}$`, a Kait rule chosen to
+ * stay portable across providers, or registration throws [KaitConfigurationException] (KAIT-E213). Its constructor is
+ * public, unlike the other builders, so a tool list can be built outside an agent:
+ * `ToolsBuilder<C>().apply { readTool<...>(...) }.build()`.
+ */
 public class ToolsBuilder<C> public constructor() {
     internal val tools: MutableList<Tool> = mutableListOf()
 
@@ -376,6 +381,7 @@ public class ToolsBuilder<C> public constructor() {
         )
     }
 
+    /** Not for direct use: the public inline [readTool] overloads call it, so it stays in the binary interface. */
     @PublishedApi
     internal fun <Input> registerReadTool(
         name: String,
@@ -418,6 +424,7 @@ public class ToolsBuilder<C> public constructor() {
         }
     }
 
+    /** Not for direct use: the public inline [writeTool] overloads call it, so it stays in the binary interface. */
     @PublishedApi
     internal fun <Input> registerWriteTool(
         name: String,

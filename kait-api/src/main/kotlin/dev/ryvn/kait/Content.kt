@@ -48,8 +48,8 @@ public data class TextContentPart(
 public data class UnknownContentPart(
     /** Wire name of the unknown part kind, as received. */
     override val type: String,
-    /** Raw JSON payload, preserved exactly as received. */
-    public val payload: JsonObject,
+    /** Raw JSON payload, preserved exactly as received; read it with [payload]. */
+    private val payload: JsonObject,
 ) : ContentPart {
     override fun payload(): JsonObject = payload
 }
