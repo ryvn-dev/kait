@@ -15,8 +15,8 @@ First Correct Agent (requirement to first passing agent, in time
 and repair rounds) measures them. TTFC is a hypothesis
 being measured, never a comparative claim in public text. Three
 levels over one capability set (ready-to-use, composable recipes,
-Kotlin primitives); feature maturity is labelled stable / recipes /
-labs. Shipped discovery: README examples, this file, llms.txt,
+Kotlin primitives); feature maturity is labelled stable or
+experimental (`@ExperimentalKaitApi`); recipes and labs are roadmap. Shipped discovery: README examples, this file, llms.txt,
 llms-full.txt, experimental manifest. Roadmap only: strategies
 beyond the built-in loop, recipe registry, coding-agent skills,
 capability manifest of absent features, labs — do not generate
