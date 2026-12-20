@@ -29,6 +29,15 @@ opened with the same run id and the same store see the same steps.
 A scope opened without a store cannot run durable steps: calling
 one fails with KAIT-E210 and names the fix.
 
+A run scope is not the agent loop. Its model port and tool port run
+the tool gate, the `wrapModelCall` and `wrapToolCall` middleware (the
+output guardrail included), the budget checks and the scope's
+deadline. The `beforeAgent`, `beforeModel`, `afterModel` and
+`afterAgent` hooks do not run there, so the input guardrail,
+summarization, a listener's run start and run end, and any policy you
+wrote in those hooks are off. The model port has no events and no
+streaming.
+
 ## What it guarantees
 
 Each call first loads the run (creating it, `Running`, when absent),
@@ -43,8 +52,14 @@ then acts on the stored record for `StepKey(id, version)`:
   again either.
 - **Failed**: the recorded failure is rethrown as
   `DurableStepFailedException` (KAIT-E127) with the recorded
-  message; the block does not run again. Only a failure the block
-  itself threw is recorded this way.
+  message; the block does not run again. A Failed record means the
+  block threw; Kait does not know whether its effect happened. Any
+  exception the block throws is recorded this way, except a Kait
+  exception whose outcome is `UnknownOutcome` (below) and
+  cancellation, so a socket timeout thrown after the other system
+  acted is recorded as Failed too. Before you run the work again
+  under a new step id or version, ask the other system by your
+  idempotency key whether it happened.
 - **Started**: a previous attempt recorded its intent but no
   outcome. The outcome is unknown — the external effect may or may
   not have happened — so the call throws
@@ -64,18 +79,26 @@ A block that throws a Kait exception whose outcome is
 `UnknownOutcome` — `UnknownToolOutcomeException` (KAIT-E123) from a
 write inside the step, for example an agent run with
 `throwOnToolError = true` — is not recorded as failed: the step stays
-Started and the exception is rethrown, because a failed step means
-the call had no effect. If recording a failure itself fails (for
-example a stale run version), the block's failure is still the one
-thrown, with the store failure attached as suppressed, and the step
-stays Started.
+Started and the exception is rethrown, because Kait already knows
+that outcome is unknown. A port `tools.call` never throws for an
+unknown write: it returns a result with `outcome = Unknown`, so a
+block that returns that result is recorded as Completed, and the
+Unknown is lost. Check the outcome inside the block and throw
+`UnknownToolOutcomeException` yourself to keep the step Started.
+
+If recording a failure itself fails (for example a stale run
+version), the block's failure is still the one thrown, with the
+store failure attached as suppressed, and the step stays Started.
 
 Store writes from one scope are serialized and version-checked: the
 scope holds one run version and every write names it. If another
 writer changed the run in between, the write records nothing and
 throws `ExecutionConflictException` (KAIT-E126, reason
-`StaleVersion`). Kait never retries that write for you, and never
-re-runs a block whose outcome it cannot prove. A child scope
+`StaleVersion`). Kait never retries that conflict for you, and never
+re-runs a block whose outcome it cannot prove. (The JDBC store does
+re-run its own SQL when the database aborts the transaction for
+contention; no block runs in between. See
+[docs/stores.md](stores.md#runs-and-versions).) A child scope
 (`childScope`) records its durable steps in the same store run as the
 scope that opened it. Its own `runId` is a new random id that labels
 its model and tool calls; it is not the store run id. Its tool calls
@@ -149,9 +172,16 @@ decode, throws KAIT-E132 instead of running the block again, because
 a completed record is final. The result type must round-trip
 through its serializer — a type that only encodes, or whose shape
 changed since the result was stored, fails this way. Correct the
-record in the store, or raise the step version only if running the
-step again is safe. Keep stored result types small and stable, like
+record in the store. Keep stored result types small and stable, like
 a confirmation reference, not a whole domain object.
+
+Two changes are not caught. A new field with a default decodes with
+that default. And the result is encoded with the default `Json`,
+which leaves out a field equal to its default, so changing a default
+value (say `currency = "USD"` to `"EUR"`) changes what a replayed
+step returns, with no error. Mark such fields `@EncodeDefault`
+(experimental in kotlinx.serialization) so the value is stored, or
+raise the step version when a default changes.
 
 ## Versioning a step
 
@@ -182,7 +212,19 @@ the new code does not run for that run.
   for now.
 - It does not coordinate two scopes racing the same step in
   different processes beyond the store's version check: one writer
-  wins, the other gets KAIT-E126. It never merges or re-runs.
+  wins, the other gets KAIT-E126 or, once the winner completed, the
+  recorded result. It never merges or re-runs. `TwoProcessTest` in
+  kait-store-jdbc checks this with two JVMs.
+- It does not carry anything else across a restart. A run scope
+  records only durable steps and approval calls. In a new process:
+  - the budget starts again from zero, because usage and the budget
+    meters live in memory, so a run split across a restart can spend
+    up to the budget in each process;
+  - model calls run again and are billed again;
+  - a plain `tools.call(...)` runs again, under the same default key
+    `<run id>:<step>:<index>`, and two processes running one scope
+    both run it (see
+    [When a write can run twice](production.md#when-a-write-can-run-twice)).
 - The in-memory execution store loses everything on restart. Use
   the JDBC store for anything that must actually survive one; it is
   experimental and unpublished for the alpha.
