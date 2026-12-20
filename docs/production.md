@@ -303,17 +303,45 @@ by one model call. A final answer that crosses the limit is still
 returned. When a provider reports no usage, the call is estimated
 with `TokenEstimator.Approximate` (about four characters per token).
 In an experimental run scope the same two checks run on the scope's
-managed model port, against the scope's usage: before each
-`model.complete` and after one whose response asks for tools. The
+managed model port, through the same `beforeModel` and `afterModel`
+hooks, against the scope's usage: before each `model.complete` or
+`model.stream` call and after one whose response asks for tools. The
 usage is kept in memory, so a run resumed in another process starts
 again from zero.
 
-A run scope runs the `wrapModelCall` and `wrapToolCall` hooks, so the
-output guardrail runs on its model port. It runs no `beforeAgent`,
-`beforeModel`, `afterModel` or `afterAgent` hook, so the input
-guardrail, summarization, a listener's run start and run end, and any
-policy you wrote in those hooks are off there. The model port emits
-no events and does not stream.
+A run scope is one run for the agent's middleware. `beforeAgent` runs
+once before the block and `afterAgent` once after it, with how it
+ended: `Completed`, `Failed`, `Cancelled`, or `Failed` with
+`KaitTimeoutException` when the scope's deadline expired. So a
+listener sees the scope's run start and end, under the scope's run
+id. Each model port call, `complete` or `stream`, runs between
+`beforeModel` and `afterModel` around the `wrapModelCall` chain, so
+the input guardrail (on the latest user message of each call, each
+distinct text once per scope), the output guardrail, summarization
+and your own policies run there; a reask asks again within the same
+call and step, up to `maxReasks`. A child scope runs its own
+`beforeAgent` and `afterAgent` under its own run id and shares the
+root scope's usage, step counter, deadline and attempt cap.
+
+What a scope does not have: conversation history and a checkpointer.
+`beforeAgent` and `afterAgent` see no messages, the scope's step
+counter and its usage, and a state they return is not used; the
+`Completed` result they see has empty text. `afterModel`'s last new
+assistant message is what the port call returns, and its other
+message edits are dropped. A reask on a streamed call is KAIT-E122
+unless `streamOnlyAcceptedText` is set, as on `stream`.
+
+`model.stream(request)` streams one model call as a cold flow: each
+collection is a new call at the next step, it is retried only before
+its first chunk, and cancelling the collector cancels the call. Pass
+`runScope(context, events = { event -> ... })` to receive the scope's
+`ToolStarted` and `ToolFinished` events for tool port calls and
+`Token` events for streamed model calls, with child scopes, in one
+gapless sequence under the root scope's run id. No terminal event is
+sent: the scope's return or throw ends it. The collector runs inline,
+one event at a time, and an exception it throws fails the port call
+that sent the event. Nested `invoke` runs, `callAfterApproval` and
+`KaitRun.callModel` send nothing to it.
 
 To cap a strategy that composes several invokes, wrap it in
 `withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }`:
@@ -324,7 +352,10 @@ calls already in flight can overshoot — and it composes with
 per-invoke `budgetMiddleware` limits; either can stop the work.
 
 The input guardrail checks the latest user message once, before the
-first model call; a tripwire throws and saves nothing to history.
+first model call; a tripwire throws and saves nothing to history. In
+a run scope, which starts with no user message, it checks the latest
+user message of each model port call instead, each distinct text
+once per scope.
 The output guardrail checks every final answer (responses that call
 tools are skipped) and is never retried. Under `invoke` a blocked
 answer is never returned. Under `stream()` the check runs after the

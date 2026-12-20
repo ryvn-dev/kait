@@ -684,7 +684,20 @@ unless the run is cancelled; (5) a slow collector suspends the
 producer, no event is dropped, the buffer is bounded; (6)
 `Completed` is emitted exactly once and last, and on failure the
 flow throws after already-produced events are delivered. Tool
-events carry the provider call `id`.
+events carry the provider call `id`. A run scope's
+`ModelPort.stream` follows (1), (5) and the no-retry-after-first-chunk
+rule: it is a cold flow, each collection is one new model call at the
+next step, text chunks arrive as the provider sends them, then one
+chunk with the tool calls, usage, finish reason and refusal; a failure
+is thrown after the chunks sent before it, and cancelling the
+collector cancels the call. A port that cannot stream answers through
+the default `stream`, one chunk per `complete`. A scope's event
+collector (`runScope(context, events = ...)`) gets `ToolStarted` and
+`ToolFinished` for each tool port call, with (4), and the tokens of
+its streamed model calls, stamped with the root scope's run id in one
+gapless sequence; it runs inline, one event at a time, so a slow
+collector slows the port call, and an exception it throws fails that
+call. There is no (6): the scope's return or throw ends it.
 
 Hook authority tiers: the core gate decides whether a tool call
 may run, before any `wrapToolCall` middleware: the tool's own
@@ -708,7 +721,11 @@ against the tool call limit; only calls that pass the gate count.
 Run scope: each run installs a `KaitRun` coroutine context
 element (run id plus per-run attributes) visible to middleware
 and tools; per-run counters live there, never on shared
-middleware instances. Provider attempts are counted in the core
+middleware instances. A `runScope` block is a run too, and so is
+each `childScope`: each gets its own `KaitRun` and attributes and runs
+`beforeAgent` once before its block and `afterAgent` once after it,
+as the loop does, while sharing the root scope's usage, step counter,
+deadline and attempt cap. Provider attempts are counted in the core
 at the terminal model handler, separate from logical steps, and
 capped per run by `maxProviderAttempts` (default 64, retries
 included). `AgentResult` carries `runId` and `providerAttempts`.
@@ -718,17 +735,22 @@ serialization is per agent instance.
 Production middleware placement: each built-in sits on the hook
 whose authority matches its job. `budgetMiddleware` checks usage in
 `beforeModel` and in `afterModel` when tools are pending, so it is a
-soft ceiling that can overshoot by one model call; a run scope's
-managed model port applies the same two checks around each call,
-against the scope's usage, which is kept in memory, so it starts
-from zero in a process that resumes the run. A run scope runs the
-`wrapModelCall` and `wrapToolCall` hooks but no `beforeAgent`,
-`beforeModel`, `afterModel` or `afterAgent` hook: the output
-guardrail runs on its model port, while the input guardrail,
-summarization, a listener's run start and run end, and any policy in
-those hooks do not, and the model port emits no events and does not
-stream. The input
-guardrail runs in `beforeAgent`, before any paid call; the output
+soft ceiling that can overshoot by one model call; in a run scope
+the same hooks run around each model port call, against the scope's
+usage, which is kept in memory, so it starts from zero in a process
+that resumes the run. A run scope runs all six hooks: `beforeAgent`
+and `afterAgent` around its block, and `beforeModel`,
+`wrapModelCall` and `afterModel` around each model port call,
+`complete` or `stream`, with the state built from the port request
+(its messages, the call's step, the scope's usage). A scope has no
+conversation history and no checkpointer, so `beforeAgent` and
+`afterAgent` see no messages and a state they return is not used;
+`beforeModel`'s messages are what the call sends; `afterModel`'s
+last new assistant message is what it returns, and a reask asks
+again within the same call and step. The input
+guardrail runs in `beforeAgent`, before any paid call, and in a run
+scope, which starts with no user message, in `beforeModel` on the
+latest user message of each port call; the output
 guardrail runs in `wrapModelCall` on final answers, so under
 streaming it fires after tokens were delivered. Tool timeout and
 output limit are `wrapToolCall` interceptors that act at the tool
@@ -763,7 +785,10 @@ and tool operations a plain Kotlin strategy calls, and
 `cancellable`). The run scope's ports are `Managed`; `asUnmanagedPort`
 gives plain ports with no run. `ModelPort.complete(ModelPortRequest)`
 offers exactly the request's tools at the request's temperature, or
-the port's when it sets none. `ToolPort.call(call, step, index)` takes
+the port's when it sets none; `ModelPort.stream(ModelPortRequest)` is
+the same call as a cold `Flow<ModelChunk>`, and its default calls
+`complete` and emits one chunk, so a third-party port that cannot
+stream still answers. `ToolPort.call(call, step, index)` takes
 its identity from the caller: the result answers `call.id`, and the
 operation id `runId:step:index` (the write's key unless the tool
 declares one) repeats when the run is replayed; ports mint no ids.

@@ -164,10 +164,10 @@ know. Nothing else in a run scope is recorded: in a resuming process
 a plain `tools.call(...)` and every model call run again, and the
 budget starts from zero (see
 [When a write can run twice](production.md#when-a-write-can-run-twice)).
-A run scope also runs no `beforeAgent`, `beforeModel`, `afterModel`
-or `afterAgent` hook, so the input guardrail, summarization and a
-listener's run start and end are off there, and its model port does
-not stream ([docs/durable-steps.md](durable-steps.md)).
+A run scope runs the agent's middleware hooks, the input guardrail,
+summarization and a listener's run start and end included, but keeps
+no conversation history and has no checkpointer
+([docs/durable-steps.md](durable-steps.md)).
 
 `TwoProcessTest` checks this with two JVMs on one SQLite file, and on
 PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:

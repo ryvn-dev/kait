@@ -32,12 +32,16 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `durableStep` and `callAfterApproval` on `runScope(executionStore,
   runId, context)`. The built-in loop (`invoke`, `stream`) does
   not pause for approval or resume after a restart.
-- A run scope runs no `beforeAgent`, `beforeModel`, `afterModel` or
-  `afterAgent` hook, so the input guardrail, summarization, a
-  listener's run start and run end, and any policy written in those
-  hooks are off there; the `wrapModelCall` and `wrapToolCall` hooks,
-  the output guardrail among them, do run. Its model port emits no
-  events and does not stream.
+- A run scope has no conversation history and no checkpointer. Its
+  `beforeAgent` and `afterAgent` hooks see no messages and a state
+  they return is not used; the `Completed` result they see has empty
+  text; `afterModel` edits other than the last assistant message are
+  dropped from what a port call returns. A reask on a streamed port
+  call is KAIT-E122 unless `streamOnlyAcceptedText` is set.
+- A run scope's event collector gets tool events and the tokens of
+  `model.stream` calls only: `model.complete` sends no tokens, there
+  is no terminal event, and nested runs, `callAfterApproval` and
+  `KaitRun.callModel` send nothing to it.
 - Inside a durable step or approval call, a tool that ran but whose
   outcome was not recorded before a crash is an unknown outcome on
   resume; Kait throws KAIT-E126 instead of guessing, and the

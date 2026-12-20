@@ -132,8 +132,25 @@ store or runtime can be written against it alone.
   `stream(..., runId)`.
 - Experimental run scope: `runScope` gives a plain Kotlin strategy
   managed model and tool ports (`ModelPort`, `ToolPort`) with the
-  loop's gate, `wrapModelCall` / `wrapToolCall`, budget, timeout,
-  retries and usage accounting, plus `childScope` and `withDeadline`.
+  loop's gate, budget, timeout, retries and usage accounting, plus
+  `childScope` and `withDeadline`. A scope is one run for the agent's
+  middleware: `beforeAgent` runs once before the block and
+  `afterAgent` once after it with its `RunEnd`, so a listener sees
+  the scope's run start and end; each model port call runs between
+  `beforeModel` and `afterModel` around `wrapModelCall`, so the input
+  guardrail (on the latest user message of each call), summarization
+  and the output guardrail run there; a child scope runs its own
+  `beforeAgent` and `afterAgent`. `ModelPort.stream` streams one call
+  as a cold `Flow<ModelChunk>` (each collection is a new call, no
+  retry after the first chunk); its default calls `complete` and
+  emits one chunk, so a port that cannot stream still compiles and
+  answers, and `asUnmanagedPort` streams through `ChatModel.stream`.
+  `runScope(context, events = { ... })` receives the scope's
+  `ToolStarted`, `ToolFinished` and streamed `Token` events in one
+  gapless sequence under the root scope's run id, with no terminal
+  event. Calls that passed `block` as the second positional argument
+  (`runScope(context, block)`) now name it: `runScope(context, block
+  = block)`.
   The ports work only inside the scope: coroutines its block starts
   (`coroutineScope { async { } }`) stay under the deadline, budget
   and provider attempt limit, and a call after the block returned or
@@ -294,6 +311,10 @@ main ones:
 - Run observation (`RunRegistry`, `kaitRuns`) is in-process only;
   events are not persisted.
 - `kait-mcp` and `kait-store-jdbc` are experimental and unpublished.
+- A run scope has no conversation history and no checkpointer: its
+  `beforeAgent` and `afterAgent` see no messages and a state they
+  return is not used, and `afterModel` edits other than the last
+  assistant message are not returned by the port call.
 - Child run scopes key tool calls by the root scope's operation ids
   (`runId:step:index`), so two child scopes that name the same step
   and index repeat one call under one idempotency key.

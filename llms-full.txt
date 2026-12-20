@@ -225,8 +225,9 @@ Technology, Agent Experience, thinking-order writing; speed of
 thought and TTFC express and measure them, not replace them.
 Three levels over one capability set:
 the agent loop and its components, composition in plain Kotlin, and
-the experimental run-scope ports (ModelPort.complete has no events
-and no streaming). The only maturity labels in the code are stable
+the experimental run-scope ports (ModelPort complete and stream run
+the agent's six hooks; runScope takes an optional event collector;
+a scope has no conversation history or checkpointer). The only maturity labels in the code are stable
 and experimental (@ExperimentalKaitApi); recipes and labs are
 roadmap. Discovery shipped: README
 compiling examples, AGENTS.md, llms files, experimental manifest.
@@ -364,7 +365,9 @@ scopes share the meter, nested limits both apply); same soft
 ceiling, composes with budgetMiddleware.
 
 inputGuardrailMiddleware(name) { text -> GuardrailResult }: checks
-the latest user message once before the first model call.
+the latest user message once before the first model call (in a run
+scope, the latest user message of each model port call, each
+distinct text once).
 outputGuardrailMiddleware(name) { text -> }: checks each final
 answer (tool-call responses skipped), never retried. Tripwire throws
 GuardrailTripwireException(guardrail, stage, reason); the message
@@ -543,11 +546,28 @@ Only durable steps and approval calls are recorded: after a restart a
 plain tools.call runs again with the same key, model calls run and are
 billed again, and the budget starts from zero; a result field equal to
 its default is not stored, so a changed default changes a replayed
-value (use @EncodeDefault or bump the version). A run scope runs the
-wrap hooks (the output guardrail included) but no beforeAgent,
-beforeModel, afterModel or afterAgent hook, so the input guardrail,
-summarization and a listener's run start and end are off there, and
-its ModelPort has no events and no streaming. A write tool can run
+value (use @EncodeDefault or bump the version). A run scope is one
+run for the agent's middleware: beforeAgent and afterAgent run once
+around its block, with how it ended (Completed, Failed, Cancelled, or
+Failed with KaitTimeoutException when its deadline expired), and each
+ModelPort complete or stream call runs between beforeModel and
+afterModel, so the input guardrail (on the latest user message of
+each call, each distinct text once), summarization, the output
+guardrail and a listener's run start and end apply there. A reask
+asks again within the same call and step. A child scope runs its own
+beforeAgent and afterAgent under its run id and shares usage, steps,
+deadline and attempt cap. A scope has no conversation history or
+checkpointer: beforeAgent and afterAgent see no messages, their
+returned state is unused, and afterModel edits other than the last
+assistant message are not returned. ModelPort.stream is a cold flow:
+each collection is a new model call at the next step, retried only
+before its first chunk, cancelled with its collector; the default for
+a third-party port calls complete and emits one chunk.
+runScope(context, events = { ... }) receives ToolStarted and
+ToolFinished for tool port calls and Token for stream calls, child
+scopes included, in one gapless sequence under the root scope's run
+id; there is no terminal event, and nested runs, callAfterApproval and
+KaitRun.callModel send nothing to it. A write tool can run
 more than once: see docs/production.md, "When a write can run twice".
 See docs/durable-steps.md and docs/stores.md.
 

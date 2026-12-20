@@ -29,14 +29,15 @@ opened with the same run id and the same store see the same steps.
 A scope opened without a store cannot run durable steps: calling
 one fails with KAIT-E210 and names the fix.
 
-A run scope is not the agent loop. Its model port and tool port run
-the tool gate, the `wrapModelCall` and `wrapToolCall` middleware (the
-output guardrail included), the budget checks and the scope's
-deadline. The `beforeAgent`, `beforeModel`, `afterModel` and
-`afterAgent` hooks do not run there, so the input guardrail,
-summarization, a listener's run start and run end, and any policy you
-wrote in those hooks are off. The model port has no events and no
-streaming.
+A run scope is not the agent loop, but it is one run for the agent's
+middleware: `beforeAgent` and `afterAgent` run around the block, and
+each model port call runs between `beforeModel` and `afterModel`. Its
+ports run the tool gate, every middleware hook (the input and output
+guardrails, summarization and a listener included), the budget checks
+and the scope's deadline; `model.stream` streams, and an `events`
+collector receives the scope's tool and token events. It has no
+conversation history and no checkpointer: what survives a restart is
+only what durable steps and approval calls record.
 
 ## What it guarantees
 

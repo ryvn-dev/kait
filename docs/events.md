@@ -42,6 +42,35 @@ own `ToolFinished`, and sequence numbers reflect emission order, not
 start order. There is no ordering guarantee across different runs
 or different streams.
 
+## Events from a run scope
+
+An experimental `runScope` returns its block's value, not a flow.
+Pass `events` to receive what its ports do as they do it:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/runs/RunScopeEvents.kt#scope-events -->
+```kotlin
+return agent.runScope(events = { event -> send(event) }) {
+    model.stream(ModelPortRequest(listOf(Message.User("Draft a launch note."))))
+        .toList()
+        .joinToString("") { it.textDelta }
+}
+```
+
+- `ToolStarted` and `ToolFinished` for every `tools.call`, rejected
+  calls included, as in a stream.
+- `Token` for each text delta of a `model.stream` call, or, with
+  `streamOnlyAcceptedText`, the accepted text once `afterModel`
+  accepts it. `model.complete` sends no tokens.
+- The envelope of a stream: the run id of the scope `runScope`
+  opened, which child scopes keep, and one gapless `sequence` from 0.
+- No terminal event: there is no `Completed`; the block's return or
+  exception ends the scope.
+
+The collector runs inline, one event at a time, in sequence order,
+and an exception it throws fails the port call that sent the event.
+Nested `invoke` runs, `callAfterApproval` and `KaitRun.callModel`
+send nothing to it.
+
 ## De-duplicating and resuming
 
 A plain `agent.stream(...)` does not replay: if a client disconnects,
