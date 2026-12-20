@@ -26,7 +26,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
-import java.time.Clock
 import java.time.Instant
 import java.util.UUID
 
@@ -42,7 +41,6 @@ internal class ApprovalStep(
 
 /** Runtime side of callAfterApproval; [gated] calls its hook after the gate allowed the call, and a hook result replaces the run. */
 internal class ApprovalCalls(
-    private val clock: Clock,
     private val gated: suspend (ToolCall, suspend (ToolCallRequest) -> ApprovalStep) -> ToolResult,
 ) {
     private sealed interface Decision {
@@ -113,7 +111,7 @@ internal class ApprovalCalls(
             return Decision.Settled(replayed, replayedWith(replayed.outcome))
         }
         val approval = stored.approvals.lastOrNull { it.binding.step == step }
-        val now = clock.instant()
+        val now = state.store.now()
         return when {
             approval != null && approval.state == ApprovalState.Denied -> deny(state, stored, step, callId, approval)
             approval != null && approval.permits(binding, now) -> Decision.Run(approval)
@@ -128,8 +126,8 @@ internal class ApprovalCalls(
                     )
                 }
                 require(now.isBefore(expiresAt)) {
-                    "callAfterApproval '${step.id}' got expiresAt $expiresAt, which is not after the agent clock's " +
-                        "time $now, so no approval was requested. Pass the instant until which the data the approver " +
+                    "callAfterApproval '${step.id}' got expiresAt $expiresAt, which is not after the execution " +
+                        "store's time $now, so no approval was requested. Pass the instant until which the data the approver " +
                         "sees stays valid, and refresh that data (a new quote and domainVersion) once it has passed."
                 }
                 val requested = UUID.randomUUID().toString()
@@ -143,7 +141,7 @@ internal class ApprovalCalls(
     /**
      * Records that the call is executing, at the point its handler is called. Starting the step from the version this
      * scope loaded is the one write that uses the approval: of two processes that both found it valid, only one start
-     * succeeds. The approval is checked again here, since time passed while the middleware ran.
+     * succeeds. The approval is checked again here, at the store's time, since time passed while the middleware ran.
      */
     private suspend fun start(
         state: DurableRunState,
@@ -153,7 +151,7 @@ internal class ApprovalCalls(
         approval: ApprovalRecord,
     ) {
         val stored = state.loadOrCreate()
-        if (!approval.permits(binding, clock.instant())) {
+        if (!approval.permits(binding, state.store.now())) {
             throw ExecutionConflictException(
                 state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
             )

@@ -87,7 +87,8 @@ public class AgentBuilder<C> internal constructor() {
     public var cleanupTimeout: Duration? = 10.seconds
 
     @ExperimentalKaitApi
-    /** Experimental: wall clock that approval expiry is checked against; default the system UTC clock. */
+    /** Experimental and no longer read: approval expiry is checked at the execution store's time, [ExecutionStore.now]. */
+    @Deprecated("Not read: approval expiry is checked at the execution store's time. Give the store the clock instead.")
     public var clock: Clock = Clock.systemUTC()
 
     internal val toolsBuilder = ToolsBuilder<C>()
@@ -163,7 +164,7 @@ public class AgentBuilder<C> internal constructor() {
             maxReasks = maxReasks,
             streamOnlyAcceptedText = streamOnlyAcceptedText,
             cleanupTimeout = cleanupTimeout,
-            clock = clock,
+            clock = @Suppress("DEPRECATION") clock,
         )
     }
 
@@ -216,7 +217,8 @@ public class AgentSpec<C> internal constructor(
     public val streamOnlyAcceptedText: Boolean,
     /** Bound on afterAgent cleanup hooks, or null. */
     public val cleanupTimeout: Duration?,
-    /** Experimental: wall clock that approval expiry is checked against. */
+    /** Experimental and no longer read: approval expiry is checked at the execution store's time, [ExecutionStore.now]. */
+    @Deprecated("Not read: approval expiry is checked at the execution store's time. Give the store the clock instead.")
     public val clock: Clock,
 ) {
     /** Experimental: versioned manifest; pass the [middleware] the runtime actually runs. */

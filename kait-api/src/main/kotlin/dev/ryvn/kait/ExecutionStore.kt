@@ -102,6 +102,14 @@ public interface ExecutionStore {
 
     /** Returns the approval [approvalId] of [runId], or null; a pending approval past its expiry reads as [ApprovalState.Expired]. */
     public suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord?
+
+    /**
+     * The store's time, from the clock it records [StepRecord.Started.startedAt] and checks approval expiry with.
+     * `callAfterApproval` checks an approval's expiry at this time, both when it reads the approval and when the tool's
+     * handler is about to run; no other clock is consulted. Every process over one storage must read the same time,
+     * so give each store instance the same clock (for the JDBC store, hosts kept in sync).
+     */
+    public suspend fun now(): Instant
 }
 
 /** Lifecycle of a durable run; only [Finished] runs are left out of [ExecutionStore.listResumableRuns]. */

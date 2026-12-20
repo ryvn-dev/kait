@@ -351,6 +351,8 @@ public class JdbcExecutionStore(
         }
     }
 
+    override suspend fun now(): Instant = clock.instant()
+
     private suspend fun changeStep(
         runId: String,
         step: StepKey,

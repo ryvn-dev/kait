@@ -18,7 +18,6 @@ class ApprovalExecutingAtHandlerTest {
 
     private fun agent(middleware: MiddlewareBuilder<String>.() -> Unit = {}): Agent<String> = createAgent<String> {
         model = dev.ryvn.kait.test.FakeModel.ofSteps()
-        clock = this@ApprovalExecutingAtHandlerTest.clock
         tools {
             writeTool<BookingRequest>(
                 "create_booking",

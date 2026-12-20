@@ -107,6 +107,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
 - A `StepRecord.Failed` means the step threw or someone recorded a
   failure; Kait never claims the effect did not happen.
+- Approval expiry is checked at the store's time, `ExecutionStore.now()`,
+  which each store instance reads from its own clock. Processes on
+  different hosts over one JDBC storage disagree by their clock skew,
+  and an approval expires that much earlier or later in one of them.
 - A store-backed run scope refuses a `RepeatIsNewWrite` write
   through its tool port outside `durableStep` (KAIT-E218), because a
   resumed run could give a different write the old write's

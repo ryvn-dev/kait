@@ -389,8 +389,8 @@ returned and not recorded. Then, by the step's approval:
 - Pending for this call: `Waiting` with the same approval.
 - Denied: the step is recorded as failed, and every call returns the
   denial as a rejected `ApprovalCall.Done`.
-- Approved and `permits` this call at the agent's `clock` (set it in
-  the agent builder): the call goes through the `wrapToolCall`
+- Approved and `permits` this call at the store's time
+  (`ExecutionStore.now()`): the call goes through the `wrapToolCall`
   middleware, and where the tool's handler is called the approval is
   checked again and the step is started from the run version the
   scope loaded, in one compare-and-set write that records the approval
@@ -439,6 +439,12 @@ What is not guaranteed:
   into `domainVersion` to rule that out.
 - An `expiresAt` that is already past throws
   `IllegalArgumentException` before anything is written.
+- Expiry, both when an approval is decided and when it is used, is
+  checked at one time: the store's clock, read through
+  `ExecutionStore.now()`. The agent builder's `clock` is deprecated
+  and not read. Processes that share one storage each read their own
+  store instance's clock, so keep their hosts' clocks in sync; a skew
+  moves the expiry by that much.
 - Kait never marks the run finished, so `listResumableRuns` keeps
   listing it. When your strategy is done, `loadRun` it and
   `saveRun(runId, RunStatus.Finished, state, version)`.

@@ -133,7 +133,6 @@ internal class LoopAgent<C>(
     private val cleanupTimeout: Duration? = spec.cleanupTimeout
     private val maxProviderAttempts: Int = spec.maxProviderAttempts
     private val modelCallTimeout: Duration? = spec.modelCallTimeout
-    private val clock: java.time.Clock = spec.clock
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
@@ -355,7 +354,7 @@ internal class LoopAgent<C>(
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,
             durable = durable,
-            approvalCalls = ApprovalCalls(clock) { call, beforeRun ->
+            approvalCalls = ApprovalCalls { call, beforeRun ->
                 executeTool(
                     call, context, emit = null, visibleTools = toolsByName.keys,
                     operationId = call.id, throwErrors = false, beforeRun = beforeRun,

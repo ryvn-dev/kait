@@ -197,10 +197,9 @@ private fun payoutArguments(draft: PayoutDraft): JsonObject = buildJsonObject {
     put("memo", draft.memo)
 }
 
-fun payoutAgent(chatModel: ChatModel, payouts: Payouts, clock: Clock = Clock.systemUTC()): SimpleAgent =
+fun payoutAgent(chatModel: ChatModel, payouts: Payouts): SimpleAgent =
     createAgent {
         model = chatModel
-        this.clock = clock
         systemPrompt = "You draft payout instructions as JSON. You never pay anything yourself."
         tools {
             writeTool<PayoutDraft>(

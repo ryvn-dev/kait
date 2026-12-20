@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 85 |
 
-Sections B, C and D share `kait-core/src/test` (728 tests)
+Sections B, C and D share `kait-core/src/test` (731 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 58 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1530 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1534 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -171,7 +171,11 @@ behaviour coverage, not scenario closure.
   every middleware, so a middleware answer or a throw before the
   handler records nothing and leaves the approval usable, and an
   approval that expired while middleware ran is not used
-  (`ApprovalExecutingAtHandlerTest`),
+  (`ApprovalExecutingAtHandlerTest`); expiry is checked at the store's
+  time when an approval is read and used, whatever the agent builder's
+  deprecated clock says (`ApprovalStoreClockTest`), and a store's
+  `now()` is its clock's instant on every instance
+  (`ExecutionStoreContract`),
   and a step result the application recorded by hand is read
   whatever its shape, `completeStep` as a success and `failStep` as a
   failure;

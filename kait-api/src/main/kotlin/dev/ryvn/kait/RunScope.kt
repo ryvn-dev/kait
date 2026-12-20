@@ -151,10 +151,13 @@ public abstract class KaitRunScope<C> {
      *   data and pass a new expiry; with no such approval it throws IllegalArgumentException, a caller bug;
      * - pending for this call: [ApprovalCall.Waiting] with it again;
      * - denied: the step is recorded as failed and the denial is returned as a rejected result, now and on every resume;
-     * - approved and [ApprovalRecord.permits] this call at the agent's clock: the step is started from the run version
-     *   the approval was checked at, in one compare-and-set write that records the approval id, so of two processes
-     *   only one starts it; the tool runs once with idempotency key `<runId>:<id>@<version>` unless it declares its
-     *   own, and its result is recorded.
+     * - approved and [ApprovalRecord.permits] this call at [ExecutionStore.now]: the call goes through `wrapToolCall`
+     *   middleware, and where the tool's handler is called the approval is checked again and the step is started from
+     *   the run version this scope loaded, in one compare-and-set write that records the approval id, so of two
+     *   processes only one starts it; the tool runs once with idempotency key `<runId>:<id>@<version>` unless it
+     *   declares its own, and its result is recorded. A middleware that answers without calling the handler, or throws
+     *   before it, starts no step: its answer is returned and not recorded, and the approval stays usable.
+     * Expiry is always checked at the store's time, [ExecutionStore.now]; the agent builder's clock is not read.
      * A recorded step returns its stored result without the tool or the gate running again. A step started but not
      * recorded (the process stopped between the call and saving its result) has an unknown outcome and throws
      * [ExecutionConflictException]; once the process that started it is gone (see [ExecutionStore.listResumableRuns]),

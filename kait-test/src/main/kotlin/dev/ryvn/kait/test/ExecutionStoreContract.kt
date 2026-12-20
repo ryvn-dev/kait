@@ -223,6 +223,14 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `the store's time is its clock's instant on every instance over the storage`(): Unit = runBlocking {
+        assertEquals(clock.instant(), store.now())
+        clock.advance(Duration.ofMinutes(7))
+        assertEquals(clock.instant(), store.now())
+        assertEquals(clock.instant(), second.now())
+    }
+
+    @Test
     public fun `a started step's start time is the store clock's instant at the start, or is not recorded`(): Unit = runBlocking {
         val firstAt = clock.instant()
         val first = store.startStep(RUN, book, intent, newRun())

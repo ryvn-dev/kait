@@ -165,6 +165,8 @@ public class InMemoryExecutionStore(
         runs[runId]?.approvals?.get(approvalId)?.toRecord(clock.instant())
     }
 
+    override suspend fun now(): Instant = clock.instant()
+
     private fun changeStep(runId: String, step: StepKey, change: StepChange, payload: JsonElement, expectedVersion: Long): Long {
         requireRecordedVersion(expectedVersion)
         synchronized(runs) {
