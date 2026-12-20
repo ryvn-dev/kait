@@ -6,7 +6,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.VersionedConversation
 
-/** Bounded, thread-safe in-memory [ConversationStore]; history and versions are lost on process exit and on eviction. */
+/** Bounded, thread-safe in-memory [ConversationStore]; history and versions are lost on process exit and on eviction. It has no `clear`, unlike [InMemoryCheckpointer]: create a new store to start empty. */
 @ExperimentalKaitApi
 public class InMemoryConversationStore(
     /** Maximum messages kept per conversation, oldest dropped on save; default 100. */

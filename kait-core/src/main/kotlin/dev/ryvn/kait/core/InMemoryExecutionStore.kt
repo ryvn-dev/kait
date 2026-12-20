@@ -20,6 +20,7 @@ import java.time.Instant
  * Bounded, thread-safe in-memory [ExecutionStore] for tests and single-process use; everything is lost on process exit.
  * Only finished runs are evicted, least recently used first: a full store of unfinished runs, or a run at its step or
  * approval bound, refuses the new record with [IllegalStateException] instead of forgetting an unknown outcome.
+ * It has no `clear`, unlike [InMemoryCheckpointer]: create a new store to start empty.
  */
 @ExperimentalKaitApi
 public class InMemoryExecutionStore(
@@ -29,6 +30,7 @@ public class InMemoryExecutionStore(
     public val maxStepsPerRun: Int = 1_000,
     /** Maximum approvals per run; default 100. */
     public val maxApprovalsPerRun: Int = 100,
+    /** Clock that approval expiry and decision times are read from; default the system UTC clock. Private, unlike the bounds: it is a test seam, not configuration to read back. */
     private val clock: Clock = Clock.systemUTC(),
 ) : ExecutionStore {
     private class StoredApproval(

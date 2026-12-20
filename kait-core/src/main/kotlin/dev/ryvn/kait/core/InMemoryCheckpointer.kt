@@ -59,7 +59,7 @@ public class InMemoryCheckpointer(
         next
     }
 
-    /** Drops saved history for [conversationId]. */
+    /** Drops saved history for [conversationId]; the in-memory stores have no such call, so create a new one to start empty. */
     public fun clear(conversationId: String) {
         synchronized(threads) { threads.remove(conversationId) }
     }

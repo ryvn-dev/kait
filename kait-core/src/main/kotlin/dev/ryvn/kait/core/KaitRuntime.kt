@@ -25,11 +25,11 @@ public object KaitRuntime : AgentRuntime {
     }
 }
 
-/** Creates an [Agent] from a model, tools, and middleware. */
+/** Creates a [SimpleAgent], with no typed context, on the built-in [KaitRuntime] from the builder block; a model is required. */
 public fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
     createAgent(KaitRuntime, block)
 
 @JvmName("createAgentWithContext")
-/** Builds an agent from this builder block; a model is required. */
+/** Creates an [Agent] with typed per-run context [C] on the built-in [KaitRuntime] from the builder block; a model is required. */
 public fun <C> createAgent(block: AgentBuilder<C>.() -> Unit): Agent<C> =
     createAgent<C>(KaitRuntime, block)
