@@ -32,6 +32,7 @@ Explicit mappings by KAIT code:
 | KAIT-E128 | 410 | event_gap | false |
 | KAIT-E129 | 409 | run_conflict | false |
 | KAIT-E130 | 409 | run_cancelled | false |
+| KAIT-E131 | 503 | run_capacity | true |
 | KAIT-E301 | 502 | provider_error | depends |
 | KAIT-E302 | 429 | rate_limited | true |
 
@@ -46,7 +47,7 @@ used it, so clients use their own backoff.
 `retryable: true` means the failure itself may succeed on another
 attempt; it does not mean repeating the request is effect-free. A
 write tool may already have taken effect before a retryable failure
-(a run or tool timeout, a provider error after a write, or a
+(a run or tool timeout, or a provider error after a write; a
 `run_capacity` refusal is the exception: no run started), so a client
 that retries the whole request can repeat that write. Retry only
 when the writes are idempotent (declared `idempotencyKey`, honoured
@@ -54,17 +55,18 @@ by the downstream system) or after reconciling whether the write
 landed; an unknown write outcome is reported separately as
 `KAIT-E123` and is never marked retryable.
 
-KAIT-E128 to KAIT-E130 come from the experimental run routes
+KAIT-E128 to KAIT-E131 come from the experimental run routes
 (`kaitRuns`): an observer asked for events the run no longer keeps,
-a start reused a run id with a different request, or the run was
-cancelled. The run routes also answer 404 `not_found` for a run the
-principal cannot see, 400 `bad_request` for an invalid run id or
-event cursor, and 503 `run_capacity` (retryable) when the registry
-holds as many unfinished runs as it allows.
+a start reused a run id with a different request, the run was
+cancelled, or the registry holds as many unfinished runs as it allows
+(`RunCapacityException`; no run started, so retrying is safe). Only
+that exception maps to `run_capacity`. The run routes also answer
+404 `not_found` for a run the principal cannot see and 400
+`bad_request` for an invalid run id or event cursor.
 
 Every other KAIT code (KAIT-E107, KAIT-E118 to
 KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E207, and
-KAIT-E209 to KAIT-E214) falls
+KAIT-E209 to KAIT-E216) falls
 back by outcome: configuration errors return HTTP 500 with error
 type `configuration_error`, other failures return HTTP 500 with
 error type `kait_error`; both are not retryable and keep their

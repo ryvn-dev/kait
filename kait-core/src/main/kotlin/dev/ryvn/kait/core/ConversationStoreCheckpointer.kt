@@ -14,7 +14,8 @@ import kotlinx.coroutines.currentCoroutineContext
  * loaded for the run, saves once against that version, and surfaces a conflict as the typed
  * [ConversationVersionConflictException] (KAIT-E124) itself, never wrapped or re-run; versions are remembered per
  * run for at most [maxTrackedRuns] runs, and a save whose run was evicted expects [VersionedConversation.NO_VERSION], so it
- * conflicts instead of overwriting.
+ * conflicts instead of overwriting. The agent checks versions only when it is given this instance itself; a checkpointer
+ * that wraps it is a plain [Checkpointer] and its saves are last-writer-wins.
  */
 @ExperimentalKaitApi
 public class ConversationStoreCheckpointer(

@@ -156,9 +156,15 @@ suspend fun main() {
   call with KAIT-E118. Core does not dedupe; the default key
   `runId:callId` changes on a rerun.
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
-  `readTool`/`writeTool` retries a throwing tool with the same key;
-  a write tool with retry but no idempotency key fails registration
-  (KAIT-E209).
+  `readTool`/`writeTool` retries a failed call with the same key and a
+  linear backoff (`initialBackoff * n`, no jitter); a write tool with
+  retry but no declared idempotency key fails registration
+  (KAIT-E209). A keyed write is retried on any non-fatal failure; when
+  its last attempt failed with anything but `ToolException` it ends
+  Unknown (KAIT-E123). A write without a declared key runs once, and a
+  failure other than `ToolException` is Unknown. Denials,
+  configuration errors, argument decode errors, cancellation and fatal
+  JVM errors are never retried.
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
   never saved to history, and a blank result adds nothing.

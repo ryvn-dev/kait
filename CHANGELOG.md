@@ -77,9 +77,11 @@ section at tag time (RELEASING.md).
   write to it (docs/durable-steps.md); the built-in loop does not.
 - Experimental managed run scope (`Agent.runScope` /
   `SimpleAgent.runScope`): plain Kotlin strategies call managed model
-  and tool operations with the same gate, budget, timeout, retry, and
-  usage accounting as the built-in loop; child scopes and deadlines
-  included. Agent-level before/after hooks do not run in a scope.
+  and tool operations with the same gate, `withBudget` and
+  `budgetMiddleware` limits, timeout, retry, and usage accounting as
+  the built-in loop; child scopes and deadlines included. Agent-level
+  before/after hooks (guardrails, summarization) do not run in a
+  scope.
 - Experimental external-tool factory (`ToolsBuilder.externalTool`,
   `addAll`, `buildManaged`): external tools are side-effecting by
   default and fail registration without an allow check (KAIT-E211);
@@ -180,9 +182,15 @@ section at tag time (RELEASING.md).
   `model_refusal`. `FakeStep.Reply` takes a `refusal`.
 - Tool retry in the tool contract: `ToolRetryPolicy.Never` (default) or
   `ToolRetryPolicy.Transient(maxAttempts, initialBackoff)`, set with
-  `retry = ...` on `readTool` or `writeTool`.
+  `retry = ...` on `readTool` or `writeTool`, waiting
+  `initialBackoff * n` before retry n (no jitter).
   Retries reuse the same idempotency key; a write tool declaring
   retry without an idempotency key fails registration with KAIT-E209.
+  A keyed write is retried on any non-fatal failure and ends Unknown
+  (KAIT-E123) when its last attempt failed with anything but
+  `ToolException`; a write without a declared key runs once.
+  Denials, configuration errors, argument decode errors, cancellation
+  and fatal JVM errors are never retried.
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is not
   saved to history and a blank result adds nothing.
@@ -634,6 +642,28 @@ pre-release build; see also Upgrading below):
   nested run returns, so a strategy that catches the timeout is still
   stopped.
 
+- Tool argument decode errors are never retried, so a tool with a
+  transient retry policy no longer waits out the backoff on arguments
+  that cannot parse.
+- Stamping an event returns a stamped copy instead of rewriting the
+  shared instance, and the default `stream(..., runId)` numbers the
+  events it stamps 0, 1, 2, ... instead of keeping their own
+  sequence, so SSE ids and `Last-Event-ID` resume work for a runtime
+  that does not number its events.
+- The stable inline `invoke<T>` and `invokeStructured<T>` compile to a
+  call to a stable bridge, so consumer bytecode no longer embeds the
+  experimental `StructuredOutput` and `invokeStructuredOutput`.
+- `modelCallLimitMiddleware` and `toolCallLimitMiddleware` keep each
+  instance's per-run counter under a unique key, so two instances can
+  never share one.
+- A run-ended cancellation or `modelCallTimeout` that arrives while
+  `kait-openai` reads an error body is rethrown instead of becoming a
+  `ProviderException`; the same cancellation fix applies to
+  `ExecutionStoreContract` and the react-chat example.
+- Experimental `anonymousRunIdFor(runId)` gives custom routes the
+  registry id of a run started without a principal under
+  `allowAnonymous`.
+
 ### Upgrading
 
 Nothing has been tagged or published yet, so there is no released
@@ -799,9 +829,11 @@ Behaviour breaks (same code, different result):
 - Removing or blanking the answer in `afterModel` or `afterAgent`
   fails with KAIT-E122 instead of returning an empty success.
 - A started write that times out, is cancelled, or throws an
-  unexpected exception is `ToolCallOutcome.Unknown`
-  (`UnknownToolOutcomeException`, KAIT-E123) and is not retried;
-  throw `ToolException` from a handler to assert nothing happened.
+  unexpected exception or non-fatal `Error` (such as `TODO()`) is
+  `ToolCallOutcome.Unknown` (`UnknownToolOutcomeException`,
+  KAIT-E123); a transient retry policy resends it only when the tool
+  declares an idempotency key, with that key. Throw `ToolException`
+  from a handler to assert nothing happened.
 - The default in-memory checkpointer is version-checked: a stale
   save fails with KAIT-E124 instead of last-save-wins.
 - Without a declared idempotency key, the loop's fallback key is the
@@ -847,6 +879,35 @@ Behaviour breaks (same code, different result):
   from that step's `model.complete(...)` request returns a `Rejected`
   result instead of running it; offer the tool in that request with
   `withTools(...)`.
+- Builder settings are checked at `build`: no model, a non-positive
+  `maxSteps`, `maxParallelTools`, `maxProviderAttempts`, `timeout`,
+  `modelCallTimeout` or `cleanupTimeout`, a negative retry or repair
+  count, or two tools with one name throw `KaitConfigurationException`
+  (KAIT-E216) instead of `IllegalArgumentException`, or instead of
+  failing on the first call.
+- A full `RunRegistry` throws `RunCapacityException` (KAIT-E131)
+  instead of `IllegalStateException`; the run routes answer 503
+  `run_capacity` only for it, and any other failure of a start keeps
+  its own mapping.
+- A run scope's tool port returns denials, failures and unknown
+  outcomes as error results even with `throwOnToolError = true`.
+- In a run scope, `tools.call` with an operation id already used for
+  another tool or other arguments throws `KaitConfigurationException`
+  (KAIT-E215) and runs nothing; advance `step` or `index` per call.
+- Resuming `callAfterApproval` with the stored `expiresAt` after its
+  approval expired throws `ExecutionConflictException` (KAIT-E126,
+  `ApprovalExpired`) instead of `IllegalArgumentException`.
+- A throwing `allow` check shows the model the fixed reason "allow
+  check failed" instead of the exception message; the exception is the
+  `ToolDeniedException` cause that listeners get.
+- A call refused by `toolCallLimitMiddleware` is
+  `ToolCallOutcome.Rejected`, not `Failed`.
+- An OpenAI error object inside a 200 response or a stream: a string
+  `code` is no longer read as the status, a deterministic error (for
+  example `invalid_api_key`, `context_length_exceeded`, or an
+  `invalid_request_error` without a code) is a `ProviderException`
+  with status 200 and is not retried, and `rate_limit_exceeded` is a
+  `RateLimitException`.
 
 ### Known limitations
 

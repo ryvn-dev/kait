@@ -263,12 +263,16 @@ Collecting a stream starts one run; collect it once — a second
 collection runs the agent (and its tools) again. Tool events carry
 the provider call `id` so parallel calls of one tool can be paired.
 Per-thread serialization is per agent instance: two agent instances
-(in one process or on two replicas) serving one thread race on the
-same history, and the stale save fails with
-`ConversationVersionConflictException` (KAIT-E124) instead of
-overwriting the other turn; the losing turn is never re-run. Route a
-thread to one agent instance, or handle the conflict and retry the
-turn yourself if that is safe for your tools.
+serving one thread race on the same history. The stale save fails
+with `ConversationVersionConflictException` (KAIT-E124) instead of
+overwriting the other turn only when the checkpointer checks
+versions: the `InMemoryCheckpointer` the agents share in one process,
+or the experimental `ConversationStoreCheckpointer` over a store that
+spans your replicas. A plain `Checkpointer` gets an unchecked `save`,
+so the last writer wins and the other turn is lost silently. The
+losing turn is never re-run. Route a thread to one agent instance,
+or handle the conflict and retry the turn yourself if that is safe
+for your tools.
 
 Streaming failure contract: `agent.stream(...)` throws a typed
 `KaitException` (for example `ProviderException`, or
@@ -418,7 +422,9 @@ declared key being deterministic for the same logical call.
 
 Every `KaitException` carries a stable diagnostic `code`:
 `KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
-`KAIT-E3xx` provider (full table in DESIGN.md). And
+`KAIT-E3xx` provider (full table in DESIGN.md). `KaitException` is
+sealed but gains subclasses in minor releases, so a `when` over it
+needs an `else` branch. And
 `agent.manifestJson()` returns a versioned, machine-readable
 agent manifest (experimental, opt-in) — tools with `writes`/`allow`
 presence and restriction names,
@@ -658,13 +664,20 @@ server-side:
 ```
 
 Kait failures are mapped by their `KAIT-E*` code, which the body
-carries in `code`. Types: `bad_request` (400), `unauthorized` (401),
+carries in `code`. Chat route types: `bad_request` (400), `unauthorized` (401),
 `rate_limited` (429), `provider_error` (502), `structured_output`
 (502), `timeout` (504), `limit_exceeded` (422), `budget_exceeded`,
 `guardrail_tripwire`, `model_refusal`, `answer_rejected` (422),
-`tool_denied` (403),
+`tool_denied` (403), `unknown_outcome` and
+`conversation_version_conflict` (409, both not retryable: a write may
+already have happened, or another turn was saved first, so reconcile
+or reload before sending again),
 `tool_timeout` (504), `tool_error`, `checkpoint_failed`,
-`configuration_error`, `kait_error`, and `internal_error` (500). On the stream route the same body
+`configuration_error`, `kait_error`, and `internal_error` (500). The
+experimental run routes add `execution_conflict`, `run_conflict` and
+`run_cancelled` (409), `event_gap` (410), `not_found` (404) and
+`run_capacity` (503, retryable). The full table, with which types are
+retryable, is in [docs/ktor-errors.md](docs/ktor-errors.md). On the stream route the same body
 arrives as the terminal `error` event instead of `completed`, since
 the `200` and earlier tokens are already sent. Request-size and
 rate limits stay with your application (Ktor plugins or your
@@ -816,7 +829,7 @@ full agent loop — middleware included — is testable offline.
 
 ## Examples
 
-Six small apps under `examples/`, each one file of application code
+Ten small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one.
 
@@ -840,6 +853,13 @@ a real model; without it they say so and fall back to a fake one.
   not for deployment) of a ReAct chat API with a frontend: streaming answer, visible model/tool steps,
   run snapshot, and a human approval prompt before a write tool
   executes.
+- [`booking`](examples/booking) — a booking agent whose write tool
+  books only the offer the user confirmed, keyed by the intent id.
+- [`durable-approval`](examples/durable-approval) — a payout that
+  waits for a human approval and survives restarts, on the
+  experimental execution store.
+- [`ktor-two-tenant`](examples/ktor-two-tenant) — one agent served to
+  two tenants over Ktor, with a test kit for the tenant boundary.
 
 ```bash
 ./gradlew :examples:ktor-chat:run

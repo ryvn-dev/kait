@@ -8,13 +8,23 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 ## Scope
 
 - There is no retrieval (RAG) and no multi-agent coordination.
-- Tool approval is a synchronous decision inside the run. A run cannot
-  pause for a human, be persisted, and resume later.
+- In the built-in loop (`invoke`, `stream`), tool approval is a
+  synchronous decision inside the run: the loop cannot pause for a
+  human, be persisted, and resume later. Only a run scope you write
+  can, with the experimental `callAfterApproval` (see "Runs and
+  durability").
 - `kait-ktor` has no structured-output HTTP endpoint. Write your own
   route with `agent.invoke<T>()` (the README shows one).
-- The published artifacts ship one checkpointer, the in-memory one.
-  The JDBC conversation store in `kait-store-jdbc` is experimental and
-  unpublished.
+- The published artifacts ship two checkpointers: the stable
+  `InMemoryCheckpointer`, and the experimental
+  `ConversationStoreCheckpointer` with its `InMemoryConversationStore`
+  in `kait-core`. The JDBC conversation store in `kait-store-jdbc` is
+  experimental and unpublished.
+- Only those two checkpointers get version-checked saves, and only when
+  the agent is given the instance itself. A checkpointer that wraps one
+  (for logging or metrics) is a plain `Checkpointer`: its saves are
+  last-writer-wins and a concurrent turn is lost without
+  `ConversationVersionConflictException`.
 
 ## Runs and durability
 

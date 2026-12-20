@@ -314,11 +314,12 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E123 | Write outcome unknown; reconcile intent identity before retry (`UnknownToolOutcomeException`) |
   | KAIT-E124 | Conversation version conflict; stale save rejected, turn not re-run (`ConversationVersionConflictException`) |
   | KAIT-E125 | `KaitRun.callModel` called after its run ended; model not called (`KaitConfigurationException`) |
-  | KAIT-E126 | Execution store change refused; nothing written, reload the run before deciding again (`ExecutionConflictException`) |
+  | KAIT-E126 | Execution store change refused, or an approval expired before it was decided or used; nothing written, reload the run before deciding again (`ExecutionConflictException`) |
   | KAIT-E127 | Durable step already failed with no effect; not run again, use a new step id or version (`DurableStepFailedException`, experimental) |
   | KAIT-E128 | Observer needs run events no longer kept; nothing skipped, the first missing sequence is named (`RunEventGapException`, experimental, outcome `BudgetExceeded`) |
   | KAIT-E129 | Run id already started with a different request; this request not run (`RunStartConflictException`, experimental, outcome `ConfigurationError`) |
   | KAIT-E130 | Run cancelled before it finished; started tools may have taken effect (`RunCancelledException`, experimental, outcome `UnknownOutcome`) |
+  | KAIT-E131 | Run registry full of unfinished runs; this run not started, retry after one finishes (`RunCapacityException`, experimental, outcome `BudgetExceeded`) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry without an idempotency key |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost |
@@ -326,17 +327,24 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E212 | Content part the provider cannot send; refused instead of dropped (`KaitConfigurationException`) |
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
   | KAIT-E214 | Retry backoff (`initialBackoff`, `maxBackoff`) zero or negative, or `maxRetries` or `maxRetryAfter` negative; retry middleware not built (`KaitConfigurationException`) |
+  | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
+  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, or two tools with one name; agent not built (`KaitConfigurationException`) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
   Write-tool outcome mapping: a handler returning normally is
   `Completed`; a gate denial is `Rejected` (`KAIT-E114`, handler never
-  ran); a handler throwing `ToolException` asserts nothing happened
-  and is `Failed` (`KAIT-E104`); any other exception, timeout, or
-  cancellation after a write handler started is `Unknown`
-  (`KAIT-E123`), is never retried by a transient retry policy, and
-  must be reconciled by intent identity before any re-attempt.
-  Read-tool failures are `Failed`.
+  ran), and so is a call refused by `toolCallLimitMiddleware`; a
+  handler throwing `ToolException` asserts nothing happened and is
+  `Failed` (`KAIT-E104`); any other non-fatal throwable (an `Error`
+  such as `NotImplementedError` included), timeout, or cancellation
+  after a write handler started is `Unknown` (`KAIT-E123`) and must be
+  reconciled by intent identity before any re-attempt. A transient
+  retry policy resends such a write only when the tool declares an
+  idempotency key, always with that same key, and the call ends
+  `Unknown` if the last attempt still fails that way. Fatal JVM errors
+  (`VirtualMachineError` other than `StackOverflowError`,
+  `LinkageError`) propagate. Read-tool failures are `Failed`.
 
   Bands: E1xx runtime, E2xx configuration/registration, E3xx
   provider. E118-E120 and E122 are in the runtime band because they
@@ -684,7 +692,10 @@ serialization is per agent instance.
 Production middleware placement: each built-in sits on the hook
 whose authority matches its job. `budgetMiddleware` checks usage in
 `beforeModel` and in `afterModel` when tools are pending, so it is a
-soft ceiling that can overshoot by one model call. The input
+soft ceiling that can overshoot by one model call; a run scope's
+managed model port applies the same two checks around each call,
+against the scope's usage. Its other hooks (guardrails,
+summarization) do not run on a port. The input
 guardrail runs in `beforeAgent`, before any paid call; the output
 guardrail runs in `wrapModelCall` on final answers, so under
 streaming it fires after tokens were delivered. Tool timeout and
@@ -718,7 +729,13 @@ offers exactly the request's tools at the request's temperature, or
 the port's when it sets none. `ToolPort.call(call, step, index)` takes
 its identity from the caller: the result answers `call.id`, and the
 operation id `runId:step:index` (the write's key unless the tool
-declares one) repeats when the run is replayed; ports mint no ids. A
+declares one) repeats when the run is replayed; ports mint no ids.
+Within one run scope an operation id names one call: repeating the
+same tool with the same arguments reuses it, and using it for another
+tool or other arguments fails with KAIT-E215 before anything runs. The
+scope's tool port returns denials, failures and unknown outcomes as
+error results whatever `throwOnToolError` says; configuration errors,
+call limits and cancellation throw. A
 write that started and then crashed, timed out or was cancelled is
 unknown on every port, as in the loop: a crash or timeout returns an
 `Unknown` result, and a cancellation hands one to the caller's

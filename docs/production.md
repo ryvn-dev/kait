@@ -296,6 +296,10 @@ so the call that crosses the limit completes and a run can overshoot
 by one model call. A final answer that crosses the limit is still
 returned. When a provider reports no usage, the call is estimated
 with `TokenEstimator.Approximate` (about four characters per token).
+In an experimental run scope the same two checks run on the scope's
+managed model port, against the scope's usage: before each
+`model.complete` and after one whose response asks for tools. The
+guardrails and summarization do not run on that port.
 
 To cap a strategy that composes several invokes, wrap it in
 `withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }`:

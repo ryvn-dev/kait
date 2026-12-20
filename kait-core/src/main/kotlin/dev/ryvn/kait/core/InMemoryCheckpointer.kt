@@ -8,7 +8,12 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.VersionedConversation
 
-/** Bounded in-memory [Checkpointer]; history is lost on process exit, and agent saves are version-checked so a stale run fails with [ConversationVersionConflictException] instead of overwriting another run's turn. */
+/**
+ * Bounded in-memory [Checkpointer]; history is lost on process exit. Agent saves are version-checked, so a stale run
+ * fails with [ConversationVersionConflictException] instead of overwriting another run's turn, only when the agent is
+ * given this instance itself: a checkpointer that wraps it (for logging or metrics) reaches only the public [save],
+ * which is last-writer-wins.
+ */
 public class InMemoryCheckpointer(
     /** Maximum messages kept per conversation; default 100. */
     public val maxMessages: Int = 100,
