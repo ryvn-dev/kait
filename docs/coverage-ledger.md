@@ -10,7 +10,7 @@ test file, so the ledger never claims coverage the tree does not have.
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 88 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 91 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 58 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 82 |
 
-Sections B, C and D share `kait-core/src/test` (574 tests)
+Sections B, C and D share `kait-core/src/test` (576 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1229 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1234 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -50,7 +50,10 @@ behaviour coverage, not scenario closure.
   execution-store records keep their equality and `toString`; each
   `with` function changes only its field, and an event's returns it
   unstamped; a second tool with a registered name fails with KAIT-E216
-  on every registration path.
+  on every registration path; an external write with no idempotency
+  key choice fails with KAIT-E211 and one retried under
+  `RepeatIsNewWrite` with KAIT-E209, and `RepeatIsNewWrite` called as
+  a key function throws before the handler runs.
 - B: the loop bounds steps, provider attempts, retries and timeouts,
   invalid retry settings fail with KAIT-E214 and invalid builder
   settings with KAIT-E216; stamping never mutates a shared event;
@@ -84,8 +87,9 @@ behaviour coverage, not scenario closure.
   a run scope's tool port refuses a tool the run did not offer, returns
   error results whatever `throwOnToolError` says, rejects an operation
   id reused for another call (KAIT-E215), with an execution store
-  refuses a write with no declared key outside `durableStep` before it
-  runs, in one process and from two JVMs (KAIT-E218), and is capped by
+  refuses a `RepeatIsNewWrite` write outside `durableStep` before it
+  runs, in one process and from two JVMs (KAIT-E218), keys a call
+  inside `durableStep` by the step's id and version, and is capped by
   `budgetMiddleware`. A keyed write retries with its key and ends
   unknown; a write that throws an `Error` is unknown; argument decode
   errors are never retried; a call over the tool-call limit is
@@ -110,7 +114,7 @@ behaviour coverage, not scenario closure.
   another shape or schema version with KAIT-E217; two JVMs racing one
   durable step get one effect per run, and a step killed mid-block
   stays Started and is not run again (`TwoProcessTest`, which also
-  records that a plain run-scope call of a write with a declared key
+  records that a plain run-scope call of a write with a key function
   runs again after a kill). Tenant context alone does not namespace history —
   namespaced conversation ids do (see
   [production.md](production.md)).
@@ -179,9 +183,10 @@ becomes a fix; the test flips when the behaviour changes.
   stream request (`RunObservationTest`), in two concurrent turns
   (`ConcurrentConversationTurns`) and for a plain call of a keyed
   write in a store-backed run scope after a restart (`TwoProcessTest`);
-  and that a write's key repeats after a restart in two cases Kait
-  does not refuse, a `durableStep` rerun under a new version and a
-  declared key reused for other arguments (`ResumedOperationIdTest`). See
+  that a `durableStep` rerun under a new version runs its write again
+  under a new key, and that a key function's key reused for other
+  arguments repeats after a restart, which Kait does not refuse
+  (`ResumedOperationIdTest`). See
   [When a write can run twice](production.md#when-a-write-can-run-twice).
 - No test in any gate talks to a real provider, a real MCP server or a
   real Koog executor: they use `FakeModel`, Ktor's test host and mock
