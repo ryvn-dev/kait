@@ -494,11 +494,11 @@ interface ChatModel {
     fun stream(request: ModelRequest): Flow<ModelChunk>
 }
 
-sealed interface Message {
-    data class System(val text: String) : Message
-    data class User(val text: String) : Message
-    data class Assistant(val text: String, val toolCalls: List<ToolCall> = emptyList()) : Message
-    data class ToolOutput(
+sealed interface Message { // plain classes: value equality and with functions, no copy
+    class System(val text: String) : Message
+    class User(val text: String) : Message
+    class Assistant(val text: String, val toolCalls: List<ToolCall> = emptyList()) : Message
+    class ToolOutput(
         val toolCallId: String,
         val text: String,
         val isError: Boolean = false,
