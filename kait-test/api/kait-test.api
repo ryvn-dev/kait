@@ -14,6 +14,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun a step whose outcome is unknown is never started again, not even at the current version with the same intent ()V
 	public final fun a store reopened over the same storage resumes a run whose third step has an unknown outcome ()V
 	public final fun an approval id already used in the run conflicts ()V
+	public final fun an approval of a finished run cannot be decided ()V
 	public final fun an approval request at a stale version conflicts ()V
 	public final fun an approval whose binding names another run is rejected without touching either run ()V
 	public final fun an unknown outcome is reconciled by recording what the application confirmed ()V
