@@ -16,10 +16,11 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /** Kait tool specs carry JSON schema; Koog 1.4.0 carries [ToolDescriptor]. Both directions, failing on what cannot be carried. */
-internal object KoogSchemas {
+public object KoogSchemas {
     private val nodeKeys = setOf("type", "description", "enum", "items", "properties", "required", "additionalProperties", "anyOf")
 
-    fun toJsonSchema(descriptor: ToolDescriptor): JsonObject = buildJsonObject {
+    /** JSON schema of a Koog [descriptor]'s parameters, for a Kait [ToolSpec]. */
+    public fun toJsonSchema(descriptor: ToolDescriptor): JsonObject = buildJsonObject {
         put("type", "object")
         putJsonObject("properties") {
             (descriptor.requiredParameters + descriptor.optionalParameters).forEach { put(it.name, schemaOf(it)) }
@@ -27,7 +28,8 @@ internal object KoogSchemas {
         putJsonArray("required") { descriptor.requiredParameters.forEach { add(JsonPrimitive(it.name)) } }
     }
 
-    fun toDescriptor(spec: ToolSpec): ToolDescriptor {
+    /** Koog descriptor of a Kait [spec]; throws IllegalArgumentException naming the schema keyword Koog cannot carry. */
+    public fun toDescriptor(spec: ToolSpec): ToolDescriptor {
         val root = spec.parameters
         val where = "tool '${spec.name}'"
         ensure(root["type"].string() == "object", where) { "the parameters schema root must have \"type\": \"object\"" }
