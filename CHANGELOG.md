@@ -274,16 +274,18 @@ section at tag time (RELEASING.md).
   unpublished `kait-store-jdbc` module with SQLite and PostgreSQL
   over plain JDBC (docs/stores.md).
 
-- Experimental extensible content parts: `Message.User.parts` and
+- Extensible content parts: `Message.User.parts` and
   `Message.Assistant.parts` carry `ContentPart`s beyond plain text.
   Third parties implement `ContentPart` (stable `type` plus JSON
   `payload()`); unknown types round-trip as `UnknownContentPart` and
-  are never dropped. `TextContentPart`, `UnknownContentPart`,
-  `ContentPartSerializer`, `ContentPart.toJson()` and
+  are never dropped. `ContentPart`, `TextContentPart`,
+  `UnknownContentPart` and `ContentPartSerializer` (the
+  `{type, payload}` envelope) are stable; `ContentPart.toJson()` and
   `contentPartFromJson(...)` are `@ExperimentalKaitApi`. A provider
   that cannot send a part fails with KAIT-E212 instead of dropping it.
-- Experimental event envelope: every `AgentEvent` carries `runId`,
-  `eventId`, `sequence` and `schemaVersion` (current version 2).
+- Experimental event envelope: every `AgentEvent` carries the
+  experimental properties `runId`, `eventId`, `sequence` and
+  `schemaVersion` (current version 2).
   `encodeAgentEvent` / `decodeAgentEvent` write and read the envelope
   as JSON (version 1 payloads decode with empty ids and sequence 0),
   and `AgentEventStamper` numbers one run's events for runtime
@@ -312,11 +314,10 @@ section at tag time (RELEASING.md).
   `ToolsBuilder.buildManaged()` build on it.
 - `kait-openai` entry point: `openAi(apiKey, model, baseUrl, api,
   reasoningEffort, structuredOutputStrict, extraBody, httpClient,
-  configureClient)` returns a `ChatModel`; `api` is `OpenAiApi`
+  configureClient)` returns an `OpenAiChatModel`, a `ChatModel` whose
+  `close()` closes a client it created; `api` is `OpenAiApi`
   (`ChatCompletions` by default, `Responses` opt-in). A null or blank
-  `apiKey` sends no Authorization header. `OpenAiChatModel` is the
-  concrete class when you need `api` or `close()` for a client it
-  created.
+  `apiKey` sends no Authorization header.
 - `kait-ktor` routes: `kaitAgent(path)` serves the installed agent,
   `kaitAgent(path, agent)` a `SimpleAgent`, and
   `kaitAgent(path, agent, context)` a typed-context agent;
@@ -383,7 +384,10 @@ section at tag time (RELEASING.md).
   first release are set, and a changed copy derived, with a
   `withX(...)` function instead of a constructor parameter. Converted: `AgentState`, `AgentResult`,
   `StructuredResult`, `ModelRequest`, `ModelResponse`, `ModelChunk`,
-  `ToolCallRequest`, `ToolResult`. The listener records
+  `ToolCallRequest`, `ToolResult`, `Usage`, `TokenPricing`, `ToolSpec`.
+  The data classes that remain say why in `gradle/data-classes.txt`.
+  `Usage` keeps its JSON and its `(inputTokens, outputTokens)`
+  constructor with defaults. The listener records
   `ModelCallRecord`, `ToolCallRecord` and `RunSummary` are plain
   classes too, created only by `listenerMiddleware`, and so are the
   kait-ktor response DTOs `ChatResponse`, `KaitError`,
@@ -419,6 +423,15 @@ pre-release build; see also Upgrading below):
 - `ToolCallRequest(call, tool, runId, operationId = op)` becomes
   `ToolCallRequest(call, tool).withRunId(runId).withOperationId(op)`;
   `request.copy(tool = t)` becomes `request.withTool(t)`.
+- `usage.copy(outputTokens = n)` becomes `usage.withOutputTokens(n)`
+  (likewise `withInputTokens`), and `val (input, output) = usage`
+  becomes `usage.inputTokens` and `usage.outputTokens`.
+- `pricing.copy(inputPerMillionTokens = p)` becomes
+  `pricing.withInputPerMillionTokens(p)` (likewise
+  `withOutputPerMillionTokens`).
+- `spec.copy(description = d)` becomes `spec.withDescription(d)`
+  (likewise `withName` and `withParameters`), and
+  `val (name, description, parameters) = spec` reads the properties.
 - `ModelCallRecord`, `ToolCallRecord` and `RunSummary` have internal
   constructors and no `copy`: a listener reads their properties, and a
   test compares properties instead of building an expected record.
@@ -474,6 +487,64 @@ pre-release build; see also Upgrading below):
   the new experimental `InterruptedWriteRecorder` in the caller's
   coroutine context, and then the cancellation is rethrown. Reads keep
   their mapping.
+- `conversationIdFor(principalId, conversationId)` returns `String?`:
+  a null or blank conversation id returns null, a stateless turn, as
+  the built-in routes treat it. It no longer maps to a shared
+  `"default"` history.
+- `ToolResult.withIsError` derives the outcome again when it was
+  derived (`Completed` or `Failed`), so `withIsError(true)` can no
+  longer produce an error result whose outcome is `Completed`. An
+  outcome set with `withOutcome` (`Unknown`, `Rejected`,
+  `Cancelled`) is kept.
+- `ManagedTool.call` (and so `Server.kaitTools`) gives a write that
+  declares no idempotency key `external:<toolName>:<random UUID>`,
+  new on every call, instead of the constant `external:<toolName>`
+  shared by every call. Declare `idempotencyKey` when a caller may
+  retry.
+- `RunStartConflictException` (KAIT-E129) has outcome
+  `ConfigurationError` instead of `Rejected`: reusing a run id for a
+  different request is API misuse, and `Rejected` means a tool call
+  or guardrail rejected the work. `RunEventGapException` keeps
+  `BudgetExceeded` (the event limit stopped the observer) and
+  `RunCancelledException` keeps `UnknownOutcome` (started tools may
+  have taken effect); their KDoc and docs/events.md now say why. The
+  Ktor mapping is by code and does not change.
+- `RetryMiddleware` and `retryMiddleware` reject a negative
+  `maxRetries` or `maxRetryAfter` with `KaitConfigurationException`
+  (KAIT-E214), like a zero or negative backoff, instead of
+  `IllegalArgumentException`.
+- A run scope's tool port refuses a call to a tool that the model
+  request of the same step did not offer, as the agent loop does: the
+  result is `Rejected`, `onToolRejected` runs, and the tool never
+  runs. A step with no model call still accepts every agent tool.
+- Listener records carry the run: `ModelCallRecord.runId`,
+  `ToolCallRecord.runId` and `RunSummary.runId` (empty outside a Kait
+  run), so records of concurrent runs can be correlated.
+  `ToolCallRecord.outcome` says how the call ended: the result's
+  `ToolCallOutcome`, or for a thrown exception `Unknown`
+  (`UnknownToolOutcomeException`), `Rejected` (`ToolDeniedException`)
+  or `Failed`.
+- The `KaitException` base constructor requires `outcome` and `code`;
+  the `ProviderFailure` and KAIT-E100 defaults are gone, so a
+  subclass cannot inherit a wrong classification. The class is
+  sealed, so no code outside Kait changes; KAIT-E100 is reserved and
+  no exception carries it.
+- `openAi(...)` returns `OpenAiChatModel` instead of `ChatModel`, so
+  a caller that let it create the HTTP client can `close()` it.
+- `ConversationVersionConflictException` (KAIT-E124) is stable:
+  `invoke` with the default checkpointer throws it, so it can be
+  caught by type without opt-in. `ConversationStore` stays
+  experimental.
+- `AgentEvent.runId`, `eventId`, `sequence` and `schemaVersion` are
+  `@ExperimentalKaitApi`, like the `encodeAgentEvent` /
+  `decodeAgentEvent` codec that writes them. Collecting a stream and
+  reading event content needs no opt-in. The kait-ktor SSE payloads
+  and `ChatResponse` keep these fields as stable JSON fields.
+- `TextContentPart`, `UnknownContentPart` and `ContentPartSerializer`
+  are stable, like `ContentPart` and the stable `parts` of
+  `Message.User` and `Message.Assistant` that hold them.
+  `ContentPart.toJson()` and `contentPartFromJson(...)` stay
+  experimental.
 
 ### Fixed
 
@@ -581,6 +652,15 @@ Source breaks (code must change):
   usually `tools.call(call, step, index)` with the model's call;
   `tools.asUnmanagedPort(context)` becomes
   `tools.asUnmanagedPort(context, runId)`.
+- `conversationIdFor` returns `String?`. Code that needs a non-null
+  id, such as `checkpointer.load(conversationIdFor(user, id))`,
+  becomes `conversationIdFor(user, id)?.let { checkpointer.load(it) }`;
+  passing it to `invoke` or `stream` compiles unchanged.
+- Reading `event.runId`, `event.eventId`, `event.sequence` or
+  `event.schemaVersion` on an `AgentEvent` needs
+  `@OptIn(ExperimentalKaitApi::class)`; before: `val id = event.runId`;
+  after: `@OptIn(ExperimentalKaitApi::class) val id = event.runId`.
+  A run id without opt-in is on `AgentResult.runId`.
 
 Binary breaks (source still compiles, old compiled callers do not):
 
@@ -606,10 +686,14 @@ Binary breaks (source still compiles, old compiled callers do not):
 - The plain-class conversions removed `copy`, `componentN` and the
   old all-fields constructors of `AgentState`, `AgentResult`,
   `StructuredResult`, `ModelRequest`, `ModelResponse`, `ModelChunk`,
-  `ToolCallRequest` and `ToolResult`; the listener records and the
+  `ToolCallRequest` and `ToolResult`, and `copy` and `componentN` of
+  `Usage`, `TokenPricing` and `ToolSpec`; the listener records and the
   kait-ktor response DTOs lost their public constructors.
 - `Message.ToolResult` gained a defaulted `toolName` parameter in its
   constructor and `copy`, and a `component4`.
+- `openAi(...)` returns `OpenAiChatModel`; source that stores it in a
+  `ChatModel` still compiles, but old compiled callers of `openAi`
+  must be recompiled.
 
 Behaviour breaks (same code, different result):
 
@@ -635,7 +719,8 @@ Behaviour breaks (same code, different result):
 - Without a declared idempotency key, the loop's fallback key is the
   operation id `runId:step:index`, not `runId:callId`.
   `ToolCallRequest.idempotencyKey` outside a run still falls back to
-  `runId:callId`, and `ManagedTool.call` to `external:<toolName>`.
+  `runId:callId`, and `ManagedTool.call` to
+  `external:<toolName>:<random UUID>`, new on every call.
 
 - A tool name outside `^[a-zA-Z0-9_-]{1,64}$` (for example
   `purchase.create`, a name with a space, or a non-ASCII letter) now
@@ -655,6 +740,25 @@ Behaviour breaks (same code, different result):
 - Tool results the loop adds to history carry `toolName`, so they are
   no longer equal to a `Message.ToolResult(id, text, isError)` built
   without a name; compare with `toolName = "..."` or compare fields.
+- `conversationIdFor(user, null)` and `conversationIdFor(user, " ")`
+  return null instead of the id of a shared `"default"`
+  conversation, so a turn without a conversation id keeps no
+  history; send an explicit id such as `"default"` to keep one.
+- `result.withIsError(true)` on a `Completed` result returns a
+  `Failed` result instead of keeping `Completed`, and
+  `withIsError(false)` on a `Failed` one returns `Completed`. Call
+  `withOutcome(...)` after `withIsError` to set another outcome.
+- `RunStartConflictException.outcome` is `RunOutcome.ConfigurationError`
+  instead of `RunOutcome.Rejected`; branch on the exception type or
+  KAIT-E129 rather than the outcome.
+- `RetryMiddleware(maxRetries = -1)` and a negative `maxRetryAfter`
+  throw `KaitConfigurationException` (KAIT-E214) instead of
+  `IllegalArgumentException`; catch `KaitConfigurationException`, or
+  pass `maxRetries = 0` to turn retries off.
+- In a run scope, `tools.call(call, step, index)` for a tool missing
+  from that step's `model.complete(...)` request returns a `Rejected`
+  result instead of running it; offer the tool in that request with
+  `withTools(...)`.
 
 ### Known limitations
 
