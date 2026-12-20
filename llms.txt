@@ -26,7 +26,7 @@
 > is @Serializable on your own data classes. Core depends only on
 > kotlinx-coroutines and kotlinx-serialization.
 >
-> Status: pre-release (December 2026). Not yet published to Maven
+> Status: alpha (December 2026). 0.1.0-alpha.1 is on Maven
 > Central; API may change before 1.0. Independent project, not
 > affiliated with LangChain.
 
@@ -51,7 +51,7 @@
   experimental callAfterApproval.
 - You need a stable 1.0 API today.
 
-## Install (intended 0.1 coordinates, not yet published)
+## Install
 
 ```kotlin
 dependencies {
@@ -350,7 +350,7 @@ roadmap.
 - docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
 - docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
 - docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
-- CHANGELOG.md — what the first release adds, by module, and its known limitations (nothing tagged or published yet)
+- CHANGELOG.md — what the first release adds, by module, and its known limitations
 - DESIGN.md — positioning, principles, milestones
 - examples/live-test — real-endpoint smoke test
 - examples/ktor-chat — Ktor chat endpoint with a tool and per-user history

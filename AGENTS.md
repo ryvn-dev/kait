@@ -265,6 +265,5 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   jittered backoff; maxSteps 8 rounds). The default provider HTTP
   client has no engine request timeout, so the invoke timeout
   governs. Override in the builder only with a reason.
-- Honest limits to tell users: pre-release API, no RAG/multi-agent/
-  human-in-the-loop pause and resume in the agent loop in v0.1 (asking a person inside `allow` is bounded by the run timeout; a store-backed run scope can wait with the experimental `callAfterApproval`), no structured-output HTTP endpoint,
-  artifacts not yet on Maven Central.
+- Honest limits to tell users: alpha API (0.1.0-alpha.1 on Maven Central), no RAG/multi-agent/
+  human-in-the-loop pause and resume in the agent loop in v0.1 (asking a person inside `allow` is bounded by the run timeout; a store-backed run scope can wait with the experimental `callAfterApproval`), no structured-output HTTP endpoint.

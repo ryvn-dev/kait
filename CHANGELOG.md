@@ -4,11 +4,7 @@ All notable changes to Kait are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Kait is
 pre-release: the API may change in any 0.x version.
 
-## [Unreleased]
-
-Nothing has been released or published yet; this section describes
-the first release as it stands, and the owner cuts it into a version
-section at tag time (RELEASING.md).
+## [0.1.0-alpha.1] - 2026-12-21
 
 Kait `0.1.0-alpha.1` is the first alpha of a Kotlin agent toolkit for
 JVM backends: an agent loop with typed tools, structured output,

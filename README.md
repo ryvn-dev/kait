@@ -56,9 +56,9 @@ is `@Serializable` on your own data classes. Running a Kait
 capability inside another framework is experimental, proven once
 so far (see Why Kait?).
 
-> **Status:** pre-release. Kait is under active development, not yet
-> published to Maven Central, and the API may change before 1.0.
-> Coordinates below show the intended 0.1 artifacts. Feedback is very
+> **Status:** alpha. `0.1.0-alpha.1` is on Maven Central; Kait is
+> under active development and the API may change before 1.0.
+> Feedback is very
 > welcome. Shipped today: typed read and write tools, the tool-call
 > gate, structured output, streaming, middleware hooks,
 > dynamic system prompts, tool retry in the tool contract, typed
@@ -1218,8 +1218,8 @@ dynamic system prompts, tool retry in the tool contract, typed
 model refusals, standardized error codes, an experimental
 agent manifest, in-memory checkpointer, OpenAI provider
 (Chat Completions and Responses), Ktor integration, production
-middleware, and a fake model for tests. Pre-release; not yet on
-Maven Central.
+middleware, and a fake model for tests. Alpha, on Maven Central as
+`0.1.0-alpha.1`.
 
 Being measured before anything else is promised: Time to First
 Correct Agent — a booking-agent benchmark in five stages (mock
