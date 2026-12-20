@@ -135,8 +135,12 @@ Lower-level types a reusable middleware may meet:
 - `ToolCallRequest` (`call`, `tool`, `runId`, `name`, `arguments`,
   `declaredIdempotencyKey`, `operationId`, `idempotencyKey`) is what
   `wrapToolCall` receives. `operationId` is Kait-assigned
-  (`runId:step:index`, stable on replay) and is the fallback
-  `idempotencyKey` when the tool declares none. In a child run scope,
+  (`runId:step:index`) and is the fallback `idempotencyKey` when the
+  tool declares none. It is the same on a later attempt only when the
+  run id is: in a run scope opened with your run id, or a `stream`
+  given one. `invoke` and `stream` without a run id mint a new run id
+  on every call, so there it changes on every retry (see
+  [When a write can run twice](#when-a-write-can-run-twice)). In a child run scope,
   `runId` is the child's own id while `operationId` keeps the root
   scope's run id. Pass it to
   `handler` unchanged: a changed copy fails the run with `KAIT-E119`,
@@ -301,7 +305,15 @@ with `TokenEstimator.Approximate` (about four characters per token).
 In an experimental run scope the same two checks run on the scope's
 managed model port, against the scope's usage: before each
 `model.complete` and after one whose response asks for tools. The
-guardrails and summarization do not run on that port.
+usage is kept in memory, so a run resumed in another process starts
+again from zero.
+
+A run scope runs the `wrapModelCall` and `wrapToolCall` hooks, so the
+output guardrail runs on its model port. It runs no `beforeAgent`,
+`beforeModel`, `afterModel` or `afterAgent` hook, so the input
+guardrail, summarization, a listener's run start and run end, and any
+policy you wrote in those hooks are off there. The model port emits
+no events and does not stream.
 
 To cap a strategy that composes several invokes, wrap it in
 `withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }`:
@@ -391,7 +403,9 @@ stored, and continued later; the experimental durable step
 (docs/durable-steps.md) is the resumable boundary. Side-effecting
 tools can dedupe retried runs on a declared
 `ToolCallRequest.idempotencyKey`; the default fallback key is the
-operation id, which changes every run.
+operation id, which changes with every `invoke` or `stream` call and
+repeats whenever a run id is reused (see
+[When a write can run twice](#when-a-write-can-run-twice)).
 
 ### Tool retry
 
@@ -522,3 +536,52 @@ still over the trigger, the run does not compact again while it
 stays over; it compacts again once history drops under and grows
 back. Token counts are estimates (`TokenEstimator.Approximate` by
 default); pass your own `estimator` for an exact tokenizer.
+
+## When a write can run twice
+
+Kait does not guarantee that a write tool runs at most once. It hands the handler an
+idempotency key (`writeTool(...) { input, context, key -> }`) so the
+other system can tell a repeat from a new write; only that system can
+make the effect happen once.
+
+The default key is the operation id, `<run id>:<step>:<index>`: the
+run id, the model step (from 0) and the call's place in that step
+(from 0). A tool that declares `idempotencyKey = { input, context ->
+... }` gets that key instead, so it depends only on what you derive it
+from. An external tool (from kait-mcp or `externalTool`) with no
+declared key gets `external:<name>:<random UUID>`, new on every call.
+
+A write tool runs more than once in these cases:
+
+| Case | What runs again | Default key on the repeat | Declared key on the repeat |
+|---|---|---|---|
+| The write ends `Unknown` (it timed out, or threw something other than `ToolException`), and the model calls the tool again | the handler, at a later model step | new: the step changed, `<run>:0:0` then `<run>:1:0` | the same, when derived from the same input |
+| The tool has `retry = ToolRetryPolicy.Transient(...)` | the handler, up to `maxAttempts` times within one call (`UnknownWriteOutcomeTest`) | none: a write tool with a retry policy must declare a key (KAIT-E209) | the same on every attempt |
+| A client retries a turn that failed after the write: a provider error, a timeout, or a crash before the turn's history was saved (history is saved at turn end) | the whole turn | new: `invoke`, and `stream` without a run id, mint a new run id on every call | the same, when derived from the same input |
+| Two turns on one conversation run at once | both turns, and both writes take effect; one history save fails with KAIT-E124 and that turn's messages are not saved (`SqliteConcurrentConversationTurnsTest`) | different: two run ids | the same, when the inputs match |
+| A plain `tools.call(...)` in a store-backed run scope, after a restart or from two processes running the same run id (`TwoProcessTest`); also calling it again with the same step and index in one scope | the call: nothing about it is recorded | the same: the run id is yours, so `<run id>:<step>:<index>` repeats | the same |
+
+When the key changes, a system that drops repeated keys cannot tell
+the repeat from a new write. Give a write tool a key derived from the
+business intent (an order id, a confirmed request id), not from the
+run.
+
+When the key collides, two different writes share one key. The
+default key repeats whenever a run id is reused: two different turns
+streamed with `stream(message, conversationId, context, runId)` under
+one run id give their first writes the same key, `<run id>:0:0`, and a
+system that drops repeated keys then drops the second, legitimate
+write or returns the first one's result. Pass a new run id for each
+turn. Two child scopes of one run scope that name the same step and
+index also share one key, because a child keeps the root scope's
+operation ids.
+
+Only `durableStep` and `callAfterApproval` refuse to run work again.
+They record the intent in the execution store before the effect, and
+an attempt that finds it Started, with no recorded outcome, throws
+KAIT-E126 instead of running it; a recorded result is returned
+without running it. A Failed durable step does not run again either,
+but a Failed record does not prove the effect did not happen
+([docs/durable-steps.md](durable-steps.md)). Everything else above
+runs again, and the key is the only defence: reconcile an `Unknown`
+by its key before you try again.

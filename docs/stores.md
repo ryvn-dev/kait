@@ -160,9 +160,14 @@ resume it: the run's own state, the intent and outcome of each
 external step, and pending approvals. Through `durableStep` and
 `callAfterApproval` it never re-runs a completed step, and it never
 lets a resumed process start a step again whose outcome it does not
-know. Nothing else in a run scope is recorded: a plain
-`tools.call(...)`, a model call or the budget runs again in a
-resuming process (see [When a write can run twice](production.md#when-a-write-can-run-twice)).
+know. Nothing else in a run scope is recorded: in a resuming process
+a plain `tools.call(...)` and every model call run again, and the
+budget starts from zero (see
+[When a write can run twice](production.md#when-a-write-can-run-twice)).
+A run scope also runs no `beforeAgent`, `beforeModel`, `afterModel`
+or `afterAgent` hook, so the input guardrail, summarization and a
+listener's run start and end are off there, and its model port does
+not stream ([docs/durable-steps.md](durable-steps.md)).
 
 `TwoProcessTest` checks this with two JVMs on one SQLite file, and on
 PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
