@@ -23,28 +23,28 @@ public sealed interface FakeStep {
         public val text: String,
         /** Token usage reported with this reply. */
         public val usage: Usage = Usage(inputTokens = 10, outputTokens = 5),
-        /** Explicit stream chunks; null splits [text] by word, empty emits no text chunk. */
-        public val chunks: List<String>? = null,
         /** Finish reason reported with this reply. */
         public val finishReason: FinishReason = FinishReason.Stop,
         /** Refusal text reported alongside [text], or null for none. */
         public val refusal: String? = null,
+        /** Explicit stream chunks; null splits [text] by word, empty emits no text chunk. */
+        public val chunks: List<String>? = null,
     ) : FakeStep
 
     /** Scripted assistant turn issuing one tool call. */
     public data class ToolCallStep(
+        /** Tool-call id; null generates call_N. */
+        public val id: String? = null,
         /** Name of the tool the model calls. */
         public val name: String,
         /** Tool-call arguments as a JSON object. */
         public val arguments: JsonObject = buildJsonObject { },
-        /** Tool-call id; null generates call_N. */
-        public val id: String? = null,
+        /** Simulates malformed tool arguments with this parse error, or null for valid arguments. */
+        public val argumentsError: String? = null,
         /** Assistant text accompanying the tool call. */
         public val text: String = "",
         /** Token usage reported with this turn. */
         public val usage: Usage = Usage(inputTokens = 10, outputTokens = 5),
-        /** Simulates malformed tool arguments with this parse error, or null for valid arguments. */
-        public val argumentsError: String? = null,
         /** Finish reason reported with this turn. */
         public val finishReason: FinishReason = FinishReason.ToolCalls,
     ) : FakeStep
@@ -66,7 +66,7 @@ public sealed interface FakeStep {
 
         /** A [ToolCallStep] for [name] with [arguments] and a generated id. */
         public fun toolCall(name: String, arguments: JsonObject = buildJsonObject { }): FakeStep =
-            ToolCallStep(name, arguments)
+            ToolCallStep(name = name, arguments = arguments)
 
         /** An [Error] step throwing [exception]. */
         public fun error(exception: Throwable): FakeStep = Error(exception)

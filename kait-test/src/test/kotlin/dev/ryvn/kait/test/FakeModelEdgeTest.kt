@@ -67,7 +67,7 @@ class FakeModelEdgeTest {
     @Test
     fun `explicit tool call id and arguments error are carried`() = runTest {
         val model = FakeModel.ofSteps(
-            FakeStep.ToolCallStep("search", id = "given", argumentsError = "bad json"),
+            FakeStep.ToolCallStep(name = "search", id = "given", argumentsError = "bad json"),
         )
         val call = model.complete(request()).message.toolCalls.single()
         assertEquals("given", call.id)

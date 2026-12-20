@@ -102,14 +102,14 @@ class PlanExecuteStrategyTest {
         val executor = executor(
             FakeModel.ofSteps(
                 FakeStep.ToolCallStep(
-                    "create_order",
-                    buildJsonObject { put("item", "a") },
+                    name = "create_order",
+                    arguments = buildJsonObject { put("item", "a") },
                     usage = Usage(10, 5),
                 ),
                 FakeStep.Reply("ordered a", usage = Usage(10, 5)),
                 FakeStep.ToolCallStep(
-                    "create_order",
-                    buildJsonObject { put("item", "b") },
+                    name = "create_order",
+                    arguments = buildJsonObject { put("item", "b") },
                     usage = Usage(10, 5),
                 ),
                 FakeStep.Reply("ordered b", usage = Usage(10, 5)),

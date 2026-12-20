@@ -31,8 +31,8 @@ class StructuredRepairTest {
         val checkpointer = InMemoryCheckpointer()
         val model = FakeModel.ofSteps(
             FakeStep.ToolCallStep(
-                "get_weather",
-                buildJsonObject { put("city", "Taipei") },
+                name = "get_weather",
+                arguments = buildJsonObject { put("city", "Taipei") },
             ),
             FakeStep.Reply("not json"),
             FakeStep.Reply("""{"label":"positive","score":0.9}"""),
@@ -91,7 +91,7 @@ class StructuredRepairTest {
         val toolRuns = AtomicInteger(0)
         val model = FakeModel.ofSteps(
             FakeStep.Reply("bad"),
-            FakeStep.ToolCallStep("get_weather", buildJsonObject { put("city", "Taipei") }),
+            FakeStep.ToolCallStep(name = "get_weather", arguments = buildJsonObject { put("city", "Taipei") }),
             FakeStep.Reply("""{"label":"positive","score":0.9}"""),
         )
         val agent = createAgent {

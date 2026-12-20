@@ -28,8 +28,8 @@ class OperationIdentityTest {
             model = FakeModel(
                 listOf(
                     FakeStep.ToolCallStep(
-                        "charge",
-                        buildJsonObject { put("amount", 10) },
+                        name = "charge",
+                        arguments = buildJsonObject { put("amount", 10) },
                         id = modelCallId,
                     ),
                     FakeStep.reply("done"),

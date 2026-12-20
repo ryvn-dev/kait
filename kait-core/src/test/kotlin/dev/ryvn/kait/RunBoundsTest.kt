@@ -26,8 +26,8 @@ class RunBoundsTest {
     fun toolsOnFinalStepDoNotExecute() = runTest {
         val runs = AtomicInteger(0)
         val model = FakeModel.ofSteps(
-            FakeStep.ToolCallStep("loop", buildJsonObject { put("city", "X") }),
-            FakeStep.ToolCallStep("loop", buildJsonObject { put("city", "X") }),
+            FakeStep.ToolCallStep(name = "loop", arguments = buildJsonObject { put("city", "X") }),
+            FakeStep.ToolCallStep(name = "loop", arguments = buildJsonObject { put("city", "X") }),
         )
         val agent = createAgent {
             this.model = model
@@ -46,7 +46,7 @@ class RunBoundsTest {
     @Test
     fun toolOwnTimeoutBecomesToolErrorNotRunAbort() = runTest {
         val model = FakeModel.ofSteps(
-            FakeStep.ToolCallStep("slow", buildJsonObject { put("city", "X") }),
+            FakeStep.ToolCallStep(name = "slow", arguments = buildJsonObject { put("city", "X") }),
             FakeStep.Reply("recovered"),
         )
         val agent = createAgent {

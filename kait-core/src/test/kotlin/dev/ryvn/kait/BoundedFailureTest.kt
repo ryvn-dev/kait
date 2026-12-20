@@ -57,8 +57,8 @@ class BoundedFailureTest {
     @Test
     fun maxStepsCarriesPartialProgress() = runTest {
         val model = FakeModel.ofSteps(
-            FakeStep.ToolCallStep("loop", buildJsonObject { put("city", "X") }),
-            FakeStep.ToolCallStep("loop", buildJsonObject { put("city", "X") }),
+            FakeStep.ToolCallStep(name = "loop", arguments = buildJsonObject { put("city", "X") }),
+            FakeStep.ToolCallStep(name = "loop", arguments = buildJsonObject { put("city", "X") }),
         )
         val agent = createAgent {
             this.model = model

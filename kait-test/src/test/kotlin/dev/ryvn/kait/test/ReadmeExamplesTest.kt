@@ -389,9 +389,9 @@ class ReadmeExamplesTest {
             fun allows(input: RefundInput): Boolean = input.orderId == "small-1"
         }
         val model = FakeModel.ofSteps(
-            FakeStep.ToolCallStep("search_orders", buildJsonObject { put("customerId", "c-1") }, id = "call_search"),
-            FakeStep.ToolCallStep("issue_refund", buildJsonObject { put("orderId", "big-9") }, id = "call_big"),
-            FakeStep.ToolCallStep("issue_refund", buildJsonObject { put("orderId", "small-1") }, id = "call_small"),
+            FakeStep.ToolCallStep(name = "search_orders", arguments = buildJsonObject { put("customerId", "c-1") }, id = "call_search"),
+            FakeStep.ToolCallStep(name = "issue_refund", arguments = buildJsonObject { put("orderId", "big-9") }, id = "call_big"),
+            FakeStep.ToolCallStep(name = "issue_refund", arguments = buildJsonObject { put("orderId", "small-1") }, id = "call_small"),
             FakeStep.reply("Done."),
         )
         val agent = createAgent {

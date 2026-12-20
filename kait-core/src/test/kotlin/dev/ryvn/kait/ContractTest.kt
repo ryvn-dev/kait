@@ -22,7 +22,7 @@ class ContractTest {
         var executions = 0
         val fake = FakeModel.ofSteps(
             FakeStep.ToolCallStep(
-                "get_weather",
+                name = "get_weather",
                 finishReason = FinishReason.Length,
             ),
             FakeStep.reply("recovered"),
@@ -44,7 +44,7 @@ class ContractTest {
     @Test
     fun `streaming rules ids pair and slow collector loses nothing`() = runTest {
         val fake = FakeModel.ofSteps(
-            FakeStep.ToolCallStep("get_weather", id = "call_a"),
+            FakeStep.ToolCallStep(name = "get_weather", id = "call_a"),
             FakeStep.replyChunks("a", "b", "c"),
         )
         val agent = createAgent {
