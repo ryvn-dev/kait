@@ -139,7 +139,11 @@ public class InMemoryExecutionStore(
     override suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord? {
         require(decidedBy.isNotBlank()) { "decidedBy must name who decided, such as the approver's principal id." }
         synchronized(runs) {
-            val approval = runs[runId]?.approvals?.get(approvalId) ?: return null
+            val run = runs[runId] ?: return null
+            val approval = run.approvals[approvalId] ?: return null
+            if (run.snapshot.status == RunStatus.Finished) {
+                throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, approvalId = approvalId)
+            }
             val now = clock.instant()
             when (approval.state) {
                 ApprovalState.Pending -> Unit

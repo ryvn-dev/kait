@@ -469,6 +469,24 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `an approval of a finished run cannot be decided`(): Unit = runBlocking {
+        val expiresAt = inTenMinutes()
+        val requested = store.requestApproval(RUN, "ap-1", binding, expiresAt, newRun())
+        val finished = store.saveRun(RUN, RunStatus.Finished, state("done"), requested)
+
+        val approve = conflictOf { store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice") }
+        val deny = conflictOf { store.decideApproval(RUN, "ap-1", approved = false, decidedBy = "alice") }
+
+        listOf(approve, deny).forEach {
+            assertEquals(ExecutionConflictReason.RunFinished, it.reason, it.message)
+            assertEquals("ap-1", it.approvalId)
+        }
+        assertEquals(ApprovalRecord("ap-1", binding, expiresAt, ApprovalState.Pending, null, null), store.loadApproval(RUN, "ap-1"))
+        assertEquals(RunSnapshot(RUN, RunStatus.Finished, state("done"), finished), store.loadRun(RUN)!!.run)
+        assertNull(store.decideApproval(RUN, "missing", approved = true, decidedBy = "alice"))
+    }
+
+    @Test
     public fun `deciding an unknown approval returns null`(): Unit = runBlocking {
         store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
 

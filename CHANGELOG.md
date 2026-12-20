@@ -158,7 +158,8 @@ store or runtime can be written against it alone.
 - Experimental stores and run observation: `ConversationStore`
   (compare-and-set saves); `ExecutionStore` (run snapshots, step
   records and approvals, written with compare-and-set so a stale view
-  records nothing, KAIT-E126); `RunRegistry`, which starts a run once
+  records nothing, KAIT-E126; a finished run is never changed again,
+  and an approval of a finished run cannot be decided); `RunRegistry`, which starts a run once
   under a caller-chosen run id and lets observers replay its events
   from a sequence and follow it live (defaults: 1024 events per run,
   5 minutes retention, 1000 runs; docs/events.md).

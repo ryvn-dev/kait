@@ -27,7 +27,7 @@ import java.time.Instant
  * - Payloads are opaque JSON the store never interprets. A store persists them in its own versioned envelope and
  *   refuses a format it cannot read; no public Kait class is serialized, so changing one never changes stored data.
  *   Version your own payloads inside them.
- * - A finished run is never changed again.
+ * - A finished run is never changed again, its approvals included.
  * - A change cancelled while the store is writing may or may not have been committed, and the caller cannot tell:
  *   load the run to find out. Repeating an identical [completeStep] or [failStep] is safe. A cancelled [startStep]
  *   that was committed shows as [StepRecord.Started] although no call was made; the store cannot tell that apart from
@@ -72,7 +72,10 @@ public interface ExecutionStore {
         expectedVersion: Long,
     ): Long
 
-    /** Approves or denies a pending, unexpired approval once and returns it; null when the run has no such approval. */
+    /**
+     * Approves or denies a pending, unexpired approval of a run that is not finished, once, and returns it; null when
+     * the run has no such approval. An approval of a finished run conflicts with [ExecutionConflictReason.RunFinished].
+     */
     public suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord?
 
     /** Returns the approval [approvalId] of [runId], or null; a pending approval past its expiry reads as [ApprovalState.Expired]. */
