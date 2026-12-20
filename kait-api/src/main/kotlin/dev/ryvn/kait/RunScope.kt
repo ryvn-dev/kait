@@ -156,7 +156,11 @@ public abstract class KaitRunScope<C> {
      * are returned, not thrown, whatever `throwOnToolError` says. The binding names the tool only by [toolName]: if
      * another tool is registered under that name when the run resumes, the approval applies to it (its own allow
      * check still runs); include a tool version in [domainVersion] to rule that out. Call it in the scope, not inside
-     * [durableStep]. Requires a scope opened with an execution store.
+     * [durableStep]. Requires a scope opened with an execution store. Approvals are records of their own in that
+     * store, never part of the run's state: the step's approval is the last [ApprovalRecord] requested for its
+     * [StepKey], and the step's intent names the approval that started it. This call never reads or changes
+     * [RunSnapshot.state]; it changes only the run's status, saving the state as loaded, so the state may hold any JSON
+     * and an application's own [ExecutionStore.saveRun] never erases or alters a pending or decided approval.
      */
     @ExperimentalKaitApi
     public abstract suspend fun callAfterApproval(

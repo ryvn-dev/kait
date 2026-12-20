@@ -88,7 +88,8 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
                 "VALUES ('r1', 'book', 1, 'started', $version, '{\"format\":2,\"intent\":{}}')",
         )
         execute(
-            "INSERT INTO ${tablePrefix}approvals (run_id, approval_id, state, payload) VALUES ('r1', 'ap-9', 'pending', '{\"state\":\"pending\"}')",
+            "INSERT INTO ${tablePrefix}approvals (run_id, approval_id, state, run_version, payload) " +
+                "VALUES ('r1', 'ap-9', 'pending', $version, '{\"state\":\"pending\"}')",
         )
 
         val run = assertFailsWith<IllegalStateException> { jdbcStore.loadRun("future") }
@@ -143,7 +144,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
 
-        assertEquals(listOf("execution" to "2"), rows("SELECT name, version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("execution" to "3"), rows("SELECT name, version FROM ${tablePrefix}schema"))
     }
 
     @Test
@@ -166,15 +167,36 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
 
     @Test
     fun `createSchema refuses tables whose schema marker names another version`(): Unit = runBlocking {
-        execute("UPDATE ${tablePrefix}schema SET version = 1 WHERE name = 'execution'")
+        listOf(1, 2).forEach { earlier ->
+            execute("UPDATE ${tablePrefix}schema SET version = $earlier WHERE name = 'execution'")
+
+            val failure = assertFailsWith<KaitConfigurationException> {
+                JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
+            }
+
+            assertEquals("KAIT-E217", failure.code)
+            assertTrue(failure.message!!.contains("records schema version $earlier"), failure.message)
+            assertTrue(failure.message!!.contains("does not migrate"), failure.message)
+        }
+    }
+
+    @Test
+    fun `createSchema refuses a version 2 approvals table, which has no request order, and creates nothing`(): Unit = runBlocking {
+        listOf("runs", "steps", "approvals", "schema").forEach { execute("DROP TABLE IF EXISTS $tablePrefix$it") }
+        execute(
+            "CREATE TABLE ${tablePrefix}approvals (run_id TEXT NOT NULL, approval_id TEXT NOT NULL, state TEXT NOT NULL, " +
+                "payload TEXT NOT NULL, decided_by TEXT, decided_at TEXT, " +
+                "updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (run_id, approval_id))",
+        )
 
         val failure = assertFailsWith<KaitConfigurationException> {
             JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
         }
 
         assertEquals("KAIT-E217", failure.code)
-        assertTrue(failure.message!!.contains("records schema version 1"), failure.message)
-        assertTrue(failure.message!!.contains("does not migrate"), failure.message)
+        assertTrue(failure.message!!.contains("${tablePrefix}approvals") && failure.message!!.contains("run_version"), failure.message)
+        assertFalse(tableExists("${tablePrefix}runs"), "createSchema left a table behind after refusing the schema")
+        assertFalse(tableExists("${tablePrefix}schema"), "createSchema left the schema marker behind after refusing the schema")
     }
 
     private fun binding(runId: String) = ApprovalBinding(runId, StepKey("book", 2), "create_booking", "sha256:00", "alice", "acme", "quote@1")

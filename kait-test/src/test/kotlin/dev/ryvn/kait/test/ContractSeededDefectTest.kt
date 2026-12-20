@@ -5,6 +5,7 @@ import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import kotlinx.serialization.json.JsonElement
 import java.time.Clock
@@ -65,6 +66,20 @@ class ContractSeededDefectTest {
         }
         assertFailsWith<AssertionError> {
             runCase(contract) { `completing a started step records the result and keeps the intent`() }
+        }
+    }
+
+    @Test
+    fun `contract fails a store that loads approvals by id instead of in request order`() {
+        val contract = contractWith {
+            val delegate = InMemoryExecutionStore(clock = it)
+            object : ExecutionStore by delegate {
+                override suspend fun loadRun(runId: String): StoredRun? =
+                    delegate.loadRun(runId)?.let { run -> run.withApprovals(run.approvals.sortedBy { approval -> approval.approvalId }) }
+            }
+        }
+        assertFailsWith<AssertionError> {
+            runCase(contract) { `approvals load in the order they were requested`() }
         }
     }
 

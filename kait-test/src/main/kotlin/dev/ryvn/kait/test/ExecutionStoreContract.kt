@@ -372,6 +372,31 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `approvals load in the order they were requested`(): Unit = runBlocking {
+        var version = newRun()
+        listOf("ap-2", "ap-10", "ap-1").forEach { approvalId ->
+            version = store.requestApproval(RUN, approvalId, binding, inTenMinutes(), version)
+        }
+
+        assertEquals(listOf("ap-2", "ap-10", "ap-1"), store.loadRun(RUN)!!.approvals.map { it.approvalId })
+        assertEquals(listOf("ap-2", "ap-10", "ap-1"), second.loadRun(RUN)!!.approvals.map { it.approvalId })
+    }
+
+    @Test
+    public fun `saving the run state never changes its approvals`(): Unit = runBlocking {
+        var version = store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
+        version = store.requestApproval(RUN, "ap-2", binding, inTenMinutes(), version)
+        store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice")
+        val before = store.loadRun(RUN)!!.approvals
+
+        version = store.saveRun(RUN, RunStatus.Waiting, JsonObject(emptyMap()), version)
+        store.saveRun(RUN, RunStatus.Running, JsonNull, version)
+
+        assertEquals(before, store.loadRun(RUN)!!.approvals)
+        assertEquals(listOf(ApprovalState.Approved, ApprovalState.Pending), before.map { it.state })
+    }
+
+    @Test
     public fun `an approval id already used in the run conflicts`(): Unit = runBlocking {
         val requested = store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
 

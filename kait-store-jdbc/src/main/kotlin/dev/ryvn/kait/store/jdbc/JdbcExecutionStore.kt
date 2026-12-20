@@ -72,7 +72,7 @@ public class JdbcExecutionStore(
     private val columns = mapOf(
         runs to listOf("run_id", "version", "status", "payload", "updated_at"),
         steps to listOf("run_id", "step_id", "step_version", "state", "run_version", "payload", "updated_at"),
-        approvals to listOf("run_id", "approval_id", "state", "payload", "decided_by", "decided_at", "updated_at"),
+        approvals to listOf("run_id", "approval_id", "state", "run_version", "payload", "decided_by", "decided_at", "updated_at"),
         marker to listOf("name", "version"),
     )
 
@@ -125,6 +125,7 @@ public class JdbcExecutionStore(
                 run_id TEXT NOT NULL,
                 approval_id TEXT NOT NULL,
                 state TEXT NOT NULL,
+                run_version $integer NOT NULL,
                 payload TEXT NOT NULL,
                 decided_by TEXT,
                 decided_at TEXT,
@@ -172,11 +173,12 @@ public class JdbcExecutionStore(
         "UPDATE $steps SET state = ?, run_version = ?, payload = ?, updated_at = CURRENT_TIMESTAMP " +
             "WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val selectApprovalsSql =
-        "SELECT approval_id, state, payload, decided_by, decided_at FROM $approvals WHERE run_id = ?"
+        "SELECT approval_id, state, payload, decided_by, decided_at FROM $approvals WHERE run_id = ? ORDER BY run_version, approval_id"
     private val selectApprovalSql =
         "SELECT approval_id, state, payload, decided_by, decided_at FROM $approvals WHERE run_id = ? AND approval_id = ?"
     private val insertApprovalSql =
-        "INSERT INTO $approvals (run_id, approval_id, state, payload, updated_at) VALUES (?, ?, 'pending', ?, CURRENT_TIMESTAMP) " +
+        "INSERT INTO $approvals (run_id, approval_id, state, run_version, payload, updated_at) " +
+            "VALUES (?, ?, 'pending', ?, ?, CURRENT_TIMESTAMP) " +
             "ON CONFLICT (run_id, approval_id) DO NOTHING"
     private val selectRunForDecisionSql =
         "SELECT status, version FROM $runs WHERE run_id = ?" + if (dialect == JdbcDialect.PostgreSql) " FOR SHARE" else ""
@@ -215,7 +217,7 @@ public class JdbcExecutionStore(
                 StoredRun(
                     RunSnapshot(runId, run.status, decodeRunPayload(runId, run.payload), run.version),
                     stepRecords,
-                    approvalRecords.sortedBy { it.approvalId },
+                    approvalRecords,
                 )
             }
         }
@@ -285,7 +287,7 @@ public class JdbcExecutionStore(
                 if (connection.update(bumpRunSql, next, runId, expectedVersion) != 1) {
                     throw runConflict(connection, runId, expectedVersion)
                 }
-                if (connection.update(insertApprovalSql, runId, approvalId, payload) != 1) {
+                if (connection.update(insertApprovalSql, runId, approvalId, next, payload) != 1) {
                     throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExists, approvalId = approvalId)
                 }
                 next

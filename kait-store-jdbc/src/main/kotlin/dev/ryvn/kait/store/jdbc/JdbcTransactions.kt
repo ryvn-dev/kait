@@ -11,9 +11,10 @@ internal const val CONTENTION_ATTEMPTS: Int = 3
 
 /**
  * Version of the execution tables written to the schema marker table by this release. 2: a durable step's intent
- * holds its `boundTo` hash; version 1 tables from an earlier alpha are refused with KAIT-E217, not migrated.
+ * holds its `boundTo` hash. 3: an approval row records the run version that requested it, the order callAfterApproval
+ * reads a step's approvals in. Tables of an earlier version are refused with KAIT-E217, not migrated.
  */
-internal const val EXECUTION_SCHEMA_VERSION: Int = 2
+internal const val EXECUTION_SCHEMA_VERSION: Int = 3
 
 /** Version of the conversation table written to the schema marker table by this release. */
 internal const val CONVERSATION_SCHEMA_VERSION: Int = 1

@@ -63,7 +63,7 @@ public class InMemoryExecutionStore(
         StoredRun(
             run.snapshot,
             run.steps.values.sortedBy { it.runVersion },
-            run.approvals.values.sortedBy { it.approvalId }.map { it.toRecord(now) },
+            run.approvals.values.map { it.toRecord(now) },
         )
     }
 

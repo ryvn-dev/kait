@@ -20,16 +20,11 @@ import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.Clock
@@ -99,8 +94,7 @@ internal class ApprovalCalls(
     ): Decision {
         val stored = state.loadOrCreate()
         stored.stepRecord(step)?.let { return Decision.Settled(replay(state.runId, it, callId)) }
-        val approvalId = approvalIdOf(stored, step)
-        val approval = approvalId?.let(stored::approvalRecord)
+        val approval = stored.approvals.lastOrNull { it.binding.step == step }
         val now = clock.instant()
         return when {
             approval != null && approval.state == ApprovalState.Denied -> deny(state, stored, step, callId, approval)
@@ -118,7 +112,7 @@ internal class ApprovalCalls(
                     },
                     state.version,
                 )
-                running(state, stored)
+                withStatus(state, stored, RunStatus.Running)
                 Decision.Run
             }
             approval != null && approval.state == ApprovalState.Pending && approval.binding == binding &&
@@ -136,15 +130,8 @@ internal class ApprovalCalls(
                         "time $now, so no approval was requested. Pass the instant until which the data the approver " +
                         "sees stays valid, and refresh that data (a new quote and domainVersion) once it has passed."
                 }
-                val requested = if (approvalId != null && approval == null) {
-                    approvalId
-                } else {
-                    UUID.randomUUID().toString().also { fresh ->
-                        state.version = state.store.saveRun(
-                            state.runId, RunStatus.Waiting, withApproval(stored, step, fresh), state.version,
-                        )
-                    }
-                }
+                val requested = UUID.randomUUID().toString()
+                withStatus(state, stored, RunStatus.Waiting)
                 state.version = state.store.requestApproval(binding.runId, requested, binding, expiresAt, state.version)
                 Decision.Wait(ApprovalRecord(requested, binding, expiresAt, ApprovalState.Pending, null, null))
             }
@@ -158,15 +145,16 @@ internal class ApprovalCalls(
         callId: String,
         approval: ApprovalRecord,
     ): Decision {
-        running(state, stored)
+        withStatus(state, stored, RunStatus.Running)
         val text = "Error: tool call denied: approval '${approval.approvalId}' was denied by ${approval.decidedBy}"
         state.version = state.store.failStep(state.runId, step, outcomeOf(ToolCallOutcome.Rejected, text), state.version)
         return Decision.Settled(ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected))
     }
 
-    private suspend fun running(state: DurableRunState, stored: StoredRun) {
-        if (stored.run.status != RunStatus.Running) {
-            state.version = state.store.saveRun(state.runId, RunStatus.Running, stored.run.state, state.version)
+    /** Changes only the run's status: the application's state is written back as loaded, at the version it was loaded at. */
+    private suspend fun withStatus(state: DurableRunState, stored: StoredRun, status: RunStatus) {
+        if (stored.run.status != status) {
+            state.version = state.store.saveRun(state.runId, status, stored.run.state, state.version)
         }
     }
 
@@ -203,38 +191,4 @@ internal class ApprovalCalls(
         put("outcome", outcome.name.lowercase())
         put("text", text)
     }
-
-    private fun approvalIdOf(stored: StoredRun, step: StepKey): String? =
-        approvalsOf(stored).firstOrNull { it.matches(step) }?.get("approvalId")?.jsonPrimitive?.content
-
-    private fun withApproval(stored: StoredRun, step: StepKey, approvalId: String): JsonElement = buildJsonObject {
-        put("v", 1)
-        put(
-            "approvals",
-            buildJsonArray {
-                approvalsOf(stored).filterNot { it.matches(step) }.forEach { add(it) }
-                add(
-                    buildJsonObject {
-                        put("step", step.id)
-                        put("version", step.version)
-                        put("approvalId", approvalId)
-                    },
-                )
-            },
-        )
-    }
-
-    private fun approvalsOf(stored: StoredRun): List<JsonObject> {
-        val state = stored.run.state as? JsonObject ?: return emptyList()
-        val format = state["v"]?.jsonPrimitive?.intOrNull
-        if (format == null && state.isEmpty()) return emptyList()
-        check(format == 1) {
-            "Run '${stored.run.runId}' has state in format $format, which this Kait version cannot read; it was not " +
-                "changed. Resume it with the Kait version that wrote it."
-        }
-        return (state["approvals"] as? JsonArray).orEmpty().map { it.jsonObject }
-    }
-
-    private fun JsonObject.matches(step: StepKey): Boolean =
-        get("step")?.jsonPrimitive?.content == step.id && get("version")?.jsonPrimitive?.int == step.version
 }

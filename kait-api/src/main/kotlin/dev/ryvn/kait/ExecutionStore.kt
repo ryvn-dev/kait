@@ -28,6 +28,8 @@ import java.time.Instant
  *   refuses a format it cannot read; no public Kait class is serialized, so changing one never changes stored data.
  *   Version your own payloads inside them.
  * - A finished run is never changed again, its approvals included.
+ * - Approvals load in the order they were requested, and [saveRun] never changes them: `callAfterApproval` takes the
+ *   last approval requested for a step as that step's approval and keeps none of its bookkeeping in the run's state.
  * - A change cancelled while the store is writing may or may not have been committed, and the caller cannot tell:
  *   load the run to find out. Repeating an identical [completeStep] or [failStep] is safe. A cancelled [startStep]
  *   that was committed shows as [StepRecord.Started] although no call was made; the store cannot tell that apart from
@@ -102,7 +104,7 @@ public class RunSnapshot(
     public val runId: String,
     /** Lifecycle status. */
     public val status: RunStatus,
-    /** Caller-defined JSON the store never interprets. */
+    /** Caller-defined JSON that neither the store nor Kait interprets; Kait keeps its own records beside it. */
     public val state: JsonElement,
     /** Version of the run; every change returns a greater one. */
     public val version: Long,
@@ -268,14 +270,14 @@ public sealed class StepRecord {
     }
 }
 
-/** A run with its steps, ordered by the version that recorded them, and its approvals, ordered by id. A plain class: changed copies come from the `with` functions. */
+/** A run with its steps, ordered by the version that recorded them, and its approvals, in the order they were requested. A plain class: changed copies come from the `with` functions. */
 @ExperimentalKaitApi
 public class StoredRun(
     /** The run snapshot. */
     public val run: RunSnapshot,
     /** Step records, oldest change first. */
     public val steps: List<StepRecord>,
-    /** Approvals of the run, by approval id. */
+    /** Approvals of the run, oldest request first. */
     public val approvals: List<ApprovalRecord>,
 ) {
     /** Returns a copy with [run] replaced. */

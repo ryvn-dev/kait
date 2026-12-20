@@ -18,6 +18,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun an approval request at a stale version conflicts ()V
 	public final fun an approval whose binding names another run is rejected without touching either run ()V
 	public final fun an unknown outcome is reconciled by recording what the application confirmed ()V
+	public final fun approvals load in the order they were requested ()V
 	public final fun approving after expiry fails and the approval stays expired ()V
 	public final fun approving records who decided and permits exactly the bound call until expiry ()V
 	public final fun closeStore ()V
@@ -40,6 +41,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	protected fun openSameStorage (Ljava/time/Clock;)Ldev/ryvn/kait/ExecutionStore;
 	public final fun openStore ()V
 	public final fun repeating an identical completion is idempotent and returns the version that recorded it ()V
+	public final fun saving the run state never changes its approvals ()V
 	public final fun stale run version conflicts and leaves the run unchanged ()V
 	public final fun steps load in the order their state was recorded ()V
 }

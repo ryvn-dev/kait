@@ -18,13 +18,13 @@ test file, so the ledger never claims coverage the tree does not have.
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 74 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 91 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
-| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 65 |
+| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 66 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
 
-Sections B, C and D share `kait-core/src/test` (603 tests)
+Sections B, C and D share `kait-core/src/test` (609 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1274 `@Test`
+adds 52 tests, of which the PostgreSQL ones only run when
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1285 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -126,7 +126,12 @@ behaviour coverage, not scenario closure.
   of any shape is rethrown; a step reconciled by hand in the
   documented shapes resumes; a store failure while recording a
   failure keeps the block's failure; execution-store changes are compare-and-set on the
-  run version. The JDBC stores pass their contracts on PostgreSQL under
+  run version. `callAfterApproval` never reads or changes the run's
+  state: an approval works over a state of any JSON shape, and an
+  application save while the approval is pending or after it was
+  decided keeps it (`ApprovalRunStateTest`, `JdbcApprovalResumeTest`);
+  stores load a run's approvals in request order and `saveRun` never
+  changes them (`ExecutionStoreContract`). The JDBC stores pass their contracts on PostgreSQL under
   read committed, repeatable read and serializable, where a database
   abort for contention becomes the same version conflict, and on
   SQLite with a held lock; the JDBC store refuses to decide an

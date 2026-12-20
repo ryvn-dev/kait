@@ -14,6 +14,7 @@ import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.RepeatIsNewWrite
+import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCall
@@ -29,6 +30,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -218,6 +220,28 @@ abstract class JdbcApprovalResumeTest {
         assertNotEquals(waiting.approval.approvalId, resumed.approval.approvalId)
         assertNull(process().loadRun(RUN)!!.stepRecord(BOOK), "the booking step was started on an expired approval")
         assertEquals(0, desk.bookings.get())
+    }
+
+    @Test
+    fun `the application's own run state is never read or changed and its saves keep the approval`(): Unit = runBlocking {
+        val cart = buildJsonObject { put("cart", "c-9") }
+        process().saveRun(RUN, RunStatus.Running, cart, RunSnapshot.NO_VERSION)
+
+        val waiting = run(process(), FakeModel.ofSteps(planHotel))
+        assertIs<ApprovalCall.Waiting>(waiting)
+        assertEquals(cart, process().loadRun(RUN)!!.run.state)
+        process().decideApproval(RUN, waiting.approval.approvalId, approved = true, decidedBy = "manager-bob")
+        val decided = process().loadRun(RUN)!!
+        val own = JsonArray(listOf(JsonPrimitive("packed")))
+        process().saveRun(RUN, decided.run.status, own, decided.run.version)
+        val resumed = run(process())
+
+        val done = assertIs<ApprovalCall.Done>(resumed)
+        assertEquals("booked hotel-1 for 240", done.result.text)
+        val stored = process().loadRun(RUN)!!
+        assertEquals(own, stored.run.state)
+        assertEquals(listOf(waiting.approval.approvalId), stored.approvals.map { it.approvalId })
+        assertEquals(1, desk.bookings.get())
     }
 
     @Test

@@ -563,7 +563,7 @@ its input: boundTo (a JsonElement, or a String bound as JsonPrimitive)
 is required and its canonicalArgumentsHash of {"boundTo":<value>} is
 stored in the intent; a record bound to other input, or to none (an
 earlier alpha's or a hand-written one; this alpha has no migration and
-the JDBC execution tables are schema version 2), throws
+the JDBC execution tables are schema version 3), throws
 KaitConfigurationException KAIT-E133 before the block runs or a
 recorded result is returned. Bind a step with no input to a constant
 naming its work. It

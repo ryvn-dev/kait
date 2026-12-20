@@ -291,6 +291,8 @@ throws `IllegalArgumentException`.
 - Before running the tool, check `record.permits(binding, now)`. It
   is true only for an approved, unexpired approval whose binding
   equals the call about to run.
+- `loadRun` lists a run's approvals in the order they were requested,
+  and no `saveRun` changes them (`ExecutionStoreContract`).
 
 ### Waiting for approval
 
@@ -356,6 +358,17 @@ returned and not recorded. Then, by the step's approval:
   the approval id, so of two processes only one starts it. The tool
   runs once with the idempotency key `<runId>:<id>@<version>` unless
   it declares its own, and the result is recorded.
+
+Approvals live in the execution store as records of their own, next
+to the run's steps, never inside the run's state. The step's approval
+is the last one requested for its `StepKey`, and the id of the
+approval that started the step is in the step's intent.
+`callAfterApproval` never reads or changes `RunSnapshot.state`: it
+changes only the run's status, to `Waiting` and back to `Running`,
+and saves the state as it loaded it. So the state can hold any JSON
+your application owns, and your own `saveRun` never erases or alters
+a pending or decided approval (`ApprovalRunStateTest`,
+`JdbcApprovalResumeTest`).
 
 A recorded step returns its result without running the tool or the
 gate again; completed `durableStep`s are not run again either.
@@ -449,6 +462,7 @@ CREATE TABLE IF NOT EXISTS kait_approvals (
     run_id TEXT NOT NULL,
     approval_id TEXT NOT NULL,
     state TEXT NOT NULL,
+    run_version INTEGER NOT NULL,
     payload TEXT NOT NULL,
     decided_by TEXT,
     decided_at TEXT,
@@ -463,7 +477,7 @@ CREATE TABLE IF NOT EXISTS kait_schema (
 
 CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 2) ON CONFLICT (name) DO NOTHING;
+INSERT INTO kait_schema (name, version) VALUES ('execution', 3) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -492,6 +506,7 @@ CREATE TABLE IF NOT EXISTS kait_approvals (
     run_id TEXT NOT NULL,
     approval_id TEXT NOT NULL,
     state TEXT NOT NULL,
+    run_version BIGINT NOT NULL,
     payload TEXT NOT NULL,
     decided_by TEXT,
     decided_at TEXT,
@@ -506,13 +521,13 @@ CREATE TABLE IF NOT EXISTS kait_schema (
 
 CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 2) ON CONFLICT (name) DO NOTHING;
+INSERT INTO kait_schema (name, version) VALUES ('execution', 3) ON CONFLICT (name) DO NOTHING;
 ```
 
 ## Schema checks
 
 Both stores write their marker row, `('conversation', 1)` or
-`('execution', 2)`, once. Within the same transaction, after
+`('execution', 3)`, once. Within the same transaction, after
 `CREATE TABLE IF NOT EXISTS`, `createSchema()` checks two things:
 
 - Every table has the columns this version reads and writes. It
@@ -520,10 +535,13 @@ Both stores write their marker row, `('conversation', 1)` or
   or by hand, for example a runs table without `updated_at`, fails
   here and not on the first write.
 - The marker row says this release's schema version: 1 for the
-  conversation table, 2 for the execution tables. Execution version 2
+  conversation table, 3 for the execution tables. Execution version 2
   is the first whose durable step intents carry a `boundTo` hash
   ([docs/durable-steps.md](durable-steps.md#binding-a-step-to-its-input));
-  tables from an earlier alpha say 1 and are refused.
+  version 3 adds `run_version` to the approvals table, the run version
+  that requested each approval, which orders a run's approvals as
+  `callAfterApproval` reads them. Tables from an earlier alpha say 1
+  or 2 and are refused.
 
 Either failure throws `KaitConfigurationException` KAIT-E217, which
 names the table and the expected columns or version, and the

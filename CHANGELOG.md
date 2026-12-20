@@ -105,10 +105,24 @@ durableStep<BookingConfirmation>("book-room", 1, boundTo = Json.encodeToJsonElem
 ```
 
 There is no migration from records written before this change: their
-steps carry no binding and fail with KAIT-E133, and the JDBC execution
-tables are now schema version 2, so `createSchema()` refuses version 1
-tables with KAIT-E217. Finish those runs with the build that wrote
-them, then start new tables (another `tablePrefix`).
+steps carry no binding and fail with KAIT-E133, and `createSchema()`
+refuses the version 1 JDBC execution tables they live in with
+KAIT-E217. Finish those runs with the build that wrote them, then
+start new tables (another `tablePrefix`).
+
+Experimental `callAfterApproval` keeps nothing in the run's state any
+more. It used to write `{"v":1,"approvals":[...]}` there, so an
+application state of another shape failed with
+`IllegalStateException`, and an application save dropped the
+approval. Now a step's approval is the last approval record requested
+for that step, the state is never read or changed (only the run's
+status is), and any JSON your application saves there is kept. An
+`ExecutionStore` of your own must list a run's approvals in the order
+they were requested and never change them in `saveRun`;
+`ExecutionStoreContract` checks both. The JDBC execution tables are
+schema version 3, with a `run_version` column on the approvals table,
+and `createSchema()` refuses version 2 tables with KAIT-E217; there is
+no migration, as above.
 
 A write through a run scope's tool port inside `durableStep` whose
 result has outcome `Unknown` now keeps the step Started when the
@@ -295,8 +309,9 @@ store or runtime can be written against it alone.
   On a scope backed by an execution store, `durableStep` records
   intent before running and never starts a step twice, and
   `callAfterApproval` runs a write tool only after a person approved
-  that exact call, in whichever process resumes the run
-  (docs/durable-steps.md, docs/stores.md). A step whose block throws
+  that exact call, in whichever process resumes the run, keeping its
+  approvals as records of their own in the store and never in the
+  run's state (docs/durable-steps.md, docs/stores.md). A step whose block throws
   an unknown outcome (KAIT-E123) stays started, never failed, and so
   does one where a write through the scope's tool port ended Unknown,
   even when the block returns: the call throws KAIT-E123 with that
@@ -326,7 +341,8 @@ store or runtime can be written against it alone.
   (compare-and-set saves); `ExecutionStore` (run snapshots, step
   records and approvals, written with compare-and-set so a stale view
   records nothing, KAIT-E126; a finished run is never changed again,
-  and an approval of a finished run cannot be decided); `RunRegistry`, which starts a run once
+  an approval of a finished run cannot be decided, and a run's
+  approvals load in the order they were requested); `RunRegistry`, which starts a run once
   (charged to every `withBudget` around its suspending `start`)
   under a caller-chosen run id and lets observers replay its events
   from a sequence and follow it live (defaults: 1024 events per run,
