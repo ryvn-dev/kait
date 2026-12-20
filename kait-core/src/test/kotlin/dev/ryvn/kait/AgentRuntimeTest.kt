@@ -40,14 +40,14 @@ class AgentRuntimeTest {
         val model = FakeModel.scripted("hello")
         val agent = createAgent(runtime) {
             this.model = model
-            retries = 2
+            maxRetries = 2
             maxSteps = 5
             tools { readTool<RuntimeLookup>("lookup", "Lookup") { "found ${it.id}" } }
             restrictTools("office-hours") { _, _ -> ToolDecision.Allow }
         }
         val spec = assertNotNull(runtime.spec)
         assertSame(model, spec.model)
-        assertEquals(2, spec.retries)
+        assertEquals(2, spec.maxRetries)
         assertEquals(5, spec.maxSteps)
         assertEquals(listOf("lookup"), spec.tools.map { it.name })
         assertEquals(listOf("office-hours"), spec.restrictions.map { it.name })

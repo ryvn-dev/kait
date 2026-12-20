@@ -68,7 +68,7 @@ private class BookingRun(private val toolGate: CompletableDeferred<Unit>? = null
     }
     val agent = createAgent<ConfirmedIntent> {
         this.model = this@BookingRun.model
-        retries = 0
+        maxRetries = 0
         tools {
             writeTool<HotelBooking>(
                 "create_booking",

@@ -17,7 +17,7 @@ class UsageAccountingTest {
     fun usageAddedByAWrapperIsCounted() = runTest {
         val agent = createAgent {
             model = FakeModel.scripted("answer")
-            retries = 0
+            maxRetries = 0
             middleware {
                 wrapModelCall { request, handler ->
                     val response = handler(request)
@@ -32,7 +32,7 @@ class UsageAccountingTest {
     fun returnedUsageCannotHideProviderUsageInEitherField() = runTest {
         val agent = createAgent {
             model = FakeModel.scripted("answer")
-            retries = 0
+            maxRetries = 0
             middleware {
                 wrapModelCall { request, handler ->
                     handler(request).withUsage(Usage(1, 50))
@@ -49,7 +49,7 @@ class UsageAccountingTest {
             val model = FakeModel { _ -> ModelResponse(Message.Assistant("r"), Usage(1, 1)) }
             val agent = createAgent {
                 this.model = model
-                retries = 0
+                maxRetries = 0
                 maxProviderAttempts = 1000
                 middleware {
                     wrapModelCall { request, handler ->

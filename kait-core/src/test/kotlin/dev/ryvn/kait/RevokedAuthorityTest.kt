@@ -40,7 +40,7 @@ class RevokedAuthorityTest {
                 refund("o-1"), FakeStep.reply("refunded"),
                 refund("o-2"), FakeStep.reply("not refunded"),
             )
-            retries = 0
+            maxRetries = 0
             checkpointer = InMemoryCheckpointer()
             tools {
                 writeTool<RefundInput>(

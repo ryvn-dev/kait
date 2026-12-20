@@ -317,7 +317,7 @@ class AgentLoopEdgeCaseTest {
                     "ok"
                 }
             }
-            middleware { use(toolCallLimitMiddleware(limit = 1)) }
+            middleware { use(toolCallLimitMiddleware(maxToolCalls = 1)) }
         }
         val first = async { agent.invoke("a") }
         val second = async { agent.invoke("b") }
@@ -357,7 +357,7 @@ class AgentLoopEdgeCaseTest {
                 }
             }
             timeout = 10.seconds
-            retries = 0
+            maxRetries = 0
         }
         assertFailsWith<TimeoutCancellationException> { agent.invoke("hi") }
     }
@@ -484,8 +484,8 @@ class AgentLoopEdgeCaseTest {
                 if (calls == 1) throw ProviderException(503, "provider unavailable")
                 ModelResponse(Message.Assistant("done"))
             }
-            retries = 1
-            middleware { use(modelCallLimitMiddleware(limit = 1)) }
+            maxRetries = 1
+            middleware { use(modelCallLimitMiddleware(maxModelCalls = 1)) }
         }
         assertEquals("done", agent.invoke("hi").text)
         assertEquals(2, calls)

@@ -43,7 +43,7 @@ class RetriedBookingIntentTest {
 
     private fun bookingAgent(model: ChatModel, bookings: RoomBookings) = createAgent<BookingIntent> {
         this.model = model
-        retries = 0
+        maxRetries = 0
         tools {
             writeTool<BookRoom>(
                 "book_room",

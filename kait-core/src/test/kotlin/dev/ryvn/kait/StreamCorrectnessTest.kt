@@ -74,7 +74,7 @@ class StreamCorrectnessTest {
             this.model = model
             timeout = null
             modelCallTimeout = 1.seconds
-            retries = 1
+            maxRetries = 1
         }
         val error = assertFailsWith<KaitTimeoutException> { agent.invoke("Hi") }
         assertTrue(error.perModelCall)

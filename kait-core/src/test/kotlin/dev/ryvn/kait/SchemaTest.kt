@@ -159,7 +159,7 @@ class SchemaTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<ForecastInput>("forecast", "Forecast") {
                     executions.incrementAndGet()

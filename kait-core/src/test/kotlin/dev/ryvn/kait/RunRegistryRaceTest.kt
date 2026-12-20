@@ -31,7 +31,7 @@ class RunRegistryRaceTest {
         }
         return createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
         }
     }
 

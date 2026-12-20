@@ -29,7 +29,7 @@ class ExecutionTrapsTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
         }
         agent.invoke<DecodedSentiment>("Classify")
         assertTrue(
@@ -46,7 +46,7 @@ class ExecutionTrapsTest {
         var keptRequest: ToolCallRequest? = null
         val agent = createAgent {
             model = FakeModel(listOf(FakeStep.toolCall("ping"), FakeStep.reply("done")))
-            retries = 0
+            maxRetries = 0
             tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
             middleware {
                 wrapToolCall { request, handler ->
@@ -73,7 +73,7 @@ class ExecutionTrapsTest {
                     FakeStep.reply("done"),
                 ),
             )
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<PingInput>(
                     "denied", "Denied",
@@ -88,7 +88,7 @@ class ExecutionTrapsTest {
         assertEquals(1, deniedRuns.get())
         val misconfigured = createAgent {
             model = FakeModel(listOf(FakeStep.toolCall("misconfigured"), FakeStep.reply("done")))
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<PingInput>(
                     "misconfigured", "Misconfigured",
@@ -108,7 +108,7 @@ class ExecutionTrapsTest {
         var remainingHookRan = false
         val agent = createAgent {
             model = FakeModel.scripted("answer")
-            retries = 0
+            maxRetries = 0
             middleware {
                 afterAgent { state ->
                     remainingHookRan = true
@@ -143,7 +143,7 @@ class ExecutionTrapsTest {
     fun manifestLimitsIncludeRetriesAndModelCallTimeout() {
         val agent = createAgent {
             model = FakeModel.scripted("x")
-            retries = 5
+            maxRetries = 5
             modelCallTimeout = 7.seconds
         }
         val limits = agent.manifest()["limits"]!!.jsonObject

@@ -476,7 +476,7 @@ class ToolGateTest {
         var served = false
         val agent = createAgent {
             model = FakeModel(listOf(FakeStep.reply("done")))
-            retries = 0
+            maxRetries = 0
             tools { readTool<PingInput>("delete", "Delete") { _, _ -> runs.incrementAndGet(); "deleted" } }
             middleware {
                 wrapModelCall { request, handler -> handler(hideDelete(request)) }
@@ -503,7 +503,7 @@ class ToolGateTest {
         val runs = AtomicInteger(0)
         val agent = createAgent {
             model = FakeModel(listOf(FakeStep.toolCall("delete"), FakeStep.reply("done")))
-            retries = 0
+            maxRetries = 0
             throwOnToolError = true
             tools { readTool<PingInput>("delete", "Delete") { _, _ -> runs.incrementAndGet(); "deleted" } }
             middleware { wrapModelCall { request, handler -> handler(hideDelete(request)) } }
@@ -528,7 +528,7 @@ class ToolGateTest {
                     FakeStep.reply("done2"),
                 ),
             )
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<HiddenToolInput>("delete", "Delete") { _, _ ->
                     runs.incrementAndGet(); "deleted"

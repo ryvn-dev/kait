@@ -92,7 +92,7 @@ class KaitKtorTest {
             chatModule(
                 createAgent {
                     model = FakeModel.scripted("Hello from Kait.")
-                    retries = 0
+                    maxRetries = 0
                 },
             )
         }
@@ -114,7 +114,7 @@ class KaitKtorTest {
                     model = FakeModel.ofSteps(
                         FakeStep.Reply("partial", finishReason = FinishReason.Length),
                     )
-                    retries = 0
+                    maxRetries = 0
                 },
             )
         }
@@ -145,7 +145,7 @@ class KaitKtorTest {
                 agent = createAgent {
                     model = echoHistory
                     checkpointer = InMemoryCheckpointer()
-                    retries = 0
+                    maxRetries = 0
                 }
                 principalId = { call -> call.principal<UserIdPrincipal>()?.name }
             }
@@ -214,7 +214,7 @@ class KaitKtorTest {
                         FakeStep.error(ProviderException(503, "provider down")),
                         FakeStep.error(RateLimitException()),
                     )
-                    retries = 0
+                    maxRetries = 0
                 },
             )
         }
@@ -239,7 +239,7 @@ class KaitKtorTest {
                         delay(500)
                         ModelResponse(Message.Assistant("late"))
                     }
-                    retries = 0
+                    maxRetries = 0
                     timeout = 50.milliseconds
                 },
             )
@@ -263,7 +263,7 @@ class KaitKtorTest {
                         ),
                         FakeStep.Reply("Sunny in Taipei.", chunks = listOf("Sunny", " in Taipei.")),
                     )
-                    retries = 0
+                    maxRetries = 0
                     tools {
                         readTool<WeatherInput>("get_weather", "Get weather") { input ->
                             "Sunny in ${input.city}"
@@ -296,7 +296,7 @@ class KaitKtorTest {
             chatModule(
                 createAgent {
                     model = FakeModel.scripted("bad answer", "good answer")
-                    retries = 0
+                    maxRetries = 0
                     streamOnlyAcceptedText = true
                     middleware {
                         afterModel { state ->
@@ -321,7 +321,7 @@ class KaitKtorTest {
             chatModule(
                 createAgent {
                     model = FakeModel.scripted("bad", "bad", "bad")
-                    retries = 0
+                    maxRetries = 0
                     streamOnlyAcceptedText = true
                     middleware {
                         afterModel { state -> reask("no") }
@@ -343,7 +343,7 @@ class KaitKtorTest {
                     model = FakeModel.ofSteps(
                         FakeStep.error(ProviderException(503, "provider down")),
                     )
-                    retries = 0
+                    maxRetries = 0
                 },
             )
         }
@@ -371,7 +371,7 @@ class KaitKtorTest {
             chatModule(
                 createAgent {
                     this.model = model
-                    retries = 0
+                    maxRetries = 0
                 },
             )
         }
@@ -390,7 +390,7 @@ class KaitKtorTest {
                         delay(180)
                         ModelResponse(Message.Assistant("slow hello"))
                     }
-                    retries = 0
+                    maxRetries = 0
                 },
                 heartbeat = 20.milliseconds,
             )
@@ -405,7 +405,7 @@ class KaitKtorTest {
         val seen = mutableListOf<String>()
         val agent = createAgent<ChatContext> {
             model = FakeModel.scripted("hello")
-            retries = 0
+            maxRetries = 0
             middleware {
                 beforeAgent { state, context ->
                     seen += context.userId
@@ -445,11 +445,11 @@ class KaitKtorTest {
         val seen = mutableListOf<String>()
         val simple = createAgent {
             model = FakeModel.scripted("simple hello")
-            retries = 0
+            maxRetries = 0
         }
         val typed = createAgent<ChatContext> {
             model = FakeModel.scripted("typed hello")
-            retries = 0
+            maxRetries = 0
             middleware {
                 beforeAgent { state, context ->
                     seen += context.userId
@@ -485,7 +485,7 @@ class KaitKtorTest {
             install(Kait) {
                 agent = createAgent {
                     model = FakeModel.scripted("anonymous hello")
-                    retries = 0
+                    maxRetries = 0
                 }
                 allowAnonymous = true
             }
@@ -504,7 +504,7 @@ class KaitKtorTest {
                 agent = createAgent {
                     this.model = model
                     checkpointer = InMemoryCheckpointer()
-                    retries = 0
+                    maxRetries = 0
                 }
                 principalId = { call -> call.request.headers["X-User"] }
                 allowAnonymous = true
@@ -578,7 +578,7 @@ class KaitKtorTest {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall("slow_tool", buildJsonObject { put("city", "Taipei") }),
             )
-            retries = 0
+            maxRetries = 0
             timeout = 30.seconds
             tools {
                 readTool<WeatherInput>("slow_tool", "Slow tool") {

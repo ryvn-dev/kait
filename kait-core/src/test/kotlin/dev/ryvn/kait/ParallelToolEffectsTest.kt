@@ -53,7 +53,7 @@ class ParallelToolEffectsTest {
 
     private fun twoWrites(overlap: Overlap) = createAgent {
         model = oneStep("book" to "room-1", "book" to "room-2")
-        retries = 0
+        maxRetries = 0
         tools {
             writeTool<ItemInput>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }) { _ ->
                 overlap.write()
@@ -65,7 +65,7 @@ class ParallelToolEffectsTest {
     private fun writeBesideFailingRead() = createAgent {
         val writeStarted = CompletableDeferred<Unit>()
         model = oneStep("book" to "room-1", "cancel" to "room-1")
-        retries = 0
+        maxRetries = 0
         throwOnToolError = true
         tools {
             writeTool<ItemInput>(
@@ -95,7 +95,7 @@ class ParallelToolEffectsTest {
     fun `a failing read does not cancel or fail its parallel sibling reads`() = runTest {
         val agent = createAgent {
             model = oneStep("lookup" to "a", "lookup" to "bad", "lookup" to "c")
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<ItemInput>("lookup", "Look up an item") { input ->
                     if (input.item == "bad") throw IllegalStateException("lookup service down")
@@ -131,7 +131,7 @@ class ParallelToolEffectsTest {
         val overlap = Overlap()
         val agent = createAgent {
             model = oneStep("book" to "room-1", "book" to "room-2")
-            retries = 0
+            maxRetries = 0
             tools {
                 writeTool<ItemInput>(
                     "book", "Book a room",

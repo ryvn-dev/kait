@@ -213,7 +213,7 @@ class BudgetMiddlewareTest {
                 FakeStep.toolCall("ping"), FakeStep.toolCall("ping"),
                 FakeStep.toolCall("ping"), FakeStep.reply("done"),
             )
-            retries = 0
+            maxRetries = 0
             tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs++; "pong" } }
             middleware {
                 beforeModel { state -> AgentState(state.messages.toList()) }

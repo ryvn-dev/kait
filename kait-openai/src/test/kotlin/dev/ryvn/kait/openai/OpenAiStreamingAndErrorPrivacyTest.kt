@@ -375,7 +375,7 @@ class OpenAiStreamingAndErrorPrivacyTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 1
+            maxRetries = 1
             timeout = null
         }
         val events = agent.stream("hello").toList()
@@ -407,7 +407,7 @@ class OpenAiStreamingAndErrorPrivacyTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 1
+            maxRetries = 1
             timeout = null
         }
         val tokens = mutableListOf<String>()
@@ -445,7 +445,7 @@ class OpenAiStreamingAndErrorPrivacyTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 1
+            maxRetries = 1
             timeout = null
             streamOnlyAcceptedText = true
         }

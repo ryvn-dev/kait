@@ -46,12 +46,15 @@ public class AgentBuilder<C> internal constructor() {
     /** Per-provider-attempt timeout; default null, so only the run timeout bounds a call. */
     public var modelCallTimeout: Duration? = null
 
-    /** Retries of one model call on retryable provider failures; default 3, so one call makes at most 4 attempts. */
-    public var retries: Int = 3
+    /**
+     * Retries of one model call on retryable provider failures, after its first attempt; default 3, so one call makes
+     * at most 4 attempts.
+     */
+    public var maxRetries: Int = 3
 
     /**
      * Cap on provider attempts across the whole run, retries and [KaitRun.callModel] calls included; default 64.
-     * Reaching it throws [LimitExceededException] even when [retries] would allow another attempt.
+     * Reaching it throws [LimitExceededException] even when [maxRetries] would allow another attempt.
      */
     public var maxProviderAttempts: Int = 64
 
@@ -132,7 +135,7 @@ public class AgentBuilder<C> internal constructor() {
             maxParallelTools = maxParallelTools,
             timeout = timeout,
             modelCallTimeout = modelCallTimeout,
-            retries = retries,
+            maxRetries = maxRetries,
             maxProviderAttempts = maxProviderAttempts,
             temperature = temperature,
             throwOnToolError = throwOnToolError,
@@ -170,8 +173,8 @@ public class AgentSpec<C> internal constructor(
     public val timeout: Duration?,
     /** Per-provider-attempt timeout, or null. */
     public val modelCallTimeout: Duration?,
-    /** Retries of one model call on retryable provider failures. */
-    public val retries: Int,
+    /** Retries of one model call on retryable provider failures, after its first attempt. */
+    public val maxRetries: Int,
     /** Cap on provider attempts across the whole run, retries included. */
     public val maxProviderAttempts: Int,
     /** Sampling temperature, or null for the provider default. */
@@ -202,7 +205,7 @@ public class AgentSpec<C> internal constructor(
         cleanupTimeout = cleanupTimeout,
         throwOnToolError = throwOnToolError,
         restrictions = restrictions.map { it.name },
-        retries = retries,
+        retries = maxRetries,
         modelCallTimeout = modelCallTimeout,
     )
 }

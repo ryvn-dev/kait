@@ -326,7 +326,7 @@ class OpenAiWireEdgeCaseTest {
             "\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\n\n"
         val agent = createAgent {
             model = mockModel(sse)
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<RegressionCityInput>("t", "t") {
                     executed = true

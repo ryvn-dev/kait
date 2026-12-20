@@ -238,7 +238,7 @@ one line in the builder:
 |---|---|---|
 | `maxSteps` (model-call rounds per run) | 8 | `maxSteps = 20` |
 | `timeout` (whole invoke, incl. structured repair) | 120 seconds | `timeout = 30.seconds`, or `null` to disable |
-| `retries` (429 / 5xx / network, jittered backoff) | 3 | `retries = 0` to disable |
+| `maxRetries` (429 / 5xx / network, jittered backoff) | 3 | `maxRetries = 0` to disable |
 | `maxParallelTools` (concurrent reads / parallel writes per step, order preserved; writes serial by default) | 8 | `maxParallelTools = 1` for sequential reads; `parallel = true` on a write tool to overlap writes |
 | `structuredRepairAttempts` (in-loop JSON repair turns) | 1 | `structuredRepairAttempts = 0` to disable |
 | `maxReasks` (answers `afterModel` may reject per run) | 2 | `maxReasks = 0` to disable |
@@ -313,7 +313,7 @@ an injected client's own timeouts are yours to configure.
 `timeout` bounds the whole run (model calls, retries, tools, structured
 repair) and throws `KaitTimeoutException` on expiry; `modelCallTimeout`
 bounds each provider request, and one that runs over is retried;
-`retries` retries 429, 5xx, and network failures with jittered backoff.
+`maxRetries` retries 429, 5xx, and network failures with jittered backoff.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/timelimits/TimeLimits.kt#time-limits -->
 ```kotlin
@@ -783,7 +783,7 @@ validation is yours: the built-in routes also reject a blank
 Opt in to each control in the builder; [docs/production.md](docs/production.md) has the full contract.
 
 - **Budgets:** `budgetMiddleware` caps a run's tokens or cost, and `withBudget { }` caps several invokes together ([details](docs/production.md#cost-and-content-guardrails)).
-- **Call limits:** `modelCallLimitMiddleware(limit)` and `toolCallLimitMiddleware(limit)` stop runaway loops ([details](docs/production.md#advanced-middleware-hooks)).
+- **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops ([details](docs/production.md#advanced-middleware-hooks)).
 - **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](docs/production.md#cost-and-content-guardrails)).
 - **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](docs/production.md#tool-timeouts-output-limits-and-write-checks)).
 - **Run observability:** `listenerMiddleware` reports every model call, tool call, and run end to your `AgentListener` ([details](docs/production.md#run-observability)).

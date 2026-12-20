@@ -10,14 +10,14 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.createAgent
 
-/** Experimental: the built-in runtime; adds retry middleware when `retries > 0` and none is registered. */
+/** Experimental: the built-in runtime; adds retry middleware when `maxRetries > 0` and none is registered. */
 @ExperimentalKaitApi
 public object KaitRuntime : AgentRuntime {
     override val name: String = "kait"
 
     override fun <C> agent(spec: AgentSpec<C>): Agent<C> {
-        val middleware = if (spec.retries > 0 && spec.middleware.none { it is RetryMiddleware<*> }) {
-            spec.middleware + RetryMiddleware<C>(spec.retries)
+        val middleware = if (spec.maxRetries > 0 && spec.middleware.none { it is RetryMiddleware<*> }) {
+            spec.middleware + RetryMiddleware<C>(spec.maxRetries)
         } else {
             spec.middleware
         }

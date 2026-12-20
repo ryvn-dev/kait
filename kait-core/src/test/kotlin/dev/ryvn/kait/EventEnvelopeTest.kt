@@ -89,7 +89,7 @@ class EventEnvelopeTest {
                 FakeStep.toolCall("lookup"),
                 FakeStep.reply("done"),
             )
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<EnvelopeLookupInput>("lookup", "Look up") { "found" }
             }

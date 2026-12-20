@@ -216,7 +216,7 @@ class ReadmeKtorExampleTest {
             install(Kait) {
                 agent = createAgent {
                     model = FakeModel.ofSteps(FakeStep.error(ProviderException(503, "upstream detail")))
-                    retries = 0
+                    maxRetries = 0
                 }
                 principalId = { call -> call.principal<UserIdPrincipal>()?.name }
             }

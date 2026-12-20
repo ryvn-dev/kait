@@ -35,7 +35,7 @@ class HistoryCleanupAndRunEndTest {
                 ModelResponse(Message.Assistant("late"))
             }
             timeout = 100.milliseconds
-            retries = 0
+            maxRetries = 0
             middleware { afterAgent { state, end, _ -> ends += end; state } }
         }
         assertFailsWith<KaitTimeoutException> { agent.invoke("hi") }
@@ -107,7 +107,7 @@ class HistoryCleanupAndRunEndTest {
     fun `wrapper usage counts when the wrapper calls handler twice`() = runTest {
         val agent = createAgent {
             model = FakeModel { _ -> ModelResponse(Message.Assistant("r"), Usage(10, 5)) }
-            retries = 0
+            maxRetries = 0
             middleware {
                 wrapModelCall { request, handler ->
                     handler(request)

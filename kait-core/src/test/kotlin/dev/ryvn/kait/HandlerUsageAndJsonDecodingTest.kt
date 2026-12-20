@@ -23,7 +23,7 @@ class HandlerUsageAndJsonDecodingTest {
         val runs = AtomicInteger(0)
         val agent = createAgent {
             model = FakeModel(listOf(FakeStep.toolCall("ping"), FakeStep.reply("done")))
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" }
             }
@@ -44,7 +44,7 @@ class HandlerUsageAndJsonDecodingTest {
     fun hookCannotLowerUsage() = runTest {
         val agent = createAgent {
             model = FakeModel.scripted("hello")
-            retries = 0
+            maxRetries = 0
             middleware {
                 afterModel { state -> AgentState(state.messages) }
             }
@@ -57,7 +57,7 @@ class HandlerUsageAndJsonDecodingTest {
     fun hookMayAddUsage() = runTest {
         val agent = createAgent {
             model = FakeModel.scripted("hello")
-            retries = 0
+            maxRetries = 0
             middleware {
                 afterModel { state -> state.withUsage(state.usage + Usage(100, 0)) }
             }
@@ -73,7 +73,7 @@ class HandlerUsageAndJsonDecodingTest {
             model = FakeModel(
                 listOf(FakeStep.toolCall("delete"), FakeStep.reply("done")),
             )
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<PingInput>("delete", "Delete") { _, _ ->
                     runs.incrementAndGet(); "deleted"
@@ -112,7 +112,7 @@ class HandlerUsageAndJsonDecodingTest {
             model = FakeModel.scripted(
                 "Here is the result: {\"label\":\"positive\",\"score\":0.9} Hope that helps!",
             )
-            retries = 0
+            maxRetries = 0
         }
         assertEquals(0.9, agent.invoke<DecodedSentiment>("Classify").score)
     }
@@ -123,7 +123,7 @@ class HandlerUsageAndJsonDecodingTest {
             model = FakeModel.scripted(
                 "Result:\n```json\n{\"label\":\"positive\",\"score\":0.9}\n```\nDone.",
             )
-            retries = 0
+            maxRetries = 0
         }
         assertEquals("positive", agent.invoke<DecodedSentiment>("Classify").label)
     }
@@ -136,7 +136,7 @@ class HandlerUsageAndJsonDecodingTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
         }
         assertEquals(0.9, agent.invoke<DecodedSentiment>("Classify").score)
         val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
@@ -151,7 +151,7 @@ class HandlerUsageAndJsonDecodingTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
         }
         agent.invoke<DecodedSentiment>("Classify")
         val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
@@ -166,7 +166,7 @@ class HandlerUsageAndJsonDecodingTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
         }
         agent.invoke<DecodedSentiment>("Classify")
         val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
@@ -186,7 +186,7 @@ class HandlerUsageAndJsonDecodingTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
         }
         assertEquals(0.9, agent.invoke<DecodedSentiment>("Classify").score)
         val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
@@ -205,7 +205,7 @@ class HandlerUsageAndJsonDecodingTest {
         }
         val agent = createAgent {
             this.model = model
-            retries = 2
+            maxRetries = 2
             middleware {
                 repeat(3) {
                     wrapModelCall { request, handler ->

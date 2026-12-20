@@ -53,7 +53,7 @@ public class RetryMiddleware<C>(
         if (value > Duration.ZERO) return
         invalid(
             "Retry $name must be positive, but was $value",
-            "Pass a positive duration such as 200.milliseconds, or retries = 0 to turn retries off.",
+            "Pass a positive duration such as 200.milliseconds, or maxRetries = 0 to turn retries off.",
         )
     }
 
@@ -108,24 +108,27 @@ public fun <C> retryMiddleware(
 ): AgentMiddleware<C> =
     RetryMiddleware(maxRetries, initialBackoff, maxBackoff, maxRetryAfter)
 
-/** Fails the run after [limit] logical model calls. */
-public fun <C> modelCallLimitMiddleware(limit: Int): AgentMiddleware<C> =
-    ModelCallLimitMiddleware(limit)
+/**
+ * Fails the run on model call [maxModelCalls] + 1; the count includes the first call, and the built-in retries of one
+ * call do not count.
+ */
+public fun <C> modelCallLimitMiddleware(maxModelCalls: Int): AgentMiddleware<C> =
+    ModelCallLimitMiddleware(maxModelCalls)
 
-/** Fails the run after [limit] tool calls. */
-public fun <C> toolCallLimitMiddleware(limit: Int): AgentMiddleware<C> =
-    ToolCallLimitMiddleware(limit)
+/** Fails the run on tool call [maxToolCalls] + 1; the count includes the first call, and tool retries of one call do not count. */
+public fun <C> toolCallLimitMiddleware(maxToolCalls: Int): AgentMiddleware<C> =
+    ToolCallLimitMiddleware(maxToolCalls)
 
 /** Limits logical model calls per run; safe to share across runs. */
 public class ModelCallLimitMiddleware<C>(
-    /** Maximum calls allowed per run. */
-    public val limit: Int,
+    /** Most model calls allowed per run, the first included; must be positive. */
+    public val maxModelCalls: Int,
 ) : AgentMiddleware<C> {
     private val counterName = "modelCalls:" + System.identityHashCode(this)
     private val unscopedCount = AtomicInteger(0)
 
     init {
-        require(limit > 0) { "limit must be positive." }
+        require(maxModelCalls > 0) { "maxModelCalls must be positive." }
     }
 
     override suspend fun wrapModelCall(
@@ -135,10 +138,10 @@ public class ModelCallLimitMiddleware<C>(
     ): ModelResponse {
         val run = currentCoroutineContext()[KaitRun]
         val count = run?.counter(counterName) ?: unscopedCount
-        if (count.incrementAndGet() > limit) {
+        if (count.incrementAndGet() > maxModelCalls) {
             throw LimitExceededException(
-                "Model call limit of $limit reached for this run. " +
-                    "Raise modelCallLimitMiddleware(limit) or simplify the task.",
+                "Model call limit of $maxModelCalls reached for this run. " +
+                    "Raise modelCallLimitMiddleware(maxModelCalls) or simplify the task.",
             )
         }
         return handler(request)
@@ -147,14 +150,14 @@ public class ModelCallLimitMiddleware<C>(
 
 /** Limits tool calls per run; one instance is safe to share across concurrent runs. */
 public class ToolCallLimitMiddleware<C>(
-    /** Maximum calls allowed per run. */
-    public val limit: Int,
+    /** Most tool calls allowed per run, the first included; must be positive. */
+    public val maxToolCalls: Int,
 ) : AgentMiddleware<C> {
     private val counterName = "toolCalls:" + System.identityHashCode(this)
     private val unscopedCount = AtomicInteger(0)
 
     init {
-        require(limit > 0) { "limit must be positive." }
+        require(maxToolCalls > 0) { "maxToolCalls must be positive." }
     }
 
     override suspend fun wrapToolCall(
@@ -164,10 +167,10 @@ public class ToolCallLimitMiddleware<C>(
     ): ToolResult {
         val run = currentCoroutineContext()[KaitRun]
         val count = run?.counter(counterName) ?: unscopedCount
-        if (count.incrementAndGet() > limit) {
+        if (count.incrementAndGet() > maxToolCalls) {
             throw LimitExceededException(
-                "Tool call limit of $limit reached for this run. " +
-                    "Raise toolCallLimitMiddleware(limit) or simplify the task.",
+                "Tool call limit of $maxToolCalls reached for this run. " +
+                    "Raise toolCallLimitMiddleware(maxToolCalls) or simplify the task.",
             )
         }
         return handler(request)

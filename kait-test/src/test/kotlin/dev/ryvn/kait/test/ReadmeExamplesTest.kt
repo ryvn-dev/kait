@@ -284,7 +284,7 @@ class ReadmeExamplesTest {
             model = slow
             timeout = 60.seconds
             modelCallTimeout = 20.seconds
-            retries = 1
+            maxRetries = 1
         }
         val error = assertFailsWith<KaitTimeoutException> { agent.invoke("Hi") }
         assertTrue(error.perModelCall)

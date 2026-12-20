@@ -102,7 +102,7 @@ class RunRegistryTest {
         toolGate: CompletableDeferred<Unit>? = null,
     ): Agent<RegistryIntent> = createAgent<RegistryIntent> {
         this.model = model
-        retries = 0
+        maxRetries = 0
         tools {
             writeTool<RegistryBooking>(
                 "create_booking",

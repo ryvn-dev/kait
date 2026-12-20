@@ -25,7 +25,7 @@ class UnknownWriteOutcomeTest {
             FakeStep.toolCall("transfer", buildJsonObject { put("amount", 100) }),
             FakeStep.reply("done"),
         )
-        retries = 0
+        maxRetries = 0
         tools {
             writeTool<TransferInput>(
                 "transfer",
@@ -77,7 +77,7 @@ class UnknownWriteOutcomeTest {
                 FakeStep.toolCall("transfer", buildJsonObject { put("amount", 100) }),
                 FakeStep.reply("done"),
             )
-            retries = 0
+            maxRetries = 0
             tools {
                 writeTool<TransferInput>(
                     "transfer", "Transfer money",
@@ -103,7 +103,7 @@ class UnknownWriteOutcomeTest {
                 FakeStep.toolCall("transfer", buildJsonObject { put("amount", 100) }),
                 FakeStep.reply("done"),
             )
-            retries = 0
+            maxRetries = 0
             tools {
                 writeTool<TransferInput>(
                     "transfer", "Transfer money",

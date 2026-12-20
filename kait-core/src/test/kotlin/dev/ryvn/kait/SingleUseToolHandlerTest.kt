@@ -21,7 +21,7 @@ class SingleUseToolHandlerTest {
         var second: KaitException? = null
         val agent = createAgent {
             model = pingThenDone()
-            retries = 0
+            maxRetries = 0
             tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
             middleware {
                 wrapToolCall { request, handler ->
@@ -41,7 +41,7 @@ class SingleUseToolHandlerTest {
         val runs = AtomicInteger(0)
         val agent = createAgent {
             model = pingThenDone()
-            retries = 0
+            maxRetries = 0
             tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
             middleware {
                 wrapToolCall { request, handler ->
@@ -63,7 +63,7 @@ class SingleUseToolHandlerTest {
         val model = FakeModel(listOf(FakeStep.toolCall("flaky"), FakeStep.reply("done")))
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<PingInput>(
                     "flaky", "Flaky", retry = ToolRetryPolicy.Transient(3, 1.milliseconds),

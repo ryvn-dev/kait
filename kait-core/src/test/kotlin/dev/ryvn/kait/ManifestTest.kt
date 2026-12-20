@@ -28,7 +28,7 @@ class ManifestTest {
         }
         val agent = createAgent {
             model = FakeModel.scripted("x")
-            retries = 0
+            maxRetries = 0
             middleware(registered)
         }
         assertEquals("AuditMiddleware", AuditMiddleware().middlewareName)
@@ -89,7 +89,7 @@ class ManifestTest {
     fun `manifest snapshot is stable`() {
         val agent = createAgent {
             model = FakeModel.scripted("x")
-            retries = 0
+            maxRetries = 0
             timeout = null
             tools {
                 readTool<WeatherInput>("get_weather", "Get weather") { input -> "sunny" }

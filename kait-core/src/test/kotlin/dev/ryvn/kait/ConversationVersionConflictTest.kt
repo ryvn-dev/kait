@@ -48,7 +48,7 @@ class ConversationVersionConflictTest {
                 ModelResponse(Message.Assistant("booked"), Usage(1, 1), FinishReason.Stop)
             }
         }
-        retries = 0
+        maxRetries = 0
         this.checkpointer = checkpointer
         tools {
             writeTool<SeatInput>("book", "Book a seat", allow = { _, _ -> ToolDecision.Allow }) { _ ->

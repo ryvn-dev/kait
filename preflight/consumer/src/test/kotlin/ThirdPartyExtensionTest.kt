@@ -67,12 +67,12 @@ class ThirdPartyExtensionTest {
 
     private val writer = createAgent<Desk> {
         model = this@ThirdPartyExtensionTest.model
-        retries = 0
+        maxRetries = 0
     }
 
     private val publisher = createAgent<Desk> {
         model = this@ThirdPartyExtensionTest.model
-        retries = 0
+        maxRetries = 0
         tools {
             writeTool<PublishInput>(
                 "publish",
@@ -116,7 +116,7 @@ class ThirdPartyExtensionTest {
         )
         val agent = createAgent<Desk> {
             model = adapterModel
-            retries = 0
+            maxRetries = 0
             tools {
                 externalTool(
                     "create_invoice", "Create an invoice", schema,

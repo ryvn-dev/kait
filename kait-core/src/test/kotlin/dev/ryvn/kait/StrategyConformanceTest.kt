@@ -165,7 +165,7 @@ abstract class StrategyConformanceTest {
         settings: AgentBuilder<ConformanceCaller>.() -> Unit = {},
     ): StrategyOutcome = strategy.run(
         StrategySetup(model.fake, tools) {
-            retries = 0
+            maxRetries = 0
             settings()
         },
         "restock",

@@ -120,7 +120,7 @@ class RunScopeTest {
         val agent = createAgent {
             model = FakeModel.scripted("x", "y")
             maxProviderAttempts = 1
-            retries = 0
+            maxRetries = 0
         }
         assertFailsWith<LimitExceededException> {
             agent.runScope {

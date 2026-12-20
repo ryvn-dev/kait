@@ -338,7 +338,7 @@ class ReaskTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 1
+            maxRetries = 1
             middleware {
                 afterModel { state ->
                     if ((state.messages.lastOrNull() as? Message.Assistant)?.text == "bad") {

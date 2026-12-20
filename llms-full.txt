@@ -101,7 +101,7 @@ suspend fun main() {
 ## Key API
 
 - `createAgent { model; systemPrompt; tools { }; middleware { };
-  checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; retries = 3; maxProviderAttempts = 64;
+  checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; maxRetries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
   the per-run context; `agent.invoke(message, conversationId, context)`.
@@ -526,11 +526,11 @@ withTimeout inside wrapModelCall or a ChatModel implementation:
 TimeoutCancellationException is a CancellationException, is not
 retried, and leaves invoke as a cancellation.
 
-Retries (retries = 3): RateLimitException (429, waits Retry-After up
+Retries (maxRetries = 3): RateLimitException (429, waits Retry-After up
 to 60 s; retryAfter is null without one, then the normal backoff
 applies) and ProviderException with a 5xx status or no status
 (network failure, unreadable response); never other 4xx,
-cancellation, or a stream after its first chunk. Up to retries + 1
+cancellation, or a stream after its first chunk. Up to maxRetries + 1
 provider requests per model call, backoff from 200 ms doubling to at
 most 5 s, jittered; maxProviderAttempts caps requests per run
 (including KaitRun.callModel requests such as the summary call). The
@@ -539,8 +539,8 @@ modelCallLimitMiddleware and listenerMiddleware see one call (one
 listener record). use(retryMiddleware(...)) replaces it at the
 position you register it; a retry middleware wrapped inside your own
 middleware does not, and adds a second retry around the built-in
-one (set retries = 0 then). When you own a retry loop, set
-retries = 0, or each of your attempts makes up to retries + 1
+one (set maxRetries = 0 then). When you own a retry loop, set
+maxRetries = 0, or each of your attempts makes up to maxRetries + 1
 requests.
 
 ### Errors

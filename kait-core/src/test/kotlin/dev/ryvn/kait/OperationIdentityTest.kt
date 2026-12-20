@@ -35,7 +35,7 @@ class OperationIdentityTest {
                     FakeStep.reply("done"),
                 ),
             )
-            retries = 0
+            maxRetries = 0
             tools {
                 writeTool<ChargeInput>(
                     "charge", "Charge",
@@ -71,7 +71,7 @@ class OperationIdentityTest {
                 FakeStep.toolCall("charge", buildJsonObject { put("amount", 10) }),
                 FakeStep.reply("done"),
             )
-            retries = 0
+            maxRetries = 0
             tools {
                 writeTool<ChargeInput>(
                     "charge", "Charge",

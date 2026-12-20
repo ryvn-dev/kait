@@ -249,7 +249,7 @@ class ToolTimeoutMiddlewareTest {
         var runs = 0
         val agent = createAgent {
             model = lookupThenReply()
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<CityInput>("lookup", "Lookup") { _ ->
                     runs++

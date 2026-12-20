@@ -117,7 +117,7 @@ class StructuredRepairTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
         }
         assertEquals(0.9, agent.invoke<RepairSentiment>("Classify").score)
         assertEquals(2, model.requests.size)
@@ -131,7 +131,7 @@ class StructuredRepairTest {
             model = FakeModel.scripted(
                 """{"label":"positive","score":0.9,"confidence":"high"}""",
             )
-            retries = 0
+            maxRetries = 0
             structuredRepairAttempts = 0
         }
         val error = assertFailsWith<StructuredOutputException> {
@@ -149,7 +149,7 @@ class StructuredRepairTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
         }
         agent.invoke<SchemaLabel>("Classify")
         val repair = model.requests[1].messages.filterIsInstance<Message.User>().last().text
@@ -163,7 +163,7 @@ class StructuredRepairTest {
     fun wrongTypeIsASchemaFailure() = runTest {
         val agent = createAgent {
             model = FakeModel.scripted("""{"label":"positive","score":"high"}""")
-            retries = 0
+            maxRetries = 0
             structuredRepairAttempts = 0
         }
         val error = assertFailsWith<StructuredOutputException> {
@@ -180,7 +180,7 @@ class StructuredRepairTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
             structuredRepairAttempts = 0
         }
         assertEquals(0.9, agent.invoke<SchemaLabel>("Classify").score)
@@ -194,7 +194,7 @@ class StructuredRepairTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
             structuredRepairAttempts = 0
         }
         assertEquals(0.9, agent.invoke<SchemaLabel>("Classify").score)

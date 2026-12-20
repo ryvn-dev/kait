@@ -21,7 +21,7 @@ class RegeneratedAnswerTest {
         )
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
             tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
             middleware {
                 wrapModelCall { request, handler ->
@@ -40,7 +40,7 @@ class RegeneratedAnswerTest {
         val runs = AtomicInteger(0)
         val agent = createAgent {
             model = FakeModel(listOf(FakeStep.toolCall("ping"), FakeStep.reply("accepted")))
-            retries = 0
+            maxRetries = 0
             tools { readTool<PingInput>("ping", "Ping") { _, _ -> runs.incrementAndGet(); "pong" } }
             middleware {
                 wrapModelCall { request, handler ->
@@ -57,7 +57,7 @@ class RegeneratedAnswerTest {
     fun `a regenerated answer counts both provider responses`() = runTest {
         val agent = createAgent {
             model = FakeModel(listOf(FakeStep.reply("rejected answer"), FakeStep.reply("better answer")))
-            retries = 0
+            maxRetries = 0
             middleware {
                 wrapModelCall { request, handler ->
                     val first = handler(request)
@@ -74,7 +74,7 @@ class RegeneratedAnswerTest {
     fun `regenerating with streamOnlyAcceptedText releases only the returned text`() = runTest {
         val agent = createAgent {
             model = FakeModel(listOf(FakeStep.reply("rejected answer"), FakeStep.reply("better answer")))
-            retries = 0
+            maxRetries = 0
             streamOnlyAcceptedText = true
             middleware {
                 wrapModelCall { request, handler ->

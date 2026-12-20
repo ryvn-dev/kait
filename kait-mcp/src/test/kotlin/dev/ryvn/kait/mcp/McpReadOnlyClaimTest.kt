@@ -61,7 +61,7 @@ class McpReadOnlyClaimTest {
         }
         val agent = createAgent<Tenant> {
             model = FakeModel.ofSteps(exportCall(), FakeStep.reply("denied"))
-            retries = 0
+            maxRetries = 0
             tools { addAll(imported) }
         }
 
@@ -82,7 +82,7 @@ class McpReadOnlyClaimTest {
         }
         val agent = createAgent<Tenant> {
             model = FakeModel.ofSteps(exportCall(), FakeStep.reply("denied"))
-            retries = 0
+            maxRetries = 0
             tools { addAll(imported) }
             restrictTools("tenant data policy") { request, tenant ->
                 if (request.name == "export_customers" && tenant.id != "internal") {

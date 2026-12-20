@@ -8,15 +8,15 @@ budgets, guardrails, tool limits, listeners, and summarization. The
 ## Time limits and retries
 
 The [README](../README.md#time-limits-and-retries) shows how to set
-`timeout`, `modelCallTimeout`, and `retries`; this is what each one does.
+`timeout`, `modelCallTimeout`, and `maxRetries`; this is what each one does.
 
 | | Behaviour |
 |---|---|
 | `timeout` | One deadline for the whole run, from waiting for a busy `conversationId` to saving history: every model call, retry, tool, and structured repair. On expiry the run throws `KaitTimeoutException`; `afterAgent` cleanup still runs first, so the call can return up to `cleanupTimeout` later. |
 | Retried errors | `RateLimitException` (429; waits `Retry-After` when the provider sent a readable one, at most 60 s, otherwise the normal backoff) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, cancellation, or a stream after its first `Token` (held text under `streamOnlyAcceptedText` can still retry). |
-| Count | `retries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run, including requests made through `KaitRun.callModel` such as the summary call. |
-| Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. Only a retry middleware registered directly replaces it: one wrapped inside your own middleware adds a second retry around the built-in one, so set `retries = 0` then. |
-| Your own retry loop | Set `retries = 0`, or each attempt of your loop makes up to `retries + 1` provider requests. |
+| Count | `maxRetries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run, including requests made through `KaitRun.callModel` such as the summary call. |
+| Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. Only a retry middleware registered directly replaces it: one wrapped inside your own middleware adds a second retry around the built-in one, so set `maxRetries = 0` then. |
+| Your own retry loop | Set `maxRetries = 0`, or each attempt of your loop makes up to `maxRetries + 1` provider requests. |
 
 `modelCallTimeout` bounds each provider request. On a stream it
 bounds the wait for the provider's next chunk, not the time your
@@ -34,7 +34,7 @@ A model call made by middleware or a tool during a run, such as a
 judge model asked by a guardrail, goes through
 `currentCoroutineContext()[KaitRun]!!.callModel(request)` (experimental).
 It may use any model instance. The agent's `modelCallTimeout`,
-`retries`, `maxProviderAttempts` and `withBudget` apply to it,
+`maxRetries`, `maxProviderAttempts` and `withBudget` apply to it,
 `providerAttempts` counts it, and its usage is added to the run usage
 that `budgetMiddleware` checks. Your `wrapModelCall` middleware does
 not run on it, so an output guardrail that asks a judge does not
@@ -154,12 +154,12 @@ Lower-level types a reusable middleware may meet:
 
 Built-in middleware ships as factory functions, each tied to a
 production need: `retryMiddleware()` (429/5xx/network retries with
-jittered backoff — already on by default via `retries`; never
+jittered backoff — already on by default via `maxRetries`; never
 replays a stream after its first `Token`),
-`modelCallLimitMiddleware(limit)` (cost guardrail; counts every
+`modelCallLimitMiddleware(maxModelCalls)` (cost guardrail; counts every
 logical model call per run; built-in retries repeat
 only the provider call inside it, capped by `maxProviderAttempts`), and
-`toolCallLimitMiddleware(limit)` (runaway-loop guardrail; counted
+`toolCallLimitMiddleware(maxToolCalls)` (runaway-loop guardrail; counted
 per run, so one shared instance is safe across concurrent
 requests). Register them with `middleware { use(retryMiddleware()) }`.
 Budgets, guardrails, tool limits, write checks, listeners, and
@@ -261,7 +261,7 @@ you assemble the modules yourself. Their exceptions, `GuardrailTripwireException
 | `toolTimeoutMiddleware(timeout, perTool)` | `kait-middleware` | `onTimeout = ErrorResult` | error result the model sees, or `ToolTimeoutException` |
 | `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result |
 | `listenerMiddleware(listener)` | `kait-middleware` | — | observes only |
-| `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`; the run's `retries` and `modelCallTimeout` | older history replaced by one summary |
+| `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`; the run's `maxRetries` and `modelCallTimeout` | older history replaced by one summary |
 
 ### Cost and content guardrails
 
@@ -458,7 +458,7 @@ comes from the model you pass explicitly; it is never streamed as
 tokens, its usage is added to the run, and the compacted history is
 what the checkpointer saves. A summary call that fails fails the run
 and leaves stored history untouched. The summary call goes through
-`KaitRun.callModel`, so the agent's `retries`, `modelCallTimeout`,
+`KaitRun.callModel`, so the agent's `maxRetries`, `modelCallTimeout`,
 `maxProviderAttempts` and `withBudget` apply and `providerAttempts`
 counts it; an attempt over `modelCallTimeout` is retried, then the
 run throws `KaitTimeoutException` with `perModelCall = true`. If the kept messages alone are

@@ -113,7 +113,7 @@ class ContractTest {
         )
         val agent = createAgent {
             model = fake
-            retries = 1
+            maxRetries = 1
             tools {
                 readTool<ContractInput>("get_weather", "Get weather") { "sunny" }
             }
@@ -141,7 +141,7 @@ class ContractTest {
         )
         val agent = createAgent {
             model = fake
-            retries = 5
+            maxRetries = 5
             maxProviderAttempts = 2
         }
         assertFailsWith<LimitExceededException> { agent.invoke("hi") }

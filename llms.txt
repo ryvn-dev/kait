@@ -98,7 +98,7 @@ suspend fun main() {
 ## Key API
 
 - `createAgent { model; systemPrompt; tools { }; middleware { };
-  checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; retries = 3; maxProviderAttempts = 64;
+  checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; maxRetries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
   the per-run context; `agent.invoke(message, conversationId, context)`.
@@ -140,7 +140,7 @@ suspend fun main() {
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no
   second compaction in a run while still over the trigger; its
   request goes through `KaitRun.callModel`, so the run's
-  `modelCallTimeout`, `retries`, `maxProviderAttempts` and budget
+  `modelCallTimeout`, `maxRetries`, `maxProviderAttempts` and budget
   apply). Tool
   limits act at the tool boundary. Budget is in kait-core; the
   others need the `kait-middleware` artifact.
@@ -148,7 +148,7 @@ suspend fun main() {
   guardrail, any model instance) uses
   `currentCoroutineContext()[KaitRun]!!.callModel(request)`
   (experimental): usage, budget, provider attempts, `modelCallTimeout`
-  and `retries` count; other `wrapModelCall` middleware does not run.
+  and `maxRetries` count; other `wrapModelCall` middleware does not run.
   A direct `ChatModel.complete` call is not metered; after the run
   ends `callModel` throws KAIT-E125.
 - Whether a tool call may run is decided in the core gate, never by
@@ -201,10 +201,10 @@ suspend fun main() {
   network failure, then `KaitTimeoutException` with `perModelCall`).
 - Retries: `RateLimitException` (429, honours Retry-After up to 60 s;
   `retryAfter` is null without one, then the normal backoff applies)
-  and `ProviderException` with 5xx or no status; up to `retries + 1`
+  and `ProviderException` with 5xx or no status; up to `maxRetries + 1`
   provider requests per model call. The built-in retry is the
   innermost `wrapModelCall`, so hooks and listeners see one model
-  call. Set `retries = 0` when you own the retry loop.
+  call. Set `maxRetries = 0` when you own the retry loop.
 - Middleware surprises: tokens stream before `wrapModelCall` and
   `afterModel` see the response unless
   `streamOnlyAcceptedText = true` (an `afterAgent` rewrite is

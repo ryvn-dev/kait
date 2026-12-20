@@ -27,7 +27,7 @@ class RunEndTest {
 
         val bad = createAgent {
             model = FakeModel(listOf(FakeStep.Error(ProviderException(500, "down"))))
-            retries = 0
+            maxRetries = 0
             middleware { afterAgent { state, end, _ -> ends += end; state } }
         }
         assertFailsWith<ProviderException> { bad.invoke("hi") }

@@ -243,7 +243,7 @@ class SummarizationMiddlewareTest {
             this.model = model
             checkpointer = store
             timeout = null
-            retries = 0
+            maxRetries = 0
             modelCallTimeout = 1.seconds
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }

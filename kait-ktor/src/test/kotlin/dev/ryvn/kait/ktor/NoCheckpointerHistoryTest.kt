@@ -35,7 +35,7 @@ class NoCheckpointerHistoryTest {
             install(Kait) {
                 agent = createAgent {
                     this.model = model
-                    retries = 0
+                    maxRetries = 0
                 }
                 principalId = { call -> call.request.headers["X-User"] }
             }

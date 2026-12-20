@@ -141,7 +141,7 @@ class MiddlewareModelCallAccountingTest {
             this.model = model
             checkpointer = store
             timeout = null
-            retries = 0
+            maxRetries = 0
             modelCallTimeout = 1.seconds
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
@@ -159,7 +159,7 @@ class MiddlewareModelCallAccountingTest {
         val agent = createAgent {
             this.model = model
             checkpointer = store
-            retries = 0
+            maxRetries = 0
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
         val error = assertFailsWith<ProviderException> { agent.invoke("u4", conversationId = "t1") }

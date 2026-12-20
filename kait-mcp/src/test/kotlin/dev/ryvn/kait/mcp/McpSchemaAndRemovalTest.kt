@@ -144,7 +144,7 @@ class McpSchemaAndRemovalTest {
                 FakeStep.toolCall("vanished"),
                 FakeStep.reply("recovered"),
             )
-            retries = 0
+            maxRetries = 0
             tools { addAll(imported) }
         }
         val result = agent.invoke("go")

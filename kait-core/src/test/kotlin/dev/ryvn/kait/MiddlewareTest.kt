@@ -198,7 +198,7 @@ class MiddlewareTest {
             tools {
                 readTool<WeatherInput>("loop", "Loops") { "again" }
             }
-            middleware { use(ModelCallLimitMiddleware(limit = 2)) }
+            middleware { use(ModelCallLimitMiddleware(maxModelCalls = 2)) }
         }
         assertFailsWith<LimitExceededException> { agent.invoke("Go") }
     }
@@ -215,7 +215,7 @@ class MiddlewareTest {
             tools {
                 readTool<WeatherInput>("loop", "Loops") { "again" }
             }
-            middleware { use(ToolCallLimitMiddleware(limit = 1)) }
+            middleware { use(ToolCallLimitMiddleware(maxToolCalls = 1)) }
         }
         assertFailsWith<LimitExceededException> { agent.invoke("Go") }
     }
@@ -249,7 +249,7 @@ class MiddlewareTest {
         val direct = failingThenOk()
         val replaced = createAgent {
             model = direct
-            retries = 1
+            maxRetries = 1
             middleware { use(retryMiddleware(maxRetries = 1, initialBackoff = 1.milliseconds)) }
         }
         assertFailsWith<ProviderException> { replaced.invoke("go") }
@@ -266,7 +266,7 @@ class MiddlewareTest {
         val nested = failingThenOk()
         val doubled = createAgent {
             model = nested
-            retries = 1
+            maxRetries = 1
             middleware { use(wrapped) }
         }
         val result = doubled.invoke("go")

@@ -53,7 +53,7 @@ class RunDeadlineTest {
             FakeStep.toolCall("create_order", buildJsonObject { put("item", "salt") }),
             FakeStep.reply("done"),
         )
-        retries = 0
+        maxRetries = 0
         this.timeout = timeout
         middleware { use(ends) }
         tools {
@@ -69,7 +69,7 @@ class RunDeadlineTest {
 
     private fun scopeAgent(timeout: Duration? = 5.seconds) = createAgent {
         model = FakeModel { _ -> hang() }
-        retries = 0
+        maxRetries = 0
         this.timeout = timeout
     }
 
@@ -120,7 +120,7 @@ class RunDeadlineTest {
                 if (calls == 1) delay(3.seconds) else hang()
                 ModelResponse(Message.Assistant("done"), Usage(1, 1))
             }
-            retries = 0
+            maxRetries = 0
             timeout = 60.seconds
         }
         timesOutAt(5_000) {
@@ -137,7 +137,7 @@ class RunDeadlineTest {
     fun `a nested run whose own timeout is shorter still times out on its own and the scope continues`() = runTest {
         val executor = createAgent {
             model = FakeModel { _ -> hang() }
-            retries = 0
+            maxRetries = 0
             timeout = 1.seconds
         }
         val start = testScheduler.currentTime

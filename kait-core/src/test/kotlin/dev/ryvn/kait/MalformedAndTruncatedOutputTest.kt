@@ -208,7 +208,7 @@ class MalformedAndTruncatedOutputTest {
         }
         val agent = createAgent {
             model = failingModel
-            retries = 0
+            maxRetries = 0
         }
         val events = mutableListOf<AgentEvent>()
         val error = assertFailsWith<ProviderException> {

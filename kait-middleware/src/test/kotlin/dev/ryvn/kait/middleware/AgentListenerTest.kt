@@ -189,7 +189,7 @@ class AgentListenerTest {
         val recorder = Recorder<Unit>()
         val agent = createAgent {
             model = FakeModel.ofSteps(FakeStep.error(ProviderException(400, "bad request")))
-            retries = 0
+            maxRetries = 0
             middleware { use(listenerMiddleware(recorder, testTimeSource)) }
         }
         val error = assertFailsWith<ProviderException> { agent.invoke("go") }
@@ -213,7 +213,7 @@ class AgentListenerTest {
         }
         val agent = createAgent {
             model = FakeModel.ofSteps(FakeStep.error(ProviderException(400, "bad request")))
-            retries = 0
+            maxRetries = 0
             middleware { use(listenerMiddleware(listener, testTimeSource)) }
         }
         val error = assertFailsWith<ProviderException> { agent.invoke("go") }
@@ -430,7 +430,7 @@ class AgentListenerTest {
                 ModelResponse(Message.Assistant("late"))
             }
             timeout = 100.milliseconds
-            retries = 0
+            maxRetries = 0
             middleware { use(listenerMiddleware(recorder, testTimeSource)) }
         }
         assertFailsWith<KaitTimeoutException> { agent.invoke("go") }

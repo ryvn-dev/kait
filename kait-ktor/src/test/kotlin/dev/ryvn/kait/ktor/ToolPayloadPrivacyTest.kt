@@ -28,7 +28,7 @@ class ToolPayloadPrivacyTest {
             FakeStep.toolCall("lookup", buildJsonObject { put("secret", "arg-secret") }),
             FakeStep.Reply("done"),
         )
-        retries = 0
+        maxRetries = 0
         tools {
             readTool<PrivacyInput>("lookup", "Lookup") { _, _ -> "result-secret" }
         }

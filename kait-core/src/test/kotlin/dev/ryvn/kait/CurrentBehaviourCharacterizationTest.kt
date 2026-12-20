@@ -42,7 +42,7 @@ class CurrentBehaviourCharacterizationTest {
                 FakeStep.toolCall("charge", buildJsonObject { put("value", "x") }),
                 FakeStep.reply("done"),
             )
-            retries = 0
+            maxRetries = 0
             tools {
                 writeTool<CharacterizationInput>(
                     "charge",
@@ -67,7 +67,7 @@ class CurrentBehaviourCharacterizationTest {
         }
         val agent = createAgent {
             this.model = model
-            retries = 0
+            maxRetries = 0
             timeout = 100.milliseconds
         }
         assertFailsWith<KaitTimeoutException> { agent.invoke("first") }

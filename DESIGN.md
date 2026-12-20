@@ -699,7 +699,7 @@ Every model call made during a run goes through one metered path.
 Middleware and tools call another model with `KaitRun.callModel`
 (experimental), whatever the model instance: the call takes the same
 terminal as the agent's own calls, so provider attempts, the budget
-scope, `modelCallTimeout` and `retries` apply, and its usage is added
+scope, `modelCallTimeout` and `maxRetries` apply, and its usage is added
 to the run usage before the next hook or check reads it. It skips the
 other `wrapModelCall` middleware, so an output guardrail that asks a
 judge model does not re-enter itself and `modelCallLimitMiddleware`

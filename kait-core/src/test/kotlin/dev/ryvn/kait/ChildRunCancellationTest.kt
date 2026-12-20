@@ -35,7 +35,7 @@ class ChildRunCancellationTest {
                     childCancelled.complete(Unit)
                 }
             }
-            retries = 0
+            maxRetries = 0
         }
         val parentModel = FakeModel.ofSteps(
             FakeStep.toolCall("delegate", buildJsonObject { put("task", "research") }),
@@ -43,7 +43,7 @@ class ChildRunCancellationTest {
         )
         val parent = createAgent {
             model = parentModel
-            retries = 0
+            maxRetries = 0
             tools {
                 readTool<DelegateInput>("delegate", "Delegate to a child agent") { input ->
                     child.invoke(input.task).text

@@ -50,7 +50,7 @@ class CompletionAfterCommitTest {
     private fun ApplicationTestBuilder.serve(runEnds: MutableList<RunEnd> = CopyOnWriteArrayList()) {
         val agent = createAgent {
             model = FakeModel.scripted("Booked.")
-            retries = 0
+            maxRetries = 0
             checkpointer = FinalCommitFails()
             middleware {
                 afterAgent { state, end, _ ->

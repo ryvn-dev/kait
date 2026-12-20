@@ -193,12 +193,12 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `summarizationMiddleware(model, triggerTokens)` (explicit model;
   no second compaction in a run while still over the trigger; its
   request goes through `KaitRun.callModel`, so the run's usage,
-  budget, `maxProviderAttempts`, `modelCallTimeout` and `retries`
+  budget, `maxProviderAttempts`, `modelCallTimeout` and `maxRetries`
   apply). One instance is safe to share; keep per-run state in `KaitRun`.
 - A model call made by middleware or a tool during a run goes through
   `currentCoroutineContext()[KaitRun]!!.callModel(request)` (experimental),
   any model instance: usage, budget, provider attempts, `modelCallTimeout`
-  and `retries` count; `wrapModelCall` middleware does not run on it.
+  and `maxRetries` count; `wrapModelCall` middleware does not run on it.
   A direct `ChatModel.complete` call is not metered. After the run ends
   it fails with KAIT-E125.
 - Hook state is honored: `afterModel` rewrites control result text
@@ -237,7 +237,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   invoke including structured repair, surfacing as
   `KaitTimeoutException`; optional `modelCallTimeout` bounds each
   provider attempt (`exception.perModelCall`), at most
-  `retries + 1` attempts per round; 3 retries on 429/5xx/network with
+  `maxRetries + 1` attempts per round; 3 retries on 429/5xx/network with
   jittered backoff; maxSteps 8 rounds). The default provider HTTP
   client has no engine request timeout, so the invoke timeout
   governs. Override in the builder only with a reason.
