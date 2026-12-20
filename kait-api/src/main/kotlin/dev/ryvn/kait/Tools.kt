@@ -18,9 +18,9 @@ public sealed interface ToolRetryPolicy {
      * A write tool needs a declared idempotency key for this policy (KAIT-E209). Denials, configuration errors,
      * argument errors, an [UnknownToolOutcomeException] the handler throws, cancellation and fatal JVM errors
      * are never retried. A write whose last attempt failed with anything but a [ToolException] ends
-     * [ToolCallOutcome.Unknown] (KAIT-E123).
+     * [ToolCallOutcome.Unknown] (KAIT-E123). A plain class: changed copies come from the `with` functions.
      */
-    public data class Transient(
+    public class Transient(
         /** Maximum attempts including the first; default 3. A value of 1 or less throws IllegalArgumentException. */
         public val maxAttempts: Int = 3,
         /**
@@ -35,6 +35,19 @@ public sealed interface ToolRetryPolicy {
                     "use ToolRetryPolicy.Never for a single attempt."
             }
         }
+
+        /** Returns a copy with [maxAttempts] replaced; 1 or less throws IllegalArgumentException. */
+        public fun withMaxAttempts(maxAttempts: Int): Transient = Transient(maxAttempts, initialBackoff)
+
+        /** Returns a copy with [initialBackoff] replaced. */
+        public fun withInitialBackoff(initialBackoff: Duration): Transient = Transient(maxAttempts, initialBackoff)
+
+        override fun equals(other: Any?): Boolean =
+            other is Transient && maxAttempts == other.maxAttempts && initialBackoff == other.initialBackoff
+
+        override fun hashCode(): Int = listOf(maxAttempts, initialBackoff).hashCode()
+
+        override fun toString(): String = "Transient(maxAttempts=$maxAttempts, initialBackoff=$initialBackoff)"
     }
 }
 

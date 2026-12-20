@@ -35,13 +35,19 @@ public interface ContentPart {
     public fun payload(): JsonObject
 }
 
-/** Plain-text content part; the text also stays in the message `text` field. */
-public data class TextContentPart(
+/** Plain-text content part; the text also stays in the message `text` field. A plain class, so a field can be added later. */
+public class TextContentPart(
     /** Text carried by this part. */
     public val text: String,
 ) : ContentPart {
     override val type: String get() = "text"
     override fun payload(): JsonObject = buildJsonObject { put("text", text) }
+
+    override fun equals(other: Any?): Boolean = other is TextContentPart && text == other.text
+
+    override fun hashCode(): Int = text.hashCode()
+
+    override fun toString(): String = "TextContentPart(text=$text)"
 }
 
 /** A content part whose [type] this code does not know; preserved verbatim. */

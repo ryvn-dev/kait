@@ -1110,9 +1110,6 @@ public final class dev/ryvn/kait/StructuredResult {
 
 public final class dev/ryvn/kait/TextContentPart : dev/ryvn/kait/ContentPart {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/TextContentPart;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/TextContentPart;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/TextContentPart;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getText ()Ljava/lang/String;
 	public fun getType ()Ljava/lang/String;
@@ -1241,9 +1238,6 @@ public final class dev/ryvn/kait/ToolDecision$Allow : dev/ryvn/kait/ToolDecision
 
 public final class dev/ryvn/kait/ToolDecision$Deny : dev/ryvn/kait/ToolDecision {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/ToolDecision$Deny;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/ToolDecision$Deny;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolDecision$Deny;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getReason ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -1305,15 +1299,13 @@ public final class dev/ryvn/kait/ToolRetryPolicy$Transient : dev/ryvn/kait/ToolR
 	public fun <init> ()V
 	public synthetic fun <init> (IJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2-UwyO8pc ()J
-	public final fun copy-HG0u8IE (IJ)Ldev/ryvn/kait/ToolRetryPolicy$Transient;
-	public static synthetic fun copy-HG0u8IE$default (Ldev/ryvn/kait/ToolRetryPolicy$Transient;IJILjava/lang/Object;)Ldev/ryvn/kait/ToolRetryPolicy$Transient;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getInitialBackoff-UwyO8pc ()J
 	public final fun getMaxAttempts ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withInitialBackoff-LRDsOJo (J)Ldev/ryvn/kait/ToolRetryPolicy$Transient;
+	public final fun withMaxAttempts (I)Ldev/ryvn/kait/ToolRetryPolicy$Transient;
 }
 
 public final class dev/ryvn/kait/ToolSpec {

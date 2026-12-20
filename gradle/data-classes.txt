@@ -9,14 +9,11 @@
 # use dots.
 
 # Content parts: the type and payload are the part itself.
-dev.ryvn.kait.TextContentPart
 dev.ryvn.kait.UnknownContentPart
 
 # Cases of sealed types whose fields are the case itself.
 dev.ryvn.kait.RunEnd.Completed
 dev.ryvn.kait.RunEnd.Failed
-dev.ryvn.kait.ToolDecision.Deny
-dev.ryvn.kait.ToolRetryPolicy.Transient
 dev.ryvn.kait.middleware.GuardrailResult.Tripwire
 dev.ryvn.kait.test.FakeStep.Error
 dev.ryvn.kait.test.FakeStep.Reply

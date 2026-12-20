@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class PublicValueTypesTest {
     private val messages = listOf<Message>(Message.User("hi"))
@@ -286,6 +288,26 @@ class PublicValueTypesTest {
             listOf("run-1:0", "run-1:1", "run-1:2", "run-1:3"),
             listOf(started, finished, custom, completed).map { it.eventId },
         )
+    }
+
+    @Test
+    fun `ToolRetryPolicy Transient keeps value semantics and each with function changes one field`() {
+        val base = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 200.milliseconds)
+        assertValueContract(
+            base,
+            same = ToolRetryPolicy.Transient(),
+            variants = mapOf(
+                "maxAttempts" to base.withMaxAttempts(4),
+                "initialBackoff" to base.withInitialBackoff(1.seconds),
+            ),
+        )
+        kotlin.test.assertFailsWith<IllegalArgumentException> { base.withMaxAttempts(1) }
+    }
+
+    @Test
+    fun `one-field decisions and parts keep value semantics`() {
+        assertValueContract(ToolDecision.Deny("no"), same = ToolDecision.Deny("no"), variants = mapOf("reason" to ToolDecision.Deny("later")))
+        assertValueContract(TextContentPart("hi"), same = TextContentPart("hi"), variants = mapOf("text" to TextContentPart("other")))
     }
 
     @Test
