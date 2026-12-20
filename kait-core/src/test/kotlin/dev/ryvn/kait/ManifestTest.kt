@@ -10,9 +10,41 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 class ManifestTest {
+    private class AuditMiddleware : AgentMiddleware<Unit>
+
+    @Test
+    fun `middlewareName defaults to the class name and the manifest numbers repeated names`() {
+        val registered: MiddlewareBuilder<Unit>.() -> Unit = {
+            use(AuditMiddleware())
+            use(AuditMiddleware())
+            use(object : AgentMiddleware<Unit> {})
+            beforeModel { state -> state }
+            beforeModel { state -> state }
+            use(object : AgentMiddleware<Unit> { override val middlewareName: String = "named" })
+        }
+        val agent = createAgent {
+            model = FakeModel.scripted("x")
+            retries = 0
+            middleware(registered)
+        }
+        assertEquals("AuditMiddleware", AuditMiddleware().middlewareName)
+        assertEquals(
+            listOf("AuditMiddleware", "AuditMiddleware#2", "custom", "beforeModel", "beforeModel#2", "named"),
+            agent.manifest()["middleware"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content },
+        )
+    }
+
+    @Test
+    fun `every builder carries the KaitDsl marker`() {
+        listOf(AgentBuilder::class.java, MiddlewareBuilder::class.java, ToolsBuilder::class.java).forEach {
+            assertTrue(it.isAnnotationPresent(KaitDsl::class.java), it.name)
+        }
+    }
+
     @Test
     fun `manifest describes tools middleware provider and limits`() {
         val agent = createAgent<Caller> {

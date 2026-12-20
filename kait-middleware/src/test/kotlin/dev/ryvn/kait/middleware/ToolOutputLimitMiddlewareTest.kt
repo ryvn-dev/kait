@@ -78,6 +78,24 @@ class ToolOutputLimitMiddlewareTest {
     }
 
     @Test
+    fun `Truncate is the default overflow behaviour`() = runTest {
+        val defaulted = lookupThenReply()
+        val explicit = lookupThenReply()
+        for ((model, limit) in listOf(
+            defaulted to toolOutputLimitMiddleware<Unit>(12),
+            explicit to toolOutputLimitMiddleware<Unit>(12, onOverflow = ToolOutputOverflow.Truncate),
+        )) {
+            createAgent {
+                this.model = model
+                tools { readTool<CityInput>("lookup", "Lookup") { "0123456789".repeat(5) } }
+                middleware { use(limit) }
+            }.invoke("go")
+        }
+        assertEquals(lastToolResult(explicit), lastToolResult(defaulted))
+        assertEquals(truncated("012345678901", 50), lastToolResult(defaulted).text)
+    }
+
+    @Test
     fun `truncation does not split a surrogate pair`() = runTest {
         val model = lookupThenReply()
         val agent = createAgent {

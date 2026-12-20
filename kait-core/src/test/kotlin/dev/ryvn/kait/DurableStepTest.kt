@@ -64,6 +64,9 @@ class DurableStepTest {
             }
         }
         assertEquals("KAIT-E127", failure.code)
+        assertEquals("run-3", failure.runId)
+        assertEquals(StepKey("pay", 1), failure.step)
+        assertEquals("declined", failure.recordedMessage)
         assertEquals(1, runs)
     }
 

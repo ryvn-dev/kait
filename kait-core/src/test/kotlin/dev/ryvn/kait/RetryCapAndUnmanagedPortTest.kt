@@ -61,6 +61,28 @@ class RetryCapAndUnmanagedPortTest {
         }
     }
 
+    @Test
+    fun `providerAttemptCount counts the run's attempts, retries included`() = runTest {
+        var calls = 0
+        val seen = mutableListOf<Int>()
+        val agent = dev.ryvn.kait.core.createAgent {
+            model = FakeModel { _ ->
+                calls++
+                if (calls == 1) throw ProviderException(503, "busy")
+                ModelResponse(Message.Assistant("done"), Usage(1, 1))
+            }
+            middleware {
+                afterAgent { state ->
+                    seen += kotlinx.coroutines.currentCoroutineContext()[KaitRun]!!.providerAttemptCount()
+                    state
+                }
+            }
+        }
+        val result = agent.invoke("go")
+        assertEquals(listOf(2), seen)
+        assertEquals(2, result.providerAttempts)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `maxBackoff caps the exponential delay`() = runTest {

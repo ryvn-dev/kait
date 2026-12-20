@@ -427,6 +427,20 @@ class KaitKtorTest {
     }
 
     @Test
+    fun `KaitConfig agent reads only a plain agent and the last setting wins`() {
+        val plain = createAgent { model = FakeModel.scripted("plain") }
+        val typed = createAgent<ChatContext> { model = FakeModel.scripted("typed") }
+        val config = KaitConfig()
+        assertNull(config.agent)
+        config.agent = plain
+        assertEquals(plain, config.agent)
+        config.agentWithContext(typed) { ChatContext("alice") }
+        assertNull(config.agent)
+        config.agent = plain
+        assertEquals(plain, config.agent)
+    }
+
+    @Test
     fun `explicit route overloads serve simple and typed agents`() = testApplication {
         val seen = mutableListOf<String>()
         val simple = createAgent {

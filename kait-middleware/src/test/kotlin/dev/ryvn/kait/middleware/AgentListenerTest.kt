@@ -244,6 +244,25 @@ class AgentListenerTest {
         assertEquals("sink down", error.message)
     }
 
+    @Test
+    fun `Continue is the default listener failure behaviour`() = runTest {
+        val listener = object : AgentListener<Unit> {
+            override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
+                throw IllegalStateException("sink down")
+            }
+        }
+        for (listening in listOf(
+            listenerMiddleware(listener, testTimeSource),
+            listenerMiddleware(listener, testTimeSource, onListenerFailure = ListenerFailureBehavior.Continue),
+        )) {
+            val agent = createAgent {
+                model = FakeModel.scripted("Hello.")
+                middleware { use(listening) }
+            }
+            assertEquals("Hello.", agent.invoke("go").text)
+        }
+    }
+
     private class ThrowingListener<C>(
         private val callback: String,
         private val error: () -> Exception,

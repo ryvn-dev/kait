@@ -183,6 +183,18 @@ class ResponsesApiTest {
     }
 
     @Test
+    fun `incomplete content filter maps to CONTENT_FILTER`() = runBlocking {
+        val body = "{\"status\":\"incomplete\",\"incomplete_details\":" +
+            "{\"reason\":\"content_filter\"},\"output\":[{\"type\":\"message\"," +
+            "\"content\":[{\"type\":\"output_text\",\"text\":\"partial\"}]}]," +
+            "\"usage\":{\"input_tokens\":5,\"output_tokens\":3}}"
+        val model = mockModel(body)
+        val response = model.complete(request(model))
+        assertEquals("partial", response.message.text)
+        assertEquals(FinishReason.ContentFilter, response.finishReason)
+    }
+
+    @Test
     fun `failed response throws typed provider error`() = runBlocking {
         val body = "{\"status\":\"failed\",\"error\":{\"code\":\"server_error\"," +
             "\"message\":\"upstream overloaded\"},\"output\":[]}"

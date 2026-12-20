@@ -58,6 +58,31 @@ class AgentRuntimeTest {
     }
 
     @Test
+    fun `runtime receives the static and computed system prompts and each restriction`() = runTest {
+        val runtime = RecordingRuntime()
+        val sent = mutableListOf<List<Message>>()
+        val agent = createAgent(runtime) {
+            model = FakeModel { request ->
+                sent += request.messages
+                ModelResponse(Message.Assistant("ok"), Usage(1, 1))
+            }
+            systemPrompt = "Static."
+            systemPrompt { _, state -> "Computed at step ${state.step}." }
+            restrictTools("office-hours") { _, _ -> ToolDecision.Allow }
+        }
+        val spec = assertNotNull(runtime.spec)
+        assertEquals("Static.", spec.systemPrompt)
+        assertNotNull(spec.dynamicSystemPrompt)
+        val restriction: ToolRestriction<*> = spec.restrictions.single()
+        assertEquals("office-hours", restriction.name)
+        agent.invoke("hi")
+        assertEquals(
+            listOf(Message.System("Static."), Message.System("Computed at step 0.")),
+            sent.single().filterIsInstance<Message.System>(),
+        )
+    }
+
+    @Test
     fun `the default createAgent runs on the built-in runtime`() {
         val default = createAgent { model = FakeModel.scripted("x") }
         val explicit = createAgent(KaitRuntime) { model = FakeModel.scripted("x") }
