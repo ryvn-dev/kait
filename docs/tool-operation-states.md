@@ -1,0 +1,62 @@
+# Tool call states
+
+Every tool call the runtime manages, from the agent loop, a run scope's
+tool port or `callAfterApproval`, moves through one internal transition
+table in `kait-core` (`ToolOperation.kt`). The table is not API: tool
+results and `ToolFinished` events keep reporting the stable
+`ToolCallOutcome`. Denied, Rejected and Expired report `Rejected`,
+Confirmed reports `Completed`, Failed, Unknown and Cancelled report
+themselves, and Substituted, a `wrapToolCall` middleware that answered
+without calling its handler, reports the middleware's own outcome.
+
+The diagram is generated from the table; `ToolOperationTransitionTest`
+fails when it is stale and prints the current one.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Proposed
+    Proposed --> Denied: Refused
+    Proposed --> Denied: GateDenied
+    Proposed --> Authorized: GateAllowed
+    Proposed --> AwaitingApproval: ApprovalNeeded
+    Proposed --> Cancelled: EndedCancelled
+    Proposed --> Failed: EndedFailed *
+    Proposed --> Unknown: EndedUnknown *
+    AwaitingApproval --> Authorized: ApprovalGranted
+    AwaitingApproval --> Rejected: ApprovalDenied
+    AwaitingApproval --> Expired: ApprovalExpired
+    AwaitingApproval --> Confirmed: ReplayedCompleted
+    AwaitingApproval --> Failed: ReplayedFailed
+    AwaitingApproval --> Rejected: ReplayedRejected
+    AwaitingApproval --> Cancelled: EndedCancelled
+    AwaitingApproval --> Failed: EndedFailed *
+    AwaitingApproval --> Unknown: EndedUnknown *
+    Authorized --> Executing: HandlerCalled
+    Authorized --> Substituted: AnsweredWithoutHandler
+    Authorized --> Denied: EndedRejected
+    Authorized --> Cancelled: EndedCancelled
+    Authorized --> Failed: EndedFailed *
+    Authorized --> Unknown: EndedUnknown *
+    Executing --> Confirmed: EndedCompleted
+    Executing --> Failed: EndedFailed
+    Executing --> Unknown: EndedUnknown
+    Executing --> Cancelled: EndedCancelled
+    Executing --> Denied: EndedRejected *
+    Denied --> [*]
+    Rejected --> [*]
+    Expired --> [*]
+    Substituted --> [*]
+    Confirmed --> [*]
+    Failed --> [*]
+    Unknown --> [*]
+    Cancelled --> [*]
+```
+
+A move marked `*` breaks the order every other move keeps, that a call
+ends Failed or Unknown only after Executing and Denied only before it.
+They are what the runtime does today: a write cancelled before its
+handler ran ends Unknown; a call that throws before its handler runs,
+such as a write refused with KAIT-E218, an error thrown by a
+restriction, or a store write of an approval call that fails, ends
+Failed; and a handler that throws `ToolDeniedException` ends Denied,
+reported as `Rejected`.
