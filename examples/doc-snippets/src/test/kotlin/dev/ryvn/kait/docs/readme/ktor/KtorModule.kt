@@ -13,7 +13,7 @@ import io.ktor.server.auth.principal
 import io.ktor.server.routing.routing
 
 fun Application.module() {
-    // install(Authentication) { ... } — your existing auth, unchanged
+    // install(Authentication) { ... }: your existing auth, unchanged
     install(Kait) {
         agent = createAgent {
             model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")

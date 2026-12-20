@@ -1,20 +1,20 @@
-# Kait — Kotlin AI Toolkit
+# Kait: Kotlin AI Toolkit
 
-*Pronounced "kite".*
+*Pronounced "kite". Yes, like the toy. No, it will not get tangled in a tree.*
 
-**Kait — build agents at the speed of thought, in Kotlin.**
+**Kait: build agents at the speed of thought, in Kotlin.**
 
 Kait makes Kotlin feel like it naturally gained AI ability.
-You write ordinary Kotlin — coroutines, `Flow`, DSLs, data classes —
+You write ordinary Kotlin (coroutines, `Flow`, DSLs, data classes)
 and the agent runtime runs underneath it. The programming model is
 Kotlin; the execution model is Kait's problem, not yours.
 
-Kait's philosophy is unchanged — **Calm Technology, Agent
+Kait's philosophy is unchanged: **Calm Technology, Agent
 Experience, and thinking-order writing** (below). "Speed of
 thought" is their expression, and the metric that measures them is
 **Time to First Correct Agent**:
 from a natural-language requirement to the first executable agent
-that passes its behaviour tests — measured in time and repair
+that passes its behaviour tests, measured in time and repair
 rounds, not lines of code. Ten lines a coding agent keeps getting
 wrong cost more than thirty it gets right first time. That is a
 hypothesis Kait is built to test, not a result it claims: whether
@@ -29,14 +29,14 @@ Kait is a lightweight agent toolkit for Kotlin backends, designed
 for developers and the coding agents who increasingly write their
 code. Three ideas shape it:
 
-- **Calm Technology — quiet by default, explicit at risk.** A read
+- **Calm Technology: quiet by default, explicit at risk.** A read
   tool is one lambda. Nothing asks for your attention until a call
-  can move money, delete data, or retry a side effect — then the
+  can move money, delete data, or retry a side effect. Then the
   tool is a `writeTool` whose `allow` check is a required
   parameter and whose `idempotencyKey` is a required choice, so a
   write without a check, or without a decision about repeats, does
   not compile. Decisions, not knowledge-base articles.
-- **Agent Experience (AX) — correctness by construction.** The
+- **Agent Experience (AX): correctness by construction.** The
   design target is that even the weakest coding agent can build a
   highly customised agent and get it right: one obvious way per
   task, constrained and validated building blocks, standardized
@@ -44,7 +44,7 @@ code. Three ideas shape it:
   and examples that compile verbatim. Don't make the agent remember
   what the system can enforce.
 - **Thinking-order writing.** You express intent in the order you
-  think it — model, tools, prompt, middleware — not in the order a
+  think it (model, tools, prompt, middleware), not in the order a
   graph runtime demands. Execution Model is not Programming Model:
   no nodes, no edges, no state reducers to wire before the first
   answer. Orchestration stays in your Kotlin: `coroutineScope`,
@@ -63,8 +63,8 @@ so far (see Why Kait?).
 > gate, structured output, streaming, middleware hooks,
 > dynamic system prompts, tool retry in the tool contract, typed
 > model refusals, error codes, and the agent manifest.
-> What is being measured next: Time to First Correct Agent —
-> whether coding agents build correct agents faster with this
+> What is being measured next: Time to First Correct Agent.
+> That means whether coding agents build correct agents faster with this
 > surface, including across follow-up changes, than with other
 > frameworks given their full official tooling. See Roadmap.
 >
@@ -82,7 +82,7 @@ Jump straight to the part you need. No scavenger hunt, no 47 open tabs.
 [Ktor integration](#ktor-integration) · [MCP tools](#mcp-tools-experimental)
 **Ship:** [Production controls](#production-controls) ·
 [Testing without an API key](#testing-without-an-api-key) ·
-[When to use Kait](#when-to-use-kait--and-when-not-to) · [FAQ](#faq)
+[When to use Kait](#when-to-use-kait-and-when-not-to) · [FAQ](#faq)
 **Reference:** [API stability](#api-stability) · [Modules](#modules) ·
 [Requirements](#requirements) · [Documentation](#documentation) ·
 [Roadmap](#roadmap)
@@ -97,7 +97,7 @@ backend without adopting a whole new programming model:
   classes for tool inputs and structured outputs.
 - **Lightweight.** The core depends only on coroutines and
   kotlinx.serialization. Providers and integrations are separate
-  modules — you only pull in what you use.
+  modules: you only pull in what you use.
 - **Ktor-first integration; framework independence is experimental.**
   Install the `kait-ktor` plugin for ready-made JSON and SSE agent
   endpoints with auth-namespaced conversation history, or call Kait
@@ -128,7 +128,7 @@ backend without adopting a whole new programming model:
 
 Simple things in one line. Complex things composed freely. New
 agent architectures without reinventing the bottom layer. The same
-capabilities at three depths — not three runtimes:
+capabilities at three depths. Not three runtimes:
 
 1. **Ready-to-use strategies and components.** `createAgent { }` with typed tools, structured
    output, streaming, middleware, and production-shaped defaults.
@@ -205,7 +205,7 @@ examples such as `examples/booking` and `examples/react-chat` ship
 today; a recipe registry with versioned, compiling entries and
 research labs are roadmap, not shipped labels. Rich features and
 low abstraction burden are separate axes: a missing capability forces a coding agent to
-reinvent it inconsistently, so breadth itself is an AX feature —
+reinvent it inconsistently, so breadth itself is an AX feature,
 as long as each feature states its maturity.
 
 Discovery is part of the product, because an API a coding agent
@@ -217,15 +217,16 @@ diagnostics that name the fix. Roadmap, not shipped: task-oriented
 skills for coding agents, a recipe registry, and a capability
 manifest covering what Kait does *not* have yet, so agents stop
 inventing APIs. Correct usage should come from discoverable APIs,
-strong types, executable examples, and contract tests — not from
+strong types, executable examples, and contract tests. Not from
 remembering a long best-practices document.
 
 ## Quickstart
 
 Add the OpenAI provider. It speaks Chat Completions by default (the
 protocol of OpenAI, Ollama and other OpenAI-compatible servers) and
-the OpenAI Responses API when you opt in with `api = OpenAiApi.Responses`
-— use that when a key or organisation policy grants only the Responses
+the OpenAI Responses API when you opt in with
+`api = OpenAiApi.Responses`. Use that when a key or organisation
+policy grants only the Responses
 API (`401 Missing scopes: model.request` on Chat Completions is the
 tell). Responses requests send `store = false` by default; Kait owns
 the history. `baseUrl` is the API root including its version path,
@@ -302,11 +303,11 @@ can call again with valid arguments.
 
 If the provider truncates output (`finishReason = Length`), plain
 `invoke` returns the partial text with `result.finishReason ==
-FinishReason.Length` — check it before treating the text as complete.
+FinishReason.Length`. Check it before treating the text as complete.
 A tool call truncated mid-flight is not executed; the model gets an
 error result instead.
 
-Collecting a stream starts one run; collect it once — a second
+Collecting a stream starts one run; collect it once: a second
 collection runs the agent (and its tools) again. Tool events carry
 the provider call `id` so parallel calls of one tool can be paired.
 Per-thread serialization is per agent instance: two agent instances
@@ -330,7 +331,7 @@ if the provider fails, including mid-stream and on a stream that
 ends before its terminal marker; `AgentEvent.Completed` is emitted
 only on success, and its `finishReason` may be `Length` for
 truncated output. Retries never replay a streaming model call after
-the first chunk has been emitted — tokens already delivered cannot
+the first chunk has been emitted: tokens already delivered cannot
 be retracted, so a mid-stream failure surfaces instead of
 duplicating text. With the experimental `streamOnlyAcceptedText = true` no `Token`
 has been emitted while text is held for `afterModel`, so a
@@ -390,7 +391,7 @@ and timeouts you write yourself: [docs/production.md](docs/production.md#time-li
 
 ## Tools
 
-The JSON schema is generated from your data class — you never write it by
+The JSON schema is generated from your data class. You never write it by
 hand:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/tools/Tools.kt#weather-tool+weather-invoke -->
@@ -493,9 +494,9 @@ Every `KaitException` carries a stable diagnostic `code`:
 sealed but gains subclasses in minor releases, so a `when` over it
 needs an `else` branch. And
 `agent.manifestJson()` returns a versioned, machine-readable
-agent manifest (experimental, opt-in) — tools with `writes`/`allow`
+agent manifest (experimental, opt-in): tools with `writes`/`allow`
 presence and restriction names,
-middleware, provider kind, and limits — so coding agents and
+middleware, provider kind, and limits, so coding agents and
 tooling can inspect what an agent may do without reading its code.
 
 ## Structured output
@@ -522,12 +523,12 @@ inside the same run (`structuredRepairAttempts`, default 1), then
 throws `StructuredOutputException`. Repair never re-executes
 tools (the repair turn offers none), shares the invoke `timeout`
 and same-`conversationId` lock, and the bad reply plus correction turn
-are stripped before history is saved — checkpoint history holds
+are stripped before history is saved: checkpoint history holds
 one clean turn. A non-object root (`List<Int>`, `String`, `Int`)
 fails with `KAIT-E207`: wrap the value in a `@Serializable` data
 class. `structuredOutputStrict = false`
 on `openAi(...)` turns strict mode off for compatible endpoints.
-Validation has three layers — JSON syntax, schema, and your domain
+Validation has three layers: JSON syntax, schema, and your domain
 rules (the validator below), and domain failures feed the same repair
 turn. The JSON object may sit inside prose or a code fence; it is
 decoded strictly, so unquoted keys or trailing commas count as a
@@ -602,7 +603,7 @@ val result = agent.invoke("What's my name?", conversationId = "user-42") // reme
 is evicted mid-run fails its save with KAIT-E124).
 
 Concurrent runs on the same `conversationId` are serialized per agent
-instance, so history stays coherent — including across a structured
+instance, so history stays coherent, including across a structured
 output repair attempt; runs on different threads proceed in
 parallel. Waiting for a busy thread counts toward the invoke
 `timeout`. If saving history fails after a run completes,
@@ -611,8 +612,7 @@ as `exception.result` instead of silently losing it.
 
 ## Typed per-request context
 
-One agent instance should serve every request. Pass per-run context —
-user, tenant, request id — as a typed value instead of closing over
+One agent instance should serve every request. Pass per-run context (user, tenant, request id) as a typed value instead of closing over
 request state in tools and hooks:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/context/TypedContext.kt#context-agent+context-invoke -->
@@ -636,19 +636,17 @@ val agent = createAgent<RequestContext> {
 }
 
 // In a Ktor handler, per request:
-val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
+val result = agent.invoke(message, conversationId = conversationIdFor(userId, sessionId), context = RequestContext(userId, tenantId))
 ```
 
 Context is passed per call, reaches every tool and hook, and is never
-stored in agent state or conversation history. The snippet passes a
-raw `sessionId` as the `conversationId`; in a real handler, namespace
-that client-supplied id under the authenticated user first, with a
-key no other user can produce (one that carries the user id and its
-length, say), so the stored history is keyed by principal plus
-session and two users cannot join each other's history by sending
-the same id. The experimental `conversationIdFor(userId, sessionId)`
-from `kait-ktor` is one way: it namespaces the id as the built-in
-routes do. Without
+stored in agent state or conversation history. The snippet namespaces
+the client-supplied `sessionId` under the authenticated user with the
+experimental `conversationIdFor(userId, sessionId)` from `kait-ktor`,
+exactly as the built-in routes do, so the stored history is keyed by
+principal plus session and two users cannot join each other's history
+by sending the same id. A blank session id returns null: a stateless
+turn, never a shared default history. Without
 `createAgent<Ctx>`, everything works exactly as in the quickstart.
 
 ## Ktor integration
@@ -686,7 +684,7 @@ import io.ktor.server.auth.principal
 import io.ktor.server.routing.routing
 
 fun Application.module() {
-    // install(Authentication) { ... } — your existing auth, unchanged
+    // install(Authentication) { ... }: your existing auth, unchanged
     install(Kait) {
         agent = createAgent {
             model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
@@ -705,7 +703,7 @@ fun Application.module() {
 
 This registers two routes:
 
-- `POST /chat` — JSON in, JSON out:
+- `POST /chat`: JSON in, JSON out:
   `{"message": "...", "conversationId": "support-1"}` →
   `{"text": "...", "finishReason": "STOP", "usage": {"inputTokens": 10, "outputTokens": 5}, "runId": "...", "eventId": "", "sequence": 0, "schemaVersion": 2}`.
   Check `finishReason`: `"LENGTH"` means the answer was truncated.
@@ -713,7 +711,7 @@ This registers two routes:
   reported none and no budget estimated them), never zeros.
   `runId` is the id of the run that answered; `eventId` and `sequence`
   are for streamed events, so they are empty and 0 here.
-- `POST /chat/stream` — Server-Sent Events. The stream opens with a
+- `POST /chat/stream`: Server-Sent Events. The stream opens with a
   `: connected` comment line, which SSE clients ignore. Event names are `token`
   (`{"text": "..."}`), `tool_started` (`{"id": "call_1", "name": "get_weather", "arguments": null}`),
   `tool_finished` (`{"id": "call_1", "name": "get_weather", "result": null, "isError": false, "outcome": "Completed"}`,
@@ -739,7 +737,7 @@ histories, and guessing another user's `conversationId` reveals
 nothing. Omitting `conversationId` is stateless; supplying one requires a
 checkpointer or the run fails with `KAIT-E210`. This is the IDOR-safe shape: do not key history by a
 client-supplied id alone, and do not derive `principalId` from a
-request header or body field — return your authenticated principal's
+request header or body field. Return your authenticated principal's
 stable id (user id, tenant + user, API-key id), or `null` when
 unauthenticated, which returns `401`. Registration fails fast if no
 `principalId` resolver is set; `allowAnonymous = true` opts into one
@@ -918,41 +916,41 @@ assertEquals("Hello from the fake model.", result.text)
 ```
 
 `FakeModel` can also script tool calls, streaming chunks, and errors, so the
-full agent loop — middleware included — is testable offline.
+full agent loop, middleware included, is testable offline.
 
 ## Examples
 
 Ten small apps under `examples/`, each one file of application code
-plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
+plus tests that run on `FakeModel`. Pick one, run it, steal the shape. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one.
 
-- [`ktor-chat`](examples/ktor-chat) — a Ktor chat endpoint with one
+- [`ktor-chat`](examples/ktor-chat): a Ktor chat endpoint with one
   tool behind Basic auth, so every user gets their own history.
-- [`structured-output`](examples/structured-output) — `invoke<T>()`
+- [`structured-output`](examples/structured-output): `invoke<T>()`
   into a data class, and what the caller gets when the output stays invalid.
-- [`fake-model-testing`](examples/fake-model-testing) — testing an
+- [`fake-model-testing`](examples/fake-model-testing): testing an
   agent offline: tool loop, tool error, provider failure, streaming events.
-- [`ktor-streaming-middleware`](examples/ktor-streaming-middleware) —
+- [`ktor-streaming-middleware`](examples/ktor-streaming-middleware):
   an SSE order assistant with a budget, a tool timeout, and a cancel
   tool only admins may run.
-- [`plan-and-execute`](examples/plan-and-execute) — plan-and-execute as
+- [`plan-and-execute`](examples/plan-and-execute): plan-and-execute as
   one plain Kotlin function: typed plan, gated write tool, bounded
   replanning, one shared budget.
-- [`evaluate-then-grow`](examples/evaluate-then-grow) — Labs concept
+- [`evaluate-then-grow`](examples/evaluate-then-grow): Labs concept
   reproduction of DAGent evaluate-then-grow planning in plain Kotlin,
   with a fixed-plan baseline and tool-call counts (not the paper's
   training or benchmark results).
-- [`react-chat`](examples/react-chat) — a local demo (no login;
+- [`react-chat`](examples/react-chat): a local demo (no login;
   not for deployment) of a ReAct chat API with a frontend: streaming answer, visible model/tool steps,
   run snapshot, and a human approval prompt before a write tool
   executes.
-- [`booking`](examples/booking) — a booking agent whose write tool
+- [`booking`](examples/booking): a booking agent whose write tool
   books only the offer the user confirmed, keyed by the intent id.
-- [`durable-approval`](examples/durable-approval) — a payout that
+- [`durable-approval`](examples/durable-approval): a payout that
   waits for a human approval and survives restarts, on the
   experimental execution store. Surviving restarts needs the JDBC
   store in `kait-store-jdbc`, which is not published yet.
-- [`ktor-two-tenant`](examples/ktor-two-tenant) — one agent served to
+- [`ktor-two-tenant`](examples/ktor-two-tenant): one agent served to
   two tenants over Ktor, with a test kit for the tenant boundary.
 
 ```bash
@@ -987,7 +985,7 @@ either API.
 | checkpointer + `thread_id` | `checkpointer = ...` + `conversationId` |
 | compiles to a LangGraph graph | a plain coroutine loop you can read in one sitting |
 
-## When to use Kait — and when not to
+## When to use Kait: and when not to
 
 Use Kait when you are building a Kotlin backend (Ktor or any JVM
 service) and want an agent loop with tools, middleware, streaming,
@@ -997,12 +995,12 @@ Hosting Kait inside another framework is experimental (one
 unpublished Koog proof, above), so do not pick it today for that.
 
 Do not use Kait (yet) when you need: a large catalog of prebuilt
-integrations (vector stores, document loaders, chains) — LangChain4j
-has far more today; deep Spring integration — Spring AI is built for
+integrations (vector stores, document loaders, chains): LangChain4j
+has far more today. Deep Spring integration: Spring AI is built for
 that; graph-based multi-agent orchestration or human-in-the-loop
-resume inside the agent loop — planned, not in v0.1 (a plain Kotlin
+resume inside the agent loop: planned, not in v0.1 (a plain Kotlin
 run scope can wait for approval with the experimental
-`callAfterApproval`); or a stable 1.0 API — Kait is
+`callAfterApproval`); or a stable 1.0 API. Kait is
 pre-release and the API may still change.
 
 | | Kait | LangChain4j | Spring AI | Koog |
@@ -1032,7 +1030,7 @@ support native structured output, described in the prompt for those
 that do not, and the reply is parsed and validated, with one
 error-feedback retry.
 
-**Does Kait work with Ollama or other local models?** Yes — the
+**Does Kait work with Ollama or other local models?** Yes. The
 provider module speaks the OpenAI-compatible Chat Completions API
 by default; set `baseUrl` to the API root including `/v1`. Ollama is
 live-checked; vLLM, OpenRouter and other servers are untested (see
@@ -1068,7 +1066,7 @@ timeout, retries with jittered backoff, parallel tool calls,
 cancellation-safe hooks), and the core is reflection-free, but treat
 v0.1 as early-adopter software.
 
-**Is Kait designed for coding agents?** Yes — agent experience (AX)
+**Is Kait designed for coding agents?** Yes. Agent experience (AX)
 is a design target alongside developer experience: typed context,
 typed tools/outputs, middleware contracts with documented authority
 tiers, bounded retries and budgets, idempotency keys on tool calls,
@@ -1077,13 +1075,13 @@ tools that do not compile without an `allow` check, standardized
 `KAIT-E*` error codes, and an
 experimental agent manifest (`agent.manifestJson()`, opt-in).
 Whether weaker coding agents succeed more often with this surface
-— Time to First Correct Agent, including follow-up changes — is
-being measured, not claimed; see Roadmap.
+(Time to First Correct Agent, including follow-up changes) is being
+measured, not claimed; see Roadmap.
 
 **How fast is it?** Framework overhead is measured against LangChain
 Python and TypeScript with fake models (no API calls) in
 `benchmarks/`; the methodology is documented there. Numbers will be
-published once they are reproduced on a quiet machine — with a real
+published once they are reproduced on a quiet machine. With a real
 model call, provider latency dominates end-to-end time regardless of
 framework.
 
@@ -1121,8 +1119,7 @@ removing the annotation in a release note, never silently.
 ## MCP tools (experimental)
 
 `kait-mcp` builds on the official MCP Kotlin SDK; Kait does not
-reimplement the protocol. Import tools from a connected MCP client —
-external metadata is not authorization, so a tool counts as read-only
+reimplement the protocol. Import tools from a connected MCP client. External metadata is not authorization, so a tool counts as read-only
 only when your code lists it in `readOnly`; every other imported tool
 is a write tool gated by your `allow` check, denying by default:
 
@@ -1222,7 +1219,7 @@ middleware, and a fake model for tests. Alpha, on Maven Central as
 `0.1.0-alpha.1`.
 
 Being measured before anything else is promised: Time to First
-Correct Agent — a booking-agent benchmark in five stages (mock
+Correct Agent: a booking-agent benchmark in five stages (mock
 search agent; parallel multi-source search with bounded
 concurrency; multi-turn date changes; confirmed, idempotent
 booking creation; Ktor SSE with error recovery and redaction),

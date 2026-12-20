@@ -1,7 +1,9 @@
 package dev.ryvn.kait.docs.readme.context
 
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.ktor.conversationIdFor
 import dev.ryvn.kait.openai.openAi
 import kotlinx.serialization.Serializable
 
@@ -36,10 +38,11 @@ val agent = createAgent<RequestContext> {
 }
 // endregion
 
+@OptIn(ExperimentalKaitApi::class)
 suspend fun handle(message: String, sessionId: String, userId: String, tenantId: String): String {
     // region context-invoke
     // In a Ktor handler, per request:
-    val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
+    val result = agent.invoke(message, conversationId = conversationIdFor(userId, sessionId), context = RequestContext(userId, tenantId))
     // endregion
     return result.text
 }
