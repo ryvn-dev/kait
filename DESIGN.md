@@ -282,7 +282,11 @@ for the runtime; every other artifact has its own subpackage
   `Unknown` for a write, like a tool timeout. The timeout covers the
   whole invoke.
 - Memory: `Checkpointer` interface + `InMemoryCheckpointer`, keyed by
-  `conversationId`, with message-count trimming.
+  `conversationId`, with message-count trimming. Every checkpointer
+  declares `versioning`: `CompareAndSet(store)` (experimental) makes
+  the agent load and save through a versioned store, so a stale save
+  fails with KAIT-E124; `LastWriterWins` says it cannot, and a
+  concurrent turn can be lost.
 - Errors: sealed `KaitException`; the table below names every
   subclass by its code. Provider exceptions
   never leak raw; a configured API key echoed in a provider error body
@@ -385,6 +389,7 @@ for the runtime; every other artifact has its own subpackage
   (`KaitRunScope` with `childScope`/`durableStep`/`callAfterApproval`/
   `withDeadline`, `ApprovalCall`, `DurableStepFailedException`); the
   stores (`ConversationStore`, `VersionedConversation`,
+  `CheckpointVersioning.CompareAndSet`,
   `ConversationVersionConflictException`, `ExecutionStore`,
   `RunStatus`, `RunSnapshot`, `StepKey`, `StepRecord`, `StoredRun`,
   `ApprovalBinding`, `ApprovalState`, `ApprovalRecord`,

@@ -238,6 +238,7 @@ class MalformedAndTruncatedOutputTest {
     @Test
     fun `checkpointer save failure throws with the completed answer attached`() = runTest {
         val failingCheckpointer = object : Checkpointer {
+            override val versioning = CheckpointVersioning.LastWriterWins
             override suspend fun load(conversationId: String): List<Message> = emptyList()
             override suspend fun save(conversationId: String, messages: List<Message>) {
                 throw IllegalStateException("disk full")

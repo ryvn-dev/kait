@@ -13,8 +13,10 @@ import dev.ryvn.kait.AnswerRejectedException
 import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.CheckpointException
+import dev.ryvn.kait.CheckpointVersioning
 import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.CleanupTimeoutException
+import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.DurableStepFailedException
 import dev.ryvn.kait.ExecutionConflictException
@@ -610,14 +612,13 @@ internal class LoopAgent<C>(
         var failure: Throwable? = null
         var result: AgentResult? = null
         var loadedVersion: Long? = null
+        var versionedStore: ConversationStore? = null
         try {
             val history = if (conversationId != null && checkpointer != null) {
-                when (val cp = checkpointer) {
-                    is ConversationStoreCheckpointer -> cp.store.load(conversationId)
-                        .also { loadedVersion = it.version }.messages
-                    is InMemoryCheckpointer -> cp.loadVersioned(conversationId)
-                        .also { loadedVersion = it.version }.messages
-                    else -> cp.load(conversationId)
+                when (val versioning = checkpointer.versioning) {
+                    is CheckpointVersioning.CompareAndSet -> versioning.store.load(conversationId)
+                        .also { loadedVersion = it.version; versionedStore = versioning.store }.messages
+                    CheckpointVersioning.LastWriterWins -> checkpointer.load(conversationId)
                 }
             } else {
                 emptyList()
@@ -880,12 +881,11 @@ internal class LoopAgent<C>(
                 .withProviderAttempts(run?.providerAttemptCount() ?: 0)
             if (conversationId != null && checkpointer != null) {
                 try {
-                    when (val cp = checkpointer) {
-                        is ConversationStoreCheckpointer ->
-                            cp.store.save(conversationId, committedResult.messages, loadedVersion!!)
-                        is InMemoryCheckpointer ->
-                            cp.saveVersioned(conversationId, committedResult.messages, loadedVersion!!)
-                        else -> cp.save(conversationId, committedResult.messages)
+                    val store = versionedStore
+                    if (store != null) {
+                        store.save(conversationId, committedResult.messages, loadedVersion!!)
+                    } else {
+                        checkpointer.save(conversationId, committedResult.messages)
                     }
                 } catch (e: CancellationException) {
                     commitFailure = e

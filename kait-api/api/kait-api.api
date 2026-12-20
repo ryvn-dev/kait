@@ -346,7 +346,26 @@ public final class dev/ryvn/kait/CheckpointException : dev/ryvn/kait/KaitExcepti
 	public final fun getUncertain ()Z
 }
 
+public abstract interface class dev/ryvn/kait/CheckpointVersioning {
+}
+
+public final class dev/ryvn/kait/CheckpointVersioning$CompareAndSet : dev/ryvn/kait/CheckpointVersioning {
+	public fun <init> (Ldev/ryvn/kait/ConversationStore;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStore ()Ldev/ryvn/kait/ConversationStore;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/CheckpointVersioning$LastWriterWins : dev/ryvn/kait/CheckpointVersioning {
+	public static final field INSTANCE Ldev/ryvn/kait/CheckpointVersioning$LastWriterWins;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class dev/ryvn/kait/Checkpointer {
+	public abstract fun getVersioning ()Ldev/ryvn/kait/CheckpointVersioning;
 	public abstract fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun save (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

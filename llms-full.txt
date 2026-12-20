@@ -674,7 +674,14 @@ starts history with an orphaned tool result. Message/ToolCall are
 the same conversationId are serialized per agent instance (waiting
 counts toward the invoke timeout); different threads run in
 parallel. Memory is history-only: the interface is
-load(conversationId) and save(conversationId, messages). Run-state
+load(conversationId), save(conversationId, messages) and versioning.
+versioning has no default: CheckpointVersioning.CompareAndSet(store)
+(experimental) makes the agent load and save through that versioned
+store, so a stale save throws ConversationVersionConflictException
+(KAIT-E124); a wrapper forwards it (override val versioning get() =
+inner.versioning, or Checkpointer by inner); LastWriterWins says the
+checkpointer cannot compare-and-set, and a concurrent turn can be
+lost. Run-state
 resume is separate: the experimental execution store with durableStep
 and callAfterApproval (docs/stores.md).
 

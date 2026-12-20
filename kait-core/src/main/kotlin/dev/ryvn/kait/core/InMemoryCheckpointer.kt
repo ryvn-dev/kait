@@ -2,17 +2,19 @@
 
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.CheckpointVersioning
 import dev.ryvn.kait.Checkpointer
+import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.VersionedConversation
 
 /**
- * Bounded in-memory [Checkpointer]; history is lost on process exit. Agent saves are version-checked, so a stale run
- * fails with [ConversationVersionConflictException] instead of overwriting another run's turn, only when the agent is
- * given this instance itself: a checkpointer that wraps it (for logging or metrics) reaches only the public [save],
- * which is last-writer-wins.
+ * Bounded in-memory [Checkpointer]; history is lost on process exit. Agent saves are version-checked
+ * ([CheckpointVersioning.CompareAndSet] over this checkpointer's own history), so a stale run fails with
+ * [ConversationVersionConflictException] instead of overwriting another run's turn, also through a wrapper that
+ * forwards [versioning]. A direct call of [save] is last-writer-wins.
  */
 public class InMemoryCheckpointer(
     /** Maximum messages kept per conversation; default 100. */
@@ -33,6 +35,18 @@ public class InMemoryCheckpointer(
         require(maxConversations > 0) { "maxConversations must be positive." }
     }
 
+    /** Compare-and-set over this checkpointer's history: the agent loads and saves through it, never through [save]. */
+    override val versioning: CheckpointVersioning = CheckpointVersioning.CompareAndSet(
+        object : ConversationStore {
+            override suspend fun load(conversationId: String): VersionedConversation = loadVersioned(conversationId)
+
+            override suspend fun save(conversationId: String, messages: List<Message>, expectedVersion: Long): Long =
+                saveVersioned(conversationId, messages, expectedVersion)
+
+            override fun toString(): String = "InMemoryCheckpointer history"
+        },
+    )
+
     override suspend fun load(conversationId: String): List<Message> =
         synchronized(threads) { threads[conversationId]?.messages?.toList() ?: emptyList() }
 
@@ -43,18 +57,19 @@ public class InMemoryCheckpointer(
         }
     }
 
-    internal suspend fun loadVersioned(conversationId: String): VersionedConversation =
+    private fun loadVersioned(conversationId: String): VersionedConversation =
         synchronized(threads) {
             val stored = threads[conversationId]
                 ?: return VersionedConversation(emptyList(), VersionedConversation.NO_VERSION)
             VersionedConversation(stored.messages.toList(), stored.version)
         }
 
-    internal suspend fun saveVersioned(
+    private fun saveVersioned(
         conversationId: String,
         messages: List<Message>,
         expectedVersion: Long,
     ): Long = synchronized(threads) {
+        require(expectedVersion >= 0) { "expectedVersion must not be negative." }
         val actual = threads[conversationId]?.version ?: VersionedConversation.NO_VERSION
         if (actual != expectedVersion) {
             throw ConversationVersionConflictException(conversationId, expectedVersion, actual)

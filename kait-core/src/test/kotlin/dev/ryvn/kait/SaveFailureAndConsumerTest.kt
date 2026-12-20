@@ -19,6 +19,7 @@ import kotlin.test.assertTrue
 class SaveFailureAndConsumerTest {
 
     private class FlakyCheckpointer(var failuresLeft: Int) : Checkpointer {
+        override val versioning = CheckpointVersioning.LastWriterWins
         val saved = mutableMapOf<String, List<Message>>()
         var saveAttempts = 0
         override suspend fun load(conversationId: String): List<Message> =

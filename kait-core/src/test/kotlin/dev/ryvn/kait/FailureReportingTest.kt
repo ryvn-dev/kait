@@ -218,6 +218,7 @@ class FailureReportingTest {
     fun `checkpoint save failure after tool ran reads as uncertain`() = runTest {
         var executed = 0
         val failing = object : Checkpointer {
+            override val versioning = CheckpointVersioning.LastWriterWins
             override suspend fun load(conversationId: String): List<Message> = emptyList()
             override suspend fun save(conversationId: String, messages: List<Message>) {
                 throw IllegalStateException("disk full")

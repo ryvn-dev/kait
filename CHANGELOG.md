@@ -71,6 +71,25 @@ writeTool<Charge>("charge", "Charge a card", allow = { _, _ -> ToolDecision.Allo
 writeTool<Charge>("charge", "Charge a card", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { c, _ -> "charge:${c.orderId}" }) { charge, _, key -> payments.charge(charge, key) }
 ```
 
+`Checkpointer` has a new abstract member, `versioning`, and the agent
+picks compare-and-set saves by it, not by the checkpointer's class, so
+a wrapper around `InMemoryCheckpointer` or `ConversationStoreCheckpointer`
+keeps their version check when it forwards `versioning`
+(`Checkpointer by inner` does). Your own checkpointer declares it:
+
+```kotlin
+// before
+class AuditedCheckpointer(private val inner: Checkpointer) : Checkpointer { /* load, save */ }
+// after: keep the wrapped checkpointer's compare-and-set
+class AuditedCheckpointer(private val inner: Checkpointer) : Checkpointer { override val versioning get() = inner.versioning; /* load, save */ }
+// or, for a store that cannot compare-and-set (a concurrent turn can be lost)
+class FileCheckpointer : Checkpointer { override val versioning = CheckpointVersioning.LastWriterWins; /* load, save */ }
+```
+
+Under `CompareAndSet` the agent loads and saves through the named
+store, not through `load` and `save`; a wrapper that observes the
+agent's saves wraps that store.
+
 ### Added
 
 #### `kait` (published, stable)
@@ -142,7 +161,11 @@ store or runtime can be written against it alone.
   `Failed`, `Cancelled`).
 - History: a `Checkpointer` keeps history by `conversationId`;
   passing a `conversationId` to an agent without one fails with
-  KAIT-E210. A version-checked save that lost a race throws
+  KAIT-E210. Every checkpointer declares `versioning`:
+  `CheckpointVersioning.CompareAndSet(store)` (experimental) or
+  `CheckpointVersioning.LastWriterWins`, which accepts that a
+  concurrent turn can be lost. Under `CompareAndSet`, also through a
+  wrapper that forwards `versioning`, a save that lost a race throws
   `ConversationVersionConflictException` (KAIT-E124), and the turn is
   not run again.
 - Budgets: `withBudget(maxTokens, maxCost, pricing) { }` is a soft

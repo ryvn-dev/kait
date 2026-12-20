@@ -62,6 +62,7 @@ class ExplicitHistoryAndAnswerTest {
     fun `unchanged history is saved once`() = runTest {
         var saves = 0
         val checkpointer = object : Checkpointer {
+            override val versioning = CheckpointVersioning.LastWriterWins
             override suspend fun load(conversationId: String): List<Message> = emptyList()
             override suspend fun save(conversationId: String, messages: List<Message>) {
                 saves++

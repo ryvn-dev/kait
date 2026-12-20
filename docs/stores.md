@@ -39,8 +39,13 @@ agent.invoke("Hello", conversationId = "user-42")
 ```
 
 `ConversationStoreCheckpointer` plugs a store into the existing
-`checkpointer` setting. It remembers the version each run loaded and
-saves against that version.
+`checkpointer` setting. Its `versioning` is
+`CheckpointVersioning.CompareAndSet(store)`, so the agent loads the
+version with the history and saves against that version; a wrapper
+that forwards `versioning` keeps that. Your own `Checkpointer` over a
+store can report `CompareAndSet(yourStore)` the same way, or declare
+`CheckpointVersioning.LastWriterWins`, and then a concurrent turn can
+be lost.
 
 ## Schema
 

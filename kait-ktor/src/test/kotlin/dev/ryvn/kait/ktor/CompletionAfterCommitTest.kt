@@ -1,5 +1,6 @@
 package dev.ryvn.kait.ktor
 
+import dev.ryvn.kait.CheckpointVersioning
 import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.RunEnd
@@ -30,6 +31,7 @@ import kotlin.test.assertTrue
  * finished run durable. This store fails it.
  */
 private class FinalCommitFails : Checkpointer {
+    override val versioning = CheckpointVersioning.LastWriterWins
     private val saved = ConcurrentHashMap<String, List<Message>>()
     private val saves = AtomicInteger()
 

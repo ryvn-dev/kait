@@ -127,7 +127,12 @@ suspend fun main() {
   serialized per agent instance, including structured repair
   (in-loop, tools never re-execute, repair turns stripped from
   saved history). Cleanup hooks bounded by cleanupTimeout (default
-  10 s).
+  10 s). A `Checkpointer` declares `versioning` (no default):
+  `CheckpointVersioning.CompareAndSet(store)` (experimental; the
+  built-in checkpointers) makes a stale save from another instance
+  throw `ConversationVersionConflictException` (KAIT-E124), also
+  through a wrapper that forwards `versioning`; `LastWriterWins` says
+  it cannot, and a concurrent turn can be lost.
 - Structured output: `invoke<T>(message, conversationId: String? =
   null, validator: (T) -> String? = { null }): T` on `createAgent { }`;
   `invoke<T>(message, conversationId = null, context, validator)` on

@@ -20,11 +20,15 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `ConversationStoreCheckpointer` with its `InMemoryConversationStore`
   in `kait-core`. The JDBC conversation store in `kait-store-jdbc` is
   experimental and unpublished.
-- Only those two checkpointers get version-checked saves, and only when
-  the agent is given the instance itself. A checkpointer that wraps one
-  (for logging or metrics) is a plain `Checkpointer`: its saves are
-  last-writer-wins and a concurrent turn is lost without
-  `ConversationVersionConflictException`.
+- Every `Checkpointer` declares its `versioning`. Those two report
+  `CompareAndSet`, so their saves are version-checked, also behind a
+  wrapper that forwards `versioning` (`Checkpointer by inner` does).
+  A checkpointer that declares `LastWriterWins` cannot compare-and-set:
+  its saves are last-writer-wins and a concurrent turn is lost without
+  `ConversationVersionConflictException`. Under `CompareAndSet` the
+  agent loads and saves through the store it names, not the
+  checkpointer's `load` and `save`, so a wrapper that only overrides
+  those two does not see the agent's saves.
 
 ## Runs and durability
 

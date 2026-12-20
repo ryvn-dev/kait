@@ -312,11 +312,13 @@ the provider call `id` so parallel calls of one tool can be paired.
 Per-thread serialization is per agent instance: two agent instances
 serving one thread race on the same history. The stale save fails
 with `ConversationVersionConflictException` (KAIT-E124) instead of
-overwriting the other turn only when the checkpointer checks
-versions: the `InMemoryCheckpointer` the agents share in one process,
-or the experimental `ConversationStoreCheckpointer` over a store that
-spans your replicas. A plain `Checkpointer` gets an unchecked `save`,
-so the last writer wins and the other turn is lost silently. The
+overwriting the other turn when the checkpointer's `versioning` is
+`CompareAndSet`: the `InMemoryCheckpointer` the agents share in one
+process, or the experimental `ConversationStoreCheckpointer` over a
+store that spans your replicas, also behind a wrapper that forwards
+`versioning`. A checkpointer that declares
+`versioning = CheckpointVersioning.LastWriterWins` gets an unchecked
+`save`, so the last writer wins and the other turn is lost silently. The
 losing turn is never re-run. Route a thread to one agent instance,
 or handle the conflict and retry the turn yourself if that is safe
 for your tools.

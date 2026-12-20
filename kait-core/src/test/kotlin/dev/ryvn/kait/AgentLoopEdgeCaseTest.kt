@@ -394,6 +394,8 @@ class AgentLoopEdgeCaseTest {
     fun `afterAgent cleanup runs when loading history fails`() = runTest {
         var afterAgentRan = false
         val failingCheckpointer = object : Checkpointer {
+            override val versioning = CheckpointVersioning.LastWriterWins
+
             override suspend fun load(conversationId: String): List<Message> {
                 throw IllegalStateException("disk unavailable")
             }

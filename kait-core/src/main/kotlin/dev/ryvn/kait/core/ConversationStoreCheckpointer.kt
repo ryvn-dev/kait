@@ -1,5 +1,6 @@
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.CheckpointVersioning
 import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ConversationVersionConflictException
@@ -10,12 +11,12 @@ import dev.ryvn.kait.VersionedConversation
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
- * [Checkpointer] over a [ConversationStore] so today's agent gets compare-and-set saves: the agent holds the version it
- * loaded for the run, saves once against that version, and surfaces a conflict as the typed
- * [ConversationVersionConflictException] (KAIT-E124) itself, never wrapped or re-run; versions are remembered per
- * run for at most [maxTrackedRuns] runs, and a save whose run was evicted expects [VersionedConversation.NO_VERSION], so it
- * conflicts instead of overwriting. The agent checks versions only when it is given this instance itself; a checkpointer
- * that wraps it is a plain [Checkpointer] and its saves are last-writer-wins.
+ * [Checkpointer] over a [ConversationStore] so today's agent gets compare-and-set saves: its [versioning] is
+ * [CheckpointVersioning.CompareAndSet] over [store], so the agent holds the version it loaded for the run, saves once
+ * against that version, and surfaces a conflict as the typed [ConversationVersionConflictException] (KAIT-E124)
+ * itself, never wrapped or re-run, also through a wrapper that forwards [versioning]. Direct calls of [load] and
+ * [save] are version-checked too: versions are remembered per run for at most [maxTrackedRuns] runs, and a save whose
+ * run was evicted expects [VersionedConversation.NO_VERSION], so it conflicts instead of overwriting.
  */
 @ExperimentalKaitApi
 public class ConversationStoreCheckpointer(
@@ -34,6 +35,9 @@ public class ConversationStoreCheckpointer(
     init {
         require(maxTrackedRuns > 0) { "maxTrackedRuns must be positive." }
     }
+
+    /** Compare-and-set over [store]. */
+    override val versioning: CheckpointVersioning = CheckpointVersioning.CompareAndSet(store)
 
     override suspend fun load(conversationId: String): List<Message> {
         val key = runKey(conversationId)
