@@ -128,3 +128,4 @@ class dev.ryvn.kait.store.jdbc.PostgresSerializableExecutionStoreContractTest = 
 class dev.ryvn.kait.store.jdbc.PostgresRepeatableReadConversationStoreContractTest = matched only
 class dev.ryvn.kait.store.jdbc.PostgresSerializableConversationStoreContractTest = matched only
 class dev.ryvn.kait.store.jdbc.SqliteLockContentionTest = version conflict
+class dev.ryvn.kait.StreamCollectedTwiceRunsTwiceTest = matched only
