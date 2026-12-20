@@ -145,6 +145,11 @@ fun book(id: String) = registry.start("Book it.", null, intent, id)
 suspend fun book(id: String) = registry.start("Book it.", null, intent, id)
 ```
 
+`kait-test` no longer brings JUnit Jupiter API, so `FakeModel` users
+get no JUnit and keep their own JUnit version. A test extending
+`ExecutionStoreContract` declares JUnit Jupiter itself, for example
+`testImplementation("org.junit.jupiter:junit-jupiter:5.10.1")`.
+
 ### Added
 
 #### `kait` (published, stable)
@@ -422,7 +427,8 @@ client it created.
   `FakeModel.ofSteps` with `FakeStep`, or a request handler) and
   records every request in `requests`.
 - Experimental: `ExecutionStoreContract`, a JUnit 5 test class that
-  checks any `ExecutionStore` implementation.
+  checks any `ExecutionStore` implementation; declare JUnit Jupiter
+  in the tests that extend it, as `kait-test` brings no JUnit.
 
 #### `kait-mcp` (experimental, unpublished)
 

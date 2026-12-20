@@ -38,12 +38,13 @@ val contract = sourceSets.create("contract")
 configurations.named("contractImplementation") { extendsFrom(configurations.implementation.get()) }
 
 dependencies {
+    "contractImplementation"(libs.junit.jupiter.api)
     "contractRuntimeOnly"(libs.junit.jupiter.engine)
     "contractRuntimeOnly"(libs.junit.platform.launcher)
 }
 
 tasks.register<Test>("contractTest") {
-    description = "Runs ExecutionStoreContract against InMemoryExecutionStore, compiled with only the published Kait POMs on the compile classpath (no JUnit declared), as a store author would."
+    description = "Runs ExecutionStoreContract against InMemoryExecutionStore, compiled from the published Kait POMs plus the JUnit Jupiter API the store author declares, since kait-test brings no JUnit."
     testClassesDirs = contract.output.classesDirs
     classpath = contract.runtimeClasspath
     useJUnitPlatform()
@@ -113,13 +114,15 @@ tasks.register("checkPublishedDependencies") {
             "kait-middleware" to emptyList(),
             "kait-openai" to listOf("io.ktor:ktor-client-core"),
             "kait-ktor" to listOf("io.ktor:ktor-server-core"),
-            "kait-test" to listOf("org.junit.jupiter:junit-jupiter-api"),
+            "kait-test" to emptyList(),
         )
         adapters.forEach { (artifact, ownApi) ->
             val compile = modules(artifact, "compileClasspath")
             expect(artifact, "compile", compile, kaitApiExports + ownApi, listOf("$kaitGroup:kait-core", "$kaitGroup:kait"))
             expect(artifact, "runtime", modules(artifact, "runtimeClasspath"), kaitApiExports + ownApi, listOf("$kaitGroup:kait-core"))
         }
+        expect("kait-test", "compile", modules("kait-test", "compileClasspath"), emptyList(), listOf("org.junit.jupiter:junit-jupiter-api"))
+        expect("kait-test", "runtime", modules("kait-test", "runtimeClasspath"), emptyList(), listOf("org.junit.jupiter:junit-jupiter-api"))
         expect("kait-openai", "compile", modules("kait-openai", "compileClasspath"), emptyList(), listOf("io.ktor:ktor-client-cio"))
         expect("kait-openai", "runtime", modules("kait-openai", "runtimeClasspath"), listOf("io.ktor:ktor-client-cio"), emptyList())
         expect("kait-api", "compile", modules("kait-api", "compileClasspath"), kaitApiExports - "$kaitGroup:kait-api", listOf("$kaitGroup:kait-core"))

@@ -155,8 +155,9 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         (`kait` has no code, so its javadoc jar holds only a manifest).
         No POM may put a test library (JUnit, kotlin-test,
         coroutines-test, Ktor test host or client mock) in compile or
-        runtime scope, except JUnit Jupiter API in `kait-test`, which
-        `ExecutionStoreContract` needs; no POM may declare `runtime` a
+        runtime scope, `kait-test` included: `ExecutionStoreContract`
+        is compiled against JUnit Jupiter API, and the store author
+        declares JUnit Jupiter; no POM may declare `runtime` a
         library whose classes appear in the module's public API.
       - External consumer: the separate project in
         `preflight/consumer` resolves `kait`, `kait-ktor`, and
@@ -192,8 +193,9 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         runs it again with every jar on the module path and checks each
         Kait class loads from its pinned module. Its `contractTest`
         extends `ExecutionStoreContract` with one case of its own,
-        compiled with no JUnit declared (only a JUnit engine at run
-        time), so `kait-test` must bring JUnit Jupiter API itself.
+        declaring JUnit Jupiter API and engine itself, as a store
+        author does; `kait-test` must put no JUnit on a consumer's
+        compile or runtime classpath.
       - Module path: `preflightModulePath` checks that every published
         jar's manifest pins `Automatic-Module-Name` (`kait` is
         `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>`), then

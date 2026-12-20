@@ -120,10 +120,9 @@ val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
             )
             val unexpectedScopes = byScope.keys - setOf("compile", "runtime")
             if (unexpectedScopes.isNotEmpty()) problems += "$artifact: POM uses scopes $unexpectedScopes"
-            val expectedTestLibraries = if (artifact == "kait-test") setOf("org.junit.jupiter:junit-jupiter-api") else emptySet()
             byScope.forEach { (scope, coordinates) ->
                 coordinates.map { it.substringBeforeLast(':') }
-                    .filter { testLibraryPattern.matches(it) && it !in expectedTestLibraries }
+                    .filter { testLibraryPattern.matches(it) }
                     .forEach { problems += "$artifact: POM puts the test library $it in $scope scope, so every user gets it; keep it testImplementation" }
             }
             if (artifact != "kait") {
@@ -137,9 +136,6 @@ val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
                         problems += "$artifact: POM declares $coordinate runtime scope, but the public API uses ${exposed.sorted().take(3)}; a Maven user needs it to compile, so declare it api"
                     }
                 }
-            }
-            if (artifact == "kait-test" && expectedTestLibraries.any { it !in byScope["compile"].orEmpty().map { c -> c.substringBeforeLast(':') } }) {
-                problems += "$artifact: POM compile scope ${byScope["compile"].orEmpty().sorted()} lacks ${expectedTestLibraries.sorted()}; ExecutionStoreContract is annotated with JUnit Jupiter, so it is an api dependency"
             }
 
             @Suppress("UNCHECKED_CAST")
@@ -186,7 +182,7 @@ val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
 
 val preflightMavenConsumer = tasks.register<GradleBuild>("preflightMavenConsumer") {
     group = "verification"
-    description = "Builds preflight/maven-consumer against build/preflight-repo, resolving Kait from POMs only; checks the dependencies each artifact exposes, runs an agent on the class path, extends ExecutionStoreContract with no JUnit declared, then runs the agent on the module path."
+    description = "Builds preflight/maven-consumer against build/preflight-repo, resolving Kait from POMs only; checks the dependencies each artifact exposes, runs an agent on the class path, extends ExecutionStoreContract with JUnit declared by the consumer, not by kait-test, then runs the agent on the module path."
     dir = file("preflight/maven-consumer")
     tasks = listOf("checkPublishedDependencies", "test", "contractTest", "runOnModulePath")
     startParameter.projectProperties = mapOf(
