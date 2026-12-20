@@ -930,7 +930,8 @@ a real model; without it they say so and fall back to a fake one.
   books only the offer the user confirmed, keyed by the intent id.
 - [`durable-approval`](examples/durable-approval) — a payout that
   waits for a human approval and survives restarts, on the
-  experimental execution store.
+  experimental execution store. Surviving restarts needs the JDBC
+  store in `kait-store-jdbc`, which is not published yet.
 - [`ktor-two-tenant`](examples/ktor-two-tenant) — one agent served to
   two tenants over Ktor, with a test kit for the tenant boundary.
 
@@ -1155,8 +1156,8 @@ and what the API promises.
 
 - [docs/production.md](docs/production.md): middleware hooks, budgets,
   guardrails, tool limits, observability, and long conversations.
-- [docs/stores.md](docs/stores.md): the experimental JDBC conversation
-  store.
+- [docs/stores.md](docs/stores.md): the experimental conversation and
+  execution stores, in memory and over JDBC.
 - [docs/durable-steps.md](docs/durable-steps.md): experimental durable
   steps that record work before it runs and never repeat it.
 - [docs/events.md](docs/events.md): the streamed event envelope,
