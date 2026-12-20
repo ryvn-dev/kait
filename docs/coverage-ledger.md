@@ -256,6 +256,8 @@ becomes a fix; the test flips when the behaviour changes.
   engine, scripted transports and a scripted executor.
 - PostgreSQL store contracts are assumption-skipped without
   `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker gates of
-  RELEASING.md step 3, so a green local run does not prove them; the
-  Central upload runs them first (`requirePostgresSuite`, step 7) and
-  stops when any was skipped.
+  RELEASING.md step 3, so a green local run does not prove them;
+  `preflight` ends with a line giving how many were skipped and that
+  `requirePostgresSuite` is required before a release. The Central
+  upload runs them first (`requirePostgresSuite`, step 7) and stops
+  when any was skipped.

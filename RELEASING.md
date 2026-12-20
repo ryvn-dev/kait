@@ -129,7 +129,12 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    2. Read what the gates checked; each is part of `preflight`:
       - Tests: every module is cleaned, built, and tested, including
         the README and `docs/production.md` example contract tests in
-        `kait-test` and `kait-ktor`.
+        `kait-test` and `kait-ktor`. Without `KAIT_TEST_POSTGRES_URL`
+        the `kait-store-jdbc` PostgreSQL tests are skipped, and
+        `preflight` ends with `PostgreSQL: <n> of <m> kait-store-jdbc
+        PostgreSQL tests SKIPPED ...; requirePostgresSuite is required
+        before a release`: a green preflight then says nothing about
+        the PostgreSQL store, which step 7 checks.
       - API dumps: `checkKotlinAbi` compares every published module
         with its committed `<module>/api/<module>.api` (`kait/api/kait.api`
         is empty on purpose: the module has no code), and
@@ -342,7 +347,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    `Postgres*` test class reported results with none skipped; it
    prints `PostgreSQL suite: <n> tests in <m> classes, none skipped.`
    The everyday `preflight` and the gates in step 3 still skip those
-   tests without a database. Then the build uploads the deployment
+   tests without a database, and `preflight` says so in its last line. Then the build uploads the deployment
    and waits until the Portal has validated it; it never releases it
    (`automaticRelease = false` in `build.gradle.kts`, which no Gradle
    property overrides).

@@ -453,4 +453,28 @@ tasks.register("preflight") {
     dependsOn("checkModuleManifest")
     dependsOn("checkKotlinFloor")
     dependsOn("rehearseRelease")
+    // Runs after the report tasks of the same invocation, so the PostgreSQL line below is the last thing it prints.
+    mustRunAfter("scorecard", "reliabilityTable")
+    val postgresResults = project(":kait-store-jdbc").layout.buildDirectory.dir("test-results/test")
+    doLast {
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }
+        val suites = postgresResults.get().asFile
+            .listFiles { file -> file.name.startsWith("TEST-dev.ryvn.kait.store.jdbc.Postgres") && file.name.endsWith(".xml") }
+            .orEmpty()
+            .map { factory.newDocumentBuilder().parse(it).documentElement }
+        val tests = suites.sumOf { it.getAttribute("tests").toInt() }
+        val skipped = suites.sumOf { it.getAttribute("skipped").toInt() }
+        val line = when {
+            tests == 0 -> "PostgreSQL: no kait-store-jdbc PostgreSQL test results found; " +
+                "requirePostgresSuite is required before a release (RELEASING.md step 7)."
+            skipped == 0 -> "PostgreSQL: 0 of $tests kait-store-jdbc PostgreSQL tests skipped; " +
+                "requirePostgresSuite is still required before a release (RELEASING.md step 7)."
+            else -> "PostgreSQL: $skipped of $tests kait-store-jdbc PostgreSQL tests SKIPPED (KAIT_TEST_POSTGRES_URL not set), " +
+                "so this preflight does not prove the PostgreSQL store; requirePostgresSuite is required before a release (RELEASING.md step 7)."
+        }
+        logger.lifecycle(line)
+    }
 }
