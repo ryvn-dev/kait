@@ -93,10 +93,10 @@ internal class BookingDesk {
 
 /** The booking strategy both processes run: search and plan once, then book only after approval. */
 internal suspend fun KaitRunScope<Traveller>.bookHotel(traveller: Traveller, quote: HotelQuote): ApprovalCall {
-    val hotel = durableStep<String>("search", 1) {
+    val hotel = durableStep<String>("search", 1, boundTo = "search") {
         tools.call(ToolCall("search", "search_hotels", buildJsonObject { put("city", "Lisbon") }), step = 0, index = 0).text
     }
-    val plan = durableStep<JsonObject>("plan", 1) {
+    val plan = durableStep<JsonObject>("plan", 1, boundTo = "plan") {
         model.complete(ModelPortRequest(listOf(Message.User("Book $hotel at the quoted price."))).withTools(tools.tools))
             .message.toolCalls.single().arguments
     }

@@ -24,6 +24,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import org.sqlite.SQLiteDataSource
 
@@ -70,13 +71,15 @@ class DurablePayouts(
     private val approvalTtl: Duration = Duration.ofHours(1),
 ) {
     /**
-     * Drafts the payout as a durable step and requests approval for exactly
-     * that draft. Calling it again for the same [runId] returns the stored
-     * draft without calling the model again and without a second approval.
+     * Drafts the payout as a durable step bound to [invoice] and requests
+     * approval for exactly that draft. Calling it again for the same [runId]
+     * and invoice returns the stored draft without calling the model again and
+     * without a second approval; another invoice on the same [runId] throws
+     * KAIT-E133.
      */
     suspend fun propose(runId: String, invoice: Invoice, principal: String, tenant: String): PayoutDraft {
         val draft = agent.runScope(store, runId) {
-            durableStep<PayoutDraft>("draft-payout", 1) {
+            durableStep<PayoutDraft>("draft-payout", 1, boundTo = Json.encodeToJsonElement(invoice)) {
                 val prompt = "Draft a payout for invoice ${invoice.id}: pay ${invoice.amountUsd} USD to " +
                     "${invoice.payee}. Reply with JSON only: " +
                     """{"invoiceId":"${invoice.id}","payee":"${invoice.payee}",""" +
@@ -129,12 +132,13 @@ class DurablePayouts(
         approval(runId)?.let { store.decideApproval(runId, it.approvalId, approved, decidedBy) }
 
     /**
-     * Pays only when the stored approval permits exactly this draft, principal,
-     * tenant and invoice [domainVersion], and pays as a durable step, so a
-     * repeated or resumed call returns the stored receipt instead of paying
-     * again. Pending, denied and expired approvals pay nothing.
+     * Pays only when the stored approval permits exactly the draft for
+     * [invoice], principal, tenant and invoice version, and pays as a durable
+     * step, so a repeated or resumed call returns the stored receipt instead
+     * of paying again. Pending, denied and expired approvals pay nothing.
      */
-    suspend fun execute(runId: String, principal: String, tenant: String, domainVersion: String): PayoutOutcome {
+    suspend fun execute(runId: String, invoice: Invoice, principal: String, tenant: String): PayoutOutcome {
+        val domainVersion = invoice.version
         val stored = store.loadRun(runId)
             ?: return PayoutOutcome.Refused("unknown run '$runId'; propose the payout first")
         if (stored.steps.none { it.step.id == "draft-payout" }) {
@@ -157,7 +161,7 @@ class DurablePayouts(
             return PayoutOutcome.NotApproved(ApprovalState.Expired)
         }
         val draft = agent.runScope(store, runId) {
-            durableStep<PayoutDraft>("draft-payout", 1) {
+            durableStep<PayoutDraft>("draft-payout", 1, boundTo = Json.encodeToJsonElement(invoice)) {
                 error("run '$runId' has no stored draft; propose the payout first")
             }
         }
@@ -244,17 +248,17 @@ suspend fun main(args: Array<String>) {
         "approve" -> println("approval=${flow.decide(runId, approved = true, decidedBy = "bob")}")
         "deny" -> println("approval=${flow.decide(runId, approved = false, decidedBy = "bob")}")
         "execute" -> println(
-            "outcome=${flow.execute(runId, principal = "alice", tenant = "acme", domainVersion = invoice.version)} " +
+            "outcome=${flow.execute(runId, invoice, principal = "alice", tenant = "acme")} " +
                 "paid=${payouts.paidCount}",
         )
         "demo" -> {
             println("draft=${flow.propose(runId, invoice, principal = "alice", tenant = "acme")}")
-            println("before decision: ${flow.execute(runId, "alice", "acme", invoice.version)} paid=${payouts.paidCount}")
+            println("before decision: ${flow.execute(runId, invoice, "alice", "acme")} paid=${payouts.paidCount}")
             if (flow.approval(runId)?.state == ApprovalState.Pending) {
                 println("approval=${flow.decide(runId, approved = true, decidedBy = "bob")}")
             }
-            println("outcome=${flow.execute(runId, "alice", "acme", invoice.version)} paid=${payouts.paidCount}")
-            println("again: ${flow.execute(runId, "alice", "acme", invoice.version)} paid=${payouts.paidCount}")
+            println("outcome=${flow.execute(runId, invoice, "alice", "acme")} paid=${payouts.paidCount}")
+            println("again: ${flow.execute(runId, invoice, "alice", "acme")} paid=${payouts.paidCount}")
         }
         else -> println("usage: propose | approve | deny | execute | demo   (db: $dbPath, delete it to reset)")
     }

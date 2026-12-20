@@ -84,7 +84,7 @@ public class JdbcConversationStore(
     )
 
     private val markerRow =
-        "INSERT INTO $marker (name, version) VALUES ('$SCHEMA_COMPONENT', $SCHEMA_VERSION) ON CONFLICT (name) DO NOTHING"
+        "INSERT INTO $marker (name, version) VALUES ('$SCHEMA_COMPONENT', $CONVERSATION_SCHEMA_VERSION) ON CONFLICT (name) DO NOTHING"
 
     /**
      * Statements in [dialect], in order: `CREATE TABLE IF NOT EXISTS` for [tableName] and its schema marker, and the
@@ -113,7 +113,9 @@ public class JdbcConversationStore(
                 connection.createStatement().use { statement -> createTables.forEach { statement.execute(it) } }
                 transactions.checkTables(connection, columns)
                 connection.createStatement().use { it.execute(markerRow) }
-                transactions.checkMarker(connection, marker, SCHEMA_COMPONENT, "the conversation table $tableName")
+                transactions.checkMarker(
+                    connection, marker, SCHEMA_COMPONENT, CONVERSATION_SCHEMA_VERSION, "the conversation table $tableName",
+                )
             }
         }
     }

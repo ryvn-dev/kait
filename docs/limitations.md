@@ -36,6 +36,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `durableStep` and `callAfterApproval` on `runScope(executionStore,
   runId, context)`. The built-in loop (`invoke`, `stream`) does
   not pause for approval or resume after a restart.
+- A durable step is bound to the `boundTo` its caller passes; a
+  record bound to other input, or to none, is refused with KAIT-E133.
+  This alpha has no migration from an earlier one: its step records
+  carry no binding and are refused, and JDBC execution tables of
+  schema version 1 are refused at `createSchema()` with KAIT-E217.
 - A run scope has no conversation history and no checkpointer. Its
   `beforeAgent` and `afterAgent` hooks see no messages and a state
   they return is not used; the `Completed` result they see has empty

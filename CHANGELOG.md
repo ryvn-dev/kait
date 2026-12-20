@@ -90,6 +90,26 @@ Under `CompareAndSet` the agent loads and saves through the named
 store, not through `load` and `save`; a wrapper that observes the
 agent's saves wraps that store.
 
+Experimental `durableStep` takes a required `boundTo`, the input the
+step's work is for (a `JsonElement`, or a `String`). Its hash is
+stored in the step's intent, and a record bound to other input, or to
+none, throws `KaitConfigurationException` KAIT-E133 before the block
+runs or a recorded result is returned. Bind a step whose work depends
+on no input to a constant naming that work:
+
+```kotlin
+// before
+durableStep<BookingConfirmation>("book-room", 1) { bookRoom(request) }
+// after
+durableStep<BookingConfirmation>("book-room", 1, boundTo = Json.encodeToJsonElement(request)) { bookRoom(request) }
+```
+
+There is no migration from records written before this change: their
+steps carry no binding and fail with KAIT-E133, and the JDBC execution
+tables are now schema version 2, so `createSchema()` refuses version 1
+tables with KAIT-E217. Finish those runs with the build that wrote
+them, then start new tables (another `tablePrefix`).
+
 ### Added
 
 #### `kait` (published, stable)
@@ -234,7 +254,9 @@ store or runtime can be written against it alone.
   KAIT-E132 and leaves the step started; a recorded result
   `durableStep` cannot read fails with KAIT-E132 instead of running
   the step again; docs/durable-steps.md shows the payloads to record
-  when reconciling a step by hand. Its tool port refuses a write tool
+  when reconciling a step by hand. Each step is bound to the
+  `boundTo` its caller passes: a record bound to other input fails
+  with KAIT-E133 before the block runs or its result is returned. Its tool port refuses a write tool
   declared with `RepeatIsNewWrite` outside `durableStep` with
   `KaitConfigurationException` KAIT-E218 before the tool runs: a
   resumed run could otherwise give a different write the old write's

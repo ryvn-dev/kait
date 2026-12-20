@@ -5,7 +5,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
 import java.time.Instant
 import kotlin.time.Duration
@@ -68,7 +70,16 @@ public abstract class KaitRunScope<C> {
 
     /**
      * Experimental durable step: records intent in the execution store before
-     * running [block], then the value it returned or its failure. A completed step
+     * running [block], then the value it returned or its failure. The step is
+     * bound to [boundTo], the input its work is for (an order, an amount, a
+     * request id): the canonical hash of `{"boundTo":<value>}`, as
+     * [canonicalArgumentsHash] computes it, is stored in the intent as
+     * `"boundTo":"sha256:..."`. A call whose [boundTo] hashes differently from
+     * the recorded one, or a record without that hash (written by hand without
+     * it, or by an earlier alpha, which this one does not migrate), throws
+     * [KaitConfigurationException] KAIT-E133 before [block] runs or a recorded
+     * result is returned, whatever state the step is in. Bind a step whose work
+     * depends on no input to a constant naming that work. A completed step
      * returns the stored result without running [block] again; a failed step
      * rethrows [DurableStepFailedException]; a step left started has an unknown
      * outcome and throws [ExecutionConflictException] instead of running again.
@@ -94,17 +105,31 @@ public abstract class KaitRunScope<C> {
     public abstract suspend fun <T> durableStep(
         id: String,
         version: Int,
+        boundTo: JsonElement,
         serializer: KSerializer<T>,
         block: suspend KaitRunScope<C>.() -> T,
     ): T
 
-    /** Experimental durable step with the serializer for [T] inferred; see the serializer overload. */
+    /** Experimental durable step bound to [boundTo], with the serializer for [T] inferred; see the serializer overload. */
     @ExperimentalKaitApi
     public suspend inline fun <reified T> durableStep(
         id: String,
         version: Int,
+        boundTo: JsonElement,
         noinline block: suspend KaitRunScope<C>.() -> T,
-    ): T = durableStep(id, version, serializer<T>(), block)
+    ): T = durableStep(id, version, boundTo, serializer<T>(), block)
+
+    /**
+     * Experimental durable step bound to the string [boundTo] (the same binding as `JsonPrimitive(boundTo)`), with the
+     * serializer for [T] inferred; see the serializer overload.
+     */
+    @ExperimentalKaitApi
+    public suspend inline fun <reified T> durableStep(
+        id: String,
+        version: Int,
+        boundTo: String,
+        noinline block: suspend KaitRunScope<C>.() -> T,
+    ): T = durableStep(id, version, JsonPrimitive(boundTo), serializer<T>(), block)
 
     /**
      * Experimental: calls tool [toolName] with [arguments] as durable step [id] at [version], only once a person approved

@@ -3,13 +3,16 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.boundToHash
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.durableStepIntent
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -25,10 +28,10 @@ class DurableStepTest {
         val store = InMemoryExecutionStore()
         var runs = 0
         val first = agent().runScope(store, "run-1") {
-            durableStep<StepResult>("search", 1) { runs++; StepResult("found") }
+            durableStep<StepResult>("search", 1, boundTo = "search") { runs++; StepResult("found") }
         }
         val second = agent().runScope(store, "run-1") {
-            durableStep<StepResult>("search", 1) { runs++; StepResult("again") }
+            durableStep<StepResult>("search", 1, boundTo = "search") { runs++; StepResult("again") }
         }
         assertEquals(StepResult("found"), first)
         assertEquals(StepResult("found"), second)
@@ -38,11 +41,11 @@ class DurableStepTest {
     @Test fun `step left started yields unknown outcome and never runs again`() = runTest {
         val store = InMemoryExecutionStore()
         val version = store.saveRun("run-2", RunStatus.Running, kotlinx.serialization.json.JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
-        store.startStep("run-2", StepKey("book", 1), kotlinx.serialization.json.JsonObject(emptyMap()), version)
+        store.startStep("run-2", StepKey("book", 1), durableStepIntent("book", 1, boundToHash(JsonPrimitive("book"))), version)
         var runs = 0
         val failure = assertFailsWith<ExecutionConflictException> {
             agent().runScope(store, "run-2") {
-                durableStep<StepResult>("book", 1) { runs++; StepResult("booked") }
+                durableStep<StepResult>("book", 1, boundTo = "book") { runs++; StepResult("booked") }
             }
         }
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, failure.reason)
@@ -55,12 +58,12 @@ class DurableStepTest {
         var runs = 0
         assertFailsWith<IllegalStateException> {
             agent().runScope(store, "run-3") {
-                durableStep<StepResult>("pay", 1) { runs++; error("declined") }
+                durableStep<StepResult>("pay", 1, boundTo = "pay") { runs++; error("declined") }
             }
         }
         val failure = assertFailsWith<DurableStepFailedException> {
             agent().runScope(store, "run-3") {
-                durableStep<StepResult>("pay", 1) { runs++; StepResult("paid") }
+                durableStep<StepResult>("pay", 1, boundTo = "pay") { runs++; StepResult("paid") }
             }
         }
         assertEquals("KAIT-E127", failure.code)
@@ -76,13 +79,13 @@ class DurableStepTest {
         val slow = async {
             runCatching {
                 agent().runScope(store, "run-4") {
-                    durableStep<StepResult>("slow", 1) { gate.await(); StepResult("slow") }
+                    durableStep<StepResult>("slow", 1, boundTo = "slow") { gate.await(); StepResult("slow") }
                 }
             }
         }
         testScheduler.runCurrent()
         agent().runScope(store, "run-4") {
-            durableStep<StepResult>("other", 1) { StepResult("other") }
+            durableStep<StepResult>("other", 1, boundTo = "other") { StepResult("other") }
         }
         gate.complete(Unit)
         val failure = slow.await().exceptionOrNull()
@@ -95,7 +98,7 @@ class DurableStepTest {
         val gate = CompletableDeferred<Unit>()
         val job = launch {
             agent().runScope(store, "run-5") {
-                durableStep<StepResult>("wait", 1) { gate.await(); StepResult("done") }
+                durableStep<StepResult>("wait", 1, boundTo = "wait") { gate.await(); StepResult("done") }
             }
         }
         testScheduler.runCurrent()

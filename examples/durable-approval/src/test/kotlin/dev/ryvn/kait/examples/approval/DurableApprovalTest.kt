@@ -7,6 +7,7 @@ import dev.ryvn.kait.DurableStepFailedException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
@@ -67,6 +68,21 @@ class DurableApprovalTest {
     }
 
     @Test
+    fun `a run id reused for another invoice is refused before the model is called`() = runBlocking {
+        val db = dbFile()
+        val model = FakeModel.scripted(draftJson)
+        val flow = flow(db, model)
+        flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
+
+        val reused = assertFailsWith<KaitConfigurationException> {
+            flow.propose("run-1", invoice.copy(amountUsd = 9999), principal = "alice", tenant = "acme")
+        }
+
+        assertEquals("KAIT-E133", reused.code)
+        assertEquals(1, model.requests.size)
+    }
+
+    @Test
     fun `approved payout pays once across restarts and repeats`() = runBlocking {
         val db = dbFile()
         val payouts = Payouts()
@@ -74,10 +90,10 @@ class DurableApprovalTest {
         first.propose("run-1", invoice, principal = "alice", tenant = "acme")
         first.decide("run-1", approved = true, decidedBy = "bob")
 
-        val paid = first.execute("run-1", principal = "alice", tenant = "acme", domainVersion = "v1")
+        val paid = first.execute("run-1", invoice, principal = "alice", tenant = "acme")
         val afterRestartPayouts = Payouts()
         val resumed = flow(db, FakeModel.scripted(), afterRestartPayouts)
-            .execute("run-1", principal = "alice", tenant = "acme", domainVersion = "v1")
+            .execute("run-1", invoice, principal = "alice", tenant = "acme")
 
         assertTrue(paid is PayoutOutcome.Paid, "$paid")
         assertEquals("payout:invoice-42", paid.receipt.idempotencyKey)
@@ -97,11 +113,11 @@ class DurableApprovalTest {
 
         assertEquals(
             PayoutOutcome.NotApproved(ApprovalState.Pending),
-            flow.execute("run-pending", "alice", "acme", "v1"),
+            flow.execute("run-pending", invoice, "alice", "acme"),
         )
         assertEquals(
             PayoutOutcome.NotApproved(ApprovalState.Denied),
-            flow.execute("run-denied", "alice", "acme", "v1"),
+            flow.execute("run-denied", invoice, "alice", "acme"),
         )
         assertEquals(0, payouts.paidCount)
     }
@@ -114,8 +130,8 @@ class DurableApprovalTest {
         flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
         flow.decide("run-1", approved = true, decidedBy = "bob")
 
-        val wrongTenant = flow.execute("run-1", principal = "alice", tenant = "globex", domainVersion = "v1")
-        val staleInvoice = flow.execute("run-1", principal = "alice", tenant = "acme", domainVersion = "v2")
+        val wrongTenant = flow.execute("run-1", invoice, principal = "alice", tenant = "globex")
+        val staleInvoice = flow.execute("run-1", invoice.copy(version = "v2"), principal = "alice", tenant = "acme")
 
         assertTrue(wrongTenant is PayoutOutcome.Refused, "$wrongTenant")
         assertTrue(staleInvoice is PayoutOutcome.Refused, "$staleInvoice")
@@ -138,7 +154,7 @@ class DurableApprovalTest {
         assertEquals(ExecutionConflictReason.ApprovalExpired, conflict.reason)
         assertEquals(
             PayoutOutcome.NotApproved(ApprovalState.Expired),
-            flow.execute("run-1", "alice", "acme", "v1"),
+            flow.execute("run-1", invoice, "alice", "acme"),
         )
         assertEquals(0, payouts.paidCount)
     }
@@ -183,7 +199,7 @@ class DurableApprovalTest {
         )
 
         val conflict = assertFailsWith<ExecutionConflictException> {
-            flow.execute("run-1", "alice", "acme", "v1")
+            flow.execute("run-1", invoice, "alice", "acme")
         }
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, conflict.reason)
         assertEquals(0, payouts.paidCount)

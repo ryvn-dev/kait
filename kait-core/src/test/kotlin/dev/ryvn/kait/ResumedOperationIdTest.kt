@@ -95,7 +95,7 @@ class ResumedOperationIdTest {
         val store = InMemoryExecutionStore()
         val receipt = processAgent(bank).runScope(store, "run-42") {
             assertEquals("fee for 100", tools.call(ToolCall("q1", "quote", transfer("alice", 100)), 0, 1).text)
-            durableStep("pay-alice", 1) { tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 0, 0).text }
+            durableStep("pay-alice", 1, boundTo = "pay-alice") { tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 0, 0).text }
         }
         assertEquals("receipt:alice:100", receipt)
         assertEquals(listOf("run-42:pay-alice@1:0:0"), bank.keys)
@@ -107,7 +107,7 @@ class ResumedOperationIdTest {
         val outer = processAgent(bank)
         val refused = assertFailsWith<KaitConfigurationException> {
             outer.runScope(store, "outer") {
-                durableStep("nested", 1) {
+                durableStep("nested", 1, boundTo = "nested") {
                     processAgent(bank).runScope(store, "inner") {
                         tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 0, 0).text
                     }
@@ -134,14 +134,14 @@ class ResumedOperationIdTest {
         val store = InMemoryExecutionStore()
         assertFailsWith<IllegalStateException> {
             processAgent(bank).runScope(store, "run-42") {
-                durableStep<String>("pay", 1) {
+                durableStep<String>("pay", 1, boundTo = "pay") {
                     tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 0, 0)
                     error("crash before the step records its result")
                 }
             }
         }
         val resumed = processAgent(bank).runScope(store, "run-42") {
-            durableStep("pay", 2) { tools.call(ToolCall("c9", "transfer", transfer("bob", 250)), 0, 0).text }
+            durableStep("pay", 2, boundTo = "pay") { tools.call(ToolCall("c9", "transfer", transfer("bob", 250)), 0, 0).text }
         }
         assertEquals(listOf("run-42:pay@1:0:0", "run-42:pay@2:0:0"), bank.keys)
         assertEquals("receipt:bob:250", resumed)
@@ -153,8 +153,8 @@ class ResumedOperationIdTest {
         val store = InMemoryExecutionStore()
         val receipts = processAgent(bank).runScope(store, "run-42") {
             listOf(
-                durableStep("pay-alice", 1) { tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 0, 0).text },
-                durableStep("pay-bob", 1) { tools.call(ToolCall("c2", "transfer", transfer("bob", 250)), 0, 0).text },
+                durableStep("pay-alice", 1, boundTo = "pay-alice") { tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 0, 0).text },
+                durableStep("pay-bob", 1, boundTo = "pay-bob") { tools.call(ToolCall("c2", "transfer", transfer("bob", 250)), 0, 0).text },
             )
         }
         assertEquals(listOf("receipt:alice:100", "receipt:bob:250"), receipts)
@@ -184,7 +184,7 @@ class ResumedOperationIdTest {
             }
         }
         agent.runScope(store, "run-42") {
-            durableStep("pay", 3) { tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 2, 1).text }
+            durableStep("pay", 3, boundTo = "pay") { tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 2, 1).text }
         }
         assertEquals(listOf("transfer:alice:100"), bank.keys)
         assertEquals(listOf("run-42:pay@3:2:1"), operationIds)

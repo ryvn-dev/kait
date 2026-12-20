@@ -1632,6 +1632,7 @@ internal class LoopRunScope<C>(
     override suspend fun <T> durableStep(
         id: String,
         version: Int,
+        boundTo: JsonElement,
         serializer: KSerializer<T>,
         block: suspend KaitRunScope<C>.() -> T,
     ): T {
@@ -1642,9 +1643,16 @@ internal class LoopRunScope<C>(
                 "using a stable run id.",
         )
         val key = StepKey(id, version)
+        val bound = boundToHash(boundTo)
         state.mutex.withLock {
             val stored = state.loadOrCreate()
-            when (val record = stored.stepRecord(key)) {
+            val record = stored.stepRecord(key)
+            if (record != null) {
+                val recorded = ((record.intent as? JsonObject)?.get("boundTo") as? JsonPrimitive)
+                    ?.takeIf { it.isString }?.content
+                if (recorded != bound) throw boundToConflict(state.runId, key, recorded, bound)
+            }
+            when (record) {
                 is StepRecord.Completed -> return recordedResult(state.runId, key, record.result, serializer)
                 is StepRecord.Failed -> throw DurableStepFailedException(state.runId, key, recordedMessage(record.error))
                 is StepRecord.Started -> throw ExecutionConflictException(
@@ -1653,11 +1661,7 @@ internal class LoopRunScope<C>(
                 )
                 null -> Unit
             }
-            state.version = state.store.startStep(
-                state.runId, key,
-                buildJsonObject { put("step", id); put("version", version) },
-                state.version,
-            )
+            state.version = state.store.startStep(state.runId, key, durableStepIntent(id, version, bound), state.version)
         }
         val result = try {
             withContext(DurableStepElement(state, key)) { block() }
@@ -1714,6 +1718,28 @@ internal class LoopRunScope<C>(
         durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt,
     )
 }
+
+/**
+ * The `boundTo` durableStep records in a step's intent, `{"step":<id>,"version":<version>,"boundTo":<this>}`:
+ * [canonicalArgumentsHash] of `{"boundTo":<boundTo>}`.
+ */
+@OptIn(ExperimentalKaitApi::class)
+internal fun boundToHash(boundTo: JsonElement): String = canonicalArgumentsHash(buildJsonObject { put("boundTo", boundTo) })
+
+/** The intent durableStep records when it starts step [id] at [version] bound to the [boundToHash] [bound]. */
+internal fun durableStepIntent(id: String, version: Int, bound: String): JsonObject =
+    buildJsonObject { put("step", id); put("version", version); put("boundTo", bound) }
+
+@OptIn(ExperimentalKaitApi::class)
+private fun boundToConflict(runId: String, step: StepKey, recorded: String?, requested: String): KaitConfigurationException =
+    KaitConfigurationException(
+        "KAIT-E133",
+        "Durable step '${step.id}' version ${step.version} of run '$runId' is recorded for other input " +
+            "(recorded boundTo ${recorded ?: "missing"}, this call $requested), so the block did not run and no " +
+            "recorded result was returned. A step id and version are one piece of work on one input: for new input " +
+            "use a new step id or version, or a new run id; a step left started must be reconciled first. A record " +
+            "without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.",
+    )
 
 @OptIn(ExperimentalKaitApi::class)
 private fun <T> recordedResult(runId: String, step: StepKey, payload: JsonElement, serializer: KSerializer<T>): T {

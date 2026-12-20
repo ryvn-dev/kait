@@ -25,10 +25,10 @@ class DurableStepMoreTest {
         val store = InMemoryExecutionStore()
         var runs = 0
         agent().runScope(store, "r") {
-            durableStep<MoreStepResult>("book", 1) { runs++; MoreStepResult("v1") }
+            durableStep<MoreStepResult>("book", 1, boundTo = "book") { runs++; MoreStepResult("v1") }
         }
         val second = agent().runScope(store, "r") {
-            durableStep<MoreStepResult>("book", 2) { runs++; MoreStepResult("v2") }
+            durableStep<MoreStepResult>("book", 2, boundTo = "book") { runs++; MoreStepResult("v2") }
         }
         assertEquals("v2", second.value)
         assertEquals(2, runs)
@@ -42,10 +42,10 @@ class DurableStepMoreTest {
         val store = InMemoryExecutionStore()
         var runs = 0
         agent().runScope(store, "run-a") {
-            durableStep<MoreStepResult>("book", 1) { runs++; MoreStepResult("a") }
+            durableStep<MoreStepResult>("book", 1, boundTo = "book") { runs++; MoreStepResult("a") }
         }
         val other = agent().runScope(store, "run-b") {
-            durableStep<MoreStepResult>("book", 1) { runs++; MoreStepResult("b") }
+            durableStep<MoreStepResult>("book", 1, boundTo = "book") { runs++; MoreStepResult("b") }
         }
         assertEquals("b", other.value)
         assertEquals(2, runs)
@@ -57,7 +57,7 @@ class DurableStepMoreTest {
         val order = mutableListOf<Int>()
         agent().runScope(store, "r") {
             for (i in 1..100) {
-                durableStep<MoreStepResult>("step-$i", 1) {
+                durableStep<MoreStepResult>("step-$i", 1, boundTo = "step-$i") {
                     order += i
                     MoreStepResult("$i")
                 }
@@ -71,7 +71,7 @@ class DurableStepMoreTest {
     fun `durable step without a store fails naming the fix`() = runTest {
         val error = assertFailsWith<KaitConfigurationException> {
             agent().runScope {
-                durableStep<MoreStepResult>("book", 1) { MoreStepResult("x") }
+                durableStep<MoreStepResult>("book", 1, boundTo = "book") { MoreStepResult("x") }
             }
         }
         assertEquals("KAIT-E210", error.code)
@@ -81,12 +81,12 @@ class DurableStepMoreTest {
     fun `changing the result type without a version bump fails loudly`() = runTest {
         val store = InMemoryExecutionStore()
         agent().runScope(store, "r") {
-            durableStep<MoreStepResult>("book", 1) { MoreStepResult("done") }
+            durableStep<MoreStepResult>("book", 1, boundTo = "book") { MoreStepResult("done") }
         }
         var runs = 0
         val error = assertFailsWith<KaitConfigurationException> {
             agent().runScope(store, "r") {
-                durableStep<Int>("book", 1) { runs++; 42 }
+                durableStep<Int>("book", 1, boundTo = "book") { runs++; 42 }
             }
         }
         assertEquals("KAIT-E132", error.code)
@@ -101,7 +101,7 @@ class DurableStepMoreTest {
         val first = async {
             runCatching {
                 agent().runScope(store, "r") {
-                    durableStep<MoreStepResult>("book", 1) {
+                    durableStep<MoreStepResult>("book", 1, boundTo = "book") {
                         runs++
                         gate.await()
                         MoreStepResult("booked")
@@ -112,7 +112,7 @@ class DurableStepMoreTest {
         testScheduler.runCurrent()
         val second = runCatching {
             agent().runScope(store, "r") {
-                durableStep<MoreStepResult>("book", 1) {
+                durableStep<MoreStepResult>("book", 1, boundTo = "book") {
                     runs++
                     MoreStepResult("again")
                 }
@@ -131,11 +131,11 @@ class DurableStepMoreTest {
     fun `completed step result survives a new agent instance on the same store`() = runTest {
         val store = InMemoryExecutionStore()
         agent().runScope(store, "r") {
-            durableStep<MoreStepResult>("book", 1) { MoreStepResult("kept") }
+            durableStep<MoreStepResult>("book", 1, boundTo = "book") { MoreStepResult("kept") }
         }
         var runs = 0
         val again = agent().runScope(store, "r") {
-            durableStep<MoreStepResult>("book", 1) { runs++; MoreStepResult("rerun") }
+            durableStep<MoreStepResult>("book", 1, boundTo = "book") { runs++; MoreStepResult("rerun") }
         }
         assertEquals("kept", again.value)
         assertEquals(0, runs)

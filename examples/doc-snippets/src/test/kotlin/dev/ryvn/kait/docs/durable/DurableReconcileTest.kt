@@ -22,11 +22,12 @@ import kotlin.test.assertFailsWith
 
 class DurableReconcileTest {
     private val agent = createAgent { model = FakeModel.scripted() }
+    private val request = RoomRequest(hotel = "harbour", room = "12", night = "2027-03-01")
 
     private suspend fun TestScope.crashMidBooking(store: ExecutionStore) {
         val entered = CompletableDeferred<Unit>()
         val first = launch {
-            bookOnce(agent, store) {
+            bookOnce(agent, store, request) {
                 entered.complete(Unit)
                 awaitCancellation()
             }
@@ -34,7 +35,7 @@ class DurableReconcileTest {
         entered.await()
         first.cancelAndJoin()
         val unknown = assertFailsWith<ExecutionConflictException> {
-            bookOnce(agent, store) { error("an unknown booking must not be made again") }
+            bookOnce(agent, store, request) { error("an unknown booking must not be made again") }
         }
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
     }
@@ -46,7 +47,7 @@ class DurableReconcileTest {
 
         reconcileBooking(store) { BookingConfirmation("H-42") }
 
-        val resumed = bookOnce(agent, store) { error("a recorded booking must not be made again") }
+        val resumed = bookOnce(agent, store, request) { error("a recorded booking must not be made again") }
         assertEquals(BookingConfirmation("H-42"), resumed)
     }
 
@@ -58,7 +59,7 @@ class DurableReconcileTest {
         reconcileBooking(store) { null }
 
         val failed = assertFailsWith<DurableStepFailedException> {
-            bookOnce(agent, store) { error("a failed booking must not be made again") }
+            bookOnce(agent, store, request) { error("a failed booking must not be made again") }
         }
         assertEquals("KAIT-E127", failed.code)
         assertEquals("the hotel has no booking for this request", failed.recordedMessage)

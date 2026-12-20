@@ -8,7 +8,9 @@ write a person must approve before it happens.
 Three phases, each safe to repeat with the same `runId`:
 
 1. **Propose** — the model drafts the payout inside
-   `durableStep("draft-payout", 1)`. The draft is checked against the
+   `durableStep("draft-payout", 1, boundTo = <the invoice>)`, so the same
+   run id with another invoice fails with KAIT-E133 instead of returning
+   the old draft. The draft is checked against the
    invoice (payee and amount) before anyone sees it, so the model cannot
    quietly change what will be paid. `callAfterApproval` then requests
    approval for exactly that draft as the `pay_invoice` write tool: the

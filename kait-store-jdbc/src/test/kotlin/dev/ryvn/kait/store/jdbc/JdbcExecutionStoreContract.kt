@@ -143,7 +143,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
 
-        assertEquals(listOf("execution" to "1"), rows("SELECT name, version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("execution" to "2"), rows("SELECT name, version FROM ${tablePrefix}schema"))
     }
 
     @Test
@@ -166,14 +166,15 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
 
     @Test
     fun `createSchema refuses tables whose schema marker names another version`(): Unit = runBlocking {
-        execute("UPDATE ${tablePrefix}schema SET version = 2 WHERE name = 'execution'")
+        execute("UPDATE ${tablePrefix}schema SET version = 1 WHERE name = 'execution'")
 
         val failure = assertFailsWith<KaitConfigurationException> {
             JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
         }
 
         assertEquals("KAIT-E217", failure.code)
-        assertTrue(failure.message!!.contains("version 2"), failure.message)
+        assertTrue(failure.message!!.contains("records schema version 1"), failure.message)
+        assertTrue(failure.message!!.contains("does not migrate"), failure.message)
     }
 
     private fun binding(runId: String) = ApprovalBinding(runId, StepKey("book", 2), "create_booking", "sha256:00", "alice", "acme", "quote@1")

@@ -3,7 +3,9 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.boundToHash
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.durableStepIntent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.test.runTest
@@ -39,7 +41,7 @@ class DurableStepRecordingTest {
 
     private suspend fun startedStep(store: InMemoryExecutionStore, runId: String): Long {
         val created = store.saveRun(runId, RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
-        return store.startStep(runId, book, buildJsonObject { put("step", book.id); put("version", book.version) }, created)
+        return store.startStep(runId, book, durableStepIntent(book.id, book.version, boundToHash(JsonPrimitive(book.id))), created)
     }
 
     private fun envelope(result: JsonElement): JsonObject = buildJsonObject {
@@ -53,7 +55,7 @@ class DurableStepRecordingTest {
         val unknown = UnknownToolOutcomeException("pay", "run-u:pay")
         val thrown = assertFailsWith<UnknownToolOutcomeException> {
             agent().runScope(store, "run-u") {
-                durableStep<String>("pay", 1) { throw unknown }
+                durableStep<String>("pay", 1, boundTo = "pay") { throw unknown }
             }
         }
         assertSame(unknown, thrown)
@@ -62,7 +64,7 @@ class DurableStepRecordingTest {
         var runs = 0
         val resumed = assertFailsWith<ExecutionConflictException> {
             agent().runScope(store, "run-u") {
-                durableStep<String>("pay", 1) { runs++; "second" }
+                durableStep<String>("pay", 1, boundTo = "pay") { runs++; "second" }
             }
         }
         assertEquals(0, runs)
@@ -90,7 +92,7 @@ class DurableStepRecordingTest {
         }
         val thrown = assertFailsWith<UnknownToolOutcomeException> {
             agent().runScope(store, "run-n") {
-                durableStep<String>("pay", 1) { payments.invoke("pay order o-1").text }
+                durableStep<String>("pay", 1, boundTo = "pay") { payments.invoke("pay order o-1").text }
             }
         }
         assertEquals("KAIT-E123", thrown.code)
@@ -104,7 +106,7 @@ class DurableStepRecordingTest {
         store.completeStep("run-r", book, envelope(buildJsonObject { put("reference", "H-42") }), version)
         var runs = 0
         val booking = agent().runScope(store, "run-r") {
-            durableStep<Booking>("book", 1) { runs++; Booking("again") }
+            durableStep<Booking>("book", 1, boundTo = "book") { runs++; Booking("again") }
         }
         assertEquals(Booking("H-42"), booking)
         assertEquals(0, runs)
@@ -127,7 +129,7 @@ class DurableStepRecordingTest {
             var runs = 0
             val failure = assertFailsWith<KaitConfigurationException>(payload.toString()) {
                 agent().runScope(store, runId) {
-                    durableStep<Booking>("book", 1) { runs++; Booking("again") }
+                    durableStep<Booking>("book", 1, boundTo = "book") { runs++; Booking("again") }
                 }
             }
             assertEquals("KAIT-E132", failure.code, payload.toString())
@@ -146,7 +148,7 @@ class DurableStepRecordingTest {
         val version = startedStep(store, "run-c")
         store.completeStep("run-c", book, envelope(JsonPrimitive("H-42")), version)
         val failure = assertFailsWith<KaitConfigurationException> {
-            agent().runScope(store, "run-c") { durableStep<Booking>("book", 1) { Booking("again") } }
+            agent().runScope(store, "run-c") { durableStep<Booking>("book", 1, boundTo = "book") { Booking("again") } }
         }
         assertEquals("KAIT-E132", failure.code)
         assertNotNull(failure.cause)
@@ -167,7 +169,7 @@ class DurableStepRecordingTest {
             var runs = 0
             val failure = assertFailsWith<DurableStepFailedException>(payload.toString()) {
                 agent().runScope(store, runId) {
-                    durableStep<Booking>("book", 1) { runs++; Booking("again") }
+                    durableStep<Booking>("book", 1, boundTo = "book") { runs++; Booking("again") }
                 }
             }
             assertEquals("KAIT-E127", failure.code)
@@ -182,7 +184,7 @@ class DurableStepRecordingTest {
         val declined = PaymentDeclined("o-7")
         val thrown = assertFailsWith<PaymentDeclined> {
             agent().runScope(store, "run-s") {
-                durableStep<String>("pay", 1) {
+                durableStep<String>("pay", 1, boundTo = "pay") {
                     val current = store.loadRun("run-s")!!.run
                     store.saveRun("run-s", RunStatus.Running, current.state, current.version)
                     throw declined
@@ -202,12 +204,12 @@ class DurableStepRecordingTest {
         var runs = 0
         assertFailsWith<IOException> {
             agent().runScope(store, "run-t") {
-                durableStep<String>("charge", 1) { runs++; throw IOException("read timed out after the charge was sent") }
+                durableStep<String>("charge", 1, boundTo = "charge") { runs++; throw IOException("read timed out after the charge was sent") }
             }
         }
         assertIs<StepRecord.Failed>(store.loadRun("run-t")!!.stepRecord(StepKey("charge", 1)))
         val failure = assertFailsWith<DurableStepFailedException> {
-            agent().runScope(store, "run-t") { durableStep<String>("charge", 1) { runs++; "charged" } }
+            agent().runScope(store, "run-t") { durableStep<String>("charge", 1, boundTo = "charge") { runs++; "charged" } }
         }
         assertEquals(1, runs)
         val message = failure.message!!
@@ -229,7 +231,7 @@ class DurableStepRecordingTest {
         val store = InMemoryExecutionStore()
         var effects = 0
         val failure = assertFailsWith<KaitConfigurationException> {
-            agent().runScope(store, "run-e") { durableStep<Double>("price", 1) { effects++; Double.NaN } }
+            agent().runScope(store, "run-e") { durableStep<Double>("price", 1, boundTo = "price") { effects++; Double.NaN } }
         }
         assertEquals("KAIT-E132", failure.code)
         assertIs<SerializationException>(failure.cause)
@@ -239,7 +241,7 @@ class DurableStepRecordingTest {
         assertFalse("new step id" in message, message)
         assertIs<StepRecord.Started>(store.loadRun("run-e")!!.stepRecord(StepKey("price", 1)))
         val resumed = assertFailsWith<ExecutionConflictException> {
-            agent().runScope(store, "run-e") { durableStep<Double>("price", 1) { effects++; 1.0 } }
+            agent().runScope(store, "run-e") { durableStep<Double>("price", 1, boundTo = "price") { effects++; 1.0 } }
         }
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, resumed.reason)
         assertEquals(1, effects)
@@ -260,13 +262,13 @@ class DurableStepRecordingTest {
         }
         val pay = ToolCall("c1", "pay", buildJsonObject { put("id", "o-1") })
         val first = agent.runScope(store, "run-k") {
-            durableStep<String>("pay", 1) { tools.call(pay, step = 0, index = 0).outcome.name }
+            durableStep<String>("pay", 1, boundTo = "pay") { tools.call(pay, step = 0, index = 0).outcome.name }
         }
         assertEquals(ToolCallOutcome.Unknown.name, first)
         val record = assertIs<StepRecord.Completed>(store.loadRun("run-k")!!.stepRecord(StepKey("pay", 1)))
         assertEquals(envelope(JsonPrimitive(ToolCallOutcome.Unknown.name)), record.result)
         val resumed = agent.runScope(store, "run-k") {
-            durableStep<String>("pay", 1) { tools.call(pay, step = 0, index = 0).outcome.name }
+            durableStep<String>("pay", 1, boundTo = "pay") { tools.call(pay, step = 0, index = 0).outcome.name }
         }
         assertEquals(ToolCallOutcome.Unknown.name, resumed)
         assertEquals(1, charges)

@@ -17,7 +17,7 @@ unit of work:
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#durable-step -->
 ```kotlin
 return agent.runScope(store, "booking-42") {
-    durableStep<BookingConfirmation>("book-room", 1) {
+    durableStep<BookingConfirmation>("book-room", 1, boundTo = Json.encodeToJsonElement(request)) {
         bookRoom()
     }
 }
@@ -39,10 +39,35 @@ collector receives the scope's tool and token events. It has no
 conversation history and no checkpointer: what survives a restart is
 only what durable steps and approval calls record.
 
+## Binding a step to its input
+
+Every `durableStep` call names the input its work is for with a
+required `boundTo`: a `JsonElement` (for example
+`Json.encodeToJsonElement(request)` or a tool call's arguments) or a
+`String`, which binds the same as `JsonPrimitive(it)`. Kait records
+`canonicalArgumentsHash({"boundTo": <boundTo>})` (`sha256:<hex>` of
+the JSON with sorted keys, numbers kept as written) in the step's
+intent. A step whose work depends on no input binds to a constant
+that names the work.
+
+When a record for `StepKey(id, version)` exists, its `boundTo` must
+equal the call's. If it differs, or the record has none (written by
+hand without it, or by an earlier alpha), the call throws
+`KaitConfigurationException` KAIT-E133 before anything else: the
+block does not run, no recorded result is returned, and no Started
+or Failed state is reported, whatever the record says. So a run id
+reused for a different order, or a step called with a changed amount,
+fails instead of returning the old order's result. For new input use
+a new step id or version, or a new run id; reconcile a Started step
+first. This alpha does not migrate records from an earlier one: the
+JDBC execution tables are schema version 2 and version 1 tables are
+refused with KAIT-E217 ([docs/stores.md](stores.md#schema-checks)).
+
 ## What it guarantees
 
-Each call first loads the run (creating it, `Running`, when absent),
-then acts on the stored record for `StepKey(id, version)`:
+Each call first loads the run (creating it, `Running`, when absent)
+and checks the binding above, then acts on the stored record for
+`StepKey(id, version)`:
 
 - **Completed**: the stored result is decoded and returned; the
   block does not run again. This holds across scopes and processes
@@ -179,7 +204,7 @@ explicitly. `durableStep` records:
 
 | Record | Payload |
 |---|---|
-| intent (`startStep`) | `{"step":<id>,"version":<version>}` |
+| intent (`startStep`) | `{"step":<id>,"version":<version>,"boundTo":"sha256:<hex>"}` |
 | result (`completeStep`) | `{"v":1,"result":<the result as the step's serializer encodes it>}` |
 | failure (`failStep`) | `{"v":1,"type":<exception class>,"message":<exception message>}` |
 
@@ -204,9 +229,10 @@ raise the step version when a default changes.
 ## Versioning a step
 
 `StepKey(id, version)` is the step's identity. Raise the version
-when the step means something new — different inputs, a different
-external call, a different result shape — so an old record is never
-mistaken for the new step. Note the consequence: a bumped version
+when the step means something new — a different external call, a
+different result shape — so an old record is never mistaken for the
+new step; different input on the same key is caught by `boundTo`
+(KAIT-E133), not by the version. Note the consequence: a bumped version
 has no record, so its block runs even if the old version completed.
 Only bump when running again is correct. Changing the block's code
 without bumping the version means a completed record still wins and
@@ -218,8 +244,8 @@ the new code does not run for that run.
   effect happened but the result was never recorded, the step is
   unknown, not undone. Send your own idempotency key to the other
   system so reconciliation can ask what happened. The recorded
-  intent currently holds only the step id and version, not a
-  caller-supplied key.
+  intent holds the step id, the version and the hash of `boundTo`,
+  not a caller-supplied key.
 - It does not resume arbitrary Kotlin code. Only the step records
   survive; your function re-enters from the top and must reach the
   same steps with the same ids. Keep step ids stable and independent

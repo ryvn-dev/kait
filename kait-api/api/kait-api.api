@@ -560,7 +560,7 @@ public abstract class dev/ryvn/kait/KaitRunScope {
 	public fun <init> ()V
 	public abstract fun callAfterApproval (Ljava/lang/String;ILjava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun childScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun durableStep (Ljava/lang/String;ILkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun durableStep (Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getModel ()Ldev/ryvn/kait/ModelPort;
 	public abstract fun getRunId ()Ljava/lang/String;
 	public abstract fun getTools ()Ldev/ryvn/kait/ToolPort;

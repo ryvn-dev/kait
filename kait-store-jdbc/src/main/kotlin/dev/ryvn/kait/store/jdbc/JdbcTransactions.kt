@@ -9,8 +9,14 @@ import javax.sql.DataSource
 /** Tries a store transaction gets in all when the database aborts it because of another transaction. */
 internal const val CONTENTION_ATTEMPTS: Int = 3
 
-/** Version written to the schema marker table by this release of the module. */
-internal const val SCHEMA_VERSION: Int = 1
+/**
+ * Version of the execution tables written to the schema marker table by this release. 2: a durable step's intent
+ * holds its `boundTo` hash; version 1 tables from an earlier alpha are refused with KAIT-E217, not migrated.
+ */
+internal const val EXECUTION_SCHEMA_VERSION: Int = 2
+
+/** Version of the conversation table written to the schema marker table by this release. */
+internal const val CONVERSATION_SCHEMA_VERSION: Int = 1
 
 /**
  * Runs store transactions on [dataSource]. A transaction that the database aborts because of another transaction
@@ -63,7 +69,7 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
 
     /**
      * Checks inside a createSchema transaction that each table has the columns this module writes, then that
-     * [markerTable] holds [SCHEMA_VERSION] for [component]; anything else throws KAIT-E217 and the transaction rolls
+     * [markerTable] holds the version for each component; anything else throws KAIT-E217 and the transaction rolls
      * back, so nothing is created.
      */
     fun checkTables(connection: Connection, columns: Map<String, List<String>>) {
@@ -84,16 +90,18 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
         }
     }
 
-    fun checkMarker(connection: Connection, markerTable: String, component: String, tables: String) {
+    /** Checks that [markerTable] holds [version] for [component]; anything else throws KAIT-E217. */
+    fun checkMarker(connection: Connection, markerTable: String, component: String, version: Int, tables: String) {
         val recorded = connection.prepareStatement("SELECT version FROM $markerTable WHERE name = ?").use { statement ->
             statement.setString(1, component)
             statement.executeQuery().use { row -> if (row.next()) row.getLong(1) else null }
         }
-        if (recorded != SCHEMA_VERSION.toLong()) {
+        if (recorded != version.toLong()) {
             throw KaitConfigurationException(
                 "KAIT-E217",
                 "Table $markerTable records schema version $recorded for $tables; this version of kait-store-jdbc " +
-                    "reads and writes schema version $SCHEMA_VERSION, and nothing was changed. Use the kait-store-jdbc " +
+                    "reads and writes schema version $version, and nothing was changed. This alpha does not migrate " +
+                    "tables between schema versions. Use the kait-store-jdbc " +
                     "version that wrote these tables, or pass another table name or prefix so that new tables are created.",
             )
         }

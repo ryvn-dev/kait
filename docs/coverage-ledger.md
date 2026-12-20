@@ -19,12 +19,12 @@ test file, so the ledger never claims coverage the tree does not have.
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 90 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 44 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 65 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 82 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
 
-Sections B, C and D share `kait-core/src/test` (578 tests)
+Sections B, C and D share `kait-core/src/test` (582 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1243 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1248 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -104,7 +104,11 @@ behaviour coverage, not scenario closure.
   `Checkpointer by` wrapper and behind a hand-written wrapper that
   forwards `versioning`, while a checkpointer that declares
   `LastWriterWins` keeps one whole turn and loses the other
-  (`CheckpointerContractTest`); a started durable step reads as unknown and is never
+  (`CheckpointerContractTest`); a durable step is bound to its
+  `boundTo`, so a resumed call with other input, or a record without a
+  binding, fails with KAIT-E133 before the block runs or a recorded
+  result is returned, while the same input in another key order
+  resumes (`DurableStepBindingTest`); a started durable step reads as unknown and is never
   started again, and an unknown write outcome thrown in a step leaves
   it started; a recorded result durableStep cannot read fails with
   KAIT-E132 without running the step, while a hand-recorded failure

@@ -3,7 +3,9 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.boundToHash
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.durableStepIntent
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
@@ -32,7 +34,7 @@ class DurableStepUndecodableResultTest {
         val created = store.saveRun(runId, RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
         val started = store.startStep(
             runId, step,
-            buildJsonObject { put("step", step.id); put("version", step.version) },
+            durableStepIntent(step.id, step.version, boundToHash(JsonPrimitive(step.id))),
             created,
         )
         store.completeStep(runId, step, payload, started)
@@ -51,7 +53,7 @@ class DurableStepUndecodableResultTest {
         repeat(2) { attempt ->
             val failure = assertFailsWith<KaitConfigurationException>("$label attempt $attempt") {
                 agent().runScope(store, runId) {
-                    durableStep<StoredBooking>("book", 1) { runs++; StoredBooking("again") }
+                    durableStep<StoredBooking>("book", 1, boundTo = "book") { runs++; StoredBooking("again") }
                 }
             }
             assertEquals("KAIT-E132", failure.code, label)
@@ -107,12 +109,12 @@ class DurableStepUndecodableResultTest {
     fun `a result stored for one type does not decode as another and the block stays unrun`() = runTest {
         val store = InMemoryExecutionStore()
         agent().runScope(store, "run-type") {
-            durableStep<String>("book", 1) { "H-42" }
+            durableStep<String>("book", 1, boundTo = "book") { "H-42" }
         }
         var runs = 0
         val failure = assertFailsWith<KaitConfigurationException> {
             agent().runScope(store, "run-type") {
-                durableStep<Int>("book", 1) { runs++; 42 }
+                durableStep<Int>("book", 1, boundTo = "book") { runs++; 42 }
             }
         }
         assertEquals("KAIT-E132", failure.code)

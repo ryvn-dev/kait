@@ -265,8 +265,9 @@ On resume, `loadRun(runId)` returns every step's record:
   key in `intent`, then record `completeStep` or `failStep`. For a
   step that `durableStep` started, record the payloads it reads, shown
   in [Reconciling a started step](durable-steps.md#reconciling-a-started-step);
-  its intent holds only the step id and version, so ask by the key
-  your own code sent. `StoredRun.outcomeUnknown` lists these steps.
+  its intent holds the step id, the version and the `boundTo` hash of
+  the step's input, not your key, so ask by the key your own code
+  sent. `StoredRun.outcomeUnknown` lists these steps.
 - No record: the step was never started.
 
 Recording an identical `completeStep` or `failStep` again returns
@@ -462,7 +463,7 @@ CREATE TABLE IF NOT EXISTS kait_schema (
 
 CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 1) ON CONFLICT (name) DO NOTHING;
+INSERT INTO kait_schema (name, version) VALUES ('execution', 2) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -505,26 +506,31 @@ CREATE TABLE IF NOT EXISTS kait_schema (
 
 CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 1) ON CONFLICT (name) DO NOTHING;
+INSERT INTO kait_schema (name, version) VALUES ('execution', 2) ON CONFLICT (name) DO NOTHING;
 ```
 
 ## Schema checks
 
 Both stores write their marker row, `('conversation', 1)` or
-`('execution', 1)`, once. Within the same transaction, after
+`('execution', 2)`, once. Within the same transaction, after
 `CREATE TABLE IF NOT EXISTS`, `createSchema()` checks two things:
 
 - Every table has the columns this version reads and writes. It
   selects them with `WHERE 1 = 0`, so a table made by another version
   or by hand, for example a runs table without `updated_at`, fails
   here and not on the first write.
-- The marker row says schema version 1.
+- The marker row says this release's schema version: 1 for the
+  conversation table, 2 for the execution tables. Execution version 2
+  is the first whose durable step intents carry a `boundTo` hash
+  ([docs/durable-steps.md](durable-steps.md#binding-a-step-to-its-input));
+  tables from an earlier alpha say 1 and are refused.
 
 Either failure throws `KaitConfigurationException` KAIT-E217, which
 names the table and the expected columns or version, and the
 transaction rolls back, so nothing is created. The check covers
 column names only, not their types, keys or indexes. Kait does not
-migrate tables: change them yourself, or pass another `tableName` or
-`tablePrefix` to start new ones. Tested in
+migrate tables, and this alpha has no migration from an earlier one:
+change them yourself, or pass another `tableName` or `tablePrefix` to
+start new ones. Tested in
 `JdbcExecutionStoreContract` and `JdbcConversationStoreContract`, on
 SQLite and on PostgreSQL.

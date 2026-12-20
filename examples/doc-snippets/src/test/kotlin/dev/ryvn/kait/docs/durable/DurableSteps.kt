@@ -16,14 +16,18 @@ import kotlinx.serialization.json.put
 @Serializable
 data class BookingConfirmation(val reference: String)
 
+@Serializable
+data class RoomRequest(val hotel: String, val room: String, val night: String)
+
 suspend fun bookOnce(
     agent: SimpleAgent,
     store: ExecutionStore,
+    request: RoomRequest,
     bookRoom: suspend () -> BookingConfirmation,
 ): BookingConfirmation {
     // region durable-step
     return agent.runScope(store, "booking-42") {
-        durableStep<BookingConfirmation>("book-room", 1) {
+        durableStep<BookingConfirmation>("book-room", 1, boundTo = Json.encodeToJsonElement(request)) {
             bookRoom()
         }
     }

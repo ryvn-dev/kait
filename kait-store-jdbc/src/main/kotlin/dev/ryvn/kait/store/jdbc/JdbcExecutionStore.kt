@@ -141,7 +141,8 @@ public class JdbcExecutionStore(
         )
         afterTables = listOf(
             statusIndex,
-            "INSERT INTO $marker (name, version) VALUES ('$SCHEMA_COMPONENT', $SCHEMA_VERSION) ON CONFLICT (name) DO NOTHING",
+            "INSERT INTO $marker (name, version) VALUES ('$SCHEMA_COMPONENT', $EXECUTION_SCHEMA_VERSION) " +
+                "ON CONFLICT (name) DO NOTHING",
         )
         schema = createTables + afterTables
     }
@@ -197,7 +198,9 @@ public class JdbcExecutionStore(
                 connection.createStatement().use { statement -> createTables.forEach { statement.execute(it) } }
                 transactions.checkTables(connection, columns)
                 connection.createStatement().use { statement -> afterTables.forEach { statement.execute(it) } }
-                transactions.checkMarker(connection, marker, SCHEMA_COMPONENT, "the execution tables")
+                transactions.checkMarker(
+                    connection, marker, SCHEMA_COMPONENT, EXECUTION_SCHEMA_VERSION, "the execution tables",
+                )
             }
         }
     }

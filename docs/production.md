@@ -652,7 +652,9 @@ Only `durableStep` and `callAfterApproval` refuse to run work again.
 They record the intent in the execution store before the effect, and
 an attempt that finds it Started, with no recorded outcome, throws
 KAIT-E126 instead of running it; a recorded result is returned
-without running it. A Failed durable step does not run again either,
+without running it, and a durable step bound to other input than the
+call's `boundTo` throws KAIT-E133 instead of returning it. A Failed
+durable step does not run again either,
 but a Failed record does not prove the effect did not happen
 ([docs/durable-steps.md](durable-steps.md)). Everything else above
 runs again, and the key is the only defence: reconcile an `Unknown`

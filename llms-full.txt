@@ -544,7 +544,16 @@ events with isError=true unless throwOnToolError.
 
 ### Durable steps (experimental)
 
-agent.runScope(store, runId) { durableStep<T>("book-room", 1) { ... } }
+agent.runScope(store, runId) { durableStep<T>("book-room", 1,
+boundTo = Json.encodeToJsonElement(request)) { ... } } binds the step to
+its input: boundTo (a JsonElement, or a String bound as JsonPrimitive)
+is required and its canonicalArgumentsHash of {"boundTo":<value>} is
+stored in the intent; a record bound to other input, or to none (an
+earlier alpha's or a hand-written one; this alpha has no migration and
+the JDBC execution tables are schema version 2), throws
+KaitConfigurationException KAIT-E133 before the block runs or a
+recorded result is returned. Bind a step with no input to a constant
+naming its work. It
 records intent in the execution store before the block runs, then its
 confirmed result (through the caller's serializer) or failure. A
 completed step returns the stored result without running the block,

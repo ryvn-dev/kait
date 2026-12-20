@@ -119,13 +119,13 @@ internal fun bookingAgent(onBook: (room: String, key: String) -> Unit): SimpleAg
     }
 }
 
-/** One booking in the run scope of [runId]: a plain call of tool [toolName], or without one an effect inside `durableStep("book", 1)`. */
+/** One booking in the run scope of [runId]: a plain call of tool [toolName], or without one an effect inside `durableStep("book", 1, boundTo = "book")`. */
 internal suspend fun bookOnce(agent: SimpleAgent, store: ExecutionStore, runId: String, toolName: String?, durableEffect: () -> Unit): String =
     agent.runScope(store, runId) {
         if (toolName != null) {
             tools.call(ToolCall("c0", toolName, buildJsonObject { put("room", runId) }), 0, 0).outcome.name
         } else {
-            durableStep<String>("book", 1) {
+            durableStep<String>("book", 1, boundTo = "book") {
                 durableEffect()
                 "ok"
             }
