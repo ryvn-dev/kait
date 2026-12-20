@@ -30,3 +30,5 @@ include(":examples:durable-approval")
 include(":examples:ktor-two-tenant")
 
 include(":proofs:koog-bridge")
+include(":proofs:koog-host")
+include(":proofs:koog-host:capability")
