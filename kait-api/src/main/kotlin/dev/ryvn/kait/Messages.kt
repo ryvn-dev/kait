@@ -327,10 +327,11 @@ public enum class ToolCallOutcome {
 }
 
 /**
- * One streamed run event: token, tool start/finish, experimental [Custom], or completion. The envelope fields [runId],
- * [eventId], [sequence] and [schemaVersion] are not constructor properties, so `equals`, `hashCode`, `toString` and
- * `copy` ignore them: two events with the same content are equal whichever run emitted them, and a copy has the
- * envelope fields reset to their defaults.
+ * One streamed run event: token, tool start/finish, experimental [Custom], or completion. Each kind is a plain class:
+ * changed copies come from the `with` functions. The envelope fields [runId], [eventId], [sequence] and
+ * [schemaVersion] are not constructor properties, so `equals`, `hashCode` and `toString` ignore them: two events with
+ * the same content are equal whichever run emitted them, and an event built by a constructor or a `with` function has
+ * the envelope fields unset, ready to be stamped.
  */
 public sealed interface AgentEvent {
     /** Experimental, like the envelope codec that writes it: id of the run that emitted this event; empty when not assigned. */
@@ -347,7 +348,7 @@ public sealed interface AgentEvent {
     public val schemaVersion: Int
 
     /** Streamed text delta. */
-    public data class Token(
+    public class Token(
         /** Text added since the previous token; join the deltas in order for the full reply. */
         public val text: String,
     ) : AgentEvent {
@@ -363,9 +364,16 @@ public sealed interface AgentEvent {
         @ExperimentalKaitApi
         override var schemaVersion: Int = 2
             internal set
+
+        override fun equals(other: Any?): Boolean = other is Token && text == other.text
+
+        override fun hashCode(): Int = text.hashCode()
+
+        override fun toString(): String = "Token(text=$text)"
     }
+
     /** A tool call started executing. */
-    public data class ToolStarted(
+    public class ToolStarted(
         /** Id of the tool call, the [ToolCall.id] its [ToolFinished] repeats. */
         public val id: String,
         /** Name of the tool being called. */
@@ -385,9 +393,26 @@ public sealed interface AgentEvent {
         @ExperimentalKaitApi
         override var schemaVersion: Int = 2
             internal set
+
+        /** Returns an unstamped copy with [id] replaced. */
+        public fun withId(id: String): ToolStarted = ToolStarted(id, name, arguments)
+
+        /** Returns an unstamped copy with [name] replaced. */
+        public fun withName(name: String): ToolStarted = ToolStarted(id, name, arguments)
+
+        /** Returns an unstamped copy with [arguments] replaced. */
+        public fun withArguments(arguments: JsonObject): ToolStarted = ToolStarted(id, name, arguments)
+
+        override fun equals(other: Any?): Boolean =
+            other is ToolStarted && id == other.id && name == other.name && arguments == other.arguments
+
+        override fun hashCode(): Int = listOf(id, name, arguments).hashCode()
+
+        override fun toString(): String = "ToolStarted(id=$id, name=$name, arguments=$arguments)"
     }
+
     /** A tool call reached its single terminal outcome. */
-    public data class ToolFinished(
+    public class ToolFinished(
         /** Id of the tool call, the [ToolCall.id] its [ToolStarted] carried. */
         public val id: String,
         /** Name of the tool that was called. */
@@ -412,11 +437,46 @@ public sealed interface AgentEvent {
         @ExperimentalKaitApi
         override var schemaVersion: Int = 2
             internal set
+
+        /** Returns an unstamped copy with [id] replaced. */
+        public fun withId(id: String): ToolFinished = ToolFinished(id, name, result, isError, outcome)
+
+        /** Returns an unstamped copy with [name] replaced. */
+        public fun withName(name: String): ToolFinished = ToolFinished(id, name, result, isError, outcome)
+
+        /** Returns an unstamped copy with [result] replaced. */
+        public fun withResult(result: String): ToolFinished = ToolFinished(id, name, result, isError, outcome)
+
+        /**
+         * Returns an unstamped copy with [isError] replaced. An [outcome] derived from the old [isError] (`Completed` or
+         * `Failed`) is derived again from the new one; any other outcome, such as `Unknown` or `Rejected`, is kept.
+         */
+        public fun withIsError(isError: Boolean): ToolFinished =
+            ToolFinished(
+                id, name, result, isError,
+                if (outcome == derivedOutcome(this.isError)) derivedOutcome(isError) else outcome,
+            )
+
+        /** Returns an unstamped copy with [outcome] replaced. */
+        public fun withOutcome(outcome: ToolCallOutcome): ToolFinished = ToolFinished(id, name, result, isError, outcome)
+
+        override fun equals(other: Any?): Boolean =
+            other is ToolFinished &&
+                id == other.id &&
+                name == other.name &&
+                result == other.result &&
+                isError == other.isError &&
+                outcome == other.outcome
+
+        override fun hashCode(): Int = listOf(id, name, result, isError, outcome).hashCode()
+
+        override fun toString(): String =
+            "ToolFinished(id=$id, name=$name, result=$result, isError=$isError, outcome=$outcome)"
     }
 
     /** Third-party event kind carried as a type/payload envelope. */
     @ExperimentalKaitApi
-    public data class Custom(
+    public class Custom(
         /** Stable wire name of this event kind. */
         public val type: String,
         /** JSON payload of this event. */
@@ -434,10 +494,22 @@ public sealed interface AgentEvent {
         @ExperimentalKaitApi
         override var schemaVersion: Int = 2
             internal set
+
+        /** Returns an unstamped copy with [type] replaced. */
+        public fun withType(type: String): Custom = Custom(type, payload)
+
+        /** Returns an unstamped copy with [payload] replaced. */
+        public fun withPayload(payload: JsonObject): Custom = Custom(type, payload)
+
+        override fun equals(other: Any?): Boolean = other is Custom && type == other.type && payload == other.payload
+
+        override fun hashCode(): Int = listOf(type, payload).hashCode()
+
+        override fun toString(): String = "Custom(type=$type, payload=$payload)"
     }
 
     /** Run completed successfully, or the successful run end. */
-    public data class Completed(
+    public class Completed(
         /** Final answer text, the same as [AgentResult.text]. */
         public val text: String,
         /** Token usage recorded for the run or call. */
@@ -457,6 +529,22 @@ public sealed interface AgentEvent {
         @ExperimentalKaitApi
         override var schemaVersion: Int = 2
             internal set
+
+        /** Returns an unstamped copy with [text] replaced. */
+        public fun withText(text: String): Completed = Completed(text, usage, finishReason)
+
+        /** Returns an unstamped copy with [usage] replaced. */
+        public fun withUsage(usage: Usage): Completed = Completed(text, usage, finishReason)
+
+        /** Returns an unstamped copy with [finishReason] replaced. */
+        public fun withFinishReason(finishReason: FinishReason): Completed = Completed(text, usage, finishReason)
+
+        override fun equals(other: Any?): Boolean =
+            other is Completed && text == other.text && usage == other.usage && finishReason == other.finishReason
+
+        override fun hashCode(): Int = listOf(text, usage, finishReason).hashCode()
+
+        override fun toString(): String = "Completed(text=$text, usage=$usage, finishReason=$finishReason)"
     }
 }
 
@@ -471,19 +559,19 @@ internal fun AgentEvent.withEnvelope(
     sequence: Long,
     schemaVersion: Int,
 ): AgentEvent = when (this) {
-    is AgentEvent.Token -> copy().also {
+    is AgentEvent.Token -> AgentEvent.Token(text).also {
         it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
     }
-    is AgentEvent.ToolStarted -> copy().also {
+    is AgentEvent.ToolStarted -> AgentEvent.ToolStarted(id, name, arguments).also {
         it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
     }
-    is AgentEvent.ToolFinished -> copy().also {
+    is AgentEvent.ToolFinished -> AgentEvent.ToolFinished(id, name, result, isError, outcome).also {
         it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
     }
-    is AgentEvent.Custom -> copy().also {
+    is AgentEvent.Custom -> AgentEvent.Custom(type, payload).also {
         it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
     }
-    is AgentEvent.Completed -> copy().also {
+    is AgentEvent.Completed -> AgentEvent.Completed(text, usage, finishReason).also {
         it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
     }
 }

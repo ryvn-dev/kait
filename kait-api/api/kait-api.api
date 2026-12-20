@@ -61,11 +61,6 @@ public abstract interface class dev/ryvn/kait/AgentEvent {
 
 public final class dev/ryvn/kait/AgentEvent$Completed : dev/ryvn/kait/AgentEvent {
 	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ldev/ryvn/kait/Usage;
-	public final fun component3 ()Ldev/ryvn/kait/FinishReason;
-	public final fun copy (Ljava/lang/String;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;)Ldev/ryvn/kait/AgentEvent$Completed;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/AgentEvent$Completed;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;ILjava/lang/Object;)Ldev/ryvn/kait/AgentEvent$Completed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEventId ()Ljava/lang/String;
 	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
@@ -76,14 +71,13 @@ public final class dev/ryvn/kait/AgentEvent$Completed : dev/ryvn/kait/AgentEvent
 	public final fun getUsage ()Ldev/ryvn/kait/Usage;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withFinishReason (Ldev/ryvn/kait/FinishReason;)Ldev/ryvn/kait/AgentEvent$Completed;
+	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/AgentEvent$Completed;
+	public final fun withUsage (Ldev/ryvn/kait/Usage;)Ldev/ryvn/kait/AgentEvent$Completed;
 }
 
 public final class dev/ryvn/kait/AgentEvent$Custom : dev/ryvn/kait/AgentEvent {
 	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
-	public final fun copy (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/AgentEvent$Custom;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/AgentEvent$Custom;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/ryvn/kait/AgentEvent$Custom;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEventId ()Ljava/lang/String;
 	public final fun getPayload ()Lkotlinx/serialization/json/JsonObject;
@@ -93,13 +87,12 @@ public final class dev/ryvn/kait/AgentEvent$Custom : dev/ryvn/kait/AgentEvent {
 	public final fun getType ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withPayload (Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/AgentEvent$Custom;
+	public final fun withType (Ljava/lang/String;)Ldev/ryvn/kait/AgentEvent$Custom;
 }
 
 public final class dev/ryvn/kait/AgentEvent$Token : dev/ryvn/kait/AgentEvent {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/ryvn/kait/AgentEvent$Token;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/AgentEvent$Token;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/AgentEvent$Token;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEventId ()Ljava/lang/String;
 	public fun getRunId ()Ljava/lang/String;
@@ -113,13 +106,6 @@ public final class dev/ryvn/kait/AgentEvent$Token : dev/ryvn/kait/AgentEvent {
 public final class dev/ryvn/kait/AgentEvent$ToolFinished : dev/ryvn/kait/AgentEvent {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLdev/ryvn/kait/ToolCallOutcome;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLdev/ryvn/kait/ToolCallOutcome;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Z
-	public final fun component5 ()Ldev/ryvn/kait/ToolCallOutcome;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLdev/ryvn/kait/ToolCallOutcome;)Ldev/ryvn/kait/AgentEvent$ToolFinished;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/AgentEvent$ToolFinished;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLdev/ryvn/kait/ToolCallOutcome;ILjava/lang/Object;)Ldev/ryvn/kait/AgentEvent$ToolFinished;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEventId ()Ljava/lang/String;
 	public final fun getId ()Ljava/lang/String;
@@ -132,15 +118,15 @@ public final class dev/ryvn/kait/AgentEvent$ToolFinished : dev/ryvn/kait/AgentEv
 	public fun hashCode ()I
 	public final fun isError ()Z
 	public fun toString ()Ljava/lang/String;
+	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/AgentEvent$ToolFinished;
+	public final fun withIsError (Z)Ldev/ryvn/kait/AgentEvent$ToolFinished;
+	public final fun withName (Ljava/lang/String;)Ldev/ryvn/kait/AgentEvent$ToolFinished;
+	public final fun withOutcome (Ldev/ryvn/kait/ToolCallOutcome;)Ldev/ryvn/kait/AgentEvent$ToolFinished;
+	public final fun withResult (Ljava/lang/String;)Ldev/ryvn/kait/AgentEvent$ToolFinished;
 }
 
 public final class dev/ryvn/kait/AgentEvent$ToolStarted : dev/ryvn/kait/AgentEvent {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/AgentEvent$ToolStarted;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/AgentEvent$ToolStarted;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/ryvn/kait/AgentEvent$ToolStarted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
 	public fun getEventId ()Ljava/lang/String;
@@ -151,6 +137,9 @@ public final class dev/ryvn/kait/AgentEvent$ToolStarted : dev/ryvn/kait/AgentEve
 	public fun getSequence ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withArguments (Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/AgentEvent$ToolStarted;
+	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/AgentEvent$ToolStarted;
+	public final fun withName (Ljava/lang/String;)Ldev/ryvn/kait/AgentEvent$ToolStarted;
 }
 
 public final class dev/ryvn/kait/AgentEventStamper {

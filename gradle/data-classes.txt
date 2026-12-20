@@ -12,13 +12,7 @@
 dev.ryvn.kait.TextContentPart
 dev.ryvn.kait.UnknownContentPart
 
-# Cases of sealed types whose fields are the case itself; AgentEvent
-# envelope fields live outside the constructors.
-dev.ryvn.kait.AgentEvent.Completed
-dev.ryvn.kait.AgentEvent.Custom
-dev.ryvn.kait.AgentEvent.Token
-dev.ryvn.kait.AgentEvent.ToolFinished
-dev.ryvn.kait.AgentEvent.ToolStarted
+# Cases of sealed types whose fields are the case itself.
 dev.ryvn.kait.RunEnd.Completed
 dev.ryvn.kait.RunEnd.Failed
 dev.ryvn.kait.ToolDecision.Deny

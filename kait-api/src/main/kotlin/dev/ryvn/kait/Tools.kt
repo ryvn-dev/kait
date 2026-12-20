@@ -87,7 +87,7 @@ public class ToolResult private constructor(
         "ToolResult(toolCallId=$toolCallId, text=$text, isError=$isError, outcome=$outcome)"
 }
 
-private fun derivedOutcome(isError: Boolean): ToolCallOutcome =
+internal fun derivedOutcome(isError: Boolean): ToolCallOutcome =
     if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed
 
 /** A registered tool: schema, write flag, retry policy, and gated handler. */

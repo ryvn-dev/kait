@@ -248,6 +248,46 @@ class PublicValueTypesTest {
         )
     }
 
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun `event with functions change one field and return an unstamped event`() {
+        val stamper = AgentEventStamper("run-1")
+        val started = stamper.stamp(AgentEvent.ToolStarted("call_1", "lookup", schema)) as AgentEvent.ToolStarted
+        val finished = stamper.stamp(AgentEvent.ToolFinished("call_1", "lookup", "ok", false)) as AgentEvent.ToolFinished
+        val custom = stamper.stamp(AgentEvent.Custom("acme.progress", schema)) as AgentEvent.Custom
+        val completed = stamper.stamp(AgentEvent.Completed("done", Usage(1, 2), FinishReason.Stop)) as AgentEvent.Completed
+        val empty = JsonObject(emptyMap())
+        val changed = listOf(
+            started.withId("call_2") to AgentEvent.ToolStarted("call_2", "lookup", schema),
+            started.withName("search") to AgentEvent.ToolStarted("call_1", "search", schema),
+            started.withArguments(empty) to AgentEvent.ToolStarted("call_1", "lookup", empty),
+            finished.withId("call_2") to AgentEvent.ToolFinished("call_2", "lookup", "ok", false),
+            finished.withName("search") to AgentEvent.ToolFinished("call_1", "search", "ok", false),
+            finished.withResult("other") to AgentEvent.ToolFinished("call_1", "lookup", "other", false),
+            finished.withIsError(true) to AgentEvent.ToolFinished("call_1", "lookup", "ok", true, ToolCallOutcome.Failed),
+            finished.withOutcome(ToolCallOutcome.Unknown) to
+                AgentEvent.ToolFinished("call_1", "lookup", "ok", false, ToolCallOutcome.Unknown),
+            finished.withOutcome(ToolCallOutcome.Unknown).withIsError(true) to
+                AgentEvent.ToolFinished("call_1", "lookup", "ok", true, ToolCallOutcome.Unknown),
+            custom.withType("acme.other") to AgentEvent.Custom("acme.other", schema),
+            custom.withPayload(empty) to AgentEvent.Custom("acme.progress", empty),
+            completed.withText("other") to AgentEvent.Completed("other", Usage(1, 2), FinishReason.Stop),
+            completed.withUsage(Usage(3, 4)) to AgentEvent.Completed("done", Usage(3, 4), FinishReason.Stop),
+            completed.withFinishReason(FinishReason.Length) to AgentEvent.Completed("done", Usage(1, 2), FinishReason.Length),
+        )
+        for ((copy, expected) in changed) {
+            kotlin.test.assertEquals(expected, copy)
+            kotlin.test.assertEquals(expected.toString(), copy.toString())
+            kotlin.test.assertEquals("", copy.runId, "$copy")
+            kotlin.test.assertEquals("", copy.eventId, "$copy")
+            kotlin.test.assertEquals(0L, copy.sequence, "$copy")
+        }
+        kotlin.test.assertEquals(
+            listOf("run-1:0", "run-1:1", "run-1:2", "run-1:3"),
+            listOf(started, finished, custom, completed).map { it.eventId },
+        )
+    }
+
     @Test
     fun `ToolCallRequest keeps value semantics and each with function changes one field`() {
         val tool = Tool("lookup", "Lookup", schema, execute = { _, _, _ -> "ok" })
