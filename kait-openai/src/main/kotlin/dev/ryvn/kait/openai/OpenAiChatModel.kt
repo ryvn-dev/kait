@@ -795,9 +795,9 @@ public class OpenAiChatModel(
                 val call = element.objectOrNull() ?: return@forEach
                 val index = call["index"].intOrNullValue() ?: 0
                 val partial = toolCalls.getOrPut(index) { PartialToolCall() }
-                call["id"].stringOrNull()?.let { partial.id = it }
+                partial.adoptId(call["id"].stringOrNull())
                 val function = call["function"].objectOrNull()
-                function?.get("name").stringOrNull()?.let { partial.name += it }
+                partial.adoptName(function?.get("name").stringOrNull())
                 function?.get("arguments").stringOrNull()?.let {
                     partial.arguments.append(it)
                 }
@@ -883,8 +883,9 @@ public class OpenAiChatModel(
                             ?: root["output_index"].intOrNullValue()?.toString()
                             ?: partialCalls.size.toString()
                         val partial = partialCalls.getOrPut(key) { PartialToolCall() }
-                        item?.get("call_id").stringOrNull()?.let { partial.id = it }
-                        item?.get("name").stringOrNull()?.let { partial.name = it }
+                        partial.adoptId(item?.get("call_id").stringOrNull())
+                        partial.adoptItemId(item?.get("id").stringOrNull())
+                        partial.adoptName(item?.get("name").stringOrNull())
                         item?.get("arguments").stringOrNull()
                             ?.takeIf { it.isNotEmpty() }
                             ?.let {
@@ -901,7 +902,7 @@ public class OpenAiChatModel(
                         ?: root["output_index"].intOrNullValue()?.toString()
                         ?: partialCalls.size.toString()
                     val partial = partialCalls.getOrPut(key) { PartialToolCall() }
-                    root["name"].stringOrNull()?.let { partial.name = it }
+                    partial.adoptName(root["name"].stringOrNull())
                     root["delta"].stringOrNull()?.let { partial.arguments.append(it) }
                     ModelChunk()
                 }
@@ -910,7 +911,7 @@ public class OpenAiChatModel(
                         ?: root["output_index"].intOrNullValue()?.toString()
                         ?: partialCalls.size.toString()
                     val partial = partialCalls.getOrPut(key) { PartialToolCall() }
-                    root["name"].stringOrNull()?.let { partial.name = it }
+                    partial.adoptName(root["name"].stringOrNull())
                     root["arguments"].stringOrNull()?.let {
                         partial.arguments.clear()
                         partial.arguments.append(it)
@@ -932,7 +933,11 @@ public class OpenAiChatModel(
                     } else {
                         ModelChunk(
                             toolCalls = partialCalls.values.map { partial ->
-                                toolCall(partial.id, partial.name, partial.arguments.toString())
+                                toolCall(
+                                    partial.id.ifEmpty { partial.itemId },
+                                    partial.name,
+                                    partial.arguments.toString(),
+                                )
                             },
                             finishReason = if (
                                 root["type"].stringOrNull() == "response.incomplete"
@@ -1035,11 +1040,28 @@ internal fun strictSchema(schema: JsonObject): JsonObject {
     return JsonObject(result)
 }
 
-private class PartialToolCall(
-    var id: String = "",
-    var name: String = "",
-    val arguments: StringBuilder = StringBuilder(),
-)
+// The first non-empty id and name win: some servers repeat them in every delta.
+private class PartialToolCall {
+    var id: String = ""
+        private set
+    var itemId: String = ""
+        private set
+    var name: String = ""
+        private set
+    val arguments: StringBuilder = StringBuilder()
+
+    fun adoptId(value: String?) {
+        if (id.isEmpty() && !value.isNullOrEmpty()) id = value
+    }
+
+    fun adoptItemId(value: String?) {
+        if (itemId.isEmpty() && !value.isNullOrEmpty()) itemId = value
+    }
+
+    fun adoptName(value: String?) {
+        if (name.isEmpty() && !value.isNullOrEmpty()) name = value
+    }
+}
 
 private fun JsonElement?.objectOrNull(): JsonObject? = this as? JsonObject
 

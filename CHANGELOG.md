@@ -439,7 +439,10 @@ response format when an endpoint rejects it, model refusals,
 `reasoningEffort` and `extraBody`, and API keys redacted from error
 messages. A 429 is a `RateLimitException` (KAIT-E302) with the
 provider's `Retry-After` when it sent one. `close()` closes an HTTP
-client it created.
+client it created. A streamed tool call keeps the first
+non-empty id and name the provider sends and ignores later ones, so an
+endpoint that repeats the full name in every delta yields the name
+once; argument fragments are appended in order.
 
 #### `kait-ktor` (published, stable; experimental parts need opt-in)
 

@@ -32,6 +32,7 @@ class dev.ryvn.kait.openai.OpenAiWireEdgeCaseTest = matched only
 class dev.ryvn.kait.openai.OpenAiRequestOptionsTest = matched only
 class dev.ryvn.kait.openai.OpenAiChatModelTest = matched only
 class dev.ryvn.kait.openai.ResponsesApiTest = matched only
+class dev.ryvn.kait.openai.OpenAiStreamToolCallDeltaTest = matched only
 class dev.ryvn.kait.ktor.KaitKtorTest = matched only
 class dev.ryvn.kait.middleware.CapabilityMiddlewareTest = approval/guardrail/budget
 class dev.ryvn.kait.middleware.ConcurrentRunMiddlewareTest = concurrency on one agent
