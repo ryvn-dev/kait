@@ -35,14 +35,17 @@ public enum class RunOutcome {
     UnknownOutcome,
 }
 
-/** Base of all Kait failures; [message] starts with the stable [code]. */
+/**
+ * Base of all Kait failures; [message] starts with the stable [code]. Every subclass passes its own [outcome] and
+ * [code]: neither has a default, so a new failure cannot be misclassified silently.
+ */
 public sealed class KaitException(
     message: String,
     cause: Throwable? = null,
     /** Coarse run-outcome classification of this failure. */
-    public open val outcome: RunOutcome = RunOutcome.ProviderFailure,
-    /** Stable error code, prefixed to the message; default KAIT-E100 when unclassified. */
-    public open val code: String = "KAIT-E100",
+    public open val outcome: RunOutcome,
+    /** Stable error code, prefixed to the message, such as `KAIT-E104`. */
+    public open val code: String,
 ) : Exception(
     if (message.startsWith("$code: ")) message else "$code: $message",
     cause,
@@ -54,7 +57,7 @@ public class ProviderException(
     public val statusCode: Int?,
     message: String,
     cause: Throwable? = null,
-) : KaitException(message, cause, code = "KAIT-E301")
+) : KaitException(message, cause, RunOutcome.ProviderFailure, "KAIT-E301")
 
 /** Provider rate limit hit (KAIT-E302); retry after [retryAfter] when the provider said how long to wait. */
 public class RateLimitException(
@@ -66,7 +69,7 @@ public class RateLimitException(
         "Rate limited by provider; retry after $retryAfter."
     },
     cause: Throwable? = null,
-) : KaitException(message, cause, code = "KAIT-E302")
+) : KaitException(message, cause, RunOutcome.ProviderFailure, "KAIT-E302")
 
 /** A tool failed with nothing taking effect, or its arguments could not be parsed (KAIT-E104). Throw this from a write handler only when the write did not happen; any other exception is an unknown outcome (KAIT-E123). */
 public class ToolException(

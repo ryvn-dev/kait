@@ -62,7 +62,7 @@ principal cannot see, 400 `bad_request` for an invalid run id or
 event cursor, and 503 `run_capacity` (retryable) when the registry
 holds as many unfinished runs as it allows.
 
-Every other KAIT code (KAIT-E100, KAIT-E107, KAIT-E118 to
+Every other KAIT code (KAIT-E107, KAIT-E118 to
 KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E207, and
 KAIT-E209 to KAIT-E214) falls
 back by outcome: configuration errors return HTTP 500 with error

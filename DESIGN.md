@@ -293,7 +293,7 @@ for the runtime; every other artifact has its own subpackage
 
   | Code | Meaning |
   |---|---|
-  | KAIT-E100 | Unclassified runtime failure (base default) |
+  | KAIT-E100 | Reserved; no Kait exception carries it, since every subclass names its own code |
   | KAIT-E101 | Max steps exceeded (`MaxStepsExceededException`) |
   | KAIT-E102 | Limit exceeded (`LimitExceededException`) |
   | KAIT-E103 | Run timeout, or one model call over `modelCallTimeout` (`KaitTimeoutException`; `perModelCall` tells them apart) |
