@@ -10,8 +10,10 @@
 (* Order of one call, as designed: gate (allow and restrictions), then    *)
 (* the approval when the tool needs a person, then the middleware chain,  *)
 (* then, at the innermost handler, one versioned store write that records *)
-(* Executing and uses up the approval, then the handler, then the         *)
-(* recorded outcome.                                                       *)
+(* Executing, uses up the approval and records an owner and a lease end   *)
+(* on the store's clock; then the owner calls the handler, only while its *)
+(* lease is live; then the recorded outcome. Another process that finds   *)
+(* the operation Executing records Unknown only after the lease ended.    *)
 (*                                                                         *)
 (* Idealisations, each one a limit of what a result means:                *)
 (* - Arguments are model values; an arguments hash is the value itself.   *)
@@ -29,9 +31,24 @@
 (* - Retries inside Executing, durable steps, events, streaming and the   *)
 (*   paths that bypass the managed gate are not modelled.                 *)
 (* - Time is a counter 0..MaxClock that only moves forward; an approval   *)
-(*   lives TTL ticks. Proposals and crashes are bounded by constants.     *)
+(*   lives TTL ticks and a lease LeaseTicks ticks. There is one clock:    *)
+(*   clocks that disagree are not modelled. Proposals and crashes are     *)
+(*   bounded by constants.                                                 *)
+(* - The owner is recorded as the process. A crash loses the process's    *)
+(*   memory, so a restarted process holds no lease; the history variable  *)
+(*   owns tells the properties whether a caller is the same attempt that  *)
+(*   recorded Executing.                                                   *)
+(* - The record keeps the owner and the lease end only while the          *)
+(*   operation is Executing: the write that moves it on releases them.    *)
+(*   Nothing reads them outside Executing.                                 *)
+(* - A handler call is two steps: the call, then its effect landing with  *)
+(*   its result. Between them the clock may move and other processes act. *)
+(*   The call is given the lease end as its deadline. The handler may     *)
+(*   also time out, and its process may crash while it runs. Whether its  *)
+(*   effect can still land then is assumption A1 or A2.                    *)
 (* - A read that is cancelled with its run, and a read found Executing by *)
-(*   another process, end Cancelled; a write in either case is Unknown.   *)
+(*   another process after the lease ended, end Cancelled; a write in     *)
+(*   either case is Unknown.                                               *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -45,10 +62,21 @@ CONSTANTS
     Approvers,          \* people who may try to decide an approval
     ApproverRule,       \* the approvers the required-approver rule accepts
     TTL,                \* clock ticks an approval lives
+    LeaseTicks,         \* clock ticks the owner's lease on Executing lives
     MaxClock,           \* last value of the clock
     MaxCrashes,         \* crashes allowed in one behaviour
     MaxProposals,       \* calls the model may propose in one behaviour
-    NoCall, NoHash, NoOne
+    TimeoutWithinLease, \* assumption A1, see below
+    CancelStopsHandler, \* assumption A2, see below
+    NoCall, NoHash, NoOne, NoProc
+
+(***************************************************************************)
+(* Assumptions about the handler. They are constants so that no result    *)
+(* depends on them silently: both are TRUE in ToolOperation.cfg and       *)
+(* ToolOperationLarge.cfg, and each finding in findings/ sets one FALSE.  *)
+(***************************************************************************)
+(* A1 TimeoutWithinLease: the handler's timeout, counted from the call, ends before the owner's lease does on the store's clock, so a call still running when the lease ends has been cancelled. *)
+(* A2 CancelStopsHandler: a handler that is cancelled, at its timeout or because its process crashed, has no effect afterwards. *)
 
 Calls == ApprovalWriteCalls \cup PlainWriteCalls \cup ReadCalls
 
@@ -59,8 +87,11 @@ ASSUME
     /\ RefusedHash \in Hashes
     /\ ApproverRule \subseteq Approvers
     /\ TTL \in Nat \ {0}
+    /\ LeaseTicks \in Nat \ {0}
     /\ MaxClock \in Nat /\ MaxCrashes \in Nat /\ MaxProposals \in Nat
+    /\ TimeoutWithinLease \in BOOLEAN /\ CancelStopsHandler \in BOOLEAN
     /\ NoCall \notin Calls /\ NoHash \notin Hashes /\ NoOne \notin Approvers
+    /\ NoProc \notin Procs
 
 (* The operation id is an injective encoding of the call identity. *)
 OpOf(c) == c
@@ -70,43 +101,55 @@ OpStates == {"Proposed", "Denied", "AwaitingApproval", "Rejected", "Expired",
              "Authorized", "Substituted", "Executing", "Confirmed", "Failed",
              "Unknown", "Cancelled"}
 ApprovalStates == {"Pending", "Approved", "Denied", "Expired", "Used"}
-Stages == {"idle", "create", "gate", "mw", "innermost", "dispatch", "record",
-           "classify", "read"}
+Stages == {"idle", "create", "gate", "mw", "innermost", "dispatch", "wait",
+           "record", "timedout", "classify", "read"}
 
 NeedsApproval(c) == c \in ApprovalWriteCalls
 IsWrite(c) == c \in ApprovalWriteCalls \cup PlainWriteCalls
 GateAllows(c, h) == ~(c \in PlainWriteCalls /\ h = RefusedHash)
 
-NoOp == [st |-> "None", call |-> NoCall, args |-> NoHash, ran |-> NoHash]
+NoOp == [st |-> "None", call |-> NoCall, args |-> NoHash, ran |-> NoHash,
+         owner |-> NoProc, lease |-> 0]
 NoApproval == [st |-> "None", hash |-> NoHash, rule |-> ApproverRule, exp |-> 0, by |-> NoOne]
-NoCur == [call |-> NoCall, hash |-> NoHash]
+NoCur == [call |-> NoCall, hash |-> NoHash, deadline |-> 0]
 
 VARIABLES
-    clock,      \* the store's clock, the only clock for expiry
-    op,         \* store: op[o] is the operation record (state, call, stored and executed arguments)
+    clock,      \* the store's clock, the only clock for expiry and leases
+    op,         \* store: op[o] is the operation record (state, call, stored and executed arguments, owner, lease end)
     appr,       \* store: appr[o] is the approval bound to operation o
-    effects,    \* world: how many times the handler ran for each operation
+    effects,    \* world: how many handler effects landed for each operation
+    calls,      \* world: how many times the handler was called for each operation
+    orphans,    \* world: handler calls still in flight that no process waits for
     pc,         \* process memory: the stage each process is at
-    cur,        \* process memory: the call and arguments a process is working on
+    cur,        \* process memory: the call and arguments a process is working on, and the deadline of its handler call
     fresh,      \* process memory: TRUE while the store is unchanged since the process read it
+    gated,      \* history: the gate let the process's current call through in this attempt
+    owns,       \* history: the process recorded Executing for its current call in this attempt
     crashes,    \* crashes so far
     proposals,  \* model proposals so far
     execMoves,  \* history: how many times each operation was moved to Executing
     apprUses    \* history: how many times each approval was used
 
-vars == <<clock, op, appr, effects, pc, cur, fresh, crashes, proposals, execMoves, apprUses>>
+vars == <<clock, op, appr, effects, calls, orphans, pc, cur, fresh, gated, owns,
+          crashes, proposals, execMoves, apprUses>>
 
 TypeOK ==
     /\ clock \in 0..MaxClock
     /\ op \in [Ops -> [st : OpStates \cup {"None"}, call : Calls \cup {NoCall},
-                       args : Hashes \cup {NoHash}, ran : Hashes \cup {NoHash}]]
+                       args : Hashes \cup {NoHash}, ran : Hashes \cup {NoHash},
+                       owner : Procs \cup {NoProc}, lease : 0..(MaxClock + LeaseTicks)]]
     /\ appr \in [Ops -> [st : ApprovalStates \cup {"None"}, hash : Hashes \cup {NoHash},
                          rule : {ApproverRule}, exp : 0..(MaxClock + TTL),
                          by : Approvers \cup {NoOne}]]
     /\ effects \in [Ops -> Nat]
+    /\ calls \in [Ops -> Nat]
+    /\ orphans \in [Ops -> Nat]
     /\ pc \in [Procs -> Stages]
-    /\ cur \in [Procs -> [call : Calls \cup {NoCall}, hash : Hashes \cup {NoHash}]]
+    /\ cur \in [Procs -> [call : Calls \cup {NoCall}, hash : Hashes \cup {NoHash},
+                          deadline : 0..(MaxClock + LeaseTicks)]]
     /\ fresh \in [Procs -> BOOLEAN]
+    /\ gated \in [Procs -> BOOLEAN]
+    /\ owns \in [Procs -> BOOLEAN]
     /\ crashes \in 0..MaxCrashes
     /\ proposals \in 0..MaxProposals
     /\ execMoves \in [Ops -> Nat]
@@ -117,9 +160,13 @@ Init ==
     /\ op = [o \in Ops |-> NoOp]
     /\ appr = [o \in Ops |-> NoApproval]
     /\ effects = [o \in Ops |-> 0]
+    /\ calls = [o \in Ops |-> 0]
+    /\ orphans = [o \in Ops |-> 0]
     /\ pc = [p \in Procs |-> "idle"]
     /\ cur = [p \in Procs |-> NoCur]
     /\ fresh = [p \in Procs |-> FALSE]
+    /\ gated = [p \in Procs |-> FALSE]
+    /\ owns = [p \in Procs |-> FALSE]
     /\ crashes = 0
     /\ proposals = 0
     /\ execMoves = [o \in Ops |-> 0]
@@ -135,9 +182,19 @@ Live(a) == clock < a.exp                  \* not expired on the store's clock
 ApproverOk(x, a) == x \in a.rule          \* the rule accepts this approver
 Permits(a, h) == Unused(a) /\ HashBound(a, h) /\ Live(a) /\ ApproverOk(a.by, a)
 ReadBindingOk(r, h) == r.ran = h          \* a stored result is bound to the arguments it ran with
+OwnerOk(p, r) == r.owner = p              \* p is the owner recorded with Executing
+LeaseHeld(r) == clock < r.lease           \* the owner calls the handler only while its lease is live
+LeaseEnded(r) == r.lease <= clock         \* another process records Unknown only after the lease ended
 
 StartableStates == {"Authorized"}         \* the only state an operation moves to Executing from
 GateStates == {"Proposed", "AwaitingApproval"} \cup StartableStates
+
+(* A1 as a condition on the world, not a check of the design: while it holds, *)
+(* p's handler call cannot land once its deadline, the lease end, has passed. *)
+CallMayLand(p) == TimeoutWithinLease => clock < cur[p].deadline
+
+(* The write that moves operation o on from Executing releases its lease. *)
+Settle(o, s) == [op EXCEPT ![o].st = s, ![o].owner = NoProc, ![o].lease = 0]
 
 (* What a process does next with call c and arguments h, given the store. *)
 Stage(c, h) ==
@@ -148,26 +205,40 @@ Stage(c, h) ==
     ELSE IF r.st = "Confirmed" /\ ReadBindingOk(r, h) THEN "read"
     ELSE "idle"
 
-GoTo(p, s) ==
+(* p moves to stage s; g and e are the history of this attempt. Going idle *)
+(* ends the attempt: the process forgets its call and the history is reset. *)
+Moves(p, s, g, e) ==
     /\ pc' = [pc EXCEPT ![p] = s]
     /\ cur' = IF s = "idle" THEN [cur EXCEPT ![p] = NoCur] ELSE cur
+    /\ gated' = [gated EXCEPT ![p] = g /\ s # "idle"]
+    /\ owns' = [owns EXCEPT ![p] = e /\ s # "idle"]
+
+GoTo(p, s) == Moves(p, s, gated[p], owns[p])
 
 (* p wrote the store: every other process's read is now stale. *)
-AfterWrite(p, s) ==
-    /\ GoTo(p, s)
-    /\ fresh' = [q \in Procs |-> q = p /\ s # "idle"]
+Wrote(p, s) == fresh' = [q \in Procs |-> q = p /\ s # "idle"]
 
 (* p did not write the store. *)
-AfterRead(p, s) ==
-    /\ GoTo(p, s)
-    /\ fresh' = [fresh EXCEPT ![p] = @ /\ s # "idle"]
+Kept(p, s) == fresh' = [fresh EXCEPT ![p] = @ /\ s # "idle"]
 
-(* p reads the store and decides its next stage. *)
+AfterWrite(p, s) == GoTo(p, s) /\ Wrote(p, s)
+AfterRead(p, s) == GoTo(p, s) /\ Kept(p, s)
+
+(* The gate hands p's call on to middleware. *)
+PassGate(p, wrote) ==
+    /\ Moves(p, "mw", TRUE, owns[p])
+    /\ IF wrote THEN Wrote(p, "mw") ELSE Kept(p, "mw")
+
+(* p reads the store and decides its next stage: a new attempt. *)
 Begin(p, c, h) ==
     LET s == Stage(c, h) IN
     /\ pc' = [pc EXCEPT ![p] = s]
-    /\ cur' = [cur EXCEPT ![p] = IF s = "idle" THEN NoCur ELSE [call |-> c, hash |-> h]]
+    /\ cur' = [cur EXCEPT ![p] = IF s = "idle" THEN NoCur ELSE [NoCur EXCEPT !.call = c, !.hash = h]]
     /\ fresh' = [fresh EXCEPT ![p] = s # "idle"]
+    /\ gated' = [gated EXCEPT ![p] = FALSE]
+    /\ owns' = [owns EXCEPT ![p] = FALSE]
+
+CancelledOutcome(c) == IF IsWrite(c) THEN "Unknown" ELSE "Cancelled"
 
 -----------------------------------------------------------------------------
 (* Actions. *)
@@ -178,21 +249,21 @@ Propose(p, c, h) ==
     /\ proposals < MaxProposals
     /\ proposals' = proposals + 1
     /\ Begin(p, c, h)
-    /\ UNCHANGED <<clock, op, appr, effects, crashes, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, execMoves, apprUses>>
 
 (* A process resumes a recorded operation with the arguments stored with it. *)
 Resume(p, o) ==
     /\ pc[p] = "idle"
     /\ op[o].st # "None"
     /\ Begin(p, op[o].call, op[o].args)
-    /\ UNCHANGED <<clock, op, appr, effects, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
 
 (* A compare-and-set would fail: read the store again and decide again. *)
 Reload(p) ==
     /\ pc[p] \in {"create", "gate", "mw", "innermost", "classify"}
     /\ ~CasOk(p)
     /\ Begin(p, cur[p].call, cur[p].hash)
-    /\ UNCHANGED <<clock, op, appr, effects, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
 
 (* Record the proposal. *)
 Create(p) ==
@@ -201,9 +272,9 @@ Create(p) ==
     IN
     /\ pc[p] = "create"
     /\ CasOk(p)
-    /\ op' = [op EXCEPT ![OpOf(c)] = [st |-> "Proposed", call |-> c, args |-> h, ran |-> NoHash]]
+    /\ op' = [op EXCEPT ![OpOf(c)] = [NoOp EXCEPT !.st = "Proposed", !.call = c, !.args = h]]
     /\ AfterWrite(p, "gate")
-    /\ UNCHANGED <<clock, appr, effects, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
 
 (* The gate, then the approval. Asked again on every resume. *)
 Gate(p) ==
@@ -215,7 +286,7 @@ Gate(p) ==
     IN
     /\ pc[p] = "gate"
     /\ CasOk(p)
-    /\ UNCHANGED <<clock, effects, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
     /\ IF ~GateAllows(c, h) THEN
           /\ op' = [op EXCEPT ![o].st = "Denied"]
           /\ UNCHANGED appr
@@ -230,7 +301,7 @@ Gate(p) ==
           ELSE
              /\ op' = [op EXCEPT ![o].st = "Authorized"]
              /\ UNCHANGED appr
-             /\ AfterWrite(p, "mw")
+             /\ PassGate(p, TRUE)
        ELSE IF r.st = "AwaitingApproval" THEN
           IF a.st = "Denied" THEN
              /\ op' = [op EXCEPT ![o].st = "Rejected"]
@@ -243,7 +314,7 @@ Gate(p) ==
           ELSE IF Permits(a, h) THEN
              /\ op' = [op EXCEPT ![o].st = "Authorized"]
              /\ UNCHANGED appr
-             /\ AfterWrite(p, "mw")
+             /\ PassGate(p, TRUE)
           ELSE
              \* still pending, or the approval does not cover these arguments
              /\ UNCHANGED <<op, appr>>
@@ -252,14 +323,14 @@ Gate(p) ==
           \* authorised before: the approval is checked again
           IF ~NeedsApproval(c) THEN
              /\ UNCHANGED <<op, appr>>
-             /\ AfterRead(p, "mw")
+             /\ PassGate(p, FALSE)
           ELSE IF a.st = "Approved" /\ ~Live(a) THEN
              /\ op' = [op EXCEPT ![o].st = "Expired"]
              /\ appr' = [appr EXCEPT ![o].st = "Expired"]
              /\ AfterWrite(p, "idle")
           ELSE IF Permits(a, h) THEN
              /\ UNCHANGED <<op, appr>>
-             /\ AfterRead(p, "mw")
+             /\ PassGate(p, FALSE)
           ELSE
              /\ UNCHANGED <<op, appr>>
              /\ AfterRead(p, "idle")
@@ -270,7 +341,7 @@ Substitute(p) ==
     /\ CasOk(p)
     /\ op' = [op EXCEPT ![OpOf(cur[p].call)].st = "Substituted"]
     /\ AfterWrite(p, "idle")
-    /\ UNCHANGED <<clock, appr, effects, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
 
 (* Middleware throws before the handler: nothing ran, the approval is untouched. *)
 ThrowBeforeHandler(p) ==
@@ -278,15 +349,16 @@ ThrowBeforeHandler(p) ==
     /\ CasOk(p)
     /\ op' = [op EXCEPT ![OpOf(cur[p].call)].st = "Failed"]
     /\ AfterWrite(p, "idle")
-    /\ UNCHANGED <<clock, appr, effects, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
 
 (* Middleware calls the handler. *)
 PassToHandler(p) ==
     /\ pc[p] = "mw"
     /\ AfterRead(p, "innermost")
-    /\ UNCHANGED <<clock, op, appr, effects, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
 
-(* The innermost handler: record Executing and use the approval, one versioned write. *)
+(* The innermost handler: record Executing, use the approval and record the *)
+(* owner and its lease end, in one versioned write.                         *)
 StartExecuting(p) ==
     LET c == cur[p].call
         h == cur[p].hash
@@ -295,7 +367,7 @@ StartExecuting(p) ==
     IN
     /\ pc[p] = "innermost"
     /\ CasOk(p)
-    /\ UNCHANGED <<clock, effects, crashes, proposals>>
+    /\ UNCHANGED <<clock, effects, calls, orphans, crashes, proposals>>
     /\ IF NeedsApproval(c) /\ ~Permits(a, h) THEN
           IF a.st = "Approved" /\ ~Live(a) THEN
              \* the approval expired after the gate: nothing runs
@@ -307,65 +379,110 @@ StartExecuting(p) ==
              /\ UNCHANGED <<op, appr, execMoves, apprUses>>
              /\ AfterRead(p, "idle")
        ELSE
-          /\ op' = [op EXCEPT ![o].st = "Executing", ![o].ran = h]
+          /\ op' = [op EXCEPT ![o].st = "Executing", ![o].ran = h,
+                              ![o].owner = p, ![o].lease = clock + LeaseTicks]
           /\ appr' = IF NeedsApproval(c) THEN [appr EXCEPT ![o].st = "Used"] ELSE appr
           /\ execMoves' = [execMoves EXCEPT ![o] = @ + 1]
           /\ apprUses' = IF NeedsApproval(c) THEN [apprUses EXCEPT ![o] = @ + 1] ELSE apprUses
-          /\ AfterWrite(p, "dispatch")
+          /\ Moves(p, "dispatch", gated[p], TRUE)
+          /\ Wrote(p, "dispatch")
 
-(* The handler runs: the tool's effect happens. *)
+(* The owner calls the handler, only while its lease is live, with the lease *)
+(* end as the call's deadline; otherwise it gives up.                        *)
 Dispatch(p) ==
+    LET o == OpOf(cur[p].call) IN
     /\ pc[p] = "dispatch"
-    /\ effects' = [effects EXCEPT ![OpOf(cur[p].call)] = @ + 1]
+    /\ IF OwnerOk(p, op[o]) /\ LeaseHeld(op[o])
+       THEN /\ calls' = [calls EXCEPT ![o] = @ + 1]
+            /\ pc' = [pc EXCEPT ![p] = "wait"]
+            /\ cur' = [cur EXCEPT ![p].deadline = op[o].lease]
+            /\ UNCHANGED <<fresh, gated, owns>>
+       ELSE /\ UNCHANGED calls
+            /\ AfterRead(p, "idle")
+    /\ UNCHANGED <<clock, op, appr, effects, orphans, crashes, proposals, execMoves, apprUses>>
+
+(* The handler's effect lands and its result comes back to the owner. *)
+Land(p) ==
+    LET o == OpOf(cur[p].call) IN
+    /\ pc[p] = "wait"
+    /\ CallMayLand(p)
+    /\ effects' = [effects EXCEPT ![o] = @ + 1]
     /\ AfterRead(p, "record")
-    /\ UNCHANGED <<clock, op, appr, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, calls, orphans, crashes, proposals, execMoves, apprUses>>
+
+(* The handler times out and is cancelled. Without A2 it may still land later. *)
+Timeout(p) ==
+    LET o == OpOf(cur[p].call) IN
+    /\ pc[p] = "wait"
+    /\ orphans' = IF CancelStopsHandler THEN orphans ELSE [orphans EXCEPT ![o] = @ + 1]
+    /\ AfterRead(p, "timedout")
+    /\ UNCHANGED <<clock, op, appr, effects, calls, crashes, proposals, execMoves, apprUses>>
+
+(* A handler call that no process waits for any more lands. *)
+OrphanLands(o) ==
+    /\ orphans[o] > 0
+    /\ orphans' = [orphans EXCEPT ![o] = @ - 1]
+    /\ effects' = [effects EXCEPT ![o] = @ + 1]
+    /\ UNCHANGED <<clock, op, appr, calls, pc, cur, fresh, gated, owns, crashes, proposals,
+                   execMoves, apprUses>>
 
 Outcomes(c) == IF IsWrite(c) THEN {"Confirmed", "Failed", "Unknown"}
                ELSE {"Confirmed", "Failed", "Cancelled"}
 
-(* Record the outcome the handler reported (Unknown: it timed out or was cancelled). *)
+(* Record the outcome: the one the handler reported, or Unknown after a timeout. *)
 RecordOutcome(p) ==
-    /\ pc[p] = "record"
+    LET c == cur[p].call IN
+    /\ pc[p] \in {"record", "timedout"}
     /\ CasOk(p)
-    /\ \E out \in Outcomes(cur[p].call) :
-          op' = [op EXCEPT ![OpOf(cur[p].call)].st = out]
+    /\ \E out \in IF pc[p] = "record" THEN Outcomes(c) ELSE {CancelledOutcome(c)} :
+          op' = Settle(OpOf(c), out)
     /\ AfterWrite(p, "idle")
-    /\ UNCHANGED <<clock, appr, effects, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
 
 (* The record write would fail: read again, carry on only while still Executing. *)
 RecheckOwnership(p) ==
-    /\ pc[p] = "record"
+    /\ pc[p] \in {"record", "timedout"}
     /\ ~CasOk(p)
     /\ IF op[OpOf(cur[p].call)].st = "Executing"
        THEN /\ fresh' = [fresh EXCEPT ![p] = TRUE]
-            /\ UNCHANGED <<pc, cur>>
+            /\ UNCHANGED <<pc, cur, gated, owns>>
        ELSE AfterRead(p, "idle")
-    /\ UNCHANGED <<clock, op, appr, effects, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
 
-(* An operation found Executing by a process that did not start it. *)
+(* An operation found Executing by a process that did not start it: Unknown *)
+(* once the owner's lease has ended; until then the call is left to its owner. *)
 Classify(p) ==
     LET o == OpOf(cur[p].call) IN
     /\ pc[p] = "classify"
     /\ CasOk(p)
-    /\ op' = [op EXCEPT ![o].st = IF IsWrite(op[o].call) THEN "Unknown" ELSE "Cancelled"]
-    /\ AfterWrite(p, "idle")
-    /\ UNCHANGED <<clock, appr, effects, crashes, proposals, execMoves, apprUses>>
+    /\ IF LeaseEnded(op[o])
+       THEN /\ op' = Settle(o, CancelledOutcome(op[o].call))
+            /\ AfterWrite(p, "idle")
+       ELSE /\ UNCHANGED op
+            /\ AfterRead(p, "idle")
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
 
 (* Hand a stored Confirmed result to the model. *)
 ReadResult(p) ==
     /\ pc[p] = "read"
     /\ AfterRead(p, "idle")
-    /\ UNCHANGED <<clock, op, appr, effects, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
 
-(* A crash loses the process's memory, never the store. *)
+(* A crash loses the process's memory, never the store. A handler call in *)
+(* flight is cancelled with it; without A2 it may still land later.        *)
 Crash(p) ==
     /\ pc[p] # "idle"
     /\ crashes < MaxCrashes
     /\ crashes' = crashes + 1
+    /\ orphans' = IF pc[p] = "wait" /\ ~CancelStopsHandler
+                  THEN [orphans EXCEPT ![OpOf(cur[p].call)] = @ + 1]
+                  ELSE orphans
     /\ pc' = [pc EXCEPT ![p] = "idle"]
     /\ cur' = [cur EXCEPT ![p] = NoCur]
     /\ fresh' = [fresh EXCEPT ![p] = FALSE]
-    /\ UNCHANGED <<clock, op, appr, effects, proposals, execMoves, apprUses>>
+    /\ gated' = [gated EXCEPT ![p] = FALSE]
+    /\ owns' = [owns EXCEPT ![p] = FALSE]
+    /\ UNCHANGED <<clock, op, appr, effects, calls, proposals, execMoves, apprUses>>
 
 (* A person decides a pending approval. *)
 Decide(x, o, v) ==
@@ -373,12 +490,14 @@ Decide(x, o, v) ==
     /\ Live(appr[o])
     /\ ApproverOk(x, appr[o])
     /\ appr' = [appr EXCEPT ![o].st = v, ![o].by = x]
-    /\ UNCHANGED <<clock, op, effects, pc, cur, fresh, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, effects, calls, orphans, pc, cur, fresh, gated, owns, crashes,
+                   proposals, execMoves, apprUses>>
 
 Tick ==
     /\ clock < MaxClock
     /\ clock' = clock + 1
-    /\ UNCHANGED <<op, appr, effects, pc, cur, fresh, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<op, appr, effects, calls, orphans, pc, cur, fresh, gated, owns, crashes,
+                   proposals, execMoves, apprUses>>
 
 Next ==
     \/ \E p \in Procs :
@@ -392,11 +511,14 @@ Next ==
           \/ PassToHandler(p)
           \/ StartExecuting(p)
           \/ Dispatch(p)
+          \/ Land(p)
+          \/ Timeout(p)
           \/ RecordOutcome(p)
           \/ RecheckOwnership(p)
           \/ Classify(p)
           \/ ReadResult(p)
           \/ Crash(p)
+    \/ \E o \in Ops : OrphanLands(o)
     \/ \E x \in Approvers, o \in Ops, v \in {"Approved", "Denied"} : Decide(x, o, v)
     \/ Tick
 
@@ -406,31 +528,33 @@ Spec == Init /\ [][Next]_vars
 (* Properties. They use none of the check operators above, so a mutant that *)
 (* changes a check is judged against the unchanged property.               *)
 
-(* The process whose step is the handler call (only one process moves per step). *)
-Dispatcher(p, o) ==
+(* The process whose step this is, working on operation o (one process moves per step). *)
+Mover(p, o) ==
     /\ pc'[p] # pc[p]
     /\ cur[p].call \in Calls
     /\ OpOf(cur[p].call) = o
 
-(* P1: the handler of a write runs only for arguments the gate allows, after Executing was recorded with them and, when the tool needs a person, after an approval for them was used. *)
-EffectAllowed(o) ==
+(* P1: a handler is called only by the owner, in the attempt that recorded Executing with these arguments and while its lease is live; for a write, only for arguments the gate allows and, when the tool needs a person, after an approval for them was used. *)
+CallAllowed(o) ==
     \E p \in Procs :
         LET c == cur[p].call
             h == cur[p].hash
         IN
-        /\ Dispatcher(p, o)
+        /\ Mover(p, o)
+        /\ execMoves[o] >= 1
+        /\ op[o].st = "Executing"
+        /\ op[o].ran = h
+        /\ op[o].owner = p
+        /\ owns[p]
+        /\ clock < op[o].lease
         /\ IsWrite(c) =>
               /\ GateAllows(c, h)
-              /\ execMoves[o] >= 1
-              /\ op[o].ran = h
-              \* Unknown: another process may have recorded it meanwhile (finding F1)
-              /\ op[o].st \in {"Executing", "Unknown"}
               /\ NeedsApproval(c) =>
                     /\ appr[o].st = "Used"
                     /\ appr[o].hash = h
                     /\ appr[o].by \in appr[o].rule
-P1_EffectOnlyWhenAuthorized ==
-    [][\A o \in Ops : effects'[o] > effects[o] => EffectAllowed(o)]_vars
+P1_HandlerOnlyWhenAuthorized ==
+    [][\A o \in Ops : calls'[o] > calls[o] => CallAllowed(o)]_vars
 
 (* P2: an approval authorises one operation once: never for other arguments, never twice, never after expiry, never decided by an approver the rule refuses. *)
 P2_ApprovalOnceForItsBinding ==
@@ -442,24 +566,26 @@ P2_ApprovalOnceForItsBinding ==
             /\ appr[o].hash = op'[o].ran
             /\ clock < appr[o].exp]_vars
 
-(* P3: a Confirmed write stays Confirmed and its handler never runs again. *)
+(* P3: a Confirmed write stays Confirmed and its handler is never called or lands again. *)
 P3_ConfirmedWriteNeverRunsAgain ==
     [][\A o \in Ops : (op[o].st = "Confirmed" /\ IsWrite(op[o].call)) =>
-            (op'[o] = op[o] /\ effects'[o] = effects[o])]_vars
+            /\ op'[o] = op[o]
+            /\ calls'[o] = calls[o]
+            /\ effects'[o] = effects[o]]_vars
 
-(* P4: an Unknown operation is never retried: it stays Unknown, is never moved to Executing again, and its handler never runs more often than it was moved to Executing. *)
+(* P4: an Unknown operation is never retried: it stays Unknown, is never moved to Executing again, and its handler is never called more often than it was moved to Executing. *)
 P4_UnknownNeverRetried ==
-    /\ [](\A o \in Ops : effects[o] <= execMoves[o])
+    /\ [](\A o \in Ops : calls[o] <= execMoves[o])
     /\ [][\A o \in Ops : op[o].st = "Unknown" =>
             (op'[o] = op[o] /\ execMoves'[o] = execMoves[o])]_vars
 
 (* P5: at most one process, at most once, moves an operation to Executing. *)
 P5_OneMoveToExecuting == \A o \in Ops : execMoves[o] <= 1
 
-(* P6: a middleware answer never stands for a handler run: Substituted means no effect and never Executing, and Confirmed means the handler ran. *)
+(* P6: a middleware answer never stands for a handler run: Substituted means no call, no effect and never Executing, and Confirmed means an effect landed. *)
 P6_SubstitutedNeverRan ==
     \A o \in Ops :
-        /\ op[o].st = "Substituted" => (effects[o] = 0 /\ execMoves[o] = 0)
+        /\ op[o].st = "Substituted" => (calls[o] = 0 /\ effects[o] = 0 /\ execMoves[o] = 0)
         /\ op[o].st = "Confirmed" => effects[o] >= 1
 
 (* P7: a process hands the model a stored result only if it is the result of that same call run with those same arguments. *)
@@ -469,6 +595,18 @@ P7_ResultReadOnlyUnderItsBinding ==
         /\ r.st = "Confirmed"
         /\ r.call = cur[p].call
         /\ r.ran = cur[p].hash
+
+(* P8: no handler effect lands after the operation was recorded Unknown. *)
+P8_NoEffectAfterUnknown ==
+    [][\A o \in Ops : op[o].st = "Unknown" => effects'[o] = effects[o]]_vars
+
+(* P9: no call gets an answer before the gate ran for it: a handler call, a middleware answer and a recorded Substituted, Failed or Confirmed come only from a process whose attempt passed the gate for that call and those arguments. *)
+AnswerStates == {"Substituted", "Failed", "Confirmed"}
+P9_NoAnswerBeforeGate ==
+    [][\A o \in Ops :
+          (\/ calls'[o] > calls[o]
+           \/ op'[o].st # op[o].st /\ op'[o].st \in AnswerStates)
+          => \E p \in Procs : Mover(p, o) /\ gated[p]]_vars
 
 (* Every change of an operation's state is an edge of the design's transition table. *)
 Edges == {<<"None", "Proposed">>,
@@ -483,16 +621,6 @@ TransitionsFollowTable ==
     [][\A o \in Ops : op'[o].st # op[o].st => <<op[o].st, op'[o].st>> \in Edges]_vars
 
 -----------------------------------------------------------------------------
-(* Finding F1, checked by ToolOperationFindings.cfg, not by the main run.   *)
-(* The design as written violates it: a process that finds an operation     *)
-(* Executing records Unknown even when the process that wrote Executing is  *)
-(* alive and has not called the handler yet; that handler call then lands.  *)
-
-(* F1: no handler effect lands after the operation was recorded Unknown. *)
-F1_NoEffectAfterUnknown ==
-    [][\A o \in Ops : op[o].st = "Unknown" => effects'[o] = effects[o]]_vars
-
------------------------------------------------------------------------------
 (* Reachability witnesses. TLC must report each of these as violated: a    *)
 (* violation is a behaviour that reaches the state, so the properties above *)
 (* are not passing because nothing happens.                                *)
@@ -504,6 +632,10 @@ HappyPath ==
         /\ appr[OpOf(c)].st = "Used"
         /\ effects[OpOf(c)] = 1
 NoHappyPath == ~HappyPath
+
+(* The hazard of P8: the operation is recorded Unknown while its owner's handler call is still in flight. *)
+NoUnknownWhileCallInFlight ==
+    ~\E p \in Procs : pc[p] = "wait" /\ op[OpOf(cur[p].call)].st = "Unknown"
 
 NeverIn(s) == \A o \in Ops : op[o].st # s
 Never_Proposed == NeverIn("Proposed")

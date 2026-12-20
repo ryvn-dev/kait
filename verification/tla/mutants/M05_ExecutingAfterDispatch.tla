@@ -1,15 +1,17 @@
 -------------------- MODULE M05_ExecutingAfterDispatch --------------------
 \* mutant: the handler is dispatched first and Executing is written after it
-\* override: StartExecuting <- M05_DispatchFirst
+\* override: StartExecuting <- M05_CallFirst
 \* override: Dispatch <- M05_WriteExecutingAfter
-\* target: P1_EffectOnlyWhenAuthorized
+\* target: P1_HandlerOnlyWhenAuthorized
 EXTENDS ToolOperation
 
-M05_DispatchFirst(p) ==
+M05_CallFirst(p) ==
+    LET o == OpOf(cur[p].call) IN
     /\ pc[p] = "innermost"
-    /\ effects' = [effects EXCEPT ![OpOf(cur[p].call)] = @ + 1]
+    /\ calls' = [calls EXCEPT ![o] = @ + 1]
+    /\ effects' = [effects EXCEPT ![o] = @ + 1]
     /\ AfterRead(p, "dispatch")
-    /\ UNCHANGED <<clock, op, appr, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, orphans, crashes, proposals, execMoves, apprUses>>
 
 M05_WriteExecutingAfter(p) ==
     LET c == cur[p].call
@@ -19,7 +21,7 @@ M05_WriteExecutingAfter(p) ==
     IN
     /\ pc[p] = "dispatch"
     /\ CasOk(p)
-    /\ UNCHANGED <<clock, effects, crashes, proposals>>
+    /\ UNCHANGED <<clock, effects, calls, orphans, crashes, proposals>>
     /\ IF NeedsApproval(c) /\ ~Permits(a, h) THEN
           IF a.st = "Approved" /\ ~Live(a) THEN
              /\ op' = [op EXCEPT ![o].st = "Expired"]
@@ -30,9 +32,11 @@ M05_WriteExecutingAfter(p) ==
              /\ UNCHANGED <<op, appr, execMoves, apprUses>>
              /\ AfterRead(p, "idle")
        ELSE
-          /\ op' = [op EXCEPT ![o].st = "Executing", ![o].ran = h]
+          /\ op' = [op EXCEPT ![o].st = "Executing", ![o].ran = h,
+                              ![o].owner = p, ![o].lease = clock + LeaseTicks]
           /\ appr' = IF NeedsApproval(c) THEN [appr EXCEPT ![o].st = "Used"] ELSE appr
           /\ execMoves' = [execMoves EXCEPT ![o] = @ + 1]
           /\ apprUses' = IF NeedsApproval(c) THEN [apprUses EXCEPT ![o] = @ + 1] ELSE apprUses
-          /\ AfterWrite(p, "record")
+          /\ Moves(p, "record", gated[p], TRUE)
+          /\ Wrote(p, "record")
 =============================================================================

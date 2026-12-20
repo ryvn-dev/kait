@@ -3,7 +3,7 @@
 \* A process that finds the gate's verdict already recorded reuses it instead
 \* of asking the gate again for its own arguments.
 \* override: Stage <- M01a_Stage
-\* target: P1_EffectOnlyWhenAuthorized
+\* target: P1_HandlerOnlyWhenAuthorized
 EXTENDS ToolOperation
 
 M01a_Stage(c, h) ==
