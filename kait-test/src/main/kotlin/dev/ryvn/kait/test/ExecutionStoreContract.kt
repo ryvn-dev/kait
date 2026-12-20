@@ -104,7 +104,7 @@ public abstract class ExecutionStoreContract {
         val version = store.saveRun(RUN, RunStatus.Running, state, RunSnapshot.NO_VERSION)
 
         assertTrue(version > RunSnapshot.NO_VERSION)
-        assertEquals(StoredRun(RunSnapshot(RUN, version, RunStatus.Running, state), emptyList(), emptyList()), store.loadRun(RUN))
+        assertEquals(StoredRun(RunSnapshot(RUN, RunStatus.Running, state, version), emptyList(), emptyList()), store.loadRun(RUN))
     }
 
     @Test
@@ -116,7 +116,7 @@ public abstract class ExecutionStoreContract {
         val requested = store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), completed)
 
         assertEquals(listOf(created, waiting, started, completed, requested), listOf(created, waiting, started, completed, requested).sorted().distinct())
-        assertEquals(RunSnapshot(RUN, requested, RunStatus.Waiting, state("waiting")), store.loadRun(RUN)!!.run)
+        assertEquals(RunSnapshot(RUN, RunStatus.Waiting, state("waiting"), requested), store.loadRun(RUN)!!.run)
     }
 
     @Test
@@ -130,7 +130,7 @@ public abstract class ExecutionStoreContract {
         assertEquals(RUN, conflict.runId)
         assertEquals(first, conflict.expectedVersion)
         assertEquals(saved, conflict.actualVersion)
-        assertEquals(RunSnapshot(RUN, saved, RunStatus.Running, state("second")), store.loadRun(RUN)!!.run)
+        assertEquals(RunSnapshot(RUN, RunStatus.Running, state("second"), saved), store.loadRun(RUN)!!.run)
     }
 
     @Test
@@ -173,7 +173,7 @@ public abstract class ExecutionStoreContract {
 
         refusals.forEach { assertEquals(ExecutionConflictReason.RunFinished, it.reason, it.message) }
         val loaded = store.loadRun(RUN)!!
-        assertEquals(RunSnapshot(RUN, finished, RunStatus.Finished, state("done")), loaded.run)
+        assertEquals(RunSnapshot(RUN, RunStatus.Finished, state("done"), finished), loaded.run)
         assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.steps)
     }
 
@@ -188,7 +188,7 @@ public abstract class ExecutionStoreContract {
         rejects { store.requestApproval(RUN, "ap-1", binding, clock.instant(), version) }
         rejects { store.listResumableRuns(0) }
 
-        assertEquals(StoredRun(RunSnapshot(RUN, version, RunStatus.Running, state("created")), emptyList(), emptyList()), store.loadRun(RUN))
+        assertEquals(StoredRun(RunSnapshot(RUN, RunStatus.Running, state("created"), version), emptyList(), emptyList()), store.loadRun(RUN))
     }
 
     @Test
@@ -491,11 +491,11 @@ public abstract class ExecutionStoreContract {
         val last = store.listResumableRuns(limit = 2, afterRunId = next.last().runId)
 
         assertEquals(
-            listOf(RunSnapshot("r1", r1, RunStatus.Running, state("r1")), RunSnapshot("r2", r2, RunStatus.Waiting, state("r2"))),
+            listOf(RunSnapshot("r1", RunStatus.Running, state("r1"), r1), RunSnapshot("r2", RunStatus.Waiting, state("r2"), r2)),
             first,
         )
         assertEquals(
-            listOf(RunSnapshot("r4", r4, RunStatus.Running, state("r4")), RunSnapshot("r6", r6, RunStatus.Waiting, state("r6"))),
+            listOf(RunSnapshot("r4", RunStatus.Running, state("r4"), r4), RunSnapshot("r6", RunStatus.Waiting, state("r6"), r6)),
             next,
         )
         assertEquals(emptyList<RunSnapshot>(), last)
@@ -514,7 +514,7 @@ public abstract class ExecutionStoreContract {
             assertEquals(base, conflict.expectedVersion)
             assertEquals(version, conflict.actualVersion)
         }
-        assertEquals(RunSnapshot(RUN, version, RunStatus.Running, state("writer $winner")), store.loadRun(RUN)!!.run)
+        assertEquals(RunSnapshot(RUN, RunStatus.Running, state("writer $winner"), version), store.loadRun(RUN)!!.run)
     }
 
     @Test
@@ -525,7 +525,7 @@ public abstract class ExecutionStoreContract {
         outcomes.filter { it.second.isFailure }.forEach { (_, outcome) ->
             assertEquals(ExecutionConflictReason.StaleVersion, conflictIn(outcome).reason)
         }
-        assertEquals(RunSnapshot(RUN, version, RunStatus.Running, state("writer $winner")), store.loadRun(RUN)!!.run)
+        assertEquals(RunSnapshot(RUN, RunStatus.Running, state("writer $winner"), version), store.loadRun(RUN)!!.run)
     }
 
     @Test
@@ -599,7 +599,7 @@ public abstract class ExecutionStoreContract {
         val loaded = restarted.loadRun(RUN)!!
         val restart = conflictOf { restarted.startStep(RUN, StepKey("3-book", 1), bookIntent, version) }
 
-        assertEquals(listOf(RunSnapshot(RUN, version, RunStatus.Running, state("booking"))), resumable)
+        assertEquals(listOf(RunSnapshot(RUN, RunStatus.Running, state("booking"), version)), resumable)
         assertEquals(searchResult, (loaded.step(StepKey("1-search", 1)) as StepRecord.Completed).result)
         assertEquals(quoteResult, (loaded.step(StepKey("2-quote", 1)) as StepRecord.Completed).result)
         assertEquals(listOf(StepRecord.Started(StepKey("3-book", 1), bookIntent, version)), loaded.outcomeUnknown)

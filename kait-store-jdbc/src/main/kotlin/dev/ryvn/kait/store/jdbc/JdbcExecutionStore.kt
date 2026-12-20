@@ -170,7 +170,7 @@ public class JdbcExecutionStore(
                 val stepRecords = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
                 val approvalRecords = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row).toRecord(now) }
                 StoredRun(
-                    RunSnapshot(runId, run.version, run.status, decodeRunPayload(runId, run.payload)),
+                    RunSnapshot(runId, run.status, decodeRunPayload(runId, run.payload), run.version),
                     stepRecords,
                     approvalRecords.sortedBy { it.approvalId },
                 )
@@ -184,7 +184,7 @@ public class JdbcExecutionStore(
             transaction { connection ->
                 val read = { row: ResultSet ->
                     val runId = row.getString(1)
-                    RunSnapshot(runId, row.getLong(2), runStatusOf(runId, row.getString(3)), decodeRunPayload(runId, row.getString(4)))
+                    RunSnapshot(runId, runStatusOf(runId, row.getString(3)), decodeRunPayload(runId, row.getString(4)), row.getLong(2))
                 }
                 if (afterRunId == null) connection.query(listFirstSql, limit, read = read)
                 else connection.query(listAfterSql, afterRunId, limit, read = read)

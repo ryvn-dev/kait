@@ -1588,7 +1588,7 @@ internal class DurableRunState(
         if (stored == null) {
             val state = JsonObject(emptyMap())
             version = store.saveRun(runId, RunStatus.Running, state, RunSnapshot.NO_VERSION)
-            return StoredRun(RunSnapshot(runId, version, RunStatus.Running, state), emptyList(), emptyList())
+            return StoredRun(RunSnapshot(runId, RunStatus.Running, state, version), emptyList(), emptyList())
         }
         if (version == RunSnapshot.NO_VERSION) version = stored.run.version
         return stored

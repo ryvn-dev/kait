@@ -918,13 +918,13 @@ public final class dev/ryvn/kait/RunRegistry {
 public final class dev/ryvn/kait/RunSnapshot {
 	public static final field Companion Ldev/ryvn/kait/RunSnapshot$Companion;
 	public static final field NO_VERSION J
-	public fun <init> (Ljava/lang/String;JLdev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;)V
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;J)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()J
-	public final fun component3 ()Ldev/ryvn/kait/RunStatus;
-	public final fun component4 ()Lkotlinx/serialization/json/JsonElement;
-	public final fun copy (Ljava/lang/String;JLdev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;)Ldev/ryvn/kait/RunSnapshot;
-	public static synthetic fun copy$default (Ldev/ryvn/kait/RunSnapshot;Ljava/lang/String;JLdev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;ILjava/lang/Object;)Ldev/ryvn/kait/RunSnapshot;
+	public final fun component2 ()Ldev/ryvn/kait/RunStatus;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component4 ()J
+	public final fun copy (Ljava/lang/String;Ldev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;J)Ldev/ryvn/kait/RunSnapshot;
+	public static synthetic fun copy$default (Ldev/ryvn/kait/RunSnapshot;Ljava/lang/String;Ldev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;JILjava/lang/Object;)Ldev/ryvn/kait/RunSnapshot;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRunId ()Ljava/lang/String;
 	public final fun getState ()Lkotlinx/serialization/json/JsonElement;

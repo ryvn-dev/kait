@@ -93,12 +93,12 @@ public enum class RunStatus {
 public data class RunSnapshot(
     /** Run identity, stable across processes. */
     public val runId: String,
-    /** Version of the run; every change returns a greater one. */
-    public val version: Long,
     /** Lifecycle status. */
     public val status: RunStatus,
     /** Caller-defined JSON the store never interprets. */
     public val state: JsonElement,
+    /** Version of the run; every change returns a greater one. */
+    public val version: Long,
 ) {
     /** Holds the version of a run that was never saved. */
     public companion object {

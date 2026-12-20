@@ -76,7 +76,7 @@ class ApprovalAndBudgetContractTest {
             runVersion = 1,
         )
         val run = StoredRun(
-            run = RunSnapshot("run-1", version = 3, RunStatus.Waiting, JsonPrimitive("state")),
+            run = RunSnapshot("run-1", RunStatus.Waiting, JsonPrimitive("state"), version = 3),
             steps = listOf(completed, started),
             approvals = listOf(record(ApprovalState.Pending)),
         )

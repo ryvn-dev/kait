@@ -88,10 +88,10 @@ public class InMemoryExecutionStore(
             if (expectedVersion == RunSnapshot.NO_VERSION) {
                 runs[runId]?.let { throw conflict(runId, expectedVersion, it) }
                 makeRoom()
-                runs[runId] = MemoryRun(RunSnapshot(runId, next, status, state))
+                runs[runId] = MemoryRun(RunSnapshot(runId, status, state, next))
             } else {
                 val run = writable(runId, expectedVersion)
-                run.snapshot = RunSnapshot(runId, next, status, state)
+                run.snapshot = RunSnapshot(runId, status, state, next)
             }
             return next
         }
