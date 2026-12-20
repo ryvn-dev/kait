@@ -15,7 +15,7 @@ public sealed interface ToolRetryPolicy {
 
     /** Retry transient failures up to [maxAttempts] with backoff. */
     public data class Transient(
-        /** Maximum attempts including the first; default 3, must exceed 1. */
+        /** Maximum attempts including the first; default 3. A value of 1 or less throws IllegalArgumentException. */
         public val maxAttempts: Int = 3,
         /** First retry delay before jitter; default 200 milliseconds. */
         public val initialBackoff: Duration = 200.milliseconds,
@@ -29,11 +29,15 @@ public sealed interface ToolRetryPolicy {
     }
 }
 
-/** Result of one tool call, fed back to the model or returned to a wrapper; changed copies come from the `with` functions. */
+/**
+ * What a tool call returned, as `wrapToolCall` middleware sees and may rewrite it: text, error flag, and terminal
+ * [outcome]. The agent stores it in history as a [Message.ToolResult], which keeps the text and error flag but not the
+ * outcome. Changed copies come from the `with` functions.
+ */
 public class ToolResult private constructor(
     /** Id of the tool call this result answers. */
     public val toolCallId: String,
-    /** Text content of this message, result, or event. */
+    /** Result text the model reads, or the error feedback when [isError]. */
     public val text: String,
     /** True when this result or event represents a failure. */
     public val isError: Boolean,
@@ -205,7 +209,7 @@ public class ToolCallRequest private constructor(
     public val call: ToolCall,
     /** The registered tool being called. */
     public val tool: Tool,
-    /** Id of the run that produced this result; empty when not assigned. */
+    /** Id of the run making this call; empty outside a run. */
     public val runId: String,
     /** Idempotency key declared by the tool, or null when none was declared. */
     public val declaredIdempotencyKey: String?,
@@ -217,7 +221,7 @@ public class ToolCallRequest private constructor(
         call, tool, runId = "", declaredIdempotencyKey = null, operationId = "",
     )
 
-    /** Name of the tool or entry. */
+    /** Name of the tool the model called, from [call]. */
     public val name: String get() = call.name
     /** Tool call arguments as a JSON object. */
     public val arguments: JsonObject get() = call.arguments
@@ -282,7 +286,10 @@ public class ToolsBuilder<C> public constructor() {
         tools.map { ManagedTool(it) }
 
     @OptIn(ExperimentalSerializationApi::class)
-    /** Registers a read-only tool with schema derived from [Input]. */
+    /**
+     * Registers a read-only tool with schema derived from [Input]; the handler receives the input and the run context.
+     * An optional [allow] check gates each call like a write's, and [retry] sets the retry policy.
+     */
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
@@ -294,7 +301,7 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    /** Registers a read-only tool with schema derived from [Input]. */
+    /** Registers a read-only tool with schema derived from [Input]; the handler receives only the input, with no allow check or retry. */
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
@@ -306,7 +313,7 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    /** Registers a read-only tool with schema derived from [Input]. */
+    /** Registers a read-only tool with schema derived from [Input] and a [retry] policy; the handler receives only the input. */
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
@@ -319,7 +326,7 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    /** Registers a write tool; [allow] is required and denials never execute. */
+    /** Registers a write tool; [allow] is required and denials never execute. The handler receives the input and the run context. */
     public inline fun <reified Input> writeTool(
         name: String,
         description: String,
@@ -335,7 +342,7 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    /** Registers a write tool; [allow] is required and denials never execute. */
+    /** Registers a write tool; [allow] is required and denials never execute. The handler receives only the input. */
     public inline fun <reified Input> writeTool(
         name: String,
         description: String,
@@ -351,7 +358,10 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    /** Registers a write tool; [allow] is required and denials never execute. */
+    /**
+     * Registers a write tool; [allow] is required and denials never execute. The handler receives the input, the run
+     * context, and the call's idempotency key, to pass on to the system it writes to.
+     */
     public inline fun <reified Input> writeTool(
         name: String,
         description: String,

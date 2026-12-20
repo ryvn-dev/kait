@@ -12,11 +12,14 @@ import kotlinx.serialization.json.JsonObject
 public sealed interface Message {
     @Serializable
     /** System instruction message. */
-    public data class System(public val text: String) : Message
+    public data class System(
+        /** Instruction text sent to the model. */
+        public val text: String,
+    ) : Message
     @Serializable
     /** User message. */
     public data class User(
-        /** Text content of this message, result, or event. */
+        /** Text the user sent. */
         public val text: String,
         /** Extensible content parts beyond text; empty by default. */
         public val parts: List<ContentPart> = emptyList(),
@@ -24,20 +27,20 @@ public sealed interface Message {
     @Serializable
     /** Assistant message, optionally carrying tool calls. */
     public data class Assistant(
-        /** Text content of this message, result, or event. */
+        /** Reply text; empty when the model only called tools. */
         public val text: String,
-        /** Tool calls carried by this message or chunk; empty by default. */
+        /** Tool calls the model made in this reply; empty by default. */
         public val toolCalls: List<ToolCall> = emptyList(),
         /** Extensible content parts beyond text; empty by default. */
         public val parts: List<ContentPart> = emptyList(),
     ) : Message
 
     @Serializable
-    /** Result of one tool call, fed back to the model or returned to a wrapper. */
+    /** History entry for one tool call's result, as stored and sent back to the model; the [ToolResult] middleware sees also carries the outcome. */
     public data class ToolResult(
         /** Id of the tool call this result answers. */
         public val toolCallId: String,
-        /** Text content of this message, result, or event. */
+        /** Tool result text the model reads, or the error feedback when [isError]. */
         public val text: String,
         /** True when this result or event represents a failure. */
         public val isError: Boolean = false,
@@ -50,9 +53,9 @@ public sealed interface Message {
 @Serializable
 /** One model-requested tool invocation. */
 public data class ToolCall(
-    /** Unique id of this call, tool event, or run. */
+    /** Provider-assigned id of this call; the matching [Message.ToolResult.toolCallId] answers it. */
     public val id: String,
-    /** Name of the tool or entry. */
+    /** Name of the tool the model asked to call. */
     public val name: String,
     /** Tool call arguments as a JSON object. */
     public val arguments: JsonObject,
@@ -131,17 +134,20 @@ public class AgentState(
 
 /** Final result of a completed run. */
 public class AgentResult private constructor(
-    /** Text content of this message, result, or event. */
+    /** Final answer text. */
     public val text: String,
     /** Conversation messages for this state, result, or failure. */
     public val messages: List<Message>,
     /** Token usage recorded for the run or call. */
     public val usage: Usage,
-    /** Why the final model response finished; check for Length truncation. */
+    /** Why the run's last model response finished; check for [FinishReason.Length] truncation. */
     public val finishReason: FinishReason,
     /** Id of the run that produced this result; empty when not assigned. */
     public val runId: String,
-    /** Provider attempts spent by the run; default 0. */
+    /**
+     * Provider attempts spent by the whole run, retries and `KaitRun.callModel` calls included; 0 when not assigned.
+     * A listener's `ModelCallRecord.attempts` counts the attempts of one model call.
+     */
     public val providerAttempts: Int,
 ) {
     /** Result with no run id and 0 provider attempts; runtimes set them with [withRunId] and [withProviderAttempts]. */
@@ -221,7 +227,7 @@ public class StructuredResult<T> private constructor(
     override fun toString(): String = "StructuredResult(value=$value, usage=$usage, runId=$runId)"
 }
 
-/** How a tool call ended: completed, failed, rejected, or cancelled. */
+/** How a tool call ended: completed, failed, rejected, cancelled, or unknown. */
 public enum class ToolCallOutcome {
     /** Tool executed and returned a result. */
     Completed,
@@ -235,7 +241,7 @@ public enum class ToolCallOutcome {
     Unknown,
 }
 
-/** One streamed run event: token, tool start/finish, or completion. */
+/** One streamed run event: token, tool start/finish, experimental [Custom], or completion. */
 public sealed interface AgentEvent {
     /** Experimental, like the envelope codec that writes it: id of the run that emitted this event; empty when not assigned. */
     @ExperimentalKaitApi
@@ -251,7 +257,10 @@ public sealed interface AgentEvent {
     public val schemaVersion: Int
 
     /** Streamed text delta. */
-    public data class Token(public val text: String) : AgentEvent {
+    public data class Token(
+        /** Text added since the previous token; join the deltas in order for the full reply. */
+        public val text: String,
+    ) : AgentEvent {
         @ExperimentalKaitApi
         override var runId: String = ""
             internal set
@@ -267,9 +276,9 @@ public sealed interface AgentEvent {
     }
     /** A tool call started executing. */
     public data class ToolStarted(
-        /** Unique id of this call, tool event, or run. */
+        /** Id of the tool call, the [ToolCall.id] its [ToolFinished] repeats. */
         public val id: String,
-        /** Name of the tool or entry. */
+        /** Name of the tool being called. */
         public val name: String,
         /** Tool call arguments as a JSON object. */
         public val arguments: JsonObject,
@@ -289,11 +298,11 @@ public sealed interface AgentEvent {
     }
     /** A tool call reached its single terminal outcome. */
     public data class ToolFinished(
-        /** Unique id of this call, tool event, or run. */
+        /** Id of the tool call, the [ToolCall.id] its [ToolStarted] carried. */
         public val id: String,
-        /** Name of the tool or entry. */
+        /** Name of the tool that was called. */
         public val name: String,
-        /** The completed run result, or the result carried by this event. */
+        /** Tool result text sent back to the model, or the error feedback when [isError]. */
         public val result: String,
         /** True when this result or event represents a failure. */
         public val isError: Boolean,
@@ -339,11 +348,11 @@ public sealed interface AgentEvent {
 
     /** Run completed successfully, or the successful run end. */
     public data class Completed(
-        /** Text content of this message, result, or event. */
+        /** Final answer text, the same as [AgentResult.text]. */
         public val text: String,
         /** Token usage recorded for the run or call. */
         public val usage: Usage,
-        /** Why the final model response finished; check for Length truncation. */
+        /** Why the run's last model response finished; check for [FinishReason.Length] truncation. */
         public val finishReason: FinishReason,
     ) : AgentEvent {
         @ExperimentalKaitApi

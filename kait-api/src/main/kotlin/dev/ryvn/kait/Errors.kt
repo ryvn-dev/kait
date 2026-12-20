@@ -8,7 +8,11 @@ import kotlin.time.Duration
 )
 @Retention(AnnotationRetention.BINARY)
 @Target(AnnotationTarget.FUNCTION, AnnotationTarget.CLASS, AnnotationTarget.PROPERTY)
-/** Marks API that may change before 1.0 and requires explicit opt-in. */
+/**
+ * Marks API that may change before 1.0. Using it without `@OptIn(ExperimentalKaitApi::class)` is a compile error
+ * (ERROR level); the marker is kept in class files (BINARY retention) and can mark a function, class, or property only,
+ * not a typealias, constructor, or parameter.
+ */
 public annotation class ExperimentalKaitApi
 
 /** Coarse classification of how a run ended, carried by [KaitException]. */
@@ -81,7 +85,7 @@ public class ToolException(
 
 /** Run used all [maxSteps] rounds without finishing (KAIT-E101). */
 public class MaxStepsExceededException(
-    /** Maximum model rounds per run; default 8, exceeding it throws [MaxStepsExceededException]. */
+    /** The maxSteps limit this run reached without finishing. */
     public val maxSteps: Int,
     /** Token usage recorded for the run or call. */
     public val usage: Usage = Usage(),
@@ -131,7 +135,7 @@ public enum class StructuredOutputFailure {
     RepairsExhausted,
 }
 
-/** [rawReply] is the model's last reply, kept off [message] so logs stay clean. */
+/** Structured output invalid after any repairs (KAIT-E105, outcome `InvalidOutput`); [rawReply] is the model's last reply, kept off [message] so logs stay clean. */
 public class StructuredOutputException(
     message: String,
     cause: Throwable? = null,
@@ -149,7 +153,7 @@ public class StructuredOutputException(
 
 /** Saving conversation history failed (KAIT-E106); the answer is on [result]. */
 public class CheckpointException(
-    /** The completed run result, or the result carried by this event. */
+    /** The run's completed result, whose history could not be saved. */
     public val result: AgentResult,
     message: String,
     cause: Throwable? = null,
@@ -199,7 +203,13 @@ public class AnswerRejectedException(
     code = "KAIT-E121",
 )
 
-/** Invalid configuration or API misuse; [code] names the specific rule. */
+/**
+ * Invalid configuration or API misuse (outcome `ConfigurationError`); [code] names the specific rule: KAIT-E118 to
+ * E120, E122 and E125 for misuse during a run (blank idempotency key, a call changed after the gate, a handler called
+ * twice, reask misuse, `callModel` after the run), and KAIT-E207 and E209 to E214 for setup rejected before it runs
+ * (schema root, tool retry without a key, history without a checkpointer, external write without allow, unsendable
+ * content part, tool name, retry settings). See the error table in DESIGN.md.
+ */
 public class KaitConfigurationException(
     override val code: String,
     message: String,

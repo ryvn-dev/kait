@@ -1,7 +1,13 @@
 package dev.ryvn.kait
 
 /** Whether a guardrail checks input or output. */
-public enum class GuardrailStage { Input, Output }
+public enum class GuardrailStage {
+    /** The user message, checked before the first model call. */
+    Input,
+
+    /** The final answer, checked when the model's last response is complete. */
+    Output,
+}
 
 /** A guardrail tripped and stopped the run (KAIT-E112). */
 public class GuardrailTripwireException(

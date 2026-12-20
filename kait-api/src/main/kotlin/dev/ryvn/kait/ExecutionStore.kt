@@ -32,6 +32,9 @@ import java.time.Instant
  *   load the run to find out. Repeating an identical [completeStep] or [failStep] is safe. A cancelled [startStep]
  *   that was committed shows as [StepRecord.Started] although no call was made; the store cannot tell that apart from
  *   a crash after the call, so reconcile it like any unknown outcome.
+ *
+ * kait-test's `ExecutionStoreContract` checks every operation, [failStep] included, and every
+ * [ExecutionConflictReason]; the in-memory and JDBC stores run it, and a new store should too.
  */
 @ExperimentalKaitApi
 public interface ExecutionStore {
@@ -100,7 +103,7 @@ public data class RunSnapshot(
     }
 }
 
-/** Identity of a durable step in a run: [id] plus the [version] of the step's code; a new version is a new step. */
+/** Identity of a durable step in a run: [id] plus the [version] of the step's code; a new version is a new step. A blank [id] or a negative [version] throws IllegalArgumentException. */
 @ExperimentalKaitApi
 public data class StepKey(
     /** Step id, unique within the run. */
@@ -128,26 +131,35 @@ public sealed class StepRecord {
 
     /** Intent recorded, outcome not: on resume the call may or may not have happened, and the step is never started again. */
     public data class Started(
+        /** The step that was started. */
         override val step: StepKey,
+        /** Intent recorded before the call; never null for a started step. */
         override val intent: JsonElement,
+        /** Run version at which the start was recorded. */
         override val runVersion: Long,
     ) : StepRecord()
 
     /** Confirmed result; resume returns it instead of calling again. */
     public data class Completed(
+        /** The step that completed. */
         override val step: StepKey,
+        /** Intent recorded before the call, or null when the step completed without a recorded start. */
         override val intent: JsonElement?,
         /** Caller-defined result JSON. */
         public val result: JsonElement,
+        /** Run version at which the result was recorded. */
         override val runVersion: Long,
     ) : StepRecord()
 
     /** Confirmed failure with no effect; final for this step key. */
     public data class Failed(
+        /** The step that failed. */
         override val step: StepKey,
+        /** Intent recorded before the call, or null when the step failed without a recorded start. */
         override val intent: JsonElement?,
         /** Caller-defined error JSON. */
         public val error: JsonElement,
+        /** Run version at which the failure was recorded. */
         override val runVersion: Long,
     ) : StepRecord()
 }
@@ -257,7 +269,12 @@ public enum class ExecutionConflictReason {
     ApprovalExpired,
 }
 
-/** An [ExecutionStore] change was refused for [reason] and nothing was written (KAIT-E126); reload the run before deciding again. */
+/**
+ * An [ExecutionStore] change was refused for [reason] and nothing was written (KAIT-E126); reload the run before
+ * deciding again. Unlike other Kait exceptions its [outcome] depends on [reason]: `UnknownOutcome` for
+ * [ExecutionConflictReason.StepOutcomeUnknown], `Rejected` for [ExecutionConflictReason.ApprovalDecided] and
+ * [ExecutionConflictReason.ApprovalExpired], and `CheckpointFailure` for every other reason.
+ */
 @ExperimentalKaitApi
 public class ExecutionConflictException(
     /** Run whose change was refused. */

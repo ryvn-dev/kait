@@ -58,6 +58,10 @@ public class BudgetExceededException internal constructor(
     outcome = RunOutcome.BudgetExceeded,
     code = "KAIT-E111",
 ) {
+    /**
+     * Budget failure for a custom budget check; the message names the limit reached and tells the reader to raise it
+     * in `budgetMiddleware`, as the built-in per-run check does (a [withBudget] scope says `withBudget` instead).
+     */
     public constructor(
         usage: Usage,
         maxTokens: Int?,
@@ -114,7 +118,11 @@ internal class BudgetScope(
     companion object Key : kotlin.coroutines.CoroutineContext.Key<BudgetScope>
 }
 
-/** Experimental: how a runtime honours enclosing [withBudget] scopes around each provider call. */
+/**
+ * Experimental runtime seam, not for applications: how a runtime honours enclosing [withBudget] scopes around each
+ * provider call, calling [check] before the call and [charge] after it. Applications set budgets with [withBudget]
+ * or `budgetMiddleware`.
+ */
 @ExperimentalKaitApi
 public object RunBudget {
     /** Throws [BudgetExceededException] when an enclosing withBudget scope is spent; no-op outside one. */
@@ -132,7 +140,11 @@ public object RunBudget {
  * Soft ceiling shared by every invoke inside [block], including parallel
  * children and nested scopes (both limits apply). Checked before each
  * provider call and charged after it, so parallel calls already in flight
- * can overshoot. Composes with per-invoke `budgetMiddleware` limits.
+ * can overshoot. Composes with per-run `budgetMiddleware` limits from
+ * kait-core; runtimes honour it through the experimental [RunBudget].
+ * A missing limit, a limit that is not positive, or maxCost without
+ * pricing throws IllegalArgumentException; a spent budget throws
+ * [BudgetExceededException] (KAIT-E111).
  * Only provider calls made by the agent loop are charged: cached
  * responses a wrapper returns without calling the provider, usage a
  * wrapper adds, and streamed calls that fail part-way are not charged.

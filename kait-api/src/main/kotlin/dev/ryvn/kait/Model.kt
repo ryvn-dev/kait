@@ -35,7 +35,7 @@ public class ModelRequest private constructor(
     public val model: ChatModel,
     /** Conversation messages for this state, result, or failure. */
     public val messages: List<Message>,
-    /** Tools offered to the model; empty by default. */
+    /** Tools offered to the model; the public constructor offers none, and [withTools] sets them. */
     public val tools: List<ToolSpec>,
     /** Current model round, starting at 0. */
     public val step: Int,
@@ -99,7 +99,7 @@ public class ModelResponse private constructor(
     public val message: Message.Assistant,
     /** Usage reported by the provider, or null when unreported. */
     public val usage: Usage?,
-    /** Why the final model response finished; check for Length truncation. */
+    /** Why this model response finished; check for [FinishReason.Length] truncation. */
     public val finishReason: FinishReason,
     /** Refusal text from the model, or null when the model did not refuse. */
     public val refusal: String?,
@@ -142,11 +142,11 @@ public class ModelResponse private constructor(
 public class ModelChunk private constructor(
     /** Streamed text fragment; empty by default. */
     public val textDelta: String,
-    /** Tool calls carried by this message or chunk; empty by default. */
+    /** Complete tool calls of this model call, or empty; the last chunk that carries any must carry them all. */
     public val toolCalls: List<ToolCall>,
     /** Usage reported by the provider, or null when unreported. */
     public val usage: Usage?,
-    /** Why the final model response finished; check for Length truncation. */
+    /** Why the model call finished, on the chunk that ends it; null on every other chunk. */
     public val finishReason: FinishReason?,
     /** Streamed refusal fragment, or null when not refusing. */
     public val refusalDelta: String?,
@@ -193,13 +193,28 @@ public class ModelChunk private constructor(
             "refusalDelta=$refusalDelta)"
 }
 
-/** Provider interface: complete and stream model calls. */
+/**
+ * Provider interface: complete and stream model calls. What an implementation must honour:
+ * - a failed call throws [ProviderException] (KAIT-E301), with a null `statusCode` when no response arrived, and a
+ *   rate limit throws [RateLimitException] (KAIT-E302); the built-in retry repeats only those two (rate limits, and
+ *   provider failures with no status or a 5xx status), so any other exception ends the call;
+ * - a refusal goes in [ModelResponse.refusal] or [ModelChunk.refusalDelta], never in the text; the agent turns it into
+ *   [ModelRefusalException];
+ * - usage is reported when the provider gives it, and null usage counts as zero tokens;
+ * - a call is cancellable: the agent cancels it on a timeout or when the run is cancelled.
+ */
 public interface ChatModel {
     /** Short provider identifier; defaults to "custom". */
     public val providerKind: String get() = "custom"
 
-    /** Performs one model call and returns the full response. */
+    /** Performs one model call and returns the full response; failures follow the [ChatModel] contract. */
     public suspend fun complete(request: ModelRequest): ModelResponse
-    /** Providers may emit empty heartbeat chunks while tool arguments stream in; they carry no text. */
+
+    /**
+     * Streams one model call as a cold flow: each collection is a new provider call. Text deltas are joined in order,
+     * the last chunk with tool calls must carry the complete list, and the last non-null usage and finish reason win.
+     * Providers may emit empty heartbeat chunks while tool arguments stream in; they carry no text. Failures follow
+     * the [ChatModel] contract.
+     */
     public fun stream(request: ModelRequest): Flow<ModelChunk>
 }

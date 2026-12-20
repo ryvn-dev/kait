@@ -5,7 +5,11 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
-/** Experimental: a structured reply type, its JSON schema, and the check run on each reply. */
+/**
+ * Experimental: a structured reply type, its JSON schema, and the check run on each reply. The schema is built at
+ * construction: a type whose root is not a JSON object, or that has an unsupported schema, throws
+ * [KaitConfigurationException] (KAIT-E207) from the constructor.
+ */
 @ExperimentalKaitApi
 @OptIn(ExperimentalSerializationApi::class)
 public class StructuredOutput<T>(

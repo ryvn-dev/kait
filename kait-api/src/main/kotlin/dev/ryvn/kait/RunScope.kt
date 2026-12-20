@@ -99,7 +99,10 @@ public abstract class KaitRunScope<C> {
         expiresAt: Instant,
     ): ApprovalCall
 
-    /** Bounds [block] by [timeout]; expiry throws [KaitTimeoutException]. */
+    /**
+     * Bounds [block] by [timeout]; expiry throws [KaitTimeoutException] (KAIT-E103) with `perModelCall = false`, the
+     * same code and flag as a whole-run timeout, so a caller that must tell them apart catches it around this call.
+     */
     @ExperimentalKaitApi
     public suspend fun <T> withDeadline(
         timeout: Duration,

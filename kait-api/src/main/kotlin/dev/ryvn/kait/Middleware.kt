@@ -19,7 +19,11 @@ public sealed interface RunEnd {
 
 /** Hooks run before* in registration order, after* in reverse, wrap* outermost-first. */
 public interface AgentMiddleware<C> {
-    /** Name used in diagnostics; defaults to the class simple name. */
+    /**
+     * Name in the agent manifest and diagnostics; defaults to the class simple name, or `custom` for an anonymous
+     * object. A `middleware { }` hook is named after the hook, such as `beforeModel`. The manifest numbers repeated
+     * names: the second `beforeModel` is `beforeModel#2`.
+     */
     public val middlewareName: String get() = this::class.simpleName ?: "custom"
 
     /** Tools this middleware contributes; empty by default. */
@@ -60,10 +64,17 @@ public interface AgentMiddleware<C> {
         context: C,
     ): AgentState = state
 
-    /** Runs after the run ends; replacements apply only on completion. */
+    /**
+     * Runs after the run ends, however it ended; replacements apply only on completion. The [RunEnd] overload calls
+     * this one by default: override that overload instead to see how the run ended.
+     */
     public suspend fun afterAgent(state: AgentState, context: C): AgentState = state
 
-    /** State replacements are adopted only when [end] is [RunEnd.Completed]. */
+    /**
+     * Runs after the run ends with how it ended; state replacements are adopted only when [end] is
+     * [RunEnd.Completed]. The runtime calls this overload, and its default calls the two-argument one, so override one
+     * of the two, not both.
+     */
     public suspend fun afterAgent(
         state: AgentState,
         end: RunEnd,
@@ -90,7 +101,7 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Runs before the loop; returned state replaces the run state. */
+    /** Runs before the loop with the run context; returned state replaces the run state. */
     public fun beforeAgent(hook: suspend (AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "beforeAgent"
@@ -109,7 +120,7 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Runs before each model call; returned state shapes the request. */
+    /** Runs before each model call with the run context; returned state shapes the request. */
     public fun beforeModel(hook: suspend (AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "beforeModel"
@@ -119,7 +130,7 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Wraps one logical model call; call [handler] to proceed. */
+    /** Wraps one logical model call; call the handler to proceed. */
     public fun wrapModelCall(
         hook: suspend (ModelRequest, suspend (ModelRequest) -> ModelResponse) -> ModelResponse,
     ) {
@@ -134,7 +145,7 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Wraps one logical model call; call [handler] to proceed. */
+    /** Wraps one logical model call with the run context; call the handler to proceed. */
     public fun wrapModelCall(
         hook: suspend (ModelRequest, C, suspend (ModelRequest) -> ModelResponse) -> ModelResponse,
     ) {
@@ -149,7 +160,7 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Wraps one gated tool call; calling [handler] more than once fails. */
+    /** Wraps one gated tool call; calling the handler more than once fails. */
     public fun wrapToolCall(
         hook: suspend (ToolCallRequest, suspend (ToolCallRequest) -> ToolResult) -> ToolResult,
     ) {
@@ -164,7 +175,7 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Wraps one gated tool call; calling [handler] more than once fails. */
+    /** Wraps one gated tool call with the run context; calling the handler more than once fails. */
     public fun wrapToolCall(
         hook: suspend (ToolCallRequest, C, suspend (ToolCallRequest) -> ToolResult) -> ToolResult,
     ) {
@@ -192,7 +203,7 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Runs after each model response; may rewrite state or reask. */
+    /** Runs after each model response with the run context; may rewrite state or reask. */
     public fun afterModel(hook: suspend ModelTurn.(AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "afterModel"
@@ -214,7 +225,7 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Runs after the run ends; replacements apply only on completion. */
+    /** Runs after the run ends with the run context; replacements apply only on completion. */
     public fun afterAgent(hook: suspend (AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "afterAgent"
@@ -225,7 +236,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     }
 
 
-    /** Runs after the run ends; replacements apply only on completion. */
+    /** Runs after the run ends with how it ended and the run context; replacements apply only on completion. */
     public fun afterAgent(hook: suspend (AgentState, RunEnd, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "afterAgent"
@@ -242,7 +253,7 @@ public class MiddlewareBuilder<C> internal constructor() {
 /** Per-run scope installed by the runtime; read it in middleware and tools via `currentCoroutineContext()[KaitRun]`. */
 @SubclassOptInRequired(ExperimentalKaitApi::class)
 public abstract class KaitRun(
-    /** Unique id of this call, tool event, or run. */
+    /** Id of this run, the same as [AgentResult.runId]. */
     public val id: String,
 ) : AbstractCoroutineContextElement(KaitRun) {
     @ExperimentalKaitApi
@@ -254,7 +265,7 @@ public abstract class KaitRun(
     /** Experimental: calls [ModelRequest.model] as part of this run, so usage, budget, provider attempts, modelCallTimeout and retries count; wrapModelCall middleware does not run. */
     public abstract suspend fun callModel(request: ModelRequest): ModelResponse
 
-    /** Provider attempts spent so far in this run. */
+    /** Provider attempts spent so far in this run, retries and [callModel] calls included. */
     public abstract fun providerAttemptCount(): Int
 
     /** Returns the named per-run counter, creating it at zero when absent. */
