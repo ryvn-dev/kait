@@ -36,6 +36,14 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   instead of conflicting (recorded as current behaviour in
   `JdbcConversationStoreContract`). Delete only conversations that no
   run or caller still holds.
+- `ConversationStoreCheckpointer` called directly, outside a run,
+  treats the calling coroutine as the writer: two coroutines that
+  loaded the same version cannot both save, and a save from a
+  coroutine other than the one that loaded (`withContext`,
+  `coroutineScope` and `withTimeout` start a new one) expects no
+  stored conversation, so it conflicts instead of overwriting. Load
+  and save across coroutines through its `store` with the version
+  you hold.
 - Every `Checkpointer` declares its `versioning`. Those two report
   the experimental `CompareAndSet`, so their saves are version-checked, also behind a
   wrapper that forwards `versioning` (`Checkpointer by inner` does).

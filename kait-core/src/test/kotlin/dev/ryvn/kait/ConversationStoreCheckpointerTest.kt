@@ -91,6 +91,39 @@ class ConversationStoreCheckpointerTest {
         assertEquals(listOf<Message>(Message.User("kept")), store.load("existing").messages)
     }
 
+    @Test
+    fun `a direct writer saves again against the version its own last save returned`() = runTest {
+        val store = InMemoryConversationStore()
+        val checkpointer = ConversationStoreCheckpointer(store)
+        val history = checkpointer.load("c1")
+
+        checkpointer.save("c1", history + Message.User("one"))
+        checkpointer.save("c1", history + Message.User("one") + Message.User("two"))
+
+        assertEquals(listOf<Message>(Message.User("one"), Message.User("two")), store.load("c1").messages)
+    }
+
+    @Test
+    fun `a direct save from another coroutine than the load is a new writer and never overwrites`() = runTest {
+        val store = InMemoryConversationStore()
+        val checkpointer = ConversationStoreCheckpointer(store)
+        checkpointer.save("c1", listOf(Message.User("start")))
+        val history = checkpointer.load("c1")
+
+        val conflict = async {
+            runCatching { checkpointer.save("c1", history + Message.User("elsewhere")) }.exceptionOrNull()
+        }.await()
+
+        assertIs<ConversationVersionConflictException>(conflict)
+        assertEquals(VersionedConversation.NO_VERSION, conflict.expectedVersion)
+        val explicit = store.load("c1")
+        store.save("c1", explicit.messages + Message.User("with the version held"), explicit.version)
+        assertEquals(
+            listOf<Message>(Message.User("start"), Message.User("with the version held")),
+            store.load("c1").messages,
+        )
+    }
+
     private suspend fun TestScope.assertLoserConflicts(
         store: InMemoryConversationStore,
         slowCheckpointer: Checkpointer,

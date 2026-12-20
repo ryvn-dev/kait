@@ -25,6 +25,17 @@ pre-release: the API may change in any 0.x version.
   `withTimeout` expired no longer tells the model to raise the tool
   timeout.
 
+### Changed
+
+- Experimental `ConversationStoreCheckpointer` called directly, outside
+  a run, checks versions per calling coroutine instead of sharing one
+  remembered version per conversation: two coroutines that loaded the
+  same version can no longer both save (the second gets KAIT-E124),
+  and a save from a coroutine other than the one that loaded expects
+  no stored conversation. Load and save across coroutines through
+  `store` with the version you hold. Saves made by the agent are
+  unchanged.
+
 ## [0.1.0-alpha.1] - 2026-12-21
 
 Kait `0.1.0-alpha.1` is the first alpha of a Kotlin agent toolkit for

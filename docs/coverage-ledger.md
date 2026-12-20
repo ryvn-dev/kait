@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 85 |
 
-Sections B, C and D share `kait-core/src/test` (697 tests)
+Sections B, C and D share `kait-core/src/test` (699 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 58 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1482 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1484 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -136,7 +136,10 @@ behaviour coverage, not scenario closure.
   `InMemoryConversationStore` shares that version rule, so a stale
   writer conflicts after its conversation was evicted and created
   again, through the store and through both checkpointers
-  (`ConversationStoreContract`, `CheckpointerContractTest`); a durable step is bound to its
+  (`ConversationStoreContract`, `CheckpointerContractTest`);
+  two coroutines that call `ConversationStoreCheckpointer` directly
+  after loading one version cannot both save
+  (`ConversationStoreCheckpointerTest`); a durable step is bound to its
   `boundTo`, so a resumed call with other input, or a record without a
   binding, fails with KAIT-E133 before the block runs or a recorded
   result is returned, while the same input in another key order

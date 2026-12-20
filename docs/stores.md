@@ -47,6 +47,15 @@ store can report `CompareAndSet(yourStore)` the same way, or declare
 `CheckpointVersioning.LastWriterWins`, and then a concurrent turn can
 be lost.
 
+Called directly, outside an agent run, `ConversationStoreCheckpointer`
+checks versions per writer, and the writer is the calling coroutine:
+a save expects the version that coroutine last loaded or saved, so two
+coroutines that loaded the same version cannot both save, and a save
+from a coroutine that loaded nothing expects a conversation that does
+not exist yet. To load in one coroutine and save in another, hold the
+version yourself: `store.load(id)` returns it, and
+`store.save(id, messages, version)` checks it.
+
 ## Schema
 
 One table and a schema marker, `<tableName>_schema`. The default
