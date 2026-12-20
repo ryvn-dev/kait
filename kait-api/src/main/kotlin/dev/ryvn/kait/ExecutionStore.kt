@@ -269,7 +269,7 @@ public enum class ExecutionConflictReason {
     /** The approval was already approved or denied. */
     ApprovalDecided,
 
-    /** The approval expired before this decision. */
+    /** The approval expired before this decision, or before the resumed run could use it. */
     ApprovalExpired,
 }
 
@@ -335,8 +335,8 @@ private fun conflictMessage(
             "Approval '$approvalId' of run '$runId' was already decided; this decision was not applied. Load the " +
                 "approval to see the decision."
         ExecutionConflictReason.ApprovalExpired ->
-            "Approval '$approvalId' of run '$runId' expired before this decision, which was not applied. Request a new " +
-                "approval on current data."
+            "Approval '$approvalId' of run '$runId' expired before it could be decided or used; nothing was applied. " +
+                "Request a new approval on current data, with a new expiresAt."
     }
 }
 

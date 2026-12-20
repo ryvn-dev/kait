@@ -206,6 +206,36 @@ class ApprovalCallTest {
     }
 
     @Test
+    fun `resuming with the stored expiry after the approval expired is a coded conflict`() = runTest {
+        val pending = waitingApproval()
+        clock.set(quote.expiresAt)
+
+        val whilePending = assertFailsWith<ExecutionConflictException> { process() }
+
+        assertEquals("KAIT-E126", whilePending.code)
+        assertEquals(ExecutionConflictReason.ApprovalExpired, whilePending.reason)
+        assertEquals(pending.approvalId, whilePending.approvalId)
+        assertEquals(RunOutcome.Rejected, whilePending.outcome)
+        assertEquals(1, store.loadRun(RUN)!!.approvals.size)
+        assertEquals(0, desk.bookings.get())
+    }
+
+    @Test
+    fun `resuming an approved call after its approval expired is a coded conflict`() = runTest {
+        val pending = waitingApproval()
+        clock.set(quote.expiresAt.minusMillis(1))
+        store.decideApproval(RUN, pending.approvalId, approved = true, decidedBy = "manager-bob")
+        clock.set(quote.expiresAt.plusSeconds(60))
+
+        val refusal = assertFailsWith<ExecutionConflictException> { process() }
+
+        assertEquals(ExecutionConflictReason.ApprovalExpired, refusal.reason)
+        assertEquals(pending.approvalId, refusal.approvalId)
+        assertNull(store.loadRun(RUN)!!.stepRecord(BOOK))
+        assertEquals(0, desk.bookings.get())
+    }
+
+    @Test
     fun `an expiry already passed is refused before anything is written`() = runTest {
         clock.set(at("12:30"))
 

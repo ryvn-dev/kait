@@ -124,6 +124,13 @@ internal class ApprovalCalls(
             approval != null && approval.state == ApprovalState.Pending && approval.binding == binding &&
                 now.isBefore(approval.expiresAt) -> Decision.Wait(approval)
             else -> {
+                if (approval != null && approval.binding == binding && !now.isBefore(approval.expiresAt) &&
+                    !now.isBefore(expiresAt)
+                ) {
+                    throw ExecutionConflictException(
+                        state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
+                    )
+                }
                 require(now.isBefore(expiresAt)) {
                     "callAfterApproval '${step.id}' got expiresAt $expiresAt, which is not after the agent clock's " +
                         "time $now, so no approval was requested. Pass the instant until which the data the approver " +

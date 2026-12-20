@@ -70,7 +70,9 @@ public abstract class KaitRunScope<C> {
      * not recorded. Then, by the step's approval:
      * - none, expired, or bound to other arguments, [principal], [tenant] or [domainVersion]: the old approval is never
      *   used; a new one expiring at [expiresAt] is recorded, the run is saved as waiting, and [ApprovalCall.Waiting]
-     *   is returned;
+     *   is returned. An [expiresAt] that has passed requests nothing: when this call's own approval has expired too,
+     *   that throws [ExecutionConflictException] (KAIT-E126, [ExecutionConflictReason.ApprovalExpired]), so refresh the
+     *   data and pass a new expiry; with no such approval it throws IllegalArgumentException, a caller bug;
      * - pending for this call: [ApprovalCall.Waiting] with it again;
      * - denied: the step is recorded as failed and the denial is returned as a rejected result, now and on every resume;
      * - approved and [ApprovalRecord.permits] this call at the agent's clock: the step is started from the run version
