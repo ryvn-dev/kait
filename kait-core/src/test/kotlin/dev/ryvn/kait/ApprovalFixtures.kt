@@ -79,6 +79,7 @@ internal class BookingDesk {
                     if (permissive || mayBook[traveller.principal] == true) ToolDecision.Allow
                     else ToolDecision.Deny("booking authority revoked")
                 },
+                idempotencyKey = RepeatIsNewWrite,
             ) { request, _, key ->
                 hold?.await()
                 bookings.incrementAndGet()

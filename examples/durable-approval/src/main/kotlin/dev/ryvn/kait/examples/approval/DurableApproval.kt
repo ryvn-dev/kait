@@ -203,6 +203,7 @@ fun payoutAgent(chatModel: ChatModel, payouts: Payouts, clock: Clock = Clock.sys
                 "pay_invoice",
                 "Pay an approved invoice payout",
                 allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { draft, _ -> "payout:${draft.invoiceId}" },
             ) { draft, _, idempotencyKey ->
                 Json.encodeToString(PayoutReceipt.serializer(), payouts.payOnce(draft, idempotencyKey))
             }

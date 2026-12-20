@@ -3,6 +3,7 @@ package dev.ryvn.kait.mcp
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
@@ -97,10 +98,11 @@ private class ClientToolCaller(private val client: Client) : McpToolCaller {
  * offer; [readOnly] names are not validated, remote errors surface as
  * [ToolException] (KAIT-E104), denials as [ToolDeniedException]
  * (KAIT-E114), and the client and [allow] may be called concurrently.
- * A write call sends its Kait idempotency key (the tool's operation id) in
- * the `tools/call` request's `_meta` under `dev.ryvn.kait/idempotencyKey`,
- * a Kait convention, not part of MCP: the server deduplicates a repeated
- * write only if it reads that key. Read calls send none.
+ * Imported writes are registered with [RepeatIsNewWrite]: a write call sends
+ * its operation id as its Kait idempotency key, in the `tools/call` request's
+ * `_meta` under `dev.ryvn.kait/idempotencyKey`, a Kait convention, not part
+ * of MCP. A new run id is a new key, so the server can deduplicate only a
+ * replay of the same run, and only if it reads that key. Read calls send none.
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(
@@ -142,6 +144,7 @@ internal suspend fun <C> mcpTools(
             allow = if (!writes) null else { arguments, context ->
                 allow(remote.name, arguments, context)
             },
+            idempotencyKey = if (writes) RepeatIsNewWrite else null,
         ) { arguments, _, key ->
             val result = caller.callTool(remote.name, arguments, idempotencyKey = if (writes) key else null)
             val text = result.content.filterIsInstance<TextContent>()
@@ -180,8 +183,8 @@ private inline fun importing(name: String, register: () -> Unit) {
  * Exports Kait tools defined with the usual [ToolsBuilder] DSL on this MCP
  * [Server], so external MCP clients can call them. Write tools keep their
  * required allow check: a denied call returns an MCP error result and the
- * handler never runs; a write without a declared idempotency key gets a
- * new key on every call. One fixed [context], supplied by your server code
+ * handler never runs; a write declared with [RepeatIsNewWrite] gets a new
+ * key on every call. One fixed [context], supplied by your server code
  * and never by the remote caller, serves every client and every concurrent
  * call: it does not identify the client, so allow checks cannot tell
  * clients apart through it. An agent's restrictTools rules do not run.

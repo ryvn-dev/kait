@@ -57,7 +57,7 @@ class RunDeadlineTest {
         this.timeout = timeout
         middleware { use(ends) }
         tools {
-            writeTool<DeadlineOrder>("create_order", "Create an order", allow = { _, _ -> ToolDecision.Allow }) {
+            writeTool<DeadlineOrder>("create_order", "Create an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) {
                 try {
                     awaitCancellation()
                 } finally {
@@ -164,7 +164,7 @@ class RunDeadlineTest {
             model = FakeModel.scripted("x")
             timeout = 5.seconds
             tools {
-                writeTool<DeadlineOrder>("create_order", "Create an order", allow = { _, _ -> ToolDecision.Allow }) {
+                writeTool<DeadlineOrder>("create_order", "Create an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) {
                     try {
                         awaitCancellation()
                     } finally {

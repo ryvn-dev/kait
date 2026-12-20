@@ -11,6 +11,7 @@ import dev.ryvn.kait.toJson
 import dev.ryvn.kait.BudgetExceededException
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Usage
@@ -78,6 +79,7 @@ class ThirdPartyExtensionTest {
                 "publish",
                 "Publish a draft",
                 allow = { _, desk -> if (desk.canPublish) ToolDecision.Allow else ToolDecision.Deny("desk may not publish") },
+                idempotencyKey = { input, _ -> "publish:${input.text}" },
             ) { input ->
                 published += input.text
                 "published"
@@ -124,6 +126,7 @@ class ThirdPartyExtensionTest {
                         if (desk.canPublish) ToolDecision.Allow
                         else ToolDecision.Deny("not allowed")
                     },
+                    idempotencyKey = RepeatIsNewWrite,
                 ) { arguments, _, _ ->
                     forwarded += arguments
                     "created"

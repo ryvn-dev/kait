@@ -5,6 +5,7 @@ package dev.ryvn.kait.store.jdbc
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
@@ -103,7 +104,7 @@ internal fun bookingAgent(onBook: (room: String, key: String) -> Unit): SimpleAg
     model = FakeModel(emptyList())
     maxRetries = 0
     tools {
-        writeTool<Booking>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }) { booking: Booking, _: Unit, key: String ->
+        writeTool<Booking>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { booking: Booking, _: Unit, key: String ->
             onBook(booking.room, key)
             "booked"
         }

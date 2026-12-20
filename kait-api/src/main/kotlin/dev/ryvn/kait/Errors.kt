@@ -216,10 +216,10 @@ public class AnswerRejectedException(
  * E120, E122 and E125 for misuse during a run (blank idempotency key, a call changed after the gate, a handler called
  * twice, reask misuse, `callModel` after the run or a run scope port called after the scope or from a coroutine
  * outside it), KAIT-E207 and E209 to E214 and E216 for setup rejected before it
- * runs (schema root, tool retry without a key, history without a checkpointer, external write without allow, unsendable
- * content part, tool name, retry settings, agent builder settings), KAIT-E215 for a run scope operation id reused
- * for a different call, KAIT-E218 for a write with no declared idempotency key called outside a durable step through
- * the tool port of a run scope with an execution store, and KAIT-E132 for a durable step whose recorded result cannot be read or whose result cannot be
+ * runs (schema root, tool retry under `RepeatIsNewWrite`, history without a checkpointer, external write without
+ * allow or an idempotency key choice, unsendable content part, tool name, retry settings, agent builder settings),
+ * KAIT-E215 for a run scope operation id reused for a different call, KAIT-E218 for a write declared with
+ * `RepeatIsNewWrite` called outside a durable step through the tool port of a run scope with an execution store, and KAIT-E132 for a durable step whose recorded result cannot be read or whose result cannot be
  * encoded. See the error table in DESIGN.md.
  */
 public class KaitConfigurationException(

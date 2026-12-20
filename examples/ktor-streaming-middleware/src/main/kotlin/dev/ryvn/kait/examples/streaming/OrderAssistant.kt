@@ -4,6 +4,7 @@ import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.budgetMiddleware
@@ -36,7 +37,7 @@ class OrderStore {
 
     fun status(orderId: String): String = statuses[orderId] ?: throw IllegalArgumentException("No order $orderId")
 
-    fun cancel(orderId: String): String {
+    fun ensureCancelled(orderId: String): String {
         status(orderId)
         statuses[orderId] = "cancelled"
         return "Order $orderId cancelled"
@@ -60,7 +61,8 @@ fun orderAgent(chatModel: ChatModel, orders: OrderStore): Agent<Caller> = create
             allow = { _, caller ->
                 if (caller.isAdmin) ToolDecision.Allow else ToolDecision.Deny("only admins can cancel orders")
             },
-        ) { input, _ -> orders.cancel(input.orderId) }
+            idempotencyKey = RepeatIsNewWrite,
+        ) { input, _ -> orders.ensureCancelled(input.orderId) }
     }
     middleware {
         use(budgetMiddleware(maxTokens = 20_000))

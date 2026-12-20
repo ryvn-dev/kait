@@ -8,6 +8,7 @@ import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
@@ -141,7 +142,7 @@ class AgentListenerTest {
             tools {
                 readTool<CityInput>("lookup", "Lookup") { "pong" }
                 readTool<CityInput>("broken", "Broken") { error("down") }
-                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }) { error("connection lost") }
+                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { error("connection lost") }
             }
             middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
@@ -164,7 +165,7 @@ class AgentListenerTest {
             model = FakeModel.ofSteps(FakeStep.ToolCallStep(name = "book", arguments = city, id = "call_1"))
             throwOnToolError = true
             tools {
-                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }) { error("connection lost") }
+                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { error("connection lost") }
             }
             middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }

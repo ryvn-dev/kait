@@ -23,7 +23,7 @@ private val refundPolicy = object {
 }
 
 private val payments = object {
-    fun refund(orderId: String): String = "refunded $orderId"
+    fun refund(orderId: String, idempotencyKey: String): String = "refunded $orderId ($idempotencyKey)"
 }
 
 // region tool-limits
@@ -40,7 +40,8 @@ val agent = createAgent {
                 if (refundPolicy.allows(input)) ToolDecision.Allow
                 else ToolDecision.Deny("refunds over the limit need a human")
             },
-        ) { input, _ -> payments.refund(input.orderId) }
+            idempotencyKey = { input, _ -> "refund:${input.orderId}" },
+        ) { input, _, key -> payments.refund(input.orderId, key) }
     }
 
     middleware {

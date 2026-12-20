@@ -49,6 +49,7 @@ class RevokedAuthorityTest {
                     allow = { _, staff ->
                         if (staff.canRefund) ToolDecision.Allow else ToolDecision.Deny("refund authority revoked")
                     },
+                    idempotencyKey = RepeatIsNewWrite,
                 ) { input ->
                     refunds += input.orderId
                     "refunded"
@@ -79,6 +80,7 @@ class RevokedAuthorityTest {
                         if (mayRefund[session.principal] == true) ToolDecision.Allow
                         else ToolDecision.Deny("refund authority revoked")
                     },
+                    idempotencyKey = RepeatIsNewWrite,
                 ) { input ->
                     refunds += input.orderId
                     "refunded"

@@ -62,6 +62,7 @@ class EventEnvelopeMoreTest {
                 writeTool<EnvelopeInput>(
                     "book", "Book",
                     allow = { _, _ -> ToolDecision.Deny("no") },
+                    idempotencyKey = RepeatIsNewWrite,
                 ) { "booked" }
             }
         }

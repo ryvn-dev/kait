@@ -170,16 +170,17 @@ class ToolRetryAndRefusalTest {
     }
 
     @Test
-    fun `write retry without idempotency key fails registration with E209`() {
+    fun `write retry with RepeatIsNewWrite fails registration with E209`() {
         val error = assertFailsWith<KaitConfigurationException> {
             createAgent {
                 model = FakeModel.scripted("x")
                 tools {
-                    writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2)) { _ -> "created" }
+                    writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2), idempotencyKey = RepeatIsNewWrite) { _ -> "created" }
                 }
             }
         }
         assertEquals("KAIT-E209", error.code)
+        assertTrue("idempotencyKey = { input, context -> ... }" in error.message.orEmpty(), error.message)
     }
 
     @Test
@@ -346,7 +347,7 @@ class ToolRetryAndRefusalTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }) { _ ->
+                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _ ->
                     runs++
                     throw java.io.IOException("connection reset")
                 }

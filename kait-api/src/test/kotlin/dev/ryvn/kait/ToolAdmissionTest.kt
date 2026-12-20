@@ -58,10 +58,14 @@ class ToolAdmissionTest {
     }
 
     @Test
-    fun `managed write without a declared key gets a distinct key for every call`() = runTest {
+    fun `managed write declared RepeatIsNewWrite gets a distinct key for every call`() = runTest {
         val keys = mutableListOf<String>()
         val tool = ToolsBuilder<Unit>().apply {
-            externalTool("pay", "Pay", schema, allow = { _, _ -> ToolDecision.Allow }) { _, _, key ->
+            externalTool(
+                "pay", "Pay", schema,
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = RepeatIsNewWrite,
+            ) { _, _, key ->
                 keys += key
                 "paid"
             }
@@ -91,12 +95,51 @@ class ToolAdmissionTest {
     }
 
     @Test
+    fun `an external write with no idempotency key choice fails registration with E211`() {
+        val error = assertFailsWith<KaitConfigurationException> {
+            ToolsBuilder<Unit>().externalTool("pay", "Pay", schema, allow = { _, _ -> ToolDecision.Allow }) { _, _, _ ->
+                "paid"
+            }
+        }
+        assertEquals("KAIT-E211", error.code)
+        val message = error.message.orEmpty()
+        assertTrue("idempotencyKey = { arguments, context -> ... }" in message, message)
+        assertTrue("idempotencyKey = RepeatIsNewWrite" in message, message)
+    }
+
+    @Test
+    fun `an external write retried under RepeatIsNewWrite fails registration with E209`() {
+        val error = assertFailsWith<KaitConfigurationException> {
+            ToolsBuilder<Unit>().externalTool(
+                "pay", "Pay", schema,
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = RepeatIsNewWrite,
+                retry = ToolRetryPolicy.Transient(maxAttempts = 2),
+            ) { _, _, _ -> "paid" }
+        }
+        assertEquals("KAIT-E209", error.code)
+        assertTrue("RepeatIsNewWrite" in error.message.orEmpty(), error.message)
+    }
+
+    @Test
+    fun `RepeatIsNewWrite called as a key function throws and the call never runs`() = runTest {
+        val direct = assertFailsWith<IllegalStateException> { RepeatIsNewWrite(arguments, Unit) }
+        assertTrue("pass idempotencyKey = RepeatIsNewWrite itself" in direct.message.orEmpty(), direct.message)
+        var runs = 0
+        val tool = payTool({ input, context -> RepeatIsNewWrite(input, context) }) { runs++ }
+        val error = assertFailsWith<ToolException> { tool.call(arguments, Unit) }
+        assertEquals(direct.message, error.cause?.message)
+        assertEquals(0, runs)
+    }
+
+    @Test
     fun `admit returns the denial from the allow check and the handler never runs`() = runTest {
         var runs = 0
         val tool = ToolsBuilder<Unit>().apply {
             externalTool(
                 "pay", "Pay", schema,
                 allow = { _, _ -> ToolDecision.Deny("over limit") },
+                idempotencyKey = RepeatIsNewWrite,
             ) { _, _, _ ->
                 runs++
                 "paid"

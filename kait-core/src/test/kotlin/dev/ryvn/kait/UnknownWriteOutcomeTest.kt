@@ -108,7 +108,7 @@ class UnknownWriteOutcomeTest {
         maxRetries = 0
         throwOnToolError = throwErrors
         tools {
-            writeTool<TransferInput>("transfer", "Transfer money", allow = { _, _ -> ToolDecision.Allow }) { _ ->
+            writeTool<TransferInput>("transfer", "Transfer money", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _ ->
                 landed.incrementAndGet()
                 throw error()
             }
@@ -165,6 +165,7 @@ class UnknownWriteOutcomeTest {
                 writeTool<TransferInput>(
                     "transfer", "Transfer money",
                     allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = RepeatIsNewWrite,
                 ) { _ -> throw ToolException("transfer", "insufficient funds; nothing was transferred") }
             }
         }

@@ -136,7 +136,7 @@ public interface ModelPort {
  * results, whatever the agent's `throwOnToolError`. Configuration errors (KAIT-E2xx), call limits and cancellation
  * still throw.
  * The caller names each call: the result answers [ToolCall.id], and the operation id
- * `runId:step:index` (a write's idempotency key unless the tool declares one) comes from the
+ * `runId:step:index` (a write's idempotency key under [RepeatIsNewWrite]) comes from the
  * caller's step and index, so a replayed run repeats it. Ports mint no ids.
  * [Tool] and [ToolAdmission] constructors stay internal: a port over another framework's tools
  * registers each one with [ToolsBuilder.externalTool] and calls [Tool.admit] before running it.
@@ -156,8 +156,8 @@ public interface ToolPort {
      * the cancellation is rethrown. On a run scope's port, one step and index name one call: calling
      * it again with the same tool and arguments repeats that call with the same key, and naming a
      * different tool or different arguments throws [KaitConfigurationException] KAIT-E215. That check
-     * lives in memory: on a scope with an execution store, a write tool that declares no idempotency
-     * key is refused outside [KaitRunScope.durableStep] before it runs, with KAIT-E218, since a resumed
+     * lives in memory: on a scope with an execution store, a write tool declared with
+     * [RepeatIsNewWrite] is refused outside [KaitRunScope.durableStep] before it runs, with KAIT-E218, since a resumed
      * run could name a different write at the same step and index. Inside
      * [KaitRunScope.durableStep], an Unknown result is returned, not thrown, so what the block returns
      * from it is recorded as the step's completed value; the caller must check [ToolResult.outcome].

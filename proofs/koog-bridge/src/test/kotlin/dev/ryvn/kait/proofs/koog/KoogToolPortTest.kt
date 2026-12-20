@@ -5,6 +5,7 @@ package dev.ryvn.kait.proofs.koog
 import ai.koog.agents.core.tools.ToolException.ValidationFailure
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.InterruptedWriteRecorder
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
@@ -54,7 +55,11 @@ class KoogToolPortTest {
     fun aDeniedWriteNeverReachesTheKoogTool() = runTest {
         val book = bookTool()
         val port = koogToolPort("guest", runId = "run-1") {
-            write(book, allow = { args, user -> if (user == "admin") ToolDecision.Allow else ToolDecision.Deny("${args.flight} needs an admin") })
+            write(
+                book,
+                allow = { args, user -> if (user == "admin") ToolDecision.Allow else ToolDecision.Deny("${args.flight} needs an admin") },
+                idempotencyKey = RepeatIsNewWrite,
+            )
         }
 
         val result = port.callTool("book", booking)
@@ -70,7 +75,7 @@ class KoogToolPortTest {
         val book = bookTool()
         val keyedBook = bookTool()
         val port = koogToolPort(Unit, runId = "run-7") {
-            write(book, allow = { _, _ -> ToolDecision.Allow })
+            write(book, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite)
         }
         val keyedPort = koogToolPort(Unit, runId = "run-8") {
             write(keyedBook, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { args, _ -> "booking-${args.flight}" })
@@ -98,8 +103,8 @@ class KoogToolPortTest {
     @Test
     fun aRunIdIsRequiredAndArgumentsThatWereNotJsonAreRejectedUnrun() = runTest {
         val book = bookTool()
-        assertFailsWith<IllegalArgumentException> { koogToolPort(Unit, runId = " ") { write(book, allow = { _, _ -> ToolDecision.Allow }) } }
-        val port = koogToolPort(Unit, runId = "run-1") { write(book, allow = { _, _ -> ToolDecision.Allow }) }
+        assertFailsWith<IllegalArgumentException> { koogToolPort(Unit, runId = " ") { write(book, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) } }
+        val port = koogToolPort(Unit, runId = "run-1") { write(book, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) }
 
         assertFailsWith<IllegalArgumentException> { port.call(ToolCall("call_a", "book", booking), step = 0, index = -1) }
         val result = port.call(ToolCall("call_b", "book", JsonObject(emptyMap()), argumentsError = "Unexpected end of input"), step = 0, index = 0)
@@ -123,10 +128,10 @@ class KoogToolPortTest {
     @Test
     fun aWriteThatCrashesHasAnUnknownOutcomeNeverAFailure() = runTest {
         val crash = koogToolPort(Unit, runId = "run-2") {
-            write(bookTool { throw IllegalStateException("socket closed") }, allow = { _, _ -> ToolDecision.Allow })
+            write(bookTool { throw IllegalStateException("socket closed") }, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite)
         }
         val koogValidation = koogToolPort(Unit, runId = "run-3") {
-            write(bookTool { throw ValidationFailure("no such flight") }, allow = { _, _ -> ToolDecision.Allow })
+            write(bookTool { throw ValidationFailure("no such flight") }, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite)
         }
 
         val crashed = crash.callTool("book", booking)
@@ -141,7 +146,7 @@ class KoogToolPortTest {
     @Test
     fun aWriteThatThrowsKaitToolExceptionFailedWithNoEffect() = runTest {
         val port = koogToolPort(Unit, runId = "run-1") {
-            write(bookTool { throw ToolException("book", "flight is full, nothing was booked") }, allow = { _, _ -> ToolDecision.Allow })
+            write(bookTool { throw ToolException("book", "flight is full, nothing was booked") }, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite)
         }
 
         val result = port.callTool("book", booking)
@@ -153,7 +158,7 @@ class KoogToolPortTest {
     @Test
     fun aWriteThatTimesOutHasAnUnknownOutcomeAndATimedOutReadFails() = runTest {
         val port = koogToolPort(Unit, runId = "run-4", toolTimeout = 1.seconds) {
-            write(bookTool { awaitCancellation() }, allow = { _, _ -> ToolDecision.Allow })
+            write(bookTool { awaitCancellation() }, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite)
             read(weatherTool { delay(10.seconds); "late" })
         }
 
@@ -172,7 +177,7 @@ class KoogToolPortTest {
         val book = bookTool()
         val port = koogToolPort(Unit, runId = "run-1") {
             read(weather)
-            write(book, allow = { _, _ -> ToolDecision.Allow })
+            write(book, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite)
         }
         val wrong = buildJsonObject { put("town", "Taipei") }
 
@@ -200,7 +205,7 @@ class KoogToolPortTest {
     fun cancellingTheCallerCancelsTheKoogToolAndRecordsAStartedWriteAsUnknown() = runTest {
         var started = 0
         val port = koogToolPort(Unit, runId = "run-1") {
-            write(bookTool { started++; awaitCancellation() }, allow = { _, _ -> ToolDecision.Allow })
+            write(bookTool { started++; awaitCancellation() }, allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite)
             read(weatherTool { started++; awaitCancellation() })
         }
         val recorded = mutableListOf<Pair<ToolCall, ToolResult>>()
@@ -232,7 +237,7 @@ class KoogToolPortTest {
     fun theToolSpecsComeFromTheKoogDescriptors() {
         val port = koogToolPort(Unit, runId = "run-1") {
             read(weatherTool())
-            write(bookTool(), allow = { _, _ -> ToolDecision.Allow })
+            write(bookTool(), allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite)
         }
 
         assertEquals(listOf("weather", "book"), port.tools.map { it.name })

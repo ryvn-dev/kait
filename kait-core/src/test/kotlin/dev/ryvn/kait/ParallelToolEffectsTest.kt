@@ -55,7 +55,7 @@ class ParallelToolEffectsTest {
         model = oneStep("book" to "room-1", "book" to "room-2")
         maxRetries = 0
         tools {
-            writeTool<ItemInput>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }) { _ ->
+            writeTool<ItemInput>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _ ->
                 overlap.write()
             }
         }
@@ -71,6 +71,7 @@ class ParallelToolEffectsTest {
             writeTool<ItemInput>(
                 "book", "Book a room",
                 allow = { _, _ -> ToolDecision.Allow }, parallel = true,
+                idempotencyKey = RepeatIsNewWrite,
             ) { _ ->
                 writeStarted.complete(Unit)
                 awaitCancellation()
@@ -78,6 +79,7 @@ class ParallelToolEffectsTest {
             writeTool<ItemInput>(
                 "cancel", "Cancel a room",
                 allow = { _, _ -> ToolDecision.Allow }, parallel = true,
+                idempotencyKey = RepeatIsNewWrite,
             ) { _ ->
                 writeStarted.await()
                 throw ToolException("cancel", "cancel service down")
@@ -137,6 +139,7 @@ class ParallelToolEffectsTest {
                     "book", "Book a room",
                     allow = { _, _ -> ToolDecision.Allow },
                     parallel = true,
+                    idempotencyKey = RepeatIsNewWrite,
                 ) { _ -> overlap.write() }
             }
         }

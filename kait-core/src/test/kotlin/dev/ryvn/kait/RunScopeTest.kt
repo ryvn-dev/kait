@@ -33,6 +33,7 @@ class RunScopeTest {
                 writeTool<ScopeInput>(
                     "write", "write",
                     allow = { _, _ -> ToolDecision.Deny("no") },
+                    idempotencyKey = RepeatIsNewWrite,
                 ) {
                     executions++
                     "done"
@@ -59,7 +60,7 @@ class RunScopeTest {
                     lookups++
                     "found"
                 }
-                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }) {
+                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) {
                     charges++
                     "charged"
                 }
@@ -152,9 +153,9 @@ class RunScopeTest {
             model = FakeModel.scripted()
             throwOnToolError = true
             tools {
-                writeTool<ScopeInput>("locked", "locked", allow = { _, _ -> ToolDecision.Deny("locked") }) { "done" }
+                writeTool<ScopeInput>("locked", "locked", allow = { _, _ -> ToolDecision.Deny("locked") }, idempotencyKey = RepeatIsNewWrite) { "done" }
                 readTool<ScopeInput>("lookup", "lookup") { throw IllegalStateException("lookup down") }
-                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }) {
+                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) {
                     throw java.io.IOException("connection reset")
                 }
             }
@@ -174,11 +175,11 @@ class RunScopeTest {
         val agent = createAgent {
             model = FakeModel.scripted()
             tools {
-                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }) { input, _, key ->
+                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { input, _, key ->
                     keys += key
                     "charged ${input.id}"
                 }
-                writeTool<ScopeInput>("refund", "refund", allow = { _, _ -> ToolDecision.Allow }) { "refunded" }
+                writeTool<ScopeInput>("refund", "refund", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { "refunded" }
             }
         }
         val a = buildJsonObject { put("id", "a") }
@@ -207,7 +208,7 @@ class RunScopeTest {
         val agent = createAgent {
             model = FakeModel.scripted()
             tools {
-                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }) { input, _, key ->
+                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { input, _, key ->
                     executions++
                     "charged ${input.id} under $key"
                 }

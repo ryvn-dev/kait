@@ -28,6 +28,7 @@ class PortCancellationTest {
             "charge", "Charge",
             parameters = buildJsonObject { put("type", "object") },
             allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = RepeatIsNewWrite,
         ) { _, _, _ ->
             started.complete(Unit)
             awaitCancellation()
@@ -116,6 +117,7 @@ class PortCancellationTest {
                 "charge", "Charge",
                 parameters = buildJsonObject { put("type", "object") },
                 allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = RepeatIsNewWrite,
             ) { _, _, _ -> withTimeout(1.milliseconds) { awaitCancellation() } }
         }.build().asUnmanagedPort(context = null, runId = "run-1")
 

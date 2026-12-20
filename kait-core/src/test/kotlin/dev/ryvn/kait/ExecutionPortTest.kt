@@ -87,6 +87,7 @@ class ExecutionPortTest {
             "charge", "Charge",
             parameters = buildJsonObject { put("type", "object") },
             allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = RepeatIsNewWrite,
         ) { _, _, key ->
             seenKeys += key
             "charged"
@@ -288,7 +289,7 @@ class ExecutionPortTest {
     fun `unmanaged tool port reports a write that threw ToolException, or a read that crashed, as failed`() = runTest {
         val port = ToolsBuilder<Any?>().apply {
             readTool<PortOrder>("lookup", "Lookup") { error("index offline") }
-            writeTool<PortOrder>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }) {
+            writeTool<PortOrder>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) {
                 throw ToolException("cancel", "order ${it.id} is already shipped, nothing changed")
             }
         }.build().asUnmanagedPort(context = null, runId = "run-1")

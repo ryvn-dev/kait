@@ -40,6 +40,7 @@ class OperationIdentityTest {
                 writeTool<ChargeInput>(
                     "charge", "Charge",
                     allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = RepeatIsNewWrite,
                 ) { _, _, key -> keys += key; "charged" }
             }
             middleware {
@@ -76,6 +77,7 @@ class OperationIdentityTest {
                 writeTool<ChargeInput>(
                     "charge", "Charge",
                     allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = RepeatIsNewWrite,
                 ) { _ ->
                     executions.incrementAndGet()
                     throw IOException("response lost after commit")

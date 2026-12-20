@@ -53,6 +53,7 @@ class CurrentBehaviourCharacterizationTest {
                     "charge",
                     "Charge",
                     allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = RepeatIsNewWrite,
                 ) {
                     executions++
                     "charged"
@@ -87,7 +88,7 @@ class CurrentBehaviourCharacterizationTest {
         var bookings = 0
         val deskTools = ToolsBuilder<Desk>().apply {
             readTool<CharacterizationInput>("whoami", "Who am I") { _, desk -> desk.name }
-            writeTool<CharacterizationInput>("book_desk", "Book a desk", allow = { _, desk -> ToolDecision.Allow.also { desk.name } }) {
+            writeTool<CharacterizationInput>("book_desk", "Book a desk", allow = { _, desk -> ToolDecision.Allow.also { desk.name } }, idempotencyKey = RepeatIsNewWrite) {
                 bookings++
                 "booked"
             }
@@ -114,7 +115,7 @@ class CurrentBehaviourCharacterizationTest {
         model = FakeModel.ofSteps(*steps)
         maxRetries = 0
         tools {
-            writeTool<CharacterizationInput>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }) { _, _, key ->
+            writeTool<CharacterizationInput>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, key ->
                 keys += key
                 "booked"
             }

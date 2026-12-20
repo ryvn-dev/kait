@@ -31,7 +31,7 @@ data class StockQuery(val item: String)
 @Serializable
 data class Order(val item: String, val quantity: Int)
 
-data class Shopper(val canOrder: Boolean, val maxQuantity: Int)
+data class Shopper(val requestId: String, val canOrder: Boolean, val maxQuantity: Int)
 
 data class StepResult(val step: String, val outcome: StepOutcome)
 
@@ -44,11 +44,13 @@ data class PlanResult(
 
 class Store(stock: Map<String, Int>) {
     private val stock = ConcurrentHashMap(stock)
+    private val placedKeys = ConcurrentHashMap.newKeySet<String>()
     val orders = CopyOnWriteArrayList<Order>()
 
     fun unitsOf(item: String): Int = stock[item] ?: 0
 
-    fun place(order: Order) {
+    fun placeOnce(order: Order, idempotencyKey: String) {
+        if (!placedKeys.add(idempotencyKey)) return
         orders += order
         stock.merge(order.item, order.quantity, Int::plus)
     }
@@ -81,8 +83,9 @@ fun executor(model: ChatModel, store: Store): Agent<Shopper> = createAgent<Shopp
                     else -> ToolDecision.Allow
                 }
             },
-        ) { order ->
-            store.place(order)
+            idempotencyKey = { order, shopper -> "${shopper.requestId}:${order.item}:${order.quantity}" },
+        ) { order, _, key ->
+            store.placeOnce(order, key)
             "ordered ${order.quantity} ${order.item}"
         }
     }
@@ -160,7 +163,7 @@ suspend fun main() {
         planner(model),
         executor(model, store),
         goal = "Make sure the kitchen has at least 20 chicken and 20 rice for Friday.",
-        shopper = Shopper(canOrder = true, maxQuantity = 20),
+        shopper = Shopper(requestId = "restock-friday", canOrder = true, maxQuantity = 20),
     )
     result.steps.forEach { println("${if (it.outcome.done) "done" else "failed"}: ${it.step} -> ${it.outcome.summary}") }
     println("completed: ${result.completed}, replans: ${result.replans}, tokens: ${result.usage.totalTokens}")

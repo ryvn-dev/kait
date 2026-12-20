@@ -163,6 +163,7 @@ class BuilderValidationAndTenantTest {
                             ToolDecision.Deny("account is outside ${context.tenantId}")
                         }
                     },
+                    idempotencyKey = RepeatIsNewWrite,
                 ) { _, _, _ ->
                     executed += 1
                     "transferred"

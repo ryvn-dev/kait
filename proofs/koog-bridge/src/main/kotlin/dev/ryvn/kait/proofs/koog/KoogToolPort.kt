@@ -11,6 +11,7 @@ import dev.ryvn.kait.ExecutionGuarantees
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.InterruptedWriteRecorder
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCall
@@ -161,19 +162,27 @@ public class KoogToolsBuilder<C> internal constructor(private val serializer: JS
         ) { arguments, _, key -> run(tool, arguments, key) }
     }
 
-    /** Registers a Koog [tool] that writes: [allow] is required, [idempotencyKey] names the logical write. */
+    /**
+     * Registers a Koog [tool] that writes: [allow] is required, and so is [idempotencyKey], a function naming the
+     * logical write or [RepeatIsNewWrite].
+     */
     public fun <A, R> write(
         tool: ToolBase<A, R>,
         allow: suspend (A, C) -> ToolDecision,
-        idempotencyKey: ((A, C) -> String)? = null,
+        idempotencyKey: (A, C) -> String,
     ) {
+        val keyOf: (JsonObject, C) -> String = if (idempotencyKey === RepeatIsNewWrite) {
+            RepeatIsNewWrite
+        } else {
+            { arguments, context -> idempotencyKey(decode(tool, arguments), context) }
+        }
         kaitTools.externalTool(
             name = tool.name,
             description = tool.descriptor.description,
             parameters = KoogSchemas.toJsonSchema(tool.descriptor),
             writes = true,
             allow = gate(tool, allow),
-            idempotencyKey = idempotencyKey?.let { keyOf -> { arguments, context -> keyOf(decode(tool, arguments), context) } },
+            idempotencyKey = keyOf,
         ) { arguments, _, key -> run(tool, arguments, key) }
     }
 

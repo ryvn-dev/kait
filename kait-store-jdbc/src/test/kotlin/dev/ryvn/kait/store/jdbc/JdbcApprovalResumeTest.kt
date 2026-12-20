@@ -13,6 +13,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelPortRequest
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCall
@@ -293,6 +294,7 @@ private class Desk {
                 allow = { _, principal ->
                     if (permissive || mayBook[principal] == true) ToolDecision.Allow else ToolDecision.Deny("booking authority revoked")
                 },
+                idempotencyKey = RepeatIsNewWrite,
             ) { request, _, key ->
                 hold?.await()
                 bookings.incrementAndGet()

@@ -9,6 +9,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Usage
@@ -111,7 +112,7 @@ abstract class ConcurrentConversationTurns {
         maxRetries = 0
         this.checkpointer = checkpointer
         tools {
-            writeTool<SeatInput>("book", "Book a seat", allow = { _, _ -> ToolDecision.Allow }) { _ ->
+            writeTool<SeatInput>("book", "Book a seat", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _ ->
                 race.booked.incrementAndGet()
                 "booked"
             }

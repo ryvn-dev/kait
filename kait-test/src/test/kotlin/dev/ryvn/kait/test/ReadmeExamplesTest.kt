@@ -407,6 +407,7 @@ class ReadmeExamplesTest {
                         if (refundPolicy.allows(input)) ToolDecision.Allow
                         else ToolDecision.Deny("refunds over the limit need a human")
                     },
+                    idempotencyKey = { input, _ -> "refund:${input.orderId}" },
                 ) { input, _ -> payments.refund(input.orderId) }
             }
 

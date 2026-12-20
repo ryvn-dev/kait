@@ -1,6 +1,7 @@
 package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
@@ -127,6 +128,7 @@ class McpToolsTest {
                 "create_booking",
                 "Create a booking",
                 allow = { _, _ -> ToolDecision.Deny("confirmation required") },
+                idempotencyKey = RepeatIsNewWrite,
             ) { input ->
                 executed++
                 "booked ${input.hotelId}"

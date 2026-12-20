@@ -1336,6 +1336,10 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public final fun registerWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 }
 
+public final class dev/ryvn/kait/ToolsKt {
+	public static final fun getRepeatIsNewWrite ()Lkotlin/jvm/functions/Function2;
+}
+
 public final class dev/ryvn/kait/UnknownContentPart : dev/ryvn/kait/ContentPart {
 	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
 	public final fun component1 ()Ljava/lang/String;

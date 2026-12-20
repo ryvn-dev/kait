@@ -38,6 +38,7 @@ class ApprovalCallBorrowTest {
                 "charge",
                 "Charge an amount",
                 allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = RepeatIsNewWrite,
             ) { charge, _, key ->
                 if (charge.amount < 0) throw ToolException("charge", "amount must not be negative; nothing was charged")
                 charges.incrementAndGet()

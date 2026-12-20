@@ -37,6 +37,7 @@ suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, se
                 allow = { _, session ->
                     if (session.canRefund) ToolDecision.Allow else ToolDecision.Deny("no refund authority")
                 },
+                idempotencyKey = { refund, _ -> "refund:${refund.orderId}" },
             ) { refund, _, idempotencyKey -> issueRefund(refund, idempotencyKey) }
         }
     }

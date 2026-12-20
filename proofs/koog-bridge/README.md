@@ -29,7 +29,11 @@ check `preflight/api-consumer` makes.
 ```kotlin
 val tools = koogToolPort(context = user, runId = run.id, toolTimeout = 30.seconds) {
     read(WeatherTool())
-    write(BookTool(), allow = { args, user -> if (user.canBook) ToolDecision.Allow else ToolDecision.Deny("no booking rights") })
+    write(
+        BookTool(),
+        allow = { args, user -> if (user.canBook) ToolDecision.Allow else ToolDecision.Deny("no booking rights") },
+        idempotencyKey = { args, user -> "booking:${user.id}:${args.flight}" },
+    )
 }
 val model = KoogModelPort(executor, llModel)
 val reply = model.complete(ModelPortRequest(conversation).withTools(tools.tools))
