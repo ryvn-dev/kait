@@ -22,4 +22,10 @@ application {
 dependencies {
     implementation(project(":kait-core"))
     implementation(project(":kait-test"))
+
+    testImplementation(libs.kotlin.test.junit5)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
