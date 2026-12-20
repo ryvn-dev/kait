@@ -75,6 +75,22 @@ pre-release: the API may change in any 0.x version.
   handler is about to run, and the routes install one; your own route
   gets the same rule with the new experimental
   `kaitHttpError(error, afterWrite)`.
+- Experimental `callAfterApproval` no longer lets a second process
+  report an approval step's outcome unknown while the first may still
+  be about to run its tool. The one store write that starts the step
+  and uses the approval now also records an owner and a lease end
+  (`owner`, `leaseUntil`, on the store's time) in the step's intent.
+  Only the owner calls the handler, and only while the lease is live;
+  another process that resumes the run meanwhile gets KAIT-E126 with
+  the new reason `StepRunning` instead of `StepOutcomeUnknown`, and
+  the unknown outcome only after the lease ended. The lease defaults
+  to the agent's run timeout plus 30 seconds (10 minutes and 30
+  seconds without a run timeout) and is set per call with the new
+  `lease` parameter of `callAfterApproval(..., approvers, lease)`.
+  The runtime enforces the lease, not the store; a handler still
+  running after its lease ended is not interrupted. No schema change:
+  steps started by 0.1.0-alpha.1 carry no lease and are unknown at
+  once, as before.
 - Experimental `callAfterApproval` no longer hands a recorded step's
   result to a caller with another binding. A step it started names its
   approval, and its record is returned only to a call with that

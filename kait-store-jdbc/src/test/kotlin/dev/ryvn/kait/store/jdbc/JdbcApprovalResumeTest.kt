@@ -90,6 +90,64 @@ abstract class JdbcApprovalResumeTest {
     private suspend fun run(store: ExecutionStore, model: ChatModel = FakeModel.ofSteps(), quote: Quote = this.quote) =
         desk.agent(model, clock).runScope(store, RUN, "alice") { book(quote) }
 
+    /** A first process whose store pauses right after it recorded Executing, before the handler is called. */
+    private class PausedAfterStart(private val store: ExecutionStore) : ExecutionStore by store {
+        val written = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+
+        override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long {
+            val version = store.startStep(runId, step, intent, expectedVersion)
+            written.complete(Unit)
+            resume.await()
+            return version
+        }
+    }
+
+    private suspend fun approved() {
+        val waiting = assertIs<ApprovalCall.Waiting>(run(process(), FakeModel.ofSteps(planHotel)))
+        process().decideApproval(RUN, waiting.approval.approvalId, approved = true, decidedBy = "manager-bob")
+    }
+
+    @Test
+    fun `a second process resuming while the first holds the lease gets StepRunning and the tool runs once`(): Unit = runBlocking {
+        withTimeout(30.seconds) {
+            approved()
+            val first = PausedAfterStart(process())
+            val owner = async(Dispatchers.Default) { run(first) }
+            first.written.await()
+            clock.set(at("11:02"))
+
+            val running = assertFailsWith<ExecutionConflictException> { run(process()) }
+
+            assertEquals(ExecutionConflictReason.StepRunning, running.reason)
+            assertEquals(0, desk.bookings.get())
+            first.resume.complete(Unit)
+            assertEquals("booked hotel-1 for 240", assertIs<ApprovalCall.Done>(owner.await()).result.text)
+            clock.set(at("11:10"))
+            assertEquals("booked hotel-1 for 240", assertIs<ApprovalCall.Done>(run(process())).result.text)
+            assertEquals(1, desk.bookings.get())
+        }
+    }
+
+    @Test
+    fun `after the first process's lease ended a second process sees an unknown outcome and neither books`(): Unit = runBlocking {
+        withTimeout(30.seconds) {
+            approved()
+            val first = PausedAfterStart(process())
+            val owner = async(Dispatchers.Default) { runCatching { run(first) } }
+            first.written.await()
+            clock.set(at("11:03"))
+
+            val unknown = assertFailsWith<ExecutionConflictException> { run(process()) }
+
+            assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
+            first.resume.complete(Unit)
+            val refused = assertIs<ExecutionConflictException>(owner.await().exceptionOrNull())
+            assertEquals(ExecutionConflictReason.StepOutcomeUnknown, refused.reason)
+            assertEquals(0, desk.bookings.get())
+        }
+    }
+
     @Test
     fun `a second process resumes the approved booking from the same snapshot and books once`(): Unit = runBlocking {
         val waiting = run(process(), FakeModel.ofSteps(planHotel))

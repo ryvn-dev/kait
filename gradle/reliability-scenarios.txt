@@ -76,6 +76,7 @@ class dev.ryvn.kait.RevokedAuthorityTest = approval/guardrail/budget
 class dev.ryvn.kait.ApprovalCallTest = approval/guardrail/budget
 class dev.ryvn.kait.ApprovalExecutingAtHandlerTest = approval/guardrail/budget
 class dev.ryvn.kait.ApprovalStoreClockTest = approval/guardrail/budget
+class dev.ryvn.kait.ApprovalLeaseTest = approval/guardrail/budget
 class dev.ryvn.kait.ApproverRuleTest = approval/guardrail/budget
 class dev.ryvn.kait.ApprovalReplayBindingTest = approval/guardrail/budget
 class dev.ryvn.kait.SingleUseAdmissionTest = retry

@@ -6,6 +6,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun a decided approval cannot be decided again ()V
 	public final fun a decider the approver rule refuses leaves the approval pending ()V
 	public final fun a finished run is never changed again ()V
+	public final fun a lease in a started step's intent reads back on another instance and is timed by the store's time ()V
 	public final fun a new run is created at no version and round-trips its status and state ()V
 	public final fun a new step version is a separate step ()V
 	public final fun a requested approval is pending, keeps its binding and moves the run version ()V

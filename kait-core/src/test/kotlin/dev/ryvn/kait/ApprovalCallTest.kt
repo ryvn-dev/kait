@@ -124,6 +124,9 @@ class ApprovalCallTest {
         }
 
         assertFailsWith<IllegalStateException> { process(store = crashing) }
+        val running = assertFailsWith<ExecutionConflictException> { process() }
+        assertEquals(ExecutionConflictReason.StepRunning, running.reason)
+        clock.set(at("11:03"))
         val unknown = assertFailsWith<ExecutionConflictException> { process() }
 
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)

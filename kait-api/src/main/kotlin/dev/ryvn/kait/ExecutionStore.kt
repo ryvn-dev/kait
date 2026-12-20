@@ -19,12 +19,15 @@ import java.time.Instant
  *   allows the call: a step that already has a record conflicts. A [StepRecord.Started] step has an unknown outcome
  *   until [completeStep] or [failStep] records what the application confirmed. Rejected: accepting a repeated identical
  *   start, which would let a resumed process make the call twice.
- * - A run has no owner, lease or heartbeat: a [StepRecord.Started] step may belong to a process that is still running
- *   it, and nothing in the store tells that apart from one whose process stopped. Whoever records the step's outcome
- *   first wins and the other writer gets KAIT-E126, the owner included. Reconcile a started step only when you know
- *   its owner is gone, or after a time bound you choose that exceeds your longest step, measured from
- *   [StepRecord.Started.startedAt] (docs/durable-steps.md, "Reconciling a started step"). Rejected: a lease, which
- *   none of the durable-execution systems Kait was compared with uses to stop this either.
+ * - A run has no owner or heartbeat: a [StepRecord.Started] step may belong to a process that is still running it, and
+ *   the store does not tell that apart from one whose process stopped. Whoever records the step's outcome first wins
+ *   and the other writer gets KAIT-E126, the owner included. A step `callAfterApproval` started carries an owner and
+ *   a lease end (`owner`, `leaseUntil`, on the store's time) in its intent, written in the same [startStep]; the
+ *   runtime calls the tool only while that lease is live and reports such a step to any other resumer as
+ *   [ExecutionConflictReason.StepRunning] until it ends. The store itself does not read the lease, so a reconciler
+ *   writing [completeStep] or [failStep] directly must wait for it. Reconcile a started step only when you know its
+ *   owner is gone, after its lease ended, or after a time bound you choose that exceeds your longest step, measured
+ *   from [StepRecord.Started.startedAt] (docs/durable-steps.md, "Reconciling a started step").
  * - [completeStep] and [failStep] with the identical payload succeed again and return the version that recorded it,
  *   whatever version is passed, because repeating them causes no effect; a different payload conflicts.
  * - Approval decisions are a compare-and-set on the approval's own state, not on the run version, because approvers act
@@ -558,6 +561,12 @@ public enum class ExecutionConflictReason {
      * so its record is not handed to this call and the tool did not run.
      */
     ApprovalBindingMismatch,
+
+    /**
+     * The step was started by a process whose lease on it has not ended, so its call may still be running there; it is
+     * not started again and its outcome is not reported unknown before the lease ends.
+     */
+    StepRunning,
 }
 
 /**
@@ -637,6 +646,10 @@ private fun conflictMessage(
             "$stepName was recorded for a call approved under approval '$approvalId', whose binding (principal, " +
                 "tenant, domain version or arguments) is not this call's; its record was not returned and the tool did " +
                 "not run. A step id and version are one approved call: use a new step id, version or run id for this one."
+        ExecutionConflictReason.StepRunning ->
+            "$stepName was started by another process whose lease on it has not ended, so its call may still be " +
+                "running there; it was not started again and nothing was written. Resume the run after the lease in " +
+                "the step's intent (leaseUntil) has passed: by then the step is recorded, or its outcome is unknown."
     }
 }
 

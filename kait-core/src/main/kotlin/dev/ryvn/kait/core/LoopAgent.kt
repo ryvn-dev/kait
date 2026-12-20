@@ -110,6 +110,8 @@ import kotlinx.serialization.serializer
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicInteger
@@ -356,7 +358,7 @@ internal class LoopAgent<C>(
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,
             durable = durable,
-            approvalCalls = ApprovalCalls { call, beforeRun ->
+            approvalCalls = ApprovalCalls(approvalLease(timeout)) { call, beforeRun ->
                 executeTool(
                     call, context, emit = null, visibleTools = toolsByName.keys,
                     operationId = call.id, throwErrors = false, beforeRun = beforeRun,
@@ -1846,7 +1848,7 @@ internal class LoopRunScope<C>(
         domainVersion: String,
         expiresAt: java.time.Instant,
     ): ApprovalCall = approvalCalls.call(
-        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers = null,
+        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers = null, lease = null,
     )
 
     @ExperimentalKaitApi
@@ -1860,10 +1862,20 @@ internal class LoopRunScope<C>(
         domainVersion: String,
         expiresAt: java.time.Instant,
         approvers: (suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean)?,
+        lease: Duration?,
     ): ApprovalCall = approvalCalls.call(
-        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers,
+        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers, lease,
     )
 }
+
+/**
+ * The lease an approval call's start records when the caller gives none: the run timeout, which bounds the tool,
+ * plus a margin for the store writes around it; an agent without a run timeout gets [DEFAULT_APPROVAL_LEASE].
+ */
+internal fun approvalLease(runTimeout: Duration?): Duration = (runTimeout ?: DEFAULT_APPROVAL_LEASE) + APPROVAL_LEASE_MARGIN
+
+internal val DEFAULT_APPROVAL_LEASE: Duration = 10.minutes
+internal val APPROVAL_LEASE_MARGIN: Duration = 30.seconds
 
 /**
  * The `boundTo` durableStep records in a step's intent, `{"step":<id>,"version":<version>,"boundTo":<this>}`:
@@ -2050,6 +2062,9 @@ internal class DurableRunState(
 ) {
     val mutex: Mutex = Mutex()
     var version: Long = RunSnapshot.NO_VERSION
+
+    /** Names this scope as the owner of the approval steps it starts. */
+    val owner: String = java.util.UUID.randomUUID().toString()
 
     /** Loads the run, creating it when it was never saved; the first load fixes the version this scope writes against. */
     suspend fun loadOrCreate(): StoredRun {

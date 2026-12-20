@@ -94,7 +94,8 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `tools.call(...)` of a write with a key function runs again with
   that key, model calls run and are billed again, and the budget
   starts from zero (`TwoProcessTest`, [durable-steps.md](durable-steps.md)).
-- A run has no owner, lease or heartbeat. A Started step may belong
+- A durable step has no owner, lease or heartbeat (an approval step
+  has a lease; see the next item). A Started step may belong
   to a process that is still running its block, and
   `listResumableRuns` and `outcomeUnknown` cannot tell it from one
   whose process crashed. A reconciler that records a result for it
@@ -107,6 +108,22 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
 - A `StepRecord.Failed` means the step threw or someone recorded a
   failure; Kait never claims the effect did not happen.
+- An approval step started by `callAfterApproval` carries an owner
+  and a lease end (`owner`, `leaseUntil`) in its intent. Three things
+  follow. First, the lease is enforced by Kait's runtime through the
+  store's time (`ExecutionStore.now()`), not by the store: the store
+  never reads it, so a custom runtime or your own code that writes the
+  store directly (a reconciler calling `completeStep` or `failStep`)
+  is outside it and must wait for `leaseUntil` itself. Second, a
+  handler still running after its lease ended is not interrupted: the
+  lease must be longer than the longest handler run, retries
+  included. The default is the agent's run timeout plus 30 seconds,
+  or 10 minutes and 30 seconds for an agent without a run timeout;
+  pass `lease` to `callAfterApproval` for a tool that can run longer.
+  Third, steps started by 0.1.0-alpha.1 carry no lease, so such a
+  step left started is an unknown outcome at once, as before
+  (`ApprovalLeaseTest`, `SqliteApprovalResumeTest`,
+  `PostgresApprovalResumeTest`).
 - A recorded approval result is returned only under its own binding,
   but a recorded denial is returned to every call of the step,
   whatever its principal, tenant or arguments: the denial's text names

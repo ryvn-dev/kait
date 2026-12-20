@@ -447,6 +447,7 @@ public final class dev/ryvn/kait/ExecutionConflictReason : java/lang/Enum {
 	public static final field StepCompleted Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field StepFailed Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field StepOutcomeUnknown Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field StepRunning Ldev/ryvn/kait/ExecutionConflictReason;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ExecutionConflictReason;
 	public static fun values ()[Ldev/ryvn/kait/ExecutionConflictReason;
@@ -564,8 +565,8 @@ public final class dev/ryvn/kait/KaitRun$Key : kotlin/coroutines/CoroutineContex
 public abstract class dev/ryvn/kait/KaitRunScope {
 	public fun <init> ()V
 	public abstract fun callAfterApproval (Ljava/lang/String;ILjava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun callAfterApproval (Ljava/lang/String;ILjava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun callAfterApproval$default (Ldev/ryvn/kait/KaitRunScope;Ljava/lang/String;ILjava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun callAfterApproval-qXX5FS0 (Ljava/lang/String;ILjava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/jvm/functions/Function3;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun callAfterApproval-qXX5FS0$default (Ldev/ryvn/kait/KaitRunScope;Ljava/lang/String;ILjava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/jvm/functions/Function3;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun childScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun durableStep (Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getModel ()Ldev/ryvn/kait/ModelPort;

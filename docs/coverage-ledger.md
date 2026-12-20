@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 85 |
 
-Sections B, C and D share `kait-core/src/test` (741 tests)
+Sections B, C and D share `kait-core/src/test` (746 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 58 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1549 `@Test`
+adds 60 tests, of which the PostgreSQL ones only run when
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1557 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -187,7 +187,14 @@ behaviour coverage, not scenario closure.
   to a call with its approval's binding, another tenant, domain
   version or principal gets `ApprovalBindingMismatch` and no result,
   also for a step left started (`ApprovalReplayBindingTest`,
-  `Alpha1AuditApprovalReplayTest`),
+  `Alpha1AuditApprovalReplayTest`); a second resumer while the
+  first process holds an approval step's lease gets `StepRunning` and
+  the tool runs once, after the lease ended it gets an unknown outcome
+  and the first process does not run the tool, and a step started
+  without a lease is unknown at once (`ApprovalLeaseTest`, and over
+  two JDBC store instances `JdbcApprovalResumeTest`); a lease in a
+  started step's intent reads back on another instance and is timed
+  by the store's time (`ExecutionStoreContract`),
   and a step result the application recorded by hand is read
   whatever its shape, `completeStep` as a success and `failStep` as a
   failure;

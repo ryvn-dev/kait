@@ -56,6 +56,7 @@ class ApprovalReplayBindingTest {
                 throw IllegalStateException("process stopped")
         }
         assertFailsWith<IllegalStateException> { book(on = crashing) }
+        clock.set(at("11:03"))
 
         val other = assertFailsWith<ExecutionConflictException> { book(tenant = "globex") }
         val own = assertFailsWith<ExecutionConflictException> { book() }

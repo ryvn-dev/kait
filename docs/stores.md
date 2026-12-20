@@ -402,6 +402,9 @@ returned and not recorded. Then, by the step's approval:
   own, and the result is recorded. A middleware that answers without
   calling the handler, or throws before it, starts no step: its
   answer is returned and not recorded, and the approval stays usable.
+  The start also records this process as the step's owner and a
+  lease end, `leaseUntil`, in the intent; see "The approval lease"
+  below.
 
 Who may decide is the application's rule, a function of the pending
 approval and the decider's principal. Pass it to
@@ -445,8 +448,9 @@ run waited blocks the call on resume.
 What is not guaranteed:
 
 - If the process stops after the tool ran and before its result was
-  saved, the step stays started and the next call throws
-  `ExecutionConflictException` (`StepOutcomeUnknown`). Ask the other
+  saved, the step stays started. Until its lease ends the next call
+  throws `ExecutionConflictException` (`StepRunning`); after it,
+  `StepOutcomeUnknown`. Ask the other
   system with the idempotency key, then record what it says with
   `completeStep` or `failStep`; the next call returns that record as
   the tool result, a success for `completeStep` and a failure for
@@ -476,6 +480,36 @@ What is not guaranteed:
   `saveRun(runId, RunStatus.Finished, state, version)`.
 - Tool outcomes are returned, not thrown, whatever `throwOnToolError`
   says. Give `durableStep` and `callAfterApproval` different step ids.
+
+### The approval lease
+
+The one `startStep` write that uses an approval also records an owner
+and a lease end in the step's intent: `owner`, a random id of the
+run scope, and `leaseUntil`, the store's time (`ExecutionStore.now()`)
+plus the lease. Only that owner calls the tool's handler, and only
+while `now()` is before `leaseUntil`; it refuses to call it after, and
+throws `StepOutcomeUnknown`. Any other process that resumes the run
+before `leaseUntil` gets `ExecutionConflictException` (`StepRunning`)
+and reports no unknown outcome; after it, `StepOutcomeUnknown`, and
+reconciling is safe as far as the lease goes. Plainly:
+
+- The lease is enforced by Kait's runtime through the store's time,
+  not by the store. The store does not read `leaseUntil`, so a custom
+  runtime or your own code that writes the store directly, such as a
+  reconciler calling `completeStep` or `failStep`, is outside it and
+  must wait until `leaseUntil` has passed.
+- A handler still running after its lease ended is not interrupted,
+  so the lease must be longer than the longest handler run, retries
+  included. The default is the agent's run timeout plus 30 seconds,
+  or 10 minutes and 30 seconds for an agent without a run timeout;
+  set it per call with `callAfterApproval(..., lease = ...)`.
+- Steps started by 0.1.0-alpha.1 carry no lease: such a step left
+  started is an unknown outcome at once, as before.
+
+No column holds the lease, so tables of schema version 3 are
+unchanged and rows written by 0.1.0-alpha.1 stay readable
+(`ApprovalLeaseTest`, `JdbcApprovalResumeTest`,
+`ExecutionStoreContract`).
 
 ### Payloads
 

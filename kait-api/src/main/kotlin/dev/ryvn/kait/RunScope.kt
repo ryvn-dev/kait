@@ -194,8 +194,16 @@ public abstract class KaitRunScope<C> {
      * whoever decided it, the same rule `ExecutionStore.decideApproval` takes. The rule is asked where the approval is
      * read and again where the tool's handler is called. An approval approved by a decider the rule refuses is not used:
      * a new pending approval is requested and [ApprovalCall.Waiting] returns it. A denial is final whoever decided it.
-     * A null [approvers] lets anyone decide, as the call without it does. A run scope that cannot check a rule throws
-     * UnsupportedOperationException for a non-null one.
+     * A null [approvers] lets anyone decide, as the call without it does.
+     *
+     * [lease] is the length of the lease the step start records: the one store write that starts the step and uses
+     * the approval also records an owner and a lease end, [lease] after [ExecutionStore.now]. Only that process calls
+     * the tool's handler, and only while the lease is live; any other process that resumes the run meanwhile gets
+     * [ExecutionConflictException] ([ExecutionConflictReason.StepRunning]) and reports no unknown outcome until the
+     * lease has ended. A null [lease] is the agent's run timeout plus 30 seconds, or 10 minutes and 30 seconds for an
+     * agent without one; pass one longer than the tool can run, its timeout and retries included. A [lease] that is
+     * not positive throws IllegalArgumentException before anything is written. A run scope that cannot check a rule
+     * or record a lease throws UnsupportedOperationException for a non-null one.
      */
     @ExperimentalKaitApi
     public open suspend fun callAfterApproval(
@@ -208,10 +216,11 @@ public abstract class KaitRunScope<C> {
         domainVersion: String,
         expiresAt: Instant,
         approvers: (suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean)? = null,
+        lease: Duration? = null,
     ): ApprovalCall {
-        if (approvers != null) {
+        if (approvers != null || lease != null) {
             throw UnsupportedOperationException(
-                "This run scope cannot check an approver rule, so no approval was read or used; call " +
+                "This run scope cannot check an approver rule or record a lease, so no approval was read or used; call " +
                     "callAfterApproval on a run scope from Kait's runtime.",
             )
         }

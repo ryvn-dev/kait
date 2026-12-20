@@ -231,6 +231,29 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `a lease in a started step's intent reads back on another instance and is timed by the store's time`(): Unit = runBlocking {
+        val created = newRun()
+        val leaseUntil = store.now().plus(Duration.ofMinutes(2))
+        val leased = buildJsonObject {
+            put("v", 1)
+            put("owner", "process-a")
+            put("leaseUntil", leaseUntil.toString())
+        }
+        val started = store.startStep(RUN, book, leased, created)
+
+        val seen = second.loadRun(RUN)!!.steps.single { it.step == book }
+        assertTrue(seen is StepRecord.Started, "the leased step reads back as $seen")
+        assertEquals(leased, seen.intent)
+        assertTrue(second.now().isBefore(leaseUntil))
+        conflictOf { second.startStep(RUN, book, leased, created) }
+        conflictOf { second.startStep(RUN, book, leased, started) }
+        clock.advance(Duration.ofMinutes(2))
+        assertTrue(!second.now().isBefore(leaseUntil))
+        assertTrue(!store.now().isBefore(leaseUntil))
+        assertEquals(StoredRun(RunSnapshot(RUN, RunStatus.Running, state("created"), started), listOf(seen), emptyList()), second.loadRun(RUN))
+    }
+
+    @Test
     public fun `a started step's start time is the store clock's instant at the start, or is not recorded`(): Unit = runBlocking {
         val firstAt = clock.instant()
         val first = store.startStep(RUN, book, intent, newRun())

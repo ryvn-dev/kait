@@ -28,6 +28,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import java.time.Instant
 import java.util.UUID
+import kotlin.time.Duration
 
 /**
  * What an approval call decided after the gate: [event] moves the call, and a [result] ends it without running the
@@ -44,6 +45,7 @@ internal typealias ApproverRule = suspend (ApprovalRecord, String) -> Boolean
 
 /** Runtime side of callAfterApproval; [gated] calls its hook after the gate allowed the call, and a hook result replaces the run. */
 internal class ApprovalCalls(
+    private val defaultLease: Duration,
     private val gated: suspend (ToolCall, suspend (ToolCallRequest) -> ApprovalStep) -> ToolResult,
 ) {
     private sealed interface Decision {
@@ -63,7 +65,12 @@ internal class ApprovalCalls(
         domainVersion: String,
         expiresAt: Instant,
         approvers: ApproverRule?,
+        lease: Duration?,
     ): ApprovalCall {
+        require(lease == null || lease.isPositive()) {
+            "callAfterApproval '$id' got lease $lease, which is not positive, so nothing was written. Pass a lease " +
+                "longer than the tool can run, or none to take the agent's run timeout plus a margin."
+        }
         val state = durable ?: throw KaitConfigurationException(
             "KAIT-E210",
             "callAfterApproval '$id' needs an execution store, but this run scope has none, so no approval could be " +
@@ -78,7 +85,7 @@ internal class ApprovalCalls(
             val stored = state.loadOrCreate()
             stored.stepRecord(step)?.let {
                 requireBinding(state.runId, stored, it, binding)
-                return ApprovalCall.Done(replay(state.runId, it, callId))
+                return ApprovalCall.Done(replay(state, it, callId))
             }
         }
         var decision: Decision? = null
@@ -91,7 +98,7 @@ internal class ApprovalCalls(
                 is Decision.Wait ->
                     ApprovalStep(null, ToolResult(callId, "Waiting for approval '${decided.approval.approvalId}'.", isError = true))
                 is Decision.Run -> ApprovalStep(OperationEvent.ApprovalGranted, null) {
-                    state.mutex.withLock { start(state, step, binding, request, decided.approval, approvers) }
+                    state.mutex.withLock { start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease) }
                     started = true
                 }
             }
@@ -117,7 +124,7 @@ internal class ApprovalCalls(
         val stored = state.loadOrCreate()
         stored.stepRecord(step)?.let { record ->
             requireBinding(state.runId, stored, record, binding)
-            val replayed = replay(state.runId, record, callId)
+            val replayed = replay(state, record, callId)
             return Decision.Settled(replayed, replayedWith(replayed.outcome))
         }
         val approval = stored.approvals.lastOrNull { it.binding.step == step }
@@ -160,9 +167,11 @@ internal class ApprovalCalls(
         request: ToolCallRequest,
         approval: ApprovalRecord,
         approvers: ApproverRule?,
+        lease: Duration,
     ) {
         val stored = state.loadOrCreate()
-        if (!approval.permits(binding, state.store.now())) {
+        val now = state.store.now()
+        if (!approval.permits(binding, now)) {
             throw ExecutionConflictException(
                 state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
             )
@@ -172,6 +181,7 @@ internal class ApprovalCalls(
                 state.runId, ExecutionConflictReason.ApproverRefused, step = step, approvalId = approval.approvalId,
             )
         }
+        val leaseUntil = now.plusMillis(lease.inWholeMilliseconds)
         state.version = state.store.startStep(
             state.runId, step,
             buildJsonObject {
@@ -180,10 +190,17 @@ internal class ApprovalCalls(
                 put("argumentsHash", binding.argumentsHash)
                 put("approvalId", approval.approvalId)
                 put("idempotencyKey", request.idempotencyKey)
+                put("owner", state.owner)
+                put("leaseUntil", leaseUntil.toString())
             },
             state.version,
         )
         withStatus(state, stored, RunStatus.Running)
+        // Only the owner calls the handler, and only while its lease is live: after it, another process may report
+        // the outcome unknown.
+        if (!state.store.now().isBefore(leaseUntil)) {
+            throw ExecutionConflictException(state.runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
+        }
     }
 
     /** True without a rule; otherwise the rule's answer for whoever decided [approval]. */
@@ -250,11 +267,9 @@ internal class ApprovalCalls(
      * Reads a step's record, which the application may have written by hand: the record's kind decides success, a
      * failure is Rejected only when it says so in Kait's own shape, and a payload of any other shape is the text.
      */
-    private fun replay(runId: String, record: StepRecord, callId: String): ToolResult {
+    private suspend fun replay(state: DurableRunState, record: StepRecord, callId: String): ToolResult {
         val payload = when (record) {
-            is StepRecord.Started -> throw ExecutionConflictException(
-                runId, ExecutionConflictReason.StepOutcomeUnknown, step = record.step,
-            )
+            is StepRecord.Started -> throw startedConflict(state, record)
             is StepRecord.Completed -> record.result
             is StepRecord.Failed -> record.error
         }
@@ -269,6 +284,20 @@ internal class ApprovalCalls(
             ?: (payload as? JsonPrimitive)?.contentOrNull
             ?: payload.toString()
         return ToolResult(callId, text, isError = outcome != ToolCallOutcome.Completed).withOutcome(outcome)
+    }
+
+    /**
+     * A started step's outcome is unknown, unless the lease its start recorded is still live at the store's time: then
+     * its owner may still be running the call. A step started without a lease, as 0.1.0-alpha.1 or a hand-written record
+     * started it, is unknown at once.
+     */
+    private suspend fun startedConflict(state: DurableRunState, record: StepRecord.Started): ExecutionConflictException {
+        val intent = record.intent as? JsonObject
+        val leaseUntil = (intent?.get("leaseUntil") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        val running = intent?.get("owner") != null && leaseUntil != null && state.store.now().isBefore(leaseUntil)
+        val reason = if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown
+        return ExecutionConflictException(state.runId, reason, step = record.step)
     }
 
     private fun outcomeOf(outcome: ToolCallOutcome, text: String): JsonObject = buildJsonObject {
