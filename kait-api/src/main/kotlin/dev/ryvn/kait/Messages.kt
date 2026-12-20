@@ -61,8 +61,8 @@ public data class ToolCall(
 )
 
 @Serializable
-/** Token counts for one or more model calls; both default to 0. */
-public data class Usage(
+/** Token counts for one or more model calls; both default to 0. A plain class: changed copies come from the `with` functions. */
+public class Usage(
     /** Prompt tokens consumed; default 0. */
     public val inputTokens: Int = 0,
     /** Completion tokens produced; default 0. */
@@ -74,6 +74,19 @@ public data class Usage(
     /** Returns the sum of two usages. */
     public operator fun plus(other: Usage): Usage =
         Usage(inputTokens + other.inputTokens, outputTokens + other.outputTokens)
+
+    /** Returns a copy with [inputTokens] replaced. */
+    public fun withInputTokens(inputTokens: Int): Usage = Usage(inputTokens, outputTokens)
+
+    /** Returns a copy with [outputTokens] replaced. */
+    public fun withOutputTokens(outputTokens: Int): Usage = Usage(inputTokens, outputTokens)
+
+    override fun equals(other: Any?): Boolean =
+        other is Usage && inputTokens == other.inputTokens && outputTokens == other.outputTokens
+
+    override fun hashCode(): Int = 31 * inputTokens + outputTokens
+
+    override fun toString(): String = "Usage(inputTokens=$inputTokens, outputTokens=$outputTokens)"
 }
 
 /** Why a model response or run finished. */

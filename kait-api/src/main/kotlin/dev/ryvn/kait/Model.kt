@@ -3,15 +3,31 @@ package dev.ryvn.kait
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonObject
 
-/** Tool name, description, and JSON schema as sent to the model. */
-public data class ToolSpec(
-    /** Name of the tool or entry. */
+/** Tool name, description, and JSON schema as sent to the model. A plain class: changed copies come from the `with` functions. */
+public class ToolSpec(
+    /** Tool name the model calls. */
     public val name: String,
-    /** Description shown to the model or caller. */
+    /** Description shown to the model. */
     public val description: String,
     /** JSON schema object describing tool arguments. */
     public val parameters: JsonObject,
-)
+) {
+    /** Returns a copy with [name] replaced. */
+    public fun withName(name: String): ToolSpec = ToolSpec(name, description, parameters)
+
+    /** Returns a copy with [description] replaced. */
+    public fun withDescription(description: String): ToolSpec = ToolSpec(name, description, parameters)
+
+    /** Returns a copy with [parameters] replaced. */
+    public fun withParameters(parameters: JsonObject): ToolSpec = ToolSpec(name, description, parameters)
+
+    override fun equals(other: Any?): Boolean =
+        other is ToolSpec && name == other.name && description == other.description && parameters == other.parameters
+
+    override fun hashCode(): Int = listOf(name, description, parameters).hashCode()
+
+    override fun toString(): String = "ToolSpec(name=$name, description=$description, parameters=$parameters)"
+}
 
 /** One logical model call as seen by middleware and providers; options are set, and changed copies derived, with the `with` functions. */
 public class ModelRequest private constructor(

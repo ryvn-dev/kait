@@ -144,6 +144,49 @@ class PublicValueTypesTest {
     }
 
     @Test
+    fun `Usage keeps value semantics and each with function changes one field`() {
+        val base = Usage(1, 2)
+        assertValueContract(
+            base,
+            same = Usage(inputTokens = 1, outputTokens = 2),
+            variants = mapOf(
+                "inputTokens" to base.withInputTokens(3),
+                "outputTokens" to base.withOutputTokens(4),
+            ),
+        )
+        kotlin.test.assertEquals(Usage(0, 0), Usage())
+        kotlin.test.assertEquals(Usage(4, 6), base + Usage(3, 4))
+    }
+
+    @Test
+    fun `TokenPricing keeps value semantics and each with function changes one field`() {
+        val base = TokenPricing(inputPerMillionTokens = 2.0, outputPerMillionTokens = 4.0)
+        assertValueContract(
+            base,
+            same = TokenPricing(2.0, 4.0),
+            variants = mapOf(
+                "inputPerMillionTokens" to base.withInputPerMillionTokens(3.0),
+                "outputPerMillionTokens" to base.withOutputPerMillionTokens(5.0),
+            ),
+        )
+        kotlin.test.assertFailsWith<IllegalArgumentException> { base.withInputPerMillionTokens(-1.0) }
+    }
+
+    @Test
+    fun `ToolSpec keeps value semantics and each with function changes one field`() {
+        val base = ToolSpec("lookup", "Lookup", schema)
+        assertValueContract(
+            base,
+            same = ToolSpec("lookup", "Lookup", JsonObject(schema)),
+            variants = mapOf(
+                "name" to base.withName("search"),
+                "description" to base.withDescription("Search"),
+                "parameters" to base.withParameters(JsonObject(emptyMap())),
+            ),
+        )
+    }
+
+    @Test
     fun `ToolResult withIsError derives the outcome unless another outcome was set`() {
         val ok = ToolResult("call_1", "ok")
         kotlin.test.assertEquals(ToolCallOutcome.Failed, ok.withIsError(true).outcome)

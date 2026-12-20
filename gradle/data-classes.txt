@@ -3,22 +3,27 @@
 # A data class cannot gain a field without breaking binary compatibility
 # (constructor, copy, componentN), so list a type here only when its
 # fields are final. A type that may grow is a plain class with value
-# equals, hashCode and toString and `with` functions (see AgentResult).
-# One fully qualified name per line; nested classes use dots.
+# equals, hashCode and toString and `with` functions (see AgentResult,
+# Usage, TokenPricing, ToolSpec). Every group below says why its types
+# stay data classes. One fully qualified name per line; nested classes
+# use dots.
 
-# Fixed-shape values: messages, tool calls, usage, specs, prices, content parts.
+# Conversation history and tool calls: their fields are the serialized
+# history a checkpointer stores, so a new field is a deliberate,
+# recorded format change (as `parts` and `toolName` were), never a
+# silent one.
 dev.ryvn.kait.Message.Assistant
 dev.ryvn.kait.Message.System
 dev.ryvn.kait.Message.ToolResult
 dev.ryvn.kait.Message.User
-dev.ryvn.kait.TextContentPart
-dev.ryvn.kait.TokenPricing
 dev.ryvn.kait.ToolCall
-dev.ryvn.kait.ToolSpec
-dev.ryvn.kait.UnknownContentPart
-dev.ryvn.kait.Usage
 
-# Cases of sealed types whose fields are the case itself.
+# Content parts: the type and payload are the part itself.
+dev.ryvn.kait.TextContentPart
+dev.ryvn.kait.UnknownContentPart
+
+# Cases of sealed types whose fields are the case itself; AgentEvent
+# envelope fields live outside the constructors.
 dev.ryvn.kait.AgentEvent.Completed
 dev.ryvn.kait.AgentEvent.Custom
 dev.ryvn.kait.AgentEvent.Token
@@ -33,10 +38,12 @@ dev.ryvn.kait.test.FakeStep.Error
 dev.ryvn.kait.test.FakeStep.Reply
 dev.ryvn.kait.test.FakeStep.ToolCallStep
 
-# Request body that clients build.
+# Request body that clients build: its fields are the JSON request
+# schema, and a new optional field keeps old clients decoding.
 dev.ryvn.kait.ktor.ChatRequest
 
-# Execution store records: reviewed together with the ExecutionStore API.
+# Experimental execution store records: their fields are the stored row,
+# reviewed together with the ExecutionStore API before it is stable.
 dev.ryvn.kait.ApprovalBinding
 dev.ryvn.kait.ApprovalRecord
 dev.ryvn.kait.RunSnapshot
@@ -46,5 +53,6 @@ dev.ryvn.kait.StepRecord.Failed
 dev.ryvn.kait.StepRecord.Started
 dev.ryvn.kait.StoredRun
 
-# Not reviewed yet.
+# Experimental conversation store value: the messages and the version
+# they were stored at are the compare-and-set pair, and nothing else.
 dev.ryvn.kait.VersionedConversation

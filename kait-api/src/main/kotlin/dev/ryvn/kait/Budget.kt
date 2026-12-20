@@ -6,8 +6,8 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 
-/** Per-million-token prices used to convert [Usage] to cost. */
-public data class TokenPricing(
+/** Per-million-token prices used to convert [Usage] to cost; a negative price throws IllegalArgumentException. A plain class: changed copies come from the `with` functions. */
+public class TokenPricing(
     /** Price per million input tokens, in the caller-chosen currency unit. */
     public val inputPerMillionTokens: Double,
     /** Price per million output tokens, in the caller-chosen currency unit. */
@@ -19,9 +19,27 @@ public data class TokenPricing(
         }
     }
 
-    /** Recorded cost, or null when no pricing applied. */
+    /** Cost of [usage] at these prices, in the same currency unit. */
     public fun cost(usage: Usage): Double =
         (usage.inputTokens * inputPerMillionTokens + usage.outputTokens * outputPerMillionTokens) / 1_000_000
+
+    /** Returns a copy with [inputPerMillionTokens] replaced. */
+    public fun withInputPerMillionTokens(inputPerMillionTokens: Double): TokenPricing =
+        TokenPricing(inputPerMillionTokens, outputPerMillionTokens)
+
+    /** Returns a copy with [outputPerMillionTokens] replaced. */
+    public fun withOutputPerMillionTokens(outputPerMillionTokens: Double): TokenPricing =
+        TokenPricing(inputPerMillionTokens, outputPerMillionTokens)
+
+    override fun equals(other: Any?): Boolean =
+        other is TokenPricing &&
+            inputPerMillionTokens == other.inputPerMillionTokens &&
+            outputPerMillionTokens == other.outputPerMillionTokens
+
+    override fun hashCode(): Int = listOf(inputPerMillionTokens, outputPerMillionTokens).hashCode()
+
+    override fun toString(): String =
+        "TokenPricing(inputPerMillionTokens=$inputPerMillionTokens, outputPerMillionTokens=$outputPerMillionTokens)"
 }
 
 /** Thrown when a token or cost budget ceiling is reached (KAIT-E111). */
