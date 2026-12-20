@@ -20,6 +20,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 
+@kotlinx.serialization.Serializable
+data class RequiredFieldCityInput(val city: String)
+
 class OpenAiRequiredFieldTest {
 
     private fun model(api: OpenAiApi, body: String, contentType: String): OpenAiChatModel = OpenAiChatModel(
@@ -135,6 +138,50 @@ class OpenAiRequiredFieldTest {
         )
         assertEquals(FinishReason.ToolCalls, calls.last().finishReason)
         assertNotNull(calls.last().toolCalls.singleOrNull())
+    }
+
+    @Test
+    fun `pinned tool calls with finish reason stop still run in both modes`() = runBlocking {
+        val call = """{"id":"c1","type":"function","function":{"name":"lookup","arguments":"{\"city\":\"Oslo\"}"}}"""
+        val bodies = listOf(
+            """{"choices":[{"message":{"content":null,"tool_calls":[$call]},"finish_reason":"stop"}]}""",
+            """{"choices":[{"message":{"content":"Sunny."},"finish_reason":"stop"}]}""",
+        )
+        val streams = listOf(
+            "data: " + """{"choices":[{"delta":{"tool_calls":[${call.replaceFirst("{", "{\"index\":0,")}]},"finish_reason":"stop"}]}""" +
+                "\n\ndata: [DONE]\n\n",
+            "data: " + """{"choices":[{"delta":{"content":"Sunny."},"finish_reason":"stop"}]}""" + "\n\ndata: [DONE]\n\n",
+        )
+        for (streamed in listOf(false, true)) {
+            val queue = java.util.ArrayDeque(if (streamed) streams else bodies)
+            val ran = mutableListOf<String>()
+            val agent = dev.ryvn.kait.core.createAgent {
+                model = OpenAiChatModel(
+                    apiKey = "k",
+                    model = "m",
+                    httpClient = HttpClient(
+                        MockEngine {
+                            respond(
+                                content = ByteReadChannel(queue.poll()),
+                                status = HttpStatusCode.OK,
+                                headers = headersOf(
+                                    HttpHeaders.ContentType,
+                                    if (streamed) "text/event-stream" else "application/json",
+                                ),
+                            )
+                        },
+                    ) { expectSuccess = false },
+                )
+                maxRetries = 0
+                tools { readTool<RequiredFieldCityInput>("lookup", "Lookup") { ran += it.city; "sunny" } }
+            }
+            val text = if (streamed) {
+                agent.stream("hi").toList().filterIsInstance<dev.ryvn.kait.AgentEvent.Completed>().single().text
+            } else {
+                agent.invoke("hi").text
+            }
+            assertEquals("Sunny." to listOf("Oslo"), text to ran, "streamed=$streamed")
+        }
     }
 
     @Test

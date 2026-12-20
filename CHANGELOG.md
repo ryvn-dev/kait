@@ -477,7 +477,9 @@ Responses output item that is not an object, and a refusal part or
 refusal delta without string text are a `ProviderException` instead
 of being dropped. A missing tool-call id or name still passes through
 empty (the loop answers an empty name as an unknown tool), and a
-missing or unrecognised finish reason is `Unknown`.
+missing or unrecognised finish reason is `Unknown`. The tolerated
+response shapes are listed in `docs/limitations.md`; servers other
+than OpenAI are untested.
 
 #### `kait-ktor` (published, stable; experimental parts need opt-in)
 

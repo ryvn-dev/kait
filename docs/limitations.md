@@ -21,7 +21,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   in `kait-core`. The JDBC conversation store in `kait-store-jdbc` is
   experimental and unpublished.
 - Every `Checkpointer` declares its `versioning`. Those two report
-  `CompareAndSet`, so their saves are version-checked, also behind a
+  the experimental `CompareAndSet`, so their saves are version-checked, also behind a
   wrapper that forwards `versioning` (`Checkpointer by inner` does).
   A checkpointer that declares `LastWriterWins` cannot compare-and-set:
   its saves are last-writer-wins and a concurrent turn is lost without
@@ -179,6 +179,41 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   run in it (`StrategyConformanceCases`, `RunDeadlineTest`). A
   `withDeadline` inside the scope cancels nested runs from outside, so
   a stream there loses the `ToolFinished` event of a write in flight.
+
+## OpenAI-compatible endpoints
+
+- `openAi(...)` is tested against recorded OpenAI response shapes, not
+  against other servers. Only OpenAI's own endpoints have been
+  exercised, by the opt-in `examples/live-test`; Ollama, vLLM,
+  OpenRouter and every other OpenAI-compatible server are untested.
+- Tolerated beyond the OpenAI shapes, and nothing else: message content
+  as a list of parts, in a reply or a streamed delta (the `text` parts
+  joined in order, other part types skipped), and a Responses message
+  content given as a string; token counts in another integral notation
+  (`12.0`, `"12"`, `1.2e1`); a streamed Chat Completions tool-call delta
+  without `index` (it continues the current call unless it carries
+  another id); a tool-call id and name repeated in every delta (the
+  first non-empty one wins); tool calls with `finish_reason: "stop"`;
+  `[DONE]` without a finish reason (`Stop`, or `ToolCalls` when calls
+  were streamed); and a Responses `response.completed` or
+  `response.incomplete` with its output absent or empty after text or
+  calls were streamed (completed from what was streamed, with the
+  terminal event's usage and status).
+- Usage with a count missing, negative or not an integer, or with only
+  `total_tokens`, is unknown (`null`): budgets estimate the call, and a
+  run that recorded no tokens sends `"usage": null` from the Ktor
+  routes. A provider that reports 0 output tokens for a reply with text
+  or tool calls has that output estimated by budgets.
+- Content of any other shape, a choice without a message, a tool call
+  or output item that is not an object, a refusal without string text,
+  and a Responses terminal event with no output when nothing was
+  streamed are a `ProviderException` (KAIT-E301), never an empty answer.
+- Passed through as sent: a missing tool-call id or name stays empty
+  (an empty name reaches the loop as an unknown tool and never runs);
+  tool arguments that are missing or not a JSON object string never run
+  the tool and the model is told; a missing or unrecognised finish
+  reason is `Unknown`; the message `role` is not checked; only the
+  first Chat Completions choice is read.
 
 ## Storage
 

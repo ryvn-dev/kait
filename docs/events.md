@@ -25,7 +25,10 @@ Every event a stream emits carries four envelope fields. On
 `AgentEvent` they are experimental, like the `encodeAgentEvent` /
 `decodeAgentEvent` codec that writes them: reading them needs
 `@OptIn(ExperimentalKaitApi::class)`. The kait-ktor SSE payloads and
-the `POST` response carry them as plain JSON fields.
+the `POST` response carry them as plain JSON fields, and those wire
+fields `runId`, `eventId`, `sequence` and `schemaVersion` are
+experimental like their Kotlin counterparts: they may change in any
+release.
 
 | Field | Meaning |
 |---|---|

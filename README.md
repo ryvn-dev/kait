@@ -313,7 +313,7 @@ Per-thread serialization is per agent instance: two agent instances
 serving one thread race on the same history. The stale save fails
 with `ConversationVersionConflictException` (KAIT-E124) instead of
 overwriting the other turn when the checkpointer's `versioning` is
-`CompareAndSet`: the `InMemoryCheckpointer` the agents share in one
+the experimental `CompareAndSet`: the `InMemoryCheckpointer` the agents share in one
 process, or the experimental `ConversationStoreCheckpointer` over a
 store that spans your replicas, also behind a wrapper that forwards
 `versioning`. A checkpointer that declares
@@ -1040,7 +1040,21 @@ streamed usage to budgets); `model`, `stream` and `messages`/`input`
 are always Kait's, and `tools` and the structured-output format are
 Kait's whenever the request has them. Examples default to `gpt-6-luna`; Luna tool calling
 on Chat Completions needs `reasoningEffort = "none"`, which the
-runnable examples set.
+runnable examples set. Beyond the OpenAI shapes, the provider tolerates
+exactly these variations, each covered by a recorded-response test:
+message content as a list of parts (the `text` parts joined in order,
+other types skipped; a Responses message content given as a string);
+token counts in another integral notation (`12.0`, `"12"`, `1.2e1`),
+with usage that lacks a count or has a negative or fractional one
+reported as unknown, so budgets estimate the call; a streamed tool-call
+delta without `index`; a tool-call id and name repeated in every delta;
+tool calls with `finish_reason: "stop"`; `[DONE]` without a finish
+reason; and a Responses `response.completed` or `response.incomplete`
+without output items after text or calls were streamed. Any other
+deviation is a `ProviderException` (KAIT-E301) or is passed through as
+documented in [docs/limitations.md](docs/limitations.md). Only OpenAI's
+own endpoints have been exercised, by the opt-in live test below;
+Ollama, vLLM, OpenRouter and every other server are untested.
 
 **Is it production-ready?** Not yet: pre-release, API may change
 before 1.0. The defaults are production-shaped (bounded steps,
