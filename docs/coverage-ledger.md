@@ -16,15 +16,15 @@ test file, so the ledger never claims coverage the tree does not have.
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 109 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 74 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 83 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 84 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 42 |
-| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 56 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 80 |
+| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 58 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 82 |
 
-Sections B, C and D share `kait-core/src/test` (494 tests)
+Sections B, C and D share `kait-core/src/test` (509 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 36 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1114 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1134 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -67,10 +67,19 @@ behaviour coverage, not scenario closure.
   `budgetMiddleware`. A keyed write retries with its key and ends
   unknown; a write that throws an `Error` is unknown; argument decode
   errors are never retried; a call over the tool-call limit is
-  rejected.
+  rejected. A `CancellationException` a tool throws while its run is
+  still active is a failed read or an unknown write, in the loop and
+  in a run scope, and is not retried; cancelling the run still
+  cancels it. Child scopes label calls with their own run id and key
+  them by the root scope's operation ids.
 - D: a stale conversation save fails with KAIT-E124 and the turn is
   not re-run; a started durable step reads as unknown and is never
-  started again; execution-store changes are compare-and-set on the
+  started again, and an unknown write outcome thrown in a step leaves
+  it started; a recorded result durableStep cannot read fails with
+  KAIT-E132 without running the step, while a hand-recorded failure
+  of any shape is rethrown; a step reconciled by hand in the
+  documented shapes resumes; a store failure while recording a
+  failure keeps the block's failure; execution-store changes are compare-and-set on the
   run version; tenant context alone does not namespace history —
   namespaced conversation ids do (see
   [production.md](production.md)).
@@ -90,14 +99,16 @@ behaviour coverage, not scenario closure.
   principal; a missing or blank conversation id is stateless; the
   documented error table matches the route mapping; only a full
   registry answers 503 `run_capacity`, and a custom route can address
-  an anonymous run; every SSE event payload and the chat request JSON
+  an anonymous run; the JSON response carries the id of the run that
+  answered; every SSE event payload and the chat request JSON
   are pinned byte for byte.
 - H: a server's `readOnlyHint` never makes a tool read-only;
   undeclared imported tools are write-gated and deny by default;
   nested schemas survive import and export; a tool removed on the
   server fails closed.
 - I: `FakeModel` consumes its script in order, records requests, and
-  fails loudly when exhausted; scripted steps compare by value.
+  fails loudly when exhausted, naming the model call by its position;
+  scripted steps compare by value.
 - J: README and production examples compile and run verbatim; a
   third-party strategy and a toy runtime build against `kait-api`
   alone in preflight.

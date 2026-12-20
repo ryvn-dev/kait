@@ -91,7 +91,10 @@ store or runtime can be written against it alone.
   `Rejected`, `Cancelled`, `Unknown`). A started write that is
   cancelled is `Unknown`, never `Cancelled`; a write that may have
   taken effect without a confirmed result is
-  `UnknownToolOutcomeException` (KAIT-E123).
+  `UnknownToolOutcomeException` (KAIT-E123). A `CancellationException`
+  a tool throws while its run is still active is treated like a tool
+  timeout: a failed read, an `Unknown` write; cancelling the run still
+  cancels it.
 - Middleware: `AgentMiddleware` with six hooks (`beforeAgent`,
   `beforeModel`, `wrapModelCall`, `afterModel`, `wrapToolCall`,
   `afterAgent`) plus `onToolRejected`, or the same hooks inline in
@@ -135,7 +138,12 @@ store or runtime can be written against it alone.
   intent before running and never starts a step twice, and
   `callAfterApproval` runs a write tool only after a person approved
   that exact call, in whichever process resumes the run
-  (docs/durable-steps.md, docs/stores.md).
+  (docs/durable-steps.md, docs/stores.md). A step whose block throws
+  an unknown outcome (KAIT-E123) stays started, never failed; a
+  recorded result `durableStep` cannot read fails with
+  `KaitConfigurationException` KAIT-E132 instead of running the step
+  again; docs/durable-steps.md shows the payloads to record when
+  reconciling a step by hand.
 - Experimental stores and run observation: `ConversationStore`
   (compare-and-set saves); `ExecutionStore` (run snapshots, step
   records and approvals, written with compare-and-set so a stale view
@@ -211,8 +219,10 @@ client it created.
 - History is namespaced under the authenticated principal; the
   client's `conversationId` is never identity, and a request without a
   principal gets 401 unless `allowAnonymous = true`.
-- SSE sends token, tool and completion events, heartbeat comments
-  (default every 15 s) and a terminal structured `error` event. Tool
+- The JSON response carries the id of the run that answered
+  (`runId`). SSE opens with a `: connected` comment and sends token,
+  tool and completion events, heartbeat comments (default every
+  15 s) and a terminal structured `error` event. Tool
   arguments and results stay hidden unless `exposeToolPayloads =
   true`. A client disconnect cancels the run.
 - Failures map by `KAIT-E*` code to an HTTP status and a `{type,
@@ -265,5 +275,10 @@ main ones:
 - Run observation (`RunRegistry`, `kaitRuns`) is in-process only;
   events are not persisted.
 - `kait-mcp` and `kait-store-jdbc` are experimental and unpublished.
+- Child run scopes key tool calls by the root scope's operation ids
+  (`runId:step:index`), so two child scopes that name the same step
+  and index repeat one call under one idempotency key.
+- `OpenAiChatModel` retries without the native response format only
+  in `complete`; `stream` surfaces the provider's 400 instead.
 - Binary compatibility between 0.x releases is not promised;
   recompile when you upgrade.
