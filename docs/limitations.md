@@ -155,18 +155,18 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 - Only `finishReason = Length` marks a reply as truncated: tool calls
   of a reply that ended with `ContentFilter` or `Unknown` run when
   their arguments parse, and arguments that are not valid JSON never
-  run. A run scope's tool port knows a truncated call by its id at
+  run. An experimental run scope's tool port knows a truncated call by its id at
   that model step; a call a strategy builds from a truncated reply's
-  arguments, or passes to `callAfterApproval`, runs
+  arguments, or passes to the experimental `callAfterApproval`, runs
   (`TruncatedToolCallTest`).
-- A model call that a tool or middleware makes with
+- A model call that a tool or middleware makes with the experimental
   `KaitRun.callModel` skips every `wrapModelCall` middleware, so the
   guardrails, listeners and `budgetMiddleware`'s pre-call check never
   see it (`CallModelBypassTest`).
 - There are no runtime-owned child runs and no ownership policy for
   them; only child work the caller starts and owns is cancelled with
   its parent (`ChildRunCancellationTest`).
-- A child run scope keys tool calls by the root scope's operation ids
+- A child run scope (experimental) keys tool calls by the root scope's operation ids
   (`runId:step:index`, `runId:<step id>@<version>:step:index` inside
   `durableStep`), not by its own run id, so two child scopes
   that name the same step and index repeat one call under one
@@ -175,7 +175,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `complete`; `stream` surfaces the provider's 400 as a
   `ProviderException`.
 - `timeout` bounds each `invoke`. One deadline spans a strategy only
-  when it runs inside a run scope: the scope's `timeout` bounds every
+  when it runs inside an experimental run scope: the scope's `timeout` bounds every
   run in it (`StrategyConformanceCases`, `RunDeadlineTest`). A
   `withDeadline` inside the scope cancels nested runs from outside, so
   a stream there loses the `ToolFinished` event of a write in flight.

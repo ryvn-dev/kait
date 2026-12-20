@@ -154,7 +154,7 @@ suspend fun main() {
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
   `toolCallLimitMiddleware(n)`.
 - Production middleware factories: `budgetMiddleware(maxTokens,
-  maxCost, pricing)` (soft ceiling: calls in flight when it is crossed complete, so the overshoot is bounded by the calls in flight, one call when they are sequential; withBudget(...) { ... } shares one ceiling across invokes and runs started in it with the suspending RunRegistry.start),
+  maxCost, pricing)` (soft ceiling: calls in flight when it is crossed complete, so the overshoot is bounded by the calls in flight, one call when they are sequential; withBudget(...) { ... } shares one ceiling across invokes and runs started in it with the suspending, experimental RunRegistry.start),
   `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
   stream() the output check fires after tokens were delivered),
   `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`
@@ -162,7 +162,7 @@ suspend fun main() {
   `listenerMiddleware(AgentListener)`,
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no
   second compaction in a run while still over the trigger; its
-  request goes through `KaitRun.callModel`, so the run's
+  request goes through the experimental `KaitRun.callModel`, so the run's
   `modelCallTimeout`, `maxRetries`, `maxProviderAttempts` and budget
   apply). Tool
   limits act at the tool boundary. Budget is in kait-core; the
@@ -187,7 +187,7 @@ suspend fun main() {
   never runs, never reaches `wrapToolCall`, and the model sees
   `Error: tool call denied: <reason>`; with `throwOnToolError = true`
   it throws `ToolDeniedException` (KAIT-E114). The built-in loop cannot
-  pause and resume; a run scope can, with experimental callAfterApproval.
+  pause and resume; an experimental run scope can, with callAfterApproval.
   Observers get `onToolRejected(request, error, context)`, or
   `middleware { onToolRejected { request, error -> } }`, for gate
   rejections. Read tools use `readTool<Input>(name, description) {
@@ -208,7 +208,7 @@ suspend fun main() {
   structured repair. A wrapModelCall cannot hide a refusal or a Length
   finish reason of the last provider response it got. Tool calls of a
   Length (truncated) reply never run: the loop returns an error result
-  to the model, a run scope's tool port refuses them (KAIT-E114).
+  to the model, an experimental run scope's tool port refuses them (KAIT-E114).
 - Idempotency: every write tool chooses its key, and leaving it out
   does not compile: a function (`idempotencyKey = { input, context ->
   ... }`), computed once at the gate, is the
@@ -218,12 +218,12 @@ suspend fun main() {
   repeated call is a new write. Core does not dedupe; under
   `RepeatIsNewWrite` the key is the
   operation id `runId:step:index` (model step and position in it,
-  from 0; `runId:<step id>@<version>:step:index` inside
-  `durableStep`) and changes on a rerun under a new run id. `invoke` and
+  from 0; `runId:<step id>@<version>:step:index` inside the
+  experimental `durableStep`) and changes on a rerun under a new run id. `invoke` and
   `stream` mint a new run id on every call, so a client retry gets a
   new key; a run id reused for another turn
-  (`stream(..., runId)`) gives two different writes one key. A
-  store-backed run scope refuses a `RepeatIsNewWrite` write outside
+  (the experimental `stream(..., runId)`) gives two different writes one key. An
+  experimental store-backed run scope refuses a `RepeatIsNewWrite` write outside
   `durableStep` (KAIT-E218). Derive the
   key from the business intent. See docs/production.md, "When a write
   can run twice".
@@ -256,9 +256,9 @@ suspend fun main() {
   innermost `wrapModelCall`, so hooks and listeners see one model
   call. Set `maxRetries = 0` when you own the retry loop.
 - Middleware surprises: tokens stream before `wrapModelCall` and
-  `afterModel` see the response unless
+  `afterModel` see the response unless the experimental
   `streamOnlyAcceptedText = true` (an `afterAgent` rewrite is
-  never streamed; redact in `afterModel`); `reask(feedback)` inside
+  never streamed; redact in `afterModel`); the experimental `reask(feedback)` inside
   `afterModel` rejects the answer and asks again (bound
   `maxReasks` = 2, `AnswerRejectedException` KAIT-E121; on a
   stream without the property, KAIT-E122); a wrapping
@@ -285,7 +285,9 @@ model/tools. SSE tool events carry id, name, isError and outcome;
 in install(Kait). Typed context: `agentWithContext(agent) { call -> ctx }`
 or route overloads `kaitAgent(agent, path)` /
 `kaitAgent(agent, context = { call -> ctx }, path)`. No structured-output HTTP
-endpoint in v0.1. Own routes reuse the built-in behaviour:
+endpoint in v0.1. Own routes namespace the client's conversation id under
+the authenticated principal (null/blank -> stateless) and can reuse the
+built-in behaviour with experimental helpers:
 `conversationIdFor(principalId, conversationId)` (principal-namespaced
 thread id; null/blank -> null, a stateless turn), `writeAgentSse(flow,
 heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk ->

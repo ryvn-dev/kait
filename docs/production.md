@@ -13,8 +13,8 @@ The [README](../README.md#time-limits-and-retries) shows how to set
 | | Behaviour |
 |---|---|
 | `timeout` | One deadline for the whole run, from waiting for a busy `conversationId` to saving history: every model call, retry, tool, and structured repair. On expiry the run throws `KaitTimeoutException`; `afterAgent` cleanup still runs first, so the call can return up to `cleanupTimeout` later. |
-| Retried errors | `RateLimitException` (429; waits `Retry-After` when the provider sent a readable one, at most 60 s, otherwise the normal backoff) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, cancellation, or a stream after its first `Token` (held text under `streamOnlyAcceptedText` can still retry). |
-| Count | `maxRetries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run, including requests made through `KaitRun.callModel` such as the summary call. |
+| Retried errors | `RateLimitException` (429; waits `Retry-After` when the provider sent a readable one, at most 60 s, otherwise the normal backoff) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, cancellation, or a stream after its first `Token` (held text under the experimental `streamOnlyAcceptedText` can still retry). |
+| Count | `maxRetries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run, including requests made through the experimental `KaitRun.callModel` such as the summary call. |
 | Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. Only a retry middleware registered directly replaces it: one wrapped inside your own middleware adds a second retry around the built-in one, so set `maxRetries = 0` then. |
 | Your own retry loop | Set `maxRetries = 0`, or each attempt of your loop makes up to `maxRetries + 1` provider requests. |
 
@@ -134,7 +134,7 @@ A tool call from a reply cut off at the output-token limit
 (`finishReason = Length`) never runs, since its arguments may be cut
 off too. The loop answers it with an error result asking the model to
 call again with complete arguments (`ToolException` under
-`throwOnToolError`), and a run scope's tool port refuses a call that
+`throwOnToolError`), and an experimental run scope's tool port refuses a call that
 a truncated reply of that model step carried, as a `Rejected` result
 (KAIT-E114) (`TruncatedToolCallTest`). Arguments a strategy copies
 out of a truncated reply into a call of its own are not recognised:
@@ -169,8 +169,8 @@ Lower-level types a reusable middleware may meet:
   `wrapToolCall` receives. `operationId` is Kait-assigned
   (`runId:step:index`) and is the `idempotencyKey` when the tool is
   declared with `RepeatIsNewWrite`. It is the same on a later attempt only when the
-  run id is: in a run scope opened with your run id, or a `stream`
-  given one. `invoke` and `stream` without a run id mint a new run id
+  run id is: in an experimental run scope opened with your run id, or
+  an experimental `stream(..., runId)` given one. `invoke` and `stream` without a run id mint a new run id
   on every call, so there it changes on every retry (see
   [When a write can run twice](#when-a-write-can-run-twice)). In a child run scope,
   `runId` is the child's own id while `operationId` keeps the root
@@ -234,7 +234,7 @@ middleware {
 
 One caveat: by default streamed `Token` events are delivered
 before `afterModel` runs, so a hook cannot retract them, and a
-`reask` on a stream fails (`KAIT-E122`). Set
+`reask` on a stream fails (`KAIT-E122`). Set the experimental
 `streamOnlyAcceptedText = true` and each answer's text is sent
 only after `afterModel` accepted it, as the hooks left it; tool
 events stay live. An `afterAgent` rewrite is never streamed:
@@ -246,8 +246,8 @@ answer is complete instead of word by word.
 Things that surprise:
 
 - Tokens reach the client before `wrapModelCall` and `afterModel` see
-  the response, unless `streamOnlyAcceptedText = true` (above).
-- Appending a user message in `afterModel` without `reask` fails
+  the response, unless the experimental `streamOnlyAcceptedText = true` is set (above).
+- Appending a user message in `afterModel` without the experimental `reask` fails
   (`KAIT-E122`): it would never be answered. Removing or blanking
   the answer in `afterModel` or `afterAgent` also fails with
   `KAIT-E122` instead of returning an empty success; an
@@ -262,15 +262,18 @@ Things that surprise:
   always the conversation id and the context has no default, so a turn
   without history names it: `invoke(message, context = ctx)`. With
   `C = String`, `invoke(message, "conv-1")` does not compile.
-- A route you write yourself must namespace `conversationId` under the
-  authenticated principal with `conversationIdFor(principalId, conversationId)`,
-  as `kaitAgent` does ([Writing your own route](../README.md#writing-your-own-route)).
+- A route you write yourself must namespace the client's
+  `conversationId` under the authenticated principal, with a key no
+  other principal can produce, as `kaitAgent` does, and pass null for
+  a null or blank id. The experimental
+  `conversationIdFor(principalId, conversationId)` is one way
+  ([Writing your own route](../README.md#writing-your-own-route)).
 - Typed context does not isolate tenants by itself. Passing a tenant in
   `Agent<C>` context scopes your `allow` checks and tool queries, but
   history is keyed by `conversationId` alone: two tenants that both use
   `"chat"` share one history. Namespace the id with the tenant (and the
   principal) yourself, or make the Ktor `principalId` include the
-  tenant, so `conversationIdFor` separates them. The same applies to
+  tenant, so the principal namespace separates them. The same applies to
   durable work: an approval only permits the exact tenant it was bound
   to (`ApprovalBinding.tenant`), and idempotency keys should carry the
   tenant, as in `idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }`.
@@ -333,7 +336,7 @@ ceiling: it is checked before each model call and before tools run,
 and charged after a call, so every call already in flight when the
 limit is crossed completes. The overshoot is bounded by the calls in
 flight: one model call when calls are sequential, as in the agent
-loop, and every parallel call on a run scope's model port that
+loop, and every parallel call on an experimental run scope's model port that
 passed its check (`ParallelCallBoundsTest`). A final answer that
 crosses the limit is still returned. When a provider reports no usage, the call is estimated
 with `TokenEstimator.Approximate` (about four characters per token).
@@ -344,7 +347,7 @@ hooks, against the scope's usage: before each `model.complete` or
 usage is kept in memory, so a run resumed in another process starts
 again from zero.
 
-A run scope is one run for the agent's middleware. `beforeAgent` runs
+An experimental run scope is one run for the agent's middleware. `beforeAgent` runs
 once before the block and `afterAgent` once after it, with how it
 ended: `Completed`, `Failed`, `Cancelled`, or `Failed` with
 `KaitTimeoutException` when the scope's deadline expired. So a
@@ -382,7 +385,7 @@ To cap a strategy that composes several invokes, wrap it in
 `withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }`:
 every invoke inside, including parallel children and nested scopes,
 charges one shared meter (nested limits both apply). A run started
-inside with the suspending `RunRegistry.start`, or through the `kaitRuns` routes
+inside with the suspending, experimental `RunRegistry.start`, or through the experimental `kaitRuns` routes
 under a `withBudget` around the request, charges it too, also after
 the block returned (`RunRegistryTest`, `RunObservationTest`). It is the same
 soft ceiling — checked before each provider call and charged after,
@@ -397,7 +400,7 @@ starts, and the run deadline cancels the calls in flight
 
 The input guardrail checks the latest user message once, before the
 first model call; a tripwire throws and saves nothing to history. In
-a run scope, which starts with no user message, it checks the latest
+an experimental run scope, which starts with no user message, it checks the latest
 user message of each model port call instead, each distinct text
 once per scope.
 The output guardrail checks every final answer (responses that call
@@ -405,11 +408,11 @@ tools are skipped) and is never retried. Under `invoke` a blocked
 answer is never returned. Under `stream()` the check runs after the
 response is complete, so its tokens were already delivered: the
 flow then throws instead of emitting `Completed`. If a client must
-never see blocked text, set `streamOnlyAcceptedText = true`: text is
+never see blocked text, set the experimental `streamOnlyAcceptedText = true`: text is
 held until the check passes, so a blocked answer sends no `Token`.
 Exception messages name the
 guardrail and your reason, never the checked text.
-A model call that a tool or middleware makes with `KaitRun.callModel`
+A model call that a tool or middleware makes with the experimental `KaitRun.callModel`
 skips every `wrapModelCall` middleware, so the guardrails, listeners
 and `budgetMiddleware`'s pre-call check never see it.
 
@@ -467,9 +470,9 @@ the model to call the tool again (`ToolOutputLimitMiddlewareTest`).
 The gate, not middleware, is the authorization boundary: a
 `wrapToolCall` can short-circuit a call it was allowed to see, but
 it can never approve a call the gate denied. The full gate runs where
-the agent runs the call: in the loop and on a run scope's ports. A
-tool called outside them, through `List<Tool>.asUnmanagedPort(...)`
-or a `ManagedTool` from `buildManaged` (as kait-mcp's export does),
+the agent runs the call: in the loop and on an experimental run scope's ports. A
+tool called outside them, through the experimental `List<Tool>.asUnmanagedPort(...)`
+or a `ManagedTool` from `buildManaged` (both experimental; kait-mcp's export uses them),
 gets its own `allow` check and idempotency key but no
 `restrictTools` rule, and no middleware.
 Argument decoding is lenient about scalar types: a JSON number or
@@ -625,7 +628,7 @@ comes from the model you pass explicitly; it is never streamed as
 tokens, its usage is added to the run, and the compacted history is
 what the checkpointer saves. A summary call that fails fails the run
 and leaves stored history untouched. The summary call goes through
-`KaitRun.callModel`, so the agent's `maxRetries`, `modelCallTimeout`,
+the experimental `KaitRun.callModel`, so the agent's `maxRetries`, `modelCallTimeout`,
 `maxProviderAttempts` and `withBudget` apply and `providerAttempts`
 counts it; an attempt over `modelCallTimeout` is retried, then the
 run throws `KaitTimeoutException` with `perModelCall = true`. If the kept messages alone are
@@ -647,9 +650,10 @@ derive it from. `idempotencyKey = RepeatIsNewWrite` says a repeated
 call is a new write, and Kait keys the call itself: by the operation
 id, `<run id>:<step>:<index>`, the run id, the model step (from 0) and
 the call's place in that step (from 0), or
-`<run id>:<step id>@<version>:<step>:<index>` for a run scope call
-inside `durableStep`. A tool called outside a run through a
-`ManagedTool` from `buildManaged` (as kait-mcp's export does) under
+`<run id>:<step id>@<version>:<step>:<index>` for a call on an
+experimental run scope inside `durableStep`. A tool called outside a
+run through an experimental `ManagedTool` from `buildManaged` (as
+kait-mcp's export does) under
 `RepeatIsNewWrite` gets `external:<name>:<random UUID>`, new on every
 call. Tools imported with kait-mcp's `mcpTools` are registered with
 `RepeatIsNewWrite`: an imported write sends the
@@ -666,8 +670,8 @@ A write tool runs more than once in these cases:
 | The tool has `retry = ToolRetryPolicy.Transient(...)` | the handler, up to `maxAttempts` times within one call (`UnknownWriteOutcomeTest`) | none: a write tool with a retry policy needs a key function (KAIT-E209) | the same on every attempt |
 | A client retries a turn that failed after the write: a provider error, a timeout, or a crash before the turn's history was saved (history is saved at turn end) | the whole turn | new: `invoke`, and `stream` without a run id, mint a new run id on every call | the same, when derived from the same input |
 | Two turns on one conversation run at once | both turns, and both writes take effect; one history save fails with KAIT-E124 and that turn's messages are not saved (`SqliteConcurrentConversationTurnsTest`) | different: two run ids | the same, when the inputs match |
-| A plain `tools.call(...)` in a run scope, after a restart or from two processes running the same store run id (`TwoProcessTest`); also calling it again with the same step and index in one scope | the call: nothing about it is recorded | refused before it runs (KAIT-E218) when the scope has an execution store and the call is outside `durableStep`; otherwise the same, since the run id is yours and `<run id>:<step>:<index>` repeats | the same |
-| A reconciler records a result for a Started durable step whose owner is still running it, and the work is run again after that record (`SqliteLiveOwnerReconcileTest`) | the owner's block still runs to its effect, and its own record fails with KAIT-E126; whoever runs the work again (a new step version, a person) repeats it | new: a new step version gets a new operation id | the same, when derived from the same input: the other system deduplicates |
+| A plain `tools.call(...)` in an experimental run scope, after a restart or from two processes running the same store run id (`TwoProcessTest`); also calling it again with the same step and index in one scope | the call: nothing about it is recorded | refused before it runs (KAIT-E218) when the scope has an execution store and the call is outside `durableStep`; otherwise the same, since the run id is yours and `<run id>:<step>:<index>` repeats | the same |
+| A reconciler records a result for a Started (experimental) durable step whose owner is still running it, and the work is run again after that record (`SqliteLiveOwnerReconcileTest`) | the owner's block still runs to its effect, and its own record fails with KAIT-E126; whoever runs the work again (a new step version, a person) repeats it | new: a new step version gets a new operation id | the same, when derived from the same input: the other system deduplicates |
 
 A write that completed is not reported as failed, so the model is
 not invited to repeat it: `toolOutputLimitMiddleware` keeps a
@@ -676,7 +680,7 @@ notice that says the write happened (`ToolOutputLimitMiddlewareTest`).
 No `wrapToolCall` middleware can change a write's outcome after it
 ran: an unknown write stays `Unknown` and a completed one `Completed`
 in its `ToolFinished` event, the result the model and the caller
-get, durable steps and approval calls; a middleware may change only
+get, and the experimental durable steps and approval calls; a middleware may change only
 the text (`WrapToolCallOutcomeTest`).
 
 When the key changes, a system that drops repeated keys cannot tell
@@ -686,15 +690,15 @@ run.
 
 When the key collides, two different writes share one key. The
 `RepeatIsNewWrite` key repeats whenever a run id is reused: two different turns
-streamed with `stream(message, conversationId, context, runId)` under
+streamed with the experimental `stream(message, conversationId, context, runId)` under
 one run id give their first writes the same key, `<run id>:0:0`, and a
 system that drops repeated keys then drops the second, legitimate
 write or returns the first one's result. Pass a new run id for each
-turn. Two child scopes of one run scope that name the same step and
+turn. Two child scopes of one experimental run scope that name the same step and
 index also share one key, because a child keeps the root scope's
 operation ids.
 
-A resumed run scope can name a different write at a step and index an
+A resumed experimental run scope can name a different write at a step and index an
 earlier process already used, because the strategy, or the model
 behind it, decides again. Under `RepeatIsNewWrite` the new write gets
 the old write's `<run id>:<step>:<index>`, a system that drops
@@ -715,7 +719,7 @@ function's key is passed on as it is, so one not derived from the
 write's arguments can name two writes. A scope without a store keeps
 `<run id>:<step>:<index>`.
 
-Only `durableStep` and `callAfterApproval` refuse to run work again.
+Only the experimental `durableStep` and `callAfterApproval` refuse to run work again.
 They record the intent in the execution store before the effect, and
 an attempt that finds it Started, with no recorded outcome, throws
 KAIT-E126 instead of running it; a recorded result is returned

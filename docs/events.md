@@ -44,8 +44,8 @@ classes.
 
 Within one stream, events arrive in sequence order: the producer
 stamps each event as it is emitted, including the final `Completed`.
-Token text is in model order; with `streamOnlyAcceptedText` it is
-held until `afterModel` accepts the answer. Tool events for parallel
+Token text is in model order; with the experimental
+`streamOnlyAcceptedText` it is held until `afterModel` accepts the answer. Tool events for parallel
 read tools may interleave, but each `ToolStarted` still precedes its
 own `ToolFinished`, and sequence numbers reflect emission order, not
 start order. There is no ordering guarantee across different runs
@@ -86,7 +86,7 @@ A plain `agent.stream(...)` does not replay: if a client disconnects,
 collecting again starts a new run with a new run id, and its tools
 may run again. Do not treat re-collection as resuming a transaction.
 To watch one run from several places, or to reconnect to it, start
-it once in a `RunRegistry` (next section).
+it once in an experimental `RunRegistry` (next section).
 
 What the envelope gives a client that keeps its own log:
 
@@ -95,7 +95,7 @@ What the envelope gives a client that keeps its own log:
   two different events never share one within a run.
 - Detect loss inside one run: a gap in `sequence` means events
   were dropped between producer and client. A plain stream cannot
-  send the missing ones again; a `RunRegistry` can while it still
+  send the missing ones again; an experimental `RunRegistry` can while it still
   keeps them. The run's final text is in `Completed`, and
   conversation history, when a checkpointer is configured, holds the
   committed turn.

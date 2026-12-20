@@ -288,8 +288,8 @@ one line in the builder:
 | `maxRetries` (429 / 5xx / network, jittered backoff) | 3 | `maxRetries = 0` to disable |
 | `maxParallelTools` (concurrent reads / parallel writes per step, order preserved; writes serial by default) | 8 | `maxParallelTools = 1` for sequential reads; `parallel = true` on a write tool to overlap writes |
 | `structuredRepairAttempts` (in-loop JSON repair turns) | 1 | `structuredRepairAttempts = 0` to disable |
-| `maxReasks` (answers `afterModel` may reject per run) | 2 | `maxReasks = 0` to disable |
-| `streamOnlyAcceptedText` (hold stream text until `afterModel` accepts it) | `false` | `streamOnlyAcceptedText = true` |
+| `maxReasks` (experimental; answers `afterModel` may reject per run) | 2 | `maxReasks = 0` to disable |
+| `streamOnlyAcceptedText` (experimental; hold stream text until `afterModel` accepts it) | `false` | `streamOnlyAcceptedText = true` |
 | `cleanupTimeout` (total `afterAgent` cleanup bound) | 10 seconds | `cleanupTimeout = null` to disable |
 | `maxProviderAttempts` (provider requests per run, retries included) | 64 | `maxProviderAttempts = 16` |
 | `modelCallTimeout` (each provider request, retries included) | none | `modelCallTimeout = 20.seconds` |
@@ -332,7 +332,7 @@ only on success, and its `finishReason` may be `Length` for
 truncated output. Retries never replay a streaming model call after
 the first chunk has been emitted — tokens already delivered cannot
 be retracted, so a mid-stream failure surfaces instead of
-duplicating text. With `streamOnlyAcceptedText = true` no `Token`
+duplicating text. With the experimental `streamOnlyAcceptedText = true` no `Token`
 has been emitted while text is held for `afterModel`, so a
 mid-stream failure can still retry and only the accepted text is
 sent. Exceptions thrown by your collector propagate
@@ -476,9 +476,9 @@ run id, so under `RepeatIsNewWrite` a retried turn gets a new key
 and the write happens again; reusing one run id makes those keys
 collide across different writes. Stability comes
 from your declared key being deterministic for the same logical call.
-One write is refused outright: in a store-backed run scope, a
-`RepeatIsNewWrite` write, called outside `durableStep`, is refused
-before it runs (`KAIT-E218`), because a resumed scope could hand a
+One write is refused outright: in a store-backed run scope
+(experimental), a `RepeatIsNewWrite` write called outside the
+experimental `durableStep` is refused before it runs (`KAIT-E218`), because a resumed scope could hand a
 different write an earlier write's key. Declare a key on the write
 tool, or call it inside `durableStep` ([details](docs/production.md#when-a-write-can-run-twice)).
 
@@ -636,10 +636,13 @@ val result = agent.invoke(message, conversationId = sessionId, context = Request
 Context is passed per call, reaches every tool and hook, and is never
 stored in agent state or conversation history. The snippet passes a
 raw `sessionId` as the `conversationId`; in a real handler, namespace
-that client-supplied id per user first
-(`conversationIdFor(userId, sessionId)` from `kait-ktor`), so the
-stored history is keyed by principal plus session and two users
-cannot join each other's history by sending the same id. Without
+that client-supplied id under the authenticated user first, with a
+key no other user can produce (one that carries the user id and its
+length, say), so the stored history is keyed by principal plus
+session and two users cannot join each other's history by sending
+the same id. The experimental `conversationIdFor(userId, sessionId)`
+from `kait-ktor` is one way: it namespaces the id as the built-in
+routes do. Without
 `createAgent<Ctx>`, everything works exactly as in the quickstart.
 
 ## Ktor integration
@@ -782,8 +785,10 @@ route instead: `kaitAgent(supportAgent, path = "/support")` or
 `kaitAgent(billingAgent, context = { call -> context }, path = "/billing")`. The
 installed `principalId` and heartbeat settings apply to every route.
 Structured output over HTTP is your own route calling
-`agent.invoke<MyType>(message, conversationIdFor(principal, conversationId))`
-(below); there is no separate structured-output endpoint in v0.1.
+`agent.invoke<MyType>(message, conversationId)` with the client's id
+namespaced under the authenticated principal, for example by the
+experimental `conversationIdFor(principal, conversationId)` (below);
+there is no separate structured-output endpoint in v0.1.
 
 ### Writing your own route
 

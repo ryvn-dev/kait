@@ -9,7 +9,7 @@ is already 200 and the event body has no status field: use its
 failure before streaming starts returns the JSON body with the
 mapped status. Cancellation and client disconnect produce no error
 body or event. `KtorErrorTableTest` checks every row of this table
-against `kaitHttpError`.
+against the experimental `kaitHttpError`.
 
 Explicit mappings by KAIT code:
 
