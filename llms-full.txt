@@ -140,8 +140,9 @@ suspend fun main() {
   others need the `kait-middleware` artifact.
 - Whether a tool call may run is decided in the core gate, never by
   middleware: `writeTool<Input>(name, description, allow = { input,
-  context -> ToolDecision.Allow | ToolDecision.Deny(reason) }) {
-  input, context -> }` (allow is required and may suspend, e.g. to
+  context -> ToolDecision.Allow | ToolDecision.Deny(reason) },
+  idempotencyKey = { input, context -> key } | RepeatIsNewWrite) {
+  input, context -> }` (both are required; allow may suspend, e.g. to
   ask a person inside the run timeout), and agent-wide
   `restrictTools(name) { request, context -> ToolDecision }`. The
   tool's own allow runs first, then each restriction in order; the
@@ -164,27 +165,31 @@ suspend fun main() {
   text: the run throws `ModelRefusalException` (KAIT-E117,
   `RunOutcome.ModelRefusal`, text on `exception.refusal`), with no
   structured repair.
-- Idempotency: a write tool's key is computed once at the gate
-  (`idempotencyKey = { input, context -> ... }`), is the
+- Idempotency: every write tool chooses its key, and leaving it out
+  does not compile: a function (`idempotencyKey = { input, context ->
+  ... }`), computed once at the gate, is the
   `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
   the handler `{ input, context, key -> ... }`; a blank key fails the
-  call with KAIT-E118. Core does not dedupe; the default key is the
+  call with KAIT-E118. `idempotencyKey = RepeatIsNewWrite` says a
+  repeated call is a new write. Core does not dedupe; under
+  `RepeatIsNewWrite` the key is the
   operation id `runId:step:index` (model step and position in it,
-  from 0) and changes on a rerun under a new run id. `invoke` and
+  from 0; `runId:<step id>@<version>:step:index` inside
+  `durableStep`) and changes on a rerun under a new run id. `invoke` and
   `stream` mint a new run id on every call, so a client retry gets a
-  new default key; a run id reused for another turn
+  new key; a run id reused for another turn
   (`stream(..., runId)`) gives two different writes one key. A
-  store-backed run scope refuses a write with no declared key outside
-  `durableStep` (KAIT-E218). Declare a
+  store-backed run scope refuses a `RepeatIsNewWrite` write outside
+  `durableStep` (KAIT-E218). Derive the
   key from the business intent. See docs/production.md, "When a write
   can run twice".
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
   `readTool`/`writeTool` retries a failed call with the same key and a
   linear backoff (`initialBackoff * n`, no jitter); a write tool with
-  retry but no declared idempotency key fails registration
+  retry under `RepeatIsNewWrite` fails registration
   (KAIT-E209). A keyed write is retried on any non-fatal failure; when
   its last attempt failed with anything but `ToolException` it ends
-  Unknown (KAIT-E123). A write without a declared key runs once, and a
+  Unknown (KAIT-E123). A `RepeatIsNewWrite` write runs once, and a
   failure other than `ToolException` is Unknown. Denials,
   configuration errors, argument decode errors, cancellation and fatal
   JVM errors are never retried.
@@ -405,7 +410,8 @@ the tool boundary, not on model output.
 
 There is no approval middleware. A check on one write tool is its
 required allow: writeTool<Input>(name, description, allow = { input,
-context -> ToolDecision.Allow | ToolDecision.Deny(reason) }) { input,
+context -> ToolDecision.Allow | ToolDecision.Deny(reason) },
+idempotencyKey = { input, context -> key } | RepeatIsNewWrite) { input,
 context -> }. A rule for every tool is restrictTools(name) { request,
 context -> ToolDecision } on the agent builder. Both run in the core
 gate before the wrapToolCall chain: allow first, then restrictions in
@@ -564,11 +570,13 @@ call idempotent, resume arbitrary Kotlin code, or finish the run.
 Only durable steps and approval calls are recorded: after a restart a
 plain tools.call runs again with the same key, model calls run and are
 billed again, and the budget starts from zero; a store-backed scope's
-tool port refuses a write tool with no declared idempotencyKey outside
-durableStep (KAIT-E218), because a resumed run could give a different
-write the old runId:step:index key: declare idempotencyKey on the
-write tool or call it inside durableStep, where the default key stays
-and a step rerun under a new version reuses an earlier write's key; a result field equal to
+tool port refuses a write tool declared with idempotencyKey =
+RepeatIsNewWrite outside durableStep (KAIT-E218), because a resumed
+run could give a different write the old runId:step:index key: pass a
+key function or call it inside durableStep, where a call's operation
+id is runId:<step id>@<version>:step:index, so no other step or
+version shares its key, and the step record, not the key, keeps a
+completed step from running again; a result field equal to
 its default is not stored, so a changed default changes a replayed
 value (use @EncodeDefault or bump the version). A run scope is one
 run for the agent's middleware: beforeAgent and afterAgent run once
@@ -632,8 +640,9 @@ requests.
 Sealed KaitException hierarchy; every exception carries a stable
 diagnostic `code` (KAIT-E1xx runtime, KAIT-E2xx
 configuration/registration, KAIT-E3xx provider; table in
-DESIGN.md). Write tools: writeTool<Input>(name, description, allow = { ... })
-takes the allow check as a required parameter; denials are
+DESIGN.md). Write tools: writeTool<Input>(name, description, allow = { ... },
+idempotencyKey = { ... }) takes the allow check and the idempotency key
+choice (a key function or RepeatIsNewWrite) as required parameters; denials are
 ToolDeniedException (KAIT-E114, RunOutcome.Rejected) and never
 execute. agent.manifestJson() returns the schemaVersion 1 agent
 manifest (kind kait.agent-manifest; per tool writes/allow/

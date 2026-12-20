@@ -47,17 +47,15 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   resume; Kait throws KAIT-E126 instead of guessing, and the
   application asks the other system with the idempotency key.
   Nothing else in a run scope is recorded: after a restart a plain
-  `tools.call(...)` of a write with a declared key runs again with
+  `tools.call(...)` of a write with a key function runs again with
   that key, model calls run and are billed again, and the budget
   starts from zero (`TwoProcessTest`, [durable-steps.md](durable-steps.md)).
-- A store-backed run scope refuses a write with no declared key
+- A store-backed run scope refuses a `RepeatIsNewWrite` write
   through its tool port outside `durableStep` (KAIT-E218), because a
   resumed run could give a different write the old write's
-  `runId:step:index` key. Inside `durableStep` that key is kept, so a
-  step rerun under a new version, or another step at the same step
-  and index, reuses an earlier write's key; a declared key is passed
-  on unchanged, so one not derived from the write's arguments can
-  name two writes (`ResumedOperationIdTest`).
+  `runId:step:index` key. A key function's key is passed on
+  unchanged, so one not derived from the write's arguments can name
+  two writes (`ResumedOperationIdTest`).
 - A write tool can run more than once: when the model calls it again
   after an unknown outcome, under a transient retry policy, when a
   client retries a failed turn, in two concurrent turns, and in the
@@ -109,7 +107,8 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   them; only child work the caller starts and owns is cancelled with
   its parent (`ChildRunCancellationTest`).
 - A child run scope keys tool calls by the root scope's operation ids
-  (`runId:step:index`), not by its own run id, so two child scopes
+  (`runId:step:index`, `runId:<step id>@<version>:step:index` inside
+  `durableStep`), not by its own run id, so two child scopes
   that name the same step and index repeat one call under one
   idempotency key (`RunScopeTest`).
 - `OpenAiChatModel` retries without the native response format only in

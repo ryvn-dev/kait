@@ -51,8 +51,9 @@ write tool may already have taken effect before a retryable failure
 (a run or tool timeout, or a provider error after a write; a
 `run_capacity` refusal is the exception: no run started), so a client
 that retries the whole request can repeat that write. Retry only
-when the writes are idempotent (declared `idempotencyKey`, honoured
-by the downstream system) or after reconciling whether the write
+when the writes are idempotent (a key function deriving
+`idempotencyKey` from the call, honoured by the downstream system,
+not `RepeatIsNewWrite`) or after reconciling whether the write
 landed; an unknown write outcome is reported separately as
 `KAIT-E123` and is never marked retryable.
 

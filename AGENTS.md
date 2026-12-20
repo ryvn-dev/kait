@@ -236,10 +236,12 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   answer in `exception.result`.
 - Tools that modify external state must use
   `writeTool<Input>(name, description, allow = { input, context ->
-  ToolDecision.Allow | ToolDecision.Deny(reason) }) { ... }`;
-  `allow` is required and may suspend. In a store-backed run
-  scope, a write with no declared key outside `durableStep` is
-  refused before it runs (KAIT-E218). Read-only tools use
+  ToolDecision.Allow | ToolDecision.Deny(reason) }, idempotencyKey =
+  { input, context -> key }) { ... }`; `allow` is required and may
+  suspend, and so is `idempotencyKey`: a key derived from the call, or
+  `RepeatIsNewWrite` only where a repeated call is harmless. In a
+  store-backed run scope, a `RepeatIsNewWrite` write outside
+  `durableStep` is refused before it runs (KAIT-E218). Read-only tools use
   `readTool<Input>(...)`; there is no bare `tool`. Agent-wide rules
   use `restrictTools(name) { request, context -> ToolDecision }`.
   Denials are `ToolDeniedException` (KAIT-E114,

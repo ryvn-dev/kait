@@ -161,8 +161,8 @@ external step, and pending approvals. Through `durableStep` and
 `callAfterApproval` it never re-runs a completed step, and it never
 lets a resumed process start a step again whose outcome it does not
 know. Nothing else in a run scope is recorded: in a resuming process
-a plain `tools.call(...)` and every model call run again (a write
-with no declared key is refused outside a durable step, KAIT-E218), and the
+a plain `tools.call(...)` and every model call run again (a
+`RepeatIsNewWrite` write is refused outside a durable step, KAIT-E218), and the
 budget starts from zero (see
 [When a write can run twice](production.md#when-a-write-can-run-twice)).
 A run scope runs the agent's middleware hooks, the input guardrail,
@@ -180,10 +180,11 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
 - A process killed with `SIGKILL` inside the step leaves it Started;
   a new process gets KAIT-E126 (`StepOutcomeUnknown`) and the block
   does not run again.
-- The same races with a plain call of a write that declares no
-  idempotency key in a store-backed run scope refuse it in both
-  processes with KAIT-E218 before it runs; a write with a declared
-  key, after a kill, runs again in the resuming process under that key.
+- The same races with a plain call of a write declared with
+  `RepeatIsNewWrite` in a store-backed run scope refuse it in both
+  processes with KAIT-E218 before it runs; a write with a key
+  function, after a kill, runs again in the resuming process under
+  that key.
 
 | Deployment | Store |
 |---|---|

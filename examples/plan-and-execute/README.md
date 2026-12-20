@@ -45,7 +45,9 @@ network or key.
   `ChatModel`s, for example a stronger one for planning.
 - Tune `maxReplans` and `maxTokens`, or pass `maxCost` and `pricing`
   to `withBudget` to cap spend in money.
-- For writes that must not repeat on a rerun, declare an
-  `idempotencyKey` on `writeTool`.
+- The order tool derives its `idempotencyKey` from the shopper's
+  request id, the item and the quantity, and the store places an
+  order once per key, so a rerun of the same request does not order
+  twice.
 - Tune the whole-strategy bound with `planAndExecute(..., timeout = ...)`;
   it covers planning, every step, and replans together.
