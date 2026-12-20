@@ -260,8 +260,8 @@ write_evidence() {
     printf '  "subject": "Managed tool operation lifecycle with human approval, 0.2 target design",\n'
     printf '  "evidence_label": "Model-checked within the stated bounds, against a model of the design; not yet tied to the implementation",\n'
     printf '  "implementation_conformance": "none yet",\n'
-    printf '  "date": "%s",\n' "$(date -u +%Y-%m-%d)"
-    printf '  "model": {"files": ["verification/tla/ToolOperation.tla", "verification/tla/ToolOperation.cfg"], "commit": "%s", "modified_since_commit": %s},\n' "$commit" "$modified"
+    printf '  "date": "%s",\n' "$(date -u -r "$work/base.log" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
+    printf '  "model": {"files": ["verification/tla/ToolOperation.tla", "verification/tla/ToolOperation.cfg", "verification/tla/ToolOperationLarge.cfg", "verification/tla/mutants/", "verification/tla/proposals/"], "commit": "%s", "modified_since_commit": %s},\n' "$commit" "$modified"
     printf '  "tool": {"name": "TLC", "version": "%s", "release": "%s", "jar": "tla2tools.jar", "sha256": "%s", "image": "%s"},\n' "$tlcv" "$TLA_VERSION" "$TLA_SHA256" "$IMAGE"
     printf '  "bounds_note": "reachability, findings, proposals and mutants use the base_run bounds",\n'
     printf '  "base_run": %s,\n' "$(run_json "$work/base.log" "$base_cfg")"
@@ -315,7 +315,9 @@ write_evidence() {
       [ "$first" = 1 ] || printf ', '
       first=0
       if [ "$(verdict "$work/$n.log")" = "VIOLATED $n" ]; then r="reached"; else r="not reached"; fi
-      printf '{"target": "%s", "result": "%s", "trace_states": %s}' "${n#Never_}" "$r" "$(trace_of "$work/$n.log")"
+      b="${n#Never_}"
+      [ "$b" != "NoHappyPath" ] || b="HappyPath"
+      printf '{"target": "%s", "result": "%s", "trace_states": %s}' "$b" "$r" "$(trace_of "$work/$n.log")"
     done
     printf '],\n'
     printf '  "findings": ['
@@ -351,6 +353,14 @@ write_evidence() {
         "${b%%_*}" "$b" "$claim" "$target" "$r" "$(trace_of "$work/$b.log")" "$(distinct_of "$work/$b.log")"
     done
     printf '\n  ],\n'
+    caught=0 missed=""
+    for m in "$here"/tla/mutants/M*.tla; do
+      b="$(basename "$m" .tla)"
+      target="$(header_of "$m" target | head -n1)"
+      if [ "$(verdict "$work/$b.log")" = "VIOLATED $target" ]; then caught=$((caught + 1))
+      else missed="$missed${missed:+, }\"${b%%_*}\""; fi
+    done
+    printf '  "mutants_caught": %s,\n  "mutants_missed": [%s],\n' "$caught" "$missed"
     printf '  "overall": "%s"\n' "$(overall_from_logs)"
     printf '}\n'
   } >"$out"
