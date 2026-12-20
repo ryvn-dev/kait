@@ -270,24 +270,33 @@ internal class LoopAgent<C>(
     @ExperimentalKaitApi
     override suspend fun <T> runScope(
         context: C,
+        events: (suspend (AgentEvent) -> Unit)?,
         block: suspend KaitRunScope<C>.() -> T,
-    ): T = runScopeImpl(context, null, null, block)
+    ): T = runScopeImpl(context, null, null, events, block)
 
     @ExperimentalKaitApi
     override suspend fun <T> runScope(
         executionStore: ExecutionStore,
         runId: String,
         context: C,
+        events: (suspend (AgentEvent) -> Unit)?,
         block: suspend KaitRunScope<C>.() -> T,
-    ): T = runScopeImpl(context, executionStore, runId, block)
+    ): T = runScopeImpl(context, executionStore, runId, events, block)
 
     private suspend fun <T> runScopeImpl(
         context: C,
         executionStore: ExecutionStore?,
         durableRunId: String?,
+        events: (suspend (AgentEvent) -> Unit)?,
         block: suspend KaitRunScope<C>.() -> T,
     ): T {
         val id = durableRunId ?: java.util.UUID.randomUUID().toString()
+        val emit: (suspend (AgentEvent) -> Unit)? = events?.let { collect ->
+            val stamper = AgentEventStamper(id)
+            val delivering = Mutex()
+            val deliver: suspend (AgentEvent) -> Unit = { event -> delivering.withLock { collect(stamper.stamp(event)) } }
+            deliver
+        }
         val usage = java.util.concurrent.atomic.AtomicReference(Usage())
         val modelCalls = runModelCalls(context)
         fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
@@ -301,7 +310,7 @@ internal class LoopAgent<C>(
         val scope = LoopRunScope<C>(
             runId = id,
             model = managedModelPort(coroutines) { portRequest, chunks ->
-                scopeModelCall(portRequest, chunks, context, step, offered, ::scopeUsage) { spent ->
+                scopeModelCall(portRequest, chunks, emit, context, step, offered, ::scopeUsage) { spent ->
                     usage.updateAndGet { it + spent }
                 }
             },
@@ -311,7 +320,7 @@ internal class LoopAgent<C>(
                 executeTool(
                     call,
                     context,
-                    emit = null,
+                    emit = emit,
                     visibleTools = offered[callStep] ?: toolsByName.keys,
                     operationId = operationId,
                     throwErrors = false,
@@ -395,11 +404,12 @@ internal class LoopAgent<C>(
      * and afterModel's last new assistant message is returned. A reask asks again within the same call and step,
      * running beforeModel again first. On a stream, [chunks] gets the text as it arrives (or, with
      * streamOnlyAcceptedText, the accepted text after afterModel), then one chunk with the tool calls, usage, finish
-     * reason and refusal.
+     * reason and refusal; [emit] gets the same text as [AgentEvent.Token]s.
      */
     private suspend fun scopeModelCall(
         portRequest: ModelPortRequest,
         chunks: (suspend (ModelChunk) -> Unit)?,
+        emit: (suspend (AgentEvent) -> Unit)?,
         context: C,
         step: AtomicInteger,
         offered: java.util.concurrent.ConcurrentHashMap<Int, Set<String>>,
@@ -423,7 +433,12 @@ internal class LoopAgent<C>(
                 .withStep(thisStep)
                 .withTemperature(portRequest.temperature ?: temperature)
             val tokens: (suspend (AgentEvent) -> Unit)? = chunks?.let { send ->
-                { event -> if (event is AgentEvent.Token) send(ModelChunk(textDelta = event.text)) }
+                { event ->
+                    if (event is AgentEvent.Token) {
+                        emit?.invoke(event)
+                        send(ModelChunk(textDelta = event.text))
+                    }
+                }
             }
             val (response, providerUsage) = callModel(request, context, emit = tokens) { sent ->
                 val shown = sent.tools.map { it.name }.toSet()
@@ -475,7 +490,10 @@ internal class LoopAgent<C>(
             if (last is Message.User && answered.none { it === last }) throw unansweredUserMessage()
             val accepted = response.withMessage(effective)
             if (chunks != null) {
-                if (streamOnlyAcceptedText && effective.text.isNotEmpty()) chunks(ModelChunk(textDelta = effective.text))
+                if (streamOnlyAcceptedText && effective.text.isNotEmpty()) {
+                    emit?.invoke(AgentEvent.Token(effective.text))
+                    chunks(ModelChunk(textDelta = effective.text))
+                }
                 chunks(finalChunk(accepted))
             }
             return accepted

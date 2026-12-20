@@ -368,24 +368,33 @@ public abstract class Agent<C> {
     }
 
     /**
-     * Experimental: runs [block] as plain Kotlin over managed operations.
-     * This is the extraction seam strategies share with the built-in loop.
+     * Experimental: runs [block] as plain Kotlin over managed operations, as one run for the agent's middleware; see
+     * [KaitRunScope]. This is the extraction seam strategies share with the built-in loop.
+     *
+     * [events], when set, receives the scope's [AgentEvent]s inline, one at a time: [AgentEvent.ToolStarted] and
+     * [AgentEvent.ToolFinished] for each [KaitRunScope.tools] call, and [AgentEvent.Token] for each text delta of a
+     * [ModelPort.stream] call ([ModelPort.complete] sends none). They carry the run id of the scope opened here, child
+     * scopes included, and one gapless sequence from 0, as [stream] does. No terminal event is sent: the scope's
+     * return or throw ends it. Nested runs, [KaitRunScope.callAfterApproval] and [KaitRun.callModel] send nothing. An
+     * exception [events] throws fails the port call that sent the event.
      */
     @ExperimentalKaitApi
     public abstract suspend fun <T> runScope(
         context: C,
+        events: (suspend (AgentEvent) -> Unit)? = null,
         block: suspend KaitRunScope<C>.() -> T,
     ): T
 
     /**
      * Experimental: run scope backed by [executionStore] under the stable
-     * [runId], so [KaitRunScope.durableStep] can resume across processes.
+     * [runId], so [KaitRunScope.durableStep] can resume across processes; [events] as in the overload above.
      */
     @ExperimentalKaitApi
     public abstract suspend fun <T> runScope(
         executionStore: ExecutionStore,
         runId: String,
         context: C,
+        events: (suspend (AgentEvent) -> Unit)? = null,
         block: suspend KaitRunScope<C>.() -> T,
     ): T
 }
@@ -435,8 +444,9 @@ public class SimpleAgent internal constructor(
     @ExperimentalKaitApi
     override suspend fun <T> runScope(
         context: Unit,
+        events: (suspend (AgentEvent) -> Unit)?,
         block: suspend KaitRunScope<Unit>.() -> T,
-    ): T = delegate.runScope(context, block)
+    ): T = delegate.runScope(context, events, block)
 
     /** Experimental: store-backed run scope; see [Agent.runScope]. */
     @ExperimentalKaitApi
@@ -444,8 +454,9 @@ public class SimpleAgent internal constructor(
         executionStore: ExecutionStore,
         runId: String,
         context: Unit,
+        events: (suspend (AgentEvent) -> Unit)?,
         block: suspend KaitRunScope<Unit>.() -> T,
-    ): T = delegate.runScope(executionStore, runId, context, block)
+    ): T = delegate.runScope(executionStore, runId, context, events, block)
 
     /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
@@ -481,14 +492,16 @@ public class SimpleAgent internal constructor(
     /** Experimental: plain Kotlin over managed operations; see [Agent.runScope]. */
     @ExperimentalKaitApi
     public suspend fun <T> runScope(
+        events: (suspend (AgentEvent) -> Unit)? = null,
         block: suspend KaitRunScope<Unit>.() -> T,
-    ): T = runScope(Unit, block)
+    ): T = runScope(Unit, events, block)
 
     /** Experimental: store-backed run scope; see [Agent.runScope]. */
     @ExperimentalKaitApi
     public suspend fun <T> runScope(
         executionStore: ExecutionStore,
         runId: String,
+        events: (suspend (AgentEvent) -> Unit)? = null,
         block: suspend KaitRunScope<Unit>.() -> T,
-    ): T = runScope(executionStore, runId, Unit, block)
+    ): T = runScope(executionStore, runId, Unit, events, block)
 }

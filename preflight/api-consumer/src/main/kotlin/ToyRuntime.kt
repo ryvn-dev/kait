@@ -107,13 +107,17 @@ private class ToyAgent<C>(private val spec: AgentSpec<C>) : Agent<C>() {
         output: StructuredOutput<T>,
     ): StructuredResult<T> = unsupported("structured output")
 
-    override suspend fun <T> runScope(context: C, block: suspend KaitRunScope<C>.() -> T): T =
-        unsupported("runScope")
+    override suspend fun <T> runScope(
+        context: C,
+        events: (suspend (AgentEvent) -> Unit)?,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T = unsupported("runScope")
 
     override suspend fun <T> runScope(
         executionStore: ExecutionStore,
         runId: String,
         context: C,
+        events: (suspend (AgentEvent) -> Unit)?,
         block: suspend KaitRunScope<C>.() -> T,
     ): T = unsupported("durable runScope")
 

@@ -68,15 +68,19 @@ private class StreamOnlyAgent(private val inner: Agent<Unit>) : Agent<Unit>() {
     override fun stream(message: String, conversationId: String?, context: Unit): Flow<AgentEvent> =
         inner.stream(message, conversationId, context)
 
-    override suspend fun <T> runScope(context: Unit, block: suspend KaitRunScope<Unit>.() -> T): T =
-        inner.runScope(context, block)
+    override suspend fun <T> runScope(
+        context: Unit,
+        events: (suspend (AgentEvent) -> Unit)?,
+        block: suspend KaitRunScope<Unit>.() -> T,
+    ): T = inner.runScope(context, events, block)
 
     override suspend fun <T> runScope(
         executionStore: ExecutionStore,
         runId: String,
         context: Unit,
+        events: (suspend (AgentEvent) -> Unit)?,
         block: suspend KaitRunScope<Unit>.() -> T,
-    ): T = inner.runScope(executionStore, runId, context, block)
+    ): T = inner.runScope(executionStore, runId, context, events, block)
 }
 
 class RunRegistryTest {

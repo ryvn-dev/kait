@@ -104,12 +104,16 @@ class EventEnvelopeTest {
         ): StructuredResult<T> = error("not used")
         override fun stream(message: String, conversationId: String?, context: Unit): Flow<AgentEvent> =
             events.asFlow()
-        override suspend fun <T> runScope(context: Unit, block: suspend KaitRunScope<Unit>.() -> T): T =
-            error("not used")
+        override suspend fun <T> runScope(
+            context: Unit,
+            events: (suspend (AgentEvent) -> Unit)?,
+            block: suspend KaitRunScope<Unit>.() -> T,
+        ): T = error("not used")
         override suspend fun <T> runScope(
             executionStore: ExecutionStore,
             runId: String,
             context: Unit,
+            events: (suspend (AgentEvent) -> Unit)?,
             block: suspend KaitRunScope<Unit>.() -> T,
         ): T = error("not used")
     }

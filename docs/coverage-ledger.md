@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 58 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 82 |
 
-Sections B, C and D share `kait-core/src/test` (554 tests)
+Sections B, C and D share `kait-core/src/test` (561 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1200 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1207 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -68,7 +68,10 @@ behaviour coverage, not scenario closure.
   beforeModel and afterModel, whose reask asks again in the same call
   and step up to `maxReasks`; a child scope runs its own beforeAgent
   and afterAgent under its run id and shares usage, steps and the
-  deadline.
+  deadline. A run scope's event collector gets tool events for port
+  tool calls and tokens for streamed port calls, child scopes
+  included, one at a time under the root run id in one gapless
+  sequence, and no terminal event; nested runs send it nothing.
 - C: denials never execute; malformed tool arguments never execute;
   writes run serially unless declared parallel; a started write whose
   outcome is unknown is reported as unknown, never as rolled back;
