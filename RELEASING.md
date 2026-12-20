@@ -192,7 +192,28 @@ Steps 2 and 4 to 12 are owner only.
         package.
       - `git status` still shows nothing to commit.
 
-   4. `releaseGuard`'s git steps, once per release in
+   4. Real Maven, once per release, in `/tmp/kait-release` right after
+      the Linux gate, which left the artifacts in `build/preflight-repo`
+      (needs network for Maven's own plugins and for Kait's third-party
+      dependencies; Kait itself comes only from that directory):
+
+      ```bash
+      docker run --rm -v "$PWD":/w -w /w/preflight/maven-project maven:3-eclipse-temurin-21 \
+        mvn -B -ntp -Dmaven.repo.local=/tmp/m2 verify exec:java
+      ```
+
+      `preflight/maven-project` is a plain `pom.xml` that depends on
+      `kait`, `kait-ktor`, and `kait-test`, compiles a quickstart agent
+      with `kotlin-maven-plugin`, runs `ExecutionStoreContract` under
+      Surefire, and runs the agent with `exec:java`. It must end
+      `BUILD SUCCESS`, with Surefire reporting 37 tests, 0 failures, and
+      the line `Kait quickstart built by Maven, Java 21: ...` showing the
+      agent's reply. It is not part of
+      `preflight`, because the offline gate cannot download Maven's
+      plugins. A fresh local repository (`/tmp/m2` inside the
+      container) makes sure no earlier rehearsal's jars are reused.
+
+   5. `releaseGuard`'s git steps, once per release in
       `/tmp/kait-release`: the Docker image has no git, so
       `ReleaseGuardGitTest` skips there with a message. Run it with git
       installed in the same container:

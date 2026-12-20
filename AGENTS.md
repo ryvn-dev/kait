@@ -71,7 +71,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
 - `kait-store-jdbc`: experimental JDBC conversation store,
   SQLite/PostgreSQL. Experimental and unpublished for the alpha, not
   in the default artifact.
-- `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/maven-consumer`, `gradle/release-guard`: not published.
+- `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/maven-consumer`, `preflight/maven-project`, `gradle/release-guard`: not published.
 
 ## Module boundaries
 
