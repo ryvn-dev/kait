@@ -34,6 +34,29 @@ value `equals`, `hashCode` and `toString`, so a field can be added
 later without breaking binary compatibility; `gradle/data-classes.txt`
 lists the data classes that remain.
 
+### Upgrading
+
+Code written against the unreleased source needs one change: every
+write tool names its idempotency key. `writeTool` without
+`idempotencyKey` no longer compiles, and `externalTool` with
+`writes = true` and no `idempotencyKey` fails registration with
+KAIT-E211. Pass a function deriving the key from the call, or
+`RepeatIsNewWrite` where a repeated call is harmless:
+
+```kotlin
+// before
+writeTool<Refund>("refund", "Refund an order", allow = { _, _ -> ToolDecision.Allow }) { refund, _, key -> refunds.issue(refund, key) }
+// after
+writeTool<Refund>("refund", "Refund an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { refund, _ -> "refund:${refund.orderId}" }) { refund, _, key -> refunds.issue(refund, key) }
+// or, where a repeat is harmless (the old default key)
+writeTool<Cancel>("cancel_order", "Cancel an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { input, _ -> orders.ensureCancelled(input.orderId) }
+```
+
+A `RepeatIsNewWrite` write called through a run scope's tool port
+inside `durableStep` is now keyed
+`runId:<step id>@<version>:step:index` instead of `runId:step:index`.
+Reconcile a step left Started before the upgrade by its old key.
+
 ### Added
 
 #### `kait` (published, stable)
@@ -80,11 +103,13 @@ store or runtime can be written against it alone.
   tool with a registered name, or a blank or repeated restriction
   name, fails when it is added (KAIT-E216). Tool arguments that are
   not valid JSON never run the tool; the model gets an error result.
-- Idempotency and tool retry: a write tool may declare an idempotency
-  key computed from its input and context and passed to its handler;
-  without one the key is the operation id `runId:step:index`.
+- Idempotency and tool retry: every write tool names its idempotency
+  key, and leaving it out does not compile: a function computing the
+  key from its input and context, passed to its handler, or
+  `RepeatIsNewWrite`, which says a repeated call is a new write and
+  keys the call by its operation id `runId:step:index`.
   `ToolRetryPolicy.Transient` retries a tool with linear backoff,
-  reusing the key; a write tool needs a declared key for it
+  reusing the key; a write tool needs a key function for it
   (KAIT-E209).
 - Tool outcomes: every `ToolStarted` event gets one `ToolFinished`,
   and results carry a `ToolCallOutcome` (`Completed`, `Failed`,
@@ -172,13 +197,16 @@ store or runtime can be written against it alone.
   `durableStep` cannot read fails with KAIT-E132 instead of running
   the step again; docs/durable-steps.md shows the payloads to record
   when reconciling a step by hand. Its tool port refuses a write tool
-  with no declared idempotency key outside `durableStep` with
+  declared with `RepeatIsNewWrite` outside `durableStep` with
   `KaitConfigurationException` KAIT-E218 before the tool runs: a
   resumed run could otherwise give a different write the old write's
   `runId:step:index` key, and a system that drops repeated keys would
-  answer it with the old write's result. Declare `idempotencyKey` or
-  call the write inside `durableStep`; a scope without a store keeps
-  the default key.
+  answer it with the old write's result. Pass a key function or call
+  the write inside `durableStep`, where a tool call's operation id is
+  `runId:<step id>@<version>:step:index`, so no other step or version
+  shares its key; the step's record, not the key, keeps a completed
+  step from running again. A scope without a store keeps
+  `runId:step:index`.
 - Experimental stores and run observation: `ConversationStore`
   (compare-and-set saves); `ExecutionStore` (run snapshots, step
   records and approvals, written with compare-and-set so a stale view
@@ -193,8 +221,8 @@ store or runtime can be written against it alone.
   turns a tool failure, a non-fatal `Error` included, into the same
   result as a run scope's port), and
   `externalTool`, which registers a tool from a JSON schema as a write
-  unless declared otherwise and then requires an `allow` check
-  (KAIT-E211).
+  unless declared otherwise and then requires an `allow` check and an
+  `idempotencyKey` (a key function or `RepeatIsNewWrite`, KAIT-E211).
 
 #### `kait-core` (published, stable; experimental parts need opt-in)
 
@@ -288,8 +316,9 @@ Source only in this repository, not in the `kait` artifact. Built on
 the official MCP Kotlin SDK 0.16.0. `mcpTools(client, ...)` imports an
 MCP server's tools as Kait tools: a tool is read-only only when named
 in `readOnly` in code, and every other tool is a write that is denied
-unless `allow` approves the call; an imported write sends its Kait
-idempotency key in the call's `_meta` under
+unless `allow` approves the call; an imported write is registered
+with `RepeatIsNewWrite` and sends its Kait idempotency key, in a run
+its operation id, in the call's `_meta` under
 `dev.ryvn.kait/idempotencyKey`, a Kait convention a server may
 ignore. `Server.kaitTools(context) { }` exposes Kait tools on an MCP
 server, keeping each write tool's `allow` check; one fixed context
@@ -325,11 +354,9 @@ main ones:
 - Child run scopes key tool calls by the root scope's operation ids
   (`runId:step:index`), so two child scopes that name the same step
   and index repeat one call under one idempotency key.
-- Inside `durableStep` a write with no declared key keeps the default
-  key `runId:step:index`, so a step rerun under a new version, or
-  another step at the same step and index, reuses an earlier write's
-  key; a declared key is passed on unchanged, so one not derived from
-  the write's arguments can name two different writes after a restart.
+- A key function's key is passed on unchanged, so one not derived
+  from the write's arguments can name two different writes after a
+  restart.
 - A `ToolResult` with outcome `Unknown` that a `durableStep` block
   returns (from `tools.call`, say) is recorded as the step's
   completed value; check `ToolResult.outcome` in the block and throw
@@ -337,16 +364,16 @@ main ones:
 - `restrictTools` rules run only on calls that go through the agent
   (its loop, its run scope's tool port, `callAfterApproval`), not on
   an unmanaged port, `ManagedTool` (so not `Server.kaitTools`) or
-  `Tool.admit`. `ManagedTool` gives a tool that declares no
-  idempotency key a new random key per call, so a retried write is
+  `Tool.admit`. `ManagedTool` gives a tool declared with
+  `RepeatIsNewWrite` a new random key per call, so a retried write is
   not deduplicated. `KaitRun.callModel` skips `wrapModelCall`
   middleware. `ExecutionGuarantees` are declared by the port's
   author and checked by nothing.
-- Default write keys come from the run id: passing one caller `runId`
-  to `stream` for two turns repeats the operation ids, so both turns'
-  writes share keys, while a client retrying `invoke` gets a new run
-  id and so new keys. Declare `idempotencyKey` on writes that may be
-  repeated.
+- `RepeatIsNewWrite` keys come from the run id: passing one caller
+  `runId` to `stream` for two turns repeats the operation ids, so both
+  turns' writes share keys, while a client retrying `invoke` gets a
+  new run id and so new keys. Give writes that may be repeated a key
+  function.
 - A `Tool` does not carry its context type: one built by a
   `ToolsBuilder` of another context type registers on any agent and
   fails only when called, as a `ClassCastException` error result or a
