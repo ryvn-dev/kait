@@ -437,6 +437,7 @@ public final class dev/ryvn/kait/ExecutionConflictException : dev/ryvn/kait/Kait
 }
 
 public final class dev/ryvn/kait/ExecutionConflictReason : java/lang/Enum {
+	public static final field ApprovalBindingMismatch Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field ApprovalDecided Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field ApprovalExists Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field ApprovalExpired Ldev/ryvn/kait/ExecutionConflictReason;

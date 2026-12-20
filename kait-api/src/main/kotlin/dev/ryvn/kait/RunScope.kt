@@ -159,7 +159,10 @@ public abstract class KaitRunScope<C> {
      *   before it, starts no step: its answer is returned and not recorded, and the approval stays usable.
      * Expiry is always checked at the store's time, [ExecutionStore.now]; the agent builder's clock is not read. This
      * call lets anyone decide the approval; the overload with an approver rule restricts who may.
-     * A recorded step returns its stored result without the tool or the gate running again. A step started but not
+     * A recorded step returns its stored result without the tool or the gate running again, only to a call with the
+     * binding of the approval the step names; any other call throws [ExecutionConflictException]
+     * ([ExecutionConflictReason.ApprovalBindingMismatch]) and gets no result. A recorded denial names no approval and
+     * is returned to every call of the step. A step started but not
      * recorded (the process stopped between the call and saving its result) has an unknown outcome and throws
      * [ExecutionConflictException]; once the process that started it is gone (see [ExecutionStore.listResumableRuns]),
      * ask the other system with the idempotency key and record the outcome with [ExecutionStore.completeStep] or

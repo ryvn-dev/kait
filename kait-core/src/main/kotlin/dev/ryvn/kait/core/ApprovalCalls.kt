@@ -75,7 +75,11 @@ internal class ApprovalCalls(
             state.runId, step, name, canonicalArgumentsHash(arguments), principal, tenant, domainVersion,
         )
         state.mutex.withLock {
-            state.loadOrCreate().stepRecord(step)?.let { return ApprovalCall.Done(replay(state.runId, it, callId)) }
+            val stored = state.loadOrCreate()
+            stored.stepRecord(step)?.let {
+                requireBinding(state.runId, stored, it, binding)
+                return ApprovalCall.Done(replay(state.runId, it, callId))
+            }
         }
         var decision: Decision? = null
         var started = false
@@ -112,6 +116,7 @@ internal class ApprovalCalls(
     ): Decision {
         val stored = state.loadOrCreate()
         stored.stepRecord(step)?.let { record ->
+            requireBinding(state.runId, stored, record, binding)
             val replayed = replay(state.runId, record, callId)
             return Decision.Settled(replayed, replayedWith(replayed.outcome))
         }
@@ -214,6 +219,30 @@ internal class ApprovalCalls(
             ToolCallOutcome.Failed, ToolCallOutcome.Rejected ->
                 state.store.failStep(state.runId, step, payload, state.version)
             ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> return
+        }
+    }
+
+    /**
+     * A step this call started names its approval in the intent, and its record is handed back only to a call with that
+     * approval's binding: another principal, tenant, domain version or arguments gets a conflict and no result. When
+     * the run does not hold that approval (a record written by hand), the tool and arguments hash in the intent must
+     * match. A record without an approval id, a denial or one written by hand, is read by every call of the step.
+     */
+    private fun requireBinding(runId: String, stored: StoredRun, record: StepRecord, binding: ApprovalBinding) {
+        val intent = record.intent as? JsonObject ?: return
+        fun text(key: String) = (intent[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val approvalId = text("approvalId") ?: return
+        val approval = stored.approvals.firstOrNull { it.approvalId == approvalId }
+        val matches = if (approval != null) {
+            approval.binding == binding
+        } else {
+            text("tool").let { it == null || it == binding.toolName } &&
+                text("argumentsHash").let { it == null || it == binding.argumentsHash }
+        }
+        if (!matches) {
+            throw ExecutionConflictException(
+                runId, ExecutionConflictReason.ApprovalBindingMismatch, step = record.step, approvalId = approvalId,
+            )
         }
     }
 

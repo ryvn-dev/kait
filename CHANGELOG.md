@@ -63,6 +63,18 @@ pre-release: the API may change in any 0.x version.
   exception is thrown as before. The error result of a tool whose own
   `withTimeout` expired no longer tells the model to raise the tool
   timeout.
+- Experimental `callAfterApproval` no longer hands a recorded step's
+  result to a caller with another binding. A step it started names its
+  approval, and its record is returned only to a call with that
+  approval's principal, tenant, domain version and arguments; any
+  other call gets KAIT-E126 with the new reason
+  `ApprovalBindingMismatch` (outcome `Rejected`), no result, and the
+  tool does not run. The check comes before a started step's unknown
+  outcome is reported. Records written by 0.1.0-alpha.1 name their
+  approval the same way and are checked the same way; a record whose
+  approval the run does not hold is checked by the tool and arguments
+  hash in its intent, and a record without an approval id (a denial,
+  or one written by hand) is still read by every call of the step.
 - Experimental `callAfterApproval` uses its approval where the tool's
   handler is called, after every `wrapToolCall` middleware, instead of
   before the middleware ran. A middleware that answers without calling

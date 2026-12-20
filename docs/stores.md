@@ -432,7 +432,13 @@ a pending or decided approval (`ApprovalRunStateTest`,
 `JdbcApprovalResumeTest`).
 
 A recorded step returns its result without running the tool or the
-gate again; completed `durableStep`s are not run again either.
+gate again; completed `durableStep`s are not run again either. The
+result goes only to a call with the binding of the approval the step
+names: a call for another principal, tenant, domain version or
+arguments gets `ExecutionConflictException`
+(`ApprovalBindingMismatch`), no result, and the tool does not run,
+also when the step was left started. A recorded denial has no
+approval binding and is returned to every call of the step.
 Authority is never read from the store, so access revoked while the
 run waited blocks the call on resume.
 

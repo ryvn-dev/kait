@@ -107,6 +107,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
 - A `StepRecord.Failed` means the step threw or someone recorded a
   failure; Kait never claims the effect did not happen.
+- A recorded approval result is returned only under its own binding,
+  but a recorded denial is returned to every call of the step,
+  whatever its principal, tenant or arguments: the denial's text names
+  the approval and who denied it (`ApprovalCallTest`,
+  `ApprovalReplayBindingTest`).
 - Without an approver rule, `decideApproval` lets anyone who can
   call it decide an approval, the principal that requested the call
   included. Pass the same rule to `decideApproval(..., approvers)` and
