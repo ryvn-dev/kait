@@ -15,10 +15,10 @@ import kotlinx.serialization.json.buildJsonObject
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
-/** One scripted model outcome, consumed in order by [FakeModel] complete/stream calls. */
+/** One scripted model outcome, consumed in order by [FakeModel] complete/stream calls. Each kind is a plain class: changed copies come from the `with` functions. */
 public sealed interface FakeStep {
     /** Scripted assistant reply; streamed as [chunks] when given, else word by word. */
-    public data class Reply(
+    public class Reply(
         /** Full reply text returned by complete and joined from streamed chunks. */
         public val text: String,
         /** Token usage reported with this reply. */
@@ -29,10 +29,38 @@ public sealed interface FakeStep {
         public val refusal: String? = null,
         /** Explicit stream chunks; null splits [text] by word, empty emits no text chunk. */
         public val chunks: List<String>? = null,
-    ) : FakeStep
+    ) : FakeStep {
+        /** Returns a copy with [text] replaced. */
+        public fun withText(text: String): Reply = Reply(text, usage, finishReason, refusal, chunks)
+
+        /** Returns a copy with [usage] replaced. */
+        public fun withUsage(usage: Usage): Reply = Reply(text, usage, finishReason, refusal, chunks)
+
+        /** Returns a copy with [finishReason] replaced. */
+        public fun withFinishReason(finishReason: FinishReason): Reply = Reply(text, usage, finishReason, refusal, chunks)
+
+        /** Returns a copy with [refusal] replaced. */
+        public fun withRefusal(refusal: String?): Reply = Reply(text, usage, finishReason, refusal, chunks)
+
+        /** Returns a copy with [chunks] replaced. */
+        public fun withChunks(chunks: List<String>?): Reply = Reply(text, usage, finishReason, refusal, chunks)
+
+        override fun equals(other: Any?): Boolean =
+            other is Reply &&
+                text == other.text &&
+                usage == other.usage &&
+                finishReason == other.finishReason &&
+                refusal == other.refusal &&
+                chunks == other.chunks
+
+        override fun hashCode(): Int = listOf(text, usage, finishReason, refusal, chunks).hashCode()
+
+        override fun toString(): String =
+            "Reply(text=$text, usage=$usage, finishReason=$finishReason, refusal=$refusal, chunks=$chunks)"
+    }
 
     /** Scripted assistant turn issuing one tool call. */
-    public data class ToolCallStep(
+    public class ToolCallStep(
         /** Tool-call id; null generates call_N. */
         public val id: String? = null,
         /** Name of the tool the model calls. */
@@ -47,13 +75,63 @@ public sealed interface FakeStep {
         public val usage: Usage = Usage(inputTokens = 10, outputTokens = 5),
         /** Finish reason reported with this turn. */
         public val finishReason: FinishReason = FinishReason.ToolCalls,
-    ) : FakeStep
+    ) : FakeStep {
+        /** Returns a copy with [id] replaced. */
+        public fun withId(id: String?): ToolCallStep =
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+
+        /** Returns a copy with [name] replaced. */
+        public fun withName(name: String): ToolCallStep =
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+
+        /** Returns a copy with [arguments] replaced. */
+        public fun withArguments(arguments: JsonObject): ToolCallStep =
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+
+        /** Returns a copy with [argumentsError] replaced. */
+        public fun withArgumentsError(argumentsError: String?): ToolCallStep =
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+
+        /** Returns a copy with [text] replaced. */
+        public fun withText(text: String): ToolCallStep =
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+
+        /** Returns a copy with [usage] replaced. */
+        public fun withUsage(usage: Usage): ToolCallStep =
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+
+        /** Returns a copy with [finishReason] replaced. */
+        public fun withFinishReason(finishReason: FinishReason): ToolCallStep =
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+
+        override fun equals(other: Any?): Boolean =
+            other is ToolCallStep &&
+                id == other.id &&
+                name == other.name &&
+                arguments == other.arguments &&
+                argumentsError == other.argumentsError &&
+                text == other.text &&
+                usage == other.usage &&
+                finishReason == other.finishReason
+
+        override fun hashCode(): Int = listOf(id, name, arguments, argumentsError, text, usage, finishReason).hashCode()
+
+        override fun toString(): String =
+            "ToolCallStep(id=$id, name=$name, arguments=$arguments, argumentsError=$argumentsError, text=$text, " +
+                "usage=$usage, finishReason=$finishReason)"
+    }
 
     /** Scripted failure: [exception] is thrown as-is from complete, or from stream on collection. */
-    public data class Error(
+    public class Error(
         /** Throwable thrown when this step is consumed. */
         public val exception: Throwable,
-    ) : FakeStep
+    ) : FakeStep {
+        override fun equals(other: Any?): Boolean = other is Error && exception == other.exception
+
+        override fun hashCode(): Int = exception.hashCode()
+
+        override fun toString(): String = "Error(exception=$exception)"
+    }
 
     /** Factories for common [FakeStep]s. */
     public companion object {

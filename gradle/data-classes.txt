@@ -14,13 +14,6 @@ dev.ryvn.kait.UnknownContentPart
 # Cases of sealed types whose fields are the case itself.
 dev.ryvn.kait.RunEnd.Completed
 dev.ryvn.kait.RunEnd.Failed
-dev.ryvn.kait.test.FakeStep.Error
-dev.ryvn.kait.test.FakeStep.Reply
-dev.ryvn.kait.test.FakeStep.ToolCallStep
-
-# Request body that clients build: its fields are the JSON request
-# schema, and a new optional field keeps old clients decoding.
-dev.ryvn.kait.ktor.ChatRequest
 
 # Experimental execution store records: their fields are the stored row,
 # reviewed together with the ExecutionStore API before it is stable.

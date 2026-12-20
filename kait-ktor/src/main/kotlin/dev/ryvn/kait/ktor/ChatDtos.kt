@@ -6,16 +6,29 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Request body for the chat routes; [conversationId] is namespaced under the authenticated principal. Unlike the
- * response bodies, which the routes build and clients only decode, this is a data class with a public constructor
- * because clients build it; its fields are the JSON request schema, and a field added later will be optional.
+ * response bodies, which the routes build and clients only decode, it has a public constructor because clients build
+ * it; its fields are the JSON request schema, and a field added later will be optional, set with a `with` function.
  */
 @Serializable
-public data class ChatRequest(
+public class ChatRequest(
     /** User message for this turn; must not be blank. */
     public val message: String,
     /** Client conversation id, namespaced under the principal; null or blank runs stateless with no history. */
     public val conversationId: String? = null,
-)
+) {
+    /** Returns a copy with [message] replaced. */
+    public fun withMessage(message: String): ChatRequest = ChatRequest(message, conversationId)
+
+    /** Returns a copy with [conversationId] replaced. */
+    public fun withConversationId(conversationId: String?): ChatRequest = ChatRequest(message, conversationId)
+
+    override fun equals(other: Any?): Boolean =
+        other is ChatRequest && message == other.message && conversationId == other.conversationId
+
+    override fun hashCode(): Int = listOf(message, conversationId).hashCode()
+
+    override fun toString(): String = "ChatRequest(message=$message, conversationId=$conversationId)"
+}
 
 /** Response body for `POST` chat and the SSE `completed` event. */
 @Serializable

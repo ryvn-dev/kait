@@ -61,6 +61,36 @@ class FakeStepValueTest {
     }
 
     @Test
+    fun `each with function changes one field of a scripted step`() {
+        val reply = FakeStep.Reply("hi", Usage(1, 2), FinishReason.Stop, "no", listOf("h", "i"))
+        assertEquals(FakeStep.Reply("other", Usage(1, 2), FinishReason.Stop, "no", listOf("h", "i")), reply.withText("other"))
+        assertEquals(FakeStep.Reply("hi", Usage(3, 4), FinishReason.Stop, "no", listOf("h", "i")), reply.withUsage(Usage(3, 4)))
+        assertEquals(FakeStep.Reply("hi", Usage(1, 2), FinishReason.Length, "no", listOf("h", "i")), reply.withFinishReason(FinishReason.Length))
+        assertEquals(FakeStep.Reply("hi", Usage(1, 2), FinishReason.Stop, null, listOf("h", "i")), reply.withRefusal(null))
+        assertEquals(FakeStep.Reply("hi", Usage(1, 2), FinishReason.Stop, "no", null), reply.withChunks(null))
+
+        val city = buildJsonObject { put("city", "Taipei") }
+        val step = FakeStep.ToolCallStep("call_1", "lookup", city, "bad", "checking", Usage(1, 2), FinishReason.ToolCalls)
+        fun step(
+            id: String? = "call_1",
+            name: String = "lookup",
+            arguments: JsonObject = city,
+            argumentsError: String? = "bad",
+            text: String = "checking",
+            usage: Usage = Usage(1, 2),
+            finishReason: FinishReason = FinishReason.ToolCalls,
+        ) = FakeStep.ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+        assertEquals(step(id = null), step.withId(null))
+        assertEquals(step(name = "search"), step.withName("search"))
+        assertEquals(step(arguments = JsonObject(emptyMap())), step.withArguments(JsonObject(emptyMap())))
+        assertEquals(step(argumentsError = null), step.withArgumentsError(null))
+        assertEquals(step(text = ""), step.withText(""))
+        assertEquals(step(usage = Usage(3, 4)), step.withUsage(Usage(3, 4)))
+        assertEquals(step(finishReason = FinishReason.Stop), step.withFinishReason(FinishReason.Stop))
+        assertEquals(step(), step)
+    }
+
+    @Test
     fun `a scripted error compares by its exception and prints it`() {
         val boom = IllegalStateException("boom")
         assertPinned(

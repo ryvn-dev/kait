@@ -8,6 +8,19 @@ import kotlin.test.Test
 
 class ChatDtoValueTest {
     @Test
+    fun `ChatRequest keeps value semantics and each with function changes one field`() {
+        val base = ChatRequest("hi", "c-1")
+        assertValueContract(
+            base,
+            same = ChatRequest(message = "hi", conversationId = "c-1"),
+            variants = mapOf(
+                "message" to base.withMessage("other"),
+                "conversationId" to base.withConversationId(null),
+            ),
+        )
+    }
+
+    @Test
     fun `ChatResponse compares by value over every field`() {
         val base = ChatResponse("hi", "STOP", Usage(1, 2), "run-1", "run-1:0", 1, 2)
         assertValueContract(
