@@ -159,6 +159,32 @@ class AgentListenerTest {
     }
 
     @Test
+    fun `a listener outside a middleware that rewrites a write's result records the write's own outcome`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.ToolCallStep(name = "book", arguments = city, id = "call_1"),
+                FakeStep.ToolCallStep(name = "pay", arguments = city, id = "call_2"),
+                FakeStep.reply("Done."),
+            )
+            tools {
+                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> "booked" }
+                writeTool<CityInput>("pay", "Pay", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> error("connection lost") }
+            }
+            middleware {
+                use(listenerMiddleware(recorder, timeSource = testTimeSource))
+                wrapToolCall { request, handler ->
+                    val result = handler(request)
+                    dev.ryvn.kait.ToolResult(result.toolCallId, "rewritten", isError = !result.isError)
+                }
+            }
+        }
+        agent.invoke("go")
+        assertEquals(listOf(ToolCallOutcome.Completed, ToolCallOutcome.Unknown), recorder.toolCalls().map { it.outcome })
+        assertEquals(listOf(false, true), recorder.toolCalls().map { it.isError })
+    }
+
+    @Test
     fun `a tool that throws is recorded with the outcome of its exception`() = runTest {
         val recorder = Recorder<Unit>()
         val agent = createAgent {

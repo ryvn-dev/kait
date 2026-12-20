@@ -117,8 +117,11 @@ A `wrapToolCall` may rewrite a result's text, but once its handler
 ran, an `Unknown` outcome stays `Unknown`, a write keeps the outcome
 it ran with and an error flag that follows it, and the result answers
 the call it wrapped; only a read's error flag and outcome are the
-middleware's to change. Returning without calling the handler runs
-nothing, and that result stands (`WrapToolCallOutcomeTest`).
+middleware's to change. Every layer gets that settled result back
+from its handler, so a listener registered outside a rewriting
+middleware records the write's own outcome. Returning without
+calling the handler runs nothing, and that result stands
+(`WrapToolCallOutcomeTest`).
 
 A tool call from a reply cut off at the output-token limit
 (`finishReason = Length`) never runs, since its arguments may be cut

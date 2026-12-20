@@ -220,8 +220,9 @@ store or runtime can be written against it alone.
   `Failed`, `Cancelled`). Once a `wrapToolCall` handler ran, the
   runtime owns the outcome: middleware may change the text, but an
   `Unknown` outcome stays `Unknown` and a write keeps the outcome it
-  ran with, in events, durable steps, approval calls and the result,
-  which answers the wrapped call whatever tool call id it names. A
+  ran with, in events, durable steps, approval calls, the result and
+  what each outer middleware (a listener, say) gets from its handler;
+  the result answers the wrapped call whatever tool call id it names. A
   `wrapModelCall` cannot hide a `Length` finish reason or a refusal
   of the last provider response it got, so a rebuilt response never
   runs a truncated tool call.

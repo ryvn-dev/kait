@@ -1405,7 +1405,7 @@ internal class LoopAgent<C>(
         }
         for (mw in middleware.asReversed()) {
             val next = handler
-            handler = { req -> mw.wrapToolCall(req, context, next) }
+            handler = { req -> settleToolResult(mw.wrapToolCall(req, context, next), executed.get(), tool.writes) }
         }
         val runId = currentCoroutineContext()[KaitRun]?.runId ?: ""
         val request = ToolCallRequest(call, tool).withRunId(runId).withOperationId(operationId)
@@ -1489,6 +1489,7 @@ internal class LoopAgent<C>(
     }
 
     /**
+     * Applied to what every `wrapToolCall` layer returns, so an outer middleware, such as a listener, sees it too.
      * The runtime owns the outcome of a call that ran: [returned] keeps the text `wrapToolCall` middleware gave it,
      * but an [executed] `Unknown` stays `Unknown`, and a write keeps the outcome it [executed] with, its error flag
      * following it. A read's flag and outcome are middleware's to change; a call that never ran keeps [returned].

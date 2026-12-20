@@ -113,6 +113,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   the caller sees it only with an `InterruptedWriteRecorder` in its
   coroutine context; without one the port just rethrows the
   cancellation (`PortCancellationTest`).
+- A listener records a call that threw by its exception: when a
+  middleware registered inside the listener throws after a write
+  completed, the record says `Failed` while `ToolFinished` says
+  `Completed`. A call that returned carries the runtime's outcome
+  wherever the listener is registered (`AgentListenerTest`).
 - Only `finishReason = Length` marks a reply as truncated: tool calls
   of a reply that ended with `ContentFilter` or `Unknown` run when
   their arguments parse, and arguments that are not valid JSON never

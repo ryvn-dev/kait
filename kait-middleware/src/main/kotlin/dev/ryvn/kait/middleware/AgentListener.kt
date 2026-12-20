@@ -88,9 +88,11 @@ public class ToolCallRecord internal constructor(
     /** True when the tool returned an error result or threw. */
     public val isError: Boolean,
     /**
-     * How the call ended: the returned result's outcome, or for a thrown [error] `Unknown`
+     * How the call ended: the returned result's outcome, which for a call that ran is the runtime's whatever
+     * middleware registered inside the listener returned, or for a thrown [error] `Unknown`
      * ([UnknownToolOutcomeException]), `Rejected` ([ToolDeniedException], or [LimitExceededException] from a
-     * call limit that refused the call) or `Failed`.
+     * call limit that refused the call) or `Failed`, also when a middleware inside it threw after a write completed;
+     * [dev.ryvn.kait.AgentEvent.ToolFinished] then carries `Completed`.
      */
     public val outcome: ToolCallOutcome,
     /** Exception the tool threw, or null when it returned a result (even an error result). */

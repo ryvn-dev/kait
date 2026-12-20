@@ -14,7 +14,7 @@ test file, so the ledger never claims coverage the tree does not have.
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 117 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 118 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 74 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 91 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 44 |
@@ -24,7 +24,7 @@ test file, so the ledger never claims coverage the tree does not have.
 Sections B, C and D share `kait-core/src/test` (603 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1272 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1273 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -147,7 +147,7 @@ behaviour coverage, not scenario closure.
   deadline (KAIT-E103), attempt cap (KAIT-E102) and cancellation, and
   its listener boundaries and ordered events arrive; listener failures do not change the run unless
   mandatory; listener records carry their run id and each tool call's
-  outcome; the output limit keeps a completed write successful and
+  outcome, the write's own also outside a middleware that rewrites it; the output limit keeps a completed write successful and
   never asks for it again; summarization keeps tool pairs together; middleware model
   calls are metered like loop calls, and a tool's `KaitRun.callModel`
   call is metered but skips `wrapModelCall` (`CallModelBypassTest`).

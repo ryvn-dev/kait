@@ -61,10 +61,11 @@ public interface AgentMiddleware<C> {
      * [handler] was called, the runtime owns the outcome: the returned text is what the model, the events and the
      * caller see, but an `Unknown` outcome stays `Unknown`, and a write keeps the outcome it ran with (a completed
      * write cannot become `Failed`, nor a failed one `Completed`), its error flag following that outcome. That
-     * outcome is what durable steps, approval calls, [AgentEvent.ToolFinished] and the unknown-write check use. Only a
-     * read's error flag and outcome are the middleware's to change. A middleware that throws after a write ran fails
-     * the call, and its `ToolFinished` still carries the write's outcome; a cancelled write is `Unknown`. The result
-     * answers the wrapped call whatever [ToolResult.toolCallId] the middleware returns.
+     * outcome is what durable steps, approval calls, [AgentEvent.ToolFinished], the unknown-write check and the result
+     * an outer middleware's [handler] returns carry. Only a read's error flag and outcome are the middleware's to
+     * change. A middleware that throws after a write ran fails the call, and its `ToolFinished` still carries the
+     * write's outcome; a cancelled write is `Unknown`. The result answers the wrapped call whatever
+     * [ToolResult.toolCallId] the middleware returns.
      */
     public suspend fun wrapToolCall(
         request: ToolCallRequest,
