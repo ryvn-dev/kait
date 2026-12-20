@@ -39,7 +39,7 @@ class TenantIsolationTest {
             "run-1", RunStatus.Waiting, buildJsonObject { }, RunSnapshot.NO_VERSION,
         )
         store.requestApproval(
-            "ap-1", binding("tenant-a", "p1"),
+            "run-1", "ap-1", binding("tenant-a", "p1"),
             Instant.now().plusSeconds(3600), version,
         )
         store.decideApproval("run-1", "ap-1", approved = true, decidedBy = "p1")
@@ -81,7 +81,7 @@ class TenantIsolationTest {
             "run-1", RunStatus.Waiting, buildJsonObject { }, RunSnapshot.NO_VERSION,
         )
         store.requestApproval(
-            "ap-1", binding("tenant-a", "p1"),
+            "run-1", "ap-1", binding("tenant-a", "p1"),
             Instant.now().plusSeconds(3600), version,
         )
         val results = listOf(

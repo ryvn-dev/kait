@@ -470,7 +470,7 @@ public abstract interface class dev/ryvn/kait/ExecutionStore {
 	public static synthetic fun listResumableRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun loadApproval (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun loadRun (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun requestApproval (Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun requestApproval (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun saveRun (Ljava/lang/String;Ldev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun startStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

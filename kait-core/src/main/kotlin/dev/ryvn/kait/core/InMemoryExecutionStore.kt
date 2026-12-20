@@ -107,6 +107,7 @@ public class InMemoryExecutionStore(
         changeStep(runId, step, StepChange.Fail, error, expectedVersion)
 
     override suspend fun requestApproval(
+        runId: String,
         approvalId: String,
         binding: ApprovalBinding,
         expiresAt: Instant,
@@ -114,16 +115,19 @@ public class InMemoryExecutionStore(
     ): Long {
         requireRecordedVersion(expectedVersion)
         require(approvalId.isNotBlank()) { "approvalId must not be blank; pass a new unique id such as a UUID." }
+        require(runId == binding.runId) {
+            "binding.runId '${binding.runId}' is not runId '$runId'; build the ApprovalBinding for the run that requests the approval."
+        }
         require(clock.instant().isBefore(expiresAt)) {
             "expiresAt $expiresAt is not in the future; pass the instant until which the approved data stays valid."
         }
         synchronized(runs) {
-            val run = writable(binding.runId, expectedVersion)
+            val run = writable(runId, expectedVersion)
             if (approvalId in run.approvals) {
-                throw ExecutionConflictException(binding.runId, ExecutionConflictReason.ApprovalExists, approvalId = approvalId)
+                throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExists, approvalId = approvalId)
             }
             check(run.approvals.size < maxApprovalsPerRun) {
-                "Run '${binding.runId}' already has maxApprovalsPerRun ($maxApprovalsPerRun) approvals. Raise maxApprovalsPerRun."
+                "Run '$runId' already has maxApprovalsPerRun ($maxApprovalsPerRun) approvals. Raise maxApprovalsPerRun."
             }
             val next = expectedVersion + 1
             run.approvals[approvalId] = StoredApproval(approvalId, binding, expiresAt, ApprovalState.Pending)

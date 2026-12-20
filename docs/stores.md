@@ -186,11 +186,12 @@ the version that recorded it; a different result conflicts.
 
 ### Approvals
 
-`requestApproval(approvalId, binding, expiresAt, version)` records a
-pending approval. `ApprovalBinding` names exactly what it allows: the
-run, the step, the tool, `canonicalArgumentsHash(arguments)`, the
-principal, the tenant and a domain version, such as the version of
-the quote the approver saw.
+`requestApproval(runId, approvalId, binding, expiresAt, version)`
+records a pending approval. `ApprovalBinding` names exactly what it
+allows: the run, the step, the tool, `canonicalArgumentsHash(arguments)`,
+the principal, the tenant and a domain version, such as the version of
+the quote the approver saw. A binding for another run than `runId`
+throws `IllegalArgumentException`.
 
 - `decideApproval(runId, approvalId, approved, decidedBy)` is a
   compare-and-set on the pending approval: of two approvers exactly

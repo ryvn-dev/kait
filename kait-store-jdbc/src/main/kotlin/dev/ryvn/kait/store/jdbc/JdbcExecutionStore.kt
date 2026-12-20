@@ -221,6 +221,7 @@ public class JdbcExecutionStore(
         changeStep(runId, step, StepChange.Fail, error, expectedVersion)
 
     override suspend fun requestApproval(
+        runId: String,
         approvalId: String,
         binding: ApprovalBinding,
         expiresAt: Instant,
@@ -228,6 +229,9 @@ public class JdbcExecutionStore(
     ): Long {
         requireRecordedVersion(expectedVersion)
         require(approvalId.isNotBlank()) { "approvalId must not be blank; pass a new unique id such as a UUID." }
+        require(runId == binding.runId) {
+            "binding.runId '${binding.runId}' is not runId '$runId'; build the ApprovalBinding for the run that requests the approval."
+        }
         require(clock.instant().isBefore(expiresAt)) {
             "expiresAt $expiresAt is not in the future; pass the instant until which the approved data stays valid."
         }
@@ -235,11 +239,11 @@ public class JdbcExecutionStore(
         val next = expectedVersion + 1
         return withContext(dispatcher) {
             transaction { connection ->
-                if (connection.update(bumpRunSql, next, binding.runId, expectedVersion) != 1) {
-                    throw runConflict(connection, binding.runId, expectedVersion)
+                if (connection.update(bumpRunSql, next, runId, expectedVersion) != 1) {
+                    throw runConflict(connection, runId, expectedVersion)
                 }
-                if (connection.update(insertApprovalSql, binding.runId, approvalId, payload) != 1) {
-                    throw ExecutionConflictException(binding.runId, ExecutionConflictReason.ApprovalExists, approvalId = approvalId)
+                if (connection.update(insertApprovalSql, runId, approvalId, payload) != 1) {
+                    throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExists, approvalId = approvalId)
                 }
                 next
             }

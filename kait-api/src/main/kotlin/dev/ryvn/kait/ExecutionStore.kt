@@ -56,8 +56,12 @@ public interface ExecutionStore {
     /** Records that [step] failed with no effect, as confirmed by the application, and returns the new version; an identical error already recorded returns the version that recorded it. */
     public suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long
 
-    /** Records a pending approval [approvalId] for [binding] that expires at [expiresAt] and returns the new run version. */
+    /**
+     * Records a pending approval [approvalId] on run [runId] for [binding] that expires at [expiresAt] and returns the
+     * new run version; a [binding] for another run throws IllegalArgumentException.
+     */
     public suspend fun requestApproval(
+        runId: String,
         approvalId: String,
         binding: ApprovalBinding,
         expiresAt: Instant,

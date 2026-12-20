@@ -52,11 +52,11 @@ class InMemoryExecutionStoreBoundsTest {
         val created = store.saveRun("r1", RunStatus.Running, state, RunSnapshot.NO_VERSION)
         val started = store.startStep("r1", StepKey("a", 1), state, created)
         val binding = ApprovalBinding("r1", StepKey("a", 1), "book", "sha256:0", "alice", "acme", "v1")
-        val requested = store.requestApproval("ap-1", binding, Instant.now().plusSeconds(600), started)
+        val requested = store.requestApproval("r1", "ap-1", binding, Instant.now().plusSeconds(600), started)
 
         assertFailsWith<IllegalStateException> { store.startStep("r1", StepKey("b", 1), state, requested) }
         assertFailsWith<IllegalStateException> {
-            store.requestApproval("ap-2", binding, Instant.now().plusSeconds(600), requested)
+            store.requestApproval("r1", "ap-2", binding, Instant.now().plusSeconds(600), requested)
         }
 
         assertEquals(requested, store.loadRun("r1")!!.run.version)

@@ -54,7 +54,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
     fun `stored payloads are versioned json envelopes that name no Kait class`(): Unit = runBlocking {
         var version = jdbcStore.saveRun("r1", RunStatus.Running, buildJsonObject { put("label", "x") }, RunSnapshot.NO_VERSION)
         version = jdbcStore.startStep("r1", StepKey("book", 2), JsonPrimitive("intent"), version)
-        jdbcStore.requestApproval("ap-1", binding("r1"), Instant.now().plusSeconds(600), version)
+        jdbcStore.requestApproval("r1", "ap-1", binding("r1"), Instant.now().plusSeconds(600), version)
 
         val payloads = listOf(
             raw("SELECT status, payload FROM ${tablePrefix}runs WHERE run_id = 'r1'"),

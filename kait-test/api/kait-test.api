@@ -15,6 +15,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun a store reopened over the same storage resumes a run whose third step has an unknown outcome ()V
 	public final fun an approval id already used in the run conflicts ()V
 	public final fun an approval request at a stale version conflicts ()V
+	public final fun an approval whose binding names another run is rejected without touching either run ()V
 	public final fun an unknown outcome is reconciled by recording what the application confirmed ()V
 	public final fun approving after expiry fails and the approval stays expired ()V
 	public final fun approving records who decided and permits exactly the bound call until expiry ()V

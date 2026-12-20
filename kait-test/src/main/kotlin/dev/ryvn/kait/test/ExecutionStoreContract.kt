@@ -113,7 +113,7 @@ public abstract class ExecutionStoreContract {
         val waiting = store.saveRun(RUN, RunStatus.Waiting, state("waiting"), created)
         val started = store.startStep(RUN, book, intent, waiting)
         val completed = store.completeStep(RUN, book, result, started)
-        val requested = store.requestApproval("ap-1", binding, inTenMinutes(), completed)
+        val requested = store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), completed)
 
         assertEquals(listOf(created, waiting, started, completed, requested), listOf(created, waiting, started, completed, requested).sorted().distinct())
         assertEquals(RunSnapshot(RUN, requested, RunStatus.Waiting, state("waiting")), store.loadRun(RUN)!!.run)
@@ -168,7 +168,7 @@ public abstract class ExecutionStoreContract {
             conflictOf { store.saveRun(RUN, RunStatus.Running, state("recreate"), RunSnapshot.NO_VERSION) },
             conflictOf { store.startStep(RUN, search, intent, finished) },
             conflictOf { store.failStep(RUN, book, error, finished) },
-            conflictOf { store.requestApproval("ap-1", binding, inTenMinutes(), finished) },
+            conflictOf { store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), finished) },
         )
 
         refusals.forEach { assertEquals(ExecutionConflictReason.RunFinished, it.reason, it.message) }
@@ -184,8 +184,8 @@ public abstract class ExecutionStoreContract {
         rejects { store.saveRun(RUN, RunStatus.Running, state("x"), -1) }
         rejects { store.startStep(RUN, book, intent, RunSnapshot.NO_VERSION) }
         rejects { store.completeStep(RUN, book, result, -1) }
-        rejects { store.requestApproval("ap-1", binding, inTenMinutes(), RunSnapshot.NO_VERSION) }
-        rejects { store.requestApproval("ap-1", binding, clock.instant(), version) }
+        rejects { store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), RunSnapshot.NO_VERSION) }
+        rejects { store.requestApproval(RUN, "ap-1", binding, clock.instant(), version) }
         rejects { store.listResumableRuns(0) }
 
         assertEquals(StoredRun(RunSnapshot(RUN, version, RunStatus.Running, state("created")), emptyList(), emptyList()), store.loadRun(RUN))
@@ -359,7 +359,7 @@ public abstract class ExecutionStoreContract {
         val created = newRun()
         val expiresAt = inTenMinutes()
 
-        val requested = store.requestApproval("ap-1", binding, expiresAt, created)
+        val requested = store.requestApproval(RUN, "ap-1", binding, expiresAt, created)
 
         val expected = ApprovalRecord("ap-1", binding, expiresAt, ApprovalState.Pending, null, null)
         assertTrue(requested > created)
@@ -371,9 +371,9 @@ public abstract class ExecutionStoreContract {
 
     @Test
     public fun `an approval id already used in the run conflicts`(): Unit = runBlocking {
-        val requested = store.requestApproval("ap-1", binding, inTenMinutes(), newRun())
+        val requested = store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
 
-        val conflict = conflictOf { store.requestApproval("ap-1", binding.copy(domainVersion = "quote-7@4"), inTenMinutes(), requested) }
+        val conflict = conflictOf { store.requestApproval(RUN, "ap-1", binding.copy(domainVersion = "quote-7@4"), inTenMinutes(), requested) }
 
         assertEquals(ExecutionConflictReason.ApprovalExists, conflict.reason)
         assertEquals("ap-1", conflict.approvalId)
@@ -386,16 +386,30 @@ public abstract class ExecutionStoreContract {
         val created = newRun()
         store.saveRun(RUN, RunStatus.Running, state("moved on"), created)
 
-        val conflict = conflictOf { store.requestApproval("ap-1", binding, inTenMinutes(), created) }
+        val conflict = conflictOf { store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), created) }
 
         assertEquals(ExecutionConflictReason.StaleVersion, conflict.reason)
         assertNull(store.loadApproval(RUN, "ap-1"))
     }
 
     @Test
+    public fun `an approval whose binding names another run is rejected without touching either run`(): Unit = runBlocking {
+        val created = newRun()
+        val other = store.saveRun("another-run", RunStatus.Running, state("other"), RunSnapshot.NO_VERSION)
+
+        rejects { store.requestApproval("another-run", "ap-1", binding, inTenMinutes(), other) }
+        rejects { store.requestApproval(RUN, "ap-1", binding.copy(runId = "another-run"), inTenMinutes(), created) }
+
+        assertNull(store.loadApproval(RUN, "ap-1"))
+        assertNull(store.loadApproval("another-run", "ap-1"))
+        assertEquals(created, store.loadRun(RUN)!!.run.version)
+        assertEquals(other, store.loadRun("another-run")!!.run.version)
+    }
+
+    @Test
     public fun `approving records who decided and permits exactly the bound call until expiry`(): Unit = runBlocking {
         val expiresAt = inTenMinutes()
-        val requested = store.requestApproval("ap-1", binding, expiresAt, newRun())
+        val requested = store.requestApproval(RUN, "ap-1", binding, expiresAt, newRun())
         clock.advance(Duration.ofMinutes(2))
         val decidedAt = clock.instant()
 
@@ -420,7 +434,7 @@ public abstract class ExecutionStoreContract {
 
     @Test
     public fun `a decided approval cannot be decided again`(): Unit = runBlocking {
-        store.requestApproval("ap-1", binding, inTenMinutes(), newRun())
+        store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
         val denied = store.decideApproval(RUN, "ap-1", approved = false, decidedBy = "alice")
 
         val approveAfterDeny = conflictOf { store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "mallory") }
@@ -438,7 +452,7 @@ public abstract class ExecutionStoreContract {
     @Test
     public fun `approving after expiry fails and the approval stays expired`(): Unit = runBlocking {
         val expiresAt = inTenMinutes()
-        store.requestApproval("ap-1", binding, expiresAt, newRun())
+        store.requestApproval(RUN, "ap-1", binding, expiresAt, newRun())
         clock.set(expiresAt)
         assertEquals(ApprovalState.Expired, store.loadApproval(RUN, "ap-1")!!.state)
 
@@ -455,7 +469,7 @@ public abstract class ExecutionStoreContract {
 
     @Test
     public fun `deciding an unknown approval returns null`(): Unit = runBlocking {
-        store.requestApproval("ap-1", binding, inTenMinutes(), newRun())
+        store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
 
         assertNull(store.decideApproval(RUN, "missing", approved = true, decidedBy = "alice"))
         assertNull(store.decideApproval("another-run", "ap-1", approved = true, decidedBy = "alice"))
@@ -554,7 +568,7 @@ public abstract class ExecutionStoreContract {
 
     @Test
     public fun `concurrent approvers on two store instances - exactly one decision wins`(): Unit = runBlocking {
-        store.requestApproval("ap-1", binding, inTenMinutes(), newRun())
+        store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
 
         val outcomes = race { writer, store ->
             store.decideApproval(RUN, "ap-1", approved = writer % 2 == 0, decidedBy = "approver-$writer")!!

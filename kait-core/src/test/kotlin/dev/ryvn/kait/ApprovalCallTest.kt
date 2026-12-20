@@ -156,6 +156,7 @@ class ApprovalCallTest {
     fun `a crash between saving the run as waiting and recording the approval requests that approval on resume`() = runTest {
         val failing = object : ExecutionStore by store {
             override suspend fun requestApproval(
+                runId: String,
                 approvalId: String,
                 binding: ApprovalBinding,
                 expiresAt: Instant,

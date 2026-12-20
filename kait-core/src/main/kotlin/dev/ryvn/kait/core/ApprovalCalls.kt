@@ -138,7 +138,7 @@ internal class ApprovalCalls(
                         )
                     }
                 }
-                state.version = state.store.requestApproval(requested, binding, expiresAt, state.version)
+                state.version = state.store.requestApproval(binding.runId, requested, binding, expiresAt, state.version)
                 Decision.Wait(ApprovalRecord(requested, binding, expiresAt, ApprovalState.Pending, null, null))
             }
         }
