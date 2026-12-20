@@ -331,6 +331,7 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E131 | Run registry full of unfinished runs; this run not started, retry after one finishes (`RunCapacityException`, experimental, outcome `BudgetExceeded`) |
   | KAIT-E132 | Durable step's recorded result is not `{"v":1,"result":...}` or does not decode with the step's serializer; not returned and the step not run again, correct the record (`KaitConfigurationException`, experimental) |
   | KAIT-E133 | Durable step's record is bound to other input than this call's `boundTo`, or has no binding (an earlier alpha's or a hand-written record); the block not run and no recorded result returned, use a new step id, version or run id for new input (`KaitConfigurationException`, experimental) |
+  | KAIT-E134 | `ToolAdmission.Admitted.execute` called a second time; the handler not run again, call `Tool.admit` again to retry (`KaitConfigurationException`, experimental) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry with `idempotencyKey = RepeatIsNewWrite` |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost |

@@ -1358,7 +1358,7 @@ internal class LoopAgent<C>(
             if (!operation.startHandler()) throw moreThanOnce()
             if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
             val produced = try {
-                ToolResult(call.id, executeWithRetry(gate, approval.admitted))
+                ToolResult(call.id, executeWithRetry(gate, approval.admitted) { tool.admit(approval.admitted.arguments, context) })
             } catch (e: CancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
                 if (tool.writes) {
@@ -1533,18 +1533,26 @@ internal class LoopAgent<C>(
      * and fatal JVM errors are never retried. A write that ends in anything other than a [ToolException]
      * is [UnknownToolOutcomeException] (KAIT-E123): it started, so it may have taken effect.
      */
+    /**
+     * Runs [admitted] and, under the tool's transient retry policy, retries it. An admission runs once, so each retry
+     * is admitted again by [readmit], which runs the tool's allow check again: a retry it denies is not run, and ends
+     * the call with that denial, or Unknown for a write whose earlier attempt may have landed. Every attempt gets the
+     * gate's idempotency key.
+     */
     private suspend fun executeWithRetry(
         request: ToolCallRequest,
         admitted: ToolAdmission.Admitted,
+        readmit: suspend () -> ToolAdmission,
     ): String {
         val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
             ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
         var attempt = 0
         var mayHaveLanded = false
+        var current = admitted
         while (true) {
             attempt++
             try {
-                return admitted.execute(request.idempotencyKey)
+                return current.execute(request.idempotencyKey)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: UnknownToolOutcomeException) {
@@ -1563,6 +1571,15 @@ internal class LoopAgent<C>(
                 }
                 if (e !is ToolException) mayHaveLanded = true
                 delay(policy.initialBackoff * attempt)
+                current = when (val again = readmit()) {
+                    is ToolAdmission.Admitted -> again
+                    is ToolAdmission.Denied -> {
+                        if (request.tool.writes && mayHaveLanded) {
+                            throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = again.error)
+                        }
+                        throw again.error
+                    }
+                }
             }
         }
     }

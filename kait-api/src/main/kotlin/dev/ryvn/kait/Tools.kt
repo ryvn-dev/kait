@@ -194,11 +194,25 @@ public sealed interface ToolAdmission {
         public val declaredIdempotencyKey: String?,
         private val run: suspend (String) -> String,
     ) : ToolAdmission {
-        /** Runs the handler with [idempotencyKey]; may be called again to retry. */
+        private val used = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        /**
+         * Runs the handler with [idempotencyKey], once: a second call throws [KaitConfigurationException] KAIT-E134
+         * and does not run it, so authority admitted once cannot run again after it was revoked. To retry, call
+         * [Tool.admit] again, which runs the allow check again, and execute the new admission with the same key.
+         */
         public suspend fun execute(idempotencyKey: String): String {
             require(idempotencyKey.isNotBlank()) {
                 "ToolAdmission.Admitted.execute needs a non-blank idempotency key; pass " +
                     "declaredIdempotencyKey when present, otherwise a stable id for this call."
+            }
+            if (!used.compareAndSet(false, true)) {
+                throw KaitConfigurationException(
+                    "KAIT-E134",
+                    "This tool admission was already executed, so the handler was not run again. An admission runs " +
+                        "once; to retry, call Tool.admit again, which checks the call again, and execute the new " +
+                        "admission with the same idempotency key.",
+                )
             }
             return run(idempotencyKey)
         }

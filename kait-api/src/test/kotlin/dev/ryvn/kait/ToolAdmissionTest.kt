@@ -180,10 +180,10 @@ class ToolAdmissionTest {
         assertEquals("order-1", admitted.declaredIdempotencyKey)
         assertEquals(arguments, admitted.arguments)
         assertEquals("paid by ok", admitted.execute(admitted.declaredIdempotencyKey!!))
-        assertEquals("paid by ok", admitted.execute("retry-key"))
-        assertEquals(listOf("order-1", "retry-key"), keys)
+        assertEquals("KAIT-E134", assertFailsWith<KaitConfigurationException> { admitted.execute("retry-key") }.code)
+        assertEquals(listOf("order-1"), keys)
         assertFailsWith<IllegalArgumentException> { admitted.execute(" ") }
-        assertEquals(2, keys.size)
+        assertEquals(1, keys.size)
     }
 
     @Test

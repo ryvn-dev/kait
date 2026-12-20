@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 85 |
 
-Sections B, C and D share `kait-core/src/test` (738 tests)
+Sections B, C and D share `kait-core/src/test` (741 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 58 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1546 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1549 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -91,6 +91,10 @@ behaviour coverage, not scenario closure.
   included, one at a time under the root run id in one gapless
   sequence, and no terminal event; nested runs send it nothing.
 - C: denials never execute; malformed tool arguments never execute;
+  a tool admission runs its handler once and a second execute fails
+  with KAIT-E134, and a retry is admitted again, so an allow check
+  that denies stops the retries (`SingleUseAdmissionTest`,
+  `ToolAdmissionTest`);
   writes run serially unless declared parallel; a started write whose
   outcome is unknown is reported as unknown, never as rolled back;
   `wrapToolCall` middleware may change a call's text but not the

@@ -100,6 +100,16 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- Experimental `ToolAdmission.Admitted.execute` runs the handler
+  once: a second call throws `KaitConfigurationException` KAIT-E134
+  and does not run it, so authority admitted once can no longer run
+  again after it was revoked. To retry, call `Tool.admit` again and
+  execute the new admission with the same key. The runtime does so
+  for a tool's transient retry policy, so a tool's allow check now
+  runs again before every retry attempt; a retry it denies is not run,
+  and the call ends `Rejected` with that denial, or `Unknown` for a
+  write whose earlier attempt may have landed. Every attempt keeps
+  the gate's idempotency key.
 - An approval's expiry is checked at one time, the execution store's
   clock, both when it is decided and when `callAfterApproval` uses
   it. Experimental `ExecutionStore` gains `now()`, the store's time,
