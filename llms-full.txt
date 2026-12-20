@@ -378,9 +378,11 @@ suspend to ask a person; the wait counts against the invoke timeout.
 Not human-in-the-loop pause/resume.
 
 listenerMiddleware(AgentListener<C>): onRunStart, onModelCall
-(ModelCallRecord: step, duration, usage, finishReason,
-toolCallCount, error, attempts incl. retries), onToolCall (ToolCallRecord), onRunEnd
-(RunSummary with RunEnd Completed/Failed/Cancelled, also on failure). Observes only; callbacks run inline.
+(ModelCallRecord: runId, step, duration, usage, finishReason,
+toolCallCount, error, attempts incl. retries), onToolCall (ToolCallRecord:
+runId, name, toolCallId, duration, isError, outcome, error), onRunEnd
+(RunSummary: runId, steps, usage, RunEnd Completed/Failed/Cancelled, also on failure). Every record carries the
+runId, so concurrent runs can be told apart. Observes only; callbacks run inline.
 One record per model call; built-in retries run inside it. A
 listener failure goes to onListenerError and never changes the run
 (on a failed call it is also added as suppressed) unless

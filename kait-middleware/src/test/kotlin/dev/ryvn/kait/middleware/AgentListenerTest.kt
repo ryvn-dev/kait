@@ -9,6 +9,9 @@ import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
@@ -80,20 +83,72 @@ class AgentListenerTest {
             tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
             middleware { use(listenerMiddleware(recorder, testTimeSource)) }
         }
-        agent.invoke("go")
+        val runId = agent.invoke("go").runId
+        assertTrue(runId.isNotBlank())
         assertEquals(
             listOf(
                 "start",
-                ModelCallRecord(0, Duration.ZERO, Usage(10, 5), FinishReason.ToolCalls, 1, null, attempts = 1),
-                ToolCallRecord("lookup", "call_1", Duration.ZERO, isError = false, error = null),
-                ModelCallRecord(1, Duration.ZERO, Usage(10, 5), FinishReason.Stop, 0, null, attempts = 1),
+                ModelCallRecord(runId, 0, Duration.ZERO, Usage(10, 5), FinishReason.ToolCalls, 1, null, attempts = 1),
+                ToolCallRecord(
+                    runId, "lookup", "call_1", Duration.ZERO,
+                    isError = false, outcome = ToolCallOutcome.Completed, error = null,
+                ),
+                ModelCallRecord(runId, 1, Duration.ZERO, Usage(10, 5), FinishReason.Stop, 0, null, attempts = 1),
             ),
             recorder.events.dropLast(1),
         )
         val summary = recorder.events.last() as RunSummary
+        assertEquals(runId, summary.runId)
         assertEquals(1, summary.steps)
         assertEquals(Usage(20, 10), summary.usage)
         assertTrue(summary.end is RunEnd.Completed)
+    }
+
+    @Test
+    fun `tool records carry the outcome and every record carries the run id`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.ToolCallStep(name = "lookup", arguments = city, id = "call_1"),
+                FakeStep.ToolCallStep(name = "broken", arguments = city, id = "call_2"),
+                FakeStep.ToolCallStep(name = "book", arguments = city, id = "call_3"),
+                FakeStep.reply("Done."),
+            )
+            tools {
+                readTool<CityInput>("lookup", "Lookup") { "pong" }
+                readTool<CityInput>("broken", "Broken") { error("down") }
+                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }) { error("connection lost") }
+            }
+            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+        }
+        val result = agent.invoke("go")
+        assertEquals(
+            listOf(ToolCallOutcome.Completed, ToolCallOutcome.Failed, ToolCallOutcome.Unknown),
+            recorder.toolCalls().map { it.outcome },
+        )
+        assertEquals(listOf(false, true, true), recorder.toolCalls().map { it.isError })
+        val runIds = recorder.modelCalls().map { it.runId } +
+            recorder.toolCalls().map { it.runId } +
+            (recorder.events.last() as RunSummary).runId
+        assertEquals(setOf(result.runId), runIds.toSet())
+    }
+
+    @Test
+    fun `a tool that throws is recorded with the outcome of its exception`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.ToolCallStep(name = "book", arguments = city, id = "call_1"))
+            throwOnToolError = true
+            tools {
+                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }) { error("connection lost") }
+            }
+            middleware { use(listenerMiddleware(recorder, testTimeSource)) }
+        }
+        assertFailsWith<UnknownToolOutcomeException> { agent.invoke("go") }
+        val record = recorder.toolCalls().single()
+        assertEquals(ToolCallOutcome.Unknown, record.outcome)
+        assertIs<UnknownToolOutcomeException>(record.error)
+        assertTrue(record.runId.isNotBlank())
     }
 
     @Test
@@ -232,12 +287,20 @@ class AgentListenerTest {
         return Observed(result, checkpointer.load("t1"), before.events.toList(), after.events.toList())
     }
 
+    /** Blanks the per-run ids so records of two runs compare; each run's ids are checked where it is recorded. */
     private fun normalized(events: List<Any>): List<Any> = events.map { event ->
-        val end = (event as? RunSummary)?.end
-        if (event is RunSummary && end is RunEnd.Completed) {
-            RunSummary(event.steps, event.usage, RunEnd.Completed(end.result.withRunId("")))
-        } else {
-            event
+        when (event) {
+            is RunSummary -> {
+                val end = event.end
+                RunSummary("", event.steps, event.usage, if (end is RunEnd.Completed) RunEnd.Completed(end.result.withRunId("")) else end)
+            }
+            is ModelCallRecord -> ModelCallRecord(
+                "", event.step, event.duration, event.usage, event.finishReason, event.toolCallCount, event.error, event.attempts,
+            )
+            is ToolCallRecord -> ToolCallRecord(
+                "", event.name, event.toolCallId, event.duration, event.isError, event.outcome, event.error,
+            )
+            else -> event
         }
     }
 

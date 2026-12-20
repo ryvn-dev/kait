@@ -412,7 +412,10 @@ val agent = createAgent {
 `AgentListener` has four no-op callbacks: `onRunStart`,
 `onModelCall`, `onToolCall`, and `onRunEnd`, which also runs when the
 run fails; `RunSummary.end` is `RunEnd.Completed`, `Failed(error)`,
-or `Cancelled`. Middleware `afterAgent { state, end, context -> ... }` sees
+or `Cancelled`. Every record carries the `runId`, so records of
+concurrent runs can be told apart, and `ToolCallRecord.outcome` says
+how a tool call ended (`Completed`, `Failed`, `Rejected`, `Cancelled`
+or `Unknown`). Middleware `afterAgent { state, end, context -> ... }` sees
 the same `RunEnd`; state replacements are adopted only on completion. Each model call is recorded once, with its duration, usage,
 and error. The built-in retries run inside that call: an attempt that
 fails and is retried successfully is not recorded on its own;

@@ -7,8 +7,11 @@ import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RunEnd
+import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
+import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -35,6 +38,8 @@ public interface AgentListener<in C> {
 
 /** One model call as seen by [AgentListener.onModelCall]; on failure [usage] and [finishReason] are null and [error] is set. */
 public class ModelCallRecord internal constructor(
+    /** Id of the run that made this call; empty outside a Kait run. */
+    public val runId: String,
     /** Zero-based agent step of this model call. */
     public val step: Int,
     /** Wall time of the call as wrapped by this middleware, measured with the middleware's time source. */
@@ -52,6 +57,7 @@ public class ModelCallRecord internal constructor(
 ) {
     override fun equals(other: Any?): Boolean =
         other is ModelCallRecord &&
+            runId == other.runId &&
             step == other.step &&
             duration == other.duration &&
             usage == other.usage &&
@@ -61,15 +67,17 @@ public class ModelCallRecord internal constructor(
             attempts == other.attempts
 
     override fun hashCode(): Int =
-        listOf(step, duration, usage, finishReason, toolCallCount, error, attempts).hashCode()
+        listOf(runId, step, duration, usage, finishReason, toolCallCount, error, attempts).hashCode()
 
     override fun toString(): String =
-        "ModelCallRecord(step=$step, duration=$duration, usage=$usage, finishReason=$finishReason, " +
+        "ModelCallRecord(runId=$runId, step=$step, duration=$duration, usage=$usage, finishReason=$finishReason, " +
             "toolCallCount=$toolCallCount, error=$error, attempts=$attempts)"
 }
 
 /** One tool call as seen by [AgentListener.onToolCall]. */
 public class ToolCallRecord internal constructor(
+    /** Id of the run that made this call; empty outside a Kait run. */
+    public val runId: String,
     /** Registered tool name. */
     public val name: String,
     /** Provider-assigned id of the tool call. */
@@ -78,25 +86,35 @@ public class ToolCallRecord internal constructor(
     public val duration: Duration,
     /** True when the tool returned an error result or threw. */
     public val isError: Boolean,
+    /**
+     * How the call ended: the returned result's outcome, or for a thrown [error] `Unknown`
+     * ([UnknownToolOutcomeException]), `Rejected` ([ToolDeniedException]) or `Failed`.
+     */
+    public val outcome: ToolCallOutcome,
     /** Exception the tool threw, or null when it returned a result (even an error result). */
     public val error: Throwable?,
 ) {
     override fun equals(other: Any?): Boolean =
         other is ToolCallRecord &&
+            runId == other.runId &&
             name == other.name &&
             toolCallId == other.toolCallId &&
             duration == other.duration &&
             isError == other.isError &&
+            outcome == other.outcome &&
             error == other.error
 
-    override fun hashCode(): Int = listOf(name, toolCallId, duration, isError, error).hashCode()
+    override fun hashCode(): Int = listOf(runId, name, toolCallId, duration, isError, outcome, error).hashCode()
 
     override fun toString(): String =
-        "ToolCallRecord(name=$name, toolCallId=$toolCallId, duration=$duration, isError=$isError, error=$error)"
+        "ToolCallRecord(runId=$runId, name=$name, toolCallId=$toolCallId, duration=$duration, isError=$isError, " +
+            "outcome=$outcome, error=$error)"
 }
 
 /** End-of-run totals passed to [AgentListener.onRunEnd]. */
 public class RunSummary internal constructor(
+    /** Id of the run that ended; empty outside a Kait run. */
+    public val runId: String,
     /** Agent state's step when the run ended. */
     public val steps: Int,
     /** Cumulative token usage over the whole run. */
@@ -105,11 +123,11 @@ public class RunSummary internal constructor(
     public val end: RunEnd,
 ) {
     override fun equals(other: Any?): Boolean =
-        other is RunSummary && steps == other.steps && usage == other.usage && end == other.end
+        other is RunSummary && runId == other.runId && steps == other.steps && usage == other.usage && end == other.end
 
-    override fun hashCode(): Int = listOf(steps, usage, end).hashCode()
+    override fun hashCode(): Int = listOf(runId, steps, usage, end).hashCode()
 
-    override fun toString(): String = "RunSummary(steps=$steps, usage=$usage, end=$end)"
+    override fun toString(): String = "RunSummary(runId=$runId, steps=$steps, usage=$usage, end=$end)"
 }
 
 /** What [listenerMiddleware] does when a listener callback throws: `Continue` swallows it (after `onListenerError`), `Throw` propagates it. */
@@ -148,16 +166,17 @@ internal class ListenerMiddleware<C>(
             // A timeout (the run `timeout` or a wrapper's withTimeout) cut this call off: it failed and
             // still counts. Plain cancellation is not a failure and is not recorded.
             if (e is TimeoutCancellationException) {
-                val record = ModelCallRecord(request.step, start.elapsedNow(), null, null, 0, e, attemptsSince(attemptsBefore))
+                val record = ModelCallRecord(runId(), request.step, start.elapsedNow(), null, null, 0, e, attemptsSince(attemptsBefore))
                 deliverAfterFailure(e) { listener.onModelCall(record, context) }
             }
             throw e
         } catch (e: Exception) {
-            val record = ModelCallRecord(request.step, start.elapsedNow(), null, null, 0, e, attemptsSince(attemptsBefore))
+            val record = ModelCallRecord(runId(), request.step, start.elapsedNow(), null, null, 0, e, attemptsSince(attemptsBefore))
             deliverAfterFailure(e) { listener.onModelCall(record, context) }
             throw e
         }
         val record = ModelCallRecord(
+            runId = runId(),
             step = request.step,
             duration = start.elapsedNow(),
             usage = response.usage,
@@ -169,6 +188,8 @@ internal class ListenerMiddleware<C>(
         deliver { listener.onModelCall(record, context) }
         return response
     }
+
+    private suspend fun runId(): String = currentCoroutineContext()[KaitRun]?.id ?: ""
 
     private suspend fun attemptsSince(before: Int): Int =
         ((currentCoroutineContext()[KaitRun]?.providerAttemptCount() ?: before) - before)
@@ -185,21 +206,30 @@ internal class ListenerMiddleware<C>(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val record = ToolCallRecord(request.name, request.call.id, start.elapsedNow(), true, e)
+            val outcome = when (e) {
+                is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
+                is ToolDeniedException -> ToolCallOutcome.Rejected
+                else -> ToolCallOutcome.Failed
+            }
+            val record = ToolCallRecord(toolRunId(request), request.name, request.call.id, start.elapsedNow(), true, outcome, e)
             deliverAfterFailure(e) { listener.onToolCall(record, context) }
             throw e
         }
-        val record = ToolCallRecord(request.name, request.call.id, start.elapsedNow(), result.isError, null)
+        val record = ToolCallRecord(
+            toolRunId(request), request.name, request.call.id, start.elapsedNow(), result.isError, result.outcome, null,
+        )
         deliver { listener.onToolCall(record, context) }
         return result
     }
+
+    private suspend fun toolRunId(request: ToolCallRequest): String = request.runId.ifEmpty { runId() }
 
     override suspend fun afterAgent(
         state: AgentState,
         end: RunEnd,
         context: C,
     ): AgentState {
-        deliver { listener.onRunEnd(RunSummary(state.step, state.usage, end), context) }
+        deliver { listener.onRunEnd(RunSummary(runId(), state.step, state.usage, end), context) }
         return state
     }
 

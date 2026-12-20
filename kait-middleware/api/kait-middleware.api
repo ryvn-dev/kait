@@ -59,6 +59,7 @@ public final class dev/ryvn/kait/middleware/ModelCallRecord {
 	public final fun getDuration-UwyO8pc ()J
 	public final fun getError ()Ljava/lang/Throwable;
 	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
+	public final fun getRunId ()Ljava/lang/String;
 	public final fun getStep ()I
 	public final fun getToolCallCount ()I
 	public final fun getUsage ()Ldev/ryvn/kait/Usage;
@@ -69,6 +70,7 @@ public final class dev/ryvn/kait/middleware/ModelCallRecord {
 public final class dev/ryvn/kait/middleware/RunSummary {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Ldev/ryvn/kait/RunEnd;
+	public final fun getRunId ()Ljava/lang/String;
 	public final fun getSteps ()I
 	public final fun getUsage ()Ldev/ryvn/kait/Usage;
 	public fun hashCode ()I
@@ -85,6 +87,8 @@ public final class dev/ryvn/kait/middleware/ToolCallRecord {
 	public final fun getDuration-UwyO8pc ()J
 	public final fun getError ()Ljava/lang/Throwable;
 	public final fun getName ()Ljava/lang/String;
+	public final fun getOutcome ()Ldev/ryvn/kait/ToolCallOutcome;
+	public final fun getRunId ()Ljava/lang/String;
 	public final fun getToolCallId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public final fun isError ()Z
