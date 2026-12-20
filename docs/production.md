@@ -97,6 +97,13 @@ Ordering follows the convention you would expect: `before*` hooks run in
 registration order, `after*` hooks in reverse, and `wrap*` hooks nest with
 the first registered outermost.
 
+Tool retries happen inside the tool call, inside every `wrapToolCall`
+layer, so `toolTimeoutMiddleware` is an overall bound on the whole call
+including its retry attempts and backoff, wherever it is listed: no
+middleware ordering gives per-attempt timeouts today. A timed-out read
+ends as an error result and is not retried; a timed-out write ends
+`Unknown` (`ReadToolTimeoutRetryTest`).
+
 Usage accounting follows what the run actually spent. Every provider
 response behind a `wrapModelCall` counts, however many times the wrapper
 calls its handler, and usage a wrapper adds to the response it returns
@@ -465,7 +472,10 @@ tool called outside them, through `List<Tool>.asUnmanagedPort(...)`
 or a `ManagedTool` from `buildManaged` (as kait-mcp's export does),
 gets its own `allow` check and idempotency key but no
 `restrictTools` rule, and no middleware.
-A `writeTool` must pass `allow`, which receives the decoded input
+Argument decoding is lenient about scalar types: a JSON number or
+boolean sent for a string field reaches the handler as its text form,
+and a numeric string sent for a number field is parsed, so validate
+values that matter in the write check. A `writeTool` must pass `allow`, which receives the decoded input
 and the run context and returns `ToolDecision.Allow` or
 `ToolDecision.Deny(reason)`. A rule for every tool goes on the
 agent: `restrictTools("name") { request, context -> ToolDecision.Allow }`.
