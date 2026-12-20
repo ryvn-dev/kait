@@ -17,7 +17,11 @@ public sealed interface GuardrailResult {
     public data class Tripwire(public val reason: String) : GuardrailResult
 }
 
-/** Checks the latest user message with [check] before the run; a [GuardrailResult.Tripwire] throws `GuardrailTripwireException` (stage `Input`) and [name] must not be blank. */
+/**
+ * Checks the text of the latest user message with [check] before the run; content parts are not checked, and a run
+ * with no user message skips the check. A [GuardrailResult.Tripwire] throws [GuardrailTripwireException] (stage
+ * [GuardrailStage.Input]) before any model call; a blank [name] throws IllegalArgumentException.
+ */
 public fun <C> inputGuardrailMiddleware(
     name: String,
     check: suspend (String) -> GuardrailResult,
@@ -30,7 +34,8 @@ public fun <C> inputGuardrailMiddleware(
 ): AgentMiddleware<C> = InputGuardrailMiddleware(name, check)
 
 /**
- * Checks every final answer with [check]; responses that call tools are skipped.
+ * Checks every final answer with [check]; responses that call tools are skipped, and a blank [name] throws
+ * IllegalArgumentException.
  * A [GuardrailResult.Tripwire] throws [GuardrailTripwireException] (stage
  * [GuardrailStage.Output]) and is never retried; its message names the guardrail
  * and the reason, never the checked text.
@@ -39,7 +44,9 @@ public fun <C> inputGuardrailMiddleware(
  * after the response is complete, so by default its `Token` events were already
  * delivered and the flow throws instead of emitting `Completed`. Set
  * `streamOnlyAcceptedText = true` on the agent when a client must never see
- * blocked text: the text is then held until the check passes.
+ * blocked text: the text is then held until the check passes. That builder
+ * property is experimental, so setting it needs
+ * `@OptIn(ExperimentalKaitApi::class)`.
  */
 public fun <C> outputGuardrailMiddleware(
     name: String,

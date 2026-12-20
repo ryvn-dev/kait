@@ -23,8 +23,13 @@ private const val DEFAULT_SUMMARY_PROMPT: String =
 private const val SUMMARY_PREFIX: String = "Here is a summary of the conversation to date:\n\n"
 
 /**
- * Compacts history over [triggerTokens] with one call to [model], made through [KaitRun.callModel]: the
- * run's usage, budget, provider attempts, modelCallTimeout and retries apply to it.
+ * Compacts history before a model call once [estimator] (default `TokenEstimator.Approximate`) puts it at
+ * [triggerTokens] or more: the messages before the last [keepMessages] (default 20), cut at a user message, are
+ * replaced with one summary written by [model] from [summaryPrompt] (default: keep the user's goals, decisions,
+ * facts, tool results that still matter, and open questions). The summary call is made through the experimental
+ * [KaitRun.callModel], so the run's usage, budget, provider attempts, modelCallTimeout and retries apply to it; the
+ * middleware itself is stable and needs no opt-in. A [triggerTokens] or [keepMessages] of 0 or less, or a blank
+ * [summaryPrompt], throws IllegalArgumentException; an empty summary throws `ProviderException` (KAIT-E301).
  */
 public fun <C> summarizationMiddleware(
     model: ChatModel,
