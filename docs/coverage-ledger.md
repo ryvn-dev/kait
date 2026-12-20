@@ -187,5 +187,7 @@ becomes a fix; the test flips when the behaviour changes.
   real Koog executor: they use `FakeModel`, Ktor's test host and mock
   engine, scripted transports and a scripted executor.
 - PostgreSQL store contracts are assumption-skipped without
-  `KAIT_TEST_POSTGRES_URL`; the release gate runs them in Docker
-  (RELEASING.md), so a green local run does not prove them.
+  `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker gates of
+  RELEASING.md step 3, so a green local run does not prove them; the
+  Central upload runs them first (`requirePostgresSuite`, step 7) and
+  stops when any was skipped.

@@ -176,7 +176,7 @@ configure(subprojects.filter { it.path in publishedModules }) {
         it.name == "publishToMavenCentral" || it.name == "publishAndReleaseToMavenCentral" ||
             it.name.endsWith("ToMavenCentralRepository")
     }.configureEach {
-        dependsOn(":releaseGuard")
+        dependsOn(":releaseGuard", ":requirePostgresSuite")
     }
 }
 
@@ -400,6 +400,37 @@ tasks.register<JavaExec>("releaseGuard") {
     args(version.toString())
     workingDir = rootDir
     outputs.upToDateWhen { false }
+}
+
+tasks.register("requirePostgresSuite") {
+    group = "publishing"
+    description = "Runs the kait-store-jdbc tests and fails unless its PostgreSQL tests ran with none skipped (KAIT_TEST_POSTGRES_URL set); every Central upload task runs it first. Not part of preflight."
+    dependsOn(":kait-store-jdbc:test")
+    val results = project(":kait-store-jdbc").layout.buildDirectory.dir("test-results/test")
+    val databaseUrl = providers.environmentVariable("KAIT_TEST_POSTGRES_URL")
+    outputs.upToDateWhen { false }
+    doLast {
+        val fix = "Nothing was uploaded. Start PostgreSQL, set KAIT_TEST_POSTGRES_URL in this shell to its JDBC URL " +
+            "with credentials, and run the upload again (RELEASING.md step 7)."
+        if (databaseUrl.orNull.isNullOrBlank()) {
+            throw GradleException("KAIT_TEST_POSTGRES_URL is not set, so the kait-store-jdbc PostgreSQL tests were skipped. $fix")
+        }
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }
+        val suites = results.get().asFile
+            .listFiles { file -> file.name.startsWith("TEST-dev.ryvn.kait.store.jdbc.Postgres") && file.name.endsWith(".xml") }
+            .orEmpty()
+            .map { factory.newDocumentBuilder().parse(it).documentElement }
+        val ran = suites.sumOf { it.getAttribute("tests").toInt() }
+        val skipped = suites.filter { it.getAttribute("skipped").toInt() > 0 }.map { it.getAttribute("name").substringAfterLast('.') }
+        if (ran == 0 || skipped.isNotEmpty()) {
+            val what = if (ran == 0) "no PostgreSQL test results" else "skipped PostgreSQL tests in ${skipped.joinToString()}"
+            throw GradleException("kait-store-jdbc reported $what, so the PostgreSQL suite did not run in full. $fix")
+        }
+        logger.lifecycle("PostgreSQL suite: $ran tests in ${suites.size} classes, none skipped.")
+    }
 }
 
 extra["publishedModuleDescriptions"] = publishedModules

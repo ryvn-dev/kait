@@ -271,7 +271,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    latest `v*` tag by semantic-version order (`0.1.0-alpha.1` <
    `0.1.0-alpha.2` < `0.1.0-beta.1` < `0.1.0`; no `-SNAPSHOT`). Its last
    line is the exact tag command for step 11. Every Central upload task
-   (step 7) runs it again first and stops when it fails. Steps 5 to 9,
+   (step 7) runs it again first, with `requirePostgresSuite`, and stops
+   when either fails. Steps 5 to 9,
    11 and 12 run in the repository checkout.
 5. Open a new terminal for the credentials, so they disappear when it
    closes, and `cd` to the repository root in it. PowerShell:
@@ -313,14 +314,33 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    `build/preflight-repo/io/github/ryvn-dev/` must now have a matching
    `.asc` file. Verify one: `gpg --verify <file>.pom.asc <file>.pom`.
 7. Upload to the Central Portal as a deployment that is not released
-   yet:
+   yet. The upload first runs the kait-store-jdbc tests and needs a
+   PostgreSQL database for them, so in the same terminal start one and
+   point the tests at it (Docker; stop it after the upload with
+   `docker stop kait-release-pg`):
+
+   ```
+   docker run -d --rm --name kait-release-pg -p 5432:5432 -e POSTGRES_USER=kait -e POSTGRES_PASSWORD=kait -e POSTGRES_DB=kait postgres:17
+   ```
+
+   PowerShell:
+   `$env:KAIT_TEST_POSTGRES_URL = "jdbc:postgresql://localhost:5432/kait?user=kait&password=kait"`;
+   macOS/Linux:
+   `export KAIT_TEST_POSTGRES_URL='jdbc:postgresql://localhost:5432/kait?user=kait&password=kait'`.
+   Then upload:
 
    ```
    gradlew.bat publishToMavenCentral
    ./gradlew publishToMavenCentral
    ```
 
-   The build runs `releaseGuard` first, then uploads the deployment
+   The build runs `releaseGuard` and `requirePostgresSuite` first.
+   `requirePostgresSuite` runs `:kait-store-jdbc:test` and stops the
+   upload unless `KAIT_TEST_POSTGRES_URL` is set and every
+   `Postgres*` test class reported results with none skipped; it
+   prints `PostgreSQL suite: <n> tests in <m> classes, none skipped.`
+   The everyday `preflight` and the gates in step 3 still skip those
+   tests without a database. Then the build uploads the deployment
    and waits until the Portal has validated it; it never releases it
    (`automaticRelease = false` in `build.gradle.kts`, which no Gradle
    property overrides).
