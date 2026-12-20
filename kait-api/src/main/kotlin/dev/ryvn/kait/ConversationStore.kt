@@ -27,8 +27,9 @@ public data class VersionedConversation(
 
 /**
  * Compare-and-set save rejected because the store holds [actualVersion], not [expectedVersion] (KAIT-E124); nothing
- * was saved and Kait never re-runs the turn. Stable, unlike the store: `invoke` with the default checkpointer throws
- * it, so callers can catch it by type without opt-in.
+ * was saved and Kait never re-runs the turn. When [actualVersion] is 0 and [expectedVersion] is not, the conversation
+ * is no longer stored (evicted, cleared or deleted after it was loaded), and the message says so. Stable, unlike the
+ * store: `invoke` with the default checkpointer throws it, so callers can catch it by type without opt-in.
  */
 public class ConversationVersionConflictException(
     /** Conversation whose save was rejected. */
@@ -38,10 +39,19 @@ public class ConversationVersionConflictException(
     /** Version found in the store when the save was rejected; 0 when nothing is stored. */
     public val actualVersion: Long,
 ) : KaitException(
-    "Conversation '$conversationId' is at version $actualVersion, not the expected version " +
-        "$expectedVersion: another writer saved first and this save was not applied. Reload the " +
-        "conversation and decide whether to apply this turn again; Kait does not re-run it, " +
-        "because its tools may already have run.",
+    versionConflictMessage(conversationId, expectedVersion, actualVersion),
     outcome = RunOutcome.CheckpointFailure,
     code = "KAIT-E124",
 )
+
+private fun versionConflictMessage(conversationId: String, expectedVersion: Long, actualVersion: Long): String {
+    val cause = if (actualVersion == 0L && expectedVersion != 0L) {
+        "Conversation '$conversationId' is no longer stored: it was evicted, cleared or deleted after version " +
+            "$expectedVersion was loaded, and this save was not applied."
+    } else {
+        "Conversation '$conversationId' is at version $actualVersion, not the expected version " +
+            "$expectedVersion: another writer saved first and this save was not applied."
+    }
+    return "$cause Reload the conversation and decide whether to apply this turn again; Kait does not re-run it, " +
+        "because its tools may already have run."
+}

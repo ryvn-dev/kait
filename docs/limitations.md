@@ -20,6 +20,13 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `ConversationStoreCheckpointer` with its `InMemoryConversationStore`
   in `kait-core`. The JDBC conversation store in `kait-store-jdbc` is
   experimental and unpublished.
+- `InMemoryCheckpointer` evicts the least recently used conversation
+  past `maxConversations` (default 1000), with its history. A run that
+  loaded a conversation that is then evicted or cleared fails its save
+  with KAIT-E124 (the message says it is no longer stored) and its turn
+  is lost; versions never repeat, so it cannot overwrite a turn saved
+  since (`InMemoryCheckpointerEvictionTest`). Size `maxConversations`
+  above the conversations active at once.
 - Every `Checkpointer` declares its `versioning`. Those two report
   the experimental `CompareAndSet`, so their saves are version-checked, also behind a
   wrapper that forwards `versioning` (`Checkpointer by inner` does).

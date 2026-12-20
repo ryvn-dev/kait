@@ -412,7 +412,11 @@ The default runtime in package `dev.ryvn.kait.core`.
   they are sequential.
 - `InMemoryCheckpointer`, bounded by `maxMessages` (default 100) and
   least-recently-used `maxConversations` (default 1000), with
-  version-checked saves.
+  version-checked saves. Its versions come from one counter and never
+  repeat, also after eviction or `clear`: a run whose conversation was
+  evicted or cleared after it loaded fails its save with KAIT-E124,
+  whose message says the conversation is no longer stored, and never
+  overwrites a turn saved since.
 - Experimental: `KaitRuntime`, `InMemoryConversationStore` with
   `ConversationStoreCheckpointer`, and `InMemoryExecutionStore`.
 

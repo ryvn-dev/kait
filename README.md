@@ -598,7 +598,8 @@ val result = agent.invoke("What's my name?", conversationId = "user-42") // reme
 
 `InMemoryCheckpointer` bounds memory with `maxMessages` per conversation
 (default 100, orphan tool results trimmed) and `maxConversations`
-(default 1000, least-recently-used eviction).
+(default 1000, least-recently-used eviction; a run whose conversation
+is evicted mid-run fails its save with KAIT-E124).
 
 Concurrent runs on the same `conversationId` are serialized per agent
 instance, so history stays coherent — including across a structured

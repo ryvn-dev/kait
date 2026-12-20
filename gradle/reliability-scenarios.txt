@@ -68,6 +68,7 @@ class dev.ryvn.kait.RetriedBookingIntentTest = retry
 class dev.ryvn.kait.UnknownWriteOutcomeTest = timeout
 class dev.ryvn.kait.mcp.McpReadOnlyClaimTest = approval/guardrail/budget
 class dev.ryvn.kait.ConversationVersionConflictTest = concurrency on one agent
+class dev.ryvn.kait.InMemoryCheckpointerEvictionTest = version conflict
 class dev.ryvn.kait.PendingApprovalResumeTest = approval/guardrail/budget
 class dev.ryvn.kait.RevokedAuthorityTest = approval/guardrail/budget
 class dev.ryvn.kait.ApprovalCallTest = approval/guardrail/budget
