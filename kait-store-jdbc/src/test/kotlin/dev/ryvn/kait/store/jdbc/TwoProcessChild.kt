@@ -97,8 +97,8 @@ internal fun twoProcessSource(dialect: JdbcDialect, sqliteFile: String): DataSou
 }
 
 /**
- * An agent whose write tools record an effect under the idempotency key Kait passes them: `book` declares no key,
- * `book_keyed` declares `booking:<room>`.
+ * An agent whose write tools record an effect under the idempotency key Kait passes them: `book` is declared with
+ * RepeatIsNewWrite, `book_keyed` derives `booking:<room>`.
  */
 internal fun bookingAgent(onBook: (room: String, key: String) -> Unit): SimpleAgent = createAgent {
     model = FakeModel(emptyList())

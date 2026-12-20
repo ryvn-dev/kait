@@ -339,7 +339,7 @@ class ToolRetryAndRefusalTest {
     }
 
     @Test
-    fun `a write without a declared key runs once and ends unknown`() = runTest {
+    fun `a RepeatIsNewWrite write runs once and ends unknown`() = runTest {
         var runs = 0
         val agent = createAgent {
             model = FakeModel.ofSteps(

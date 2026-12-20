@@ -139,7 +139,7 @@ class CurrentBehaviourCharacterizationTest {
     }
 
     @Test
-    fun `current behaviour - a retried invoke gets a new run id and so a new default key`() = runTest {
+    fun `current behaviour - a retried invoke gets a new run id and so a new RepeatIsNewWrite key`() = runTest {
         val keys = mutableListOf<String>()
         val agent = bookingAgent(
             keys,
