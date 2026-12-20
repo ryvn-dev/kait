@@ -63,6 +63,7 @@ class McpSchemaAndRemovalTest {
             override suspend fun callTool(
                 name: String,
                 arguments: JsonObject,
+                idempotencyKey: String?,
             ): CallToolResult = CallToolResult(
                 content = listOf(TextContent("booked")),
                 isError = false,
@@ -132,6 +133,7 @@ class McpSchemaAndRemovalTest {
             override suspend fun callTool(
                 name: String,
                 arguments: JsonObject,
+                idempotencyKey: String?,
             ): CallToolResult = throw IllegalStateException("unknown tool: $name")
         }
         val imported = mcpTools<Unit>(

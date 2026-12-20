@@ -264,9 +264,13 @@ Source only in this repository, not in the `kait` artifact. Built on
 the official MCP Kotlin SDK 0.16.0. `mcpTools(client, ...)` imports an
 MCP server's tools as Kait tools: a tool is read-only only when named
 in `readOnly` in code, and every other tool is a write that is denied
-unless `allow` approves the call. `Server.kaitTools(context) { }`
-exposes Kait tools on an MCP server, keeping each write tool's
-`allow` check.
+unless `allow` approves the call; an imported write sends its Kait
+idempotency key in the call's `_meta` under
+`dev.ryvn.kait/idempotencyKey`, a Kait convention a server may
+ignore. `Server.kaitTools(context) { }` exposes Kait tools on an MCP
+server, keeping each write tool's `allow` check; one fixed context
+serves every client, and an exception that is not a `KaitException`
+reaches the client only as `Tool '<name>' failed.`
 
 #### `kait-store-jdbc` (experimental, unpublished)
 

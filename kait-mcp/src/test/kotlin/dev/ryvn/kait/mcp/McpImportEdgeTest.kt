@@ -32,7 +32,7 @@ class McpImportEdgeTest {
 
         override suspend fun listTools(): List<McpTool> = tools
 
-        override suspend fun callTool(name: String, arguments: JsonObject): CallToolResult {
+        override suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult {
             calls += name
             return result
         }

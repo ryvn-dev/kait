@@ -2,6 +2,7 @@ package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -23,6 +24,7 @@ import kotlinx.serialization.json.put
 import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
@@ -35,7 +37,7 @@ class McpImportExportEdgeTest {
     ) : McpToolCaller {
         val calls = mutableListOf<Pair<String, JsonObject>>()
         override suspend fun listTools(): List<McpTool> = tools
-        override suspend fun callTool(name: String, arguments: JsonObject): CallToolResult {
+        override suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult {
             calls += name to arguments
             return result
         }
@@ -130,10 +132,10 @@ class McpImportExportEdgeTest {
     }
 
     @Test
-    fun `exported handler failure returns an MCP error result`() = runTest {
+    fun `exported handler failure returns a fixed MCP error result without the exception message`() = runTest {
         val server = server()
         server.kaitTools(Unit) {
-            readTool<EchoInput>("echo", "Echo") { throw IllegalStateException("backend down") }
+            readTool<EchoInput>("echo", "Echo") { throw IllegalStateException("backend down at db-7.internal:5432") }
         }
         val registered = server.tools.getValue("echo")
         val result = registered.handler(
@@ -141,6 +143,23 @@ class McpImportExportEdgeTest {
             CallToolRequest(CallToolRequestParams("echo", buildJsonObject { put("text", "x") })),
         )
         assertEquals(true, result.isError)
-        assertTrue("backend down" in (result.content.single() as TextContent).text)
+        val text = (result.content.single() as TextContent).text
+        assertEquals("Tool 'echo' failed.", text)
+        assertFalse("backend down" in text, text)
+    }
+
+    @Test
+    fun `exported tool failure a Kait tool throws on purpose keeps its message`() = runTest {
+        val server = server()
+        server.kaitTools(Unit) {
+            readTool<EchoInput>("echo", "Echo") { throw ToolException("echo", "text must not be empty") }
+        }
+        val registered = server.tools.getValue("echo")
+        val result = registered.handler(
+            connection(),
+            CallToolRequest(CallToolRequestParams("echo", buildJsonObject { put("text", "") })),
+        )
+        assertEquals(true, result.isError)
+        assertEquals("KAIT-E104: text must not be empty", (result.content.single() as TextContent).text)
     }
 }

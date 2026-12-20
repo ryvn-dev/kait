@@ -2,6 +2,7 @@ package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
@@ -14,6 +15,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequestParams
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.types.ListToolsRequest
 import io.modelcontextprotocol.kotlin.sdk.types.PaginatedRequestParams
+import io.modelcontextprotocol.kotlin.sdk.types.RequestMeta
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CancellationException
@@ -26,10 +28,13 @@ import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
 internal interface McpToolCaller {
     suspend fun listTools(): List<McpTool>
-    suspend fun callTool(name: String, arguments: JsonObject): CallToolResult
+    suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult
 }
 
 private const val MAX_TOOL_LIST_PAGES = 100
+
+/** Request `_meta` key under which an imported write sends its Kait idempotency key. */
+internal const val IDEMPOTENCY_KEY_META: String = "dev.ryvn.kait/idempotencyKey"
 
 private class ClientToolCaller(private val client: Client) : McpToolCaller {
     override suspend fun listTools(): List<McpTool> {
@@ -63,8 +68,16 @@ private class ClientToolCaller(private val client: Client) : McpToolCaller {
         )
     }
 
-    override suspend fun callTool(name: String, arguments: JsonObject): CallToolResult =
-        client.callTool(CallToolRequest(CallToolRequestParams(name, arguments)))
+    override suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult =
+        client.callTool(
+            CallToolRequest(
+                CallToolRequestParams(
+                    name = name,
+                    arguments = arguments,
+                    meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
+                ),
+            ),
+        )
 }
 
 /**
@@ -84,6 +97,10 @@ private class ClientToolCaller(private val client: Client) : McpToolCaller {
  * offer; [readOnly] names are not validated, remote errors surface as
  * [ToolException] (KAIT-E104), denials as [ToolDeniedException]
  * (KAIT-E114), and the client and [allow] may be called concurrently.
+ * A write call sends its Kait idempotency key (the tool's operation id) in
+ * the `tools/call` request's `_meta` under `dev.ryvn.kait/idempotencyKey`,
+ * a Kait convention, not part of MCP: the server deduplicates a repeated
+ * write only if it reads that key. Read calls send none.
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(
@@ -125,8 +142,8 @@ internal suspend fun <C> mcpTools(
             allow = if (!writes) null else { arguments, context ->
                 allow(remote.name, arguments, context)
             },
-        ) { arguments, _, _ ->
-            val result = caller.callTool(remote.name, arguments)
+        ) { arguments, _, key ->
+            val result = caller.callTool(remote.name, arguments, idempotencyKey = if (writes) key else null)
             val text = result.content.filterIsInstance<TextContent>()
                 .joinToString("\n") { it.text }
                 .ifBlank { result.structuredContent?.toString() ?: "" }
@@ -164,10 +181,14 @@ private inline fun importing(name: String, register: () -> Unit) {
  * [Server], so external MCP clients can call them. Write tools keep their
  * required allow check: a denied call returns an MCP error result and the
  * handler never runs; a write without a declared idempotency key gets a
- * new key on every call. [context] is supplied by your server code, never by
- * the remote caller. [context] is one instance shared by concurrent
- * calls; handler failures return MCP error results, cancellation
- * propagates, and invalid tool registration throws at setup.
+ * new key on every call. One fixed [context], supplied by your server code
+ * and never by the remote caller, serves every client and every concurrent
+ * call: it does not identify the client, so allow checks cannot tell
+ * clients apart through it. An agent's restrictTools rules do not run.
+ * A failure thrown as a [KaitException] (a denial, [ToolException]) returns
+ * its message as an MCP error result; any other exception returns the fixed
+ * text `Tool '<name>' failed.`, so its message never reaches the client.
+ * Cancellation propagates, and invalid tool registration throws at setup.
  */
 @ExperimentalKaitApi
 public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
@@ -189,13 +210,10 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
                 )
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: KaitException) {
+                CallToolResult(content = listOf(TextContent(e.message ?: "Tool '${tool.name}' failed.")), isError = true)
             } catch (e: Exception) {
-                CallToolResult(
-                    content = listOf(
-                        TextContent(e.message ?: "Tool '${tool.name}' failed."),
-                    ),
-                    isError = true,
-                )
+                CallToolResult(content = listOf(TextContent("Tool '${tool.name}' failed.")), isError = true)
             }
         }
     }

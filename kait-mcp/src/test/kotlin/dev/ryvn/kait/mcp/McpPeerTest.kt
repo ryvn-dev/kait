@@ -350,6 +350,35 @@ class McpPeerTest {
         assertTrue(text.contains("needs confirmation"), text)
     }
 
+    private fun ScriptedPeer.sentCallMeta(): List<JsonObject?> =
+        sent.filterIsInstance<JSONRPCRequest>().filter { it.method == "tools/call" }
+            .map { (it.params as JsonObject)["_meta"] as? JsonObject }
+
+    @Test
+    fun `an approved write sends its idempotency key in the call metadata and a read sends none`() = runTest {
+        val peer = ScriptedPeer()
+        val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
+        val keys = mutableListOf<String>()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("book", buildJsonObject { put("city", "Taipei") }),
+                FakeStep.toolCall("search", buildJsonObject { put("city", "Taipei") }),
+                FakeStep.reply("done"),
+            )
+            tools { addAll(imported) }
+            middleware {
+                wrapToolCall { request, handler ->
+                    keys += request.idempotencyKey
+                    handler(request)
+                }
+            }
+        }
+        agent.invoke("go")
+        val (write, read) = peer.sentCallMeta()
+        assertEquals(keys.first(), write?.get("dev.ryvn.kait/idempotencyKey")?.jsonPrimitive?.content, write.toString())
+        assertEquals(null, read?.get("dev.ryvn.kait/idempotencyKey"), read.toString())
+    }
+
     @Test
     fun `approved write tool reaches the peer exactly once`() = runTest {
         var calls = 0

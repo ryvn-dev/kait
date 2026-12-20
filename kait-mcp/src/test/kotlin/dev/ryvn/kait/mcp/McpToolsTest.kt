@@ -55,7 +55,7 @@ class McpToolsTest {
             ),
         )
 
-        override suspend fun callTool(name: String, arguments: JsonObject): CallToolResult {
+        override suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult {
             calls += name
             return CallToolResult(
                 content = listOf(TextContent("result of $name")),
