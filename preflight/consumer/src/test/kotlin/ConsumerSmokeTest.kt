@@ -1,3 +1,6 @@
+import dev.ryvn.kait.ConversationVersionConflictException
+import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.ktor.Kait
 import dev.ryvn.kait.ktor.kaitAgent
@@ -76,6 +79,13 @@ class ConsumerSmokeTest {
         assertEquals(HttpStatusCode.OK, response.status, body)
         assertTrue(body.contains(""""text":"Hello over Ktor.""""), body)
         assertEquals(1, providerCalls)
+    }
+
+    @Test
+    fun aConversationVersionConflictIsCaughtByTypeWithoutOptIn() {
+        val conflict: KaitException = ConversationVersionConflictException("t1", expectedVersion = 1, actualVersion = 2)
+        assertEquals("KAIT-E124", (conflict as? ConversationVersionConflictException)?.code)
+        assertEquals(RunOutcome.CheckpointFailure, conflict.outcome)
     }
 
     @Test

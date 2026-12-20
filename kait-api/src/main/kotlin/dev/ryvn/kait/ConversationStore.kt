@@ -25,8 +25,11 @@ public data class VersionedConversation(
     }
 }
 
-/** Compare-and-set save rejected because the store holds [actualVersion], not [expectedVersion] (KAIT-E124); nothing was saved and Kait never re-runs the turn. */
-@ExperimentalKaitApi
+/**
+ * Compare-and-set save rejected because the store holds [actualVersion], not [expectedVersion] (KAIT-E124); nothing
+ * was saved and Kait never re-runs the turn. Stable, unlike the store: `invoke` with the default checkpointer throws
+ * it, so callers can catch it by type without opt-in.
+ */
 public class ConversationVersionConflictException(
     /** Conversation whose save was rejected. */
     public val conversationId: String,
