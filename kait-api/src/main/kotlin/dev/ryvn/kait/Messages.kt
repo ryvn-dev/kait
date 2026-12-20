@@ -149,19 +149,22 @@ public class ToolCall(
 }
 
 @Serializable
-/** Token counts for one or more model calls; both default to 0. A plain class: changed copies come from the `with` functions. */
+/**
+ * Token counts for one or more model calls; both default to 0. Sums saturate at [Int.MAX_VALUE] instead of wrapping:
+ * a count of [Int.MAX_VALUE] means at least that many. A plain class: changed copies come from the `with` functions.
+ */
 public class Usage(
     /** Prompt tokens consumed; default 0. */
     public val inputTokens: Int = 0,
     /** Completion tokens produced; default 0. */
     public val outputTokens: Int = 0,
 ) {
-    /** Input plus output tokens. */
-    public val totalTokens: Int get() = inputTokens + outputTokens
+    /** Input plus output tokens, saturating at [Int.MAX_VALUE]. */
+    public val totalTokens: Int get() = saturatedSum(inputTokens, outputTokens)
 
-    /** Returns the sum of two usages. */
+    /** Returns the sum of two usages; each count saturates at [Int.MAX_VALUE] instead of wrapping. */
     public operator fun plus(other: Usage): Usage =
-        Usage(inputTokens + other.inputTokens, outputTokens + other.outputTokens)
+        Usage(saturatedSum(inputTokens, other.inputTokens), saturatedSum(outputTokens, other.outputTokens))
 
     /** Returns a copy with [inputTokens] replaced. */
     public fun withInputTokens(inputTokens: Int): Usage = Usage(inputTokens, outputTokens)
@@ -176,6 +179,9 @@ public class Usage(
 
     override fun toString(): String = "Usage(inputTokens=$inputTokens, outputTokens=$outputTokens)"
 }
+
+private fun saturatedSum(a: Int, b: Int): Int =
+    (a.toLong() + b).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
 
 /** Why a model response or run finished. */
 public enum class FinishReason {

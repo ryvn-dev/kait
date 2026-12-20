@@ -30,6 +30,16 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   checkpointer's `load` and `save`, so a wrapper that only overrides
   those two does not see the agent's saves.
 
+- `Usage` counts are `Int`: a sum of usages, a run's usage and
+  `totalTokens` saturate at `Int.MAX_VALUE` (2,147,483,647) instead of
+  wrapping, so a count of `Int.MAX_VALUE` means at least that many.
+  `withBudget` and, in the built-in runtime, `budgetMiddleware` keep
+  their own counts in `Long` and the cost in `Double`, so their limits
+  still trip past it; the `usage` of a `BudgetExceededException`
+  saturates, its `cost` does not. Under another runtime
+  `budgetMiddleware` sees only the saturated `AgentState.usage`
+  (`BudgetPastIntRangeTest`, `UsageSaturationTest`).
+
 ## Runs and durability
 
 - Durable runs are experimental and limited to a run scope you write:

@@ -3,6 +3,7 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.BudgetExceededException
+import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
@@ -10,6 +11,7 @@ import dev.ryvn.kait.ModelTurn
 import dev.ryvn.kait.TokenEstimator
 import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.Usage
+import kotlinx.coroutines.currentCoroutineContext
 
 /**
  * Middleware enforcing a soft per-run token/cost ceiling: every model call already in flight when the limit is crossed
@@ -17,7 +19,8 @@ import dev.ryvn.kait.Usage
  * loop. It checks before each model
  * call and after one that asks for tools, in the agent loop and on the managed model port of a run scope alike. A call
  * without usage is estimated with [estimator], and so is the output of one reporting 0 output tokens for a reply with
- * text or tool calls. For a
+ * text or tool calls. In the built-in runtime the run's tokens are counted in Long and its cost in Double, so the
+ * limits hold past [Int.MAX_VALUE] tokens; the exception's usage saturates there. For a
  * ceiling shared by several runs, use [dev.ryvn.kait.withBudget]. The returned middleware's class is internal, so these parameters are
  * the only way to configure it.
  */
@@ -66,12 +69,17 @@ internal class BudgetMiddleware<C>(
         return state
     }
 
-    /** Throws [BudgetExceededException] when [usage] reached a limit. */
-    private fun checkBudget(usage: Usage) {
-        val cost = pricing?.cost(usage)
-        val tokensReached = maxTokens != null && usage.totalTokens >= maxTokens
+    /**
+     * Throws [BudgetExceededException] when the run's usage reached a limit. Counts come from the run's Long totals, at
+     * least [usage], so a run past [Int.MAX_VALUE] tokens compares at its real size; the exception's usage saturates.
+     */
+    private suspend fun checkBudget(usage: Usage) {
+        val run = currentCoroutineContext()[KaitRun] as? LoopRun
+        val counted = (run?.tokens?.get() ?: TokenTotals()).atLeast(usage)
+        val cost = pricing?.let { counted.cost(it) }
+        val tokensReached = maxTokens != null && counted.total >= maxTokens
         val costReached = maxCost != null && cost != null && cost >= maxCost
-        if (tokensReached || costReached) throw BudgetExceededException(usage, cost, maxTokens, maxCost)
+        if (tokensReached || costReached) throw BudgetExceededException(counted.usage, cost, maxTokens, maxCost)
     }
 }
 

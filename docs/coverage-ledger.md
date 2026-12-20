@@ -10,21 +10,21 @@ test file, so the ledger never claims coverage the tree does not have.
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 91 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 94 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 141 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 146 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 135 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 106 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 67 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
 
-Sections B, C and D share `kait-core/src/test` (668 tests)
+Sections B, C and D share `kait-core/src/test` (673 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 55 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1431 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1439 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -42,7 +42,9 @@ behaviour coverage, not scenario closure.
   key-order independent; an approval permits only its exact binding
   (run, step, tool, hash, principal, tenant, domain version) before
   expiry; `withBudget` and `TokenPricing` reject invalid limits;
-  `Usage`, `TokenPricing` and `ToolSpec` compare by value; a tool
+  `Usage`, `TokenPricing` and `ToolSpec` compare by value; `Usage`
+  sums and `totalTokens` saturate at `Int.MAX_VALUE`
+  (`UsageSaturationTest`); a tool
   result's outcome follows `isError` unless set explicitly; the stable
   inline structured `invoke` compiles to no experimental declaration;
   stored history, tool calls and event envelopes keep their exact JSON,
@@ -196,7 +198,9 @@ behaviour coverage, not scenario closure.
   check, so both budgets overshoot by the calls in flight and by one
   call when calls are sequential, while the model and tool call
   limits, the attempt cap and the deadline are not overshot
-  (`ParallelCallBoundsTest`).
+  (`ParallelCallBoundsTest`). `withBudget` and `budgetMiddleware` trip
+  on token and cost limits past `Int.MAX_VALUE` tokens, and a run's
+  usage saturates there (`BudgetPastIntRangeTest`).
 - F: request shapes for both API modes; mid-stream failure throws a
   typed provider error; error bodies are redacted and bounded; an
   in-body string error code is not a status, a deterministic one is

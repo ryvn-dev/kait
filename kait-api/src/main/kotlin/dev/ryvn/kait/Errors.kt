@@ -104,7 +104,7 @@ public class MaxStepsExceededException(
 ) : KaitException(
     "Agent did not finish within $maxSteps steps " +
         "(${completedToolCalls.size} tool call(s) completed, " +
-        "${usage.inputTokens + usage.outputTokens} tokens used). " +
+        "${usage.totalTokens} tokens used). " +
         "Raise maxSteps or simplify the task; partial progress is on " +
         "exception.messages, exception.usage, and exception.completedToolCalls.",
     outcome = RunOutcome.BudgetExceeded,

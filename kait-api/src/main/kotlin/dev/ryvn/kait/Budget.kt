@@ -89,27 +89,35 @@ private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost:
         "Raise ${parameters.joinToString(" and ")} in $where or shorten the task."
 }
 
+/** Counts in Long and costs in Double, so a scope past [Int.MAX_VALUE] tokens still trips; the exception's usage saturates. */
 internal class BudgetMeter(
     val maxTokens: Int?,
     val maxCost: Double?,
     val pricing: TokenPricing?,
 ) {
-    private var used = Usage()
+    private var inputTokens = 0L
+    private var outputTokens = 0L
 
     @Synchronized
     fun check() {
-        val cost = pricing?.cost(used)
-        if ((maxTokens != null && used.totalTokens >= maxTokens) ||
+        val cost = pricing?.let {
+            (inputTokens * it.inputPerMillionTokens + outputTokens * it.outputPerMillionTokens) / 1_000_000
+        }
+        if ((maxTokens != null && inputTokens + outputTokens >= maxTokens) ||
             (maxCost != null && cost != null && cost >= maxCost)
         ) {
+            val used = Usage(saturated(inputTokens), saturated(outputTokens))
             throw BudgetExceededException(used, cost, maxTokens, maxCost, scoped = true)
         }
     }
 
     @Synchronized
     fun charge(usage: Usage) {
-        used += usage
+        inputTokens += usage.inputTokens
+        outputTokens += usage.outputTokens
     }
+
+    private fun saturated(count: Long): Int = count.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
 }
 
 internal class BudgetScope(
@@ -150,6 +158,8 @@ public object RunBudget {
  * Only provider calls made by the agent loop are charged: cached
  * responses a wrapper returns without calling the provider, usage a
  * wrapper adds, and streamed calls that fail part-way are not charged.
+ * Tokens are counted in Long and cost in Double, so the limits hold
+ * past [Int.MAX_VALUE] tokens; the exception's usage saturates there.
  */
 public suspend fun <T> withBudget(
     maxTokens: Int? = null,

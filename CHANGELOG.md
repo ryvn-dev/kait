@@ -287,7 +287,10 @@ store or runtime can be written against it alone.
   into cost, and `TokenEstimator.Approximate` estimates tokens. A call
   without usage is estimated; one that reports 0 output tokens for a
   reply with text or tool calls keeps its input and has its output
-  estimated, in `withBudget` and `budgetMiddleware` alike.
+  estimated, in `withBudget` and `budgetMiddleware` alike. Budgets
+  count tokens in `Long` and cost in `Double`, so a limit still trips
+  past `Int.MAX_VALUE` tokens; `Usage` sums and `totalTokens`
+  saturate at `Int.MAX_VALUE` instead of wrapping negative.
 - Errors: a sealed `KaitException` hierarchy. Every failure carries a
   `RunOutcome` and a stable code: KAIT-E1xx runtime, E2xx
   configuration and registration (`KaitConfigurationException`), E3xx

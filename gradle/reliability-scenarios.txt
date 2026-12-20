@@ -153,3 +153,5 @@ class dev.ryvn.kait.openai.ResponsesCompletedWithoutOutputTest = provider failur
 class dev.ryvn.kait.ktor.RunUsageWireTest = matched only
 class dev.ryvn.kait.openai.OpenAiRequiredFieldTest = provider failure
 class dev.ryvn.kait.ZeroReportedOutputBudgetTest = approval/guardrail/budget
+class dev.ryvn.kait.BudgetPastIntRangeTest = approval/guardrail/budget
+class dev.ryvn.kait.UsageSaturationTest = approval/guardrail/budget

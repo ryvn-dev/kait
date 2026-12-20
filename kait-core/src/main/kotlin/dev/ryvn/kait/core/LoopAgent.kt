@@ -55,6 +55,7 @@ import dev.ryvn.kait.StructuredOutputException
 import dev.ryvn.kait.StructuredOutputFailure
 import dev.ryvn.kait.StructuredResult
 import dev.ryvn.kait.TokenEstimator
+import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCall
@@ -313,9 +314,12 @@ internal class LoopAgent<C>(
             val deliver: suspend (AgentEvent) -> Unit = { event -> delivering.withLock { collect(stamper.stamp(event)) } }
             deliver
         }
-        val usage = java.util.concurrent.atomic.AtomicReference(Usage())
+        val tokens = AtomicReference(TokenTotals())
         val modelCalls = runModelCalls(context)
-        fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
+        fun scopeUsage(): Usage {
+            val drained = modelCalls.drain()
+            return tokens.updateAndGet { it + drained }.usage
+        }
         val step = java.util.concurrent.atomic.AtomicInteger(0)
         val offered = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
         val cutOff = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
@@ -329,7 +333,7 @@ internal class LoopAgent<C>(
             runId = id,
             model = managedModelPort(coroutines) { portRequest, chunks ->
                 scopeModelCall(portRequest, chunks, emit, context, step, offered, cutOff, ::scopeUsage) { spent ->
-                    usage.updateAndGet { it + spent }
+                    tokens.updateAndGet { it + spent }
                 }
             },
             tools = managedToolPort(toolSpecs, coroutines) { call, callStep, index ->
@@ -361,7 +365,7 @@ internal class LoopAgent<C>(
         )
         val body: suspend () -> T = {
             try {
-                withContext(LoopRun(id, modelCalls)) {
+                withContext(LoopRun(id, modelCalls, tokens = tokens)) {
                     coroutines.open(coroutineContext.job)
                     hooks.run { scope.block() }
                 }
@@ -589,7 +593,8 @@ internal class LoopAgent<C>(
         modelCalls: RunModelCalls,
     ): AgentResult {
         val messages = ArrayList<Message>()
-        var usage = Usage()
+        val tokens = (currentCoroutineContext()[KaitRun] as? LoopRun)?.tokens ?: AtomicReference(TokenTotals())
+        fun usage(): Usage = tokens.get().usage
         var step = 0
         var repairsUsed = 0
         var reasksUsed = 0
@@ -607,12 +612,13 @@ internal class LoopAgent<C>(
             }
 
         fun countModelCalls() {
-            usage += modelCalls.drain()
+            val drained = modelCalls.drain()
+            tokens.updateAndGet { it + drained }
         }
 
         fun snapshot(): AgentState {
             countModelCalls()
-            return AgentState(java.util.Collections.unmodifiableList(messages.toList()), step, usage)
+            return AgentState(java.util.Collections.unmodifiableList(messages.toList()), step, usage())
         }
 
         fun adopt(state: AgentState, previous: AgentState) {
@@ -621,10 +627,7 @@ internal class LoopAgent<C>(
                 messages.clear()
                 messages.addAll(state.messages)
             }
-            usage = Usage(
-                maxOf(usage.inputTokens, state.usage.inputTokens),
-                maxOf(usage.outputTokens, state.usage.outputTokens),
-            )
+            tokens.updateAndGet { it.atLeast(state.usage) }
         }
 
         var failure: Throwable? = null
@@ -653,7 +656,7 @@ internal class LoopAgent<C>(
                 if (step >= maxSteps) {
                     countModelCalls()
                     throw MaxStepsExceededException(
-                        maxSteps, usage, visibleMessages(), completedToolCalls.toList(),
+                        maxSteps, usage(), visibleMessages(), completedToolCalls.toList(),
                     )
                 }
                 for (mw in middleware) {
@@ -661,7 +664,7 @@ internal class LoopAgent<C>(
                     val before = AgentState(
                         java.util.Collections.unmodifiableList(visibleMessages()),
                         step,
-                        usage,
+                        usage(),
                     )
                     adopt(mw.beforeModel(before, context), before)
                     for (discardedMessage in discarded) {
@@ -692,7 +695,8 @@ internal class LoopAgent<C>(
                     throw ModelRefusalException(it)
                 }
                 messages.add(response.message)
-                usage += providerUsage ?: response.usage ?: Usage()
+                val spent = providerUsage ?: response.usage ?: Usage()
+                tokens.updateAndGet { it + spent }
                 val preHookMessages = messages.toList()
                 val turn = LoopTurn()
                 for (mw in middleware.asReversed()) {
@@ -805,7 +809,7 @@ internal class LoopAgent<C>(
                         result = AgentResult(
                             text = effectiveMessage.text,
                             messages = messages.toList(),
-                            usage = usage,
+                            usage = usage(),
                             finishReason = if (
                                 response.finishReason == FinishReason.ToolCalls
                             ) {
@@ -851,7 +855,7 @@ internal class LoopAgent<C>(
                 if (step >= maxSteps - 1 && response.finishReason != FinishReason.Length) {
                     countModelCalls()
                     throw MaxStepsExceededException(
-                        maxSteps, usage, visibleMessages(), completedToolCalls.toList(),
+                        maxSteps, usage(), visibleMessages(), completedToolCalls.toList(),
                     )
                 }
                 val toolResults = if (response.finishReason == FinishReason.Length) {
@@ -894,7 +898,7 @@ internal class LoopAgent<C>(
         if (failure == null) {
             committedResult = result!!
                 .withMessages(messages.toList())
-                .withUsage(usage)
+                .withUsage(usage())
                 .withRunId(run?.runId ?: "")
                 .withProviderAttempts(run?.providerAttemptCount() ?: 0)
             if (conversationId != null && checkpointer != null) {
@@ -967,7 +971,7 @@ internal class LoopAgent<C>(
         val finalResult = completedResult
             .withText(finalText)
             .withMessages(messages.toList())
-            .withUsage(usage)
+            .withUsage(usage())
             .withRunId(run?.runId ?: "")
             .withProviderAttempts(run?.providerAttemptCount() ?: 0)
         return finalResult
@@ -1718,9 +1722,12 @@ internal class LoopRunScope<C>(
         val child = LoopRunScope<C>(
             java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable, approvalCalls, hooks,
         )
-        val parentAttempts = (currentCoroutineContext()[KaitRun] as? LoopRun)?.providerAttempts
+        val parent = currentCoroutineContext()[KaitRun] as? LoopRun
         return withContext(
-            LoopRun(child.runId, modelCalls, parentAttempts ?: java.util.concurrent.atomic.AtomicInteger(0)),
+            LoopRun(
+                child.runId, modelCalls, parent?.providerAttempts ?: AtomicInteger(0),
+                parent?.tokens ?: AtomicReference(TokenTotals()),
+            ),
         ) { hooks.run { child.block() } }
     }
 
@@ -2016,11 +2023,35 @@ internal class DurableRunState(
     }
 }
 
+/**
+ * A run's token counts in Long, so budgets compare past [Int.MAX_VALUE]; [usage] is the public view, each count
+ * saturating at [Int.MAX_VALUE].
+ */
+internal class TokenTotals(val input: Long = 0, val output: Long = 0) {
+    val total: Long get() = input + output
+
+    val usage: Usage get() = Usage(saturated(input), saturated(output))
+
+    operator fun plus(usage: Usage): TokenTotals = TokenTotals(input + usage.inputTokens, output + usage.outputTokens)
+
+    operator fun plus(other: TokenTotals): TokenTotals = TokenTotals(input + other.input, output + other.output)
+
+    /** These totals, raised to [usage] where a hook reported more. */
+    fun atLeast(usage: Usage): TokenTotals =
+        TokenTotals(maxOf(input, usage.inputTokens.toLong()), maxOf(output, usage.outputTokens.toLong()))
+
+    fun cost(pricing: TokenPricing): Double =
+        (input * pricing.inputPerMillionTokens + output * pricing.outputPerMillionTokens) / 1_000_000
+
+    private fun saturated(count: Long): Int = count.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+}
+
 @OptIn(ExperimentalKaitApi::class)
 internal class LoopRun(
     runId: String,
     private val modelCalls: RunModelCalls? = null,
     val providerAttempts: AtomicInteger = AtomicInteger(0),
+    val tokens: AtomicReference<TokenTotals> = AtomicReference(TokenTotals()),
 ) : KaitRun(runId) {
     @ExperimentalKaitApi
     override suspend fun callModel(request: ModelRequest): ModelResponse =
@@ -2032,7 +2063,7 @@ internal class LoopRun(
 internal class RunModelCalls(
     private val metered: suspend (ModelRequest) -> Pair<ModelResponse, Usage>,
 ) {
-    private val pending = AtomicReference(Usage())
+    private val pending = AtomicReference(TokenTotals())
 
     @Volatile
     private var open = true
@@ -2044,7 +2075,7 @@ internal class RunModelCalls(
         return response
     }
 
-    fun drain(): Usage = pending.getAndSet(Usage())
+    fun drain(): TokenTotals = pending.getAndSet(TokenTotals())
 
     fun close() {
         open = false
