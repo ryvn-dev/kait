@@ -56,7 +56,7 @@ private class BookingRun(private val toolGate: CompletableDeferred<Unit>? = null
     val bookings = ConcurrentHashMap<String, String>()
     val toolEntered = CompletableDeferred<Unit>()
     val model = FakeModel { request ->
-        if (request.messages.none { it is Message.ToolResult }) {
+        if (request.messages.none { it is Message.ToolOutput }) {
             ModelResponse(
                 Message.Assistant("", listOf(ToolCall("call_1", "create_booking", buildJsonObject { put("hotelId", "hotel-1") }))),
                 Usage(1, 1),

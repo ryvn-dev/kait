@@ -29,7 +29,7 @@ class StockAgentTest {
 
         assertEquals("We have 12 in stock.", result.text)
         assertEquals(listOf("check_stock"), model.requests.first().tools.map { it.name })
-        val toolResult = model.requests[1].messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = model.requests[1].messages.filterIsInstance<Message.ToolOutput>().single()
         assertEquals("12 units of KB-001 in stock", toolResult.text)
     }
 
@@ -40,7 +40,7 @@ class StockAgentTest {
         val result = stockAgent(model, inventory).invoke("How many XX-999?")
 
         assertEquals("I could not find XX-999.", result.text)
-        val toolResult = model.requests[1].messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = model.requests[1].messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(toolResult.isError)
         assertTrue(toolResult.text.contains("Unknown SKU XX-999"), toolResult.text)
     }

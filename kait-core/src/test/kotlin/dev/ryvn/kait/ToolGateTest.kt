@@ -34,8 +34,8 @@ class ToolGateTest {
         FakeStep.reply("Done."),
     )
 
-    private fun lastToolResult(model: FakeModel): Message.ToolResult =
-        model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+    private fun lastToolResult(model: FakeModel): Message.ToolOutput =
+        model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
 
     @Test
     fun `allowed write runs the tool once and allow sees the decoded input`() = runTest {
@@ -61,7 +61,7 @@ class ToolGateTest {
         assertEquals("Done.", agent.invoke("go").text)
         assertEquals(1, runs)
         assertEquals(listOf("A"), decided)
-        assertEquals(Message.ToolResult("call_1", "deleted-A", isError = false, toolName = "delete"), lastToolResult(model))
+        assertEquals(Message.ToolOutput("call_1", "deleted-A", isError = false, toolName = "delete"), lastToolResult(model))
     }
 
     @Test
@@ -85,7 +85,7 @@ class ToolGateTest {
         assertEquals(0, runs)
         assertEquals(2, model.requests.size)
         assertEquals(
-            Message.ToolResult("call_1", "Error: tool call denied: user said no", isError = true, toolName = "delete"),
+            Message.ToolOutput("call_1", "Error: tool call denied: user said no", isError = true, toolName = "delete"),
             lastToolResult(model),
         )
     }
@@ -110,7 +110,7 @@ class ToolGateTest {
         }
         agent.invoke("go")
         assertEquals(0, decisions)
-        assertEquals(Message.ToolResult("call_1", "pong", isError = false, toolName = "lookup"), lastToolResult(model))
+        assertEquals(Message.ToolOutput("call_1", "pong", isError = false, toolName = "lookup"), lastToolResult(model))
     }
 
     @Test
@@ -181,7 +181,7 @@ class ToolGateTest {
         assertEquals("Done.", agent.invoke("go").text)
         assertEquals(0, runs)
         assertEquals(
-            Message.ToolResult(
+            Message.ToolOutput(
                 "call_1",
                 "Error: tool call denied: restriction 'audit' failed (audit service down); " +
                     "restrictions fail closed",
@@ -232,7 +232,7 @@ class ToolGateTest {
     fun `two concurrent runs are decided independently`() = runTest {
         val model = FakeModel { request ->
             delay(100)
-            val toolResult = request.messages.filterIsInstance<Message.ToolResult>().lastOrNull()
+            val toolResult = request.messages.filterIsInstance<Message.ToolOutput>().lastOrNull()
             if (toolResult == null) {
                 ModelResponse(
                     Message.Assistant("", listOf(ToolCall("call_1", "delete", city))),
@@ -271,7 +271,7 @@ class ToolGateTest {
     @Test
     fun `parallel calls in one response are decided per call`() = runTest {
         val model = FakeModel { request ->
-            if (request.messages.none { it is Message.ToolResult }) {
+            if (request.messages.none { it is Message.ToolOutput }) {
                 ModelResponse(
                     Message.Assistant(
                         "",
@@ -299,10 +299,10 @@ class ToolGateTest {
         assertEquals(0, deletes)
         assertEquals(
             listOf(
-                Message.ToolResult("call_lookup", "pong", isError = false, toolName = "lookup"),
-                Message.ToolResult("call_delete", "Error: tool call denied: no", isError = true, toolName = "delete"),
+                Message.ToolOutput("call_lookup", "pong", isError = false, toolName = "lookup"),
+                Message.ToolOutput("call_delete", "Error: tool call denied: no", isError = true, toolName = "delete"),
             ),
-            model.requests.last().messages.filterIsInstance<Message.ToolResult>(),
+            model.requests.last().messages.filterIsInstance<Message.ToolOutput>(),
         )
     }
 
@@ -360,7 +360,7 @@ class ToolGateTest {
         assertEquals(0, runs)
         assertEquals(0, cacheHits)
         assertEquals(
-            Message.ToolResult("call_1", "Error: tool call denied: user said no", isError = true, toolName = "delete"),
+            Message.ToolOutput("call_1", "Error: tool call denied: user said no", isError = true, toolName = "delete"),
             lastToolResult(model),
         )
     }
@@ -424,8 +424,8 @@ class ToolGateTest {
         assertEquals("Done.", agent.invoke("go").text)
         assertEquals(1, runs)
         assertEquals(
-            Message.ToolResult("call_2", "pong-A", isError = false, toolName = "lookup"),
-            model.requests.last().messages.filterIsInstance<Message.ToolResult>()
+            Message.ToolOutput("call_2", "pong-A", isError = false, toolName = "lookup"),
+            model.requests.last().messages.filterIsInstance<Message.ToolOutput>()
                 .single { it.toolCallId == "call_2" },
         )
     }

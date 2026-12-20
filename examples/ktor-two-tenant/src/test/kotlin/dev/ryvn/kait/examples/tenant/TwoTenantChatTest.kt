@@ -66,7 +66,7 @@ class TwoTenantChatTest {
             assertDoesNotSee(globex, "10 keyboards")
             assertEquals(2, orders.executedLookups)
             val toolResults = model.requests.flatMap { it.messages }
-                .filterIsInstance<Message.ToolResult>().map { it.text }
+                .filterIsInstance<Message.ToolOutput>().map { it.text }
             assertEquals(
                 listOf("Acme order-1: 10 keyboards, shipped", "Globex order-1: 3 monitors, delivered"),
                 toolResults,
@@ -87,7 +87,7 @@ class TwoTenantChatTest {
             assertDoesNotSee(globex, "standing desk")
             assertEquals(0, orders.executedLookups)
             val toolResult = model.requests[1].messages
-                .filterIsInstance<Message.ToolResult>().single()
+                .filterIsInstance<Message.ToolOutput>().single()
             assertEquals(true, toolResult.isError)
             assertDoesNotSee(toolResult.text, "standing desk")
         }

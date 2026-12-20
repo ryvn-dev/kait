@@ -50,7 +50,7 @@ public class InMemoryConversationStore(
 
     private fun trim(messages: List<Message>): List<Message> {
         var trimmed = if (messages.size > maxMessages) messages.takeLast(maxMessages) else messages
-        while (trimmed.firstOrNull() is Message.ToolResult) {
+        while (trimmed.firstOrNull() is Message.ToolOutput) {
             trimmed = trimmed.drop(1)
         }
         return trimmed.toList()

@@ -31,7 +31,7 @@ public sealed interface ToolRetryPolicy {
 
 /**
  * What a tool call returned, as `wrapToolCall` middleware sees and may rewrite it: text, error flag, and terminal
- * [outcome]. The agent stores it in history as a [Message.ToolResult], which keeps the text and error flag but not the
+ * [outcome]. The agent stores it in history as a [Message.ToolOutput], which keeps the text and error flag but not the
  * outcome. Changed copies come from the `with` functions.
  */
 public class ToolResult private constructor(

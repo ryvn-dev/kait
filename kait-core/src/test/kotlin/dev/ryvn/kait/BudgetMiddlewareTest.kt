@@ -157,7 +157,7 @@ class BudgetMiddlewareTest {
         val model = FakeModel { request ->
             delay(100)
             val task = request.messages.filterIsInstance<Message.User>().first().text
-            val sawTool = request.messages.any { it is Message.ToolResult }
+            val sawTool = request.messages.any { it is Message.ToolOutput }
             when {
                 task == "big" -> ModelResponse(
                     Message.Assistant("", listOf(ToolCall("big_1", "lookup", city))),

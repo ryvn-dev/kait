@@ -46,7 +46,7 @@ class MalformedAndTruncatedOutputTest {
         val result = agent.invoke("Weather in Taipei?")
         assertEquals(false, executed)
         assertEquals("I could not call the tool.", result.text)
-        val feedback = model.requests[1].messages.filterIsInstance<Message.ToolResult>().single()
+        val feedback = model.requests[1].messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(feedback.isError)
         assertTrue(feedback.text.contains("not valid JSON"))
         assertTrue(feedback.text.contains("matching its schema"))

@@ -47,7 +47,7 @@ class ToyRuntimeTest {
         assertEquals(listOf(0, 1), model.requests.map { it.step })
         assertEquals(listOf(listOf("weather"), listOf("weather")), model.requests.map { request -> request.tools.map { it.name } })
         assertEquals(Message.System("Answer briefly."), model.requests.first().messages.first())
-        val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = result.messages.filterIsInstance<Message.ToolOutput>().single()
         assertEquals("sunny in Taipei", toolResult.text)
         assertFalse(toolResult.isError)
     }

@@ -71,7 +71,7 @@ class ToolRetryAndRefusalTest {
         val result = agent.invoke("buy")
         assertEquals(0, executed)
         assertTrue(
-            result.messages.filterIsInstance<Message.ToolResult>()
+            result.messages.filterIsInstance<Message.ToolOutput>()
                 .single().text.contains("KAIT-E118"),
         )
     }

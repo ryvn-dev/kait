@@ -346,8 +346,8 @@ class AgentListenerTest {
             assertEquals(baseline.result.usage, observed.result.usage, callback)
             assertEquals(baseline.result.finishReason, observed.result.finishReason, callback)
             assertEquals(
-                baseline.result.messages.filterIsInstance<Message.ToolResult>(),
-                observed.result.messages.filterIsInstance<Message.ToolResult>(),
+                baseline.result.messages.filterIsInstance<Message.ToolOutput>(),
+                observed.result.messages.filterIsInstance<Message.ToolOutput>(),
                 callback,
             )
             assertEquals(baseline.history, observed.history, callback)
@@ -448,7 +448,7 @@ class AgentListenerTest {
         val recorder = Recorder<Unit>()
         val agent = createAgent {
             model = FakeModel { request ->
-                if (request.messages.none { it is Message.ToolResult }) {
+                if (request.messages.none { it is Message.ToolOutput }) {
                     ModelResponse(
                         Message.Assistant(
                             "",

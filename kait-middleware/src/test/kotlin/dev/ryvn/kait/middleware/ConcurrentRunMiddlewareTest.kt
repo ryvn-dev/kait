@@ -52,7 +52,7 @@ class ConcurrentRunMiddlewareTest {
                     FinishReason.ToolCalls,
                 )
             } else {
-                if (last is Message.ToolResult && last.toolCallId == "c-t1-u4") {
+                if (last is Message.ToolOutput && last.toolCallId == "c-t1-u4") {
                     firstParked.complete(Unit)
                     secondDone.await()
                 }
@@ -92,7 +92,7 @@ class ConcurrentRunMiddlewareTest {
                     Message.Assistant("a3"),
                     Message.User("$thread-u4"),
                     Message.Assistant("", listOf(ToolCall("c-$thread-u4", "lookup", city))),
-                    Message.ToolResult("c-$thread-u4", "pong", toolName = "lookup"),
+                    Message.ToolOutput("c-$thread-u4", "pong", toolName = "lookup"),
                     Message.Assistant("reply"),
                 ),
                 checkpointer.load(thread),

@@ -97,7 +97,7 @@ abstract class ConcurrentConversationTurns {
     private fun agent(race: Race, checkpointer: Checkpointer) = createAgent {
         model = FakeModel { request ->
             race.modelCalls.incrementAndGet()
-            if (request.messages.none { it is Message.ToolResult }) {
+            if (request.messages.none { it is Message.ToolOutput }) {
                 race.arrive()
                 ModelResponse(
                     Message.Assistant("", listOf(ToolCall("call_1", "book", buildJsonObject { put("seat", "7A") }))),

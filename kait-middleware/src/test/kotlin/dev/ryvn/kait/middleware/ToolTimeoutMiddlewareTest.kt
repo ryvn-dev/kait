@@ -39,8 +39,8 @@ class ToolTimeoutMiddlewareTest {
         FakeStep.reply("Done."),
     )
 
-    private fun lastToolResult(model: FakeModel): Message.ToolResult =
-        model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+    private fun lastToolResult(model: FakeModel): Message.ToolOutput =
+        model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
 
     @Test
     fun `fast tool result is returned unchanged`() = runTest {
@@ -51,7 +51,7 @@ class ToolTimeoutMiddlewareTest {
             middleware { use(toolTimeoutMiddleware(1.seconds)) }
         }
         agent.invoke("go")
-        assertEquals(Message.ToolResult("call_1", "pong-A", isError = false, toolName = "lookup"), lastToolResult(model))
+        assertEquals(Message.ToolOutput("call_1", "pong-A", isError = false, toolName = "lookup"), lastToolResult(model))
     }
 
     @Test
@@ -185,7 +185,7 @@ class ToolTimeoutMiddlewareTest {
     @Test
     fun `one parallel tool timing out does not cancel its sibling`() = runTest {
         val model = FakeModel { request ->
-            if (request.messages.none { it is Message.ToolResult }) {
+            if (request.messages.none { it is Message.ToolOutput }) {
                 ModelResponse(
                     Message.Assistant(
                         "",
@@ -215,11 +215,11 @@ class ToolTimeoutMiddlewareTest {
         val start = testScheduler.currentTime
         agent.invoke("go")
         assertEquals(2_000, testScheduler.currentTime - start)
-        val results = model.requests.last().messages.filterIsInstance<Message.ToolResult>()
+        val results = model.requests.last().messages.filterIsInstance<Message.ToolOutput>()
         assertEquals(
             listOf(
-                Message.ToolResult("call_slow", "Error: tool 'slow' timed out after 1s.", isError = true, toolName = "slow"),
-                Message.ToolResult("call_fast", "fast-ok", isError = false, toolName = "fast"),
+                Message.ToolOutput("call_slow", "Error: tool 'slow' timed out after 1s.", isError = true, toolName = "slow"),
+                Message.ToolOutput("call_fast", "fast-ok", isError = false, toolName = "fast"),
             ),
             results,
         )

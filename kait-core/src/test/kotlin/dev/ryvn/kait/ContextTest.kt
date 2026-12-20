@@ -70,7 +70,7 @@ class ContextTest {
         val agent = createAgent<RequestContext> {
             model = FakeModel { request ->
                 val last = request.messages.last()
-                if (last is Message.ToolResult) {
+                if (last is Message.ToolOutput) {
                     ModelResponse(Message.Assistant(last.text), Usage(), FinishReason.Stop)
                 } else {
                     ModelResponse(

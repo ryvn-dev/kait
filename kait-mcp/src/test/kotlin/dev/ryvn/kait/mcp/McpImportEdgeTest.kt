@@ -119,7 +119,7 @@ class McpImportEdgeTest {
 
         assertEquals("done", agent.invoke("search").text)
         val toolResult = model.requests.last().messages
-            .filterIsInstance<dev.ryvn.kait.Message.ToolResult>().single()
+            .filterIsInstance<dev.ryvn.kait.Message.ToolOutput>().single()
         assertTrue(toolResult.text.contains("h1"), toolResult.text)
         assertEquals(false, toolResult.isError)
     }
@@ -141,7 +141,7 @@ class McpImportEdgeTest {
 
         assertEquals("recovered", agent.invoke("search").text)
         val toolResult = model.requests.last().messages
-            .filterIsInstance<dev.ryvn.kait.Message.ToolResult>().single()
+            .filterIsInstance<dev.ryvn.kait.Message.ToolOutput>().single()
         assertTrue(toolResult.isError)
         assertTrue(toolResult.text.contains("server exploded"), toolResult.text)
     }

@@ -23,5 +23,5 @@ private fun Message.estimatedCharacters(): Long = when (this) {
     is Message.Assistant -> text.length.toLong() + toolCalls.sumOf { call ->
         call.id.length.toLong() + call.name.length + call.arguments.toString().length
     } + parts.sumOf { it.toJson().toString().length.toLong() }
-    is Message.ToolResult -> toolCallId.length.toLong() + text.length
+    is Message.ToolOutput -> toolCallId.length.toLong() + text.length
 }

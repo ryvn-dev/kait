@@ -50,7 +50,7 @@ class AgentTest {
         }
         val result = agent.invoke("What's the weather in Taipei?")
         assertEquals("It is sunny in Taipei.", result.text)
-        val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = result.messages.filterIsInstance<Message.ToolOutput>().single()
         assertEquals("Sunny in Taipei", toolResult.text)
         assertEquals(false, toolResult.isError)
         assertEquals("get_weather", toolResult.toolName)
@@ -72,7 +72,7 @@ class AgentTest {
         }
         val result = agent.invoke("Go")
         assertEquals("Recovered.", result.text)
-        val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = result.messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(toolResult.isError)
         assertTrue(toolResult.text.contains("boom"))
         assertEquals("explode", toolResult.toolName)
@@ -87,8 +87,8 @@ class AgentTest {
         val agent = createAgent { model = fake }
         val result = agent.invoke("Go")
         assertEquals("Sorry.", result.text)
-        assertTrue(result.messages.filterIsInstance<Message.ToolResult>().single().isError)
-        assertEquals("nope", result.messages.filterIsInstance<Message.ToolResult>().single().toolName)
+        assertTrue(result.messages.filterIsInstance<Message.ToolOutput>().single().isError)
+        assertEquals("nope", result.messages.filterIsInstance<Message.ToolOutput>().single().toolName)
     }
 
     @Test

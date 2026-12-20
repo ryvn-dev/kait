@@ -19,7 +19,7 @@ class InMemoryConversationStoreTest {
         val messages = listOf(
             Message.User("look it up"),
             Message.Assistant("", listOf(ToolCall("c1", "lookup", buildJsonObject { }))),
-            Message.ToolResult("c1", "found"),
+            Message.ToolOutput("c1", "found"),
             Message.Assistant("here it is"),
             Message.User("thanks"),
         )

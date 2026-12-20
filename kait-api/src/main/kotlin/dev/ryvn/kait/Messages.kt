@@ -4,6 +4,7 @@ package dev.ryvn.kait
 
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -36,8 +37,9 @@ public sealed interface Message {
     ) : Message
 
     @Serializable
-    /** History entry for one tool call's result, as stored and sent back to the model; the [ToolResult] middleware sees also carries the outcome. */
-    public data class ToolResult(
+    @SerialName("dev.ryvn.kait.Message.ToolResult")
+    /** History entry for one tool call's output, as stored and sent back to the model; the [ToolResult] middleware sees also carries the outcome. The JSON type name stays the one written before the rename. */
+    public data class ToolOutput(
         /** Id of the tool call this result answers. */
         public val toolCallId: String,
         /** Tool result text the model reads, or the error feedback when [isError]. */
@@ -53,7 +55,7 @@ public sealed interface Message {
 @Serializable
 /** One model-requested tool invocation. */
 public data class ToolCall(
-    /** Provider-assigned id of this call; the matching [Message.ToolResult.toolCallId] answers it. */
+    /** Provider-assigned id of this call; the matching [Message.ToolOutput.toolCallId] answers it. */
     public val id: String,
     /** Name of the tool the model asked to call. */
     public val name: String,

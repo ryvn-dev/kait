@@ -52,7 +52,7 @@ class AgentLoopEdgeCaseTest {
 
     private fun twoToolAgent(): SimpleAgent = createAgent {
         model = FakeModel { request ->
-            if (request.messages.last() is Message.ToolResult) {
+            if (request.messages.last() is Message.ToolOutput) {
                 ModelResponse(Message.Assistant("done"))
             } else {
                 ModelResponse(twoCalls(), Usage(), FinishReason.ToolCalls)
@@ -209,7 +209,7 @@ class AgentLoopEdgeCaseTest {
         assertEquals("blocked", result.text)
         assertEquals(FinishReason.Stop, result.finishReason)
         assertEquals(1, fake.requests.size)
-        assertTrue(result.messages.none { it is Message.ToolResult })
+        assertTrue(result.messages.none { it is Message.ToolOutput })
     }
 
     @Test
@@ -217,7 +217,7 @@ class AgentLoopEdgeCaseTest {
         val executed = mutableListOf<String>()
         val agent = createAgent {
             model = FakeModel { request ->
-                if (request.messages.last() is Message.ToolResult) {
+                if (request.messages.last() is Message.ToolOutput) {
                     ModelResponse(Message.Assistant("done"))
                 } else {
                     ModelResponse(twoCalls(), Usage(), FinishReason.ToolCalls)
@@ -247,7 +247,7 @@ class AgentLoopEdgeCaseTest {
         assertEquals(listOf("A"), executed)
         assertEquals(
             listOf("c1"),
-            result.messages.filterIsInstance<Message.ToolResult>().map { it.toolCallId },
+            result.messages.filterIsInstance<Message.ToolOutput>().map { it.toolCallId },
         )
     }
 
@@ -263,7 +263,7 @@ class AgentLoopEdgeCaseTest {
                     "",
                     listOf(ToolCall("old", "t", buildJsonObject { put("city", "A") })),
                 ),
-                Message.ToolResult("old", "r-A"),
+                Message.ToolOutput("old", "r-A"),
                 Message.Assistant("earlier answer"),
             ),
         )
@@ -292,7 +292,7 @@ class AgentLoopEdgeCaseTest {
         val agent = createAgent {
             model = FakeModel { request ->
                 delay(10)
-                if (request.messages.last() is Message.ToolResult) {
+                if (request.messages.last() is Message.ToolOutput) {
                     ModelResponse(Message.Assistant("done"))
                 } else {
                     ModelResponse(

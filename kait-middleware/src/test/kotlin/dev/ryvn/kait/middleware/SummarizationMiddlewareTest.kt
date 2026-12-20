@@ -101,11 +101,11 @@ class SummarizationMiddlewareTest {
         val toolHistory = listOf(
             Message.User("u1"),
             Message.Assistant("", listOf(ToolCall("c1", "lookup", city))),
-            Message.ToolResult("c1", "pong"),
+            Message.ToolOutput("c1", "pong"),
             Message.Assistant("a1"),
             Message.User("u2"),
             Message.Assistant("", listOf(ToolCall("c2", "lookup", city))),
-            Message.ToolResult("c2", "pong"),
+            Message.ToolOutput("c2", "pong"),
             Message.Assistant("a2"),
         )
         val summarizer = FakeModel.scripted("S1")
@@ -122,7 +122,7 @@ class SummarizationMiddlewareTest {
         assertEquals(Message.User("u2"), sent[1])
         assertEquals(toolHistory.drop(4) + Message.User("u3"), sent.drop(1))
         val callIds = sent.filterIsInstance<Message.Assistant>().flatMap { it.toolCalls }.map { it.id }
-        assertTrue(sent.filterIsInstance<Message.ToolResult>().all { it.toolCallId in callIds })
+        assertTrue(sent.filterIsInstance<Message.ToolOutput>().all { it.toolCallId in callIds })
         val transcript = (summarizer.requests.single().messages[1] as Message.User).text
         assertTrue("Assistant called tool lookup with {\"city\":\"A\"}" in transcript)
         assertTrue("Tool result: pong" in transcript)
@@ -476,7 +476,7 @@ class SummarizationMiddlewareTest {
                     Message.Assistant("a3"),
                     Message.User("$thread-u4"),
                     Message.Assistant("", listOf(ToolCall("c-$thread-u4", "lookup", city))),
-                    Message.ToolResult("c-$thread-u4", "pong", toolName = "lookup"),
+                    Message.ToolOutput("c-$thread-u4", "pong", toolName = "lookup"),
                     Message.Assistant("reply"),
                 ),
                 checkpointer.load(thread),
@@ -506,7 +506,7 @@ class SummarizationMiddlewareTest {
                 summaryOf("S2"),
                 Message.User("u4"),
                 Message.Assistant("", listOf(ToolCall("c1", "lookup", city))),
-                Message.ToolResult("c1", "pong", toolName = "lookup"),
+                Message.ToolOutput("c1", "pong", toolName = "lookup"),
             ),
             model.requests[1].messages,
         )
@@ -569,7 +569,7 @@ class SummarizationMiddlewareTest {
                 summaryOf("S1"),
                 Message.User("q"),
                 Message.Assistant("", listOf(ToolCall("c1", "lookup", city))),
-                Message.ToolResult("c1", "pong", toolName = "lookup"),
+                Message.ToolOutput("c1", "pong", toolName = "lookup"),
                 Message.Assistant("good"),
             ),
             store.load("t1"),

@@ -45,7 +45,7 @@ class KtorChatTest {
 
         assertEquals(HttpStatusCode.OK, response.status)
         assertTrue(response.bodyAsText().contains(""""text":"It is sunny in Taipei.""""))
-        val toolResult = model.requests[1].messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = model.requests[1].messages.filterIsInstance<Message.ToolOutput>().single()
         assertEquals("Sunny, 24 C in Taipei", toolResult.text)
     }
 

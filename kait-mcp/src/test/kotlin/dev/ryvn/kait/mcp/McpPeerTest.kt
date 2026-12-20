@@ -154,7 +154,7 @@ class McpPeerTest {
         }
         val result = agent.invoke("go")
         val toolText = model.requests.last().messages
-            .filterIsInstance<Message.ToolResult>().joinToString("\n") { it.text }
+            .filterIsInstance<Message.ToolOutput>().joinToString("\n") { it.text }
         return (result.text + "\n" + toolText) to model
     }
 
@@ -310,7 +310,7 @@ class McpPeerTest {
         assertTrue(text.contains("done"), text)
         assertTrue(text.contains("no rooms"), text)
         val toolMessage = model.requests.last().messages
-            .filterIsInstance<Message.ToolResult>().single()
+            .filterIsInstance<Message.ToolOutput>().single()
         assertTrue(toolMessage.isError)
     }
 
@@ -330,7 +330,7 @@ class McpPeerTest {
         }
         assertEquals("done", agent.invoke("go").text)
         val toolText = model.requests.last().messages
-            .filterIsInstance<Message.ToolResult>().joinToString("\n") { it.text }
+            .filterIsInstance<Message.ToolOutput>().joinToString("\n") { it.text }
         assertTrue(toolText.contains("unknown tool"), toolText)
     }
 

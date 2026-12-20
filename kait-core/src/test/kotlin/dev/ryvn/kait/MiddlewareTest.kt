@@ -136,7 +136,7 @@ class MiddlewareTest {
         }
         val result = agent.invoke("Weather?")
         assertEquals(listOf("get_weather"), audited)
-        val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = result.messages.filterIsInstance<Message.ToolOutput>().single()
         assertEquals("Blocked by policy.", toolResult.text)
         assertEquals(true, toolResult.isError)
     }

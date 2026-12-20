@@ -71,7 +71,7 @@ class CapabilityTest {
         assertEquals("done", result.text)
         assertEquals(listOf("req-1"), executed)
         assertEquals(listOf("req-1"), seenKeys)
-        val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = result.messages.filterIsInstance<Message.ToolOutput>().single()
         assertEquals("created req-1", toolResult.text)
         assertEquals(false, toolResult.isError)
     }
@@ -82,7 +82,7 @@ class CapabilityTest {
         val agent = orderAgent(Caller(canOrder = false), executed)
         val result = agent.invoke("order", context = Caller(canOrder = false))
         assertEquals(emptyList(), executed)
-        val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = result.messages.filterIsInstance<Message.ToolOutput>().single()
         assertEquals(true, toolResult.isError)
         assertTrue(toolResult.text.contains("tool call denied"))
     }

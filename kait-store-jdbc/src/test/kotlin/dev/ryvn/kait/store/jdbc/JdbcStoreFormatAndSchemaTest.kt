@@ -44,7 +44,7 @@ class JdbcStoreFormatAndSchemaTest {
                 Message.System("s"),
                 Message.User("u"),
                 Message.Assistant("", listOf(ToolCall("call_1", "lookup", buildJsonObject { }))),
-                Message.ToolResult("call_1", "r"),
+                Message.ToolOutput("call_1", "r"),
             ),
             VersionedConversation.NO_VERSION,
         )
@@ -62,13 +62,13 @@ class JdbcStoreFormatAndSchemaTest {
     fun `a tool result without a name is stored byte for byte as before and old rows still load`() {
         val stored = """{"format":1,"messages":[{"type":"tool_result","toolCallId":"c1","text":"ok","isError":false}]}"""
 
-        assertEquals(stored, encodePayload(listOf(Message.ToolResult("c1", "ok"))))
-        assertEquals(listOf<Message>(Message.ToolResult("c1", "ok")), decodePayload("c1", stored))
+        assertEquals(stored, encodePayload(listOf(Message.ToolOutput("c1", "ok"))))
+        assertEquals(listOf<Message>(Message.ToolOutput("c1", "ok")), decodePayload("c1", stored))
     }
 
     @Test
     fun `a tool result name round trips through the stored payload`() {
-        val named = listOf<Message>(Message.ToolResult("c1", "ok", toolName = "lookup"))
+        val named = listOf<Message>(Message.ToolOutput("c1", "ok", toolName = "lookup"))
         val stored = encodePayload(named)
 
         assertEquals(

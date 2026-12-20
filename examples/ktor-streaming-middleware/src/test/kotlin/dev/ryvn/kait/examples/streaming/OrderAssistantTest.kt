@@ -86,7 +86,7 @@ class OrderAssistantTest {
         assertNull(denial.result)
         assertEquals("completed", events.last().name)
         assertEquals("shipped", orders.status("A-1001"))
-        val seen = model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+        val seen = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue("only admins can cancel orders" in seen.text, seen.text)
     }
 

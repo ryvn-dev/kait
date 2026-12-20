@@ -62,7 +62,7 @@ private fun RunState.pendingApprovalIds(): List<String> =
 
 /** Tool results as the model saw them in its last request; the browser only gets a summary. */
 private fun FakeModel.toolResults(): List<String> =
-    requests.last().messages.filterIsInstance<Message.ToolResult>().map { it.text }
+    requests.last().messages.filterIsInstance<Message.ToolOutput>().map { it.text }
 
 private fun pollUntil(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
     pollFor(what, timeoutMillis) { if (condition()) Unit else null }

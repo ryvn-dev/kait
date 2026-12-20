@@ -127,7 +127,7 @@ class ReaskTest {
         assertEquals(0, executions)
         assertEquals(0, wrapCalls)
         val sent = model.requests[1].messages
-        val notExecuted = sent.filterIsInstance<Message.ToolResult>().single()
+        val notExecuted = sent.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(notExecuted.isError)
         assertTrue(notExecuted.text.contains("Not executed"))
         assertEquals("lookup", notExecuted.toolName)
@@ -159,7 +159,7 @@ class ReaskTest {
         assertEquals("good", agent.invoke("q").text)
         assertEquals(1, executions)
         assertTrue(
-            model.requests[2].messages.any { it is Message.ToolResult && it.text == "found" },
+            model.requests[2].messages.any { it is Message.ToolOutput && it.text == "found" },
         )
     }
 

@@ -172,8 +172,8 @@ abstract class StrategyConformanceTest {
         caller,
     )
 
-    private fun ConformanceModel.deniedResults(): List<Message.ToolResult> =
-        requests.flatMap { it.messages }.filterIsInstance<Message.ToolResult>()
+    private fun ConformanceModel.deniedResults(): List<Message.ToolOutput> =
+        requests.flatMap { it.messages }.filterIsInstance<Message.ToolOutput>()
             .filter { it.isError }.distinctBy { it.toolCallId }
 
     @Test

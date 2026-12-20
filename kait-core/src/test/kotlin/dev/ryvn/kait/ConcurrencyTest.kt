@@ -64,7 +64,7 @@ class ConcurrencyTest {
         val start = testScheduler.currentTime
         val result = agent.invoke("Go")
         assertEquals(1000, testScheduler.currentTime - start)
-        val toolResults = result.messages.filterIsInstance<Message.ToolResult>()
+        val toolResults = result.messages.filterIsInstance<Message.ToolOutput>()
         assertEquals(listOf("result-A", "result-B"), toolResults.map { it.text })
     }
 
@@ -170,7 +170,7 @@ class ConcurrencyTest {
                 "",
                 listOf(ToolCall("call_1", "get_weather", buildJsonObject { put("city", "Taipei") })),
             ),
-            Message.ToolResult("call_1", "Sunny in Taipei"),
+            Message.ToolOutput("call_1", "Sunny in Taipei"),
             Message.Assistant("It is sunny in Taipei."),
         )
         val json = Json.encodeToString(ListSerializer(Message.serializer()), history)

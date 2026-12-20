@@ -73,7 +73,7 @@ class SingleUseToolHandlerTest {
         }
         assertEquals("done", agent.invoke("go").text)
         assertEquals(3, runs.get())
-        val result = model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
-        assertEquals(Message.ToolResult(result.toolCallId, "ok", isError = false, toolName = "flaky"), result)
+        val result = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
+        assertEquals(Message.ToolOutput(result.toolCallId, "ok", isError = false, toolName = "flaky"), result)
     }
 }

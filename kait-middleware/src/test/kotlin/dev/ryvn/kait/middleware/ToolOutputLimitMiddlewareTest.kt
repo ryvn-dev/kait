@@ -35,8 +35,8 @@ class ToolOutputLimitMiddlewareTest {
         FakeStep.reply("Done."),
     )
 
-    private fun lastToolResult(model: FakeModel): Message.ToolResult =
-        model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+    private fun lastToolResult(model: FakeModel): Message.ToolOutput =
+        model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
 
     private fun truncated(kept: String, original: Int): String =
         kept + "\n\n[Output truncated: the tool returned $original characters and only the first ${kept.length} " +
@@ -52,7 +52,7 @@ class ToolOutputLimitMiddlewareTest {
         }
         val result = agent.invoke("go")
         assertEquals("Done.", result.text)
-        assertEquals(Message.ToolResult("call_1", "x".repeat(10), isError = false, toolName = "lookup"), lastToolResult(model))
+        assertEquals(Message.ToolOutput("call_1", "x".repeat(10), isError = false, toolName = "lookup"), lastToolResult(model))
     }
 
     @Test
@@ -72,7 +72,7 @@ class ToolOutputLimitMiddlewareTest {
         agent.invoke("go")
         assertEquals(1, runs)
         assertEquals(
-            Message.ToolResult("call_1", truncated("012345678901", 50), isError = false, toolName = "lookup"),
+            Message.ToolOutput("call_1", truncated("012345678901", 50), isError = false, toolName = "lookup"),
             lastToolResult(model),
         )
     }
@@ -110,7 +110,7 @@ class ToolOutputLimitMiddlewareTest {
     @Test
     fun `perTool overrides the default limit`() = runTest {
         val model = FakeModel { request ->
-            if (request.messages.none { it is Message.ToolResult }) {
+            if (request.messages.none { it is Message.ToolOutput }) {
                 ModelResponse(
                     Message.Assistant(
                         "",
@@ -134,10 +134,10 @@ class ToolOutputLimitMiddlewareTest {
         agent.invoke("go")
         assertEquals(
             listOf(
-                Message.ToolResult("call_big", "b".repeat(20), isError = false, toolName = "big"),
-                Message.ToolResult("call_small", truncated("sssss", 20), isError = false, toolName = "small"),
+                Message.ToolOutput("call_big", "b".repeat(20), isError = false, toolName = "big"),
+                Message.ToolOutput("call_small", truncated("sssss", 20), isError = false, toolName = "small"),
             ),
-            model.requests.last().messages.filterIsInstance<Message.ToolResult>(),
+            model.requests.last().messages.filterIsInstance<Message.ToolOutput>(),
         )
     }
 
@@ -159,7 +159,7 @@ class ToolOutputLimitMiddlewareTest {
         assertEquals("Done.", result.text)
         assertEquals(1, runs)
         assertEquals(
-            Message.ToolResult(
+            Message.ToolOutput(
                 "call_1",
                 "Error: tool 'lookup' returned 100 characters, over the limit of 40. " +
                     "Call it again with a narrower request.",
@@ -179,7 +179,7 @@ class ToolOutputLimitMiddlewareTest {
             middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ErrorResult)) }
         }
         agent.invoke("go")
-        assertEquals(Message.ToolResult("call_1", "Error: boom", isError = true, toolName = "lookup"), lastToolResult(model))
+        assertEquals(Message.ToolOutput("call_1", "Error: boom", isError = true, toolName = "lookup"), lastToolResult(model))
     }
 
     @Test
@@ -193,7 +193,7 @@ class ToolOutputLimitMiddlewareTest {
             }
             agent.invoke("go")
             assertEquals(
-                Message.ToolResult("call_1", truncated("Error: eee", 37), isError = true, toolName = "lookup"),
+                Message.ToolOutput("call_1", truncated("Error: eee", 37), isError = true, toolName = "lookup"),
                 lastToolResult(model),
             )
         }
@@ -246,7 +246,7 @@ class ToolOutputLimitMiddlewareTest {
         val model = FakeModel { request ->
             delay(100)
             val task = request.messages.filterIsInstance<Message.User>().last().text
-            val toolResult = request.messages.filterIsInstance<Message.ToolResult>().lastOrNull()
+            val toolResult = request.messages.filterIsInstance<Message.ToolOutput>().lastOrNull()
             if (toolResult == null) {
                 ModelResponse(
                     Message.Assistant("", listOf(ToolCall("call_$task", "echo", buildJsonObject { put("city", task) }))),

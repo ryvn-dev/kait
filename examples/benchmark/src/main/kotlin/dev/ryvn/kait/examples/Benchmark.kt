@@ -39,7 +39,7 @@ private fun fakeModel(mode: String, delayMs: Long = 0): FakeModel = FakeModel { 
             Usage(10, 5),
             FinishReason.Stop,
         )
-        last is Message.ToolResult -> ModelResponse(
+        last is Message.ToolOutput -> ModelResponse(
             Message.Assistant("It is sunny in Taipei."),
             Usage(10, 5),
             FinishReason.Stop,

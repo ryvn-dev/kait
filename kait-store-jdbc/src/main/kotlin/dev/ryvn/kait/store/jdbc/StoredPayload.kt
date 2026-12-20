@@ -83,7 +83,7 @@ private fun Message.toStored(): StoredMessage = when (this) {
         toolCalls.map { StoredToolCall(it.id, it.name, it.arguments, it.argumentsError) },
         parts.map { it.toJson() },
     )
-    is Message.ToolResult -> StoredMessage.ToolResult(toolCallId, text, isError, toolName)
+    is Message.ToolOutput -> StoredMessage.ToolResult(toolCallId, text, isError, toolName)
 }
 
 private fun StoredMessage.toMessage(): Message = when (this) {
@@ -94,5 +94,5 @@ private fun StoredMessage.toMessage(): Message = when (this) {
         toolCalls.map { ToolCall(it.id, it.name, it.arguments, it.argumentsError) },
         parts.map { contentPartFromJson(it) },
     )
-    is StoredMessage.ToolResult -> Message.ToolResult(toolCallId, text, isError, toolName)
+    is StoredMessage.ToolResult -> Message.ToolOutput(toolCallId, text, isError, toolName)
 }

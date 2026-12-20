@@ -60,7 +60,7 @@ class RunBoundsTest {
         }
         val result = agent.invoke("Go")
         assertEquals("recovered", result.text)
-        val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = result.messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(toolResult.isError)
         assertTrue("timed out" in toolResult.text)
     }

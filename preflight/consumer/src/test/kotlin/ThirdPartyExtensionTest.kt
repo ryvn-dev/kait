@@ -54,7 +54,7 @@ class ThirdPartyExtensionTest {
     /** Asks for the publish tool once when it is offered; otherwise answers. Every call reports 20 tokens. */
     private val model = FakeModel { request ->
         val offered = request.tools.any { it.name == "publish" }
-        if (offered && request.messages.none { it is Message.ToolResult }) {
+        if (offered && request.messages.none { it is Message.ToolOutput }) {
             ModelResponse(
                 Message.Assistant("", listOf(ToolCall("call_1", "publish", buildJsonObject { put("text", "draft") }))),
                 Usage(10, 10),
@@ -90,7 +90,7 @@ class ThirdPartyExtensionTest {
         draftThenPublish(writer, publisher, "launch note", Desk(canPublish = false))
 
         assertEquals(emptyList(), published.toList())
-        val denial = model.requests.flatMap { it.messages }.filterIsInstance<Message.ToolResult>().single()
+        val denial = model.requests.flatMap { it.messages }.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(denial.isError && denial.text.contains("desk may not publish"), denial.text)
     }
 

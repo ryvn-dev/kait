@@ -44,7 +44,7 @@ class RejectedTurnHistoryTest {
                     assertTrue(open.isEmpty(), "assistant message before every tool call was answered: $messages")
                     open += message.toolCalls.map { it.id }
                 }
-                is Message.ToolResult ->
+                is Message.ToolOutput ->
                     assertTrue(open.remove(message.toolCallId), "tool result without its tool call: $messages")
                 is Message.User -> {
                     assertTrue(open.isEmpty(), "user message before every tool call was answered: $messages")
@@ -237,7 +237,7 @@ class RejectedTurnHistoryTest {
         val (end, messages) = seenAtRunEnd.last()
         assertIs<RunEnd.Failed>(end)
         assertIs<GuardrailTripwireException>(end.error)
-        assertTrue(Message.ToolResult("c1", "booked", toolName = "book") in messages, "the completed write is visible at run end: $messages")
+        assertTrue(Message.ToolOutput("c1", "booked", toolName = "book") in messages, "the completed write is visible at run end: $messages")
         val record = listened.single()
         assertEquals("c1", record.toolCallId)
         assertFalse(record.isError)
@@ -262,7 +262,7 @@ class RejectedTurnHistoryTest {
         agent.invoke("book it", conversationId = "t1")
         val saved = store.load("t1")
         assertCompleteTurns(saved)
-        val denial = saved.filterIsInstance<Message.ToolResult>().single()
+        val denial = saved.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(denial.isError)
         assertNextTurnLoads(agent, model, store, saved)
     }

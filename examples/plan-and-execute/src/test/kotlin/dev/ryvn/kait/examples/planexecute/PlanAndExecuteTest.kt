@@ -32,7 +32,7 @@ class PlanAndExecuteTest {
     private fun check(item: String) = FakeStep.toolCall("check_stock", buildJsonObject { put("item", item) })
 
     private fun FakeModel.toolResults(): List<String> =
-        requests.flatMap { it.messages }.filterIsInstance<Message.ToolResult>().distinctBy { it.toolCallId }.map { it.text }
+        requests.flatMap { it.messages }.filterIsInstance<Message.ToolOutput>().distinctBy { it.toolCallId }.map { it.text }
 
     @Test
     fun `plan then execute every step and report the total usage`() = runTest {

@@ -73,7 +73,7 @@ class KoogModelPortTest {
                 Message.System("Answer briefly."),
                 Message.User("Weather in Taipei?"),
                 Message.Assistant("", listOf(ToolCall("call-1", "weather", arguments))),
-                Message.ToolResult("call-1", "sunny", isError = false, toolName = "weather"),
+                Message.ToolOutput("call-1", "sunny", isError = false, toolName = "weather"),
             ),
         )
 
@@ -270,7 +270,7 @@ class KoogModelPortTest {
 
         val error = assertFailsWith<IllegalArgumentException> {
             KoogModelPort(executor, testModel).send(
-                listOf(Message.User("Q"), Message.Assistant("", listOf(call)), Message.ToolResult("call-9", "x")),
+                listOf(Message.User("Q"), Message.Assistant("", listOf(call)), Message.ToolOutput("call-9", "x")),
             )
         }
 
@@ -284,7 +284,7 @@ class KoogModelPortTest {
         val executor = ScriptedPromptExecutor(reply(MessagePart.Text("Done.")))
 
         KoogModelPort(executor, testModel).send(
-            listOf(Message.User("Q"), Message.ToolResult("call-9", "x", toolName = "weather")),
+            listOf(Message.User("Q"), Message.ToolOutput("call-9", "x", toolName = "weather")),
         )
 
         assertEquals(

@@ -49,10 +49,10 @@ internal object KoogMessages {
                         ResponseMetaInfo.Empty,
                     )
                 }
-                is Message.ToolResult -> {
+                is Message.ToolOutput -> {
                     val name = message.toolName ?: throw IllegalArgumentException(
                         "Tool result '${message.toolCallId}' has no toolName, and Koog needs the tool name. " +
-                            "Build it as Message.ToolResult(call.id, text, isError, toolName = call.name).",
+                            "Build it as Message.ToolOutput(call.id, text, isError, toolName = call.name).",
                     )
                     KoogMessage.User(
                         MessagePart.Tool.Result(message.toolCallId, name, message.text, message.isError),

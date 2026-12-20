@@ -169,7 +169,7 @@ class SchemaTest {
         }
         assertEquals("done", agent.invoke("weather").text)
         assertEquals(0, executions.get())
-        val results = model.requests.last().messages.filterIsInstance<Message.ToolResult>()
+        val results = model.requests.last().messages.filterIsInstance<Message.ToolOutput>()
         assertEquals(2, results.size)
         assertTrue(results.all { it.isError }, results.toString())
         assertTrue("postcode" in results[0].text, results[0].text)

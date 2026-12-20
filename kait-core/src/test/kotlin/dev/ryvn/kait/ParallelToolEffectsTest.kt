@@ -22,7 +22,7 @@ class ParallelToolEffectsTest {
 
     /** First model turn asks for every call in [calls] at once; the next turn answers "done". */
     private fun oneStep(vararg calls: Pair<String, String>) = FakeModel { request ->
-        if (request.messages.none { it is Message.ToolResult }) {
+        if (request.messages.none { it is Message.ToolOutput }) {
             ModelResponse(
                 Message.Assistant(
                     "",

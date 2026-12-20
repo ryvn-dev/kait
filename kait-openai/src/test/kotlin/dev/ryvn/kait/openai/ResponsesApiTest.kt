@@ -67,7 +67,7 @@ class ResponsesApiTest {
                     ),
                 ),
             ),
-            Message.ToolResult("call_1", "Sunny"),
+            Message.ToolOutput("call_1", "Sunny"),
             Message.User("Thanks"),
         ),
     )

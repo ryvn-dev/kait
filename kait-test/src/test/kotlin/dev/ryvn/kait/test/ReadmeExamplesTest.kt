@@ -154,7 +154,7 @@ class ReadmeExamplesTest {
                 beforeAgent { state ->
                     state.withMessages(
                         state.messages.takeLast(20)
-                            .dropWhile { it is Message.ToolResult },
+                            .dropWhile { it is Message.ToolOutput },
                     )
                 }
                 beforeModel { state ->
@@ -416,7 +416,7 @@ class ReadmeExamplesTest {
             }
         }
         assertEquals("Done.", agent.invoke("Refund my last order.").text)
-        val results = model.requests.last().messages.filterIsInstance<Message.ToolResult>()
+        val results = model.requests.last().messages.filterIsInstance<Message.ToolOutput>()
         assertTrue(results[0].text.startsWith("x".repeat(8_000) + "\n\n[Output truncated"))
         assertEquals("Error: tool call denied: refunds over the limit need a human", results[1].text)
         assertTrue(results[1].isError)
@@ -558,7 +558,7 @@ class ReadmeExamplesTest {
         val denied = FakeModel.ofSteps(FakeStep.toolCall("purchase_create", order), FakeStep.reply("Not allowed."))
         assertEquals("Not allowed.", agentWith(denied).invoke("Buy", context = Caller(null)).text)
         assertEquals(listOf("created s1 (intent-1)"), created)
-        val denial = denied.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+        val denial = denied.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertEquals("Error: tool call denied: order needs user confirmation", denial.text)
     }
 
@@ -634,7 +634,7 @@ class ReadmeExamplesTest {
         val tenantId = "tenant-1"
         val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
         assertEquals("Found it.", result.text)
-        val toolResult = model.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
+        val toolResult = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertEquals("account a-1 in tenant-1", toolResult.text)
         assertEquals(listOf("user-1:1"), logged)
     }

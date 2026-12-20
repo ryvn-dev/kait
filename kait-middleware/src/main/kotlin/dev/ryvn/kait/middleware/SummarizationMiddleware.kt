@@ -95,7 +95,7 @@ internal class SummarizationMiddleware<C>(
                 append("Assistant: ${message.text}")
                 for (call in message.toolCalls) append("\nAssistant called tool ${call.name} with ${call.arguments}")
             }
-            is Message.ToolResult -> if (message.isError) {
+            is Message.ToolOutput -> if (message.isError) {
                 "Tool error: ${message.text}"
             } else {
                 "Tool result: ${message.text}"

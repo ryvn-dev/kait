@@ -450,7 +450,7 @@ pre-release build; see also Upgrading below):
   `maxRetryAfter`) and otherwise uses its normal jittered backoff;
   the OpenAI model reports a missing or unreadable `Retry-After` as
   null. kait-ktor still sends no `Retry-After` header.
-- `Message.ToolResult` has an optional `toolName`, null by default.
+- `Message.ToolOutput` has an optional `toolName`, null by default.
   The loop fills it with the name the model called, including for
   results it reports as not executed. JSON is unchanged for a result
   without a name (the field is omitted, also with
@@ -689,7 +689,7 @@ Binary breaks (source still compiles, old compiled callers do not):
   `ToolCallRequest` and `ToolResult`, and `copy` and `componentN` of
   `Usage`, `TokenPricing` and `ToolSpec`; the listener records and the
   kait-ktor response DTOs lost their public constructors.
-- `Message.ToolResult` gained a defaulted `toolName` parameter in its
+- `Message.ToolOutput` gained a defaulted `toolName` parameter in its
   constructor and `copy`, and a `component4`.
 - `openAi(...)` returns `OpenAiChatModel`; source that stores it in a
   `ChatModel` still compiles, but old compiled callers of `openAi`
@@ -738,7 +738,7 @@ Behaviour breaks (same code, different result):
   idempotency key (KAIT-E123) instead of a `Failed` one; throw
   `ToolException` when nothing took effect.
 - Tool results the loop adds to history carry `toolName`, so they are
-  no longer equal to a `Message.ToolResult(id, text, isError)` built
+  no longer equal to a `Message.ToolOutput(id, text, isError)` built
   without a name; compare with `toolName = "..."` or compare fields.
 - `conversationIdFor(user, null)` and `conversationIdFor(user, " ")`
   return null instead of the id of a shared `"default"`

@@ -13,7 +13,7 @@ class TokenEstimatorTest {
             Message.System("abcd"),
             Message.User("hello"),
             Message.Assistant("ok", listOf(ToolCall("c1", "f", buildJsonObject { put("a", 1) }))),
-            Message.ToolResult("c1", "done"),
+            Message.ToolOutput("c1", "done"),
         )
         assertEquals(7, TokenEstimator.Approximate.estimate(messages))
     }

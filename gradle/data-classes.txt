@@ -14,7 +14,7 @@
 # silent one.
 dev.ryvn.kait.Message.Assistant
 dev.ryvn.kait.Message.System
-dev.ryvn.kait.Message.ToolResult
+dev.ryvn.kait.Message.ToolOutput
 dev.ryvn.kait.Message.User
 dev.ryvn.kait.ToolCall
 

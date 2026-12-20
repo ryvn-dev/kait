@@ -57,7 +57,7 @@ Transitive dependencies of note:
 | `Message.System` | `Message.System` | Clean. |
 | `Message.User` text and `TextContentPart` | `Message.User` with `Text` parts | Clean. |
 | `Message.Assistant` text and tool calls | `Message.Assistant` with `Text` and `Tool.Call` parts | Clean. |
-| `Message.ToolResult` | `Message.User` with a `Tool.Result` part | The tool name comes from `toolName`, which the Kait loop fills. A result without one fails before any Koog call; a strategy that builds results passes `toolName = call.name`. |
+| `Message.ToolOutput` | `Message.User` with a `Tool.Result` part | The tool name comes from `toolName`, which the Kait loop fills. A result without one fails before any Koog call; a strategy that builds results passes `toolName = call.name`. |
 | Reply `Tool.Call` | `ToolCall` | A null id becomes `koog-call-<index>`. Arguments that do not parse become `{}` with `argumentsError`, never an executable call. |
 | Reply `Reasoning` and other parts | `UnknownContentPart("koog.part", json)` | Carried opaquely and sent back unchanged in the next request. |
 | Input and output token counts | `Usage` | Only when Koog reports both; otherwise `usage` is null. A total alone is not split. |

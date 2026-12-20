@@ -214,8 +214,8 @@ abstract class ConversationStoreContract {
                 ToolCall("call_2", "broken_tool", JsonObject(emptyMap()), argumentsError = "Unexpected end of JSON input"),
             ),
         ),
-        Message.ToolResult("call_1", "{\"table\":7}"),
-        Message.ToolResult("call_2", "Arguments could not be parsed.", isError = true),
+        Message.ToolOutput("call_1", "{\"table\":7}"),
+        Message.ToolOutput("call_2", "Arguments could not be parsed.", isError = true),
         Message.Assistant("Table 7 is yours."),
     )
 

@@ -61,7 +61,7 @@ val agent = createAgent {
         // Once per run, before the loop starts.
         beforeAgent { state ->
             state.withMessages(state.messages.takeLast(20)
-                .dropWhile { it is Message.ToolResult })
+                .dropWhile { it is Message.ToolOutput })
         }
 
         // Before every model call. Return the (possibly updated) state.

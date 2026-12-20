@@ -77,7 +77,7 @@ class CapabilityMiddlewareTest {
             assertEquals(0, counters.restrictions.get())
             assertEquals(allowedCounters.guardrailChecks.get(), counters.guardrailChecks.get())
             assertEquals("done", denied.text)
-            val toolResult = denied.messages.filterIsInstance<Message.ToolResult>().single()
+            val toolResult = denied.messages.filterIsInstance<Message.ToolOutput>().single()
             assertEquals(true, toolResult.isError)
             assertTrue(toolResult.text.contains("tool call denied"))
             assertEquals(Usage(30, 10), allowed.usage)

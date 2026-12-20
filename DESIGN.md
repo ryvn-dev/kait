@@ -490,7 +490,7 @@ sealed interface Message {
     data class System(val text: String) : Message
     data class User(val text: String) : Message
     data class Assistant(val text: String, val toolCalls: List<ToolCall> = emptyList()) : Message
-    data class ToolResult(
+    data class ToolOutput(
         val toolCallId: String,
         val text: String,
         val isError: Boolean = false,

@@ -86,7 +86,7 @@ class RunRegistryTest {
     private val intent = RegistryIntent("intent-1")
 
     private fun bookingModel(): FakeModel = FakeModel { request ->
-        if (request.messages.none { it is Message.ToolResult }) {
+        if (request.messages.none { it is Message.ToolOutput }) {
             ModelResponse(
                 Message.Assistant("", listOf(ToolCall("call_1", "create_booking", buildJsonObject { put("hotelId", "hotel-1") }))),
                 Usage(1, 1),

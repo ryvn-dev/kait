@@ -419,7 +419,7 @@ public class OpenAiChatModel(
                                 )
                             }
                         }
-                        is Message.ToolResult -> add(
+                        is Message.ToolOutput -> add(
                             buildJsonObject {
                                 put("type", "function_call_output")
                                 put("call_id", message.toolCallId)
@@ -542,7 +542,7 @@ public class OpenAiChatModel(
                 }
             }
         }
-        is Message.ToolResult -> buildJsonObject {
+        is Message.ToolOutput -> buildJsonObject {
             put("role", "tool")
             put("tool_call_id", message.toolCallId)
             put("content", message.text)
