@@ -16,7 +16,7 @@ java {
 
 dependencies {
     api(project(":kait-api"))
-    compileOnly(libs.kotlin.test.junit5)
+    api(libs.junit.jupiter.api)
 
     testImplementation(project(":kait-core"))
     testImplementation(project(":kait-middleware"))

@@ -43,8 +43,8 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * JUnit 5 contract every [ExecutionStore] must pass; extend it, implement [createStore], and add JUnit 5 to the test
- * classpath. Override [openSameStorage] to return a store on a new connection or data source over the same storage, so
+ * JUnit 5 contract every [ExecutionStore] must pass; extend it, implement [createStore], and add a JUnit 5 engine to
+ * the test runtime (kait-test brings the JUnit Jupiter API). Override [openSameStorage] to return a store on a new connection or data source over the same storage, so
  * the concurrency and restart cases cross instances. Hooks run on the test thread; [disposeStore] runs after every
  * case, including failures, and a hook exception fails the case.
  */

@@ -15,6 +15,8 @@ val rehearsalBuildTasks = rootProject.extra["buildTaskPaths"] as List<String>
 val rehearsalRepository = layout.buildDirectory.dir("preflight-repo")
 val publishTasks = publishedDescriptions.keys.map { "$it:publishAllPublicationsToPreflightRepository" }
 
+val testLibraryPattern = Regex("""^(junit:.*|org\.junit[.:].*|org\.jetbrains\.kotlin:kotlin-test.*|org\.jetbrains\.kotlinx:kotlinx-coroutines-test|io\.ktor:ktor-(server-test-host|client-mock)|io\.mockk:.*|org\.mockito:.*|org\.testcontainers:.*)$""")
+
 fun publicClassPages(abiDump: File): List<String> =
     abiDump.readLines()
         .mapNotNull { Regex("""^public .*class ([\w/]+)(?: |$)""").find(it)?.groupValues?.get(1) }
@@ -27,7 +29,7 @@ fun publicClassPages(abiDump: File): List<String> =
 
 val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
     group = "verification"
-    description = "Checks every publication in build/preflight-repo: jar, sources jar, javadoc jar with Dokka HTML, POM fields, Gradle module metadata, the pinned module name, and that POM and module metadata declare the same dependencies."
+    description = "Checks every publication in build/preflight-repo: jar, sources jar, javadoc jar with Dokka HTML, POM fields, Gradle module metadata, the pinned module name, that POM and module metadata declare the same dependencies, and no test library in a POM scope."
     dependsOn(publishTasks)
     mustRunAfter(rehearsalBuildTasks)
     outputs.upToDateWhen { false }
@@ -102,6 +104,15 @@ val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
             )
             val unexpectedScopes = byScope.keys - setOf("compile", "runtime")
             if (unexpectedScopes.isNotEmpty()) problems += "$artifact: POM uses scopes $unexpectedScopes"
+            val expectedTestLibraries = if (artifact == "kait-test") setOf("org.junit.jupiter:junit-jupiter-api") else emptySet()
+            byScope.forEach { (scope, coordinates) ->
+                coordinates.map { it.substringBeforeLast(':') }
+                    .filter { testLibraryPattern.matches(it) && it !in expectedTestLibraries }
+                    .forEach { problems += "$artifact: POM puts the test library $it in $scope scope, so every user gets it; keep it testImplementation" }
+            }
+            if (artifact == "kait-test" && expectedTestLibraries.any { it !in byScope["compile"].orEmpty().map { c -> c.substringBeforeLast(':') } }) {
+                problems += "$artifact: POM compile scope ${byScope["compile"].orEmpty().sorted()} lacks ${expectedTestLibraries.sorted()}; ExecutionStoreContract is annotated with JUnit Jupiter, so it is an api dependency"
+            }
 
             @Suppress("UNCHECKED_CAST")
             val metadata = groovy.json.JsonSlurper().parse(directory.resolve("$base.module")) as Map<String, Any?>
@@ -147,9 +158,9 @@ val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
 
 val preflightMavenConsumer = tasks.register<GradleBuild>("preflightMavenConsumer") {
     group = "verification"
-    description = "Builds preflight/maven-consumer against build/preflight-repo, resolving Kait from POMs only; checks the dependencies each artifact exposes, runs an agent on the class path, then on the module path."
+    description = "Builds preflight/maven-consumer against build/preflight-repo, resolving Kait from POMs only; checks the dependencies each artifact exposes, runs an agent on the class path, extends ExecutionStoreContract with no JUnit declared, then runs the agent on the module path."
     dir = file("preflight/maven-consumer")
-    tasks = listOf("checkPublishedDependencies", "test", "runOnModulePath")
+    tasks = listOf("checkPublishedDependencies", "test", "contractTest", "runOnModulePath")
     startParameter.projectProperties = mapOf(
         "kaitRepository" to rehearsalRepository.get().asFile.toURI().toString(),
         "kaitVersion" to version.toString(),

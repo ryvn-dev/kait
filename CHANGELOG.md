@@ -596,6 +596,10 @@ pre-release build; see also Upgrading below):
   Dokka HTML reference, so IDEs and javadoc.io show the API docs; they
   held only a manifest. `kait` has no code, so its javadoc jar stays
   empty.
+- `kait-test` declares JUnit Jupiter API as an `api` dependency in its
+  POM and Gradle module metadata. `ExecutionStoreContract` is a JUnit 5
+  test class, so a store's contract test now compiles with `kait-test`
+  alone; add a JUnit 5 engine to run it, as for any JUnit 5 test.
 - `mcpTools` follows `tools/list` pagination to the last page instead
   of importing only the first, so `expose` can name a tool on any
   page. A server that repeats a cursor or still pages after 100 pages

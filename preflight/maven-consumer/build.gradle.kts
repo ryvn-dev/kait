@@ -34,6 +34,29 @@ tasks.test {
     outputs.upToDateWhen { false }
 }
 
+val contract = sourceSets.create("contract")
+configurations.named("contractImplementation") { extendsFrom(configurations.implementation.get()) }
+
+dependencies {
+    "contractRuntimeOnly"(libs.junit.jupiter.engine)
+    "contractRuntimeOnly"(libs.junit.platform.launcher)
+}
+
+tasks.register<Test>("contractTest") {
+    description = "Runs ExecutionStoreContract against InMemoryExecutionStore, compiled with only the published Kait POMs on the compile classpath (no JUnit declared), as a store author would."
+    testClassesDirs = contract.output.classesDirs
+    classpath = contract.runtimeClasspath
+    useJUnitPlatform()
+    outputs.cacheIf { false }
+    outputs.upToDateWhen { false }
+    doLast {
+        val results = reports.junitXml.outputLocation.get().asFile.walkTopDown().filter { it.name.endsWith(".xml") }.toList()
+        val cases = results.sumOf { Regex("tests=\"(\\d+)\"").find(it.readText())?.groupValues?.get(1)?.toInt() ?: 0 }
+        if (cases == 0) throw GradleException("contractTest ran no ExecutionStoreContract cases; JUnit did not discover the inherited @Test methods.")
+        logger.lifecycle("ExecutionStoreContract from the published kait-test POM: $cases cases ran against InMemoryExecutionStore.")
+    }
+}
+
 tasks.jar {
     manifest.attributes("Automatic-Module-Name" to "kait.rehearsal")
 }
@@ -90,7 +113,7 @@ tasks.register("checkPublishedDependencies") {
             "kait-middleware" to emptyList(),
             "kait-openai" to listOf("io.ktor:ktor-client-core"),
             "kait-ktor" to listOf("io.ktor:ktor-server-core"),
-            "kait-test" to emptyList(),
+            "kait-test" to listOf("org.junit.jupiter:junit-jupiter-api"),
         )
         adapters.forEach { (artifact, ownApi) ->
             val compile = modules(artifact, "compileClasspath")

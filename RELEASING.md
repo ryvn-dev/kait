@@ -155,6 +155,10 @@ Steps 2 and 4 to 12 are owner only.
         javadoc jar must hold the module's Dokka HTML: an `index.html`
         and a page for a public class from `<module>/api/<module>.api`
         (`kait` has no code, so its javadoc jar holds only a manifest).
+        No POM may put a test library (JUnit, kotlin-test,
+        coroutines-test, Ktor test host or client mock) in compile or
+        runtime scope, except JUnit Jupiter API in `kait-test`, which
+        `ExecutionStoreContract` needs.
       - External consumer: the separate project in
         `preflight/consumer` resolves `kait`, `kait-ktor`, and
         `kait-test` from there only (other groups from Maven Central).
@@ -175,7 +179,10 @@ Steps 2 and 4 to 12 are owner only.
         kotlinx dependencies on a consumer's compile classpath and never
         `kait-core`, runs a `FakeModel` agent on the class path, then
         runs it again with every jar on the module path and checks each
-        Kait class loads from its pinned module.
+        Kait class loads from its pinned module. Its `contractTest`
+        extends `ExecutionStoreContract` with one case of its own,
+        compiled with no JUnit declared (only a JUnit engine at run
+        time), so `kait-test` must bring JUnit Jupiter API itself.
       - Module path: `preflightModulePath` checks that every published
         jar's manifest pins `Automatic-Module-Name` (`kait` is
         `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>`), then
