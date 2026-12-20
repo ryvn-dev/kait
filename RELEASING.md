@@ -158,7 +158,8 @@ Steps 2 and 4 to 12 are owner only.
         No POM may put a test library (JUnit, kotlin-test,
         coroutines-test, Ktor test host or client mock) in compile or
         runtime scope, except JUnit Jupiter API in `kait-test`, which
-        `ExecutionStoreContract` needs.
+        `ExecutionStoreContract` needs; no POM may declare `runtime` a
+        library whose classes appear in the module's public API.
       - External consumer: the separate project in
         `preflight/consumer` resolves `kait`, `kait-ktor`, and
         `kait-test` from there only (other groups from Maven Central).

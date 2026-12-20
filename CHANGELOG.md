@@ -600,6 +600,10 @@ pre-release build; see also Upgrading below):
   POM and Gradle module metadata. `ExecutionStoreContract` is a JUnit 5
   test class, so a store's contract test now compiles with `kait-test`
   alone; add a JUnit 5 engine to run it, as for any JUnit 5 test.
+- `kait-ktor` declares `kotlinx-serialization-json` as an `api`
+  dependency (POM `compile` scope, was `runtime`), because its public
+  event types expose `JsonObject`.
+
 - `mcpTools` follows `tools/list` pagination to the last page instead
   of importing only the first, so `expose` can name a tool on any
   page. A server that repeats a cursor or still pages after 100 pages
