@@ -18,7 +18,8 @@ import kotlin.time.Duration.Companion.seconds
  * [AgentSpec]. Set [model] and options, then the block returns an agent. The settings are checked when the block
  * returns: a missing model, a step, parallel or provider-attempt limit below 1, a negative retry, repair or reask
  * count, a timeout that is not positive, or two tools with one name throws [KaitConfigurationException] KAIT-E216
- * and no agent is built.
+ * and no agent is built; a blank or repeated restriction name, or a second tool with a registered name, throws it
+ * as soon as it is added.
  */
 public class AgentBuilder<C> internal constructor() {
     /** The chat model used for every model call; required, building without it fails with KAIT-E216. */
@@ -93,14 +94,16 @@ public class AgentBuilder<C> internal constructor() {
     internal val middlewareBuilder = MiddlewareBuilder<C>()
     internal val restrictions: MutableList<ToolRestriction<C>> = mutableListOf()
 
-    /** Adds an agent-wide veto check applied to every tool call before execution. */
+    /** Adds an agent-wide veto check applied to every tool call before execution; a blank or repeated [name] throws [KaitConfigurationException] KAIT-E216. */
     public fun restrictTools(
         name: String,
         restrict: suspend (ToolCallRequest, C) -> ToolDecision,
     ) {
-        require(name.isNotBlank()) { "Restriction name must not be blank." }
-        require(restrictions.none { it.name == name }) {
-            "Duplicate restriction name: '$name'."
+        if (name.isBlank()) {
+            invalidSetting("a restriction name must not be blank; pass a name such as \"tenant-scope\".")
+        }
+        if (restrictions.any { it.name == name }) {
+            invalidSetting("two restrictions are named '$name'; give each restrictTools rule a unique name.")
         }
         restrictions += ToolRestriction(name, restrict)
     }

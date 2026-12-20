@@ -78,19 +78,25 @@ class BuilderValidationAndTenantTest {
 
     @Test
     fun `restriction names must be non blank and unique`() {
-        assertFailsWith<IllegalArgumentException> {
+        val blank = assertFailsWith<KaitConfigurationException> {
             createAgent {
                 model = FakeModel.scripted("x")
                 restrictTools(" ") { _, _ -> ToolDecision.Allow }
             }
         }
-        assertFailsWith<IllegalArgumentException> {
+        assertEquals("KAIT-E216", blank.code)
+        assertEquals(RunOutcome.ConfigurationError, blank.outcome)
+        assertTrue("restriction name" in blank.message!!, blank.message)
+        val duplicate = assertFailsWith<KaitConfigurationException> {
             createAgent {
                 model = FakeModel.scripted("x")
                 restrictTools("tenant") { _, _ -> ToolDecision.Allow }
                 restrictTools("tenant") { _, _ -> ToolDecision.Allow }
             }
         }
+        assertEquals("KAIT-E216", duplicate.code)
+        assertTrue("'tenant'" in duplicate.message!!, duplicate.message)
+        assertTrue("unique name" in duplicate.message!!, duplicate.message)
     }
 
     @Test

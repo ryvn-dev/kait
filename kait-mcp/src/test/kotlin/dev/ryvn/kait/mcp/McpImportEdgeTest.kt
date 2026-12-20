@@ -62,11 +62,13 @@ class McpImportEdgeTest {
     fun `duplicate remote tool names fail at import instead of shadowing`() = runTest {
         val caller = ScriptedCaller(listOf(remote("search"), remote("search")))
 
-        assertFailsWith<IllegalArgumentException> {
+        val error = assertFailsWith<KaitConfigurationException> {
             mcpTools<Unit>(caller, expose = null, readOnly = setOf("search")) { _, _, _ ->
                 ToolDecision.Deny("unused")
             }
         }
+        assertEquals("KAIT-E216", error.code)
+        assertTrue(error.message!!.contains("'search'"), error.message)
     }
 
     @Test

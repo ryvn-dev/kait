@@ -414,7 +414,7 @@ public class ToolsBuilder<C> public constructor() {
         handler: suspend (Input, C) -> String,
     ) {
         checkToolName(name)
-        require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
+        requireUniqueName(name)
         val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
         tools += Tool(
             name, description, schema,
@@ -455,7 +455,7 @@ public class ToolsBuilder<C> public constructor() {
         handler: suspend (Input, C, String) -> String,
     ) {
         checkToolName(name)
-        require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
+        requireUniqueName(name)
         if (retry is ToolRetryPolicy.Transient && idempotencyKey == null) {
             throw KaitConfigurationException(
                 "KAIT-E209",
@@ -521,7 +521,7 @@ public class ToolsBuilder<C> public constructor() {
         handler: suspend (JsonObject, C, String) -> String,
     ) {
         checkToolName(name)
-        require(tools.none { it.name == name }) { "Duplicate tool name: '$name'." }
+        requireUniqueName(name)
         val schemaType = (parameters["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
         require(schemaType == "object") {
             "External tool '$name' parameters must be a JSON schema object with " +
@@ -589,15 +589,24 @@ public class ToolsBuilder<C> public constructor() {
         tools.forEach { add(it) }
     }
 
-    /** Adds a previously built [tool]; duplicate names fail. */
+    /** Adds a previously built [tool]; a name already registered throws [KaitConfigurationException] KAIT-E216. */
     public fun add(tool: Tool) {
         register(tool)
     }
 
     internal fun register(tool: Tool) {
         checkToolName(tool.name)
-        require(tools.none { it.name == tool.name }) { "Duplicate tool name: '${tool.name}'." }
+        requireUniqueName(tool.name)
         tools += tool
+    }
+
+    private fun requireUniqueName(name: String) {
+        if (tools.none { it.name == name }) return
+        throw KaitConfigurationException(
+            "KAIT-E216",
+            "Tool registration rejected: two tools are named '$name'. Give each tool a unique name; " +
+                "the second one was not registered.",
+        )
     }
 }
 

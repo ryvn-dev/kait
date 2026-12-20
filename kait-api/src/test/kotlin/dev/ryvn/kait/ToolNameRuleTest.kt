@@ -64,6 +64,24 @@ class ToolNameRuleTest {
     }
 
     @Test
+    fun `a second tool with a registered name fails with KAIT-E216 on every path`() {
+        val paths = registrations("lookup")
+        for ((first, registerFirst) in paths) {
+            for ((second, registerSecond) in paths) {
+                val builder = ToolsBuilder<Unit>().apply(registerFirst)
+                val error = assertFailsWith<KaitConfigurationException>("$first then $second accepted a duplicate") {
+                    builder.registerSecond()
+                }
+                assertEquals("KAIT-E216", error.code, "$first then $second")
+                assertEquals(RunOutcome.ConfigurationError, error.outcome, "$first then $second")
+                assertTrue(error.message!!.contains("'lookup'"), "$first then $second: ${error.message}")
+                assertTrue(error.message!!.contains("unique name"), "$first then $second: ${error.message}")
+                assertEquals(listOf("lookup"), builder.build().map { it.name }, "$first then $second")
+            }
+        }
+    }
+
+    @Test
     fun `a rejected name suggests a portable rename`() {
         val error = assertFailsWith<KaitConfigurationException> {
             ToolsBuilder<Unit>().readTool<NameInput>("purchase.create", "Read") { "read" }

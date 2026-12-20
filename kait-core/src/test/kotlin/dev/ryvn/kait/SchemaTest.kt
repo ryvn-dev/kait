@@ -118,7 +118,7 @@ class SchemaTest {
 
     @Test
     fun `duplicate tool names rejected`() {
-        assertFailsWith<IllegalArgumentException> {
+        val error = assertFailsWith<KaitConfigurationException> {
             createAgent {
                 model = FakeModel.scripted("x")
                 tools {
@@ -127,6 +127,8 @@ class SchemaTest {
                 }
             }
         }
+        assertEquals("KAIT-E216", error.code)
+        assertTrue("'dup'" in error.message!!, error.message)
     }
 
     @Test
