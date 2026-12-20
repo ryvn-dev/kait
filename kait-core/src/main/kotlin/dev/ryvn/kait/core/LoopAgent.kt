@@ -65,6 +65,7 @@ import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.WriteCallRecorder
 import dev.ryvn.kait.canonicalArgumentsHash
 import dev.ryvn.kait.ToolPort
 import dev.ryvn.kait.ToolRestriction
@@ -1355,6 +1356,7 @@ internal class LoopAgent<C>(
             // throw before this point leaves the approval unused and no step started.
             atHandler?.invoke()
             if (!operation.startHandler()) throw moreThanOnce()
+            if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
             val produced = try {
                 ToolResult(call.id, executeWithRetry(gate, approval.admitted))
             } catch (e: CancellationException) {

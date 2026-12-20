@@ -1436,3 +1436,12 @@ public final class dev/ryvn/kait/VersionedConversation {
 public final class dev/ryvn/kait/VersionedConversation$Companion {
 }
 
+public final class dev/ryvn/kait/WriteCallRecorder : kotlin/coroutines/AbstractCoroutineContextElement {
+	public static final field Key Ldev/ryvn/kait/WriteCallRecorder$Key;
+	public fun <init> (Lkotlin/jvm/functions/Function2;)V
+	public final fun record (Ljava/lang/String;Ljava/lang/String;)V
+}
+
+public final class dev/ryvn/kait/WriteCallRecorder$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+

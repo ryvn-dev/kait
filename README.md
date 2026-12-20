@@ -794,7 +794,8 @@ or reload before sending again),
 experimental run routes add `execution_conflict`, `run_conflict` and
 `run_cancelled` (409), `event_gap` (410), `not_found` (404) and
 `run_capacity` (503, retryable). The full table, with which types are
-retryable, is in [docs/ktor-errors.md](docs/ktor-errors.md). On the stream route every run failure,
+retryable, is in [docs/ktor-errors.md](docs/ktor-errors.md); once a
+write tool ran in the request, no failure is marked retryable. On the stream route every run failure,
 also one before any model call, arrives as the same body in the
 terminal `error` event of a `200` response, instead of `completed`. Request-size and
 rate limits stay with your application (Ktor plugins or your

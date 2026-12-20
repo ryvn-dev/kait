@@ -40,6 +40,18 @@ class KtorErrorTableTest {
     }
 
     @Test
+    fun `after a write ran no documented code is retryable and the rest of each row holds`() {
+        for ((code, http, type) in errorTable()) {
+            val (status, body) = kaitHttpError(KaitConfigurationException(code, "probe"), afterWrite = true)
+            assertEquals(http.toInt(), status.value, "$code HTTP status")
+            assertEquals(type, body.error.type, "$code error type")
+            assertEquals(code, body.error.code, "$code body code")
+            assertEquals(false, body.error.retryable, "$code retryable after a write")
+        }
+        assertEquals(false, kaitHttpError(ProviderException(500, "down"), afterWrite = true).second.error.retryable)
+    }
+
+    @Test
     fun `provider error retryable depends on provider status`() {
         assertEquals(true, kaitHttpError(ProviderException(500, "down")).second.error.retryable)
         assertEquals(true, kaitHttpError(ProviderException(null, "network")).second.error.retryable)

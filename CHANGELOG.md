@@ -63,6 +63,18 @@ pre-release: the API may change in any 0.x version.
   exception is thrown as before. The error result of a tool whose own
   `withTimeout` expired no longer tells the model to raise the tool
   timeout.
+- The built-in JSON and SSE routes no longer mark a failure
+  `retryable: true` after a write tool's handler ran in the request,
+  so a client that repeats only retryable requests no longer repeats
+  that write; a rate limit after a `RepeatIsNewWrite` write ran the
+  write again under a new key. Such a failure keeps its status, type
+  and code, says in its message that a write already ran, and has
+  `retryable: false`. A failure before any write, or after only read
+  tools, is unchanged. The runtime tells the new experimental
+  `WriteCallRecorder` coroutine-context element each time a write's
+  handler is about to run, and the routes install one; your own route
+  gets the same rule with the new experimental
+  `kaitHttpError(error, afterWrite)`.
 - Experimental `callAfterApproval` no longer hands a recorded step's
   result to a caller with another binding. A step it started names its
   approval, and its record is returned only to a call with that

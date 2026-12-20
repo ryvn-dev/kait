@@ -16,7 +16,7 @@ against the experimental `kaitHttpError`.
 
 Explicit mappings by KAIT code:
 
-| Code | HTTP | Error type | Retryable |
+| Code | HTTP | Error type | Retryable (no write ran) |
 | --- | --- | --- | --- |
 | KAIT-E101 | 422 | limit_exceeded | false |
 | KAIT-E102 | 422 | limit_exceeded | false |
@@ -51,16 +51,22 @@ the provider's delay (`RateLimitException.retryAfter`) may be
 unknown, and when it is known the server's own retry has already
 used it, so clients use their own backoff.
 
-`retryable: true` means the failure itself may succeed on another
-attempt; it does not mean repeating the request is effect-free. A
-write tool may already have taken effect before a retryable failure
-(a run or tool timeout, or a provider error after a write; a
-`run_capacity` refusal is the exception: no run started), so a client
-that retries the whole request can repeat that write. Retry only
-when the writes are idempotent (a key function deriving
-`idempotencyKey` from the call, honoured by the downstream system,
-not `RepeatIsNewWrite`) or after reconciling whether the write
-landed; an unknown write outcome is reported separately as
+The Retryable column is for a request in which no write tool's
+handler was called. Once one was, the built-in JSON and SSE routes
+answer every failure with `retryable: false`, whatever its code, and
+add to the message that a write already ran, because repeating the
+request could repeat that write; status, type and code stay as in
+the table. So a client that repeats only retryable requests never
+repeats a write that ran (`RetryableAfterWriteTest`,
+`Alpha1AuditRetryableAfterWriteTest`). A failure before any write,
+such as a rate limit on the first model call, keeps its `true`; a
+read tool does not change it. The routes learn whether a write ran
+from the experimental `WriteCallRecorder` they install around the
+run; your own route that maps errors with `kaitHttpError` gets the
+same rule by running the agent under a `WriteCallRecorder` and
+calling `kaitHttpError(error, afterWrite)`. A write in a coroutine
+that does not inherit the request's context, such as a `RunRegistry`
+run, is not seen. An unknown write outcome is reported separately as
 `KAIT-E123` and is never marked retryable.
 
 KAIT-E128 to KAIT-E131 come from the experimental run routes

@@ -12,6 +12,7 @@ import dev.ryvn.kait.RunEventGapException
 import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.Usage
+import dev.ryvn.kait.WriteCallRecorder
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -257,8 +259,11 @@ private suspend fun handleInvoke(
     when (val prepared = prepare(call, runtime)) {
         is Rejected -> call.respondError(prepared.status, prepared.error)
         is Prepared.Ready -> {
+            val writes = WritesInRequest()
             try {
-                val result = handler.invoke(call, prepared.request.message, prepared.conversationId)
+                val result = withContext(writes.recorder) {
+                    handler.invoke(call, prepared.request.message, prepared.conversationId)
+                }
                 call.respondText(
                     kaitJson.encodeToString(
                         ChatResponse(
@@ -274,11 +279,18 @@ private suspend fun handleInvoke(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val (status, error) = e.toHttpError()
+                val (status, error) = kaitHttpError(e, afterWrite = writes.called)
                 call.respondError(status, error)
             }
         }
     }
+}
+
+/** Learns whether the handler of a write tool was called while a request ran. */
+private class WritesInRequest {
+    private val seen = java.util.concurrent.atomic.AtomicBoolean(false)
+    val recorder: WriteCallRecorder = WriteCallRecorder { _, _ -> seen.set(true) }
+    val called: Boolean get() = seen.get()
 }
 
 private suspend fun handleStream(
@@ -344,13 +356,16 @@ internal suspend fun writeSse(
                 }
             }
         }
+        val writes = WritesInRequest()
         try {
-            flow.collect { event -> writeLocked(event.toSse(exposeToolPayloads, eventIds)) }
+            withContext(writes.recorder) {
+                flow.collect { event -> writeLocked(event.toSse(exposeToolPayloads, eventIds)) }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (isWriteFailure(e)) throw e
-            writeLocked(sseEvent("error", kaitJson.encodeToString(e.toHttpError().second)))
+            writeLocked(sseEvent("error", kaitJson.encodeToString(kaitHttpError(e, afterWrite = writes.called).second)))
         } finally {
             heartbeat?.cancel()
         }
@@ -423,6 +438,25 @@ internal suspend fun ApplicationCall.respondError(
 public fun kaitHttpError(error: Throwable): Pair<HttpStatusCode, KaitErrorResponse> {
     if (error is KaitException) return kaitErrorByCode(error.code, error)
     return HttpStatusCode.InternalServerError to internalError()
+}
+
+/**
+ * [kaitHttpError] for a request in which the handler of a write tool may already have run ([afterWrite]): such a
+ * failure is never marked retryable, because repeating the request could repeat the write, and its message says so;
+ * status, type and code are unchanged. Learn [afterWrite] by running the agent under a [WriteCallRecorder], as the
+ * built-in routes do. A false [afterWrite] maps as [kaitHttpError] does.
+ */
+@ExperimentalKaitApi
+public fun kaitHttpError(error: Throwable, afterWrite: Boolean): Pair<HttpStatusCode, KaitErrorResponse> {
+    val (status, response) = kaitHttpError(error)
+    val body = response.error
+    if (!afterWrite || !body.retryable) return status to response
+    return status to errorResponse(
+        body.type,
+        "${body.message} A write tool already ran in this request, so repeating it could repeat that write.",
+        retryable = false,
+        code = body.code,
+    )
 }
 
 internal fun Throwable.toHttpError(): Pair<HttpStatusCode, KaitErrorResponse> =

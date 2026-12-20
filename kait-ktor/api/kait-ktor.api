@@ -219,6 +219,7 @@ public final class dev/ryvn/kait/ktor/KaitRoutesKt {
 	public static synthetic fun kaitAgent$default (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;ILjava/lang/Object;)V
 	public static synthetic fun kaitAgent$default (Lio/ktor/server/routing/Route;Ljava/lang/String;ILjava/lang/Object;)V
 	public static final fun kaitHttpError (Ljava/lang/Throwable;)Lkotlin/Pair;
+	public static final fun kaitHttpError (Ljava/lang/Throwable;Z)Lkotlin/Pair;
 	public static final fun writeAgentSse-C2H2yOE (Lkotlinx/coroutines/flow/Flow;Lkotlin/time/Duration;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun writeAgentSse-C2H2yOE$default (Lkotlinx/coroutines/flow/Flow;Lkotlin/time/Duration;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }

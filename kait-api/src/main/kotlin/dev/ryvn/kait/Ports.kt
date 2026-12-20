@@ -192,6 +192,30 @@ public class InterruptedWriteRecorder(
 }
 
 /**
+ * Experimental: told each time the handler of a write tool is about to run in the coroutines under it, with the
+ * tool's name and the idempotency key it gets, by the runtime and by [asUnmanagedPort]. Add it to the caller's
+ * coroutine context to learn whether a failed request may already have taken effect: the built-in Ktor routes do, and
+ * then never mark the failure retryable. [onWriteCalled] runs on the tool's coroutine before the handler and must not
+ * suspend or throw; without the recorder nothing is told.
+ */
+@ExperimentalKaitApi
+public class WriteCallRecorder(
+    private val onWriteCalled: (toolName: String, idempotencyKey: String) -> Unit,
+) : AbstractCoroutineContextElement(Key) {
+    /** Tells the recorder that write [toolName] is about to run with [idempotencyKey]; a failure is not thrown. */
+    public fun record(toolName: String, idempotencyKey: String) {
+        try {
+            onWriteCalled(toolName, idempotencyKey)
+        } catch (e: Exception) {
+            // A recorder that throws must not stop or fail the write it was told about.
+        }
+    }
+
+    /** Coroutine-context key for the recorder. */
+    public companion object Key : CoroutineContext.Key<WriteCallRecorder>
+}
+
+/**
  * Experimental: plain Kotlin model port with no run; each call, and each collection of [ModelPort.stream], sends
  * the next step number, and [temperature] when the request sets none. Its stream is [ChatModel.stream] unchanged.
  */
@@ -279,6 +303,7 @@ private class UnmanagedToolPort(
             is ToolAdmission.Admitted -> admission
         }
         val key = admitted.declaredIdempotencyKey ?: "${operationIdPart(runId)}:$step:$index"
+        if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(tool.name, key)
         return try {
             ToolResult(id, admitted.execute(key))
         } catch (e: TimeoutCancellationException) {
