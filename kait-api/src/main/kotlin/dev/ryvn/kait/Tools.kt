@@ -164,6 +164,9 @@ public sealed interface ToolAdmission {
  * Experimental gated tool callable for external adapters (MCP, OpenAPI,
  * AG-UI). Calling it runs the same allow check and idempotency-key
  * derivation as the agent loop; adapters need no core internals.
+ * It does not expose the tool's retry policy or [ToolSpec]: [call] runs the
+ * handler once and never retries, and the adapter publishes [name],
+ * [description] and [parameters] in its own format.
  */
 @ExperimentalKaitApi
 public class ManagedTool<C> internal constructor(
@@ -180,12 +183,19 @@ public class ManagedTool<C> internal constructor(
     /** True when write calls may run in parallel with other parallel writes. */
     public val parallel: Boolean get() = tool.parallel
 
-    /** Runs the gate, then the handler with its idempotency key. */
+    /**
+     * Runs the gate, then the handler once. The handler gets the tool's declared idempotency key; a tool that
+     * declares none gets `external:<name>:<random UUID>`, new on every call, because an external call has no
+     * run, step or index to derive an operation id from. Two calls never share that key, so a caller's retry is
+     * not deduplicated: declare `idempotencyKey` on a write that may be retried.
+     */
     public suspend fun call(arguments: JsonObject, context: C): String =
         when (val admission = tool.admit(arguments, context)) {
             is ToolAdmission.Denied -> throw admission.error
             is ToolAdmission.Admitted ->
-                admission.execute(admission.declaredIdempotencyKey ?: "external:${tool.name}")
+                admission.execute(
+                    admission.declaredIdempotencyKey ?: "external:${tool.name}:${java.util.UUID.randomUUID()}",
+                )
         }
 }
 
@@ -211,7 +221,10 @@ public class ToolCallRequest private constructor(
     public val name: String get() = call.name
     /** Tool call arguments as a JSON object. */
     public val arguments: JsonObject get() = call.arguments
-    /** Declared key when present, else the Kait-assigned [operationId]. */
+    /**
+     * Declared key when present, else the Kait-assigned [operationId]. A request with a blank [operationId], such as
+     * one built outside a run, falls back to `runId:callId`, which is `:callId` when [runId] is empty too.
+     */
     public val idempotencyKey: String
         get() = declaredIdempotencyKey
             ?: operationId.ifBlank { "$runId:${call.id}" }

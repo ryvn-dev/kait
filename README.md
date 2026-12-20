@@ -1015,6 +1015,8 @@ suspend fun bookingAgent(client: Client, model: ChatModel): Agent<Unit> {
 Export works the other way: `server.kaitTools(context) { readTool(...);
 writeTool(...) }` registers the same gated tools on an MCP `Server`,
 and a denied write returns an MCP error result without executing.
+A write without a declared `idempotencyKey` gets a new key on every
+MCP call, so declare one when clients may retry.
 Transport setup, OAuth, and tenant scoping stay with your application
 and the SDK; `kait-mcp` is experimental and unpublished for the alpha:
 it is not part of the default `kait` artifact and no `kait-mcp`

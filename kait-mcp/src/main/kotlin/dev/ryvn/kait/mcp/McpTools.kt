@@ -163,7 +163,8 @@ private inline fun importing(name: String, register: () -> Unit) {
  * Exports Kait tools defined with the usual [ToolsBuilder] DSL on this MCP
  * [Server], so external MCP clients can call them. Write tools keep their
  * required allow check: a denied call returns an MCP error result and the
- * handler never runs. [context] is supplied by your server code, never by
+ * handler never runs; a write without a declared idempotency key gets a
+ * new key on every call. [context] is supplied by your server code, never by
  * the remote caller. [context] is one instance shared by concurrent
  * calls; handler failures return MCP error results, cancellation
  * propagates, and invalid tool registration throws at setup.

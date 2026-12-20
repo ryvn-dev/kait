@@ -13,6 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ToolAdmissionTest {
     private val schema = buildJsonObject {
@@ -54,6 +55,39 @@ class ToolAdmissionTest {
         assertEquals("pay", error.toolName)
         assertEquals("order id missing", error.cause?.message)
         assertEquals(0, runs)
+    }
+
+    @Test
+    fun `managed write without a declared key gets a distinct key for every call`() = runTest {
+        val keys = mutableListOf<String>()
+        val tool = ToolsBuilder<Unit>().apply {
+            externalTool("pay", "Pay", schema, allow = { _, _ -> ToolDecision.Allow }) { _, _, key ->
+                keys += key
+                "paid"
+            }
+        }.buildManaged().single()
+        tool.call(arguments, Unit)
+        tool.call(arguments, Unit)
+        assertEquals(2, keys.toSet().size, keys.toString())
+        assertTrue(keys.all { it.startsWith("external:pay:") && it.length > "external:pay:".length }, keys.toString())
+    }
+
+    @Test
+    fun `managed write with a declared key passes that key on every call`() = runTest {
+        val keys = mutableListOf<String>()
+        val recording = ToolsBuilder<Unit>().apply {
+            externalTool(
+                "pay", "Pay", schema,
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { _, _ -> "order-1" },
+            ) { _, _, key ->
+                keys += key
+                "paid"
+            }
+        }.buildManaged().single()
+        recording.call(arguments, Unit)
+        recording.call(arguments, Unit)
+        assertEquals(listOf("order-1", "order-1"), keys)
     }
 
     @Test
