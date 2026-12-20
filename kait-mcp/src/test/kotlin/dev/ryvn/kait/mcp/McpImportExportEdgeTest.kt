@@ -1,0 +1,146 @@
+package dev.ryvn.kait.mcp
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import io.modelcontextprotocol.kotlin.sdk.server.ClientConnection
+import io.modelcontextprotocol.kotlin.sdk.server.Server
+import io.modelcontextprotocol.kotlin.sdk.server.ServerOptions
+import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest
+import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequestParams
+import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
+import io.modelcontextprotocol.kotlin.sdk.types.Implementation
+import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
+import io.modelcontextprotocol.kotlin.sdk.types.TextContent
+import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.lang.reflect.Proxy
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
+
+@OptIn(ExperimentalKaitApi::class)
+class McpImportExportEdgeTest {
+
+    private class Caller(
+        private val tools: List<McpTool>,
+        private val result: CallToolResult = CallToolResult(content = listOf(TextContent("ok")), isError = false),
+    ) : McpToolCaller {
+        val calls = mutableListOf<Pair<String, JsonObject>>()
+        override suspend fun listTools(): List<McpTool> = tools
+        override suspend fun callTool(name: String, arguments: JsonObject): CallToolResult {
+            calls += name to arguments
+            return result
+        }
+    }
+
+    private fun remote(name: String, description: String? = null, title: String? = null) = McpTool(
+        name = name,
+        inputSchema = ToolSchema(properties = buildJsonObject { }),
+        description = description,
+        title = title,
+    )
+
+    private suspend fun runImported(caller: Caller, tool: String): String {
+        val imported = mcpTools<Unit>(caller, expose = null, readOnly = setOf(tool)) { _, _, _ -> ToolDecision.Allow }
+        val model = FakeModel.ofSteps(FakeStep.toolCall(tool), FakeStep.reply("done"))
+        val agent = createAgent {
+            this.model = model
+            tools { addAll(imported) }
+        }
+        agent.invoke("go")
+        return model.requests.last().messages.toString()
+    }
+
+    @Test
+    fun `description falls back to title then to the tool name`() = runTest {
+        val caller = Caller(listOf(remote("titled", title = "A title"), remote("bare")))
+        val imported = mcpTools<Unit>(caller, expose = null, readOnly = emptySet()) { _, _, _ -> ToolDecision.Allow }
+        assertEquals("A title", imported.first { it.name == "titled" }.description)
+        assertEquals("bare", imported.first { it.name == "bare" }.description)
+    }
+
+    @Test
+    fun `expose empty set imports nothing and unknown readOnly names are ignored`() = runTest {
+        val caller = Caller(listOf(remote("search")))
+        assertEquals(emptyList(), mcpTools<Unit>(caller, expose = emptySet(), readOnly = setOf("nope")) { _, _, _ -> ToolDecision.Allow })
+        val imported = mcpTools<Unit>(caller, expose = null, readOnly = setOf("nope")) { _, _, _ -> ToolDecision.Allow }
+        assertEquals(true, imported.single().writes)
+    }
+
+    @Test
+    fun `multiple text contents join with newlines for the model`() = runTest {
+        val caller = Caller(
+            listOf(remote("search")),
+            CallToolResult(content = listOf(TextContent("one"), TextContent("two")), isError = false),
+        )
+        val feedback = runImported(caller, "search")
+        assertEquals(listOf("search"), caller.calls.map { it.first })
+        assertTrue("one\ntwo" in feedback, feedback)
+    }
+
+    @Test
+    fun `blank error result names the tool in the feedback`() = runTest {
+        val caller = Caller(
+            listOf(remote("search")),
+            CallToolResult(content = emptyList(), isError = true),
+        )
+        val imported = mcpTools<Unit>(caller, expose = null, readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
+        val model = FakeModel.ofSteps(FakeStep.toolCall("search"), FakeStep.reply("recovered"))
+        val agent = createAgent {
+            this.model = model
+            tools { addAll(imported) }
+        }
+        assertEquals("recovered", agent.invoke("go").text)
+        val feedback = model.requests.last().messages.toString()
+        assertTrue("search" in feedback && "reported an error" in feedback, feedback)
+    }
+
+    @Serializable
+    private data class EchoInput(val text: String = "default")
+
+    private fun server(): Server = Server(
+        Implementation(name = "echo", version = "1.0.0"),
+        ServerOptions(ServerCapabilities(tools = ServerCapabilities.Tools())),
+        instructions = "",
+    )
+
+    private fun connection(): ClientConnection = Proxy.newProxyInstance(
+        javaClass.classLoader,
+        arrayOf(ClientConnection::class.java),
+    ) { _, method, _ -> if (method.name == "getSessionId") "test-session" else null } as ClientConnection
+
+    @Test
+    fun `exported read tool runs for MCP callers with null arguments`() = runTest {
+        val server = server()
+        server.kaitTools(Unit) {
+            readTool<EchoInput>("echo", "Echo") { input -> "echo ${input.text}" }
+        }
+        val registered = server.tools.getValue("echo")
+        val result = registered.handler(connection(), CallToolRequest(CallToolRequestParams("echo", null)))
+        assertEquals(false, result.isError)
+        assertEquals("echo default", (result.content.single() as TextContent).text)
+    }
+
+    @Test
+    fun `exported handler failure returns an MCP error result`() = runTest {
+        val server = server()
+        server.kaitTools(Unit) {
+            readTool<EchoInput>("echo", "Echo") { throw IllegalStateException("backend down") }
+        }
+        val registered = server.tools.getValue("echo")
+        val result = registered.handler(
+            connection(),
+            CallToolRequest(CallToolRequestParams("echo", buildJsonObject { put("text", "x") })),
+        )
+        assertEquals(true, result.isError)
+        assertTrue("backend down" in (result.content.single() as TextContent).text)
+    }
+}

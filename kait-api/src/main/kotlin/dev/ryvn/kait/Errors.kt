@@ -1,0 +1,295 @@
+package dev.ryvn.kait
+
+import kotlin.time.Duration
+
+@RequiresOptIn(
+    message = "This API is experimental and may change before 1.0.",
+    level = RequiresOptIn.Level.ERROR,
+)
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.FUNCTION, AnnotationTarget.CLASS, AnnotationTarget.PROPERTY)
+/**
+ * Marks API that may change before 1.0. Using it without `@OptIn(ExperimentalKaitApi::class)` is a compile error
+ * (ERROR level); the marker is kept in class files (BINARY retention) and can mark a function, class, or property only,
+ * not a typealias, constructor, or parameter.
+ */
+public annotation class ExperimentalKaitApi
+
+/** Coarse classification of how a run ended, carried by [KaitException]. */
+public enum class RunOutcome {
+    /** A step, limit, timeout, or budget ceiling stopped the run. */
+    BudgetExceeded,
+    /** The model provider failed. */
+    ProviderFailure,
+    /** A tool failed. */
+    ToolFailure,
+    /** Model output was invalid or rejected. */
+    InvalidOutput,
+    /** Saving conversation history failed. */
+    CheckpointFailure,
+    /** afterAgent cleanup failed or timed out. */
+    CleanupFailure,
+    /** A tool call or guardrail rejected the work. */
+    Rejected,
+    /** The model refused the request. */
+    ModelRefusal,
+    /** Invalid configuration or API misuse. */
+    ConfigurationError,
+    /** A write may have taken effect, but its outcome is not known. */
+    UnknownOutcome,
+}
+
+/**
+ * Base of all Kait failures; [message] starts with the stable [code]. Every subclass passes its own [outcome] and
+ * [code]: neither has a default, so a new failure cannot be misclassified silently. Public subclass constructors take
+ * their domain fields first, then `message`, then `cause`, then optional extras.
+ */
+public sealed class KaitException(
+    message: String,
+    cause: Throwable? = null,
+    /** Coarse run-outcome classification of this failure. */
+    public open val outcome: RunOutcome,
+    /** Stable error code, prefixed to the message, such as `KAIT-E104`. */
+    public open val code: String,
+) : Exception(
+    if (message.startsWith("$code: ")) message else "$code: $message",
+    cause,
+)
+
+/**
+ * Provider call failed (KAIT-E301). Retried, and marked retryable by the Ktor routes, when [statusCode] is null, 429 or
+ * 5xx.
+ */
+public class ProviderException(
+    /**
+     * HTTP status from the provider. Null when no response arrived, or when a response that had already started
+     * (status 200) carried an error the provider marks as transient. An error carried in a 200 response that will fail
+     * the same way again, such as an invalid key or too long a prompt, keeps that 200, so it is not retried.
+     */
+    public val statusCode: Int?,
+    message: String,
+    cause: Throwable? = null,
+) : KaitException(message, cause, RunOutcome.ProviderFailure, "KAIT-E301")
+
+/** Provider rate limit hit (KAIT-E302); retry after [retryAfter] when the provider said how long to wait. */
+public class RateLimitException(
+    /** Delay the provider asked for before retrying, or null (the default) when it gave none or none could be read. */
+    public val retryAfter: Duration? = null,
+    message: String = if (retryAfter == null) {
+        "Rate limited by provider; it gave no retry delay."
+    } else {
+        "Rate limited by provider; retry after $retryAfter."
+    },
+    cause: Throwable? = null,
+) : KaitException(message, cause, RunOutcome.ProviderFailure, "KAIT-E302")
+
+/** A tool failed with nothing taking effect, or its arguments could not be parsed (KAIT-E104). Throw this from a write handler only when the write did not happen; any other exception is an unknown outcome (KAIT-E123). */
+public class ToolException(
+    /** Name of the tool involved in this failure. */
+    public val toolName: String,
+    message: String,
+    cause: Throwable? = null,
+) : KaitException(message, cause, RunOutcome.ToolFailure, "KAIT-E104")
+
+/** Run used all [maxSteps] rounds without finishing (KAIT-E101). */
+public class MaxStepsExceededException(
+    /** The maxSteps limit this run reached without finishing. */
+    public val maxSteps: Int,
+    /** Token usage recorded for the run or call. */
+    public val usage: Usage = Usage(),
+    /** Conversation messages for this state, result, or failure. */
+    public val messages: List<Message> = emptyList(),
+    /** Names of tool calls that completed before the step limit. */
+    public val completedToolCalls: List<String> = emptyList(),
+) : KaitException(
+    "Agent did not finish within $maxSteps steps " +
+        "(${completedToolCalls.size} tool call(s) completed, " +
+        "${usage.inputTokens + usage.outputTokens} tokens used). " +
+        "Raise maxSteps or simplify the task; partial progress is on " +
+        "exception.messages, exception.usage, and exception.completedToolCalls.",
+    outcome = RunOutcome.BudgetExceeded,
+    code = "KAIT-E101",
+)
+
+/** A configured call limit was exceeded (KAIT-E102). */
+public class LimitExceededException(
+    message: String,
+) : KaitException(message, outcome = RunOutcome.BudgetExceeded, code = "KAIT-E102")
+
+/** afterAgent cleanup exceeded its bound (KAIT-E107). */
+public class CleanupTimeoutException(
+    /** Timeout bound that was exceeded. */
+    public val timeout: Duration,
+    cause: Throwable? = null,
+) : KaitException(
+    "afterAgent cleanup did not finish within $timeout. Shorten cleanup " +
+        "hooks or raise cleanupTimeout in createAgent { cleanupTimeout = ... }.",
+    cause,
+    RunOutcome.CleanupFailure,
+    "KAIT-E107",
+)
+
+/** Why structured output parsing or validation failed. */
+public enum class StructuredOutputFailure {
+    /** Reply was not parseable as the target type. */
+    Parse,
+    /** Reply violated the target schema. */
+    Schema,
+    /** Reply parsed but failed domain validation. */
+    Domain,
+    /** Reply was cut off before completion. */
+    Truncated,
+    /** Repair attempts ran out; see causeKind for the original failure. */
+    RepairsExhausted,
+}
+
+/** Structured output invalid after any repairs (KAIT-E105, outcome `InvalidOutput`); [rawReply] is the model's last reply, kept off [message] so logs stay clean. */
+public class StructuredOutputException(
+    /** Final failure kind after any repair attempts. */
+    public val kind: StructuredOutputFailure = StructuredOutputFailure.Parse,
+    message: String,
+    cause: Throwable? = null,
+    /** Failure kind of the first invalid reply. */
+    public val causeKind: StructuredOutputFailure = kind,
+    /** Number of attempts made before giving up or being rejected. */
+    public val attempts: Int = 1,
+    /** Offending field name when known, else null. */
+    public val field: String? = null,
+    /** Last raw model reply, kept off the message; null when unavailable. */
+    public val rawReply: String? = null,
+) : KaitException(message, cause, RunOutcome.InvalidOutput, "KAIT-E105")
+
+/** Saving conversation history failed (KAIT-E106); the answer is on [result]. */
+public class CheckpointException(
+    /** The run's completed result, whose history could not be saved. */
+    public val result: AgentResult,
+    message: String,
+    cause: Throwable? = null,
+    /** True when the save may or may not have landed; default true. */
+    public val uncertain: Boolean = true,
+) : KaitException(message, cause, RunOutcome.CheckpointFailure, "KAIT-E106")
+
+/** Run or single model call timed out (KAIT-E103); [perModelCall] tells which. */
+public class KaitTimeoutException(
+    /** Timeout bound that was exceeded. */
+    public val timeout: Duration,
+    cause: Throwable? = null,
+    /** True when modelCallTimeout fired, false for the whole-run timeout; default false. */
+    public val perModelCall: Boolean = false,
+) : KaitException(
+    if (perModelCall) {
+        "Model call timed out after $timeout (modelCallTimeout bounds " +
+            "each provider request, or the wait for each stream chunk on " +
+            "a stream; retries are separate attempts). Raise it in createAgent " +
+            "{ modelCallTimeout = ... }; it also bounds calls made through " +
+            "KaitRun.callModel, such as the summary call. Set it to null to " +
+            "bound only the whole run, or reduce retries."
+    } else {
+        "Agent run timed out after $timeout. Raise timeout in createAgent " +
+            "{ timeout = ... }, set timeout = null to disable it, or shorten the task."
+    },
+    cause,
+    RunOutcome.BudgetExceeded,
+    "KAIT-E103",
+)
+
+/** afterModel rejected the answer and reasks ran out (KAIT-E121). */
+public class AnswerRejectedException(
+    /** Last rejection feedback given to the model, or the denial reason. */
+    public val feedback: String,
+    /** Number of attempts made before giving up or being rejected. */
+    public val attempts: Int,
+    /** Conversation messages for this state, result, or failure. */
+    public val messages: List<Message> = emptyList(),
+) : KaitException(
+    "The model's answer was rejected $attempts time(s) and " +
+        "maxReasks is exhausted; the last feedback is on " +
+        "exception.feedback. Raise maxReasks " +
+        "in createAgent { maxReasks = ... }, loosen the afterModel check, " +
+        "or handle AnswerRejectedException with a fallback answer.",
+    outcome = RunOutcome.InvalidOutput,
+    code = "KAIT-E121",
+)
+
+/**
+ * Invalid configuration or API misuse (outcome `ConfigurationError`); [code] names the specific rule: KAIT-E118 to
+ * E120, E122 and E125 for misuse during a run (blank idempotency key, a call changed after the gate, a handler called
+ * twice, reask misuse, `callModel` after the run), KAIT-E207 and E209 to E214 and E216 for setup rejected before it
+ * runs (schema root, tool retry without a key, history without a checkpointer, external write without allow, unsendable
+ * content part, tool name, retry settings, agent builder settings), KAIT-E215 for a run scope operation id reused
+ * for a different call, and KAIT-E132 for a durable step whose recorded result cannot be read. See the error table in
+ * DESIGN.md.
+ */
+public class KaitConfigurationException(
+    override val code: String,
+    message: String,
+    cause: Throwable? = null,
+) : KaitException(message, cause, RunOutcome.ConfigurationError, code)
+
+/**
+ * Tool call denied at the gate and not executed (KAIT-E114). When an `allow` check or a restriction threw, [reason]
+ * is a fixed text the model may see and the exception is the [cause], for listeners and logs only; a runtime built on
+ * `kait-api` passes it to the four-argument constructor.
+ */
+public class ToolDeniedException(
+    /** Name of the tool involved in this failure. */
+    public val toolName: String,
+    /** Human-readable reason naming the fix or the denial cause. */
+    public val reason: String,
+    /** Name of the restriction that denied the call, or null for the tool allow check. */
+    public val restriction: String?,
+    /** Failure of the check that denied the call, for listeners and logs; never shown to the model. */
+    cause: Throwable?,
+) : KaitException(
+    "Tool '$toolName' was denied: $reason. The tool was not executed; " +
+        "change the request or the check that denied it, do not retry unchanged.",
+    cause = cause,
+    outcome = RunOutcome.Rejected,
+    code = "KAIT-E114",
+) {
+    /** Denial of [toolName] for [reason], by [restriction] or, when null, by the tool's allow check. */
+    public constructor(toolName: String, reason: String, restriction: String? = null) :
+        this(toolName, reason, restriction, null)
+}
+
+/** Model refused the request (KAIT-E117); refusal text is not answer text. */
+public class ModelRefusalException(
+    /** Refusal text from the model, or null when the model did not refuse. */
+    public val refusal: String,
+) : KaitException(
+    "The model refused the request: $refusal " +
+        "Rephrase the request or handle the refusal in the caller; " +
+        "the refusal is on exception.refusal and was not returned " +
+        "as answer text.",
+    outcome = RunOutcome.ModelRefusal,
+    code = "KAIT-E117",
+)
+
+/** A write tool may have taken effect, but no confirmed result arrived (KAIT-E123). */
+public class UnknownToolOutcomeException(
+    /** Name of the tool involved in this failure. */
+    public val toolName: String,
+    /** Stable intent/idempotency identity for reconciliation; never invent a new one to retry. */
+    public val intentId: String,
+    message: String = "Tool '$toolName' outcome is unknown for intent '$intentId'. " +
+        "Do not retry under a new identity; query or reconcile intent " +
+        "'$intentId' first, then retry only with that same identity if the " +
+        "application confirms no effect occurred.",
+    cause: Throwable? = null,
+) : KaitException(message, cause, RunOutcome.UnknownOutcome, "KAIT-E123")
+
+/** A durable step already failed with no effect, as recorded in the execution store (KAIT-E127). */
+@ExperimentalKaitApi
+public class DurableStepFailedException(
+    /** Run the step belongs to. */
+    public val runId: String,
+    /** Step that failed. */
+    public val step: StepKey,
+    /** Recorded failure message. */
+    public val recordedMessage: String,
+) : KaitException(
+    "Durable step '${step.id}' version ${step.version} of run '$runId' already failed: $recordedMessage " +
+        "It is not run again; use a new step id or version to try again.",
+    outcome = RunOutcome.ToolFailure,
+    code = "KAIT-E127",
+)

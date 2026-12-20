@@ -1,0 +1,64 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.docs.durable
+
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
+
+@Serializable
+data class BookingConfirmation(val reference: String)
+
+suspend fun bookOnce(
+    agent: SimpleAgent,
+    store: ExecutionStore,
+    bookRoom: suspend () -> BookingConfirmation,
+): BookingConfirmation {
+    // region durable-step
+    return agent.runScope(store, "booking-42") {
+        durableStep<BookingConfirmation>("book-room", 1) {
+            bookRoom()
+        }
+    }
+    // endregion
+}
+
+suspend fun reconcileBooking(
+    store: ExecutionStore,
+    findBooking: suspend () -> BookingConfirmation?,
+) {
+    // region reconcile
+    val step = StepKey("book-room", 1)
+    val stored = store.loadRun("booking-42") ?: return
+    if (stored.stepRecord(step) is StepRecord.Started) {
+        val confirmation = findBooking() // ask the hotel, by your own idempotency key
+        if (confirmation != null) {
+            store.completeStep(
+                "booking-42", step,
+                buildJsonObject {
+                    put("v", 1)
+                    put("result", Json.encodeToJsonElement(confirmation))
+                },
+                stored.run.version,
+            )
+        } else {
+            store.failStep(
+                "booking-42", step,
+                buildJsonObject {
+                    put("v", 1)
+                    put("type", "NotBooked")
+                    put("message", "the hotel has no booking for this request")
+                },
+                stored.run.version,
+            )
+        }
+    }
+    // endregion
+}

@@ -1,0 +1,144 @@
+package dev.ryvn.kait
+
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.serializer
+import java.time.Instant
+import kotlin.time.Duration
+
+/**
+ * Experimental run scope: plain Kotlin strategies use managed model/tool
+ * operations without entering the ReAct loop. Agent-level before/after hooks
+ * do not run; wrapModelCall/wrapToolCall, gate, budget, timeout, retries,
+ * provider-attempt limits, and usage accounting do.
+ */
+@ExperimentalKaitApi
+public abstract class KaitRunScope<C> {
+    /** Identity of this run scope. */
+    public abstract val runId: String
+
+    /** Model operations; each call is the next model step, counted from 0. [ModelPort.guarantees] says what the runtime enforces. */
+    public abstract val model: ModelPort
+
+    /**
+     * Tool operations; [ToolPort.guarantees] says what the runtime enforces. As in the agent loop, a call to a tool
+     * that the model request of the same step did not offer is refused with a `Rejected` result and never runs; at a
+     * step with no model call, every agent tool may be called.
+     */
+    public abstract val tools: ToolPort
+
+    /** Usage recorded by managed model calls in this scope so far. */
+    public abstract val usage: Usage
+
+    /**
+     * Child scope: a new random [runId], which labels its model and tool calls ([KaitRun.runId],
+     * [ToolCallRequest.runId]), and the same managed operations, usage meter, model step counter and durable state.
+     * Tool calls keep the root scope's operation ids: `rootRunId:step:index`, from the run id of the scope opened by
+     * runScope (the store run id when it has a store) and the caller's step and index, which is also a write's
+     * idempotency key unless the tool declares one. So two child scopes naming the same step and index repeat one call
+     * under one key, and naming a different tool or different arguments there throws KAIT-E215.
+     */
+    @ExperimentalKaitApi
+    public abstract suspend fun <T> childScope(block: suspend KaitRunScope<C>.() -> T): T
+
+    /**
+     * Experimental durable step: records intent in the execution store before
+     * running [block], then its confirmed result or failure. A completed step
+     * returns the stored result without running [block] again; a failed step
+     * rethrows [DurableStepFailedException]; a step left started has an unknown
+     * outcome and throws [ExecutionConflictException] instead of running again.
+     * Cancellation mid-block, or a [KaitException] with outcome `UnknownOutcome`
+     * from it, leaves the step started. A recorded result that is not
+     * `{"v":1,"result":<value>}` with a value [serializer] decodes throws
+     * [KaitConfigurationException] KAIT-E132 without running [block]. Requires a
+     * scope opened with an execution store and a stable run id.
+     */
+    @ExperimentalKaitApi
+    public abstract suspend fun <T> durableStep(
+        id: String,
+        version: Int,
+        serializer: KSerializer<T>,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T
+
+    /** Experimental durable step with the serializer for [T] inferred; see the serializer overload. */
+    @ExperimentalKaitApi
+    public suspend inline fun <reified T> durableStep(
+        id: String,
+        version: Int,
+        noinline block: suspend KaitRunScope<C>.() -> T,
+    ): T = durableStep(id, version, serializer<T>(), block)
+
+    /**
+     * Experimental: calls tool [toolName] with [arguments] as durable step [id] at [version], only once a person approved
+     * exactly this call. Each call first runs the tool's allow check and the agent's restrictions with this scope's
+     * context, so authority comes from the current process, never from the store; a rejection there is returned and
+     * not recorded. Then, by the step's approval:
+     * - none, expired, or bound to other arguments, [principal], [tenant] or [domainVersion]: the old approval is never
+     *   used; a new one expiring at [expiresAt] is recorded, the run is saved as waiting, and [ApprovalCall.Waiting]
+     *   is returned. An [expiresAt] that has passed requests nothing: when this call's own approval has expired too,
+     *   that throws [ExecutionConflictException] (KAIT-E126, [ExecutionConflictReason.ApprovalExpired]), so refresh the
+     *   data and pass a new expiry; with no such approval it throws IllegalArgumentException, a caller bug;
+     * - pending for this call: [ApprovalCall.Waiting] with it again;
+     * - denied: the step is recorded as failed and the denial is returned as a rejected result, now and on every resume;
+     * - approved and [ApprovalRecord.permits] this call at the agent's clock: the step is started from the run version
+     *   the approval was checked at, in one compare-and-set write that records the approval id, so of two processes
+     *   only one starts it; the tool runs once with idempotency key `<runId>:<id>@<version>` unless it declares its
+     *   own, and its result is recorded.
+     * A recorded step returns its stored result without the tool or the gate running again. A step started but not
+     * recorded (the process stopped between the call and saving its result) has an unknown outcome and throws
+     * [ExecutionConflictException]; ask the other system with the idempotency key and record the outcome with
+     * [ExecutionStore.completeStep] or [ExecutionStore.failStep], which the next call returns as the tool result. Two
+     * processes resuming one run at once: one proceeds and the other gets [ExecutionConflictException]. Tool outcomes
+     * are returned, not thrown, whatever `throwOnToolError` says. The binding names the tool only by [toolName]: if
+     * another tool is registered under that name when the run resumes, the approval applies to it (its own allow
+     * check still runs); include a tool version in [domainVersion] to rule that out. Call it in the scope, not inside
+     * [durableStep]. Requires a scope opened with an execution store.
+     */
+    @ExperimentalKaitApi
+    public abstract suspend fun callAfterApproval(
+        id: String,
+        version: Int,
+        toolName: String,
+        arguments: JsonObject,
+        principal: String,
+        tenant: String,
+        domainVersion: String,
+        expiresAt: Instant,
+    ): ApprovalCall
+
+    /**
+     * Bounds [block] by [timeout]; expiry throws [KaitTimeoutException] (KAIT-E103) with `perModelCall = false`, the
+     * same code and flag as a whole-run timeout, so a caller that must tell them apart catches it around this call.
+     */
+    @ExperimentalKaitApi
+    public suspend fun <T> withDeadline(
+        timeout: Duration,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T = try {
+        withTimeout(timeout) { block() }
+    } catch (e: TimeoutCancellationException) {
+        if (!currentCoroutineContext().isActive) throw e
+        throw KaitTimeoutException(timeout)
+    }
+}
+
+/** Experimental: what [KaitRunScope.callAfterApproval] did; a sealed result, so waiting cannot be mistaken for a tool result. */
+@ExperimentalKaitApi
+public sealed class ApprovalCall {
+    /** The step has a result: the tool ran now or in an earlier process, the gate rejected the call, or the approver denied it. */
+    public class Done(
+        /** The tool result; [ToolResult.outcome] says which. */
+        public val result: ToolResult,
+    ) : ApprovalCall()
+
+    /** The run is saved as waiting for [approval]; return from the scope and open it again with the same run id after the decision. */
+    public class Waiting(
+        /** The pending approval to decide with [ExecutionStore.decideApproval]. */
+        public val approval: ApprovalRecord,
+    ) : ApprovalCall()
+}

@@ -1,0 +1,14 @@
+# Kait library modules: publication and API stability.
+# Checked by `./gradlew checkModuleManifest` (part of preflight) against
+# settings.gradle.kts, the publishedModules map in build.gradle.kts, and
+# the module lists in README.md, AGENTS.md, llms.txt and llms-full.txt.
+# Format: <module> <published|unpublished> <stable|experimental>
+kait             published    stable
+kait-api         published    stable
+kait-core        published    stable
+kait-middleware  published    stable
+kait-openai      published    stable
+kait-ktor        published    stable
+kait-test        published    stable
+kait-mcp         unpublished  experimental
+kait-store-jdbc  unpublished  experimental

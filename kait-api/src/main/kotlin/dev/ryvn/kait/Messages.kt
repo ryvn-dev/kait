@@ -1,0 +1,577 @@
+@file:OptIn(ExperimentalKaitApi::class, ExperimentalSerializationApi::class)
+
+package dev.ryvn.kait
+
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+@Serializable
+/** One conversation message: system, user, assistant, or tool result. Each kind is a plain class: changed copies come from the `with` functions. */
+public sealed interface Message {
+    @Serializable
+    /** System instruction message. */
+    public class System(
+        /** Instruction text sent to the model. */
+        public val text: String,
+    ) : Message {
+        override fun equals(other: Any?): Boolean = other is System && text == other.text
+
+        override fun hashCode(): Int = text.hashCode()
+
+        override fun toString(): String = "System(text=$text)"
+    }
+
+    @Serializable
+    /** User message. */
+    public class User(
+        /** Text the user sent. */
+        public val text: String,
+        /** Extensible content parts beyond text; empty by default. */
+        public val parts: List<ContentPart> = emptyList(),
+    ) : Message {
+        /** Returns a copy with [text] replaced. */
+        public fun withText(text: String): User = User(text, parts)
+
+        /** Returns a copy with [parts] replaced. */
+        public fun withParts(parts: List<ContentPart>): User = User(text, parts)
+
+        override fun equals(other: Any?): Boolean = other is User && text == other.text && parts == other.parts
+
+        override fun hashCode(): Int = listOf(text, parts).hashCode()
+
+        override fun toString(): String = "User(text=$text, parts=$parts)"
+    }
+
+    @Serializable
+    /** Assistant message, optionally carrying tool calls. */
+    public class Assistant(
+        /** Reply text; empty when the model only called tools. */
+        public val text: String,
+        /** Tool calls the model made in this reply; empty by default. */
+        public val toolCalls: List<ToolCall> = emptyList(),
+        /** Extensible content parts beyond text; empty by default. */
+        public val parts: List<ContentPart> = emptyList(),
+    ) : Message {
+        /** Returns a copy with [text] replaced. */
+        public fun withText(text: String): Assistant = Assistant(text, toolCalls, parts)
+
+        /** Returns a copy with [toolCalls] replaced. */
+        public fun withToolCalls(toolCalls: List<ToolCall>): Assistant = Assistant(text, toolCalls, parts)
+
+        /** Returns a copy with [parts] replaced. */
+        public fun withParts(parts: List<ContentPart>): Assistant = Assistant(text, toolCalls, parts)
+
+        override fun equals(other: Any?): Boolean =
+            other is Assistant && text == other.text && toolCalls == other.toolCalls && parts == other.parts
+
+        override fun hashCode(): Int = listOf(text, toolCalls, parts).hashCode()
+
+        override fun toString(): String = "Assistant(text=$text, toolCalls=$toolCalls, parts=$parts)"
+    }
+
+    @Serializable
+    @SerialName("dev.ryvn.kait.Message.ToolResult")
+    /** History entry for one tool call's output, as stored and sent back to the model; the [ToolResult] middleware sees also carries the outcome. The JSON type name stays the one written before the rename. */
+    public class ToolOutput(
+        /** Id of the tool call this result answers. */
+        public val toolCallId: String,
+        /** Tool result text the model reads, or the error feedback when [isError]. */
+        public val text: String,
+        /** True when this result or event represents a failure. */
+        public val isError: Boolean = false,
+        /** Name of the tool the model called; the loop fills it, and null is omitted from JSON. */
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        public val toolName: String? = null,
+    ) : Message {
+        /** Returns a copy answering [toolCallId]. */
+        public fun withToolCallId(toolCallId: String): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+
+        /** Returns a copy with [text] replaced. */
+        public fun withText(text: String): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+
+        /** Returns a copy with [isError] replaced. */
+        public fun withIsError(isError: Boolean): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+
+        /** Returns a copy with [toolName] replaced. */
+        public fun withToolName(toolName: String?): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+
+        override fun equals(other: Any?): Boolean =
+            other is ToolOutput &&
+                toolCallId == other.toolCallId &&
+                text == other.text &&
+                isError == other.isError &&
+                toolName == other.toolName
+
+        override fun hashCode(): Int = listOf(toolCallId, text, isError, toolName).hashCode()
+
+        override fun toString(): String =
+            "ToolOutput(toolCallId=$toolCallId, text=$text, isError=$isError, toolName=$toolName)"
+    }
+}
+
+@Serializable
+/** One model-requested tool invocation. A plain class: changed copies come from the `with` functions. */
+public class ToolCall(
+    /** Provider-assigned id of this call; the matching [Message.ToolOutput.toolCallId] answers it. */
+    public val id: String,
+    /** Name of the tool the model asked to call. */
+    public val name: String,
+    /** Tool call arguments as a JSON object. */
+    public val arguments: JsonObject,
+    /** Why argument parsing failed, or null when arguments parsed cleanly. */
+    public val argumentsError: String? = null,
+) {
+    /** Returns a copy with [id] replaced. */
+    public fun withId(id: String): ToolCall = ToolCall(id, name, arguments, argumentsError)
+
+    /** Returns a copy with [name] replaced. */
+    public fun withName(name: String): ToolCall = ToolCall(id, name, arguments, argumentsError)
+
+    /** Returns a copy with [arguments] replaced. */
+    public fun withArguments(arguments: JsonObject): ToolCall = ToolCall(id, name, arguments, argumentsError)
+
+    /** Returns a copy with [argumentsError] replaced. */
+    public fun withArgumentsError(argumentsError: String?): ToolCall = ToolCall(id, name, arguments, argumentsError)
+
+    override fun equals(other: Any?): Boolean =
+        other is ToolCall &&
+            id == other.id &&
+            name == other.name &&
+            arguments == other.arguments &&
+            argumentsError == other.argumentsError
+
+    override fun hashCode(): Int = listOf(id, name, arguments, argumentsError).hashCode()
+
+    override fun toString(): String = "ToolCall(id=$id, name=$name, arguments=$arguments, argumentsError=$argumentsError)"
+}
+
+@Serializable
+/** Token counts for one or more model calls; both default to 0. A plain class: changed copies come from the `with` functions. */
+public class Usage(
+    /** Prompt tokens consumed; default 0. */
+    public val inputTokens: Int = 0,
+    /** Completion tokens produced; default 0. */
+    public val outputTokens: Int = 0,
+) {
+    /** Input plus output tokens. */
+    public val totalTokens: Int get() = inputTokens + outputTokens
+
+    /** Returns the sum of two usages. */
+    public operator fun plus(other: Usage): Usage =
+        Usage(inputTokens + other.inputTokens, outputTokens + other.outputTokens)
+
+    /** Returns a copy with [inputTokens] replaced. */
+    public fun withInputTokens(inputTokens: Int): Usage = Usage(inputTokens, outputTokens)
+
+    /** Returns a copy with [outputTokens] replaced. */
+    public fun withOutputTokens(outputTokens: Int): Usage = Usage(inputTokens, outputTokens)
+
+    override fun equals(other: Any?): Boolean =
+        other is Usage && inputTokens == other.inputTokens && outputTokens == other.outputTokens
+
+    override fun hashCode(): Int = 31 * inputTokens + outputTokens
+
+    override fun toString(): String = "Usage(inputTokens=$inputTokens, outputTokens=$outputTokens)"
+}
+
+/** Why a model response or run finished. */
+public enum class FinishReason {
+    /** Model finished normally. */
+    Stop,
+    /** Model requested tool calls. */
+    ToolCalls,
+    /** Output was truncated at the length limit. */
+    Length,
+    /** Provider content filter stopped generation. */
+    ContentFilter,
+    /** Provider gave no recognised finish reason. */
+    Unknown,
+}
+
+/** Immutable run state passed through middleware hooks; a hook returns a changed state built with the `with` functions. */
+public class AgentState(
+    /** Conversation messages for this state, result, or failure. */
+    public val messages: List<Message>,
+    /** Current model round, starting at 0. */
+    public val step: Int = 0,
+    /** Token usage recorded for the run or call. */
+    public val usage: Usage = Usage(),
+) {
+    /** Returns a copy with [messages] replaced. */
+    public fun withMessages(messages: List<Message>): AgentState = AgentState(messages, step, usage)
+
+    /** Returns a copy with [step] replaced. */
+    public fun withStep(step: Int): AgentState = AgentState(messages, step, usage)
+
+    /** Returns a copy with [usage] replaced. */
+    public fun withUsage(usage: Usage): AgentState = AgentState(messages, step, usage)
+
+    override fun equals(other: Any?): Boolean =
+        other is AgentState && messages == other.messages && step == other.step && usage == other.usage
+
+    override fun hashCode(): Int = listOf(messages, step, usage).hashCode()
+
+    override fun toString(): String = "AgentState(messages=$messages, step=$step, usage=$usage)"
+}
+
+/** Final result of a completed run. */
+public class AgentResult private constructor(
+    /** Final answer text. */
+    public val text: String,
+    /** Conversation messages for this state, result, or failure. */
+    public val messages: List<Message>,
+    /** Token usage recorded for the run or call. */
+    public val usage: Usage,
+    /** Why the run's last model response finished; check for [FinishReason.Length] truncation. */
+    public val finishReason: FinishReason,
+    /** Id of the run that produced this result; empty when not assigned. */
+    public val runId: String,
+    /**
+     * Provider attempts spent by the whole run, retries and `KaitRun.callModel` calls included; 0 when not assigned.
+     * A listener's `ModelCallRecord.attempts` counts the attempts of one model call.
+     */
+    public val providerAttempts: Int,
+) {
+    /** Result with no run id and 0 provider attempts; runtimes set them with [withRunId] and [withProviderAttempts]. */
+    public constructor(
+        text: String,
+        messages: List<Message>,
+        usage: Usage,
+        finishReason: FinishReason,
+    ) : this(text, messages, usage, finishReason, runId = "", providerAttempts = 0)
+
+    /** Returns a copy with [text] replaced. */
+    public fun withText(text: String): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    /** Returns a copy with [messages] replaced. */
+    public fun withMessages(messages: List<Message>): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    /** Returns a copy with [usage] replaced. */
+    public fun withUsage(usage: Usage): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    /** Returns a copy with [finishReason] replaced. */
+    public fun withFinishReason(finishReason: FinishReason): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    /** Returns a copy with [runId] replaced. */
+    public fun withRunId(runId: String): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    /** Returns a copy with [providerAttempts] replaced. */
+    public fun withProviderAttempts(providerAttempts: Int): AgentResult =
+        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+
+    override fun equals(other: Any?): Boolean =
+        other is AgentResult &&
+            text == other.text &&
+            messages == other.messages &&
+            usage == other.usage &&
+            finishReason == other.finishReason &&
+            runId == other.runId &&
+            providerAttempts == other.providerAttempts
+
+    override fun hashCode(): Int = listOf(text, messages, usage, finishReason, runId, providerAttempts).hashCode()
+
+    override fun toString(): String =
+        "AgentResult(text=$text, messages=$messages, usage=$usage, finishReason=$finishReason, " +
+            "runId=$runId, providerAttempts=$providerAttempts)"
+}
+
+/** [value] is the validated model output; an `afterAgent` rewrite changes result text only, not saved history or [value]. */
+public class StructuredResult<T> private constructor(
+    /** The parsed structured value. */
+    public val value: T,
+    /** Token usage recorded for the run or call. */
+    public val usage: Usage,
+    /** Id of the run that produced this result; empty when not assigned. */
+    public val runId: String,
+) {
+    /** Result with no run id; runtimes set it with [withRunId]. */
+    public constructor(value: T, usage: Usage) : this(value, usage, runId = "")
+
+    /** Returns a copy with [value] replaced. */
+    public fun withValue(value: T): StructuredResult<T> = StructuredResult(value, usage, runId)
+
+    /** Returns a copy with [usage] replaced. */
+    public fun withUsage(usage: Usage): StructuredResult<T> = StructuredResult(value, usage, runId)
+
+    /** Returns a copy with [runId] replaced. */
+    public fun withRunId(runId: String): StructuredResult<T> = StructuredResult(value, usage, runId)
+
+    override fun equals(other: Any?): Boolean =
+        other is StructuredResult<*> && value == other.value && usage == other.usage && runId == other.runId
+
+    override fun hashCode(): Int = listOf(value, usage, runId).hashCode()
+
+    override fun toString(): String = "StructuredResult(value=$value, usage=$usage, runId=$runId)"
+}
+
+/** How a tool call ended: completed, failed, rejected, cancelled, or unknown. */
+public enum class ToolCallOutcome {
+    /** Tool executed and returned a result. */
+    Completed,
+    /** Tool execution failed. */
+    Failed,
+    /** Tool call was denied at the gate, or refused by a tool call limit, and never executed. */
+    Rejected,
+    /** Tool call was cancelled before completing. */
+    Cancelled,
+    /** A write may have taken effect; reconcile its intent identity before any retry. */
+    Unknown,
+}
+
+/**
+ * One streamed run event: token, tool start/finish, experimental [Custom], or completion. Each kind is a plain class:
+ * changed copies come from the `with` functions. The envelope fields [runId], [eventId], [sequence] and
+ * [schemaVersion] are not constructor properties, so `equals`, `hashCode` and `toString` ignore them: two events with
+ * the same content are equal whichever run emitted them, and an event built by a constructor or a `with` function has
+ * the envelope fields unset, ready to be stamped.
+ */
+public sealed interface AgentEvent {
+    /** Experimental, like the envelope codec that writes it: id of the run that emitted this event; empty when not assigned. */
+    @ExperimentalKaitApi
+    public val runId: String
+    /** Experimental, like the envelope codec that writes it: id of this event within its run; empty when not assigned. */
+    @ExperimentalKaitApi
+    public val eventId: String
+    /** Experimental, like the envelope codec that writes it: position of this event in its run, starting at 0. */
+    @ExperimentalKaitApi
+    public val sequence: Long
+    /** Experimental, like the envelope codec that writes it: event payload schema version; current version is 2. */
+    @ExperimentalKaitApi
+    public val schemaVersion: Int
+
+    /** Streamed text delta. */
+    public class Token(
+        /** Text added since the previous token; join the deltas in order for the full reply. */
+        public val text: String,
+    ) : AgentEvent {
+        @ExperimentalKaitApi
+        override var runId: String = ""
+            internal set
+        @ExperimentalKaitApi
+        override var eventId: String = ""
+            internal set
+        @ExperimentalKaitApi
+        override var sequence: Long = 0
+            internal set
+        @ExperimentalKaitApi
+        override var schemaVersion: Int = 2
+            internal set
+
+        override fun equals(other: Any?): Boolean = other is Token && text == other.text
+
+        override fun hashCode(): Int = text.hashCode()
+
+        override fun toString(): String = "Token(text=$text)"
+    }
+
+    /** A tool call started executing. */
+    public class ToolStarted(
+        /** Id of the tool call, the [ToolCall.id] its [ToolFinished] repeats. */
+        public val id: String,
+        /** Name of the tool being called. */
+        public val name: String,
+        /** Tool call arguments as a JSON object. */
+        public val arguments: JsonObject,
+    ) : AgentEvent {
+        @ExperimentalKaitApi
+        override var runId: String = ""
+            internal set
+        @ExperimentalKaitApi
+        override var eventId: String = ""
+            internal set
+        @ExperimentalKaitApi
+        override var sequence: Long = 0
+            internal set
+        @ExperimentalKaitApi
+        override var schemaVersion: Int = 2
+            internal set
+
+        /** Returns an unstamped copy with [id] replaced. */
+        public fun withId(id: String): ToolStarted = ToolStarted(id, name, arguments)
+
+        /** Returns an unstamped copy with [name] replaced. */
+        public fun withName(name: String): ToolStarted = ToolStarted(id, name, arguments)
+
+        /** Returns an unstamped copy with [arguments] replaced. */
+        public fun withArguments(arguments: JsonObject): ToolStarted = ToolStarted(id, name, arguments)
+
+        override fun equals(other: Any?): Boolean =
+            other is ToolStarted && id == other.id && name == other.name && arguments == other.arguments
+
+        override fun hashCode(): Int = listOf(id, name, arguments).hashCode()
+
+        override fun toString(): String = "ToolStarted(id=$id, name=$name, arguments=$arguments)"
+    }
+
+    /** A tool call reached its single terminal outcome. */
+    public class ToolFinished(
+        /** Id of the tool call, the [ToolCall.id] its [ToolStarted] carried. */
+        public val id: String,
+        /** Name of the tool that was called. */
+        public val name: String,
+        /** Tool result text sent back to the model, or the error feedback when [isError]. */
+        public val result: String,
+        /** True when this result or event represents a failure. */
+        public val isError: Boolean,
+        /** Terminal outcome of the tool call. */
+        public val outcome: ToolCallOutcome =
+            if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
+    ) : AgentEvent {
+        @ExperimentalKaitApi
+        override var runId: String = ""
+            internal set
+        @ExperimentalKaitApi
+        override var eventId: String = ""
+            internal set
+        @ExperimentalKaitApi
+        override var sequence: Long = 0
+            internal set
+        @ExperimentalKaitApi
+        override var schemaVersion: Int = 2
+            internal set
+
+        /** Returns an unstamped copy with [id] replaced. */
+        public fun withId(id: String): ToolFinished = ToolFinished(id, name, result, isError, outcome)
+
+        /** Returns an unstamped copy with [name] replaced. */
+        public fun withName(name: String): ToolFinished = ToolFinished(id, name, result, isError, outcome)
+
+        /** Returns an unstamped copy with [result] replaced. */
+        public fun withResult(result: String): ToolFinished = ToolFinished(id, name, result, isError, outcome)
+
+        /**
+         * Returns an unstamped copy with [isError] replaced. An [outcome] derived from the old [isError] (`Completed` or
+         * `Failed`) is derived again from the new one; any other outcome, such as `Unknown` or `Rejected`, is kept.
+         */
+        public fun withIsError(isError: Boolean): ToolFinished =
+            ToolFinished(
+                id, name, result, isError,
+                if (outcome == derivedOutcome(this.isError)) derivedOutcome(isError) else outcome,
+            )
+
+        /** Returns an unstamped copy with [outcome] replaced. */
+        public fun withOutcome(outcome: ToolCallOutcome): ToolFinished = ToolFinished(id, name, result, isError, outcome)
+
+        override fun equals(other: Any?): Boolean =
+            other is ToolFinished &&
+                id == other.id &&
+                name == other.name &&
+                result == other.result &&
+                isError == other.isError &&
+                outcome == other.outcome
+
+        override fun hashCode(): Int = listOf(id, name, result, isError, outcome).hashCode()
+
+        override fun toString(): String =
+            "ToolFinished(id=$id, name=$name, result=$result, isError=$isError, outcome=$outcome)"
+    }
+
+    /** Third-party event kind carried as a type/payload envelope. */
+    @ExperimentalKaitApi
+    public class Custom(
+        /** Stable wire name of this event kind. */
+        public val type: String,
+        /** JSON payload of this event. */
+        public val payload: JsonObject,
+    ) : AgentEvent {
+        @ExperimentalKaitApi
+        override var runId: String = ""
+            internal set
+        @ExperimentalKaitApi
+        override var eventId: String = ""
+            internal set
+        @ExperimentalKaitApi
+        override var sequence: Long = 0
+            internal set
+        @ExperimentalKaitApi
+        override var schemaVersion: Int = 2
+            internal set
+
+        /** Returns an unstamped copy with [type] replaced. */
+        public fun withType(type: String): Custom = Custom(type, payload)
+
+        /** Returns an unstamped copy with [payload] replaced. */
+        public fun withPayload(payload: JsonObject): Custom = Custom(type, payload)
+
+        override fun equals(other: Any?): Boolean = other is Custom && type == other.type && payload == other.payload
+
+        override fun hashCode(): Int = listOf(type, payload).hashCode()
+
+        override fun toString(): String = "Custom(type=$type, payload=$payload)"
+    }
+
+    /** Run completed successfully, or the successful run end. */
+    public class Completed(
+        /** Final answer text, the same as [AgentResult.text]. */
+        public val text: String,
+        /** Token usage recorded for the run or call. */
+        public val usage: Usage,
+        /** Why the run's last model response finished; check for [FinishReason.Length] truncation. */
+        public val finishReason: FinishReason,
+    ) : AgentEvent {
+        @ExperimentalKaitApi
+        override var runId: String = ""
+            internal set
+        @ExperimentalKaitApi
+        override var eventId: String = ""
+            internal set
+        @ExperimentalKaitApi
+        override var sequence: Long = 0
+            internal set
+        @ExperimentalKaitApi
+        override var schemaVersion: Int = 2
+            internal set
+
+        /** Returns an unstamped copy with [text] replaced. */
+        public fun withText(text: String): Completed = Completed(text, usage, finishReason)
+
+        /** Returns an unstamped copy with [usage] replaced. */
+        public fun withUsage(usage: Usage): Completed = Completed(text, usage, finishReason)
+
+        /** Returns an unstamped copy with [finishReason] replaced. */
+        public fun withFinishReason(finishReason: FinishReason): Completed = Completed(text, usage, finishReason)
+
+        override fun equals(other: Any?): Boolean =
+            other is Completed && text == other.text && usage == other.usage && finishReason == other.finishReason
+
+        override fun hashCode(): Int = listOf(text, usage, finishReason).hashCode()
+
+        override fun toString(): String = "Completed(text=$text, usage=$usage, finishReason=$finishReason)"
+    }
+}
+
+/** Returns a copy of this event carrying [runId] and [sequence]; the event itself is never changed. */
+internal fun AgentEvent.stamped(runId: String, sequence: Long): AgentEvent =
+    withEnvelope(runId, if (runId.isEmpty()) "" else "$runId:$sequence", sequence, schemaVersion)
+
+/** Returns a copy of this event with the given envelope fields; the event itself is never changed. */
+internal fun AgentEvent.withEnvelope(
+    runId: String,
+    eventId: String,
+    sequence: Long,
+    schemaVersion: Int,
+): AgentEvent = when (this) {
+    is AgentEvent.Token -> AgentEvent.Token(text).also {
+        it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
+    }
+    is AgentEvent.ToolStarted -> AgentEvent.ToolStarted(id, name, arguments).also {
+        it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
+    }
+    is AgentEvent.ToolFinished -> AgentEvent.ToolFinished(id, name, result, isError, outcome).also {
+        it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
+    }
+    is AgentEvent.Custom -> AgentEvent.Custom(type, payload).also {
+        it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
+    }
+    is AgentEvent.Completed -> AgentEvent.Completed(text, usage, finishReason).also {
+        it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
+    }
+}

@@ -1,0 +1,193 @@
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.KaitTimeoutException
+import dev.ryvn.kait.LimitExceededException
+import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.ToolCallRequest
+import dev.ryvn.kait.ToolResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.math.min
+import kotlin.random.Random
+import kotlin.time.Duration.Companion.milliseconds
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+/** Retries retryable provider failures with jittered backoff. */
+public class RetryMiddleware<C>(
+    /** Maximum retries after the first attempt; default 3, must not be negative (else KAIT-E214). */
+    public val maxRetries: Int = 3,
+    /** First retry delay before jitter; default 200 milliseconds, must be positive (else KAIT-E214). */
+    public val initialBackoff: Duration = 200.milliseconds,
+    /** Cap on retry delay; default 5 seconds, must be positive (else KAIT-E214). */
+    public val maxBackoff: Duration = 5.seconds,
+    /** Cap honoured for provider retry-after hints; default 60 seconds, must not be negative (else KAIT-E214). */
+    public val maxRetryAfter: Duration = 60.seconds,
+) : AgentMiddleware<C> {
+    init {
+        if (maxRetries < 0) {
+            invalid("Retry maxRetries must not be negative, but was $maxRetries", "Pass 0 to turn retries off.")
+        }
+        if (maxRetryAfter < Duration.ZERO) {
+            invalid(
+                "Retry maxRetryAfter must not be negative, but was $maxRetryAfter",
+                "Pass a cap such as 60.seconds.",
+            )
+        }
+        requirePositiveBackoff("initialBackoff", initialBackoff)
+        requirePositiveBackoff("maxBackoff", maxBackoff)
+    }
+
+    private fun requirePositiveBackoff(name: String, value: Duration) {
+        if (value > Duration.ZERO) return
+        invalid(
+            "Retry $name must be positive, but was $value",
+            "Pass a positive duration such as 200.milliseconds, or maxRetries = 0 to turn retries off.",
+        )
+    }
+
+    private fun invalid(problem: String, fix: String): Nothing =
+        throw KaitConfigurationException("KAIT-E214", "$problem, so the retry middleware was not built. $fix")
+
+    override suspend fun wrapModelCall(
+        request: ModelRequest,
+        context: C,
+        handler: suspend (ModelRequest) -> ModelResponse,
+    ): ModelResponse {
+        var lastError: Exception? = null
+        repeat(maxRetries + 1) { attempt ->
+            try {
+                return handler(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val emitted = currentCoroutineContext()[StreamEmission]?.emitted?.get() == true
+                if (emitted || !isRetryable(e) || attempt == maxRetries) throw e
+                lastError = e
+                delay(backoff(e, attempt))
+            }
+        }
+        throw lastError!!
+    }
+
+    private fun isRetryable(e: Exception): Boolean = when (e) {
+        is KaitTimeoutException -> e.perModelCall
+        is RateLimitException -> true
+        is ProviderException -> e.statusCode.let { it == null || it >= 500 }
+        else -> false
+    }
+
+    private fun backoff(e: Exception, attempt: Int): Duration {
+        val retryAfter = (e as? RateLimitException)?.retryAfter
+        if (retryAfter != null && retryAfter > Duration.ZERO) {
+            return minOf(retryAfter, maxRetryAfter)
+        }
+        val exponential = initialBackoff.inWholeMilliseconds shl min(attempt, 10)
+        val capped = min(exponential, maxBackoff.inWholeMilliseconds)
+        return (capped / 2 + Random.nextLong(capped / 2 + 1)).milliseconds
+    }
+}
+
+/** Creates retry middleware with the given bounds; a negative count or cap, or a zero or negative backoff, fails with KAIT-E214. */
+public fun <C> retryMiddleware(
+    maxRetries: Int = 3,
+    initialBackoff: Duration = 200.milliseconds,
+    maxBackoff: Duration = 5.seconds,
+    maxRetryAfter: Duration = 60.seconds,
+): AgentMiddleware<C> =
+    RetryMiddleware(maxRetries, initialBackoff, maxBackoff, maxRetryAfter)
+
+/**
+ * Fails the run on model call [maxModelCalls] + 1; the count includes the first call, and the built-in retries of one
+ * call do not count.
+ */
+public fun <C> modelCallLimitMiddleware(maxModelCalls: Int): AgentMiddleware<C> =
+    ModelCallLimitMiddleware(maxModelCalls)
+
+/** Fails the run on tool call [maxToolCalls] + 1; the count includes the first call, and tool retries of one call do not count. */
+public fun <C> toolCallLimitMiddleware(maxToolCalls: Int): AgentMiddleware<C> =
+    ToolCallLimitMiddleware(maxToolCalls)
+
+/** Numbers every limit middleware instance, so each one keeps its own per-run counter. */
+private val limitInstances = AtomicLong()
+
+/** Limits logical model calls per run; safe to share across runs. */
+public class ModelCallLimitMiddleware<C>(
+    /** Most model calls allowed per run, the first included; must be positive. */
+    public val maxModelCalls: Int,
+) : AgentMiddleware<C> {
+    private val counterName = "kait.modelCallLimit#" + limitInstances.incrementAndGet()
+    private val unscopedCount = AtomicInteger(0)
+
+    init {
+        require(maxModelCalls > 0) { "maxModelCalls must be positive." }
+    }
+
+    override suspend fun wrapModelCall(
+        request: ModelRequest,
+        context: C,
+        handler: suspend (ModelRequest) -> ModelResponse,
+    ): ModelResponse {
+        val run = currentCoroutineContext()[KaitRun]
+        @OptIn(ExperimentalKaitApi::class)
+        val count = run?.counter(counterName) ?: unscopedCount
+        if (count.incrementAndGet() > maxModelCalls) {
+            throw LimitExceededException(
+                "Model call limit of $maxModelCalls reached for this run. " +
+                    "Raise modelCallLimitMiddleware(maxModelCalls) or simplify the task.",
+            )
+        }
+        return handler(request)
+    }
+}
+
+/** Limits tool calls per run; one instance is safe to share across concurrent runs. */
+public class ToolCallLimitMiddleware<C>(
+    /** Most tool calls allowed per run, the first included; must be positive. */
+    public val maxToolCalls: Int,
+) : AgentMiddleware<C> {
+    private val counterName = "kait.toolCallLimit#" + limitInstances.incrementAndGet()
+    private val unscopedCount = AtomicInteger(0)
+
+    init {
+        require(maxToolCalls > 0) { "maxToolCalls must be positive." }
+    }
+
+    override suspend fun wrapToolCall(
+        request: ToolCallRequest,
+        context: C,
+        handler: suspend (ToolCallRequest) -> ToolResult,
+    ): ToolResult {
+        val run = currentCoroutineContext()[KaitRun]
+        @OptIn(ExperimentalKaitApi::class)
+        val count = run?.counter(counterName) ?: unscopedCount
+        if (count.incrementAndGet() > maxToolCalls) {
+            throw LimitExceededException(
+                "Tool call limit of $maxToolCalls reached for this run. " +
+                    "Raise toolCallLimitMiddleware(maxToolCalls) or simplify the task.",
+            )
+        }
+        return handler(request)
+    }
+}
+
+internal class StreamEmission :
+    AbstractCoroutineContextElement(StreamEmission) {
+    val emitted = AtomicBoolean(false)
+
+    /** Coroutine-context key for this element. */
+    public companion object Key : CoroutineContext.Key<StreamEmission>
+}

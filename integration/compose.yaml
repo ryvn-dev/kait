@@ -1,0 +1,46 @@
+# Container-backed integration services for Kait store tests.
+# Throwaway credentials only; every port is bound to 127.0.0.1.
+# Usage: docker compose -f integration/compose.yaml up -d postgres17
+# Then:  KAIT_TEST_POSTGRES_URL="jdbc:postgresql://127.0.0.1:55417/kait_test?user=kait&password=kait-test-only" \
+#        ./gradlew :kait-store-jdbc:test
+services:
+  postgres15:
+    image: postgres:15.10-alpine
+    environment:
+      POSTGRES_DB: kait_test
+      POSTGRES_USER: kait
+      POSTGRES_PASSWORD: kait-test-only
+    ports:
+      - "127.0.0.1:55415:5432"
+  postgres16:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_DB: kait_test
+      POSTGRES_USER: kait
+      POSTGRES_PASSWORD: kait-test-only
+    ports:
+      - "127.0.0.1:55416:5432"
+  postgres17:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: kait_test
+      POSTGRES_USER: kait
+      POSTGRES_PASSWORD: kait-test-only
+    ports:
+      - "127.0.0.1:55417:5432"
+  postgres18:
+    image: postgres:18.0-alpine
+    environment:
+      POSTGRES_DB: kait_test
+      POSTGRES_USER: kait
+      POSTGRES_PASSWORD: kait-test-only
+    ports:
+      - "127.0.0.1:55418:5432"
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-port=8474"]
+    ports:
+      - "127.0.0.1:55474:8474"
+      - "127.0.0.1:55432:15432"
+    depends_on:
+      - postgres17

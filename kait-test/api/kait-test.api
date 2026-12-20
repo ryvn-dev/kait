@@ -1,0 +1,120 @@
+public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
+	public fun <init> ()V
+	public final fun a completed step cannot be started or failed ()V
+	public final fun a completion with a different result conflicts and keeps the first result ()V
+	public final fun a confirmed failure is final and repeating the identical failure is idempotent ()V
+	public final fun a decided approval cannot be decided again ()V
+	public final fun a finished run is never changed again ()V
+	public final fun a new run is created at no version and round-trips its status and state ()V
+	public final fun a new step version is a separate step ()V
+	public final fun a requested approval is pending, keeps its binding and moves the run version ()V
+	public final fun a stale step write conflicts and records nothing ()V
+	public final fun a started step keeps its intent and is reported as outcome unknown ()V
+	public final fun a step can be completed or failed without a recorded start ()V
+	public final fun a step whose outcome is unknown is never started again, not even at the current version with the same intent ()V
+	public final fun a store reopened over the same storage resumes a run whose third step has an unknown outcome ()V
+	public final fun an approval id already used in the run conflicts ()V
+	public final fun an approval request at a stale version conflicts ()V
+	public final fun an approval whose binding names another run is rejected without touching either run ()V
+	public final fun an unknown outcome is reconciled by recording what the application confirmed ()V
+	public final fun approving after expiry fails and the approval stays expired ()V
+	public final fun approving records who decided and permits exactly the bound call until expiry ()V
+	public final fun closeStore ()V
+	public final fun completing a started step records the result and keeps the intent ()V
+	public final fun concurrent approvers on two store instances - exactly one decision wins ()V
+	public final fun concurrent creators of one run from two store instances have exactly one winner ()V
+	public final fun concurrent identical completions from two store instances all return the version that recorded it ()V
+	public final fun concurrent run saves on one version from two store instances have exactly one winner ()V
+	public final fun concurrent starts of one step from two store instances record the intent exactly once ()V
+	public final fun concurrent writes of different steps at one version have exactly one winner ()V
+	protected abstract fun createStore (Ljava/time/Clock;)Ldev/ryvn/kait/ExecutionStore;
+	public final fun creating a run that already exists conflicts ()V
+	public final fun deciding an unknown approval returns null ()V
+	protected fun disposeStore ()V
+	public final fun each change returns a greater version that load reports ()V
+	public final fun expected version that the run never reached conflicts and creates nothing ()V
+	public final fun invalid versions limits and ids are rejected without touching the store ()V
+	public final fun listing resumable runs pages through running and waiting runs only ()V
+	public final fun load of an unknown run returns null ()V
+	protected fun openSameStorage (Ljava/time/Clock;)Ldev/ryvn/kait/ExecutionStore;
+	public final fun openStore ()V
+	public final fun repeating an identical completion is idempotent and returns the version that recorded it ()V
+	public final fun stale run version conflicts and leaves the run unchanged ()V
+	public final fun steps load in the order their state was recorded ()V
+}
+
+public final class dev/ryvn/kait/test/FakeModel : dev/ryvn/kait/ChatModel {
+	public static final field Companion Ldev/ryvn/kait/test/FakeModel$Companion;
+	public fun <init> (Ljava/util/List;)V
+	public fun <init> (Lkotlin/jvm/functions/Function2;)V
+	public fun complete (Ldev/ryvn/kait/ModelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getProviderKind ()Ljava/lang/String;
+	public final fun getRequests ()Ljava/util/List;
+	public fun stream (Ldev/ryvn/kait/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class dev/ryvn/kait/test/FakeModel$Companion {
+	public final fun ofSteps ([Ldev/ryvn/kait/test/FakeStep;)Ldev/ryvn/kait/test/FakeModel;
+	public final fun scripted ([Ljava/lang/String;)Ldev/ryvn/kait/test/FakeModel;
+}
+
+public abstract interface class dev/ryvn/kait/test/FakeStep {
+	public static final field Companion Ldev/ryvn/kait/test/FakeStep$Companion;
+}
+
+public final class dev/ryvn/kait/test/FakeStep$Companion {
+	public final fun error (Ljava/lang/Throwable;)Ldev/ryvn/kait/test/FakeStep;
+	public final fun reply (Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep;
+	public final fun replyChunks ([Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep;
+	public final fun toolCall (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/test/FakeStep;
+	public static synthetic fun toolCall$default (Ldev/ryvn/kait/test/FakeStep$Companion;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/ryvn/kait/test/FakeStep;
+}
+
+public final class dev/ryvn/kait/test/FakeStep$Error : dev/ryvn/kait/test/FakeStep {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getException ()Ljava/lang/Throwable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/test/FakeStep$Reply : dev/ryvn/kait/test/FakeStep {
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChunks ()Ljava/util/List;
+	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
+	public final fun getRefusal ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getUsage ()Ldev/ryvn/kait/Usage;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withChunks (Ljava/util/List;)Ldev/ryvn/kait/test/FakeStep$Reply;
+	public final fun withFinishReason (Ldev/ryvn/kait/FinishReason;)Ldev/ryvn/kait/test/FakeStep$Reply;
+	public final fun withRefusal (Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep$Reply;
+	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep$Reply;
+	public final fun withUsage (Ldev/ryvn/kait/Usage;)Ldev/ryvn/kait/test/FakeStep$Reply;
+}
+
+public final class dev/ryvn/kait/test/FakeStep$ToolCallStep : dev/ryvn/kait/test/FakeStep {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/Usage;Ldev/ryvn/kait/FinishReason;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getArgumentsError ()Ljava/lang/String;
+	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getUsage ()Ldev/ryvn/kait/Usage;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withArguments (Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/test/FakeStep$ToolCallStep;
+	public final fun withArgumentsError (Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep$ToolCallStep;
+	public final fun withFinishReason (Ldev/ryvn/kait/FinishReason;)Ldev/ryvn/kait/test/FakeStep$ToolCallStep;
+	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep$ToolCallStep;
+	public final fun withName (Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep$ToolCallStep;
+	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep$ToolCallStep;
+	public final fun withUsage (Ldev/ryvn/kait/Usage;)Ldev/ryvn/kait/test/FakeStep$ToolCallStep;
+}
+

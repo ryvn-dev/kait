@@ -1,0 +1,92 @@
+# Limitations
+
+What Kait does not do in this release. Each item comes from a disabled
+acceptance test (see [acceptance-scenarios.md](acceptance-scenarios.md)
+and the "Known gaps" part of `./gradlew reliabilityTable`), from the
+known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
+
+## Scope
+
+- There is no retrieval (RAG) and no multi-agent coordination.
+- In the built-in loop (`invoke`, `stream`), tool approval is a
+  synchronous decision inside the run: the loop cannot pause for a
+  human, be persisted, and resume later. Only a run scope you write
+  can, with the experimental `callAfterApproval` (see "Runs and
+  durability").
+- `kait-ktor` has no structured-output HTTP endpoint. Write your own
+  route with `agent.invoke<T>()` (the README shows one).
+- The published artifacts ship two checkpointers: the stable
+  `InMemoryCheckpointer`, and the experimental
+  `ConversationStoreCheckpointer` with its `InMemoryConversationStore`
+  in `kait-core`. The JDBC conversation store in `kait-store-jdbc` is
+  experimental and unpublished.
+- Only those two checkpointers get version-checked saves, and only when
+  the agent is given the instance itself. A checkpointer that wraps one
+  (for logging or metrics) is a plain `Checkpointer`: its saves are
+  last-writer-wins and a concurrent turn is lost without
+  `ConversationVersionConflictException`.
+
+## Runs and durability
+
+- Durable runs are experimental and limited to a run scope you write:
+  `durableStep` and `callAfterApproval` on `runScope(executionStore,
+  runId, context)`. The built-in loop (`invoke`, `stream`) does
+  not pause for approval or resume after a restart.
+- A tool that ran but whose result was not saved before a crash is an
+  unknown outcome on resume; Kait throws instead of guessing, and the
+  application asks the other system with the idempotency key.
+- Starting a run once and watching it by id is experimental and
+  in-process only (`RunRegistry`, `kaitRuns`). Another process, or
+  this one after a restart, does not know the run, so a start there
+  runs the turn again; only the write tool's idempotency key prevents
+  a second effect. Events are not persisted
+  (`RunObservationTest`, `RunRegistryTest`).
+- A registry keeps the last `maxEventsPerRun` events per run (default
+  1024), counted in events, not bytes. An observer that needs an
+  evicted event gets a gap error (KAIT-E128) instead of a resumed
+  stream. A finished run is forgotten after `retention` (default 5
+  minutes), or earlier when `maxRuns` (default 1000) is reached; then
+  observing it answers 404 and starting its id runs the turn again.
+- A second start with the same run id is compared on message and
+  conversation id only; its context is not compared and is not used.
+- A runtime that implements only the plain `stream` gets its events
+  renamed to the run id, but its tools and listeners still see the
+  runtime's own run id.
+- The chat routes (`kaitAgent`) are unchanged: every stream request
+  starts a new execution, and a disconnect cancels it.
+- Run-end hooks are told the run `Completed` before the history commit
+  that follows them, and that commit can still fail. The SSE and JSON
+  routes do not report completion before the commit
+  (`CompletionAfterCommitTest`).
+
+## Tools and concurrency
+
+- Write tools requested in the same model step run one after another.
+  A write declared `parallel = true` may overlap with other writes
+  declared the same way (`ParallelToolEffectsTest`).
+- A started write that is cancelled is reported as an unknown outcome,
+  never as `Cancelled` (`ParallelToolEffectsTest`). Through a tool port
+  the caller sees it only with an `InterruptedWriteRecorder` in its
+  coroutine context; without one the port just rethrows the
+  cancellation (`PortCancellationTest`).
+- There are no runtime-owned child runs and no ownership policy for
+  them; only child work the caller starts and owns is cancelled with
+  its parent (`ChildRunCancellationTest`).
+- A child run scope keys tool calls by the root scope's operation ids
+  (`runId:step:index`), not by its own run id, so two child scopes
+  that name the same step and index repeat one call under one
+  idempotency key (`RunScopeTest`).
+- `OpenAiChatModel` retries without the native response format only in
+  `complete`; `stream` surfaces the provider's 400 as a
+  `ProviderException`.
+- `timeout` bounds each `invoke`. One deadline spans a strategy only
+  when it runs inside a run scope: the scope's `timeout` bounds every
+  run in it (`StrategyConformanceCases`, `RunDeadlineTest`). A
+  `withDeadline` inside the scope cancels nested runs from outside, so
+  a stream there loses the `ToolFinished` event of a write in flight.
+
+## Storage
+
+`kait-store-jdbc` stores conversation history only. It does not manage
+your domain state, run schema migrations, manage connection pools,
+retention or deletion, or store execution state ([stores.md](stores.md)).

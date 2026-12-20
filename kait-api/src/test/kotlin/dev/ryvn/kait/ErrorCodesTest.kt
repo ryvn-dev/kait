@@ -1,0 +1,103 @@
+package dev.ryvn.kait
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.seconds
+
+class ErrorCodesTest {
+    @Test
+    fun `a rate limit without a provider hint has no retry delay`() {
+        val unknown = RateLimitException()
+        assertNull(unknown.retryAfter)
+        assertTrue("no retry delay" in unknown.message!!, unknown.message)
+        assertEquals(7.seconds, RateLimitException(7.seconds).retryAfter)
+        assertTrue("retry after 7s" in RateLimitException(7.seconds).message!!)
+    }
+
+    @Test
+    fun `every exception carries a stable code in its band`() {
+        val result = AgentResult("done", emptyList(), Usage(), FinishReason.Stop)
+        val codes = listOf(
+            MaxStepsExceededException(8),
+            LimitExceededException("limit"),
+            KaitTimeoutException(1.seconds),
+            ToolException("t", "failed"),
+            StructuredOutputException(message = "bad"),
+            CheckpointException(result, "save failed"),
+            CleanupTimeoutException(1.seconds),
+            BudgetExceededException(Usage(10, 5), null, 10, null),
+            GuardrailTripwireException("pii", GuardrailStage.Input, "card number"),
+            ToolTimeoutException("lookup", 1.seconds),
+            ToolDeniedException("purchase.create", "not allowed"),
+            AnswerRejectedException("shorter", 3),
+            ModelRefusalException("no"),
+            UnknownToolOutcomeException("t", "intent-1"),
+            KaitConfigurationException("KAIT-E209", "retry without key"),
+            ProviderException(500, "boom"),
+            RateLimitException(),
+        ).map { it.code }
+        assertEquals(
+            listOf(
+                "KAIT-E101", "KAIT-E102", "KAIT-E103", "KAIT-E104", "KAIT-E105",
+                "KAIT-E106", "KAIT-E107", "KAIT-E111", "KAIT-E112", "KAIT-E113", "KAIT-E114",
+                "KAIT-E121", "KAIT-E117", "KAIT-E123", "KAIT-E209", "KAIT-E301", "KAIT-E302",
+            ),
+            codes,
+        )
+        assertEquals(codes.size, codes.toSet().size)
+    }
+
+    @Test
+    fun `every exception message starts with its code exactly once`() {
+        val result = AgentResult("done", emptyList(), Usage(), FinishReason.Stop)
+        val exceptions = listOf(
+            MaxStepsExceededException(8),
+            LimitExceededException("limit"),
+            KaitTimeoutException(1.seconds),
+            ToolException("t", "failed"),
+            StructuredOutputException(message = "bad"),
+            CheckpointException(result, "save failed"),
+            CleanupTimeoutException(1.seconds),
+            BudgetExceededException(Usage(10, 5), null, 10, null),
+            GuardrailTripwireException("pii", GuardrailStage.Input, "card number"),
+            ToolTimeoutException("lookup", 1.seconds),
+            ToolDeniedException("purchase.create", "not allowed"),
+            AnswerRejectedException("shorter", 3),
+            KaitConfigurationException("KAIT-E209", "retry without key"),
+            ProviderException(500, "boom"),
+            RateLimitException(),
+            ModelRefusalException("no"),
+            UnknownToolOutcomeException("t", "intent-1"),
+        )
+        for (exception in exceptions) {
+            val message = exception.message!!
+            assertTrue(message.startsWith("${exception.code}: "), message)
+            assertTrue(!message.startsWith("${exception.code}: ${exception.code}:"), message)
+        }
+        val config = KaitConfigurationException(
+            "KAIT-E209",
+            "Write tool retry requires a key. Pass idempotencyKey = { ... }.",
+        )
+        assertTrue(config.message!!.startsWith("KAIT-E209: "))
+        assertTrue(config.message!!.contains("idempotencyKey"))
+        val denied = ToolDeniedException("purchase.create", "not allowed")
+        assertEquals(RunOutcome.Rejected, denied.outcome)
+        assertTrue(denied.message!!.startsWith("KAIT-E114: "))
+        assertTrue(denied.message!!.contains("not executed"))
+    }
+
+    @Test
+    fun `run outcomes are only those some run can report`() {
+        assertEquals(
+            listOf(
+                "BudgetExceeded", "ProviderFailure",
+                "ToolFailure", "InvalidOutput", "CheckpointFailure",
+                "CleanupFailure", "Rejected", "ModelRefusal",
+                "ConfigurationError", "UnknownOutcome",
+            ),
+            RunOutcome.entries.map { it.name },
+        )
+    }
+}

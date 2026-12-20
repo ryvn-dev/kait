@@ -1,0 +1,182 @@
+# Streamed events
+
+`agent.stream(...)` returns a cold `Flow<AgentEvent>`: collecting it
+starts one run, and collecting it again starts another run. Events
+are `Token` (text delta), `ToolStarted`, `ToolFinished` (exactly one
+terminal event per tool call, with its `ToolCallOutcome`), the
+experimental `Custom` (a third-party type/payload pair; the core
+does not emit it yet), and `Completed` (final text, usage, and
+`finishReason` — check it for `Length` truncation). A failed run
+throws a typed `KaitException` from the flow instead of emitting
+`Completed`; tool failures arrive as `ToolFinished(isError = true)`.
+
+## The envelope
+
+Every event a stream emits carries four envelope fields. On
+`AgentEvent` they are experimental, like the `encodeAgentEvent` /
+`decodeAgentEvent` codec that writes them: reading them needs
+`@OptIn(ExperimentalKaitApi::class)`. The kait-ktor SSE payloads and
+the `POST` response carry them as plain JSON fields.
+
+| Field | Meaning |
+|---|---|
+| `runId` | Id of the run that emitted the event. One stream, one run id. |
+| `eventId` | `"$runId:$sequence"`, unique within the run. |
+| `sequence` | Position in the run, starting at 0, increasing by 1 per event. |
+| `schemaVersion` | Event payload schema version. Current version is 2. |
+
+Events constructed by hand, outside a stream, have empty ids,
+sequence 0, and schema version 2 until a stream stamps them. The
+envelope fields are body properties, not constructor parameters, so
+they do not take part in `equals`/`hashCode` of the event
+classes.
+
+## Ordering
+
+Within one stream, events arrive in sequence order: the producer
+stamps each event as it is emitted, including the final `Completed`.
+Token text is in model order; with `streamOnlyAcceptedText` it is
+held until `afterModel` accepts the answer. Tool events for parallel
+read tools may interleave, but each `ToolStarted` still precedes its
+own `ToolFinished`, and sequence numbers reflect emission order, not
+start order. There is no ordering guarantee across different runs
+or different streams.
+
+## De-duplicating and resuming
+
+A plain `agent.stream(...)` does not replay: if a client disconnects,
+collecting again starts a new run with a new run id, and its tools
+may run again. Do not treat re-collection as resuming a transaction.
+To watch one run from several places, or to reconnect to it, start
+it once in a `RunRegistry` (next section).
+
+What the envelope gives a client that keeps its own log:
+
+- De-duplicate on `eventId` (equivalently `runId` + `sequence`).
+  The same event delivered twice by your transport has the same id;
+  two different events never share one within a run.
+- Detect loss inside one run: a gap in `sequence` means events
+  were dropped between producer and client. A plain stream cannot
+  send the missing ones again; a `RunRegistry` can while it still
+  keeps them. The run's final text is in `Completed`, and
+  conversation history, when a checkpointer is configured, holds the
+  committed turn.
+- Correlate with other records: `runId` matches the run id in
+  results, errors, and listener records for the same run.
+
+Over HTTP, `kait-ktor` sends the same fields in each SSE payload
+(`token`, `tool_started`, `tool_finished`, `custom`, `completed`),
+plus heartbeat comments and one terminal `error` event on failure.
+Tool arguments and results are hidden in SSE unless
+`exposeToolPayloads = true`. On the `kaitAgent` chat routes a
+disconnect cancels the run and the client cannot reconnect to it.
+See [docs/ktor-errors.md](ktor-errors.md) for the error event shape.
+
+## Starting a run once and observing it
+
+Experimental. `RunRegistry` runs each turn once under a run id you
+choose and lets any number of observers watch it by that id.
+Observing never runs anything.
+
+- `start(message, conversationId, context, runId)` starts the run in
+  the registry's scope and returns true. The same id with the same
+  message and conversation id attaches and returns false. A
+  different request under that id throws `RunStartConflictException`
+  (KAIT-E129, outcome `ConfigurationError`: reusing a run id for
+  another request is misuse). Only the first start's `context` is
+  used.
+- `observe(runId, fromSequence)` returns the kept events from
+  `fromSequence`, then live ones, and ends after `Completed`; a
+  failed run throws its failure to every observer, after the same
+  events. It returns null for an unknown run.
+- The run executes in the registry's scope, not in a caller or an
+  observer. It completes with nobody watching, and an observer that
+  stops never cancels it. Only `cancel(runId)`, or cancelling the
+  scope, does; observers then get `RunCancelledException`
+  (KAIT-E130, outcome `UnknownOutcome`: tools the run started may
+  have taken effect).
+- Each run keeps its last `maxEventsPerRun` events (default 1024).
+  An observer that asks for, or falls behind to, an event no longer
+  kept gets `RunEventGapException` (KAIT-E128, outcome
+  `BudgetExceeded`: the event limit stopped the observer, not the
+  run), naming the first missing sequence. Events are never skipped
+  silently.
+- A finished run stays observable, and its id attaches, for
+  `retention` (default 5 minutes). At most `maxRuns` runs (default
+  1000) are held. A full registry forgets its oldest finished run
+  first, and refuses a start with `RunCapacityException` (KAIT-E131,
+  outcome `BudgetExceeded`; no run started) when every run is
+  unfinished.
+
+The run id goes into the run's events and its default tool
+idempotency keys, so derive it from the business operation, such as
+a booking intent id, as for [durable steps](durable-steps.md). A
+runtime that implements only the plain `stream` gets its events
+renamed to the run id, but its tools do not see it.
+
+`kaitRuns` serves a registry over HTTP:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/runs/RunObservation.kt#run-routes -->
+```kotlin
+install(Kait) {
+    principalId = { call -> call.principal<UserIdPrincipal>()?.name }
+}
+val runs = RunRegistry(agent, scope = this, maxEventsPerRun = 1024, retention = 5.minutes)
+routing {
+    authenticate {
+        kaitRuns(
+            runs,
+            context = { call -> Traveller(requireNotNull(call.principal<UserIdPrincipal>()).name) },
+            path = "/runs",
+        )
+    }
+}
+```
+
+- `POST /runs/{runId}` with the chat body `{"message": ...,
+  "conversationId": ...}` starts the run and answers 202
+  `{"runId": ..., "started": true}`. The same request again answers
+  200 with `"started": false`; a different one answers 409
+  `run_conflict`.
+- `GET /runs/{runId}/events` streams the run as SSE. Each event has
+  an `id:` line with its sequence. A reconnecting `EventSource`
+  sends `Last-Event-ID` and gets the events after it; `?from=N`
+  starts at sequence N. A gap arrives as an `error` event with code
+  KAIT-E128, type `event_gap`. Close the stream on `completed` or
+  `error`.
+- Run ids are scoped to the principal, like conversation ids:
+  another principal's run answers 404, never 403, and the same id
+  from another principal starts that principal's own run. Payloads
+  carry the scoped id, `runIdFor(principalId, runId)`; use that
+  function to call `cancel` from your own route. There is no cancel
+  route, and a disconnecting observer never cancels the run.
+
+The registry lives in one process's memory. See
+[limitations](limitations.md#runs-and-durability) for what that
+does not cover.
+
+## Encoding and schema versions
+
+The experimental `encodeAgentEvent` / `decodeAgentEvent` pair
+converts an event to and from a JSON envelope:
+
+```json
+{"runId":"r1","eventId":"r1:3","sequence":3,"schemaVersion":2,
+ "type":"token","text":"Hel"}
+```
+
+`type` is one of `token`, `tool_started`, `tool_finished`,
+`custom`, `completed`, with the event's own fields beside the
+envelope. An unknown `type` decodes as `AgentEvent.Custom` carrying
+the whole payload, so a newer producer's event kind survives an
+older reader instead of being dropped.
+
+Schema version 1 payloads predate the envelope: they have a `type`
+and event fields but no `runId`, `eventId`, `sequence`, or
+`schemaVersion`. The version 2 reader accepts them and decodes them
+with empty ids, sequence 0, and `schemaVersion = 1`, so a stored
+version 1 log stays readable; those events cannot be de-duplicated
+or gap-checked, because they never had ids. A payload claiming a
+schema version above 2 fails loudly, naming the supported versions,
+rather than being guessed at. A payload with no `type` field also
+fails. Encoding always writes schema version 2.

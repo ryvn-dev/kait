@@ -1,0 +1,488 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.serializer
+import java.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+@KaitDsl
+/**
+ * Receiver of every `createAgent { }` block, in kait-core and on an [AgentRuntime]; what it collects becomes an
+ * [AgentSpec]. Set [model] and options, then the block returns an agent. The settings are checked when the block
+ * returns: a missing model, a step, parallel or provider-attempt limit below 1, a negative retry, repair or reask
+ * count, a timeout that is not positive, or two tools with one name throws [KaitConfigurationException] KAIT-E216
+ * and no agent is built; a blank or repeated restriction name, or a second tool with a registered name, throws it
+ * as soon as it is added.
+ */
+public class AgentBuilder<C> internal constructor() {
+    /** The chat model used for every model call; required, building without it fails with KAIT-E216. */
+    public var model: ChatModel? = null
+
+    /** Static system prompt, sent first on every model call; null (default) sends none. */
+    public var systemPrompt: String? = null
+
+    internal var dynamicSystemPrompt:
+        (suspend (C, AgentState) -> String?)? = null
+
+    /**
+     * Computed system prompt, called before every model call with the run context and state. It is sent after the
+     * static [systemPrompt] when both are set; a null or blank result sends nothing. A second call replaces the block.
+     */
+    public fun systemPrompt(block: suspend (C, AgentState) -> String?) {
+        dynamicSystemPrompt = block
+    }
+
+    /** Conversation history store keyed by conversationId; null (default) keeps no history. */
+    public var checkpointer: Checkpointer? = null
+
+    /** Maximum model rounds per run; default 8, exceeding it throws [MaxStepsExceededException]. */
+    public var maxSteps: Int = 8
+
+    /** Maximum read or parallel-write tool calls executed concurrently; default 8. Writes run serially unless declared parallel. */
+    public var maxParallelTools: Int = 8
+
+    /** Whole-run timeout including repair; default 120 seconds, null disables it. */
+    public var timeout: Duration? = 120.seconds
+
+    /** Per-provider-attempt timeout; default null, so only the run timeout bounds a call. */
+    public var modelCallTimeout: Duration? = null
+
+    /**
+     * Retries of one model call on retryable provider failures, after its first attempt; default 3, so one call makes
+     * at most 4 attempts.
+     */
+    public var maxRetries: Int = 3
+
+    /**
+     * Cap on provider attempts across the whole run, retries and [KaitRun.callModel] calls included; default 64.
+     * Reaching it throws [LimitExceededException] even when [maxRetries] would allow another attempt.
+     */
+    public var maxProviderAttempts: Int = 64
+
+    /** Sampling temperature passed to the model; default null leaves the provider default. */
+    public var temperature: Double? = null
+
+    /** When true a tool failure throws instead of returning error feedback; default false. */
+    public var throwOnToolError: Boolean = false
+
+    /** Repair turns allowed for invalid structured output; default 1. */
+    public var structuredRepairAttempts: Int = 1
+
+    @ExperimentalKaitApi
+    /** Experimental: maximum [ModelTurn.reask] rejections per run; default 2. */
+    public var maxReasks: Int = 2
+
+    @ExperimentalKaitApi
+    /** Experimental: hold streamed text until afterModel accepts it; default false. */
+    public var streamOnlyAcceptedText: Boolean = false
+
+    /** Bound on afterAgent cleanup hooks; default 10 seconds, null disables it. */
+    public var cleanupTimeout: Duration? = 10.seconds
+
+    @ExperimentalKaitApi
+    /** Experimental: wall clock that approval expiry is checked against; default the system UTC clock. */
+    public var clock: Clock = Clock.systemUTC()
+
+    internal val toolsBuilder = ToolsBuilder<C>()
+    internal val middlewareBuilder = MiddlewareBuilder<C>()
+    internal val restrictions: MutableList<ToolRestriction<C>> = mutableListOf()
+
+    /** Adds an agent-wide veto check applied to every tool call before execution; a blank or repeated [name] throws [KaitConfigurationException] KAIT-E216. */
+    public fun restrictTools(
+        name: String,
+        restrict: suspend (ToolCallRequest, C) -> ToolDecision,
+    ) {
+        if (name.isBlank()) {
+            invalidSetting("a restriction name must not be blank; pass a name such as \"tenant-scope\".")
+        }
+        if (restrictions.any { it.name == name }) {
+            invalidSetting("two restrictions are named '$name'; give each restrictTools rule a unique name.")
+        }
+        restrictions += ToolRestriction(name, restrict)
+    }
+
+    /** Adds tools offered to the model; an agent with no `tools { }` block offers none. */
+    public fun tools(block: ToolsBuilder<C>.() -> Unit) {
+        toolsBuilder.block()
+    }
+
+    /** Registers middleware hooks around the run, model calls, and tool calls. */
+    public fun middleware(block: MiddlewareBuilder<C>.() -> Unit) {
+        middlewareBuilder.block()
+    }
+
+    internal fun spec(): AgentSpec<C> {
+        val model = model ?: invalidSetting("createAgent requires a model: set model = ... in the builder.")
+        if (maxSteps <= 0) invalidSetting("maxSteps must be positive, but was $maxSteps.")
+        if (maxParallelTools <= 0) invalidSetting("maxParallelTools must be positive, but was $maxParallelTools.")
+        if (structuredRepairAttempts < 0) {
+            invalidSetting("structuredRepairAttempts must not be negative, but was $structuredRepairAttempts.")
+        }
+        if (maxReasks < 0) invalidSetting("maxReasks must not be negative, but was $maxReasks.")
+        if (maxRetries < 0) invalidSetting("maxRetries must not be negative, but was $maxRetries; pass 0 to turn retries off.")
+        if (maxProviderAttempts <= 0) {
+            invalidSetting("maxProviderAttempts must be positive, but was $maxProviderAttempts.")
+        }
+        requirePositiveOrNull("timeout", timeout)
+        requirePositiveOrNull("modelCallTimeout", modelCallTimeout)
+        requirePositiveOrNull("cleanupTimeout", cleanupTimeout)
+        val middleware = middlewareBuilder.middleware.toList()
+        val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
+        val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
+        if (duplicates.isNotEmpty()) invalidSetting("Duplicate tool names: ${duplicates.joinToString()}.")
+        return AgentSpec(
+            model = model,
+            systemPrompt = systemPrompt,
+            dynamicSystemPrompt = dynamicSystemPrompt,
+            tools = tools,
+            middleware = middleware,
+            restrictions = restrictions.toList(),
+            checkpointer = checkpointer,
+            maxSteps = maxSteps,
+            maxParallelTools = maxParallelTools,
+            timeout = timeout,
+            modelCallTimeout = modelCallTimeout,
+            maxRetries = maxRetries,
+            maxProviderAttempts = maxProviderAttempts,
+            temperature = temperature,
+            throwOnToolError = throwOnToolError,
+            structuredRepairAttempts = structuredRepairAttempts,
+            maxReasks = maxReasks,
+            streamOnlyAcceptedText = streamOnlyAcceptedText,
+            cleanupTimeout = cleanupTimeout,
+            clock = clock,
+        )
+    }
+
+    private fun requirePositiveOrNull(name: String, value: Duration?) {
+        if (value != null && !value.isPositive()) invalidSetting("$name must be positive or null, but was $value.")
+    }
+
+    private fun invalidSetting(problem: String): Nothing =
+        throw KaitConfigurationException("KAIT-E216", "Agent builder setting rejected: $problem The agent was not built.")
+}
+
+/** Experimental: everything a runtime needs to build an agent, as collected by [AgentBuilder]. */
+@ExperimentalKaitApi
+public class AgentSpec<C> internal constructor(
+    /** The chat model used for every model call. */
+    public val model: ChatModel,
+    /** Static system prompt, or null. */
+    public val systemPrompt: String?,
+    /** Computed system prompt from `systemPrompt { }`, sent after [systemPrompt]; or null. */
+    public val dynamicSystemPrompt: (suspend (C, AgentState) -> String?)?,
+    /** Builder tools followed by middleware tools; names are unique. */
+    public val tools: List<Tool>,
+    /** Middleware registered in the builder, in order; the runtime may add its own. */
+    public val middleware: List<AgentMiddleware<C>>,
+    /** Agent-wide tool restrictions, in order. */
+    public val restrictions: List<ToolRestriction<C>>,
+    /** Conversation history store, or null. */
+    public val checkpointer: Checkpointer?,
+    /** Maximum model rounds per run. */
+    public val maxSteps: Int,
+    /** Maximum tool calls executed concurrently. */
+    public val maxParallelTools: Int,
+    /** Whole-run timeout, or null. */
+    public val timeout: Duration?,
+    /** Per-provider-attempt timeout, or null. */
+    public val modelCallTimeout: Duration?,
+    /** Retries of one model call on retryable provider failures, after its first attempt. */
+    public val maxRetries: Int,
+    /** Cap on provider attempts across the whole run, retries included. */
+    public val maxProviderAttempts: Int,
+    /** Sampling temperature, or null for the provider default. */
+    public val temperature: Double?,
+    /** When true a tool failure throws instead of returning error feedback. */
+    public val throwOnToolError: Boolean,
+    /** Repair turns allowed for invalid structured output. */
+    public val structuredRepairAttempts: Int,
+    /** Experimental: maximum [ModelTurn.reask] rejections per run. */
+    public val maxReasks: Int,
+    /** Experimental: hold streamed text until afterModel accepts it. */
+    public val streamOnlyAcceptedText: Boolean,
+    /** Bound on afterAgent cleanup hooks, or null. */
+    public val cleanupTimeout: Duration?,
+    /** Experimental: wall clock that approval expiry is checked against. */
+    public val clock: Clock,
+) {
+    /** Experimental: versioned manifest; pass the [middleware] the runtime actually runs. */
+    @ExperimentalKaitApi
+    public fun manifest(middleware: List<AgentMiddleware<C>> = this.middleware): JsonObject = agentManifest(
+        providerKind = model.providerKind,
+        tools = tools,
+        middleware = middleware,
+        maxSteps = maxSteps,
+        maxParallelTools = maxParallelTools,
+        timeout = timeout,
+        maxProviderAttempts = maxProviderAttempts,
+        structuredRepairAttempts = structuredRepairAttempts,
+        cleanupTimeout = cleanupTimeout,
+        throwOnToolError = throwOnToolError,
+        restrictions = restrictions.map { it.name },
+        retries = maxRetries,
+        modelCallTimeout = modelCallTimeout,
+    )
+}
+
+/** Experimental: builds agents from an [AgentSpec]; pass one to [createAgent]. */
+@ExperimentalKaitApi
+public interface AgentRuntime {
+    /** Short name of this runtime. */
+    public val name: String
+
+    /** Builds an agent; throws [KaitConfigurationException] for a spec feature this runtime cannot honour. */
+    public fun <C> agent(spec: AgentSpec<C>): Agent<C>
+}
+
+/** Experimental: builds an agent on [runtime] from the builder block, with no typed context; a model is required. */
+@ExperimentalKaitApi
+public fun createAgent(runtime: AgentRuntime, block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
+    SimpleAgent(runtime.agent(AgentBuilder<Unit>().apply(block).spec()))
+
+/** Experimental: builds an agent on [runtime] from the builder block, with typed per-run context [C]; a model is required. */
+@ExperimentalKaitApi
+@JvmName("createAgentWithContext")
+public fun <C> createAgent(runtime: AgentRuntime, block: AgentBuilder<C>.() -> Unit): Agent<C> =
+    runtime.agent(AgentBuilder<C>().apply(block).spec())
+
+/** A shareable agent with typed per-run context [C]; safe for concurrent invokes. */
+@SubclassOptInRequired(ExperimentalKaitApi::class)
+public abstract class Agent<C> {
+    @ExperimentalKaitApi
+    /** Experimental: returns the versioned agent manifest as JSON. */
+    public abstract fun manifest(): JsonObject
+
+    @ExperimentalKaitApi
+    /** Experimental: returns the versioned agent manifest as a JSON string. */
+    public fun manifestJson(): String =
+        manifestPrinter.encodeToString(
+            kotlinx.serialization.json.JsonObject.serializer(),
+            manifest(),
+        )
+    /**
+     * Runs one turn in [conversationId] (null, the default, keeps no history) with per-run [context] and returns the
+     * final result; failures throw [KaitException] subtypes. The context has no default, so a call without history
+     * names it: `invoke(message, context = ctx)`.
+     */
+    public abstract suspend fun invoke(
+        message: String,
+        conversationId: String? = null,
+        context: C,
+    ): AgentResult
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @JvmName("invokeStructuredValue")
+    /**
+     * Runs one turn in [conversationId] (null, the default, keeps no history) and returns the final reply parsed as
+     * [T]. The model is asked for JSON matching the schema of [T]; a reply that fails to parse, breaks the schema, or
+     * gets a message back from [validator] is repaired up to `structuredRepairAttempts` times, then throws
+     * [StructuredOutputException].
+     */
+    public suspend inline fun <reified T> invoke(
+        message: String,
+        conversationId: String? = null,
+        context: C,
+        noinline validator: (T) -> String? = { null },
+    ): T = invokeStructuredValue(message, conversationId, context, serializer<T>(), validator).value
+
+    @OptIn(ExperimentalSerializationApi::class)
+    /** Runs one turn in [conversationId] (null, the default, keeps no history) and returns the parsed value with usage and run id. */
+    public suspend inline fun <reified T> invokeStructured(
+        message: String,
+        conversationId: String? = null,
+        context: C,
+        noinline validator: (T) -> String? = { null },
+    ): StructuredResult<T> =
+        invokeStructuredValue(message, conversationId, context, serializer<T>(), validator)
+
+    /**
+     * Not for direct use: the stable inline [invoke] and [invokeStructured] call it, so their callers' bytecode refers
+     * only to this stable member and not to the experimental [StructuredOutput] or [invokeStructuredOutput].
+     */
+    @PublishedApi
+    @OptIn(ExperimentalKaitApi::class)
+    internal suspend fun <T> invokeStructuredValue(
+        message: String,
+        conversationId: String?,
+        context: C,
+        serializer: KSerializer<T>,
+        validator: (T) -> String?,
+    ): StructuredResult<T> =
+        invokeStructuredOutput(message, conversationId, context, StructuredOutput(serializer, validator))
+
+    /** Experimental: runs one turn whose final reply must pass [output]; returns the value with usage and run id. */
+    @ExperimentalKaitApi
+    public abstract suspend fun <T> invokeStructuredOutput(
+        message: String,
+        conversationId: String?,
+        context: C,
+        output: StructuredOutput<T>,
+    ): StructuredResult<T>
+
+    /**
+     * Streams one run in [conversationId] (null, the default, keeps no history) as [AgentEvent]s: tokens and tool events
+     * from every model call, ending with [AgentEvent.Completed], or a thrown [KaitException] subtype. The flow is cold;
+     * each collection starts a run. As with [invoke], a call without history names the context: `stream(message,
+     * context = ctx)`.
+     */
+    public abstract fun stream(
+        message: String,
+        conversationId: String? = null,
+        context: C,
+    ): Flow<AgentEvent>
+
+    /**
+     * Experimental: streams one run under the caller's [runId]; collect it once, since collecting again starts another
+     * run with the same id. The default renames only the events of [stream], stamping a copy of each with [runId] and
+     * a sequence counted from 0 in emission order; a runtime overrides it so that its run scope, tools and listeners
+     * see [runId] too, as the built-in runtime does.
+     */
+    @ExperimentalKaitApi
+    public open fun stream(
+        message: String,
+        conversationId: String?,
+        context: C,
+        runId: String,
+    ): Flow<AgentEvent> {
+        require(runId.isNotBlank()) {
+            "stream needs a non-blank runId: pass a stable id for the run, such as one derived from the request's intent."
+        }
+        return flow {
+            var sequence = 0L
+            stream(message, conversationId, context).collect { emit(it.stamped(runId, sequence++)) }
+        }
+    }
+
+    /**
+     * Experimental: runs [block] as plain Kotlin over managed operations.
+     * This is the extraction seam strategies share with the built-in loop.
+     */
+    @ExperimentalKaitApi
+    public abstract suspend fun <T> runScope(
+        context: C,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T
+
+    /**
+     * Experimental: run scope backed by [executionStore] under the stable
+     * [runId], so [KaitRunScope.durableStep] can resume across processes.
+     */
+    @ExperimentalKaitApi
+    public abstract suspend fun <T> runScope(
+        executionStore: ExecutionStore,
+        runId: String,
+        context: C,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T
+}
+
+/** Agent without typed context, for the common case. */
+@OptIn(ExperimentalKaitApi::class)
+public class SimpleAgent internal constructor(
+    private val delegate: Agent<Unit>,
+) : Agent<Unit>() {
+    /** Experimental: the manifest of the agent this wraps; see [Agent.manifest]. */
+    @ExperimentalKaitApi
+    override fun manifest(): JsonObject = delegate.manifest()
+
+    /** Runs one turn; see [Agent.invoke]. */
+    override suspend fun invoke(
+        message: String,
+        conversationId: String?,
+        context: Unit,
+    ): AgentResult = delegate.invoke(message, conversationId, context)
+
+    /** Experimental: runs one turn whose reply must pass [output]; see [Agent.invokeStructuredOutput]. */
+    @ExperimentalKaitApi
+    override suspend fun <T> invokeStructuredOutput(
+        message: String,
+        conversationId: String?,
+        context: Unit,
+        output: StructuredOutput<T>,
+    ): StructuredResult<T> = delegate.invokeStructuredOutput(message, conversationId, context, output)
+
+    /** Streams one run; see [Agent.stream]. */
+    override fun stream(
+        message: String,
+        conversationId: String?,
+        context: Unit,
+    ): Flow<AgentEvent> = delegate.stream(message, conversationId, context)
+
+    /** Experimental: streams one run under the caller's [runId]; see [Agent.stream]. */
+    @ExperimentalKaitApi
+    override fun stream(
+        message: String,
+        conversationId: String?,
+        context: Unit,
+        runId: String,
+    ): Flow<AgentEvent> = delegate.stream(message, conversationId, context, runId)
+
+    /** Experimental: plain Kotlin over managed operations; see [Agent.runScope]. */
+    @ExperimentalKaitApi
+    override suspend fun <T> runScope(
+        context: Unit,
+        block: suspend KaitRunScope<Unit>.() -> T,
+    ): T = delegate.runScope(context, block)
+
+    /** Experimental: store-backed run scope; see [Agent.runScope]. */
+    @ExperimentalKaitApi
+    override suspend fun <T> runScope(
+        executionStore: ExecutionStore,
+        runId: String,
+        context: Unit,
+        block: suspend KaitRunScope<Unit>.() -> T,
+    ): T = delegate.runScope(executionStore, runId, context, block)
+
+    /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
+    public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
+        invoke(message, conversationId, Unit)
+
+    @JvmName("invokeStructuredValueSimple")
+    /**
+     * Runs one turn and returns the final reply parsed as [T]. The model is asked for JSON matching the schema of [T];
+     * a reply that fails to parse, breaks the schema, or gets a message back from [validator] is repaired up to
+     * `structuredRepairAttempts` times, then throws [StructuredOutputException].
+     */
+    public suspend inline fun <reified T> invoke(
+        message: String,
+        conversationId: String? = null,
+        noinline validator: (T) -> String? = { null },
+    ): T = invoke<T>(message, conversationId, Unit, validator)
+
+    @JvmName("invokeStructuredResultSimple")
+    /** Runs one turn and returns the parsed value with usage and run id. */
+    public suspend inline fun <reified T> invokeStructured(
+        message: String,
+        conversationId: String? = null,
+        noinline validator: (T) -> String? = { null },
+    ): StructuredResult<T> = invokeStructured<T>(message, conversationId, Unit, validator)
+
+    /**
+     * Streams one run as [AgentEvent]s: tokens and tool events from every model call, ending with
+     * [AgentEvent.Completed], or a thrown [KaitException] subtype. The flow is cold; each collection starts a run.
+     */
+    public fun stream(message: String, conversationId: String? = null): Flow<AgentEvent> =
+        stream(message, conversationId, Unit)
+
+    /** Experimental: plain Kotlin over managed operations; see [Agent.runScope]. */
+    @ExperimentalKaitApi
+    public suspend fun <T> runScope(
+        block: suspend KaitRunScope<Unit>.() -> T,
+    ): T = runScope(Unit, block)
+
+    /** Experimental: store-backed run scope; see [Agent.runScope]. */
+    @ExperimentalKaitApi
+    public suspend fun <T> runScope(
+        executionStore: ExecutionStore,
+        runId: String,
+        block: suspend KaitRunScope<Unit>.() -> T,
+    ): T = runScope(executionStore, runId, Unit, block)
+}

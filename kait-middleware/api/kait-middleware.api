@@ -1,0 +1,120 @@
+public abstract interface class dev/ryvn/kait/middleware/AgentListener {
+	public fun onModelCall (Ldev/ryvn/kait/middleware/ModelCallRecord;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun onRunEnd (Ldev/ryvn/kait/middleware/RunSummary;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun onRunStart (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun onToolCall (Ldev/ryvn/kait/middleware/ToolCallRecord;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/middleware/AgentListener$DefaultImpls {
+	public static fun onModelCall (Ldev/ryvn/kait/middleware/AgentListener;Ldev/ryvn/kait/middleware/ModelCallRecord;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun onRunEnd (Ldev/ryvn/kait/middleware/AgentListener;Ldev/ryvn/kait/middleware/RunSummary;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun onRunStart (Ldev/ryvn/kait/middleware/AgentListener;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun onToolCall (Ldev/ryvn/kait/middleware/AgentListener;Ldev/ryvn/kait/middleware/ToolCallRecord;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/middleware/AgentListenerKt {
+	public static final fun listenerMiddleware (Ldev/ryvn/kait/middleware/AgentListener;Ldev/ryvn/kait/middleware/ListenerFailureBehavior;Lkotlin/jvm/functions/Function1;Lkotlin/time/TimeSource;)Ldev/ryvn/kait/AgentMiddleware;
+	public static synthetic fun listenerMiddleware$default (Ldev/ryvn/kait/middleware/AgentListener;Ldev/ryvn/kait/middleware/ListenerFailureBehavior;Lkotlin/jvm/functions/Function1;Lkotlin/time/TimeSource;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
+}
+
+public final class dev/ryvn/kait/middleware/GuardrailMiddlewareKt {
+	public static final fun inputGuardrailMiddleware (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Ldev/ryvn/kait/AgentMiddleware;
+	public static final fun inputGuardrailMiddleware (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)Ldev/ryvn/kait/AgentMiddleware;
+	public static final fun outputGuardrailMiddleware (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Ldev/ryvn/kait/AgentMiddleware;
+	public static final fun outputGuardrailMiddleware (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)Ldev/ryvn/kait/AgentMiddleware;
+}
+
+public abstract interface class dev/ryvn/kait/middleware/GuardrailResult {
+}
+
+public final class dev/ryvn/kait/middleware/GuardrailResult$Pass : dev/ryvn/kait/middleware/GuardrailResult {
+	public static final field INSTANCE Ldev/ryvn/kait/middleware/GuardrailResult$Pass;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/middleware/GuardrailResult$Tripwire : dev/ryvn/kait/middleware/GuardrailResult {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/middleware/ListenerFailureBehavior : java/lang/Enum {
+	public static final field Continue Ldev/ryvn/kait/middleware/ListenerFailureBehavior;
+	public static final field Throw Ldev/ryvn/kait/middleware/ListenerFailureBehavior;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/middleware/ListenerFailureBehavior;
+	public static fun values ()[Ldev/ryvn/kait/middleware/ListenerFailureBehavior;
+}
+
+public final class dev/ryvn/kait/middleware/ModelCallRecord {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getError ()Ljava/lang/Throwable;
+	public final fun getFinishReason ()Ldev/ryvn/kait/FinishReason;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getStep ()I
+	public final fun getToolCallCount ()I
+	public final fun getUsage ()Ldev/ryvn/kait/Usage;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/middleware/RunSummary {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Ldev/ryvn/kait/RunEnd;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getSteps ()I
+	public final fun getUsage ()Ldev/ryvn/kait/Usage;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/middleware/SummarizationMiddlewareKt {
+	public static final fun summarizationMiddleware (Ldev/ryvn/kait/ChatModel;IILdev/ryvn/kait/TokenEstimator;Ljava/lang/String;)Ldev/ryvn/kait/AgentMiddleware;
+	public static synthetic fun summarizationMiddleware$default (Ldev/ryvn/kait/ChatModel;IILdev/ryvn/kait/TokenEstimator;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
+}
+
+public final class dev/ryvn/kait/middleware/ToolCallRecord {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getError ()Ljava/lang/Throwable;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getOutcome ()Ldev/ryvn/kait/ToolCallOutcome;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getToolCallId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isError ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/middleware/ToolOutputLimitMiddlewareKt {
+	public static final fun toolOutputLimitMiddleware (ILjava/util/Map;Ldev/ryvn/kait/middleware/ToolOutputOverflow;)Ldev/ryvn/kait/AgentMiddleware;
+	public static synthetic fun toolOutputLimitMiddleware$default (ILjava/util/Map;Ldev/ryvn/kait/middleware/ToolOutputOverflow;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
+}
+
+public final class dev/ryvn/kait/middleware/ToolOutputOverflow : java/lang/Enum {
+	public static final field ErrorResult Ldev/ryvn/kait/middleware/ToolOutputOverflow;
+	public static final field Truncate Ldev/ryvn/kait/middleware/ToolOutputOverflow;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/middleware/ToolOutputOverflow;
+	public static fun values ()[Ldev/ryvn/kait/middleware/ToolOutputOverflow;
+}
+
+public final class dev/ryvn/kait/middleware/ToolTimeoutBehavior : java/lang/Enum {
+	public static final field ErrorResult Ldev/ryvn/kait/middleware/ToolTimeoutBehavior;
+	public static final field Throw Ldev/ryvn/kait/middleware/ToolTimeoutBehavior;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/middleware/ToolTimeoutBehavior;
+	public static fun values ()[Ldev/ryvn/kait/middleware/ToolTimeoutBehavior;
+}
+
+public final class dev/ryvn/kait/middleware/ToolTimeoutMiddlewareKt {
+	public static final fun toolTimeoutMiddleware-KLykuaI (JLjava/util/Map;Ldev/ryvn/kait/middleware/ToolTimeoutBehavior;)Ldev/ryvn/kait/AgentMiddleware;
+	public static synthetic fun toolTimeoutMiddleware-KLykuaI$default (JLjava/util/Map;Ldev/ryvn/kait/middleware/ToolTimeoutBehavior;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
+}
+

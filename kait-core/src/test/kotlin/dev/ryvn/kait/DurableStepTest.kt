@@ -1,0 +1,107 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait
+
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+@Serializable
+private data class StepResult(val value: String)
+
+class DurableStepTest {
+    private fun agent() = createAgent { model = FakeModel.scripted("x") }
+
+    @Test fun `completed step is not re-run by a second scope on the same run id`() = runTest {
+        val store = InMemoryExecutionStore()
+        var runs = 0
+        val first = agent().runScope(store, "run-1") {
+            durableStep<StepResult>("search", 1) { runs++; StepResult("found") }
+        }
+        val second = agent().runScope(store, "run-1") {
+            durableStep<StepResult>("search", 1) { runs++; StepResult("again") }
+        }
+        assertEquals(StepResult("found"), first)
+        assertEquals(StepResult("found"), second)
+        assertEquals(1, runs)
+    }
+
+    @Test fun `step left started yields unknown outcome and never runs again`() = runTest {
+        val store = InMemoryExecutionStore()
+        val version = store.saveRun("run-2", RunStatus.Running, kotlinx.serialization.json.JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
+        store.startStep("run-2", StepKey("book", 1), kotlinx.serialization.json.JsonObject(emptyMap()), version)
+        var runs = 0
+        val failure = assertFailsWith<ExecutionConflictException> {
+            agent().runScope(store, "run-2") {
+                durableStep<StepResult>("book", 1) { runs++; StepResult("booked") }
+            }
+        }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, failure.reason)
+        assertEquals(RunOutcome.UnknownOutcome, failure.outcome)
+        assertEquals(0, runs)
+    }
+
+    @Test fun `failed step rethrows the recorded failure without running again`() = runTest {
+        val store = InMemoryExecutionStore()
+        var runs = 0
+        assertFailsWith<IllegalStateException> {
+            agent().runScope(store, "run-3") {
+                durableStep<StepResult>("pay", 1) { runs++; error("declined") }
+            }
+        }
+        val failure = assertFailsWith<DurableStepFailedException> {
+            agent().runScope(store, "run-3") {
+                durableStep<StepResult>("pay", 1) { runs++; StepResult("paid") }
+            }
+        }
+        assertEquals("KAIT-E127", failure.code)
+        assertEquals("run-3", failure.runId)
+        assertEquals(StepKey("pay", 1), failure.step)
+        assertEquals("declined", failure.recordedMessage)
+        assertEquals(1, runs)
+    }
+
+    @Test fun `stale version gives E126`() = runTest {
+        val store = InMemoryExecutionStore()
+        val gate = CompletableDeferred<Unit>()
+        val slow = async {
+            runCatching {
+                agent().runScope(store, "run-4") {
+                    durableStep<StepResult>("slow", 1) { gate.await(); StepResult("slow") }
+                }
+            }
+        }
+        testScheduler.runCurrent()
+        agent().runScope(store, "run-4") {
+            durableStep<StepResult>("other", 1) { StepResult("other") }
+        }
+        gate.complete(Unit)
+        val failure = slow.await().exceptionOrNull()
+        assertTrue(failure is ExecutionConflictException, "expected E126, got $failure")
+        assertEquals("KAIT-E126", (failure as ExecutionConflictException).code)
+    }
+
+    @Test fun `cancellation mid-block leaves the step started`() = runTest {
+        val store = InMemoryExecutionStore()
+        val gate = CompletableDeferred<Unit>()
+        val job = launch {
+            agent().runScope(store, "run-5") {
+                durableStep<StepResult>("wait", 1) { gate.await(); StepResult("done") }
+            }
+        }
+        testScheduler.runCurrent()
+        job.cancel()
+        job.join()
+        val stored = store.loadRun("run-5")
+        assertTrue(stored?.stepRecord(StepKey("wait", 1)) is StepRecord.Started)
+    }
+}

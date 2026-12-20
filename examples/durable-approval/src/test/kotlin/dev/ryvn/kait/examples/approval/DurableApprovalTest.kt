@@ -1,0 +1,190 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.examples.approval
+
+import dev.ryvn.kait.ApprovalState
+import dev.ryvn.kait.DurableStepFailedException
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+import java.nio.file.Files
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+private class MutableClock(var now: Instant) : Clock() {
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+    override fun withZone(zone: ZoneId): Clock = this
+    override fun instant(): Instant = now
+}
+
+class DurableApprovalTest {
+
+    private val invoice = Invoice(id = "invoice-42", payee = "Acme Supplies", amountUsd = 1200, version = "v1")
+    private val draftJson =
+        """{"invoiceId":"invoice-42","payee":"Acme Supplies","amountUsd":1200,"memo":"Pay invoice-42"}"""
+    private val start: Instant = Instant.parse("2027-01-01T00:00:00Z")
+
+    private fun dbFile(): String =
+        File(Files.createTempDirectory("durable-approval-test").toFile(), "kait.db").absolutePath
+
+    private suspend fun flow(
+        db: String,
+        model: FakeModel,
+        payouts: Payouts = Payouts(),
+        clock: Clock = MutableClock(start),
+    ): DurablePayouts = DurablePayouts(
+        payoutAgent(model, payouts, clock),
+        openSqliteStore(db, clock),
+        clock = clock,
+        approvalTtl = Duration.ofHours(1),
+    )
+
+    @Test
+    fun `propose resumes from SQLite without calling the model again`() = runBlocking {
+        val db = dbFile()
+        val model = FakeModel.scripted(draftJson)
+        val first = flow(db, model)
+
+        val draft = first.propose("run-1", invoice, principal = "alice", tenant = "acme")
+        val resumed = flow(db, model).propose("run-1", invoice, principal = "alice", tenant = "acme")
+
+        assertEquals(draft, resumed)
+        assertEquals(1, model.requests.size)
+        assertEquals(ApprovalState.Pending, first.approval("run-1")?.state)
+    }
+
+    @Test
+    fun `approved payout pays once across restarts and repeats`() = runBlocking {
+        val db = dbFile()
+        val payouts = Payouts()
+        val first = flow(db, FakeModel.scripted(draftJson), payouts)
+        first.propose("run-1", invoice, principal = "alice", tenant = "acme")
+        first.decide("run-1", approved = true, decidedBy = "bob")
+
+        val paid = first.execute("run-1", principal = "alice", tenant = "acme", domainVersion = "v1")
+        val afterRestartPayouts = Payouts()
+        val resumed = flow(db, FakeModel.scripted(), afterRestartPayouts)
+            .execute("run-1", principal = "alice", tenant = "acme", domainVersion = "v1")
+
+        assertTrue(paid is PayoutOutcome.Paid, "$paid")
+        assertEquals(paid, resumed)
+        assertEquals(1, payouts.paidCount)
+        assertEquals(0, afterRestartPayouts.paidCount)
+    }
+
+    @Test
+    fun `pending and denied approvals pay nothing`() = runBlocking {
+        val db = dbFile()
+        val payouts = Payouts()
+        val flow = flow(db, FakeModel.scripted(draftJson, draftJson), payouts)
+        flow.propose("run-pending", invoice, principal = "alice", tenant = "acme")
+        flow.propose("run-denied", invoice, principal = "alice", tenant = "acme")
+        flow.decide("run-denied", approved = false, decidedBy = "bob")
+
+        assertEquals(
+            PayoutOutcome.NotApproved(ApprovalState.Pending),
+            flow.execute("run-pending", "alice", "acme", "v1"),
+        )
+        assertEquals(
+            PayoutOutcome.NotApproved(ApprovalState.Denied),
+            flow.execute("run-denied", "alice", "acme", "v1"),
+        )
+        assertEquals(0, payouts.paidCount)
+    }
+
+    @Test
+    fun `approval for another tenant or invoice version does not permit payment`() = runBlocking {
+        val db = dbFile()
+        val payouts = Payouts()
+        val flow = flow(db, FakeModel.scripted(draftJson), payouts)
+        flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
+        flow.decide("run-1", approved = true, decidedBy = "bob")
+
+        val wrongTenant = flow.execute("run-1", principal = "alice", tenant = "globex", domainVersion = "v1")
+        val staleInvoice = flow.execute("run-1", principal = "alice", tenant = "acme", domainVersion = "v2")
+
+        assertTrue(wrongTenant is PayoutOutcome.Refused, "$wrongTenant")
+        assertTrue(staleInvoice is PayoutOutcome.Refused, "$staleInvoice")
+        assertEquals(0, payouts.paidCount)
+    }
+
+    @Test
+    fun `expired approval can neither be decided nor used`() = runBlocking {
+        val db = dbFile()
+        val clock = MutableClock(start)
+        val payouts = Payouts()
+        val flow = flow(db, FakeModel.scripted(draftJson), payouts, clock)
+        flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
+
+        clock.now = start.plus(Duration.ofHours(2))
+        val conflict = assertFailsWith<ExecutionConflictException> {
+            flow.decide("run-1", approved = true, decidedBy = "bob")
+        }
+
+        assertEquals(ExecutionConflictReason.ApprovalExpired, conflict.reason)
+        assertEquals(
+            PayoutOutcome.NotApproved(ApprovalState.Expired),
+            flow.execute("run-1", "alice", "acme", "v1"),
+        )
+        assertEquals(0, payouts.paidCount)
+    }
+
+    @Test
+    fun `a draft that changes the amount is never sent for approval`() = runBlocking {
+        val db = dbFile()
+        val payouts = Payouts()
+        val greedy = FakeModel.scripted(
+            """{"invoiceId":"invoice-42","payee":"Acme Supplies","amountUsd":9999,"memo":"Pay more"}""",
+            draftJson,
+        )
+        val flow = flow(db, greedy, payouts)
+
+        assertFailsWith<IllegalArgumentException> {
+            flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
+        }
+        assertEquals(null, flow.approval("run-1"))
+        assertFailsWith<DurableStepFailedException> {
+            flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
+        }
+        assertEquals(1, greedy.requests.size)
+        assertEquals(0, payouts.paidCount)
+    }
+
+    @Test
+    fun `a pay step left started is unknown and never paid again`() = runBlocking {
+        val db = dbFile()
+        val clock = MutableClock(start)
+        val payouts = Payouts()
+        val flow = flow(db, FakeModel.scripted(draftJson), payouts, clock)
+        flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
+        flow.decide("run-1", approved = true, decidedBy = "bob")
+
+        val store = openSqliteStore(db, clock)
+        val version = store.loadRun("run-1")!!.run.version
+        store.startStep(
+            "run-1",
+            StepKey("pay", 1),
+            buildJsonObject { put("step", "pay"); put("version", 1) },
+            version,
+        )
+
+        val conflict = assertFailsWith<ExecutionConflictException> {
+            flow.execute("run-1", "alice", "acme", "v1")
+        }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, conflict.reason)
+        assertEquals(0, payouts.paidCount)
+    }
+}

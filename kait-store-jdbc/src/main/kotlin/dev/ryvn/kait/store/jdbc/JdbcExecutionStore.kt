@@ -1,0 +1,435 @@
+package dev.ryvn.kait.store.jdbc
+
+import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.ApprovalRecord
+import dev.ryvn.kait.ApprovalState
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunSnapshot
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StoredRun
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import java.sql.Connection
+import java.sql.ResultSet
+import java.sql.SQLException
+import java.sql.Types
+import java.time.Clock
+import java.time.Instant
+import javax.sql.DataSource
+
+/**
+ * [ExecutionStore] in three SQL tables (`<prefix>runs`, `<prefix>steps`, `<prefix>approvals`) over plain JDBC. Each
+ * change is one transaction that first moves the run row's version with `UPDATE ... WHERE version = ?`, so two
+ * connections or processes changing one run are serialized by the database and the loser gets KAIT-E126; a load is
+ * one read transaction (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default
+ * [Dispatchers.IO]); approval expiry is read from [clock]; the tables must exist first ([createSchema] or [schema]);
+ * an invalid [tablePrefix] throws [IllegalArgumentException].
+ */
+@ExperimentalKaitApi
+public class JdbcExecutionStore(
+    private val dataSource: DataSource,
+    /** SQL dialect of the database behind the data source. */
+    public val dialect: JdbcDialect,
+    /** Prefix of the three table names, optionally schema-qualified, letters, digits and underscores only; default `kait_`. */
+    public val tablePrefix: String = "kait_",
+    private val clock: Clock = Clock.systemUTC(),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : ExecutionStore {
+
+    init {
+        require(prefixPattern.matches(tablePrefix)) {
+            "tablePrefix '$tablePrefix' is not a plain SQL identifier prefix. Pass letters, digits and underscores, " +
+                "optionally schema-qualified, such as kait_ or app.kait_."
+        }
+    }
+
+    private enum class StepChange { Start, Complete, Fail }
+
+    private sealed interface Decision {
+        class Decided(val record: ApprovalRecord) : Decision
+        object Expired : Decision
+    }
+
+    private class RunRow(val version: Long, val status: RunStatus, val payload: String)
+
+    private class ApprovalRow(val approvalId: String, val state: ApprovalState, val payload: StoredApprovalPayload, val decidedBy: String?, val decidedAt: Instant?)
+
+    private val runs = "${tablePrefix}runs"
+    private val steps = "${tablePrefix}steps"
+    private val approvals = "${tablePrefix}approvals"
+
+    /** `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` statements in [dialect], in order; run them with your migration tool or call [createSchema]. */
+    public val schema: List<String> = run {
+        val integer = if (dialect == JdbcDialect.Sqlite) "INTEGER" else "BIGINT"
+        val timestamp = if (dialect == JdbcDialect.Sqlite) "TEXT" else "TIMESTAMP WITH TIME ZONE"
+        val schemaName = tablePrefix.substringBeforeLast('.', "")
+        val baseName = tablePrefix.substringAfterLast('.')
+        val statusIndex = if (dialect == JdbcDialect.Sqlite) {
+            "CREATE INDEX IF NOT EXISTS ${if (schemaName.isEmpty()) "" else "$schemaName."}${baseName}runs_by_status " +
+                "ON ${baseName}runs (status, run_id)"
+        } else {
+            "CREATE INDEX IF NOT EXISTS ${baseName}runs_by_status ON $runs (status, run_id)"
+        }
+        listOf(
+            """
+            CREATE TABLE IF NOT EXISTS $runs (
+                run_id TEXT NOT NULL PRIMARY KEY,
+                version $integer NOT NULL,
+                status TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """.trimIndent(),
+            statusIndex,
+            """
+            CREATE TABLE IF NOT EXISTS $steps (
+                run_id TEXT NOT NULL,
+                step_id TEXT NOT NULL,
+                step_version INTEGER NOT NULL,
+                state TEXT NOT NULL,
+                run_version $integer NOT NULL,
+                payload TEXT NOT NULL,
+                updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (run_id, step_id, step_version)
+            )
+            """.trimIndent(),
+            """
+            CREATE TABLE IF NOT EXISTS $approvals (
+                run_id TEXT NOT NULL,
+                approval_id TEXT NOT NULL,
+                state TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                decided_by TEXT,
+                decided_at TEXT,
+                updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (run_id, approval_id)
+            )
+            """.trimIndent(),
+        )
+    }
+
+    private val selectRunSql = "SELECT version, status, payload FROM $runs WHERE run_id = ?"
+    private val listFirstSql =
+        "SELECT run_id, version, status, payload FROM $runs WHERE status IN ('running', 'waiting') ORDER BY run_id LIMIT ?"
+    private val listAfterSql =
+        "SELECT run_id, version, status, payload FROM $runs WHERE status IN ('running', 'waiting') AND run_id > ? " +
+            "ORDER BY run_id LIMIT ?"
+    private val insertRunSql =
+        "INSERT INTO $runs (run_id, version, status, payload, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP) " +
+            "ON CONFLICT (run_id) DO NOTHING"
+    private val updateRunSql =
+        "UPDATE $runs SET version = ?, status = ?, payload = ?, updated_at = CURRENT_TIMESTAMP " +
+            "WHERE run_id = ? AND version = ? AND status <> '$RUN_FINISHED'"
+    private val bumpRunSql =
+        "UPDATE $runs SET version = ?, updated_at = CURRENT_TIMESTAMP WHERE run_id = ? AND version = ? AND status <> '$RUN_FINISHED'"
+    private val selectStepsSql =
+        "SELECT step_id, step_version, state, run_version, payload FROM $steps WHERE run_id = ? ORDER BY run_version"
+    private val selectStepSql =
+        "SELECT step_id, step_version, state, run_version, payload FROM $steps WHERE run_id = ? AND step_id = ? AND step_version = ?"
+    private val insertStepSql =
+        "INSERT INTO $steps (run_id, step_id, step_version, state, run_version, payload, updated_at) " +
+            "VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
+    private val updateStepSql =
+        "UPDATE $steps SET state = ?, run_version = ?, payload = ?, updated_at = CURRENT_TIMESTAMP " +
+            "WHERE run_id = ? AND step_id = ? AND step_version = ?"
+    private val selectApprovalsSql =
+        "SELECT approval_id, state, payload, decided_by, decided_at FROM $approvals WHERE run_id = ?"
+    private val selectApprovalSql =
+        "SELECT approval_id, state, payload, decided_by, decided_at FROM $approvals WHERE run_id = ? AND approval_id = ?"
+    private val insertApprovalSql =
+        "INSERT INTO $approvals (run_id, approval_id, state, payload, updated_at) VALUES (?, ?, 'pending', ?, CURRENT_TIMESTAMP) " +
+            "ON CONFLICT (run_id, approval_id) DO NOTHING"
+    private val decideApprovalSql =
+        "UPDATE $approvals SET state = ?, decided_by = ?, decided_at = ?, updated_at = CURRENT_TIMESTAMP " +
+            "WHERE run_id = ? AND approval_id = ? AND state = 'pending'"
+    private val expireApprovalSql =
+        "UPDATE $approvals SET state = 'expired', decided_by = NULL, decided_at = NULL, updated_at = CURRENT_TIMESTAMP " +
+            "WHERE run_id = ? AND approval_id = ?"
+
+    /** Runs [schema] in one transaction; does nothing for tables and indexes that exist, and throws the driver's [SQLException] on failure. */
+    public suspend fun createSchema() {
+        withContext(dispatcher) {
+            transaction { connection ->
+                connection.createStatement().use { statement -> schema.forEach { statement.execute(it) } }
+            }
+        }
+    }
+
+    override suspend fun loadRun(runId: String): StoredRun? {
+        val now = clock.instant()
+        return withContext(dispatcher) {
+            transaction(consistentRead = true) { connection ->
+                val run = readRun(connection, runId) ?: return@transaction null
+                val stepRecords = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
+                val approvalRecords = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row).toRecord(now) }
+                StoredRun(
+                    RunSnapshot(runId, run.status, decodeRunPayload(runId, run.payload), run.version),
+                    stepRecords,
+                    approvalRecords.sortedBy { it.approvalId },
+                )
+            }
+        }
+    }
+
+    override suspend fun listResumableRuns(limit: Int, afterRunId: String?): List<RunSnapshot> {
+        require(limit > 0) { "limit must be positive; got $limit." }
+        return withContext(dispatcher) {
+            transaction { connection ->
+                val read = { row: ResultSet ->
+                    val runId = row.getString(1)
+                    RunSnapshot(runId, runStatusOf(runId, row.getString(3)), decodeRunPayload(runId, row.getString(4)), row.getLong(2))
+                }
+                if (afterRunId == null) connection.query(listFirstSql, limit, read = read)
+                else connection.query(listAfterSql, afterRunId, limit, read = read)
+            }
+        }
+    }
+
+    override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
+        require(expectedVersion >= 0) {
+            "expectedVersion must be RunSnapshot.NO_VERSION (0) or a version returned by the store; got $expectedVersion."
+        }
+        val payload = encodeRunPayload(state)
+        val next = expectedVersion + 1
+        return withContext(dispatcher) {
+            transaction { connection ->
+                val written = if (expectedVersion == RunSnapshot.NO_VERSION) {
+                    connection.update(insertRunSql, runId, next, runStatusColumn(status), payload)
+                } else {
+                    connection.update(updateRunSql, next, runStatusColumn(status), payload, runId, expectedVersion)
+                }
+                if (written != 1) throw runConflict(connection, runId, expectedVersion)
+                next
+            }
+        }
+    }
+
+    override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
+        changeStep(runId, step, StepChange.Start, intent, expectedVersion)
+
+    override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long =
+        changeStep(runId, step, StepChange.Complete, result, expectedVersion)
+
+    override suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long =
+        changeStep(runId, step, StepChange.Fail, error, expectedVersion)
+
+    override suspend fun requestApproval(
+        runId: String,
+        approvalId: String,
+        binding: ApprovalBinding,
+        expiresAt: Instant,
+        expectedVersion: Long,
+    ): Long {
+        requireRecordedVersion(expectedVersion)
+        require(approvalId.isNotBlank()) { "approvalId must not be blank; pass a new unique id such as a UUID." }
+        require(runId == binding.runId) {
+            "binding.runId '${binding.runId}' is not runId '$runId'; build the ApprovalBinding for the run that requests the approval."
+        }
+        require(clock.instant().isBefore(expiresAt)) {
+            "expiresAt $expiresAt is not in the future; pass the instant until which the approved data stays valid."
+        }
+        val payload = encodeApprovalPayload(binding, expiresAt)
+        val next = expectedVersion + 1
+        return withContext(dispatcher) {
+            transaction { connection ->
+                if (connection.update(bumpRunSql, next, runId, expectedVersion) != 1) {
+                    throw runConflict(connection, runId, expectedVersion)
+                }
+                if (connection.update(insertApprovalSql, runId, approvalId, payload) != 1) {
+                    throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExists, approvalId = approvalId)
+                }
+                next
+            }
+        }
+    }
+
+    override suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord? {
+        require(decidedBy.isNotBlank()) { "decidedBy must name who decided, such as the approver's principal id." }
+        val now = clock.instant()
+        val state = approvalStateColumn(if (approved) ApprovalState.Approved else ApprovalState.Denied)
+        val decision = withContext(dispatcher) {
+            transaction { connection ->
+                val decided = connection.update(decideApprovalSql, state, decidedBy, now.toString(), runId, approvalId) == 1
+                val row = connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()
+                    ?: return@transaction null
+                when {
+                    !decided && row.state == ApprovalState.Expired ->
+                        throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExpired, approvalId = approvalId)
+                    !decided ->
+                        throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalDecided, approvalId = approvalId)
+                    !now.isBefore(row.payload.expiresAt) -> {
+                        connection.update(expireApprovalSql, runId, approvalId)
+                        Decision.Expired
+                    }
+                    else -> Decision.Decided(row.toRecord(now))
+                }
+            }
+        }
+        return when (decision) {
+            null -> null
+            is Decision.Decided -> decision.record
+            Decision.Expired -> throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExpired, approvalId = approvalId)
+        }
+    }
+
+    override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? {
+        val now = clock.instant()
+        return withContext(dispatcher) {
+            transaction { connection ->
+                connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()?.toRecord(now)
+            }
+        }
+    }
+
+    private suspend fun changeStep(
+        runId: String,
+        step: StepKey,
+        change: StepChange,
+        payload: JsonElement,
+        expectedVersion: Long,
+    ): Long {
+        requireRecordedVersion(expectedVersion)
+        val next = expectedVersion + 1
+        return withContext(dispatcher) {
+            transaction { connection ->
+                val moved = connection.update(bumpRunSql, next, runId, expectedVersion) == 1
+                val existing = connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) }.singleOrNull()
+                if (existing != null && repeats(existing, change, payload)) {
+                    connection.rollback()
+                    return@transaction existing.runVersion
+                }
+                if (!moved) throw runConflict(connection, runId, expectedVersion)
+                when (existing) {
+                    null -> Unit
+                    is StepRecord.Started -> if (change == StepChange.Start) {
+                        throw ExecutionConflictException(runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
+                    }
+                    is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
+                    is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
+                }
+                val record = when (change) {
+                    StepChange.Start -> StepRecord.Started(step, payload, next)
+                    StepChange.Complete -> StepRecord.Completed(step, existing?.intent, payload, next)
+                    StepChange.Fail -> StepRecord.Failed(step, existing?.intent, payload, next)
+                }
+                val stored = encodeStepPayload(record)
+                if (existing == null) {
+                    connection.update(insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored)
+                } else {
+                    connection.update(updateStepSql, stepStateColumn(record), next, stored, runId, step.id, step.version)
+                }
+                next
+            }
+        }
+    }
+
+    private fun repeats(existing: StepRecord, change: StepChange, payload: JsonElement): Boolean = when (change) {
+        StepChange.Start -> false
+        StepChange.Complete -> existing is StepRecord.Completed && existing.result == payload
+        StepChange.Fail -> existing is StepRecord.Failed && existing.error == payload
+    }
+
+    private fun runConflict(connection: Connection, runId: String, expectedVersion: Long): ExecutionConflictException {
+        val run = readRun(connection, runId)
+        return if (run?.status == RunStatus.Finished) {
+            ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, expectedVersion, run.version)
+        } else {
+            ExecutionConflictException(runId, ExecutionConflictReason.StaleVersion, expectedVersion, run?.version ?: RunSnapshot.NO_VERSION)
+        }
+    }
+
+    private fun readRun(connection: Connection, runId: String): RunRow? =
+        connection.query(selectRunSql, runId) { row ->
+            RunRow(row.getLong(1), runStatusOf(runId, row.getString(2)), row.getString(3))
+        }.singleOrNull()
+
+    private fun stepOf(runId: String, row: ResultSet): StepRecord =
+        decodeStepRecord(runId, StepKey(row.getString(1), row.getInt(2)), row.getString(3), row.getLong(4), row.getString(5))
+
+    private fun approvalOf(runId: String, row: ResultSet): ApprovalRow {
+        val approvalId = row.getString(1)
+        return ApprovalRow(
+            approvalId,
+            approvalStateOf("approval '$approvalId' of run '$runId'", row.getString(2)),
+            decodeApprovalPayload(runId, approvalId, row.getString(3)),
+            row.getString(4),
+            row.getString(5)?.let(Instant::parse),
+        )
+    }
+
+    private fun ApprovalRow.toRecord(now: Instant): ApprovalRecord = ApprovalRecord(
+        approvalId,
+        payload.binding,
+        payload.expiresAt,
+        if (state == ApprovalState.Pending && !now.isBefore(payload.expiresAt)) ApprovalState.Expired else state,
+        decidedBy,
+        decidedAt,
+    )
+
+    private fun requireRecordedVersion(expectedVersion: Long) {
+        require(expectedVersion > RunSnapshot.NO_VERSION) {
+            "expectedVersion must be a version returned by saveRun or a later change (1 or greater); got $expectedVersion. " +
+                "Save the run first."
+        }
+    }
+
+    private inline fun <T> transaction(consistentRead: Boolean = false, block: (Connection) -> T): T =
+        dataSource.connection.use { connection ->
+            val autoCommit = connection.autoCommit
+            val isolation = connection.transactionIsolation
+            val raise = consistentRead && dialect == JdbcDialect.PostgreSql &&
+                isolation < Connection.TRANSACTION_REPEATABLE_READ
+            if (raise) connection.transactionIsolation = Connection.TRANSACTION_REPEATABLE_READ
+            connection.autoCommit = false
+            val result = try {
+                block(connection).also { connection.commit() }
+            } catch (failure: Throwable) {
+                try {
+                    connection.rollback()
+                    connection.autoCommit = autoCommit
+                    if (raise) connection.transactionIsolation = isolation
+                } catch (cleanupFailure: SQLException) {
+                    failure.addSuppressed(cleanupFailure)
+                }
+                throw failure
+            }
+            connection.autoCommit = autoCommit
+            if (raise) connection.transactionIsolation = isolation
+            result
+        }
+}
+
+private fun Connection.update(sql: String, vararg parameters: Any?): Int =
+    prepareStatement(sql).use { statement ->
+        statement.bind(parameters)
+        statement.executeUpdate()
+    }
+
+private fun <T> Connection.query(sql: String, vararg parameters: Any?, read: (ResultSet) -> T): List<T> =
+    prepareStatement(sql).use { statement ->
+        statement.bind(parameters)
+        statement.executeQuery().use { rows ->
+            buildList { while (rows.next()) add(read(rows)) }
+        }
+    }
+
+private fun java.sql.PreparedStatement.bind(parameters: Array<out Any?>) {
+    parameters.forEachIndexed { index, value ->
+        when (value) {
+            null -> setNull(index + 1, Types.VARCHAR)
+            is String -> setString(index + 1, value)
+            is Long -> setLong(index + 1, value)
+            is Int -> setInt(index + 1, value)
+            else -> throw IllegalArgumentException("Unsupported SQL parameter type ${value::class}.")
+        }
+    }
+}
+
+private val prefixPattern = Regex("([A-Za-z_][A-Za-z0-9_]*\\.)?[A-Za-z_][A-Za-z0-9_]*")

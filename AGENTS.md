@@ -1,0 +1,253 @@
+# AGENTS.md — working in the Kait repository
+
+Guidance for coding agents (and humans) contributing to Kait, and
+for integrating Kait into another project.
+
+## What Kait is
+
+Build agents at the speed of thought, in Kotlin. A lightweight,
+Kotlin-native agent toolkit for JVM backends, designed for
+developers and coding agents: correctness by construction,
+simplicity by default, quiet by default and explicit at risk.
+The three philosophies stand: Calm Technology, Agent Experience,
+thinking-order writing. Speed of thought expresses them; Time to
+First Correct Agent (requirement to first passing agent, in time
+and repair rounds) measures them. TTFC is a hypothesis
+being measured, never a comparative claim in public text. Three
+levels over one capability set (ready-to-use, composable recipes,
+Kotlin primitives); feature maturity is labelled stable / recipes /
+labs. Shipped discovery: README examples, this file, llms.txt,
+llms-full.txt, experimental manifest. Roadmap only: strategies
+beyond the built-in loop, recipe registry, coding-agent skills,
+capability manifest of absent features, labs — do not generate
+code using them. Write tools with required allow checks, standardized KAIT-E*
+error codes, and the versioned agent manifest exist.
+Positioning is frozen to what is shipped and what is being
+measured; do not generate code using unshipped proposals.
+Ordinary Kotlin orchestration, coroutines/Flow, typed tools
+and structured output via `@Serializable` data classes, typed
+per-run context `Agent<C>`. Pre-release; API may change before 1.0.
+See README.md for the guide, docs/production.md for production
+controls, DESIGN.md for positioning and milestones, llms.txt for a
+machine-readable summary.
+
+## Build and test
+
+```bash
+./gradlew test
+./gradlew build
+```
+
+- JDK 17 target, Kotlin 2.5.0, Gradle wrapper pinned in the repo.
+- API reference: `./gradlew apiDocs` writes Dokka HTML for the
+  published modules to `build/api-docs`; experimental declarations
+  show `@ExperimentalKaitApi`. It is not part of `preflight`; each
+  published module's javadoc jar holds its own Dokka HTML, which
+  `rehearseRelease` checks.
+- `examples/live-test` needs a real API key via `OPENAI_API_KEY`
+  env; never commit keys, never print them.
+- Benchmarks: see `benchmarks/README.md`. Do not publish benchmark
+  numbers without maintainer approval and a rerun on a quiet machine.
+
+## Modules
+
+Publication and stability come from `gradle/modules.txt`;
+`./gradlew checkModuleManifest` (part of `preflight`) fails when this
+list, README.md, llms.txt or llms-full.txt drift from it.
+
+- `kait`: default artifact, `kait-core` + `kait-middleware` + `kait-openai`, no code.
+- `kait-api`: contracts (agent, model, tool, middleware, store and
+  error types); `kait-core` brings it in. Providers, middleware and
+  stores depend on it alone.
+- `kait-core`
+- `kait-middleware`
+- `kait-openai`
+- `kait-ktor`
+- `kait-test`
+- `kait-mcp`: experimental MCP adapter on the official Kotlin SDK;
+  imported tools are read-only only when declared in code, others
+  write-gated deny-by-default. Experimental and unpublished for the
+  alpha, not in the default artifact.
+- `kait-store-jdbc`: experimental JDBC conversation store,
+  SQLite/PostgreSQL. Experimental and unpublished for the alpha, not
+  in the default artifact.
+- `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/kotlin-floor`, `preflight/maven-consumer`, `preflight/maven-project`, `gradle/release-guard`: not published.
+
+## Module boundaries
+
+- `kait-core` depends only on kotlinx-coroutines and
+  kotlinx-serialization. No provider types, no HTTP, no reflection.
+  Keep it native-image friendly. It keeps only the agent loop and
+  its invariants (retry, call limits, budget, write-tool checks
+  and restrictions, experimental manifest, errors). Library modules
+  use `explicitApi()`; `@ExperimentalKaitApi` opt-in covers the
+  runtime seam (`AgentSpec`/`AgentRuntime`/`KaitRuntime`, subclassing
+  `Agent`), `maxReasks`/`streamOnlyAcceptedText`/`clock`, re-ask,
+  subclassing `KaitRun`, `KaitRun.attributes`/`callModel`, the
+  manifest, `invokeStructuredOutput`, `stream(..., runId)`,
+  `runScope`/`KaitRunScope` (with `childScope`/`durableStep`/
+  `callAfterApproval`/`withDeadline`/`ApprovalCall`),
+  `StructuredOutput`/`StructuredCheck`/`RunBudget`, content parts and
+  event envelopes, the ports and gated tools (`ModelPort`/`ToolPort`/
+  `ExecutionGuarantees`/`asUnmanagedPort`/`ToolRestriction`/
+  `Tool.admit`/`ToolAdmission`/`ManagedTool`/`buildManaged`/
+  `externalTool`/`addAll`), the conversation/execution stores and
+  their types and implementations, the run registry, the Ktor helpers
+  (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
+  `runIdFor`), and the MCP adapter. Do not add new
+  public API without explicit visibility and return types.
+- A public type that may gain fields is a plain class, not a data
+  class: value `equals`, `hashCode` and `toString`, a constructor with
+  only the base fields, a `withX(...)` for each of its properties
+  (computed properties and the event envelope Kait stamps excepted),
+  and no public constructor when only Kait creates it. A class with a
+  single property gets no `withX(...)`: construct a new one. `checkDataClasses` (part of
+  `preflight`) fails on a public data class missing from
+  `gradle/data-classes.txt`.
+- `kait-middleware` holds middleware that can be written against
+  kait-api's public API (guardrails, tool timeout and output limit,
+  listener, summarization). It depends only on `kait-api`, with no
+  friend module; exceptions stay in `kait-api` because
+  `KaitException` is sealed. Package `dev.ryvn.kait.middleware`, never
+  `dev.ryvn.kait`: two jars that share a package fail on the Java module path.
+- Every published jar pins `Automatic-Module-Name`: `kait` is
+  `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>` (`kait-api` is
+  `dev.ryvn.kait.api`). `preflightModulePath` checks the names.
+- Provider specifics (reasoning effort, extra request fields, auth)
+  belong in the provider module (`kait-openai`) as typed options or
+  `extraBody`; they must not leak into core types.
+- New built-in middleware ships as a factory function
+  (`retryMiddleware()`, `modelCallLimitMiddleware(n)`, ...) and must
+  map to a named production scenario need. Classes may exist as the
+  underlying type.
+- Defaults are production-safe, visible, and overridable in one
+  line (maxSteps, timeout, retries, maxParallelTools). Changing a
+  default requires updating the README defaults table.
+
+## Style rules
+
+- Commits: atomic (one logical change each), all-English
+  Conventional Commits, imperative mood. No AI co-author trailers or
+  generated-by markers in commits, code, or docs.
+- Code: no comments or minimal comments. Self-explanatory naming;
+  only rare why-comments and one-line KDoc on public API. Grep
+  comment lines before finishing a change.
+- All public-facing text in English.
+- README, docs/production.md, and llms examples are contracts: they
+  must compile and run verbatim against the current API. If you
+  change the API, update the examples and the example tests in the
+  same commit.
+- Every ```kotlin block in README.md and docs/*.md has a marker on
+  the line above, checked by `./gradlew checkDocSnippets` (part of
+  `preflight`):
+  `<!-- snippet: <path>#<region>[+<region>] -->` names a compiled file
+  under `examples/*/src/*/kotlin` or `*/src/test/kotlin` and its
+  `// region <name>` ... `// endregion` parts (no `#`: the whole file
+  without package and imports). The block must equal them, ignoring
+  indentation; its `import` and `@file:` lines must be in that file or
+  come from its package. `<!-- illustrative: <reason> -->` exempts a
+  block. New snippet sources go in `examples/doc-snippets`; every
+  region there must be used by a block.
+- Error messages must name the fix (what is wrong, what to pass
+  instead), so a developer or coding agent can self-correct.
+  Every KaitException carries a stable code (E1xx runtime, E2xx
+  config/registration, E3xx provider); new exceptions get the
+  next code in their band and a DESIGN.md table row.
+
+## Integrating Kait into a user project
+
+- One agent instance is shareable across requests. Per-request data
+  (user, tenant, request id) goes through typed context:
+  `createAgent<RequestContext> { ... }` and
+  `agent.invoke(message, conversationId, context)`. Never close over
+  request state in tools or hooks.
+- Conversation history: pass a `conversationId` only with a `Checkpointer` (otherwise KAIT-E210 before any model call)
+  (`InMemoryCheckpointer` for v0.1, bounded by `maxMessages` and
+  LRU `maxConversations`). Context is never stored in history.
+- Structured output: `@Serializable` data class +
+  `agent.invoke<MyType>(prompt)`. Parse repair happens inside the
+  same run (`structuredRepairAttempts`, default 1; `cleanupTimeout` bounds
+  afterAgent cleanup, default 10 s): tools never
+  re-execute, the repair turn offers no tools, and the bad reply
+  plus correction turn are stripped from saved history.
+- Ktor: `install(Kait) { agent = ...; principalId = { call -> ... } }`
+  + `kaitAgent("/chat")` inside `authenticate { ... }` gives JSON and
+  SSE chat routes. History is namespaced under the authenticated
+  principal; the client `conversationId` is never identity. Typed
+  context via `agentWithContext(agent) { call -> ... }` or route
+  overloads. SSE tool events hide arguments/results by default
+  (exposeToolPayloads = true opts in); own routes can use the
+  public helpers conversationIdFor / writeAgentSse / kaitHttpError.
+  Heartbeat comments and a terminal structured
+  `error` event; disconnect cancels the run.
+- Streaming: collect `agent.stream(...)`; cancelling collection
+  (client disconnect) cancels the model call and running tools.
+  `afterAgent` hooks still run for cleanup — keep them fast.
+  Provider failure throws a typed `KaitException` from the flow,
+  including mid-stream and on a stream cut before its terminal
+  marker; `AgentEvent.Completed` means success and may carry
+  `finishReason = Length` (truncated — check it). Retries never
+  replay a streaming call after its first chunk. Collector
+  exceptions propagate as-is, never relabelled or retried. Tool
+  errors arrive as `ToolFinished(isError = true)` events.
+- Production middleware (`budgetMiddleware` is in kait-core; the
+  rest need `kait-middleware`): `budgetMiddleware` (soft ceiling, can
+  overshoot by one model call), `inputGuardrailMiddleware` /
+  `outputGuardrailMiddleware` (under `stream()` the output check
+  fires after tokens were delivered), `toolTimeoutMiddleware`,
+  `toolOutputLimitMiddleware` (both act at the tool boundary),
+  `listenerMiddleware(AgentListener)` (observes only), and
+  `summarizationMiddleware(model, triggerTokens)` (explicit model;
+  no second compaction in a run while still over the trigger; its
+  request goes through `KaitRun.callModel`, so the run's usage,
+  budget, `maxProviderAttempts`, `modelCallTimeout` and `maxRetries`
+  apply). One instance is safe to share; keep per-run state in `KaitRun`.
+- A model call made by middleware or a tool during a run goes through
+  `currentCoroutineContext()[KaitRun]!!.callModel(request)` (experimental),
+  any model instance: usage, budget, provider attempts, `modelCallTimeout`
+  and `maxRetries` count; `wrapModelCall` middleware does not run on it.
+  A direct `ChatModel.complete` call is not metered. After the run ends
+  it fails with KAIT-E125.
+- Hook state is honored: `afterModel` rewrites control result text
+  and tool dispatch (removed tool calls do not run);
+  `afterAgent` replacements reach the returned text and `Completed`
+  only; history is committed before the hooks and is not rewritten by them. `reask(feedback)` inside `afterModel` rejects
+  the answer and asks again (bound `maxReasks`, default 2;
+  `AnswerRejectedException` KAIT-E121); rejected answers are not
+  returned, saved, or executed. On streams it needs
+  `streamOnlyAcceptedText = true`, else KAIT-E122; with it, text
+  is sent only after `afterModel` accepts it. An `afterAgent`
+  rewrite is never streamed; redact in `afterModel`.
+- Provider API mode: `openAi(...)` defaults to Chat Completions
+  (compatible endpoints); `api = OpenAiApi.Responses` selects the
+  Responses API for keys that grant only that endpoint. A 401
+  "Missing scopes" error names the endpoint and the mode switch.
+- Correctness contracts: malformed tool-argument JSON never
+  executes the tool (model gets error feedback); structured
+  `invoke<T>` throws `StructuredOutputException` on truncation;
+  same-`conversationId` runs serialize per agent instance; a
+  checkpointer save failure throws `CheckpointException` with the
+  answer in `exception.result`.
+- Tools that modify external state must use
+  `writeTool<Input>(name, description, allow = { input, context ->
+  ToolDecision.Allow | ToolDecision.Deny(reason) }) { ... }`;
+  `allow` is required and may suspend. Read-only tools use
+  `readTool<Input>(...)`; there is no bare `tool`. Agent-wide rules
+  use `restrictTools(name) { request, context -> ToolDecision }`.
+  Denials are `ToolDeniedException` (KAIT-E114,
+  `RunOutcome.Rejected`) and never execute. Never put authorization
+  checks only in the system prompt.
+- `agent.manifestJson()` exposes the versioned agent manifest for tooling and coding agents.
+- Tests: use `FakeModel` from `kait-test`; no network or API key
+  needed. Script replies, tool calls, chunks, and errors.
+- Reliability defaults are already on (timeout 120 s for the whole
+  invoke including structured repair, surfacing as
+  `KaitTimeoutException`; optional `modelCallTimeout` bounds each
+  provider attempt (`exception.perModelCall`), at most
+  `maxRetries + 1` attempts per round; 3 retries on 429/5xx/network with
+  jittered backoff; maxSteps 8 rounds). The default provider HTTP
+  client has no engine request timeout, so the invoke timeout
+  governs. Override in the builder only with a reason.
+- Honest limits to tell users: pre-release API, no RAG/multi-agent/
+  human-in-the-loop pause and resume in the agent loop in v0.1 (asking a person inside `allow` is bounded by the run timeout; a store-backed run scope can wait with the experimental `callAfterApproval`), no structured-output HTTP endpoint,
+  artifacts not yet on Maven Central.

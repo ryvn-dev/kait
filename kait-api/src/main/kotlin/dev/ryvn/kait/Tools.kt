@@ -1,0 +1,650 @@
+package dev.ryvn.kait
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.serializer
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Whether a failed tool call may be retried. */
+public sealed interface ToolRetryPolicy {
+    /** Single attempt only; the default. */
+    public data object Never : ToolRetryPolicy
+
+    /**
+     * Retry failures up to [maxAttempts] with linear backoff, reusing the call's idempotency key on every attempt.
+     * A write tool needs a declared idempotency key for this policy (KAIT-E209). Denials, configuration errors,
+     * argument errors, an [UnknownToolOutcomeException] the handler throws, cancellation and fatal JVM errors
+     * are never retried. A write whose last attempt failed with anything but a [ToolException] ends
+     * [ToolCallOutcome.Unknown] (KAIT-E123). A plain class: changed copies come from the `with` functions.
+     */
+    public class Transient(
+        /** Maximum attempts including the first; default 3. A value of 1 or less throws IllegalArgumentException. */
+        public val maxAttempts: Int = 3,
+        /**
+         * Backoff unit; default 200 milliseconds. The wait before retry n (from 1) is `initialBackoff * n`, so it
+         * grows linearly, with no jitter. The waits count against the run timeout.
+         */
+        public val initialBackoff: Duration = 200.milliseconds,
+    ) : ToolRetryPolicy {
+        init {
+            require(maxAttempts > 1) {
+                "ToolRetryPolicy.Transient maxAttempts must exceed 1; " +
+                    "use ToolRetryPolicy.Never for a single attempt."
+            }
+        }
+
+        /** Returns a copy with [maxAttempts] replaced; 1 or less throws IllegalArgumentException. */
+        public fun withMaxAttempts(maxAttempts: Int): Transient = Transient(maxAttempts, initialBackoff)
+
+        /** Returns a copy with [initialBackoff] replaced. */
+        public fun withInitialBackoff(initialBackoff: Duration): Transient = Transient(maxAttempts, initialBackoff)
+
+        override fun equals(other: Any?): Boolean =
+            other is Transient && maxAttempts == other.maxAttempts && initialBackoff == other.initialBackoff
+
+        override fun hashCode(): Int = listOf(maxAttempts, initialBackoff).hashCode()
+
+        override fun toString(): String = "Transient(maxAttempts=$maxAttempts, initialBackoff=$initialBackoff)"
+    }
+}
+
+/**
+ * What a tool call returned, as `wrapToolCall` middleware sees and may rewrite it: text, error flag, and terminal
+ * [outcome]. The agent stores it in history as a [Message.ToolOutput], which keeps the text and error flag but not the
+ * outcome. Changed copies come from the `with` functions.
+ */
+public class ToolResult private constructor(
+    /** Id of the tool call this result answers. */
+    public val toolCallId: String,
+    /** Result text the model reads, or the error feedback when [isError]. */
+    public val text: String,
+    /** True when this result or event represents a failure. */
+    public val isError: Boolean,
+    /** Terminal outcome: `Failed` when [isError], else `Completed`, unless [withOutcome] set another. */
+    public val outcome: ToolCallOutcome,
+) {
+    /** Result whose [outcome] is `Failed` when [isError], else `Completed`; set another with [withOutcome]. */
+    public constructor(toolCallId: String, text: String, isError: Boolean = false) : this(
+        toolCallId, text, isError, derivedOutcome(isError),
+    )
+
+    /** Returns a copy answering [toolCallId]. */
+    public fun withToolCallId(toolCallId: String): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+
+    /** Returns a copy with [text] replaced. */
+    public fun withText(text: String): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+
+    /**
+     * Returns a copy with [isError] replaced. An [outcome] derived from the old [isError] (`Completed` or `Failed`)
+     * is derived again from the new one; any other outcome, such as `Unknown` or `Rejected`, is kept.
+     */
+    public fun withIsError(isError: Boolean): ToolResult =
+        ToolResult(toolCallId, text, isError, if (outcome == derivedOutcome(this.isError)) derivedOutcome(isError) else outcome)
+
+    /** Returns a copy with [outcome] replaced. */
+    public fun withOutcome(outcome: ToolCallOutcome): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+
+    override fun equals(other: Any?): Boolean =
+        other is ToolResult &&
+            toolCallId == other.toolCallId &&
+            text == other.text &&
+            isError == other.isError &&
+            outcome == other.outcome
+
+    override fun hashCode(): Int = listOf(toolCallId, text, isError, outcome).hashCode()
+
+    override fun toString(): String =
+        "ToolResult(toolCallId=$toolCallId, text=$text, isError=$isError, outcome=$outcome)"
+}
+
+internal fun derivedOutcome(isError: Boolean): ToolCallOutcome =
+    if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed
+
+/** A registered tool: schema, write flag, retry policy, and gated handler. */
+public class Tool internal constructor(
+    /** Name the model calls this tool by. */
+    public val name: String,
+    /** Description shown to the model. */
+    public val description: String,
+    /** JSON schema object describing tool arguments. */
+    public val parameters: JsonObject,
+    /** True when the tool modifies external state and requires an allow check. */
+    public val writes: Boolean = false,
+    internal val hasAllow: Boolean = false,
+    internal val hasIdempotencyKey: Boolean = false,
+    /** Retry policy for transient tool failures; default Never. */
+    public val retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+    /** True when write calls may run in parallel with other parallel writes; default false. */
+    public val parallel: Boolean = false,
+    internal val guard: (suspend (JsonObject, Any?) -> KaitException?)? = null,
+    internal val idempotencyKeyOf: ((JsonObject, Any?) -> String)? = null,
+    internal val execute: suspend (JsonObject, Any?, String) -> String,
+) {
+    /** Model-facing spec derived from name, description, and parameters. */
+    public val spec: ToolSpec = ToolSpec(name, description, parameters)
+
+    /** Experimental: allow check and idempotency key exactly as the loop gate; only [ToolAdmission.Admitted] can run the handler. */
+    @ExperimentalKaitApi
+    public suspend fun admit(arguments: JsonObject, context: Any?): ToolAdmission {
+        try {
+            guard?.invoke(arguments, context)?.let { return ToolAdmission.Denied(it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: ToolException) {
+            return ToolAdmission.Denied(e)
+        }
+        val declaredKey = try {
+            idempotencyKeyOf?.invoke(arguments, context)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return ToolAdmission.Denied(ToolException(name, e.message ?: "Invalid tool arguments.", e))
+        }
+        if (declaredKey != null && declaredKey.isBlank()) {
+            return ToolAdmission.Denied(
+                KaitConfigurationException(
+                    "KAIT-E118",
+                    "Write tool '$name' produced a blank idempotency " +
+                        "key, so it was not executed. Return a stable, non-blank " +
+                        "key from idempotencyKey { input, context -> ... } for " +
+                        "the same logical write.",
+                ),
+            )
+        }
+        return ToolAdmission.Admitted(arguments, declaredKey) { key -> execute(arguments, context, key) }
+    }
+}
+
+/** Experimental: result of [Tool.admit]; a denied call never runs. */
+@ExperimentalKaitApi
+public sealed interface ToolAdmission {
+    /** The call must not run; [error] says why. */
+    public class Denied internal constructor(
+        /** Denial, configuration error, or argument error that stopped the call. */
+        public val error: KaitException,
+    ) : ToolAdmission
+
+    /** The call passed the allow check and key derivation. */
+    public class Admitted internal constructor(
+        /** Tool call arguments as a JSON object. */
+        public val arguments: JsonObject,
+        /** Idempotency key declared by the tool, or null when none was declared. */
+        public val declaredIdempotencyKey: String?,
+        private val run: suspend (String) -> String,
+    ) : ToolAdmission {
+        /** Runs the handler with [idempotencyKey]; may be called again to retry. */
+        public suspend fun execute(idempotencyKey: String): String {
+            require(idempotencyKey.isNotBlank()) {
+                "ToolAdmission.Admitted.execute needs a non-blank idempotency key; pass " +
+                    "declaredIdempotencyKey when present, otherwise a stable id for this call."
+            }
+            return run(idempotencyKey)
+        }
+    }
+}
+
+/**
+ * Experimental gated tool callable for external adapters (MCP, OpenAPI,
+ * AG-UI). Calling it runs the same allow check and idempotency-key
+ * derivation as the agent loop; adapters need no core internals.
+ * It does not expose the tool's retry policy or [ToolSpec]: [call] runs the
+ * handler once and never retries, and the adapter publishes [name],
+ * [description] and [parameters] in its own format.
+ */
+@ExperimentalKaitApi
+public class ManagedTool<C> internal constructor(
+    private val tool: Tool,
+) {
+    /** Tool name. */
+    public val name: String get() = tool.name
+    /** Tool description. */
+    public val description: String get() = tool.description
+    /** JSON schema object describing tool arguments. */
+    public val parameters: JsonObject get() = tool.parameters
+    /** True when the tool modifies external state. */
+    public val writes: Boolean get() = tool.writes
+    /** True when write calls may run in parallel with other parallel writes. */
+    public val parallel: Boolean get() = tool.parallel
+
+    /**
+     * Runs the gate, then the handler once. The handler gets the tool's declared idempotency key; a tool that
+     * declares none gets `external:<name>:<random UUID>`, new on every call, because an external call has no
+     * run, step or index to derive an operation id from. Two calls never share that key, so a caller's retry is
+     * not deduplicated: declare `idempotencyKey` on a write that may be retried.
+     */
+    public suspend fun call(arguments: JsonObject, context: C): String =
+        when (val admission = tool.admit(arguments, context)) {
+            is ToolAdmission.Denied -> throw admission.error
+            is ToolAdmission.Admitted ->
+                admission.execute(
+                    admission.declaredIdempotencyKey ?: "external:${tool.name}:${java.util.UUID.randomUUID()}",
+                )
+        }
+}
+
+/** One gated tool call as seen by wrapToolCall and restrictions; changed copies come from the `with` functions. */
+public class ToolCallRequest private constructor(
+    /** The model-requested tool call. */
+    public val call: ToolCall,
+    /** The registered tool being called. */
+    public val tool: Tool,
+    /** Id of the run making this call, a child scope's own id inside one; empty outside a run. */
+    public val runId: String,
+    /** Idempotency key declared by the tool, or null when none was declared. */
+    public val declaredIdempotencyKey: String?,
+    /**
+     * Kait-assigned operation identity `runId:step:index`, stable on replay; inside a child scope its run id is the
+     * root scope's, not [runId]. Empty outside a run.
+     */
+    public val operationId: String,
+) {
+    /** Request outside a run: empty [runId] and [operationId] and no declared key; set them with the `with` functions. */
+    public constructor(call: ToolCall, tool: Tool) : this(
+        call, tool, runId = "", declaredIdempotencyKey = null, operationId = "",
+    )
+
+    /** Name of the tool the model called, from [call]. */
+    public val name: String get() = call.name
+    /** Tool call arguments as a JSON object. */
+    public val arguments: JsonObject get() = call.arguments
+    /**
+     * Declared key when present, else the Kait-assigned [operationId]. A request with a blank [operationId], such as
+     * one built outside a run, falls back to `runId:callId`, which is `:callId` when [runId] is empty too.
+     */
+    public val idempotencyKey: String
+        get() = declaredIdempotencyKey
+            ?: operationId.ifBlank { "$runId:${call.id}" }
+
+    /** Returns a copy with [call] replaced. */
+    public fun withCall(call: ToolCall): ToolCallRequest =
+        ToolCallRequest(call, tool, runId, declaredIdempotencyKey, operationId)
+
+    /** Returns a copy with [tool] replaced. */
+    public fun withTool(tool: Tool): ToolCallRequest =
+        ToolCallRequest(call, tool, runId, declaredIdempotencyKey, operationId)
+
+    /** Returns a copy with [runId] replaced. */
+    public fun withRunId(runId: String): ToolCallRequest =
+        ToolCallRequest(call, tool, runId, declaredIdempotencyKey, operationId)
+
+    /** Returns a copy with [declaredIdempotencyKey] replaced. */
+    public fun withDeclaredIdempotencyKey(declaredIdempotencyKey: String?): ToolCallRequest =
+        ToolCallRequest(call, tool, runId, declaredIdempotencyKey, operationId)
+
+    /** Returns a copy with [operationId] replaced. */
+    public fun withOperationId(operationId: String): ToolCallRequest =
+        ToolCallRequest(call, tool, runId, declaredIdempotencyKey, operationId)
+
+    override fun equals(other: Any?): Boolean =
+        other is ToolCallRequest &&
+            call == other.call &&
+            tool == other.tool &&
+            runId == other.runId &&
+            declaredIdempotencyKey == other.declaredIdempotencyKey &&
+            operationId == other.operationId
+
+    override fun hashCode(): Int = listOf(call, tool, runId, declaredIdempotencyKey, operationId).hashCode()
+
+    override fun toString(): String =
+        "ToolCallRequest(call=$call, tool=$tool, runId=$runId, declaredIdempotencyKey=$declaredIdempotencyKey, " +
+            "operationId=$operationId)"
+}
+
+@DslMarker
+/** DSL marker preventing implicit receiver leakage in Kait builders. */
+public annotation class KaitDsl
+
+@KaitDsl
+/**
+ * Builder registering read and write tools; every tool name must match `^[a-zA-Z0-9_-]{1,64}$`, a Kait rule chosen to
+ * stay portable across providers, or registration throws [KaitConfigurationException] (KAIT-E213). Its constructor is
+ * public, unlike the other builders, so a tool list can be built outside an agent:
+ * `ToolsBuilder<C>().apply { readTool<...>(...) }.build()`.
+ */
+public class ToolsBuilder<C> public constructor() {
+    internal val tools: MutableList<Tool> = mutableListOf()
+
+    /** Returns the registered tools as an immutable list. */
+    public fun build(): List<Tool> = tools.toList()
+
+    /** Experimental: registered tools as gated callables for adapters. */
+    @ExperimentalKaitApi
+    public fun buildManaged(): List<ManagedTool<C>> =
+        tools.map { ManagedTool(it) }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    /**
+     * Registers a read-only tool with schema derived from [Input]; the handler receives the input and the run context.
+     * An optional [allow] check gates each call like a write's, and [retry] sets the retry policy.
+     */
+    public inline fun <reified Input> readTool(
+        name: String,
+        description: String,
+        noinline allow: (suspend (Input, C) -> ToolDecision)? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        noinline handler: suspend (Input, C) -> String,
+    ) {
+        registerReadTool(name, description, serializer<Input>(), allow, retry, handler)
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    /** Registers a read-only tool with schema derived from [Input]; the handler receives only the input, with no allow check or retry. */
+    public inline fun <reified Input> readTool(
+        name: String,
+        description: String,
+        noinline handler: suspend (Input) -> String,
+    ) {
+        registerReadTool(name, description, serializer<Input>(), null, ToolRetryPolicy.Never) {
+            input, _ -> handler(input)
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    /** Registers a read-only tool with schema derived from [Input] and a [retry] policy; the handler receives only the input. */
+    public inline fun <reified Input> readTool(
+        name: String,
+        description: String,
+        retry: ToolRetryPolicy,
+        noinline handler: suspend (Input) -> String,
+    ) {
+        registerReadTool(name, description, serializer<Input>(), null, retry) {
+            input, _ -> handler(input)
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    /** Registers a write tool; [allow] is required and denials never execute. The handler receives the input and the run context. */
+    public inline fun <reified Input> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        noinline idempotencyKey: ((Input, C) -> String)? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        noinline handler: suspend (Input, C) -> String,
+    ) {
+        registerWriteTool(
+            name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel,
+        ) { input, context, _ -> handler(input, context) }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    /** Registers a write tool; [allow] is required and denials never execute. The handler receives only the input. */
+    public inline fun <reified Input> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        noinline idempotencyKey: ((Input, C) -> String)? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        noinline handler: suspend (Input) -> String,
+    ) {
+        registerWriteTool(
+            name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel,
+        ) { input, _, _ -> handler(input) }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    /**
+     * Registers a write tool; [allow] is required and denials never execute. The handler receives the input, the run
+     * context, and the call's idempotency key, to pass on to the system it writes to.
+     */
+    public inline fun <reified Input> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        noinline idempotencyKey: ((Input, C) -> String)? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        noinline handler: suspend (Input, C, String) -> String,
+    ) {
+        registerWriteTool(
+            name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel, handler,
+        )
+    }
+
+    /** Not for direct use: the public inline [readTool] overloads call it, so it stays in the binary interface. */
+    @PublishedApi
+    internal fun <Input> registerReadTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: (suspend (Input, C) -> ToolDecision)?,
+        retry: ToolRetryPolicy,
+        handler: suspend (Input, C) -> String,
+    ) {
+        checkToolName(name)
+        requireUniqueName(name)
+        val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
+        tools += Tool(
+            name, description, schema,
+            hasAllow = allow != null,
+            retry = retry,
+            guard = allow?.let { check ->
+                { arguments, context ->
+                    val input = decodeToolInput(name, serializer, arguments)
+                    @Suppress("UNCHECKED_CAST")
+                    try {
+                        when (val decision = check(input, context as C)) {
+                            ToolDecision.Allow -> null
+                            is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        allowCheckFailed(name, e, "tools fail closed")
+                    }
+                }
+            },
+        ) { arguments, context, _ ->
+            @Suppress("UNCHECKED_CAST")
+            handler(decodeToolInput(name, serializer, arguments), context as C)
+        }
+    }
+
+    /** Not for direct use: the public inline [writeTool] overloads call it, so it stays in the binary interface. */
+    @PublishedApi
+    internal fun <Input> registerWriteTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: suspend (Input, C) -> ToolDecision,
+        idempotencyKey: ((Input, C) -> String)?,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        handler: suspend (Input, C, String) -> String,
+    ) {
+        checkToolName(name)
+        requireUniqueName(name)
+        if (retry is ToolRetryPolicy.Transient && idempotencyKey == null) {
+            throw KaitConfigurationException(
+                "KAIT-E209",
+                "Write tool '$name' declares tool retry without an " +
+                    "idempotency key, so a retry could duplicate the write. " +
+                    "Pass idempotencyKey = { input, context -> ... } returning " +
+                    "a stable key, or use ToolRetryPolicy.Never.",
+            )
+        }
+        val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
+        register(
+            Tool(
+                name = name,
+                description = description,
+                parameters = schema,
+                writes = true,
+                hasAllow = true,
+                hasIdempotencyKey = idempotencyKey != null,
+                retry = retry,
+                parallel = parallel,
+                guard = { arguments, context ->
+                    val input = decodeToolInput(name, serializer, arguments)
+                    @Suppress("UNCHECKED_CAST")
+                    try {
+                        when (val decision = allow(input, context as C)) {
+                            ToolDecision.Allow -> null
+                            is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        allowCheckFailed(name, e, "write tools fail closed")
+                    }
+                },
+                idempotencyKeyOf = idempotencyKey?.let { keyOf ->
+                    { arguments, context ->
+                        @Suppress("UNCHECKED_CAST")
+                        keyOf(decodeToolInput(name, serializer, arguments), context as C)
+                    }
+                },
+            ) { arguments, context, key ->
+                @Suppress("UNCHECKED_CAST")
+                handler(decodeToolInput(name, serializer, arguments), context as C, key)
+            },
+        )
+    }
+
+    /**
+     * Experimental: registers an external tool from a JSON [parameters] schema.
+     * External metadata is not authorization: [writes] defaults to true and a
+     * write requires [allow]; declare `writes = false` only from trusted code.
+     */
+    @ExperimentalKaitApi
+    public fun externalTool(
+        name: String,
+        description: String,
+        parameters: JsonObject,
+        writes: Boolean = true,
+        allow: (suspend (JsonObject, C) -> ToolDecision)? = null,
+        idempotencyKey: ((JsonObject, C) -> String)? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        handler: suspend (JsonObject, C, String) -> String,
+    ) {
+        checkToolName(name)
+        requireUniqueName(name)
+        val schemaType = (parameters["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        require(schemaType == "object") {
+            "External tool '$name' parameters must be a JSON schema object with " +
+                "\"type\": \"object\"; pass the operation input schema, not a " +
+                "scalar schema."
+        }
+        if (writes && allow == null) {
+            throw KaitConfigurationException(
+                "KAIT-E211",
+                "External tool '$name' is side-effecting by default and needs " +
+                    "an allow check. Pass allow = { arguments, context -> ... }, " +
+                    "or declare writes = false only when trusted code knows it " +
+                    "has no side effects.",
+            )
+        }
+        if (writes && retry is ToolRetryPolicy.Transient && idempotencyKey == null) {
+            throw KaitConfigurationException(
+                "KAIT-E209",
+                "External write tool '$name' declares retry without an " +
+                    "idempotency key. Pass idempotencyKey = { arguments, context -> ... } " +
+                    "returning a stable intent identity, or use ToolRetryPolicy.Never.",
+            )
+        }
+        register(
+            Tool(
+                name = name,
+                description = description,
+                parameters = parameters,
+                writes = writes,
+                hasAllow = allow != null,
+                hasIdempotencyKey = idempotencyKey != null,
+                retry = retry,
+                parallel = parallel,
+                guard = allow?.let { check ->
+                    { arguments, context ->
+                        @Suppress("UNCHECKED_CAST")
+                        try {
+                            when (val decision = check(arguments, context as C)) {
+                                ToolDecision.Allow -> null
+                                is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            allowCheckFailed(name, e, "external tools fail closed")
+                        }
+                    }
+                },
+                idempotencyKeyOf = idempotencyKey?.let { keyOf ->
+                    { arguments, context ->
+                        @Suppress("UNCHECKED_CAST")
+                        keyOf(arguments, context as C)
+                    }
+                },
+            ) { arguments, context, key ->
+                @Suppress("UNCHECKED_CAST")
+                handler(arguments, context as C, key)
+            },
+        )
+    }
+
+    /** Adds previously built tools, for example imported external tools. */
+    @ExperimentalKaitApi
+    public fun addAll(tools: List<Tool>) {
+        tools.forEach { add(it) }
+    }
+
+    /** Adds a previously built [tool]; a name already registered throws [KaitConfigurationException] KAIT-E216. */
+    public fun add(tool: Tool) {
+        register(tool)
+    }
+
+    internal fun register(tool: Tool) {
+        checkToolName(tool.name)
+        requireUniqueName(tool.name)
+        tools += tool
+    }
+
+    private fun requireUniqueName(name: String) {
+        if (tools.none { it.name == name }) return
+        throw KaitConfigurationException(
+            "KAIT-E216",
+            "Tool registration rejected: two tools are named '$name'. Give each tool a unique name; " +
+                "the second one was not registered.",
+        )
+    }
+}
+
+private val toolNamePattern = Regex("^[a-zA-Z0-9_-]{1,64}$")
+
+internal fun checkToolName(name: String) {
+    if (toolNamePattern.matches(name)) return
+    val suggestion = name.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(64)
+    val rename = if (suggestion.isEmpty()) "Pass a non-empty name" else "Rename it, for example to '$suggestion'"
+    throw KaitConfigurationException(
+        "KAIT-E213",
+        "Tool name '$name' is not allowed: Kait tool names must match ^[a-zA-Z0-9_-]{1,64}$ " +
+            "(ASCII letters, digits, underscore and hyphen, 1 to 64 characters) so a tool " +
+            "registers the same way on every provider. $rename.",
+    )
+}
+
+internal val toolJson: Json = Json {
+    isLenient = true
+}
+
+/** Denial for an allow check that threw: the model sees a fixed reason; [failure] stays on the cause for listeners. */
+internal fun allowCheckFailed(name: String, failure: Exception, closed: String): ToolDeniedException =
+    ToolDeniedException(name, "allow check failed; $closed", restriction = null, cause = failure)
+
+internal fun <Input> decodeToolInput(
+    name: String,
+    serializer: KSerializer<Input>,
+    arguments: JsonObject,
+): Input = try {
+    toolJson.decodeFromJsonElement(serializer, arguments)
+} catch (e: Exception) {
+    throw ToolException(
+        name,
+        "Could not parse arguments for tool '$name': ${cleanDecoderMessage(e.message)}",
+        e as? IllegalArgumentException ?: IllegalArgumentException(e.message, e),
+    )
+}
