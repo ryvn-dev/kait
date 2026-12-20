@@ -106,6 +106,9 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   friend module; exceptions stay in `kait-api` because
   `KaitException` is sealed. Package `dev.ryvn.kait.middleware`, never
   `dev.ryvn.kait`: two jars that share a package fail on the Java module path.
+- Every published jar pins `Automatic-Module-Name`: `kait` is
+  `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>` (`kait-api` is
+  `dev.ryvn.kait.api`). `preflightModulePath` checks the names.
 - Provider specifics (reasoning effort, extra request fields, auth)
   belong in the provider module (`kait-openai`) as typed options or
   `extraBody`; they must not leak into core types.

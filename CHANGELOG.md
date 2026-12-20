@@ -401,6 +401,13 @@ section at tag time (RELEASING.md).
   and E203-E206 are never reused. The manifest is now
   `kait.agent-manifest`: per tool `writes`, `allow`,
   `idempotencyKey`, `retryMaxAttempts`; top-level `restrictions`.
+- Every published jar declares a fixed `Automatic-Module-Name`:
+  `kait` is `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>`
+  (`dev.ryvn.kait.api`, `dev.ryvn.kait.core`,
+  `dev.ryvn.kait.middleware`, `dev.ryvn.kait.openai`,
+  `dev.ryvn.kait.ktor`, `dev.ryvn.kait.test`). A `module-info.java`
+  that used the names derived from the file names (`kait.core`,
+  `kait.api`, ...) must require the new names.
 - The `kait-middleware` declarations now live in package
   `dev.ryvn.kait.middleware`, so `kait-core` and `kait-middleware` no
   longer share a package and both jars work on the Java module path.

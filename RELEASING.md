@@ -136,10 +136,12 @@ Steps 2 and 4 to 12 are owner only.
         public API (acceptance scenario 12, `docs/acceptance-scenarios.md`).
         `build/preflight-consumer/test-results/test` must show 7 tests,
         0 failures, 0 skipped.
-      - Module path: `preflightModulePath` compiles a `module-info.java`
-        that requires every published jar as an automatic module. It
-        fails with "reads package ... from both" when two artifacts share
-        a package.
+      - Module path: `preflightModulePath` checks that every published
+        jar's manifest pins `Automatic-Module-Name` (`kait` is
+        `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>`), then
+        compiles a `module-info.java` that requires them all. It fails
+        with "reads package ... from both" when two artifacts share a
+        package.
       - `git status` still shows nothing to commit.
 4. Open a new terminal for the credentials, so they disappear when it
    closes. PowerShell:

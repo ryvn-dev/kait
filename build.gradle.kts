@@ -32,6 +32,9 @@ val publishedModules = mapOf(
     ":kait-test" to "FakeModel and test helpers for testing Kait agents offline.",
 )
 
+fun automaticModuleName(artifact: String): String =
+    if (artifact == "kait") "dev.ryvn.kait" else "dev.ryvn.kait." + artifact.removePrefix("kait-").replace('-', '.')
+
 val documentedModules = publishedModules.keys - ":kait"
 val dokkaExperimentalMarker = ":dokka-experimental"
 
@@ -89,6 +92,9 @@ configure(subprojects.filter { it.path in publishedModules }) {
         }
         configure<MavenPublishBaseExtension> {
             configure(KotlinJvm(javadocJar = JavadocJar.Javadoc(), sourcesJar = SourcesJar.Sources()))
+        }
+        tasks.named<Jar>("jar") {
+            manifest.attributes("Automatic-Module-Name" to automaticModuleName(project.name))
         }
         if (path in documentedModules) {
             apply(plugin = "org.jetbrains.dokka")
@@ -230,32 +236,41 @@ val preflightApiConsumer = tasks.register<GradleBuild>("preflightApiConsumer") {
 
 val preflightModulePath = tasks.register("preflightModulePath") {
     group = "verification"
-    description = "Compiles a module-info.java that requires every jar in build/preflight-repo as an automatic module, so two published artifacts can never share a package."
+    description = "Checks the Automatic-Module-Name of every jar in build/preflight-repo and compiles a module-info.java that requires them all, so two published artifacts can never share a package."
     val repository = preflightRepository
-    val artifacts = publishedModules.keys.map { it.removePrefix(":") }
+    val expectedNames = publishedModules.keys.map { it.removePrefix(":") }.associateWith { automaticModuleName(it) }
     val artifactVersion = project.version.toString()
     val workDirectory = layout.buildDirectory.dir("preflight-module-path")
     dependsOn(publishedModules.keys.map { "$it:publishAllPublicationsToPreflightRepository" })
     mustRunAfter(buildableModules.map { "${it.path}:build" })
     outputs.upToDateWhen { false }
     doLast {
-        val jars = artifacts.map { artifact ->
+        val jars = expectedNames.keys.associateWith { artifact ->
             repository.get().file("io/github/ryvn-dev/$artifact/$artifactVersion/$artifact-$artifactVersion.jar").asFile.also {
                 if (!it.isFile) throw GradleException("Published jar ${it.path} is missing; publishAllPublicationsToPreflightRepository should have written it.")
             }
         }
-        val modules = jars.associateWith { jar ->
-            java.lang.module.ModuleFinder.of(jar.toPath()).findAll().single().descriptor().name()
+        val wrongNames = jars.mapNotNull { (artifact, jar) ->
+            val declared = java.util.jar.JarFile(jar).use { it.manifest?.mainAttributes?.getValue("Automatic-Module-Name") }
+            val resolved = java.lang.module.ModuleFinder.of(jar.toPath()).findAll().single().descriptor().name()
+            val expected = expectedNames.getValue(artifact)
+            if (declared == expected && resolved == expected) null
+            else "$artifact: manifest Automatic-Module-Name is ${declared ?: "missing"}, the module system reads $resolved, expected $expected"
         }
-        val duplicates = modules.values.groupBy { it }.filterValues { it.size > 1 }.keys
-        if (duplicates.isNotEmpty()) throw GradleException("Published jars share automatic module names $duplicates: $modules")
+        if (wrongNames.isNotEmpty()) {
+            throw GradleException(
+                "Published jars do not carry their pinned module names (set in build.gradle.kts, automaticModuleName):\n" +
+                    wrongNames.joinToString("\n"),
+            )
+        }
+        val modules = expectedNames.values.sorted()
         val work = workDirectory.get().asFile
         work.deleteRecursively()
         val source = work.resolve("src/module-info.java")
         source.parentFile.mkdirs()
         source.writeText(
             "module kait.preflight.modulepath {\n" +
-                modules.values.sorted().joinToString("") { "    requires $it;\n" } +
+                modules.joinToString("") { "    requires $it;\n" } +
                 "}\n",
         )
         val compiler = javax.tools.ToolProvider.getSystemJavaCompiler()
@@ -264,7 +279,7 @@ val preflightModulePath = tasks.register("preflightModulePath") {
         val exit = compiler.run(
             null, output, output,
             "-d", work.resolve("classes").path,
-            "--module-path", jars.joinToString(File.pathSeparator) { it.path },
+            "--module-path", jars.values.joinToString(File.pathSeparator) { it.path },
             source.path,
         )
         val diagnostics = output.toString(Charsets.UTF_8)
@@ -275,9 +290,9 @@ val preflightModulePath = tasks.register("preflightModulePath") {
             } else {
                 ""
             }
-            throw GradleException("${hint}javac --module-path failed for ${modules.values.sorted()}:\n$diagnostics")
+            throw GradleException("${hint}javac --module-path failed for $modules:\n$diagnostics")
         }
-        logger.lifecycle("Module path: ${modules.values.sorted().joinToString()} resolve with no shared package.")
+        logger.lifecycle("Module path: ${modules.joinToString()} carry their pinned names and resolve with no shared package.")
     }
 }
 

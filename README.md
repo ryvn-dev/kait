@@ -1036,6 +1036,11 @@ artifact is published with the alpha release.
 | `kait-store-jdbc` | Experimental JDBC conversation store (SQLite, PostgreSQL) behind the versioned `ConversationStore` port. Experimental and unpublished for the alpha; not in the default `kait` artifact |
 | `kait-test` | `FakeModel` for offline tests |
 
+On the Java module path each published jar is an automatic module with a
+fixed name: `kait` is `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>`
+(`kait-api` is `dev.ryvn.kait.api`, `kait-core` is `dev.ryvn.kait.core`, and
+so on), declared as `Automatic-Module-Name` in the jar manifest.
+
 ## Requirements
 
 - Java 17 bytecode; tested on JDK 21 only
