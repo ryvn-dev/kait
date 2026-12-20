@@ -26,30 +26,39 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Retries retryable provider failures with jittered backoff. */
 public class RetryMiddleware<C>(
-    /** Maximum retries after the first attempt; default 3. */
+    /** Maximum retries after the first attempt; default 3, must not be negative (else KAIT-E214). */
     public val maxRetries: Int = 3,
     /** First retry delay before jitter; default 200 milliseconds, must be positive (else KAIT-E214). */
     public val initialBackoff: Duration = 200.milliseconds,
     /** Cap on retry delay; default 5 seconds, must be positive (else KAIT-E214). */
     public val maxBackoff: Duration = 5.seconds,
-    /** Cap honoured for provider retry-after hints; default 60 seconds. */
+    /** Cap honoured for provider retry-after hints; default 60 seconds, must not be negative (else KAIT-E214). */
     public val maxRetryAfter: Duration = 60.seconds,
 ) : AgentMiddleware<C> {
     init {
-        require(maxRetries >= 0) { "maxRetries must not be negative." }
-        require(maxRetryAfter >= Duration.ZERO) { "maxRetryAfter must not be negative." }
+        if (maxRetries < 0) {
+            invalid("Retry maxRetries must not be negative, but was $maxRetries", "Pass 0 to turn retries off.")
+        }
+        if (maxRetryAfter < Duration.ZERO) {
+            invalid(
+                "Retry maxRetryAfter must not be negative, but was $maxRetryAfter",
+                "Pass a cap such as 60.seconds.",
+            )
+        }
         requirePositiveBackoff("initialBackoff", initialBackoff)
         requirePositiveBackoff("maxBackoff", maxBackoff)
     }
 
     private fun requirePositiveBackoff(name: String, value: Duration) {
         if (value > Duration.ZERO) return
-        throw KaitConfigurationException(
-            "KAIT-E214",
-            "Retry $name must be positive, but was $value, so the retry middleware was not built. " +
-                "Pass a positive duration such as 200.milliseconds, or retries = 0 to turn retries off.",
+        invalid(
+            "Retry $name must be positive, but was $value",
+            "Pass a positive duration such as 200.milliseconds, or retries = 0 to turn retries off.",
         )
     }
+
+    private fun invalid(problem: String, fix: String): Nothing =
+        throw KaitConfigurationException("KAIT-E214", "$problem, so the retry middleware was not built. $fix")
 
     override suspend fun wrapModelCall(
         request: ModelRequest,
@@ -90,7 +99,7 @@ public class RetryMiddleware<C>(
     }
 }
 
-/** Creates retry middleware with the given bounds; a zero or negative backoff fails with KAIT-E214. */
+/** Creates retry middleware with the given bounds; a negative count or cap, or a zero or negative backoff, fails with KAIT-E214. */
 public fun <C> retryMiddleware(
     maxRetries: Int = 3,
     initialBackoff: Duration = 200.milliseconds,

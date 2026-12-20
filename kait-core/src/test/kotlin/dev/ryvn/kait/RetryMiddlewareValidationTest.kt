@@ -3,7 +3,9 @@ package dev.ryvn.kait
 import dev.ryvn.kait.core.RetryMiddleware
 import dev.ryvn.kait.core.retryMiddleware
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -11,9 +13,18 @@ import kotlin.time.Duration.Companion.seconds
 class RetryMiddlewareValidationTest {
 
     @Test
-    fun `negative maxRetries and maxRetryAfter are rejected at construction`() {
-        assertFailsWith<IllegalArgumentException> { RetryMiddleware<Unit>(maxRetries = -1) }
-        assertFailsWith<IllegalArgumentException> { RetryMiddleware<Unit>(maxRetryAfter = (-1).seconds) }
+    fun `negative maxRetries and maxRetryAfter are rejected at construction with KAIT-E214`() {
+        val builds = listOf<Pair<String, () -> Any>>(
+            "maxRetries" to { RetryMiddleware<Unit>(maxRetries = -1) },
+            "maxRetryAfter" to { RetryMiddleware<Unit>(maxRetryAfter = (-1).seconds) },
+            "maxRetries" to { retryMiddleware<Unit>(maxRetries = -1) },
+        )
+        for ((name, build) in builds) {
+            val error = assertFailsWith<KaitConfigurationException> { build() }
+            assertEquals("KAIT-E214", error.code)
+            assertEquals(RunOutcome.ConfigurationError, error.outcome)
+            assertTrue(name in error.message.orEmpty(), error.message.orEmpty())
+        }
     }
 
     @Test

@@ -35,11 +35,12 @@ class RetryCapAndUnmanagedPortTest {
     }
 
     @Test
-    fun `negative retry count and retry after cap are rejected`() {
-        assertFailsWith<IllegalArgumentException> { RetryMiddleware<Unit>(maxRetries = -1) }
-        assertFailsWith<IllegalArgumentException> {
-            RetryMiddleware<Unit>(maxRetryAfter = (-1).milliseconds)
-        }
+    fun `negative retry count and retry after cap are rejected with KAIT-E214`() {
+        assertEquals("KAIT-E214", assertFailsWith<KaitConfigurationException> { RetryMiddleware<Unit>(maxRetries = -1) }.code)
+        assertEquals(
+            "KAIT-E214",
+            assertFailsWith<KaitConfigurationException> { RetryMiddleware<Unit>(maxRetryAfter = (-1).milliseconds) }.code,
+        )
     }
 
     @Test
