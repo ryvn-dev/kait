@@ -122,7 +122,11 @@ they were requested and never change them in `saveRun`;
 `ExecutionStoreContract` checks both. The JDBC execution tables are
 schema version 3, with a `run_version` column on the approvals table,
 and `createSchema()` refuses version 2 tables with KAIT-E217; there is
-no migration, as above.
+no migration, as above. A step result you record by hand for it is read
+whatever its shape: `completeStep` replays as a success and `failStep`
+as a failure, where an `outcome` field in the payload used to decide,
+and a non-string `v`, `outcome` or `text` used to throw
+`IllegalArgumentException`.
 
 A write through a run scope's tool port inside `durableStep` whose
 result has outcome `Unknown` now keeps the step Started when the

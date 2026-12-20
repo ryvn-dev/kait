@@ -25,7 +25,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.Clock
 import java.time.Instant
@@ -168,19 +167,26 @@ internal class ApprovalCalls(
         }
     }
 
+    /**
+     * Reads a step's record, which the application may have written by hand: the record's kind decides success, a
+     * failure is Rejected only when it says so in Kait's own shape, and a payload of any other shape is the text.
+     */
     private fun replay(runId: String, record: StepRecord, callId: String): ToolResult {
-        val (payload, recordedAs) = when (record) {
+        val payload = when (record) {
             is StepRecord.Started -> throw ExecutionConflictException(
                 runId, ExecutionConflictReason.StepOutcomeUnknown, step = record.step,
             )
-            is StepRecord.Completed -> record.result to ToolCallOutcome.Completed
-            is StepRecord.Failed -> record.error to ToolCallOutcome.Failed
+            is StepRecord.Completed -> record.result
+            is StepRecord.Failed -> record.error
         }
-        val fields = (payload as? JsonObject)?.takeIf { it["v"]?.jsonPrimitive?.intOrNull == 1 }
-        val outcome = fields?.get("outcome")?.jsonPrimitive?.content
-            ?.let { recorded -> ToolCallOutcome.entries.firstOrNull { it.name.lowercase() == recorded } }
-            ?: recordedAs
-        val text = fields?.get("text")?.jsonPrimitive?.contentOrNull
+        val fields = (payload as? JsonObject)?.takeIf { (it["v"] as? JsonPrimitive)?.intOrNull == 1 }
+        val rejected = (fields?.get("outcome") as? JsonPrimitive)?.contentOrNull == "rejected"
+        val outcome = when {
+            record is StepRecord.Completed -> ToolCallOutcome.Completed
+            rejected -> ToolCallOutcome.Rejected
+            else -> ToolCallOutcome.Failed
+        }
+        val text = (fields?.get("text") as? JsonPrimitive)?.contentOrNull
             ?: (payload as? JsonPrimitive)?.contentOrNull
             ?: payload.toString()
         return ToolResult(callId, text, isError = outcome != ToolCallOutcome.Completed).withOutcome(outcome)

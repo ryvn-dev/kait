@@ -184,6 +184,51 @@ class ApprovalRunStateTest {
         assertEquals(emptyList(), refunds.toList())
     }
 
+    @Test
+    fun `a step result the application recorded by hand is returned whatever its shape, its record kind deciding success`() = runTest {
+        val step = StepKey("refund", 1)
+        val cases = listOf(
+            Triple(true, buildJsonObject {
+                put("v", 1)
+                put("outcome", "failed")
+                put("text", "refund confirmed by the bank")
+            }, ToolCallOutcome.Completed to "refund confirmed by the bank"),
+            Triple(false, buildJsonObject {
+                put("v", 1)
+                put("outcome", "completed")
+                put("text", "card declined")
+            }, ToolCallOutcome.Failed to "card declined"),
+            Triple(false, buildJsonObject {
+                put("v", 1)
+                put("outcome", "rejected")
+                put("text", "refused by finance")
+            }, ToolCallOutcome.Rejected to "refused by finance"),
+            Triple(true, buildJsonObject {
+                put("v", buildJsonObject { put("major", 1) })
+                put("text", "bank reference r-7")
+            }, ToolCallOutcome.Completed to """{"v":{"major":1},"text":"bank reference r-7"}"""),
+            Triple(false, buildJsonObject {
+                put("v", 1)
+                put("outcome", JsonArray(listOf(JsonPrimitive("completed"))))
+                put("text", buildJsonObject { put("code", 7) })
+            }, ToolCallOutcome.Failed to """{"v":1,"outcome":["completed"],"text":{"code":7}}"""),
+            Triple(true, JsonArray(listOf(JsonPrimitive("r-8"))), ToolCallOutcome.Completed to """["r-8"]"""),
+            Triple(false, JsonPrimitive("bank timeout"), ToolCallOutcome.Failed to "bank timeout"),
+        )
+        cases.forEachIndexed { index, (completed, payload, expected) ->
+            val runId = "refund-recorded-$index"
+            var version = store.saveRun(runId, RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
+            version = store.startStep(runId, step, JsonObject(emptyMap()), version)
+            if (completed) store.completeStep(runId, step, payload, version) else store.failStep(runId, step, payload, version)
+
+            val done = assertIs<ApprovalCall.Done>(refund(runId), "payload $payload")
+
+            assertEquals(expected, done.result.outcome to done.result.text, "payload $payload")
+            assertEquals(expected.first != ToolCallOutcome.Completed, done.result.isError, "payload $payload")
+        }
+        assertEquals(emptyList(), refunds.toList())
+    }
+
     private companion object {
         const val RUN = "refund-1"
     }

@@ -382,7 +382,10 @@ What is not guaranteed:
   `ExecutionConflictException` (`StepOutcomeUnknown`). Ask the other
   system with the idempotency key, then record what it says with
   `completeStep` or `failStep`; the next call returns that record as
-  the tool result.
+  the tool result, a success for `completeStep` and a failure for
+  `failStep`. Its text is the `text` of a `{"v":1,"text":"..."}`
+  object, the content of a JSON string, or else the payload's JSON,
+  so a payload of any shape is read.
 - When two processes resume one run at once, one runs the tool and
   the other gets `ExecutionConflictException`. For `callAfterApproval`
   this is tested with two store instances in one JVM

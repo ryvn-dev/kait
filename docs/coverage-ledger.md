@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 66 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
 
-Sections B, C and D share `kait-core/src/test` (609 tests)
+Sections B, C and D share `kait-core/src/test` (610 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 52 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1285 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1286 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -129,7 +129,10 @@ behaviour coverage, not scenario closure.
   run version. `callAfterApproval` never reads or changes the run's
   state: an approval works over a state of any JSON shape, and an
   application save while the approval is pending or after it was
-  decided keeps it (`ApprovalRunStateTest`, `JdbcApprovalResumeTest`);
+  decided keeps it (`ApprovalRunStateTest`, `JdbcApprovalResumeTest`),
+  and a step result the application recorded by hand is read
+  whatever its shape, `completeStep` as a success and `failStep` as a
+  failure;
   stores load a run's approvals in request order and `saveRun` never
   changes them (`ExecutionStoreContract`). The JDBC stores pass their contracts on PostgreSQL under
   read committed, repeatable read and serializable, where a database
