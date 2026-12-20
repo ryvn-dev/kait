@@ -1271,7 +1271,7 @@ internal class LoopAgent<C>(
         visibleTools: Set<String>? = null,
         operationId: String = "",
         throwErrors: Boolean = throwOnToolError,
-        beforeRun: (suspend (ToolCallRequest) -> ToolResult?)? = null,
+        beforeRun: (suspend (ToolCallRequest) -> ApprovalStep)? = null,
         recordInterrupted: Boolean = false,
         refuseUndeclaredWrite: Boolean = false,
         fromTruncatedReply: Boolean = false,
@@ -1289,6 +1289,7 @@ internal class LoopAgent<C>(
         val tool = toolsByName[call.name]
             ?: return toolError(call, "Unknown tool '${call.name}'.", emit, throwErrors)
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
+        val operation = ToolOperation()
         val refusal = when {
             fromTruncatedReply ->
                 "the model reply that made this call was truncated (finishReason=LENGTH), so its arguments may be " +
@@ -1305,14 +1306,13 @@ internal class LoopAgent<C>(
             val rejected = finishTool(
                 call, emit,
                 ToolResult(call.id, GateDenial(denial).text, isError = true)
-                    .withOutcome(ToolCallOutcome.Rejected),
+                    .withOutcome(operation.end(OperationEvent.Refused)),
             )
             if (throwErrors) throw denial
             return rejected
         }
 
         var approved: GateApproval? = null
-        val handlerCalled = java.util.concurrent.atomic.AtomicBoolean(false)
         val handlerClosed = java.util.concurrent.atomic.AtomicBoolean(false)
         val executed = java.util.concurrent.atomic.AtomicReference<ToolCallOutcome?>(null)
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
@@ -1324,7 +1324,15 @@ internal class LoopAgent<C>(
                         "executed. Call handler during wrapToolCall, not later.",
                 )
             }
-            if (!handlerCalled.compareAndSet(false, true)) {
+            fun beforeGate() = KaitConfigurationException(
+                "KAIT-E120",
+                "wrapToolCall handler for tool '${call.name}' was called " +
+                    "before the policy gate approved it, so the tool was not " +
+                    "executed. Call handler during wrapToolCall, not later.",
+            )
+            if (!operation.startHandler()) {
+                val state = operation.state
+                if (state == OperationState.Proposed || state == OperationState.AwaitingApproval) throw beforeGate()
                 throw KaitConfigurationException(
                     "KAIT-E120",
                     "wrapToolCall called its handler more than once for tool " +
@@ -1332,12 +1340,7 @@ internal class LoopAgent<C>(
                         "Call handler once; declare retries with the tool retry policy.",
                 )
             }
-            val approval = approved ?: throw KaitConfigurationException(
-                "KAIT-E120",
-                "wrapToolCall handler for tool '${call.name}' was called " +
-                    "before the policy gate approved it, so the tool was not " +
-                    "executed. Call handler during wrapToolCall, not later.",
-            )
+            val approval = approved ?: throw beforeGate()
             val gate = approval.request
             if (req != gate) {
                 throw KaitConfigurationException(
@@ -1412,7 +1415,9 @@ internal class LoopAgent<C>(
             try {
                 innermost(req)
             } catch (e: Throwable) {
-                if (handlerCalled.get() && executed.get() == null) executed.set(thrownOutcome(e, tool.writes))
+                if (operation.state == OperationState.Executing && executed.get() == null) {
+                    executed.set(handlerThrewOutcome(e, tool.writes))
+                }
                 throw e
             }
         }
@@ -1426,36 +1431,39 @@ internal class LoopAgent<C>(
             val approval = when (val gate = enforcePolicyGate(request, tool, context)) {
                 is GateDenial -> {
                     for (mw in middleware) mw.onToolRejected(request, gate.exception, context)
+                    val denied = operation.end(OperationEvent.GateDenied)
                     if (throwErrors) throw gate.exception
-                    return finishTool(
-                        call, emit,
-                        ToolResult(call.id, gate.text, isError = true).withOutcome(ToolCallOutcome.Rejected),
-                    )
+                    return finishTool(call, emit, ToolResult(call.id, gate.text, isError = true).withOutcome(denied))
                 }
                 is GateApproval -> gate
             }
+            operation.on(if (beforeRun == null) OperationEvent.GateAllowed else OperationEvent.ApprovalNeeded)
             if (refuseUndeclaredWrite && tool.writes && approval.request.declaredIdempotencyKey == null) {
                 throw undeclaredWriteKey(call.name, operationId)
             }
-            beforeRun?.invoke(approval.request)?.let { return finishTool(call, emit, it) }
+            if (beforeRun != null) {
+                val decided = beforeRun(approval.request)
+                decided.event?.let(operation::on)
+                decided.result?.let { return finishTool(call, emit, it) }
+            }
             approved = approval
-            try {
+            val returned = try {
                 settleToolResult(handler(approval.request), executed.get(), tool.writes).withToolCallId(call.id)
             } finally {
                 handlerClosed.set(true)
             }
+            operation.settle(returned.outcome)
+            returned
         } catch (e: Throwable) {
-            val ran = executed.get()
-            val outcome = when {
-                ran == ToolCallOutcome.Unknown -> ToolCallOutcome.Unknown
-                e is CancellationException && tool.writes -> ToolCallOutcome.Unknown
-                e is CancellationException -> ToolCallOutcome.Cancelled
-                ran != null && tool.writes -> ran
-                e is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
-                e is ToolDeniedException ->
-                    ToolCallOutcome.Rejected
-                e is LimitExceededException && !handlerCalled.get() -> ToolCallOutcome.Rejected
-                else -> ToolCallOutcome.Failed
+            val state = operation.state
+            val handlerCalled = state == OperationState.Executing
+            val outcome = thrownOutcome(e, tool.writes, executed.get(), handlerCalled)
+            if (!state.terminal) {
+                try {
+                    operation.on(thrownEvent(state, e, outcome))
+                } catch (illegal: IllegalStateException) {
+                    e.addSuppressed(illegal)
+                }
             }
             withContext(NonCancellable) {
                 emit?.invoke(
@@ -1467,7 +1475,7 @@ internal class LoopAgent<C>(
                 )
             }
             val started = approved
-            if (tool.writes && outcome == ToolCallOutcome.Unknown && handlerCalled.get()) {
+            if (tool.writes && outcome == ToolCallOutcome.Unknown && handlerCalled) {
                 currentCoroutineContext()[DurableStepElement]?.noteUnknownWrite(
                     call.name, started?.request?.idempotencyKey ?: request.idempotencyKey,
                 )
@@ -1494,18 +1502,6 @@ internal class LoopAgent<C>(
             )
         }
         return result
-    }
-
-    /**
-     * What the tool call itself ended in when its handler threw: null when the throw did not come from running the
-     * tool (a misused handler, KAIT-E119 or KAIT-E120) or is fatal, so the caller's own rules apply.
-     */
-    private fun thrownOutcome(e: Throwable, writes: Boolean): ToolCallOutcome? = when {
-        e is KaitConfigurationException || isFatal(e) -> null
-        e is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
-        e is CancellationException -> if (writes) ToolCallOutcome.Unknown else ToolCallOutcome.Cancelled
-        e is ToolDeniedException -> ToolCallOutcome.Rejected
-        else -> ToolCallOutcome.Failed
     }
 
     /**
@@ -1608,16 +1604,17 @@ internal class LoopAgent<C>(
         emit: (suspend (AgentEvent) -> Unit)?,
         throwErrors: Boolean = throwOnToolError,
     ): ToolResult {
+        val refused = ToolOperation().end(OperationEvent.Refused)
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
         emit?.invoke(
             AgentEvent.ToolFinished(
                 call.id, call.name, message, isError = true,
-                outcome = ToolCallOutcome.Rejected,
+                outcome = refused,
             ),
         )
         if (throwErrors) throw ToolException(call.name, message)
         return ToolResult(call.id, "Error: $message", isError = true)
-            .withOutcome(ToolCallOutcome.Rejected)
+            .withOutcome(refused)
     }
 }
 

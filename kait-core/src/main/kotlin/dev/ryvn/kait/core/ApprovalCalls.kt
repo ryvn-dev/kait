@@ -30,13 +30,16 @@ import java.time.Clock
 import java.time.Instant
 import java.util.UUID
 
-/** Runtime side of callAfterApproval; [gated] calls its hook after the gate allowed the call, and a non-null hook result replaces the run. */
+/** What an approval call decided after the gate: [event] moves the call, and a [result] ends it without running the tool. */
+internal class ApprovalStep(val event: OperationEvent?, val result: ToolResult?)
+
+/** Runtime side of callAfterApproval; [gated] calls its hook after the gate allowed the call, and a hook result replaces the run. */
 internal class ApprovalCalls(
     private val clock: Clock,
-    private val gated: suspend (ToolCall, suspend (ToolCallRequest) -> ToolResult?) -> ToolResult,
+    private val gated: suspend (ToolCall, suspend (ToolCallRequest) -> ApprovalStep) -> ToolResult,
 ) {
     private sealed interface Decision {
-        class Settled(val result: ToolResult) : Decision
+        class Settled(val result: ToolResult, val event: OperationEvent) : Decision
         class Wait(val approval: ApprovalRecord) : Decision
         object Run : Decision
     }
@@ -70,9 +73,10 @@ internal class ApprovalCalls(
             val decided = state.mutex.withLock { decide(state, step, callId, binding, request, expiresAt) }
             decision = decided
             when (decided) {
-                is Decision.Settled -> decided.result
-                is Decision.Wait -> ToolResult(callId, "Waiting for approval '${decided.approval.approvalId}'.", isError = true)
-                Decision.Run -> null
+                is Decision.Settled -> ApprovalStep(decided.event, decided.result)
+                is Decision.Wait ->
+                    ApprovalStep(null, ToolResult(callId, "Waiting for approval '${decided.approval.approvalId}'.", isError = true))
+                Decision.Run -> ApprovalStep(OperationEvent.ApprovalGranted, null)
             }
         }
         when (val decided = decision) {
@@ -92,7 +96,10 @@ internal class ApprovalCalls(
         expiresAt: Instant,
     ): Decision {
         val stored = state.loadOrCreate()
-        stored.stepRecord(step)?.let { return Decision.Settled(replay(state.runId, it, callId)) }
+        stored.stepRecord(step)?.let { record ->
+            val replayed = replay(state.runId, record, callId)
+            return Decision.Settled(replayed, replayedWith(replayed.outcome))
+        }
         val approval = stored.approvals.lastOrNull { it.binding.step == step }
         val now = clock.instant()
         return when {
@@ -147,7 +154,9 @@ internal class ApprovalCalls(
         withStatus(state, stored, RunStatus.Running)
         val text = "Error: tool call denied: approval '${approval.approvalId}' was denied by ${approval.decidedBy}"
         state.version = state.store.failStep(state.runId, step, outcomeOf(ToolCallOutcome.Rejected, text), state.version)
-        return Decision.Settled(ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected))
+        return Decision.Settled(
+            ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
+        )
     }
 
     /** Changes only the run's status: the application's state is written back as loaded, at the version it was loaded at. */
