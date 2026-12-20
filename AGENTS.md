@@ -24,6 +24,12 @@ code using them. Write tools with required allow checks, standardized KAIT-E*
 error codes, and the versioned agent manifest exist.
 Positioning is frozen to what is shipped and what is being
 measured; do not generate code using unshipped proposals.
+Framework independence is experimental, not shipped: it is proven
+once by the unpublished `proofs/koog-host` proof, where a Koog
+1.4.0 agent runs a capability written on `kait-api` only. Do not
+present it as no lock-in; the guarantee table in
+`proofs/koog-host/README.md` states what survives, what Koog
+replaces, what is lost, and the forced dependency upgrades.
 Ordinary Kotlin orchestration, coroutines/Flow, typed tools
 and structured output via `@Serializable` data classes, typed
 per-run context `Agent<C>`. Pre-release; API may change before 1.0.
@@ -231,7 +237,9 @@ list, README.md, llms.txt or llms-full.txt drift from it.
 - Tools that modify external state must use
   `writeTool<Input>(name, description, allow = { input, context ->
   ToolDecision.Allow | ToolDecision.Deny(reason) }) { ... }`;
-  `allow` is required and may suspend. Read-only tools use
+  `allow` is required and may suspend. In a store-backed run
+  scope, a write with no declared key outside `durableStep` is
+  refused before it runs (KAIT-E218). Read-only tools use
   `readTool<Input>(...)`; there is no bare `tool`. Agent-wide rules
   use `restrictTools(name) { request, context -> ToolDecision }`.
   Denials are `ToolDeniedException` (KAIT-E114,

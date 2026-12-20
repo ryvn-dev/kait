@@ -51,8 +51,10 @@ code. Three ideas shape it:
   `async`, `Flow`, and ordinary functions.
 
 No annotation-driven wiring, no reflection, no code generation, no
-graph runtime, no framework lock-in. The only annotation you write
-is `@Serializable` on your own data classes.
+graph runtime. The only annotation you write
+is `@Serializable` on your own data classes. Running a Kait
+capability inside another framework is experimental, proven once
+so far (see Why Kait?).
 
 > **Status:** pre-release. Kait is under active development, not yet
 > published to Maven Central, and the API may change before 1.0.
@@ -96,10 +98,28 @@ backend without adopting a whole new programming model:
 - **Lightweight.** The core depends only on coroutines and
   kotlinx.serialization. Providers and integrations are separate
   modules — you only pull in what you use.
-- **Framework-agnostic core, Ktor-first integration.** Use Kait from
-  any JVM backend, or install the `kait-ktor` plugin for ready-made
-  JSON and SSE agent endpoints with auth-namespaced conversation
-  history.
+- **Ktor-first integration; framework independence is experimental.**
+  Install the `kait-ktor` plugin for ready-made JSON and SSE agent
+  endpoints with auth-namespaced conversation history, or call Kait
+  from any JVM backend through its own runtime. Hosting a Kait
+  capability inside another framework is not a shipped feature: it
+  is proven once, by an unpublished proof (`proofs/koog-host`),
+  where a Koog 1.4.0 agent runs a capability written against
+  `kait-api` only, with no Kait runtime on the classpath. What
+  survives there: the allow check, declared idempotency keys, typed
+  context, cancellation, and unknown-outcome reporting. What Koog
+  replaces: model retries and the attempt cap (its
+  `RetryingLLMClient`), and events for model calls (its
+  `EventHandler`). What is lost: restrictions, middleware hooks,
+  Kait events and streaming, the run deadline, operation-id reuse
+  detection, tool retries, and refusal mapping; budget survives
+  only in part. Adding `kait-api` also forces dependency upgrades
+  on a Koog 1.4.0 app: kotlin-stdlib 2.3.10 to 2.3.20,
+  kotlinx-coroutines 1.10.2 to 1.11.0, and
+  kotlinx-serialization-json 1.10.0 to 1.11.0. The guarantee table
+  in `proofs/koog-host/README.md` names the test behind each row.
+  No compatibility promise; bring your own host, keep your
+  expectations experimental.
 - **Testable.** A fake model ships with the toolkit, so your tests
   never need a network connection or an API key. Your CI stays
   blissfully offline.
@@ -166,9 +186,16 @@ capabilities at three depths — not three runtimes:
    manages, observes, cancels, and tests the calls.
 3. **Kotlin execution primitives.** Research-grade architectures are plain
    `suspend` functions over the same model, tool, budget, and
-   streaming contracts — no new graph node, no core change — and a
-   proven composition can be packaged back up as a ready-to-use
-   strategy for the next developer.
+   streaming contracts: no new graph node, no core change. The
+   experimental run scope is this level's home: it runs the agent's
+   middleware hooks (`beforeAgent`/`afterAgent` once around the
+   block, `beforeModel`/`afterModel` around each model port call),
+   the budget checks, streaming model calls, and an optional event
+   collector for tool and token events. What it still lacks:
+   conversation history and a checkpointer, so `beforeAgent` and
+   `afterAgent` see no messages there and their returned state is
+   unused. A proven composition can be packaged back up as a
+   ready-to-use strategy for the next developer.
 
 Features exist at different maturity levels, and the level is
 always labelled: **stable** (the shipped surface above) or
@@ -442,6 +469,11 @@ not dedupe execution itself. Each `invoke` and `stream` mints a new
 run id, so a retried turn gets a new default key; reusing one run id
 makes the default keys of different writes collide. Stability comes
 from your declared key being deterministic for the same logical call.
+One write is refused outright: in a store-backed run scope, a write
+with no declared key, called outside `durableStep`, is refused
+before it runs (`KAIT-E218`), because a resumed scope could hand a
+different write an earlier write's key. Declare a key on the write
+tool, or call it inside `durableStep` ([details](docs/production.md#when-a-write-can-run-twice)).
 
 Every `KaitException` carries a stable diagnostic `code`:
 `KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
@@ -591,11 +623,12 @@ val result = agent.invoke(message, conversationId = sessionId, context = Request
 ```
 
 Context is passed per call, reaches every tool and hook, and is never
-stored in agent state or conversation history. Namespace a
-client-supplied `sessionId` per user before using it as the
-`conversationId` (`conversationIdFor(userId, sessionId)` from
-`kait-ktor`), so two users cannot join each other's history by
-sending the same id. Without
+stored in agent state or conversation history. The snippet passes a
+raw `sessionId` as the `conversationId`; in a real handler, namespace
+that client-supplied id per user first
+(`conversationIdFor(userId, sessionId)` from `kait-ktor`), so the
+stored history is keyed by principal plus session and two users
+cannot join each other's history by sending the same id. Without
 `createAgent<Ctx>`, everything works exactly as in the quickstart.
 
 ## Ktor integration
@@ -835,7 +868,7 @@ Opt in to each control in the builder; [docs/production.md](docs/production.md) 
 - **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops ([details](docs/production.md#advanced-middleware-hooks)).
 - **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](docs/production.md#cost-and-content-guardrails)).
 - **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](docs/production.md#tool-timeouts-output-limits-and-write-checks)).
-- **Run observability:** `listenerMiddleware` reports every model call, tool call, and run end to your `AgentListener` ([details](docs/production.md#run-observability)).
+- **Run observability:** `listenerMiddleware` reports every model call, tool call, and run end to your `AgentListener`; in an experimental run scope the listener also sees the scope's start and end, under the scope's run id ([details](docs/production.md#run-observability)).
 - **Summarization:** `summarizationMiddleware` replaces older history with one summary from a model you pass ([details](docs/production.md#long-conversations)).
 - **Custom hooks:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`, `afterAgent`, and the observer `onToolRejected` cover anything else ([details](docs/production.md#advanced-middleware-hooks)).
 
@@ -933,9 +966,10 @@ either API.
 
 Use Kait when you are building a Kotlin backend (Ktor or any JVM
 service) and want an agent loop with tools, middleware, streaming,
-and structured output, with minimal dependencies and no framework
-lock-in. It fits chatbots, internal copilots, and structured
-extraction from LLM replies.
+and structured output, with minimal dependencies. It fits chatbots,
+internal copilots, and structured extraction from LLM replies.
+Hosting Kait inside another framework is experimental (one
+unpublished Koog proof, above), so do not pick it today for that.
 
 Do not use Kait (yet) when you need: a large catalog of prebuilt
 integrations (vector stores, document loaders, chains) — LangChain4j
@@ -949,7 +983,7 @@ pre-release and the API may still change.
 | | Kait | LangChain4j | Spring AI | Koog |
 |---|---|---|---|---|
 | Language style | Kotlin-native DSL, coroutines | Java-first, annotations | Java/Spring idioms | Kotlin, graph DSL |
-| Framework coupling | None in core, Ktor-first | None | Spring | None |
+| Framework coupling | Ktor-first; hosting in another framework experimental (proof only) | None | Spring | None |
 | Agent model | `createAgent` + middleware hooks | AI services / agents | ChatClient + advisors | Strategy graphs |
 
 ## FAQ

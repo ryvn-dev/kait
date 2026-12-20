@@ -11,7 +11,18 @@
 > Programming Model). Orchestration stays in ordinary Kotlin:
 > coroutines, Flow, DSLs, and @Serializable data classes. No
 > annotation-driven wiring, no reflection, no code generation, no
-> graph runtime, no framework lock-in. The only annotation you write
+> graph runtime. Framework independence is experimental: proven
+> once by an unpublished proof (proofs/koog-host) where a Koog
+> 1.4.0 agent runs a capability written on kait-api only; the
+> allow check, declared idempotency keys, typed context,
+> cancellation and unknown-outcome reporting survive, Koog
+> replaces model retries, the attempt cap and model-call events,
+> and restrictions, middleware, Kait events and streaming, the
+> run deadline, operation-id reuse detection, tool retries and
+> refusal mapping are lost (budget partly). Adding kait-api
+> forces kotlin-stdlib 2.3.20, kotlinx-coroutines 1.11.0 and
+> kotlinx-serialization-json 1.11.0 on a Koog 1.4.0 app. The only
+> annotation you write
 > is @Serializable on your own data classes. Core depends only on
 > kotlinx-coroutines and kotlinx-serialization.
 >
@@ -302,9 +313,10 @@ Technology, Agent Experience, thinking-order writing; speed of
 thought and TTFC express and measure them, not replace them.
 Three levels over one capability set:
 the agent loop and its components, composition in plain Kotlin, and
-the experimental run-scope ports (ModelPort complete and stream run
-the agent's six hooks; runScope takes an optional event collector;
-a scope has no conversation history or checkpointer). The only maturity labels in the code are stable
+the experimental run-scope ports (hooks, budget checks, streaming
+model calls and an optional event collector run there; a scope has
+no conversation history or checkpointer, and beforeAgent/afterAgent
+see no messages there). The only maturity labels in the code are stable
 and experimental (@ExperimentalKaitApi); recipes and labs are
 roadmap.
 
