@@ -126,7 +126,11 @@ public class Tool internal constructor(
     /** Model-facing spec derived from name, description, and parameters. */
     public val spec: ToolSpec = ToolSpec(name, description, parameters)
 
-    /** Experimental: allow check and idempotency key exactly as the loop gate; only [ToolAdmission.Admitted] can run the handler. */
+    /**
+     * Experimental: the tool's own allow check and declared idempotency key, as the loop gate runs them; only
+     * [ToolAdmission.Admitted] can run the handler. The agent's restrictTools rules are not part of it, and a key
+     * the tool does not declare is left to the caller.
+     */
     @ExperimentalKaitApi
     public suspend fun admit(arguments: JsonObject, context: Any?): ToolAdmission {
         try {
@@ -188,8 +192,11 @@ public sealed interface ToolAdmission {
 
 /**
  * Experimental gated tool callable for external adapters (MCP, OpenAPI,
- * AG-UI). Calling it runs the same allow check and idempotency-key
- * derivation as the agent loop; adapters need no core internals.
+ * AG-UI); adapters need no core internals. Calling it runs the tool's own
+ * allow check and declared idempotency key through [Tool.admit], not an
+ * agent's restrictTools rules, middleware, budget or timeout. A tool that
+ * declares no key gets a new random key on every call, so a retried external
+ * write is not deduplicated unless the tool declares `idempotencyKey`.
  * It does not expose the tool's retry policy or [ToolSpec]: [call] runs the
  * handler once and never retries, and the adapter publishes [name],
  * [description] and [parameters] in its own format.

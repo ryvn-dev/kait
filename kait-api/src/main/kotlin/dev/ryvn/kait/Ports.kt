@@ -12,7 +12,11 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
-/** Experimental: what a port enforces on each call, one flag per check; a plain class. */
+/**
+ * Experimental: what a port says it enforces on each call, one flag per check; a plain class. The port's author
+ * declares the flags and nothing verifies them: the constructor is public, so any port can claim [Managed]. A host
+ * must not treat them as proof; trust them only for ports whose code it knows, such as a run scope's own ports.
+ */
 @ExperimentalKaitApi
 public class ExecutionGuarantees(
     /** Usage counts toward the run's usage and enclosing withBudget scopes. */

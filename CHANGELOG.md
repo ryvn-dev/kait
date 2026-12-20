@@ -209,8 +209,9 @@ built on `kait-api` alone.
   `ListenerFailureBehavior.Throw` is set.
 - `summarizationMiddleware(model, triggerTokens)`: replaces older
   history with a summary once it reaches the token trigger, keeping
-  the last `keepMessages` (default 20); the summary call is metered as
-  part of the run.
+  the last `keepMessages` (default 20); inside a run the summary call
+  is metered as part of it and skips `wrapModelCall` middleware, and
+  outside a run it is a direct, unmetered model call.
 
 #### `kait-openai` (published, stable)
 
@@ -296,6 +297,14 @@ main ones:
   returns (from `tools.call`, say) is recorded as the step's
   completed value; check `ToolResult.outcome` in the block and throw
   `UnknownToolOutcomeException` to leave the step started instead.
+- `restrictTools` rules run only on calls that go through the agent
+  (its loop, its run scope's tool port, `callAfterApproval`), not on
+  an unmanaged port, `ManagedTool` (so not `Server.kaitTools`) or
+  `Tool.admit`. `ManagedTool` gives a tool that declares no
+  idempotency key a new random key per call, so a retried write is
+  not deduplicated. `KaitRun.callModel` skips `wrapModelCall`
+  middleware. `ExecutionGuarantees` are declared by the port's
+  author and checked by nothing.
 - `OpenAiChatModel` retries without the native response format only
   in `complete`; `stream` surfaces the provider's 400 instead.
 - Binary compatibility between 0.x releases is not promised;

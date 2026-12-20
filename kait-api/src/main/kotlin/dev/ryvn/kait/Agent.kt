@@ -94,7 +94,13 @@ public class AgentBuilder<C> internal constructor() {
     internal val middlewareBuilder = MiddlewareBuilder<C>()
     internal val restrictions: MutableList<ToolRestriction<C>> = mutableListOf()
 
-    /** Adds an agent-wide veto check applied to every tool call before execution; a blank or repeated [name] throws [KaitConfigurationException] KAIT-E216. */
+    /**
+     * Adds an agent-wide veto check, run after the tool's own allow check and before wrapToolCall middleware, on the
+     * tool calls this agent runs: its loop (`invoke`, `stream`), its run scope's tool port and `callAfterApproval`.
+     * Calls that do not go through the agent skip it: a port from `asUnmanagedPort`, [ManagedTool] and so the
+     * adapters built on it (kait-mcp's `Server.kaitTools`), and [Tool.admit]. A blank or repeated [name] throws
+     * [KaitConfigurationException] KAIT-E216.
+     */
     public fun restrictTools(
         name: String,
         restrict: suspend (ToolCallRequest, C) -> ToolDecision,

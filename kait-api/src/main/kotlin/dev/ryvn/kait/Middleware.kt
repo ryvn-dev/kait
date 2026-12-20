@@ -284,7 +284,11 @@ public abstract class KaitRun(
     private val counters = ConcurrentHashMap<String, AtomicInteger>()
 
     @ExperimentalKaitApi
-    /** Experimental: calls [ModelRequest.model] as part of this run, so usage, budget, provider attempts, modelCallTimeout and retries count; wrapModelCall middleware does not run. */
+    /**
+     * Experimental: calls [ModelRequest.model] as part of this run, so usage, withBudget, provider attempts,
+     * modelCallTimeout and retries count. It skips every wrapModelCall middleware the agent has (listenerMiddleware,
+     * outputGuardrailMiddleware and budgetMiddleware's pre-call check included); only the built-in retry wraps it.
+     */
     public abstract suspend fun callModel(request: ModelRequest): ModelResponse
 
     /** Provider attempts spent so far in this run, retries and [callModel] calls included. */

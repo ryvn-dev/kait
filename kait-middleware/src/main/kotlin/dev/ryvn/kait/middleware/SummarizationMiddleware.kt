@@ -26,9 +26,12 @@ private const val SUMMARY_PREFIX: String = "Here is a summary of the conversatio
  * Compacts history before a model call once [estimator] (default `TokenEstimator.Approximate`) puts it at
  * [triggerTokens] or more: the messages before the last [keepMessages] (default 20), cut at a user message, are
  * replaced with one summary written by [model] from [summaryPrompt] (default: keep the user's goals, decisions,
- * facts, tool results that still matter, and open questions). The summary call is made through the experimental
- * [KaitRun.callModel], so the run's usage, budget, provider attempts, modelCallTimeout and retries apply to it; the
- * middleware itself is stable and needs no opt-in. A [triggerTokens] or [keepMessages] of 0 or less, or a blank
+ * facts, tool results that still matter, and open questions). Inside a run the summary call is made through the
+ * experimental [KaitRun.callModel], so the run's usage, withBudget, provider attempts, modelCallTimeout and retries
+ * apply to it, and wrapModelCall middleware does not see it; the middleware itself is stable and needs no opt-in.
+ * Outside a run (no [KaitRun] in the coroutine context, as when code calls `beforeModel` itself) it calls [model]
+ * directly and unmetered: no budget, provider attempt limit, timeout or retry applies, and the summary's usage is
+ * only added to the returned state. A [triggerTokens] or [keepMessages] of 0 or less, or a blank
  * [summaryPrompt], throws IllegalArgumentException; an empty summary throws `ProviderException` (KAIT-E301).
  */
 public fun <C> summarizationMiddleware(

@@ -18,7 +18,7 @@ public sealed interface ToolDecision {
     }
 }
 
-/** Experimental: an agent-wide veto check registered with [AgentBuilder.restrictTools]. */
+/** Experimental: an agent-wide veto check registered with [AgentBuilder.restrictTools]; it runs only on calls that go through the agent. */
 @ExperimentalKaitApi
 public class ToolRestriction<C> internal constructor(
     /** Unique name of this restriction. */
