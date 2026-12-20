@@ -155,11 +155,13 @@ tasks.register("checkDocSnippets") {
 
 val moduleManifest = file("gradle/modules.txt")
 val moduleListPages = files("README.md", "AGENTS.md", "llms.txt", "llms-full.txt")
+val releasingPage = file("RELEASING.md")
 
 tasks.register("checkModuleManifest") {
     group = "verification"
-    description = "Checks gradle/modules.txt against settings.gradle.kts, the published modules, and the module lists in README.md, AGENTS.md, llms.txt and llms-full.txt."
+    description = "Checks gradle/modules.txt against settings.gradle.kts, the published modules, the module lists in README.md, AGENTS.md, llms.txt and llms-full.txt, and the published artifacts listed in RELEASING.md."
     inputs.file(moduleManifest).withPropertyName("manifest")
+    inputs.file(releasingPage).withPropertyName("releasing")
     inputs.files(moduleListPages).withPropertyName("pages")
     @Suppress("UNCHECKED_CAST")
     val published = (rootProject.extra["publishedModulePaths"] as Collection<String>).map { it.removePrefix(":") }.toSet()
@@ -176,6 +178,7 @@ tasks.register("checkModuleManifest") {
     val root = rootDir
     val manifestFile = moduleManifest
     val pages = moduleListPages
+    val releasing = releasingPage
     doLast {
         val problems = mutableListOf<String>()
         val row = Regex("^(\\S+)\\s+(published|unpublished)\\s+(stable|experimental)$")
@@ -247,10 +250,25 @@ tasks.register("checkModuleManifest") {
             }
         }
 
+        val releasingLines = releasing.readLines().map { it.trim() }
+        val listStart = releasingLines.indexOf("<!-- published-artifacts:start -->")
+        val listEnd = releasingLines.indexOf("<!-- published-artifacts:end -->")
+        if (listStart < 0 || listEnd < listStart) {
+            problems += "RELEASING.md: no `<!-- published-artifacts:start -->` ... `<!-- published-artifacts:end -->` list of published artifacts."
+        } else {
+            val artifactLine = Regex("^- `(kait[\\w-]*)`$")
+            val block = releasingLines.subList(listStart + 1, listEnd).filter { it.isNotEmpty() }
+            block.filter { !artifactLine.matches(it) }.forEach { problems += "RELEASING.md: published-artifacts list line `$it` is not `- `<artifact>``." }
+            val listed = block.mapNotNull { artifactLine.matchEntire(it)?.groupValues?.get(1) }
+            if (listed.size != listed.toSet().size || listed.toSet() != manifestPublished) {
+                problems += "RELEASING.md lists published artifacts $listed, but gradle/modules.txt publishes ${manifestPublished.sorted()}."
+            }
+        }
+
         if (problems.isNotEmpty()) {
             throw GradleException("checkModuleManifest found ${problems.size} problem(s):\n" + problems.joinToString("\n"))
         }
         stamp.get().asFile.apply { parentFile.mkdirs() }.writeText(manifest.entries.joinToString("\n", postfix = "\n") { "${it.key} ${it.value}" })
-        logger.lifecycle("Module manifest: ${manifest.size} modules match settings, publishing, and ${pages.files.size} module lists.")
+        logger.lifecycle("Module manifest: ${manifest.size} modules match settings, publishing, ${pages.files.size} module lists, and the RELEASING.md artifact list.")
     }
 }

@@ -120,7 +120,12 @@ Steps 2 and 4 to 12 are owner only.
       cd /tmp/kait-release
       docker run --rm -v "$PWD":/w -v kait-gradle-cache:/root/.gradle -w /w eclipse-temurin:21-jdk \
         ./gradlew --console=plain preflight scorecard reliabilityTable --rerun-tasks
+      docker run --rm -v "$PWD":/w -v kait-gradle-cache:/root/.gradle -w /w eclipse-temurin:17-jdk \
+        ./gradlew --console=plain rehearseRelease --rerun-tasks
       ```
+
+      The second command repeats the release rehearsal on JDK 17, the
+      oldest JDK Kait supports.
 
       It needs network access for Maven Central and the Gradle plugin
       portal (the consumer project resolves its plugins there).
@@ -139,8 +144,16 @@ Steps 2 and 4 to 12 are owner only.
         (and `updateCoreBudget` for kait-core), commit the dumps in
         their own commit, and start again at step 1. Never update
         dumps on the release commit just to make the gate pass.
-      - External consumer: all seven modules are published unsigned to
-        `build/preflight-repo`, and the separate project in
+      - Release rehearsal: `rehearseRelease` (run it alone with
+        `./gradlew rehearseRelease`) holds the checks below. All seven
+        modules are published unsigned to `build/preflight-repo`, and
+        `verifyPublishedArtifacts` checks each one has a jar, sources
+        jar, javadoc jar, POM and Gradle module metadata, that the POM
+        has name, description, url, license, developer and scm, that
+        POM scopes and module metadata variants declare the same
+        dependencies, and that the jar pins its module name. It prints
+        which javadoc jars hold only a manifest.
+      - External consumer: the separate project in
         `preflight/consumer` resolves `kait`, `kait-ktor`, and
         `kait-test` from there only (other groups from Maven Central).
         It runs a `FakeModel` agent with a `kait-middleware` listener,
@@ -150,6 +163,17 @@ Steps 2 and 4 to 12 are owner only.
         public API (acceptance scenario 12, `docs/acceptance-scenarios.md`).
         `build/preflight-consumer/test-results/test` must show 7 tests,
         0 failures, 0 skipped.
+      - API-only consumer: `preflight/api-consumer` builds a toy runtime
+        against `kait-api` and `kait-test` alone and fails if `kait` or
+        `kait-core` is resolved.
+      - Maven-style consumer: `preflight/maven-consumer` resolves Kait
+        from the POMs only, ignoring the Gradle module metadata, as
+        Maven does. It checks that every adapter (`kait-middleware`,
+        `kait-openai`, `kait-ktor`, `kait-test`) puts `kait-api` and its
+        kotlinx dependencies on a consumer's compile classpath and never
+        `kait-core`, runs a `FakeModel` agent on the class path, then
+        runs it again with every jar on the module path and checks each
+        Kait class loads from its pinned module.
       - Module path: `preflightModulePath` checks that every published
         jar's manifest pins `Automatic-Module-Name` (`kait` is
         `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>`), then
@@ -204,13 +228,31 @@ Steps 2 and 4 to 12 are owner only.
    ./gradlew publishToMavenCentral
    ```
 
+   The build uploads the deployment and waits until the Portal has
+   validated it; it never releases it (`automaticRelease = false` in
+   `build.gradle.kts`, which no Gradle property overrides).
 7. Open **Deployments** on <https://central.sonatype.com>. Wait for the
-   deployment to reach **Validated** and check it lists `kait`,
-   `kait-core`, `kait-middleware`, `kait-openai`, `kait-ktor`, and
-   `kait-test` with the expected version, each with jar, sources,
-   javadoc, pom, module, and `.asc` files. The `kait` jar and sources
-   jar hold only a manifest, and every javadoc jar is empty (no Dokka
-   yet).
+   deployment to reach **Validated** and check it lists every published
+   artifact with the expected version:
+
+   <!-- published-artifacts:start -->
+   - `kait`
+   - `kait-api`
+   - `kait-core`
+   - `kait-middleware`
+   - `kait-openai`
+   - `kait-ktor`
+   - `kait-test`
+   <!-- published-artifacts:end -->
+
+   This list is `gradle/modules.txt` rows marked `published`;
+   `checkModuleManifest` fails when they differ. Each artifact has jar,
+   sources, javadoc, pom, module, and `.asc` files. The `kait` jar and
+   sources jar hold only a manifest. Every javadoc jar holds only a
+   manifest too: Dokka is applied, but only for the HTML reference
+   (`apiDocs`); the javadoc jar comes from the publishing plugin's
+   `JavadocJar.Javadoc()` option, which packages Gradle's `javadoc` task,
+   and Kait has no Java sources for it to document.
 8. Press **Publish** on the deployment. Release is permanent: a
    published version can never be changed or deleted.
 9. Close the terminal that holds the credentials.
@@ -224,6 +266,42 @@ Steps 2 and 4 to 12 are owner only.
 12. Set the next development version in `build.gradle.kts`, add a new
     empty `## [Unreleased]` section above the released one in
     `CHANGELOG.md`, and commit.
+
+## Version policy
+
+Versions follow semantic versioning, and `releaseGuard` orders them
+that way. In an alpha (`0.1.0-alpha.N`) any API may change between
+alphas, stable API included; every breaking change to stable API is
+listed in `CHANGELOG.md` with an upgrade note. In a beta (`-beta.N`)
+the stable API is the one intended for 1.0 and changes only to fix a
+defect found in the beta, recorded the same way. From 1.0 on, stable
+API keeps source and binary compatibility within a major version
+(`checkKotlinAbi` guards the binary side), and breaking it needs the
+next major version. Experimental API, declarations behind
+`@ExperimentalKaitApi` and modules marked `experimental` in
+`gradle/modules.txt`, may change or disappear in any release, before
+and after 1.0.
+
+## No BOM
+
+Kait publishes no BOM (`kait-bom`). Every artifact has the same
+version, set once in `build.gradle.kts`; `kait` pins `kait-core`,
+`kait-middleware`, and `kait-openai` to its own version, and users add
+`kait-ktor` and `kait-test` with that same version. Revisit when an
+artifact gets a version of its own, when a module outside the default
+artifact and its two add-ons is published (for example `kait-mcp` or
+`kait-store-jdbc`), or when a user reports two Kait versions on one
+classpath.
+
+## No snapshot channel
+
+Kait publishes no `-SNAPSHOT` builds, and `releaseGuard` refuses a
+snapshot version. To try unreleased changes, run
+`./gradlew publishToMavenLocal`, or `./gradlew rehearseRelease` and
+point a project at `build/preflight-repo`. Revisit when CI is switched
+on (a snapshot channel needs an unattended publisher, so credentials
+in CI) or when someone outside the project needs an unreleased fix
+before the next release.
 
 ## Dropping a bad release
 
