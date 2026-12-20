@@ -240,7 +240,7 @@ private suspend fun handleInvoke(
                 val result = handler.invoke(call, prepared.request.message, prepared.conversationId)
                 call.respondText(
                     kaitJson.encodeToString(
-                        ChatResponse(result.text, result.finishReason.wireName(), result.usage),
+                        ChatResponse(result.text, result.finishReason.wireName(), result.usage, runId = result.runId),
                     ),
                     ContentType.Application.Json,
                     HttpStatusCode.OK,

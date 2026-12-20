@@ -7,6 +7,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
 import dev.ryvn.kait.ModelRequest
@@ -39,6 +40,7 @@ import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -104,6 +106,29 @@ class KaitKtorTest {
         assertTrue(body.contains(""""finishReason":"STOP""""), body)
         assertTrue(body.contains(""""inputTokens":10"""), body)
         assertTrue(body.contains(""""outputTokens":5"""), body)
+    }
+
+    @Test
+    fun `json invoke returns the id of the run that answered`() = testApplication {
+        var answeredBy = ""
+        application {
+            chatModule(
+                createAgent {
+                    model = FakeModel.scripted("Hello from Kait.")
+                    maxRetries = 0
+                    middleware {
+                        wrapModelCall { request, handler ->
+                            answeredBy = currentCoroutineContext()[KaitRun]!!.runId
+                            handler(request)
+                        }
+                    }
+                },
+            )
+        }
+        val body = postChat("""{"message":"Hi"}""").bodyAsText()
+        assertTrue(answeredBy.isNotBlank())
+        assertTrue(body.contains(""""runId":"$answeredBy""""), body)
+        assertTrue(body.contains(""""eventId":"","sequence":0"""), body)
     }
 
     @Test

@@ -39,9 +39,9 @@ public class ChatResponse internal constructor(
     public val finishReason: String,
     /** Token usage for the run; absent from the JSON, and so null, when the run reported none. */
     public val usage: Usage? = null,
-    /** Id of the run on a streamed event; empty in a `POST` response or when the run had none. */
+    /** Id of the run that answered, on a `POST` response and on streamed events; empty when the run had none. */
     public val runId: String = "",
-    /** `runId:sequence` on a streamed event; empty in a `POST` response or when the run had none. */
+    /** `runId:sequence` on a streamed event; empty in a `POST` response, which is not an event. */
     public val eventId: String = "",
     /** Position of a streamed event in its run, starting at 0; 0 in a `POST` response. */
     public val sequence: Long = 0,
@@ -110,11 +110,11 @@ public class KaitErrorResponse internal constructor(
 public class ChatTokenEvent internal constructor(
     /** Streamed text chunk to append to the answer so far. */
     public val text: String,
-    /** Id of the run on a streamed event; empty in a `POST` response or when the run had none. */
+    /** Id of the run that emitted the event; empty when the run had none. */
     public val runId: String = "",
-    /** `runId:sequence` on a streamed event; empty in a `POST` response or when the run had none. */
+    /** `runId:sequence`; empty when the run had none. */
     public val eventId: String = "",
-    /** Position of a streamed event in its run, starting at 0; 0 in a `POST` response. */
+    /** Position of the event in its run, starting at 0. */
     public val sequence: Long = 0,
     /** Body schema version; currently 2. */
     public val schemaVersion: Int = 2,
@@ -143,11 +143,11 @@ public class ChatToolStartedEvent internal constructor(
     public val name: String,
     /** Tool arguments; null unless `exposeToolPayloads` is enabled. */
     public val arguments: JsonObject? = null,
-    /** Id of the run on a streamed event; empty in a `POST` response or when the run had none. */
+    /** Id of the run that emitted the event; empty when the run had none. */
     public val runId: String = "",
-    /** `runId:sequence` on a streamed event; empty in a `POST` response or when the run had none. */
+    /** `runId:sequence`; empty when the run had none. */
     public val eventId: String = "",
-    /** Position of a streamed event in its run, starting at 0; 0 in a `POST` response. */
+    /** Position of the event in its run, starting at 0. */
     public val sequence: Long = 0,
     /** Body schema version; currently 2. */
     public val schemaVersion: Int = 2,
@@ -182,11 +182,11 @@ public class ChatToolFinishedEvent internal constructor(
     public val isError: Boolean,
     /** Tool-call outcome, one of `Completed`, `Failed`, `Rejected`, `Cancelled` or `Unknown`; `Failed` or `Completed` (by [isError]) when absent. */
     public val outcome: String = if (isError) "Failed" else "Completed",
-    /** Id of the run on a streamed event; empty in a `POST` response or when the run had none. */
+    /** Id of the run that emitted the event; empty when the run had none. */
     public val runId: String = "",
-    /** `runId:sequence` on a streamed event; empty in a `POST` response or when the run had none. */
+    /** `runId:sequence`; empty when the run had none. */
     public val eventId: String = "",
-    /** Position of a streamed event in its run, starting at 0; 0 in a `POST` response. */
+    /** Position of the event in its run, starting at 0. */
     public val sequence: Long = 0,
     /** Body schema version; currently 2. */
     public val schemaVersion: Int = 2,
