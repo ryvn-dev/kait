@@ -61,8 +61,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 
 ## Tools and concurrency
 
-- Write tools requested in the same model step run in parallel. There
-  is no policy that runs writes one at a time (`ParallelToolEffectsTest`).
+- Write tools requested in the same model step run one after another.
+  A write declared `parallel = true` may overlap with other writes
+  declared the same way (`ParallelToolEffectsTest`).
 - A started write that is cancelled is reported as an unknown outcome,
   never as `Cancelled` (`ParallelToolEffectsTest`). Through a tool port
   the caller sees it only with an `InterruptedWriteRecorder` in its
