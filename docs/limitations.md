@@ -183,9 +183,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 ## OpenAI-compatible endpoints
 
 - `openAi(...)` is tested against recorded OpenAI response shapes, not
-  against other servers. Only OpenAI's own endpoints have been
-  exercised, by the opt-in `examples/live-test`; Ollama, vLLM,
-  OpenRouter and every other OpenAI-compatible server are untested.
+  against other servers. The opt-in `examples/live-test` has been
+  run against OpenAI (Responses API) and Ollama (Chat Completions);
+  vLLM, OpenRouter and every other OpenAI-compatible server are
+  untested.
 - Tolerated beyond the OpenAI shapes, and nothing else: message content
   as a list of parts, in a reply or a streamed delta (the `text` parts
   joined in order, other part types skipped), and a Responses message

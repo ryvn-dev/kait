@@ -222,8 +222,8 @@ remembering a long best-practices document.
 
 ## Quickstart
 
-Add the OpenAI provider. It speaks Chat Completions by default (OpenAI,
-Ollama, vLLM, OpenRouter, and other OpenAI-compatible endpoints) and
+Add the OpenAI provider. It speaks Chat Completions by default (the
+protocol of OpenAI, Ollama and other OpenAI-compatible servers) and
 the OpenAI Responses API when you opt in with `api = OpenAiApi.Responses`
 — use that when a key or organisation policy grants only the Responses
 API (`401 Missing scopes: model.request` on Chat Completions is the
@@ -1028,8 +1028,9 @@ error-feedback retry.
 
 **Does Kait work with Ollama or other local models?** Yes — the
 provider module speaks the OpenAI-compatible Chat Completions API
-by default, so Ollama, vLLM, OpenRouter, and similar endpoints work
-by setting `baseUrl` to the API root including `/v1`. For OpenAI keys
+by default; set `baseUrl` to the API root including `/v1`. Ollama is
+live-checked; vLLM, OpenRouter and other servers are untested (see
+[docs/limitations.md](docs/limitations.md)). For OpenAI keys
 that grant only the Responses API, pass `api = OpenAiApi.Responses`.
 Provider-specific options (for example `reasoningEffort` or arbitrary
 `extraBody` fields) live in the provider module and do not leak into
@@ -1052,9 +1053,8 @@ tool calls with `finish_reason: "stop"`; `[DONE]` without a finish
 reason; and a Responses `response.completed` or `response.incomplete`
 without output items after text or calls were streamed. Any other
 deviation is a `ProviderException` (KAIT-E301) or is passed through as
-documented in [docs/limitations.md](docs/limitations.md). Only OpenAI's
-own endpoints have been exercised, by the opt-in live test below;
-Ollama, vLLM, OpenRouter and every other server are untested.
+documented in [docs/limitations.md](docs/limitations.md). Live-checked servers are OpenAI (Responses API) and Ollama (Chat
+Completions); vLLM, OpenRouter and every other server are untested.
 
 **Is it production-ready?** Not yet: pre-release, API may change
 before 1.0. The defaults are production-shaped (bounded steps,
@@ -1159,7 +1159,7 @@ artifact is published with the alpha release.
 | `kait-api` | Contracts: agent, model, tool, middleware, store and error types; `kait-core` brings it in. Providers, middleware and stores depend on it alone |
 | `kait-core` | `createAgent`, middleware hooks, tools, state, checkpointer interface, retry, call limits, budget, write checks |
 | `kait-middleware` | Optional middleware: guardrails, tool timeouts and output limits, run listeners, summarization |
-| `kait-openai` | OpenAI provider: Chat Completions (Ollama, vLLM, …) and Responses API modes |
+| `kait-openai` | OpenAI provider: Chat Completions (OpenAI-compatible servers) and Responses API modes |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history |
 | `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
 | `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL): `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable steps and approvals. Experimental and unpublished for the alpha; not in the default `kait` artifact |

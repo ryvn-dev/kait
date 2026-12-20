@@ -36,7 +36,7 @@
   tools, middleware hooks, streaming, structured output.
 - Chatbots with per-request user/tenant context (typed `Agent<C>`).
 - Structured extraction: `agent.invoke<MyDataClass>(prompt)`.
-- OpenAI-compatible endpoints: OpenAI, Ollama, vLLM, OpenRouter.
+- OpenAI-compatible endpoints; live-checked: OpenAI, Ollama.
 - Minimal dependency footprint; reflection-free, native-image
   friendly core.
 
@@ -99,7 +99,7 @@ suspend fun main() {
   calls, native structured output with prompt fallback, provider
   escape hatches: `reasoningEffort`, `extraBody`, injected
   HttpClient). Two API modes: Chat Completions (default, for
-  Ollama/vLLM/OpenRouter) and `api = OpenAiApi.Responses` for
+  OpenAI-compatible servers) and `api = OpenAiApi.Responses` for
   Responses-only keys. `baseUrl` includes the version path
   (default `https://api.openai.com/v1`).
 - `kait-test`: `FakeModel` scripted model for offline tests.
