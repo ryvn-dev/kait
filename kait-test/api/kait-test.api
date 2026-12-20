@@ -4,6 +4,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun a completion with a different result conflicts and keeps the first result ()V
 	public final fun a confirmed failure is final and repeating the identical failure is idempotent ()V
 	public final fun a decided approval cannot be decided again ()V
+	public final fun a decider the approver rule refuses leaves the approval pending ()V
 	public final fun a finished run is never changed again ()V
 	public final fun a new run is created at no version and round-trips its status and state ()V
 	public final fun a new step version is a separate step ()V
@@ -45,6 +46,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun saving the run state never changes its approvals ()V
 	public final fun stale run version conflicts and leaves the run unchanged ()V
 	public final fun steps load in the order their state was recorded ()V
+	public final fun the store's time is its clock's instant on every instance over the storage ()V
 }
 
 public final class dev/ryvn/kait/test/FakeModel : dev/ryvn/kait/ChatModel {
