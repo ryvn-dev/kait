@@ -47,6 +47,18 @@ public fun runIdFor(principalId: String, runId: String): String {
     return principalScopedId("runIdFor", principalId, runId)
 }
 
+/**
+ * Experimental: the registry run id the run routes use for [runId] of a request with no principal, which they accept
+ * only when the plugin's `allowAnonymous` is true. All anonymous callers share this namespace, so use it only in a
+ * route that applies the same rule: no principal and anonymous access allowed. Throws IllegalArgumentException for a
+ * blank [runId].
+ */
+@ExperimentalKaitApi
+public fun anonymousRunIdFor(runId: String): String {
+    require(runId.isNotBlank()) { "anonymousRunIdFor runId must not be blank: pass the run id from the route." }
+    return anonymousScopedId(runId)
+}
+
 private suspend fun <C> handleStart(
     call: ApplicationCall,
     runtime: KaitRuntime,
@@ -71,15 +83,6 @@ private suspend fun <C> handleStart(
     } catch (e: KaitException) {
         val (status, error) = e.toHttpError()
         return call.respondError(status, error)
-    } catch (e: IllegalStateException) {
-        return call.respondError(
-            HttpStatusCode.ServiceUnavailable,
-            errorResponse(
-                "run_capacity",
-                "The server holds as many unfinished runs as it allows, and this run was not started. Retry later.",
-                retryable = true,
-            ),
-        )
     }
     call.respondText(
         buildJsonObject {

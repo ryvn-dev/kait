@@ -125,7 +125,10 @@ class RunRegistryRaceTest {
         val runs = RunRegistry(textAgent(gate), backgroundScope, maxRuns = 2)
         assertTrue(runs.start("hello", null, Unit, "a"))
         assertTrue(runs.start("hello", null, Unit, "b"))
-        assertFailsWith<IllegalStateException> { runs.start("hello", null, Unit, "c") }
+        val refused = assertFailsWith<RunCapacityException> { runs.start("hello", null, Unit, "c") }
+        assertEquals("KAIT-E131", refused.code)
+        assertEquals("c", refused.runId)
+        assertEquals(2, refused.maxRuns)
         gate.complete(Unit)
         runCurrent()
         assertTrue(runs.start("hello", null, Unit, "c"))

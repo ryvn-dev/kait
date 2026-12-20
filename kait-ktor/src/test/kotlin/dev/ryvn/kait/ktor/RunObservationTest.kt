@@ -85,14 +85,20 @@ private class BookingRun(private val toolGate: CompletableDeferred<Unit>? = null
     }
 }
 
-private fun ApplicationTestBuilder.serveRuns(booking: BookingRun, maxEventsPerRun: Int = 1024): () -> RunRegistry<ConfirmedIntent> {
+private fun ApplicationTestBuilder.serveRuns(
+    booking: BookingRun,
+    maxEventsPerRun: Int = 1024,
+    maxRuns: Int = 1000,
+    anonymous: Boolean = false,
+): () -> RunRegistry<ConfirmedIntent> {
     lateinit var runs: RunRegistry<ConfirmedIntent>
     application {
         install(Kait) {
             principalId = { call -> call.request.headers["X-User"] }
+            allowAnonymous = anonymous
             heartbeatInterval = null
         }
-        runs = RunRegistry(booking.agent, this, maxEventsPerRun = maxEventsPerRun)
+        runs = RunRegistry(booking.agent, this, maxEventsPerRun = maxEventsPerRun, maxRuns = maxRuns)
         routing {
             kaitRuns(runs, context = { call -> ConfirmedIntent(call.request.headers["X-Intent"] ?: "missing") }, path = "/runs")
         }
@@ -331,5 +337,37 @@ class RunObservationEdgeTest {
         assertEquals(setOf(runIdFor("alice", "intent-1")), alice.map { it.dataField("runId") }.toSet())
         assertEquals(setOf(runIdFor("bob", "intent-1")), bob.map { it.dataField("runId") }.toSet())
         assertEquals(2, booking.executions.get())
+    }
+
+    @Test
+    fun `a full registry answers 503 run_capacity with its own code and runs nothing`() = testApplication {
+        val gate = CompletableDeferred<Unit>()
+        val booking = BookingRun(toolGate = gate)
+        serveRuns(booking, maxRuns = 1)
+
+        assertEquals(HttpStatusCode.Accepted, client.startRun("alice", "intent-1").status)
+        val refused = client.startRun("alice", "intent-2")
+        val error = Json.parseToJsonElement(refused.bodyAsText()).jsonObject["error"]!!.jsonObject
+
+        assertEquals(HttpStatusCode.ServiceUnavailable, refused.status)
+        assertEquals("run_capacity", error["type"]!!.jsonPrimitive.content)
+        assertEquals("KAIT-E131", error["code"]!!.jsonPrimitive.content)
+        assertEquals("true", error["retryable"]!!.jsonPrimitive.content)
+        gate.complete(Unit)
+        client.watch("/runs/intent-1/events", "alice")
+        assertEquals(1, booking.executions.get())
+    }
+
+    @Test
+    fun `a custom route can address a run started anonymously`() = testApplication {
+        val booking = BookingRun()
+        val runs = serveRuns(booking, anonymous = true)
+
+        assertEquals(HttpStatusCode.Accepted, client.startRun("", "intent-1").status)
+        val events = client.watch("/runs/intent-1/events", "")
+
+        assertEquals(setOf(anonymousRunIdFor("intent-1")), events.map { it.dataField("runId") }.toSet())
+        assertTrue(runs().observe(anonymousRunIdFor("intent-1")) != null)
+        assertEquals(1, booking.executions.get())
     }
 }

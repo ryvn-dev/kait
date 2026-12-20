@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.minutes
  *   kept gets [RunEventGapException] naming the first missing sequence; no event is skipped silently.
  * - A finished run stays observable, and a start with its id attaches to it, for [retention]; then it is forgotten and
  *   its id would start a new run. At most [maxRuns] runs are held: a full registry forgets its oldest finished run
- *   first, and refuses a start with [IllegalStateException] when every run is unfinished.
+ *   first, and refuses a start with [RunCapacityException] (KAIT-E131) when every run is unfinished.
  * - Run ids are global in a registry. Namespace them per user when several users share it, as the Ktor run routes do.
  */
 @ExperimentalKaitApi
@@ -73,10 +73,7 @@ public class RunRegistry<C>(
                 return false
             }
             if (runs.size >= maxRuns) {
-                val oldest = finished.firstOrNull() ?: throw IllegalStateException(
-                    "RunRegistry holds $maxRuns unfinished runs, its maxRuns, and forgets only finished ones; run " +
-                        "'$runId' was not started. Raise maxRuns, or start it again after a run finishes.",
-                )
+                val oldest = finished.firstOrNull() ?: throw RunCapacityException(runId, maxRuns)
                 forget(oldest)
             }
             RegisteredRun(runId, ++generations, message, conversationId, maxEventsPerRun).also { run ->
@@ -224,6 +221,23 @@ public class RunStartConflictException(
         "Repeat the original request to attach to the run, or use a new run id for a new request.",
     outcome = RunOutcome.ConfigurationError,
     code = "KAIT-E129",
+)
+
+/**
+ * The registry holds [maxRuns] unfinished runs, so run [runId] was not started (KAIT-E131). Outcome `BudgetExceeded`:
+ * a capacity limit refused the start and nothing ran, so the same start may succeed once a run finishes.
+ */
+@ExperimentalKaitApi
+public class RunCapacityException(
+    /** Run that was not started. */
+    public val runId: String,
+    /** The registry's maxRuns, all held by unfinished runs. */
+    public val maxRuns: Int,
+) : KaitException(
+    "RunRegistry holds $maxRuns unfinished runs, its maxRuns, and forgets only finished ones; run '$runId' was not " +
+        "started. Raise maxRuns, or start it again after a run finishes.",
+    outcome = RunOutcome.BudgetExceeded,
+    code = "KAIT-E131",
 )
 
 /**

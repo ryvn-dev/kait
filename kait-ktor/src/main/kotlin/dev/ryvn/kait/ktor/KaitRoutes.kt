@@ -119,8 +119,10 @@ internal fun principalScopedId(caller: String, principalId: String, id: String):
 
 internal sealed interface Identified
 
+internal fun anonymousScopedId(id: String): String = "kait:anon:$id"
+
 internal class Caller(private val principal: String, private val anonymous: Boolean) : Identified {
-    fun scoped(id: String): String = if (anonymous) "kait:anon:$id" else principalScopedId("conversationIdFor", principal, id)
+    fun scoped(id: String): String = if (anonymous) anonymousScopedId(id) else principalScopedId("conversationIdFor", principal, id)
 }
 
 internal sealed interface Prepared {
@@ -457,6 +459,11 @@ private fun kaitErrorByCode(
         "run_cancelled",
         "The run was cancelled before it finished; actions it started may already have taken effect. Check them before starting a new run.",
         retryable = false, code = code,
+    )
+    "KAIT-E131" -> HttpStatusCode.ServiceUnavailable to errorResponse(
+        "run_capacity",
+        "The server holds as many unfinished runs as it allows, and this run was not started. Retry later.",
+        retryable = true, code = code,
     )
     "KAIT-E111" -> HttpStatusCode.UnprocessableEntity to errorResponse(
         "budget_exceeded", "The agent exceeded its configured budget.",

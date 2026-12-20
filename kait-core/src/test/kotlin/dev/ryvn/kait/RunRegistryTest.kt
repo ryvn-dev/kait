@@ -377,7 +377,8 @@ class RunRegistryTest {
         runCurrent()
 
         assertNull(runs.observe("a"))
-        val refused = assertFailsWith<IllegalStateException> { runs.start("quick", null, Unit, "d") }
+        val refused = assertFailsWith<RunCapacityException> { runs.start("quick", null, Unit, "d") }
+        assertEquals("KAIT-E131", refused.code)
         assertTrue("maxRuns" in refused.message!!, refused.message)
 
         hold.complete(Unit)
