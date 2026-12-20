@@ -166,7 +166,9 @@ suspend fun main() {
   text: the run throws `ModelRefusalException` (KAIT-E117,
   `RunOutcome.ModelRefusal`, text on `exception.refusal`), with no
   structured repair. A wrapModelCall cannot hide a refusal or a Length
-  finish reason of the last provider response it got.
+  finish reason of the last provider response it got. Tool calls of a
+  Length (truncated) reply never run: the loop returns an error result
+  to the model, a run scope's tool port refuses them (KAIT-E114).
 - Idempotency: every write tool chooses its key, and leaving it out
   does not compile: a function (`idempotencyKey = { input, context ->
   ... }`), computed once at the gate, is the

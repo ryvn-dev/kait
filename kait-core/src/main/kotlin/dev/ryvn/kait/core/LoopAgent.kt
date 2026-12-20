@@ -306,6 +306,7 @@ internal class LoopAgent<C>(
         fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
         val step = java.util.concurrent.atomic.AtomicInteger(0)
         val offered = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
+        val cutOff = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
         val operationIds = OperationIds()
         val coroutines = ScopeCoroutines(id)
         val durable = executionStore?.let { DurableRunState(it, id) }
@@ -315,7 +316,7 @@ internal class LoopAgent<C>(
         val scope = LoopRunScope<C>(
             runId = id,
             model = managedModelPort(coroutines) { portRequest, chunks ->
-                scopeModelCall(portRequest, chunks, emit, context, step, offered, ::scopeUsage) { spent ->
+                scopeModelCall(portRequest, chunks, emit, context, step, offered, cutOff, ::scopeUsage) { spent ->
                     usage.updateAndGet { it + spent }
                 }
             },
@@ -330,6 +331,7 @@ internal class LoopAgent<C>(
                     visibleTools = offered[callStep] ?: toolsByName.keys,
                     operationId = operationId,
                     throwErrors = false,
+                    fromTruncatedReply = cutOff[callStep]?.contains(call.id) == true,
                     recordInterrupted = true,
                     refuseUndeclaredWrite = durable != null && inStep == null,
                     onUnknownWrite = inStep?.let { element -> { key -> element.noteUnknownWrite(call.name, key) } },
@@ -421,6 +423,7 @@ internal class LoopAgent<C>(
         context: C,
         step: AtomicInteger,
         offered: java.util.concurrent.ConcurrentHashMap<Int, Set<String>>,
+        cutOff: java.util.concurrent.ConcurrentHashMap<Int, Set<String>>,
         usageOf: () -> Usage,
         record: (Usage) -> Unit,
     ): ModelResponse {
@@ -497,6 +500,9 @@ internal class LoopAgent<C>(
             val last = state.messages.lastOrNull()
             if (last is Message.User && answered.none { it === last }) throw unansweredUserMessage()
             val accepted = response.withMessage(effective)
+            if (accepted.finishReason == FinishReason.Length && effective.toolCalls.isNotEmpty()) {
+                cutOff.merge(thisStep, effective.toolCalls.map { it.id }.toSet()) { current, next -> current + next }
+            }
             if (chunks != null) {
                 if (streamOnlyAcceptedText && effective.text.isNotEmpty()) {
                     emit?.invoke(AgentEvent.Token(effective.text))
@@ -1261,6 +1267,7 @@ internal class LoopAgent<C>(
         recordInterrupted: Boolean = false,
         refuseUndeclaredWrite: Boolean = false,
         onUnknownWrite: ((String) -> Unit)? = null,
+        fromTruncatedReply: Boolean = false,
     ): ToolResult {
         if (call.argumentsError != null) {
             return toolError(
@@ -1275,11 +1282,16 @@ internal class LoopAgent<C>(
         val tool = toolsByName[call.name]
             ?: return toolError(call, "Unknown tool '${call.name}'.", emit, throwErrors)
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
-        if (visibleTools != null && call.name !in visibleTools) {
-            val denial = ToolDeniedException(
-                call.name,
-                "tool '${call.name}' was not offered in the model request at this step",
-            )
+        val refusal = when {
+            fromTruncatedReply ->
+                "the model reply that made this call was truncated (finishReason=LENGTH), so its arguments may be " +
+                    "incomplete; ask the model again"
+            visibleTools != null && call.name !in visibleTools ->
+                "tool '${call.name}' was not offered in the model request at this step"
+            else -> null
+        }
+        if (refusal != null) {
+            val denial = ToolDeniedException(call.name, refusal)
             for (mw in middleware) {
                 mw.onToolRejected(ToolCallRequest(call, tool).withOperationId(operationId), denial, context)
             }

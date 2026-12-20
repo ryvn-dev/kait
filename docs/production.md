@@ -120,6 +120,16 @@ the call it wrapped; only a read's error flag and outcome are the
 middleware's to change. Returning without calling the handler runs
 nothing, and that result stands (`WrapToolCallOutcomeTest`).
 
+A tool call from a reply cut off at the output-token limit
+(`finishReason = Length`) never runs, since its arguments may be cut
+off too. The loop answers it with an error result asking the model to
+call again with complete arguments (`ToolException` under
+`throwOnToolError`), and a run scope's tool port refuses a call that
+a truncated reply of that model step carried, as a `Rejected` result
+(KAIT-E114) (`TruncatedToolCallTest`). Arguments a strategy copies
+out of a truncated reply into a call of its own are not recognised:
+check `finishReason` before using them.
+
 For reusable middleware, implement the `AgentMiddleware` interface instead —
 every hook has a no-op default, so you override only what you need:
 

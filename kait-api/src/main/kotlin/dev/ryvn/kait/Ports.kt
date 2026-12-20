@@ -161,7 +161,9 @@ public interface ToolPort {
      * [RepeatIsNewWrite] is refused outside [KaitRunScope.durableStep] before it runs, with KAIT-E218, since a resumed
      * run could name a different write at the same step and index. Inside
      * [KaitRunScope.durableStep], an Unknown result is returned, not thrown, and the step is left
-     * started when its block returns (KAIT-E123), never recorded completed.
+     * started when its block returns (KAIT-E123), never recorded completed. A run scope's port refuses unrun a call
+     * whose id a [FinishReason.Length] reply of model step [step] carried, as a `Rejected` result (KAIT-E114): its
+     * arguments may be cut off.
      */
     public suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult
 }

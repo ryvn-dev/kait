@@ -113,6 +113,13 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   the caller sees it only with an `InterruptedWriteRecorder` in its
   coroutine context; without one the port just rethrows the
   cancellation (`PortCancellationTest`).
+- Only `finishReason = Length` marks a reply as truncated: tool calls
+  of a reply that ended with `ContentFilter` or `Unknown` run when
+  their arguments parse, and arguments that are not valid JSON never
+  run. A run scope's tool port knows a truncated call by its id at
+  that model step; a call a strategy builds from a truncated reply's
+  arguments, or passes to `callAfterApproval`, runs
+  (`TruncatedToolCallTest`).
 - A model call that a tool or middleware makes with
   `KaitRun.callModel` skips every `wrapModelCall` middleware, so the
   guardrails, listeners and `budgetMiddleware`'s pre-call check never

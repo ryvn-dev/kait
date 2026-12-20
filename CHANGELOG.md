@@ -191,6 +191,10 @@ store or runtime can be written against it alone.
   tool with a registered name, or a blank or repeated restriction
   name, fails when it is added (KAIT-E216). Tool arguments that are
   not valid JSON never run the tool; the model gets an error result.
+  Nor do the tool calls of a reply truncated at the output-token limit
+  (`finishReason = Length`): the loop answers them with an error
+  result, and a run scope's tool port refuses a call a truncated reply
+  of that step carried (`Rejected`, KAIT-E114).
 - Idempotency and tool retry: every write tool names its idempotency
   key, and leaving it out does not compile: a function computing the
   key from its input and context, or `RepeatIsNewWrite`, which says a
