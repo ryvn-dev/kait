@@ -65,6 +65,41 @@ class OneToolGuardTest {
     }
 
     @Test
+    fun `a throwing allow check shows the model a fixed reason and gives listeners the exception`() = runTest {
+        val rejected = mutableListOf<KaitException>()
+        val failure = IllegalStateException("jdbc:postgresql://10.0.0.7/payments refused the connection")
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("cancel_order", buildJsonObject { put("storeId", "s1") }),
+                FakeStep.toolCall("get_sales", buildJsonObject { put("storeId", "s1") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                writeTool<GuardInput>("cancel_order", "Cancel an order", allow = { _, _ -> throw failure }) { _, _ ->
+                    "cancelled"
+                }
+                readTool<GuardInput>("get_sales", "Read sales", allow = { _, _ -> throw failure }) { _, _ -> "sales" }
+            }
+            middleware {
+                use(object : AgentMiddleware<Unit> {
+                    override suspend fun onToolRejected(request: ToolCallRequest, error: KaitException, context: Unit) {
+                        rejected += error
+                    }
+                })
+            }
+        }
+        val outputs = agent.invoke("cancel").messages.filterIsInstance<Message.ToolOutput>()
+        assertEquals(2, outputs.size)
+        for (output in outputs) {
+            assertTrue(output.isError)
+            assertTrue("10.0.0.7" !in output.text && "jdbc" !in output.text, output.text)
+            assertTrue("allow check failed" in output.text, output.text)
+        }
+        assertEquals(2, rejected.size)
+        assertTrue(rejected.all { it is ToolDeniedException && it.cause === failure }, rejected.toString())
+    }
+
+    @Test
     fun `readTool executes without a guard`() = runTest {
         val executed = mutableListOf<String>()
         agent(executed, allow = { _, _ -> ToolDecision.Deny("no") }, toolName = "get_sales")

@@ -411,19 +411,15 @@ public class ToolsBuilder<C> public constructor() {
                 { arguments, context ->
                     val input = decodeToolInput(name, serializer, arguments)
                     @Suppress("UNCHECKED_CAST")
-                    val decision = try {
-                        check(input, context as C)
+                    try {
+                        when (val decision = check(input, context as C)) {
+                            ToolDecision.Allow -> null
+                            is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                        }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        ToolDecision.Deny(
-                            "allow check failed (${e.message ?: e.javaClass.simpleName}); " +
-                                "tools fail closed",
-                        )
-                    }
-                    when (decision) {
-                        ToolDecision.Allow -> null
-                        is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                        allowCheckFailed(name, e, "tools fail closed")
                     }
                 }
             },
@@ -470,19 +466,15 @@ public class ToolsBuilder<C> public constructor() {
                 guard = { arguments, context ->
                     val input = decodeToolInput(name, serializer, arguments)
                     @Suppress("UNCHECKED_CAST")
-                    val decision = try {
-                        allow(input, context as C)
+                    try {
+                        when (val decision = allow(input, context as C)) {
+                            ToolDecision.Allow -> null
+                            is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                        }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        ToolDecision.Deny(
-                            "allow check failed (${e.message ?: e.javaClass.simpleName}); " +
-                                "write tools fail closed",
-                        )
-                    }
-                    when (decision) {
-                        ToolDecision.Allow -> null
-                        is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                        allowCheckFailed(name, e, "write tools fail closed")
                     }
                 },
                 idempotencyKeyOf = idempotencyKey?.let { keyOf ->
@@ -553,19 +545,15 @@ public class ToolsBuilder<C> public constructor() {
                 guard = allow?.let { check ->
                     { arguments, context ->
                         @Suppress("UNCHECKED_CAST")
-                        val decision = try {
-                            check(arguments, context as C)
+                        try {
+                            when (val decision = check(arguments, context as C)) {
+                                ToolDecision.Allow -> null
+                                is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                            }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            ToolDecision.Deny(
-                                "allow check failed (${e.message ?: e.javaClass.simpleName}); " +
-                                    "external tools fail closed",
-                            )
-                        }
-                        when (decision) {
-                            ToolDecision.Allow -> null
-                            is ToolDecision.Deny -> ToolDeniedException(name, decision.reason)
+                            allowCheckFailed(name, e, "external tools fail closed")
                         }
                     }
                 },
@@ -617,6 +605,10 @@ internal fun checkToolName(name: String) {
 internal val toolJson: Json = Json {
     isLenient = true
 }
+
+/** Denial for an allow check that threw: the model sees a fixed reason; [failure] stays on the cause for listeners. */
+internal fun allowCheckFailed(name: String, failure: Exception, closed: String): ToolDeniedException =
+    ToolDeniedException(name, "allow check failed; $closed", restriction = null, cause = failure)
 
 internal fun <Input> decodeToolInput(
     name: String,
