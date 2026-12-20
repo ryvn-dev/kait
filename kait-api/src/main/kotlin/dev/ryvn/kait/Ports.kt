@@ -21,7 +21,10 @@ public class ExecutionGuarantees(
     public val admission: Boolean,
     /** Tool ports: the agent's restrictTools rules run first and fail closed; model ports ignore it. */
     public val restrictions: Boolean,
-    /** Middleware runs: wrapToolCall on a tool port, wrapModelCall on a model port. */
+    /**
+     * Middleware runs: wrapToolCall on a tool port; wrapModelCall and the `budgetMiddleware` limits on a model port.
+     * Hooks that edit agent state (beforeModel, afterModel, so input guardrails and summarization) do not run on a port.
+     */
     public val middleware: Boolean,
     /** Run timeout, modelCallTimeout and maxProviderAttempts apply. */
     public val deadlineBound: Boolean,
@@ -46,7 +49,7 @@ public class ExecutionGuarantees(
 
     /** Built-in guarantee sets. */
     public companion object {
-        /** Inside a run: metered, every check runs, bounded, and cancellable. */
+        /** Inside a run: metered, admission, restrictions and wrap middleware on, bounded, and cancellable. */
         public val Managed: ExecutionGuarantees = ExecutionGuarantees(
             metered = true, admission = true, restrictions = true, middleware = true,
             deadlineBound = true, cancellable = true,
@@ -104,7 +107,9 @@ public interface ModelPort {
 }
 
 /**
- * Experimental: tool operations a capability calls; denials and failures return error results.
+ * Experimental: tool operations a capability calls; denials, failures and unknown write outcomes return error
+ * results, whatever the agent's `throwOnToolError`. Configuration errors (KAIT-E2xx), call limits and cancellation
+ * still throw.
  * The caller names each call: the result answers [ToolCall.id], and the operation id
  * `runId:step:index` (a write's idempotency key unless the tool declares one) comes from the
  * caller's step and index, so a replayed run repeats it. Ports mint no ids.
@@ -123,7 +128,9 @@ public interface ToolPort {
      * Runs [call] as the [index]th tool call (from 0) of model step [step] (from 0). A write that
      * started and then crashed or timed out returns a [ToolCallOutcome.Unknown] result; one cancelled
      * with its caller goes to the [InterruptedWriteRecorder] in the caller's context as Unknown, and
-     * the cancellation is rethrown.
+     * the cancellation is rethrown. On a run scope's port, one step and index name one call: calling
+     * it again with the same tool and arguments repeats that call with the same key, and naming a
+     * different tool or different arguments throws [KaitConfigurationException] KAIT-E215.
      */
     public suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult
 }

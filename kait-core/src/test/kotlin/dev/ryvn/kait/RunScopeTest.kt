@@ -2,6 +2,8 @@
 
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.ModelCallLimitMiddleware
+import dev.ryvn.kait.core.ToolCallLimitMiddleware
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.async
@@ -144,5 +146,85 @@ class RunScopeTest {
             }
         }
         assertEquals((0..15).toSet(), steps)
+    }
+    @Test fun `scope tool port returns error results even when the agent throws on tool errors`() = runTest {
+        val agent = createAgent {
+            model = FakeModel.scripted()
+            throwOnToolError = true
+            tools {
+                writeTool<ScopeInput>("locked", "locked", allow = { _, _ -> ToolDecision.Deny("locked") }) { "done" }
+                readTool<ScopeInput>("lookup", "lookup") { throw IllegalStateException("lookup down") }
+                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }) {
+                    throw java.io.IOException("connection reset")
+                }
+            }
+        }
+        val args = buildJsonObject { put("id", "1") }
+        agent.runScope {
+            assertEquals(ToolCallOutcome.Rejected, tools.call(ToolCall("l1", "locked", args), step = 0, index = 0).outcome)
+            val failed = tools.call(ToolCall("r1", "lookup", args), step = 0, index = 1)
+            assertEquals(ToolCallOutcome.Failed, failed.outcome)
+            assertTrue(failed.isError && "lookup down" in failed.text, failed.text)
+            assertEquals(ToolCallOutcome.Unknown, tools.call(ToolCall("c1", "charge", args), step = 0, index = 2).outcome)
+        }
+    }
+
+    @Test fun `reusing an operation id for a different call is a configuration error`() = runTest {
+        val keys = mutableListOf<String>()
+        val agent = createAgent {
+            model = FakeModel.scripted()
+            tools {
+                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }) { input, _, key ->
+                    keys += key
+                    "charged ${input.id}"
+                }
+                writeTool<ScopeInput>("refund", "refund", allow = { _, _ -> ToolDecision.Allow }) { "refunded" }
+            }
+        }
+        val a = buildJsonObject { put("id", "a") }
+        val b = buildJsonObject { put("id", "b") }
+        var scopeRunId = ""
+        agent.runScope {
+            scopeRunId = runId
+            tools.call(ToolCall("c1", "charge", a), step = 0, index = 0)
+            tools.call(ToolCall("c1-again", "charge", a), step = 0, index = 0)
+            val otherArguments = assertFailsWith<KaitConfigurationException> {
+                tools.call(ToolCall("c2", "charge", b), step = 0, index = 0)
+            }
+            assertEquals("KAIT-E215", otherArguments.code)
+            val otherTool = assertFailsWith<KaitConfigurationException> {
+                tools.call(ToolCall("r1", "refund", a), step = 0, index = 0)
+            }
+            assertEquals("KAIT-E215", otherTool.code)
+            tools.call(ToolCall("c3", "charge", b), step = 0, index = 1)
+        }
+        assertEquals(listOf("$scopeRunId:0:0", "$scopeRunId:0:0", "$scopeRunId:0:1"), keys)
+    }
+
+    @Test fun `two call limit instances never share a per run counter`() = runTest {
+        fun <T : Any> twins(create: () -> T): Pair<T, T> {
+            val byHash = HashMap<Int, T>()
+            repeat(5_000_000) {
+                val next = create()
+                val earlier = byHash.putIfAbsent(System.identityHashCode(next), next)
+                if (earlier != null) return earlier to next
+            }
+            error("no identity hash collision found")
+        }
+        val (toolLimitA, toolLimitB) = twins { ToolCallLimitMiddleware<Unit>(1) }
+        val (modelLimitA, modelLimitB) = twins { ModelCallLimitMiddleware<Unit>(1) }
+        val tool = ToolsBuilder<Any?>().apply { readTool<ScopeInput>("lookup", "lookup") { "found" } }.build().single()
+        val toolRequest = ToolCallRequest(ToolCall("c1", "lookup", buildJsonObject { put("id", "1") }), tool)
+        val fake = FakeModel.scripted()
+        val modelRequest = ModelRequest(fake, listOf(Message.User("x")))
+        val agent = createAgent { model = fake }
+        agent.runScope {
+            for (limit in listOf(toolLimitA, toolLimitB)) {
+                limit.wrapToolCall(toolRequest, Unit) { ToolResult(it.call.id, "ok") }
+            }
+            for (limit in listOf(modelLimitA, modelLimitB)) {
+                limit.wrapModelCall(modelRequest, Unit) { ModelResponse(Message.Assistant("ok")) }
+            }
+        }
     }
 }

@@ -24,6 +24,7 @@ import kotlin.math.min
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /** Retries retryable provider failures with jittered backoff. */
 public class RetryMiddleware<C>(
@@ -120,12 +121,15 @@ public fun <C> modelCallLimitMiddleware(maxModelCalls: Int): AgentMiddleware<C> 
 public fun <C> toolCallLimitMiddleware(maxToolCalls: Int): AgentMiddleware<C> =
     ToolCallLimitMiddleware(maxToolCalls)
 
+/** Numbers every limit middleware instance, so each one keeps its own per-run counter. */
+private val limitInstances = AtomicLong()
+
 /** Limits logical model calls per run; safe to share across runs. */
 public class ModelCallLimitMiddleware<C>(
     /** Most model calls allowed per run, the first included; must be positive. */
     public val maxModelCalls: Int,
 ) : AgentMiddleware<C> {
-    private val counterName = "modelCalls:" + System.identityHashCode(this)
+    private val counterName = "kait.modelCallLimit#" + limitInstances.incrementAndGet()
     private val unscopedCount = AtomicInteger(0)
 
     init {
@@ -155,7 +159,7 @@ public class ToolCallLimitMiddleware<C>(
     /** Most tool calls allowed per run, the first included; must be positive. */
     public val maxToolCalls: Int,
 ) : AgentMiddleware<C> {
-    private val counterName = "toolCalls:" + System.identityHashCode(this)
+    private val counterName = "kait.toolCallLimit#" + limitInstances.incrementAndGet()
     private val unscopedCount = AtomicInteger(0)
 
     init {

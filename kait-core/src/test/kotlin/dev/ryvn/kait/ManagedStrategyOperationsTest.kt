@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.budgetMiddleware
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.test.runTest
@@ -51,6 +52,38 @@ class ManagedStrategyOperationsTest {
             }
         }
         assertEquals(0, executions)
+    }
+
+    @Test
+    fun `budget middleware caps model calls made through the run scope like the loop`() = runTest {
+        val fake = tenTokenModel()
+        val agent = createAgent {
+            model = fake
+            middleware { use(budgetMiddleware(maxTokens = 30)) }
+        }
+        agent.runScope {
+            model.ask("one")
+            model.ask("two")
+            assertFailsWith<BudgetExceededException> { model.ask("three") }
+        }
+        assertEquals(2, fake.requests.size)
+    }
+
+    @Test
+    fun `budget middleware stops a scope whose model call asks for tools past the budget`() = runTest {
+        val fake = FakeModel { _ ->
+            ModelResponse(
+                Message.Assistant("", listOf(ToolCall("w1", "write", buildJsonObject { put("id", "1") }))),
+                Usage(10, 10),
+                FinishReason.ToolCalls,
+            )
+        }
+        val agent = createAgent {
+            model = fake
+            middleware { use(budgetMiddleware(maxTokens = 15)) }
+        }
+        assertFailsWith<BudgetExceededException> { agent.runScope { model.ask("one") } }
+        assertEquals(1, fake.requests.size)
     }
 
     @Test

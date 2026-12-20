@@ -12,8 +12,9 @@ import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.Usage
 
 /**
- * Middleware enforcing a soft per-run token/cost ceiling; may overshoot by one model call. For a ceiling shared by
- * several runs, use [dev.ryvn.kait.withBudget]. The returned middleware's class is internal, so these parameters are
+ * Middleware enforcing a soft per-run token/cost ceiling; may overshoot by one model call. It checks before each model
+ * call and after one that asks for tools, in the agent loop and on the managed model port of a run scope alike. For a
+ * ceiling shared by several runs, use [dev.ryvn.kait.withBudget]. The returned middleware's class is internal, so these parameters are
  * the only way to configure it.
  */
 public fun <C> budgetMiddleware(
@@ -63,7 +64,8 @@ internal class BudgetMiddleware<C>(
         return state
     }
 
-    private fun checkBudget(usage: Usage) {
+    /** Throws [BudgetExceededException] when [usage] reached a limit; a run scope's managed model port calls it too. */
+    fun checkBudget(usage: Usage) {
         val cost = pricing?.cost(usage)
         val tokensReached = maxTokens != null && usage.totalTokens >= maxTokens
         val costReached = maxCost != null && cost != null && cost >= maxCost

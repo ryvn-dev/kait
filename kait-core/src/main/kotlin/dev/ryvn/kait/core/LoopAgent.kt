@@ -60,6 +60,7 @@ import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.canonicalArgumentsHash
 import dev.ryvn.kait.ToolPort
 import dev.ryvn.kait.ToolRestriction
 import dev.ryvn.kait.ToolResult
@@ -287,9 +288,12 @@ internal class LoopAgent<C>(
         fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
         val step = java.util.concurrent.atomic.AtomicInteger(0)
         val offered = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
+        val operationIds = OperationIds()
+        val budgets = middleware.filterIsInstance<BudgetMiddleware<*>>()
         val scope = LoopRunScope<C>(
             runId = id,
             model = managedModelPort { portRequest ->
+                for (budget in budgets) budget.checkBudget(scopeUsage())
                 val messages = portRequest.messages
                 val request = ModelRequest(
                     model = model,
@@ -306,15 +310,21 @@ internal class LoopAgent<C>(
                     offered.merge(request.step, shown) { current, next -> current intersect next }
                 }
                 usage.updateAndGet { it + (providerUsage ?: response.usage ?: Usage()) }
+                if (response.message.toolCalls.isNotEmpty()) {
+                    for (budget in budgets) budget.checkBudget(scopeUsage())
+                }
                 response
             },
             tools = managedToolPort(toolSpecs) { call, callStep, index ->
+                val operationId = operationIdFor(id, callStep, index)
+                operationIds.claim(operationId, call)
                 executeTool(
                     call,
                     context,
                     emit = null,
                     visibleTools = offered[callStep] ?: toolsByName.keys,
-                    operationId = operationIdFor(id, callStep, index),
+                    operationId = operationId,
+                    throwErrors = false,
                     recordInterrupted = true,
                 )
             },
@@ -1667,3 +1677,23 @@ internal fun isFatal(error: Throwable): Boolean =
     (error is VirtualMachineError && error !is StackOverflowError) ||
         error is LinkageError ||
         error.javaClass.name == "java.lang.ThreadDeath"
+
+/** Remembers which call each operation id of one run scope named, so one id never covers two different calls. */
+internal class OperationIds {
+    private val calls = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+
+    fun claim(operationId: String, call: ToolCall) {
+        val fingerprint = call.name to canonicalArgumentsHash(call.arguments)
+        val previous = calls.putIfAbsent(operationId, fingerprint) ?: return
+        if (previous != fingerprint) {
+            throw KaitConfigurationException(
+                "KAIT-E215",
+                "Operation id '$operationId' was already used in this run scope for a different call " +
+                    "(tool '${previous.first}'), so tool '${call.name}' was not executed: the id is a write's " +
+                    "idempotency key, and reusing it would make the second write look like a retry of the " +
+                    "first. Give each tool call its own step and index; repeat a step and index only to " +
+                    "repeat the same call.",
+            )
+        }
+    }
+}
