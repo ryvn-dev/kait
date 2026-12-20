@@ -23,16 +23,21 @@ test file, so the ledger never claims coverage the tree does not have.
 
 Sections B, C and D share `kait-core/src/test` (509 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 36 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1134 `@Test`
+adds 50 tests, of which the PostgreSQL ones only run when
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1148 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
 
 ## What is proved where
 
-- A: every `KaitException` carries a stable code in its band and its
-  message starts with that code once; unknown content parts round-trip
+- A: the 17 exception classes `ErrorCodesTest` lists carry a stable
+  code in their band, and their messages start with that code once;
+  the other 7 `KaitException` subclasses
+  (`ConversationVersionConflictException`, `ExecutionConflictException`,
+  `DurableStepFailedException`, `RunEventGapException`,
+  `RunStartConflictException`, `RunCancelledException`,
+  `RunCapacityException`) are not in that list; unknown content parts round-trip
   and malformed envelopes fail loudly; the canonical argument hash is
   key-order independent; an approval permits only its exact binding
   (run, step, tool, hash, principal, tenant, domain version) before
@@ -80,7 +85,16 @@ behaviour coverage, not scenario closure.
   of any shape is rethrown; a step reconciled by hand in the
   documented shapes resumes; a store failure while recording a
   failure keeps the block's failure; execution-store changes are compare-and-set on the
-  run version; tenant context alone does not namespace history —
+  run version. The JDBC stores pass their contracts on PostgreSQL under
+  read committed, repeatable read and serializable, where a database
+  abort for contention becomes the same version conflict, and on
+  SQLite with a held lock; the JDBC store refuses to decide an
+  approval of a finished run; `createSchema()` refuses tables of
+  another shape or schema version with KAIT-E217; two JVMs racing one
+  durable step get one effect per run, and a step killed mid-block
+  stays Started and is not run again (`TwoProcessTest`, which also
+  records that a plain run-scope tool call runs in both JVMs and again
+  after a kill). Tenant context alone does not namespace history —
   namespaced conversation ids do (see
   [production.md](production.md)).
 - E: guardrails trip before any model call on input and never leak
@@ -100,8 +114,9 @@ behaviour coverage, not scenario closure.
   documented error table matches the route mapping; only a full
   registry answers 503 `run_capacity`, and a custom route can address
   an anonymous run; the JSON response carries the id of the run that
-  answered; every SSE event payload and the chat request JSON
-  are pinned byte for byte.
+  answered; the token, tool, custom and completed SSE events and the
+  chat request JSON are pinned byte for byte, and the error body is
+  pinned as `KaitErrorResponse` JSON but not as an SSE `error` event.
 - H: a server's `readOnlyHint` never makes a tool read-only;
   undeclared imported tools are write-gated and deny by default;
   nested schemas survive import and export; a tool removed on the
@@ -133,9 +148,18 @@ becomes a fix; the test flips when the behaviour changes.
   approval bindings carry the tenant, but nothing namespaces history,
   run ids or idempotency keys automatically. See the tenant note in
   [production.md](production.md).
-- Disabled acceptance tests: managed child runs, observing a run
-  by id, and run-end hooks told `Completed` before the history commit. See
-  [acceptance-scenarios.md](acceptance-scenarios.md).
+- Disabled acceptance tests: managed child runs, the only one left.
+  See [acceptance-scenarios.md](acceptance-scenarios.md).
+- Repeated writes: the suite records that a write runs again under a
+  transient retry policy (`UnknownWriteOutcomeTest`), on a second
+  stream request (`RunObservationTest`), in two concurrent turns
+  (`ConcurrentConversationTurns`) and for a plain tool call in a
+  store-backed run scope after a restart or from two JVMs
+  (`TwoProcessTest`). See
+  [When a write can run twice](production.md#when-a-write-can-run-twice).
+- No test in any gate talks to a real provider, a real MCP server or a
+  real Koog executor, or makes HTTP calls outside Ktor's test host and
+  mock engine.
 - PostgreSQL store contracts are assumption-skipped without
   `KAIT_TEST_POSTGRES_URL`; the release gate runs them in Docker
   (RELEASING.md), so a green local run does not prove them.
