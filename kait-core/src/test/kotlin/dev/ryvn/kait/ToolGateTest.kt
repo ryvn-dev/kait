@@ -168,14 +168,23 @@ class ToolGateTest {
     fun `a throwing restriction denies the call and the tool never runs`() = runTest {
         val model = callThenReply("delete")
         var runs = 0
+        val failure = IllegalStateException("jdbc:postgresql://10.0.0.7/audit refused the connection")
+        val rejected = mutableListOf<KaitException>()
         val agent = createAgent {
             this.model = model
-            restrictTools("audit") { _, _ -> throw IllegalStateException("audit service down") }
+            restrictTools("audit") { _, _ -> throw failure }
             tools {
                 writeTool<CityInput>("delete", "Delete", allow = { _, _ -> ToolDecision.Allow }) { _, _ ->
                     runs++
                     "deleted"
                 }
+            }
+            middleware {
+                use(object : AgentMiddleware<Unit> {
+                    override suspend fun onToolRejected(request: ToolCallRequest, error: KaitException, context: Unit) {
+                        rejected += error
+                    }
+                })
             }
         }
         assertEquals("Done.", agent.invoke("go").text)
@@ -183,13 +192,16 @@ class ToolGateTest {
         assertEquals(
             Message.ToolOutput(
                 "call_1",
-                "Error: tool call denied: restriction 'audit' failed (audit service down); " +
-                    "restrictions fail closed",
+                "Error: tool call denied: restriction 'audit' failed; restrictions fail closed",
                 isError = true,
                 toolName = "delete",
             ),
             lastToolResult(model),
         )
+        val denied = assertIs<ToolDeniedException>(rejected.single())
+        assertTrue(denied.cause === failure, "the listener gets the restriction failure as the cause")
+        assertEquals("audit", denied.restriction)
+        assertEquals("restriction 'audit' failed; restrictions fail closed", denied.reason)
     }
 
     @Test

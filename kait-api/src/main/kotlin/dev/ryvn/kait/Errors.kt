@@ -226,16 +226,18 @@ public class KaitConfigurationException(
 ) : KaitException(message, cause, RunOutcome.ConfigurationError, code)
 
 /**
- * Tool call denied at the gate and not executed (KAIT-E114). When an `allow` check threw, [reason] is a fixed text
- * the model may see and the exception is the [cause], for listeners and logs only.
+ * Tool call denied at the gate and not executed (KAIT-E114). When an `allow` check or a restriction threw, [reason]
+ * is a fixed text the model may see and the exception is the [cause], for listeners and logs only; a runtime built on
+ * `kait-api` passes it to the four-argument constructor.
  */
-public class ToolDeniedException internal constructor(
+public class ToolDeniedException(
     /** Name of the tool involved in this failure. */
     public val toolName: String,
     /** Human-readable reason naming the fix or the denial cause. */
     public val reason: String,
     /** Name of the restriction that denied the call, or null for the tool allow check. */
     public val restriction: String?,
+    /** Failure of the check that denied the call, for listeners and logs; never shown to the model. */
     cause: Throwable?,
 ) : KaitException(
     "Tool '$toolName' was denied: $reason. The tool was not executed; " +

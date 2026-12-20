@@ -1233,6 +1233,7 @@ public final class dev/ryvn/kait/ToolDecision$Deny : dev/ryvn/kait/ToolDecision 
 public final class dev/ryvn/kait/ToolDeniedException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public final fun getReason ()Ljava/lang/String;
 	public final fun getRestriction ()Ljava/lang/String;
 	public final fun getToolName ()Ljava/lang/String;

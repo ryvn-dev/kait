@@ -1327,10 +1327,8 @@ internal class LoopAgent<C>(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ToolDecision.Deny(
-                    "restriction '${restriction.name}' failed " +
-                        "(${e.message ?: e.javaClass.simpleName}); restrictions fail closed",
-                )
+                val reason = "restriction '${restriction.name}' failed; restrictions fail closed"
+                return GateDenial(ToolDeniedException(gated.name, reason, restriction.name, e))
             }
             if (decision is ToolDecision.Deny) {
                 return GateDenial(ToolDeniedException(gated.name, decision.reason, restriction.name))
