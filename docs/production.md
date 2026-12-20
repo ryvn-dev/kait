@@ -365,6 +365,9 @@ never see blocked text, set `streamOnlyAcceptedText = true`: text is
 held until the check passes, so a blocked answer sends no `Token`.
 Exception messages name the
 guardrail and your reason, never the checked text.
+A model call that a tool or middleware makes with `KaitRun.callModel`
+skips every `wrapModelCall` middleware, so the guardrails, listeners
+and `budgetMiddleware`'s pre-call check never see it.
 
 ### Tool timeouts, output limits, and write checks
 

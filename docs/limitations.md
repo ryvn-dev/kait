@@ -93,6 +93,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   the caller sees it only with an `InterruptedWriteRecorder` in its
   coroutine context; without one the port just rethrows the
   cancellation (`PortCancellationTest`).
+- A model call that a tool or middleware makes with
+  `KaitRun.callModel` skips every `wrapModelCall` middleware, so the
+  guardrails, listeners and `budgetMiddleware`'s pre-call check never
+  see it (`CallModelBypassTest`).
 - There are no runtime-owned child runs and no ownership policy for
   them; only child work the caller starts and owns is cancelled with
   its parent (`ChildRunCancellationTest`).

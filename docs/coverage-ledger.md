@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 58 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 82 |
 
-Sections B, C and D share `kait-core/src/test` (573 tests)
+Sections B, C and D share `kait-core/src/test` (574 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1228 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1229 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -124,7 +124,8 @@ behaviour coverage, not scenario closure.
   its listener boundaries and ordered events arrive; listener failures do not change the run unless
   mandatory; listener records carry their run id and each tool call's
   outcome; summarization keeps tool pairs together; middleware model
-  calls are metered like loop calls.
+  calls are metered like loop calls, and a tool's `KaitRun.callModel`
+  call is metered but skips `wrapModelCall` (`CallModelBypassTest`).
 - F: request shapes for both API modes; mid-stream failure throws a
   typed provider error; error bodies are redacted and bounded; an
   in-body string error code is not a status, a deterministic one is
