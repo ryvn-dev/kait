@@ -101,6 +101,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -304,6 +306,7 @@ internal class LoopAgent<C>(
         val offered = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
         val operationIds = OperationIds()
         val coroutines = ScopeCoroutines(id)
+        val durable = executionStore?.let { DurableRunState(it, id) }
         val hooks = object : ScopeHooks {
             override suspend fun <R> run(block: suspend () -> R): R = scopeRun(context, step, ::scopeUsage, block)
         }
@@ -325,11 +328,13 @@ internal class LoopAgent<C>(
                     operationId = operationId,
                     throwErrors = false,
                     recordInterrupted = true,
+                    refuseUndeclaredWrite = durable != null &&
+                        currentCoroutineContext()[DurableStepElement]?.state !== durable,
                 )
             },
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,
-            durable = executionStore?.let { DurableRunState(it, id) },
+            durable = durable,
             approvalCalls = ApprovalCalls(clock) { call, beforeRun ->
                 executeTool(
                     call, context, emit = null, visibleTools = toolsByName.keys,
@@ -1235,6 +1240,7 @@ internal class LoopAgent<C>(
         throwErrors: Boolean = throwOnToolError,
         beforeRun: (suspend (ToolCallRequest) -> ToolResult?)? = null,
         recordInterrupted: Boolean = false,
+        refuseUndeclaredWrite: Boolean = false,
     ): ToolResult {
         if (call.argumentsError != null) {
             return toolError(
@@ -1370,6 +1376,9 @@ internal class LoopAgent<C>(
                     )
                 }
                 is GateApproval -> gate
+            }
+            if (refuseUndeclaredWrite && tool.writes && approval.request.declaredIdempotencyKey == null) {
+                throw undeclaredWriteKey(call.name, operationId)
             }
             beforeRun?.invoke(approval.request)?.let { return finishTool(call, emit, it) }
             approved = approval
@@ -1651,7 +1660,7 @@ internal class LoopRunScope<C>(
             )
         }
         val result = try {
-            block()
+            withContext(DurableStepElement(state)) { block() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -1983,6 +1992,21 @@ private fun notExecuted(toolCalls: List<ToolCall>): List<Message.ToolOutput> = t
 
 internal fun operationIdFor(runId: String, step: Int, index: Int): String =
     "$runId:$step:$index"
+
+/** Marks the coroutines of a durable step of the run scope that holds [state]. */
+internal class DurableStepElement(val state: DurableRunState) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<DurableStepElement>
+}
+
+private fun undeclaredWriteKey(toolName: String, operationId: String): KaitConfigurationException =
+    KaitConfigurationException(
+        "KAIT-E218",
+        "Write tool '$toolName' was called through the tool port of a run scope with an execution store, outside " +
+            "durableStep and with no declared idempotency key, so it was not executed: its key would be the " +
+            "operation id '$operationId', and a resumed run can name a different write at that step and index, " +
+            "which a system that deduplicates on the key would answer with the earlier write's result. To fix it, " +
+            "declare idempotencyKey on the write tool or call it inside durableStep.",
+    )
 
 /**
  * Errors the run must not turn into a tool result: the JVM is out of memory or broken, or a class failed to link.

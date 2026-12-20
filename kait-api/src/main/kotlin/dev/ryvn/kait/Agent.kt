@@ -388,6 +388,8 @@ public abstract class Agent<C> {
     /**
      * Experimental: run scope backed by [executionStore] under the stable
      * [runId], so [KaitRunScope.durableStep] can resume across processes; [events] as in the overload above.
+     * Its tool port refuses a write tool that declares no idempotency key when called outside a durable step
+     * (KAIT-E218), since a resumed run could reuse its `runId:step:index` key for a different write.
      */
     @ExperimentalKaitApi
     public abstract suspend fun <T> runScope(

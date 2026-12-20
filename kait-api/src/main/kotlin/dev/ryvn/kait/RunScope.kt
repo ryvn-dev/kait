@@ -83,7 +83,10 @@ public abstract class KaitRunScope<C> {
      * KAIT-E132 and leaves the step started, since its effect may have happened.
      * A recorded result that is not `{"v":1,"result":<value>}` with a value
      * [serializer] decodes throws KAIT-E132 without running [block]. Requires a
-     * scope opened with an execution store and a stable run id.
+     * scope opened with an execution store and a stable run id. A write tool with
+     * no declared idempotency key may be called through [tools] only in here; its
+     * key stays `runId:step:index`, so a rerun under a new [version] or another
+     * step id at the same step and index reuses an earlier write's key.
      */
     @ExperimentalKaitApi
     public abstract suspend fun <T> durableStep(

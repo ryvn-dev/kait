@@ -82,11 +82,10 @@ abstract class TwoProcessTest {
     }
 
     @Test
-    fun `current behaviour - two processes calling a write tool in a store-backed run scope both run it with one key`() {
+    fun `two processes calling a write tool with no declared key in a store-backed run scope are both refused before it runs`() {
         race(TwoProcessMode.Tool).forEach { (runId, effects, outcomes) ->
-            assertEquals(2, effects.size, "effects of $runId")
-            assertEquals(1, effects.distinct().size, "keys of $runId: $effects")
-            assertEquals(listOf("ok", "ok"), outcomes, "outcomes of $runId")
+            assertEquals(emptyList<String>(), effects, "effects of $runId")
+            assertEquals(listOf("KAIT-E218", "KAIT-E218"), outcomes, "outcomes of $runId")
         }
     }
 
@@ -97,7 +96,7 @@ abstract class TwoProcessTest {
         assertIs<StepRecord.Started>(step)
 
         val resumed = assertFailsWith<ExecutionConflictException> {
-            runBlocking { bookOnce(resumingAgent(), newStore(), runId, toolCall = false) { tables.effect(runId, "resumer", "durable") } }
+            runBlocking { bookOnce(resumingAgent(), newStore(), runId, toolName = null) { tables.effect(runId, "resumer", "durable") } }
         }
 
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, resumed.reason)
@@ -105,14 +104,14 @@ abstract class TwoProcessTest {
     }
 
     @Test
-    fun `current behaviour - a process killed after a plain write tool call leaves no record and a resuming process runs the tool again`() {
-        val runId = killAfterEffect(TwoProcessMode.HangTool)
+    fun `current behaviour - a process killed after a plain keyed write tool call leaves no record and a resuming process runs the tool again`() {
+        val runId = killAfterEffect(TwoProcessMode.HangKeyedTool)
 
-        runBlocking { bookOnce(resumingAgent(), newStore(), runId, toolCall = true) {} }
+        runBlocking { bookOnce(resumingAgent(), newStore(), runId, toolName = "book_keyed") {} }
 
         val effects = tables.effects(runId)
         assertEquals(2, effects.size, "effects: $effects")
-        assertEquals(1, effects.distinct().size, "keys: $effects")
+        assertEquals(listOf("booking:$runId"), effects.distinct(), "keys: $effects")
     }
 
     private data class RunResult(val runId: String, val effects: List<String>, val outcomes: List<String>)

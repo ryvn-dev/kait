@@ -22,12 +22,12 @@ import javax.sql.DataSource
 internal data class Booking(val room: String)
 
 /** What each process does per run; the hanging modes record their effect and then block until they are killed. */
-internal enum class TwoProcessMode(val toolCall: Boolean, val hangs: Boolean, val createsRuns: Boolean) {
-    Durable(toolCall = false, hangs = false, createsRuns = false),
-    Create(toolCall = false, hangs = false, createsRuns = true),
-    Tool(toolCall = true, hangs = false, createsRuns = true),
-    HangDurable(toolCall = false, hangs = true, createsRuns = true),
-    HangTool(toolCall = true, hangs = true, createsRuns = true),
+internal enum class TwoProcessMode(val toolName: String?, val hangs: Boolean, val createsRuns: Boolean) {
+    Durable(toolName = null, hangs = false, createsRuns = false),
+    Create(toolName = null, hangs = false, createsRuns = true),
+    Tool(toolName = "book", hangs = false, createsRuns = true),
+    HangDurable(toolName = null, hangs = true, createsRuns = true),
+    HangKeyedTool(toolName = "book_keyed", hangs = true, createsRuns = true),
 }
 
 /** The test's own tables next to the store's: one row per effect, per process at the barrier, and per outcome. */
@@ -95,7 +95,10 @@ internal fun twoProcessSource(dialect: JdbcDialect, sqliteFile: String): DataSou
     JdbcDialect.PostgreSql -> PostgresTestDatabase.dataSource()
 }
 
-/** An agent whose one write tool, `book`, records an effect under the idempotency key Kait passes it. */
+/**
+ * An agent whose write tools record an effect under the idempotency key Kait passes them: `book` declares no key,
+ * `book_keyed` declares `booking:<room>`.
+ */
 internal fun bookingAgent(onBook: (room: String, key: String) -> Unit): SimpleAgent = createAgent {
     model = FakeModel(emptyList())
     maxRetries = 0
@@ -104,14 +107,22 @@ internal fun bookingAgent(onBook: (room: String, key: String) -> Unit): SimpleAg
             onBook(booking.room, key)
             "booked"
         }
+        writeTool<Booking>(
+            "book_keyed", "Book a room under its own key",
+            allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = { booking, _ -> "booking:${booking.room}" },
+        ) { booking: Booking, _: Unit, key: String ->
+            onBook(booking.room, key)
+            "booked"
+        }
     }
 }
 
-/** One booking in the run scope of [runId]: a plain tool call, or the same effect inside `durableStep("book", 1)`. */
-internal suspend fun bookOnce(agent: SimpleAgent, store: ExecutionStore, runId: String, toolCall: Boolean, durableEffect: () -> Unit): String =
+/** One booking in the run scope of [runId]: a plain call of tool [toolName], or without one an effect inside `durableStep("book", 1)`. */
+internal suspend fun bookOnce(agent: SimpleAgent, store: ExecutionStore, runId: String, toolName: String?, durableEffect: () -> Unit): String =
     agent.runScope(store, runId) {
-        if (toolCall) {
-            tools.call(ToolCall("c0", "book", buildJsonObject { put("room", runId) }), 0, 0).outcome.name
+        if (toolName != null) {
+            tools.call(ToolCall("c0", toolName, buildJsonObject { put("room", runId) }), 0, 0).outcome.name
         } else {
             durableStep<String>("book", 1) {
                 durableEffect()
@@ -147,7 +158,7 @@ object TwoProcessChild {
                 val runId = "${mode.name}-$index"
                 if (!mode.hangs) tables.barrier(runId, proc)
                 val outcome = try {
-                    bookOnce(agent, store, runId, mode.toolCall) {
+                    bookOnce(agent, store, runId, mode.toolName) {
                         tables.effect(runId, proc, "durable")
                         hang()
                     }

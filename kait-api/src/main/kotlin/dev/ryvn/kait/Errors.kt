@@ -218,7 +218,8 @@ public class AnswerRejectedException(
  * outside it), KAIT-E207 and E209 to E214 and E216 for setup rejected before it
  * runs (schema root, tool retry without a key, history without a checkpointer, external write without allow, unsendable
  * content part, tool name, retry settings, agent builder settings), KAIT-E215 for a run scope operation id reused
- * for a different call, and KAIT-E132 for a durable step whose recorded result cannot be read or whose result cannot be
+ * for a different call, KAIT-E218 for a write with no declared idempotency key called outside a durable step through
+ * the tool port of a run scope with an execution store, and KAIT-E132 for a durable step whose recorded result cannot be read or whose result cannot be
  * encoded. See the error table in DESIGN.md.
  */
 public class KaitConfigurationException(

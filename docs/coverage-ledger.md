@@ -16,15 +16,15 @@ test file, so the ledger never claims coverage the tree does not have.
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 115 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 74 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 84 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 42 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 90 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 44 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 58 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 82 |
 
-Sections B, C and D share `kait-core/src/test` (561 tests)
+Sections B, C and D share `kait-core/src/test` (573 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1212 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1228 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -83,7 +83,9 @@ behaviour coverage, not scenario closure.
   reports a write that crashed, timed out or was cancelled as unknown;
   a run scope's tool port refuses a tool the run did not offer, returns
   error results whatever `throwOnToolError` says, rejects an operation
-  id reused for another call (KAIT-E215), and is capped by
+  id reused for another call (KAIT-E215), with an execution store
+  refuses a write with no declared key outside `durableStep` before it
+  runs, in one process and from two JVMs (KAIT-E218), and is capped by
   `budgetMiddleware`. A keyed write retries with its key and ends
   unknown; a write that throws an `Error` is unknown; argument decode
   errors are never retried; a call over the tool-call limit is
@@ -108,8 +110,8 @@ behaviour coverage, not scenario closure.
   another shape or schema version with KAIT-E217; two JVMs racing one
   durable step get one effect per run, and a step killed mid-block
   stays Started and is not run again (`TwoProcessTest`, which also
-  records that a plain run-scope tool call runs in both JVMs and again
-  after a kill). Tenant context alone does not namespace history —
+  records that a plain run-scope call of a write with a declared key
+  runs again after a kill). Tenant context alone does not namespace history —
   namespaced conversation ids do (see
   [production.md](production.md)).
 - E: guardrails trip before any model call on input and never leak
@@ -174,9 +176,11 @@ becomes a fix; the test flips when the behaviour changes.
 - Repeated writes: the suite records that a write runs again under a
   transient retry policy (`UnknownWriteOutcomeTest`), on a second
   stream request (`RunObservationTest`), in two concurrent turns
-  (`ConcurrentConversationTurns`) and for a plain tool call in a
-  store-backed run scope after a restart or from two JVMs
-  (`TwoProcessTest`). See
+  (`ConcurrentConversationTurns`) and for a plain call of a keyed
+  write in a store-backed run scope after a restart (`TwoProcessTest`);
+  and that a write's key repeats after a restart in two cases Kait
+  does not refuse, a `durableStep` rerun under a new version and a
+  declared key reused for other arguments (`ResumedOperationIdTest`). See
   [When a write can run twice](production.md#when-a-write-can-run-twice).
 - No test in any gate talks to a real provider, a real MCP server or a
   real Koog executor: they use `FakeModel`, Ktor's test host and mock
