@@ -52,9 +52,10 @@ that `runId` — use a new one for a corrected proposal), and a pay step left
 
 Decision notes: `runId` is the identity of the whole payout — reuse it to
 resume, never for a different payout. The payment service receives
-`<runId>:pay@1` as its idempotency key, because a crash after paying but before
+`payout:<invoiceId>` as its idempotency key, derived from the approved draft, so
+it can pay an invoice once even across run ids. A crash after paying but before
 recording the result leaves the step's outcome unknown: Kait refuses to run
-it again (`KAIT-E126`), and reconciliation goes through that key. Approval
+it again (`KAIT-E126`), and reconciliation asks the payment service by that key. Approval
 expiry is read from an injected `Clock`, so tests advance time instead of
 sleeping. The execution store, `durableStep`, and `callAfterApproval` are experimental
 (`@ExperimentalKaitApi`) and `kait-store-jdbc` is unpublished for the alpha;

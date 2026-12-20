@@ -80,6 +80,7 @@ class DurableApprovalTest {
             .execute("run-1", principal = "alice", tenant = "acme", domainVersion = "v1")
 
         assertTrue(paid is PayoutOutcome.Paid, "$paid")
+        assertEquals("payout:invoice-42", paid.receipt.idempotencyKey)
         assertEquals(paid, resumed)
         assertEquals(1, payouts.paidCount)
         assertEquals(0, afterRestartPayouts.paidCount)
