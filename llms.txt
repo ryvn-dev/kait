@@ -1,9 +1,15 @@
-# Kait — Kotlin AI Toolkit
+# Kait
 
-> Kait (pronounced "kite") — build agents at the speed of thought,
-> in Kotlin. It makes Kotlin feel like it naturally gained AI
-> ability: ordinary Kotlin on top, agent runtime
-> underneath. Use intelligence where uncertainty exists; use
+> Kait (the Kotlin AI Toolkit, pronounced "kite").
+> Build agents that humans and coding agents can reason about. Kait
+> is a pragmatic, verification-native agent runtime for Kotlin:
+> ordinary Kotlin on top, and underneath a runtime that keeps
+> execution predictable, guarantees explicit and correctness
+> checkable. Verification-native is a design condition, not a claim
+> of formal verification: nothing has been model-checked or proven
+> yet, and every guarantee names an enforcement boundary and a
+> verification boundary (tests today).
+> Use intelligence where uncertainty exists; use
 > software everywhere else. Calm Technology (quiet by default,
 > explicit at risk), Agent Experience (even the weakest coding
 > agent gets a customised agent right; correctness by

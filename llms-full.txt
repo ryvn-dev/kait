@@ -1,6 +1,15 @@
-# Kait — Kotlin AI Toolkit
+# Kait
 
-> Kait (pronounced "kite") is a lightweight, Kotlin-native agent
+> Kait (the Kotlin AI Toolkit, pronounced "kite").
+> Build agents that humans and coding agents can reason about. Kait
+> is a pragmatic, verification-native agent runtime for Kotlin:
+> ordinary Kotlin on top, and underneath a runtime that keeps
+> execution predictable, guarantees explicit and correctness
+> checkable. Verification-native is a design condition, not a claim
+> of formal verification: nothing has been model-checked or proven
+> yet, and every guarantee names an enforcement boundary and a
+> verification boundary (tests today).
+> It is a lightweight, Kotlin-native agent
 > toolkit for JVM backends, designed for developers and coding
 > agents: correctness by construction, simplicity by default,
 > quiet by default and explicit at risk. Ordinary Kotlin on top,
@@ -241,8 +250,8 @@ ready-made strategies beyond the built-in loop, recipe registry,
 task-oriented coding-agent skills, capability manifest of absent
 features, labs research implementations. Do not generate code
 using doctor, Nursery, recipes, strategy, skill, or middleware-role
-APIs; they do not exist yet. Positioning: build agents at the
-speed of thought, in Kotlin. Product metric: Time to First Correct
+APIs; they do not exist yet. Positioning: a pragmatic,
+verification-native agent runtime for Kotlin. Product metric: Time to First Correct
 Agent — a hypothesis being measured (booking-agent AX benchmark,
 five cumulative stages, competitors with full official tooling),
 not a comparative claim. The three philosophies stand — Calm

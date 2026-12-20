@@ -8,8 +8,13 @@ decision record for maintainers.
 
 ## 1. Positioning
 
-One sentence: **Kait — build agents at the speed of thought, in
-Kotlin.** A lightweight, Kotlin-native agent toolkit designed for
+One sentence: **Build agents that humans and coding agents can
+reason about.** Kait is a pragmatic, verification-native agent
+runtime for Kotlin: every guarantee must have an enforcement
+boundary and a verification boundary, and verification-native is
+a design condition, not a claim of formal verification (positioning
+set 2026-12-21; it replaces "build agents at the speed of thought").
+A lightweight, Kotlin-native agent toolkit designed for
 developers and coding agents — correctness by construction, simplicity
 by default. The core product metric is Time to First Correct Agent:
 natural-language requirement to first executable agent passing its
@@ -872,11 +877,10 @@ compiled kait-core classes jar measures about 366 KB
 (2026-12-19), so the figure is removed until a measured budget
 replaces it. Core stays reflection-free and native-image friendly.
 
-Repository description (design decision 2026-12-18, to
-apply on GitHub): "Kait — Kotlin AI Toolkit. Build custom LLM
-agents in Kotlin that even the weakest coding agent gets right:
-typed tools, structured output, middleware, streaming. Correctness
-by construction, calm defaults, near-zero overhead." (design
+Repository description (design decision 2026-12-21, applied on
+GitHub): "A Kotlin-native AI agent runtime designed for humans and
+coding agents. Composable primitives, safe defaults, and verifiable
+execution." (design
 decision 2026-12-18: no LangChain mention in the description; comparison
 belongs in the README); topics:
 kotlin, ai-agent, llm, ktor, chatbot, structured-output,

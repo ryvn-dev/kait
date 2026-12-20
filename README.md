@@ -1,33 +1,57 @@
-# Kait — Kotlin AI Toolkit
+# Kait
 
-*Pronounced "kite".*
+*Kait is the Kotlin AI Toolkit. Pronounced "kite".*
 
-**Kait — build agents at the speed of thought, in Kotlin.**
+**Build agents that humans and coding agents can reason about.**
 
-Kait makes Kotlin feel like it naturally gained AI ability.
+Kait is a pragmatic, verification-native agent runtime for Kotlin.
 You write ordinary Kotlin — coroutines, `Flow`, DSLs, data classes —
-and the agent runtime runs underneath it. The programming model is
+and the runtime underneath keeps execution predictable, guarantees
+explicit, and correctness checkable. The programming model is
 Kotlin; the execution model is Kait's problem, not yours.
 
-Kait's philosophy is unchanged — **Calm Technology, Agent
-Experience, and thinking-order writing** (below). "Speed of
-thought" is their expression, and the metric that measures them is
-**Time to First Correct Agent**:
-from a natural-language requirement to the first executable agent
-that passes its behaviour tests — measured in time and repair
-rounds, not lines of code. Ten lines a coding agent keeps getting
-wrong cost more than thirty it gets right first time. That is a
-hypothesis Kait is built to test, not a result it claims: whether
-coding agents actually reach a correct agent faster with Kait than
-with other frameworks is being measured, not asserted (see
-Roadmap).
+**Build freely. Verify by design.**
 
 > Use intelligence where uncertainty exists. Use software
 > everywhere else.
 
-Kait is a lightweight agent toolkit for Kotlin backends, designed
-for developers and the coding agents who increasingly write their
-code. Three ideas shape it:
+### What verification-native means
+
+It does not mean Kait is formally verified. Nothing in Kait has
+been model-checked or proven yet, and this page will name the
+property, the method and the limits on the day something is.
+
+It means verifiability is a design condition, not an add-on:
+
+- **Execution state is precise.** A tool call the model proposes,
+  the check that allows it, the moment it starts, and whether its
+  outcome is confirmed or unknown are distinct states with defined
+  meaning, not booleans scattered through middleware.
+- **State transitions can be analysed.** Retry, cancellation,
+  budgets, approval and recovery follow rules that can be checked
+  against a model of the runtime contract, without turning your
+  agent into a graph.
+- **Verification constrains real execution.** A guarantee counts
+  only where the runtime boundary that enforces it cannot be
+  walked around. If a host bypasses the tool gate, Kait stops
+  claiming the guarantee for that path.
+
+One rule decides what Kait may claim:
+
+> Every guarantee must have an enforcement boundary and a
+> verification boundary.
+
+For every guarantee in this repository the enforcement boundary is
+named in the docs, and today the verification boundary is tests
+(see the [coverage ledger](docs/coverage-ledger.md)). Strategies stay ordinary
+Kotlin: ReAct, search and multi-agent code are yours to write;
+what Kait manages is that, whatever strategy you choose, its
+execution can be constrained, observed, reproduced and checked.
+
+### Three ideas shape it
+
+Kait is designed for developers and the coding agents who
+increasingly write their code:
 
 - **Calm Technology — quiet by default, explicit at risk.** A read
   tool is one lambda. Nothing asks for your attention until a call
@@ -63,10 +87,10 @@ so far (see Why Kait?).
 > gate, structured output, streaming, middleware hooks,
 > dynamic system prompts, tool retry in the tool contract, typed
 > model refusals, error codes, and the agent manifest.
-> What is being measured next: Time to First Correct Agent —
-> whether coding agents build correct agents faster with this
-> surface, including across follow-up changes, than with other
-> frameworks given their full official tooling. See Roadmap.
+> Next, for 0.2: approval by a person in the main agent loop (pause,
+> save, resume), and the first model-checked execution contracts
+> for the tool gate and that approval. Neither exists yet. See
+> Roadmap.
 >
 > Kait is an independent project, not affiliated with LangChain.
 
@@ -1221,7 +1245,20 @@ agent manifest, in-memory checkpointer, OpenAI provider
 middleware, and a fake model for tests. Alpha, on Maven Central as
 `0.1.0-alpha.1`.
 
-Being measured before anything else is promised: Time to First
+Next, 0.2 (not shipped, nothing below exists yet): approval by a
+person in the main agent loop — pause, save, resume after a
+restart, with the approval bound to one call, one person and an
+expiry — built on one explicit state machine for a managed tool
+operation, and the first model-checked contracts for that state
+machine: an unauthorised write never reaches its handler, an
+approval never authorises a different call or the same call
+twice, a confirmed write is not run again on resume, and an
+unknown outcome is never retried automatically. Each result will
+be published with its bounds, its tool and what it does not
+cover, and tied to the Kotlin code by conformance tests. Publishing
+the JDBC store comes with it.
+
+Also being measured: Time to First
 Correct Agent — a booking-agent benchmark in five stages (mock
 search agent; parallel multi-source search with bounded
 concurrency; multi-turn date changes; confirmed, idempotent

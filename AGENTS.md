@@ -5,12 +5,19 @@ for integrating Kait into another project.
 
 ## What Kait is
 
-Build agents at the speed of thought, in Kotlin. A lightweight,
-Kotlin-native agent toolkit for JVM backends, designed for
+Build agents that humans and coding agents can reason about. Kait
+is a pragmatic, verification-native agent runtime for Kotlin:
+ordinary Kotlin on top, and underneath a runtime that keeps
+execution predictable, guarantees explicit and correctness
+checkable. Verification-native is a design condition, not a claim
+of formal verification: nothing has been model-checked or proven
+yet, and every guarantee names an enforcement boundary and a
+verification boundary (tests today).
+A lightweight, Kotlin-native toolkit for JVM backends, designed for
 developers and coding agents: correctness by construction,
 simplicity by default, quiet by default and explicit at risk.
 The three philosophies stand: Calm Technology, Agent Experience,
-thinking-order writing. Speed of thought expresses them; Time to
+thinking-order writing. Time to
 First Correct Agent (requirement to first passing agent, in time
 and repair rounds) measures them. TTFC is a hypothesis
 being measured, never a comparative claim in public text. Three
