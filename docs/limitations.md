@@ -130,6 +130,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 
 ## Tools and concurrency
 
+- Tool argument parsing is lenient about scalar types: a JSON number
+  or boolean sent for a string field reaches the handler as its text
+  form, and a numeric string sent for a number field is parsed, so
+  validate values that matter in the write tool's `allow` check
+  (`FakeModelFailureTextTest`).
 - Write tools requested in the same model step run one after another.
   A write declared `parallel = true` may overlap with other writes
   declared the same way (`ParallelToolEffectsTest`).

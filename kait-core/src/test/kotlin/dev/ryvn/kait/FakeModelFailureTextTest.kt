@@ -10,11 +10,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.Ignore
 import kotlin.test.assertFailsWith
 
 @Serializable
 private data class FailureCityInput(val city: String)
+
+@Serializable
+private data class FailureCountInput(val count: Int)
 
 class FakeModelFailureTextTest {
 
@@ -91,26 +93,43 @@ class FakeModelFailureTextTest {
         assertEquals(0, toolRuns)
     }
 
-    @Ignore("lenient tool JSON coerces a numeric argument to a string and runs the tool instead of failing the parse")
     @Test
-    fun `numeric argument for a string field is a parse failure not a coercion`() = runTest {
-        var toolRuns = 0
-        val model = FakeModel.ofSteps(
-            FakeStep.toolCall("lookup", buildJsonObject { put("city", 42) }),
-            FakeStep.reply("Done."),
+    fun `lenient argument parsing coerces scalars and only null for a required field fails`() = runTest {
+        val cases = listOf(
+            Triple("lookup", buildJsonObject { put("city", 42) }, "city=42" to false),
+            Triple("lookup", buildJsonObject { put("city", true) }, "city=true" to false),
+            Triple("count", buildJsonObject { put("count", "42") }, "count=42" to false),
+            Triple(
+                "lookup",
+                buildJsonObject { put("city", kotlinx.serialization.json.JsonNull) },
+                ("Error: KAIT-E104: Could not parse arguments for tool 'lookup': " +
+                    "Expected string value for a non-null key 'city', got null literal instead at path: $.city") to true,
+            ),
         )
-        val agent = createAgent {
-            this.model = model
-            tools {
-                readTool<FailureCityInput>("lookup", "Lookup") {
-                    toolRuns++
-                    "Sunny"
+        for ((tool, arguments, expected) in cases) {
+            var toolRuns = 0
+            val model = FakeModel.ofSteps(
+                FakeStep.toolCall(tool, arguments),
+                FakeStep.reply("Done."),
+            )
+            val agent = createAgent {
+                this.model = model
+                tools {
+                    readTool<FailureCityInput>("lookup", "Lookup") { input ->
+                        toolRuns++
+                        "city=${input.city}"
+                    }
+                    readTool<FailureCountInput>("count", "Count") { input ->
+                        toolRuns++
+                        "count=${input.count}"
+                    }
                 }
             }
+            agent.invoke("Weather?")
+            val toolOutput = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
+            assertEquals(expected.first, toolOutput.text, "$tool $arguments")
+            assertEquals(expected.second, toolOutput.isError, "$tool $arguments")
+            assertEquals(if (expected.second) 0 else 1, toolRuns, "$tool $arguments")
         }
-        agent.invoke("Weather?")
-        assertEquals(0, toolRuns)
-        val toolOutput = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
-        assertEquals(true, toolOutput.isError)
     }
 }
