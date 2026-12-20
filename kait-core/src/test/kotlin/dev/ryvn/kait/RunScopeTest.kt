@@ -201,6 +201,45 @@ class RunScopeTest {
         assertEquals(listOf("$scopeRunId:0:0", "$scopeRunId:0:0", "$scopeRunId:0:1"), keys)
     }
 
+    @Test fun `child scopes label calls with their own run id but key them by the root scope's operation ids`() = runTest {
+        val seen = mutableListOf<List<String>>()
+        var executions = 0
+        val agent = createAgent {
+            model = FakeModel.scripted()
+            tools {
+                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }) { input, _, key ->
+                    executions++
+                    "charged ${input.id} under $key"
+                }
+            }
+            middleware {
+                wrapToolCall { request, handler ->
+                    seen += listOf(request.runId, request.operationId, request.idempotencyKey)
+                    handler(request)
+                }
+            }
+        }
+        val a = buildJsonObject { put("id", "a") }
+        val b = buildJsonObject { put("id", "b") }
+        agent.runScope {
+            val root = runId
+            val first = childScope { runId.also { tools.call(ToolCall("c1", "charge", a), step = 0, index = 0) } }
+            val second = childScope { runId.also { tools.call(ToolCall("c2", "charge", a), step = 0, index = 0) } }
+            assertNotEquals(root, first)
+            assertNotEquals(root, second)
+            assertNotEquals(first, second)
+            val otherArguments = assertFailsWith<KaitConfigurationException> {
+                childScope { tools.call(ToolCall("c3", "charge", b), step = 0, index = 0) }
+            }
+            assertEquals("KAIT-E215", otherArguments.code)
+            assertEquals(
+                listOf(listOf(first, "$root:0:0", "$root:0:0"), listOf(second, "$root:0:0", "$root:0:0")),
+                seen,
+            )
+        }
+        assertEquals(2, executions)
+    }
+
     @Test fun `two call limit instances never share a per run counter`() = runTest {
         fun <T : Any> twins(create: () -> T): Pair<T, T> {
             val byHash = HashMap<Int, T>()

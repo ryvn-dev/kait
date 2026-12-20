@@ -231,11 +231,14 @@ public class ToolCallRequest private constructor(
     public val call: ToolCall,
     /** The registered tool being called. */
     public val tool: Tool,
-    /** Id of the run making this call; empty outside a run. */
+    /** Id of the run making this call, a child scope's own id inside one; empty outside a run. */
     public val runId: String,
     /** Idempotency key declared by the tool, or null when none was declared. */
     public val declaredIdempotencyKey: String?,
-    /** Kait-assigned operation identity `runId:step:index`, stable on replay; empty outside a run. */
+    /**
+     * Kait-assigned operation identity `runId:step:index`, stable on replay; inside a child scope its run id is the
+     * root scope's, not [runId]. Empty outside a run.
+     */
     public val operationId: String,
 ) {
     /** Request outside a run: empty [runId] and [operationId] and no declared key; set them with the `with` functions. */

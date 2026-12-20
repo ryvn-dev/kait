@@ -34,7 +34,14 @@ public abstract class KaitRunScope<C> {
     /** Usage recorded by managed model calls in this scope so far. */
     public abstract val usage: Usage
 
-    /** Child scope: new run id, same managed operations and usage meter. */
+    /**
+     * Child scope: a new random [runId], which labels its model and tool calls ([KaitRun.runId],
+     * [ToolCallRequest.runId]), and the same managed operations, usage meter, model step counter and durable state.
+     * Tool calls keep the root scope's operation ids: `rootRunId:step:index`, from the run id of the scope opened by
+     * runScope (the store run id when it has a store) and the caller's step and index, which is also a write's
+     * idempotency key unless the tool declares one. So two child scopes naming the same step and index repeat one call
+     * under one key, and naming a different tool or different arguments there throws KAIT-E215.
+     */
     @ExperimentalKaitApi
     public abstract suspend fun <T> childScope(block: suspend KaitRunScope<C>.() -> T): T
 
