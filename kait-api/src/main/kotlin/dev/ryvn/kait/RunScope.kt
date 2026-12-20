@@ -12,9 +12,16 @@ import kotlin.time.Duration
 
 /**
  * Experimental run scope: plain Kotlin strategies use managed model/tool
- * operations without entering the ReAct loop. Agent-level before/after hooks
- * do not run; wrapModelCall/wrapToolCall, gate, budget, timeout, retries,
- * provider-attempt limits, and usage accounting do. [model] and [tools] run
+ * operations without entering the ReAct loop. The scope is a run for the
+ * agent's middleware: beforeAgent runs once before the block and afterAgent
+ * once after it with its [RunEnd] (Completed, Failed, Cancelled, or Failed
+ * with [KaitTimeoutException] when the scope's deadline expired), and each
+ * model port call runs between beforeModel and afterModel, with
+ * wrapModelCall/wrapToolCall, gate, budget, timeout, retries,
+ * provider-attempt limits, and usage accounting. A scope has no conversation
+ * and no checkpointer: beforeAgent and afterAgent see no messages, the
+ * scope's step counter and usage, and a state they return is not used; the
+ * Completed result has empty text and messages. [model] and [tools] run
  * only inside the scope: from its block or coroutines the block starts, such
  * as `coroutineScope { async { } }`, which stay under the same limits. Called
  * after the block returned or from a coroutine outside it (another
@@ -26,7 +33,13 @@ public abstract class KaitRunScope<C> {
     /** Identity of this run scope. */
     public abstract val runId: String
 
-    /** Model operations; each call is the next model step, counted from 0. [ModelPort.guarantees] says what the runtime enforces. */
+    /**
+     * Model operations; each call is the next model step, counted from 0. [ModelPort.guarantees] says what the runtime
+     * enforces. beforeModel sees the request's messages and may change what is sent; afterModel sees them with the
+     * answer, its last new assistant message is what the call returns (other message edits are not kept), and a reask
+     * asks again within the same call and step, up to maxReasks, then throws [AnswerRejectedException]. A refusal is
+     * returned without afterModel.
+     */
     public abstract val model: ModelPort
 
     /**
@@ -41,7 +54,9 @@ public abstract class KaitRunScope<C> {
 
     /**
      * Child scope: a new random [runId], which labels its model and tool calls ([KaitRun.runId],
-     * [ToolCallRequest.runId]), and the same managed operations, usage meter, model step counter and durable state.
+     * [ToolCallRequest.runId]), and the same managed operations, usage meter, model step counter, deadline, provider
+     * attempt limit and durable state. It is its own run for the middleware: its beforeAgent and afterAgent run under
+     * its run id, inside the parent's, with the shared step counter and usage, and its [KaitRun.attributes] are new.
      * Tool calls keep the root scope's operation ids: `rootRunId:step:index`, from the run id of the scope opened by
      * runScope (the store run id when it has a store) and the caller's step and index, which is also a write's
      * idempotency key unless the tool declares one. So two child scopes naming the same step and index repeat one call

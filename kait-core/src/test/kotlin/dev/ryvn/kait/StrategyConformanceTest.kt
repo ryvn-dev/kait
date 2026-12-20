@@ -129,6 +129,9 @@ abstract class StrategyConformanceTest {
     internal abstract val validStructuredReply: String
     internal abstract val unknownKeyReply: String
 
+    /** Run scopes the strategy opens around its runs; each one's afterAgent sees how the strategy ended, after the run's. */
+    internal open val scopeEnds: Int = 0
+
     private val executed = CopyOnWriteArrayList<String>()
     private val lookedUp = CopyOnWriteArrayList<String>()
     private val gateChecks = CopyOnWriteArrayList<String>()
@@ -373,8 +376,9 @@ abstract class StrategyConformanceTest {
             if (call == 2) throw ProviderException(400, "bad request")
         }
         assertFailsWith<ProviderException> { runStrategy(failing, settings = { middleware { use(failed) } }) }
-        assertIs<ProviderException>(assertIs<RunEnd.Failed>(failed.ends.last()).error)
-        failed.ends.dropLast(1).forEach { assertIs<RunEnd.Completed>(it) }
+        assertTrue(failed.ends.size > scopeEnds)
+        failed.ends.takeLast(1 + scopeEnds).forEach { assertIs<ProviderException>(assertIs<RunEnd.Failed>(it).error) }
+        failed.ends.dropLast(1 + scopeEnds).forEach { assertIs<RunEnd.Completed>(it) }
 
         val cancelled = ConformanceObserver()
         val started = CompletableDeferred<Unit>()
@@ -389,7 +393,8 @@ abstract class StrategyConformanceTest {
         job.cancel()
         assertFailsWith<CancellationException> { job.await() }
         advanceUntilIdle()
-        assertEquals(RunEnd.Cancelled, cancelled.ends.last())
-        cancelled.ends.dropLast(1).forEach { assertIs<RunEnd.Completed>(it) }
+        assertTrue(cancelled.ends.size > scopeEnds)
+        cancelled.ends.takeLast(1 + scopeEnds).forEach { assertEquals(RunEnd.Cancelled, it) }
+        cancelled.ends.dropLast(1 + scopeEnds).forEach { assertIs<RunEnd.Completed>(it) }
     }
 }

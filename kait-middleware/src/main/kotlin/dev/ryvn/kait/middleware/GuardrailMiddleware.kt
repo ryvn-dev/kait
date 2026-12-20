@@ -1,12 +1,19 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentState
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.GuardrailStage
 import dev.ryvn.kait.GuardrailTripwireException
+import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
+import kotlinx.coroutines.currentCoroutineContext
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Verdict of a guardrail check: [Pass] lets the text through, [Tripwire] blocks it. */
 public sealed interface GuardrailResult {
@@ -30,9 +37,11 @@ public sealed interface GuardrailResult {
 }
 
 /**
- * Checks the text of the latest user message with [check] before the run; content parts are not checked, and a run
- * with no user message skips the check. A [GuardrailResult.Tripwire] throws [GuardrailTripwireException] (stage
- * [GuardrailStage.Input]) before any model call; a blank [name] throws IllegalArgumentException.
+ * Checks the text of the latest user message with [check] before the run; content parts are not checked. A run that
+ * starts with no user message, such as a run scope, checks instead the latest user message of each model call's request
+ * before it is sent, each distinct text once per run, and skips a request with none. A [GuardrailResult.Tripwire]
+ * throws [GuardrailTripwireException] (stage [GuardrailStage.Input]) before the model call; a blank [name] throws
+ * IllegalArgumentException.
  */
 public fun <C> inputGuardrailMiddleware(
     name: String,
@@ -79,13 +88,34 @@ internal class InputGuardrailMiddleware<C>(
         require(name.isNotBlank()) { "Guardrail name must not be blank." }
     }
 
+    private val perCallKey = "inputGuardrail:" + UUID.randomUUID()
+
     override suspend fun beforeAgent(state: AgentState, context: C): AgentState {
+        val input = state.messages.lastOrNull { it is Message.User } as? Message.User
+        if (input == null) {
+            currentCoroutineContext()[KaitRun]?.attributes?.put(perCallKey, ConcurrentHashMap.newKeySet<String>())
+            return state
+        }
+        verify(input.text, context)
+        return state
+    }
+
+    override suspend fun beforeModel(state: AgentState, context: C): AgentState {
+        @Suppress("UNCHECKED_CAST")
+        val checked = currentCoroutineContext()[KaitRun]?.attributes?.get(perCallKey) as? MutableSet<String>
+            ?: return state
         val input = state.messages.lastOrNull { it is Message.User } as? Message.User ?: return state
-        val result = check(input.text, context)
+        if (input.text in checked) return state
+        verify(input.text, context)
+        checked += input.text
+        return state
+    }
+
+    private suspend fun verify(text: String, context: C) {
+        val result = check(text, context)
         if (result is GuardrailResult.Tripwire) {
             throw GuardrailTripwireException(name, GuardrailStage.Input, result.reason)
         }
-        return state
     }
 }
 

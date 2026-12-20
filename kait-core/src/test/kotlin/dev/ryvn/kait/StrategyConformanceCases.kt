@@ -33,6 +33,7 @@ class PlanExecuteConformanceTest : StrategyConformanceTest() {
     override val validStructuredReply =
         """{"steps":[{"action":"order","item":"chicken"},{"action":"order","item":"salt"}]}"""
     override val unknownKeyReply = """{"steps":[],"note":"extra"}"""
+    override val scopeEnds = 1
 }
 
 class ReflectionConformanceTest : StrategyConformanceTest() {
@@ -55,4 +56,5 @@ class ReflectionConformanceTest : StrategyConformanceTest() {
     }
     override val validStructuredReply = """{"approved":true,"feedback":""}"""
     override val unknownKeyReply = """{"approved":true,"feedback":"","note":"extra"}"""
+    override val scopeEnds = 1
 }

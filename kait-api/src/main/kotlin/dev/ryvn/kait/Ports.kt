@@ -29,8 +29,8 @@ public class ExecutionGuarantees(
     /** Tool ports: the agent's restrictTools rules run first and fail closed; model ports ignore it. */
     public val restrictions: Boolean,
     /**
-     * Middleware runs: wrapToolCall on a tool port; wrapModelCall and the `budgetMiddleware` limits on a model port.
-     * Hooks that edit agent state (beforeModel, afterModel, so input guardrails and summarization) do not run on a port.
+     * Middleware runs: wrapToolCall on a tool port; beforeModel, wrapModelCall and afterModel on a model port, with
+     * state built from the port request, so `budgetMiddleware` limits, input guardrails and summarization apply.
      */
     public val middleware: Boolean,
     /** Run timeout, modelCallTimeout and maxProviderAttempts apply. */

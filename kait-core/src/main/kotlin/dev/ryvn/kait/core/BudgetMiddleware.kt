@@ -64,8 +64,8 @@ internal class BudgetMiddleware<C>(
         return state
     }
 
-    /** Throws [BudgetExceededException] when [usage] reached a limit; a run scope's managed model port calls it too. */
-    fun checkBudget(usage: Usage) {
+    /** Throws [BudgetExceededException] when [usage] reached a limit. */
+    private fun checkBudget(usage: Usage) {
         val cost = pricing?.cost(usage)
         val tokensReached = maxTokens != null && usage.totalTokens >= maxTokens
         val costReached = maxCost != null && cost != null && cost >= maxCost

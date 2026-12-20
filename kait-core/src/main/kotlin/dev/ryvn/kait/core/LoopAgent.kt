@@ -294,41 +294,16 @@ internal class LoopAgent<C>(
         val step = java.util.concurrent.atomic.AtomicInteger(0)
         val offered = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
         val operationIds = OperationIds()
-        val budgets = middleware.filterIsInstance<BudgetMiddleware<*>>()
         val coroutines = ScopeCoroutines(id)
+        val hooks = object : ScopeHooks {
+            override suspend fun <R> run(block: suspend () -> R): R = scopeRun(context, step, ::scopeUsage, block)
+        }
         val scope = LoopRunScope<C>(
             runId = id,
             model = managedModelPort(coroutines) { portRequest, chunks ->
-                for (budget in budgets) budget.checkBudget(scopeUsage())
-                val messages = portRequest.messages
-                val request = ModelRequest(
-                    model = model,
-                    messages = requestMessages(
-                        messages, null, context,
-                        AgentState(messages, step.get(), scopeUsage()),
-                    ),
-                )
-                    .withTools(portRequest.tools)
-                    .withStep(step.getAndIncrement())
-                    .withTemperature(portRequest.temperature ?: temperature)
-                val tokens: (suspend (AgentEvent) -> Unit)? = chunks?.let { send ->
-                    { event -> if (event is AgentEvent.Token) send(ModelChunk(textDelta = event.text)) }
+                scopeModelCall(portRequest, chunks, context, step, offered, ::scopeUsage) { spent ->
+                    usage.updateAndGet { it + spent }
                 }
-                val (response, providerUsage) = callModel(request, context, emit = tokens) { sent ->
-                    val shown = sent.tools.map { it.name }.toSet()
-                    offered.merge(request.step, shown) { current, next -> current intersect next }
-                }
-                usage.updateAndGet { it + (providerUsage ?: response.usage ?: Usage()) }
-                if (response.message.toolCalls.isNotEmpty()) {
-                    for (budget in budgets) budget.checkBudget(scopeUsage())
-                }
-                if (chunks != null) {
-                    if (streamOnlyAcceptedText && response.message.text.isNotEmpty()) {
-                        chunks(ModelChunk(textDelta = response.message.text))
-                    }
-                    chunks(finalChunk(response))
-                }
-                response
             },
             tools = managedToolPort(toolSpecs, coroutines) { call, callStep, index ->
                 val operationId = operationIdFor(id, callStep, index)
@@ -352,12 +327,13 @@ internal class LoopAgent<C>(
                     operationId = call.id, throwErrors = false, beforeRun = beforeRun,
                 )
             },
+            hooks = hooks,
         )
         val body: suspend () -> T = {
             try {
                 withContext(LoopRun(id, modelCalls)) {
                     coroutines.open(coroutineContext.job)
-                    scope.block()
+                    hooks.run { scope.block() }
                 }
             } finally {
                 coroutines.close()
@@ -365,6 +341,145 @@ internal class LoopAgent<C>(
             }
         }
         return withRunDeadline(timeout, body)
+    }
+
+    /**
+     * Runs [block] as one run of a run scope, the way the loop runs around a conversation: every beforeAgent hook in
+     * registration order, then [block], then every afterAgent hook with how it ended. A scope has no conversation, so
+     * the hooks see no messages, the scope's step counter and its usage so far, and a state they return is not used.
+     * A beforeAgent failure skips [block]; an afterAgent failure fails a completed scope and is suppressed into a
+     * failed one.
+     */
+    private suspend fun <T> scopeRun(
+        context: C,
+        step: AtomicInteger,
+        usageOf: () -> Usage,
+        block: suspend () -> T,
+    ): T {
+        fun snapshot(): AgentState = AgentState(emptyList(), step.get(), usageOf())
+        var failure: Throwable? = null
+        var value: T? = null
+        try {
+            for (mw in middleware) mw.beforeAgent(snapshot(), context)
+            value = block()
+        } catch (e: Throwable) {
+            failure = e
+        }
+        val coroutine = currentCoroutineContext()
+        val expiredAfter = coroutine[RunDeadline]?.expiredAfter
+        val run = coroutine[KaitRun]
+        val end = when {
+            failure == null -> RunEnd.Completed(
+                AgentResult("", emptyList(), usageOf(), FinishReason.Stop)
+                    .withRunId(run?.runId ?: "")
+                    .withProviderAttempts(run?.providerAttemptCount() ?: 0),
+            )
+            failure is TimeoutCancellationException && expiredAfter != null && !coroutine.isActive ->
+                RunEnd.Failed(KaitTimeoutException(expiredAfter))
+            failure is CancellationException -> RunEnd.Cancelled
+            else -> RunEnd.Failed(failure)
+        }
+        val afterFailure = afterAgentHooks(end, context, ::snapshot) { _, _ -> }
+        if (failure != null) {
+            afterFailure?.let { failure.addSuppressed(it) }
+            throw failure
+        }
+        if (afterFailure != null) throw afterFailure
+        @Suppress("UNCHECKED_CAST")
+        return value as T
+    }
+
+    /**
+     * One model call of a run scope's managed port, between the beforeModel and afterModel hooks as in the loop. The
+     * hooks see the port request's messages, the call's step and the scope's usage; beforeModel's messages are sent,
+     * and afterModel's last new assistant message is returned. A reask asks again within the same call and step,
+     * running beforeModel again first. On a stream, [chunks] gets the text as it arrives (or, with
+     * streamOnlyAcceptedText, the accepted text after afterModel), then one chunk with the tool calls, usage, finish
+     * reason and refusal.
+     */
+    private suspend fun scopeModelCall(
+        portRequest: ModelPortRequest,
+        chunks: (suspend (ModelChunk) -> Unit)?,
+        context: C,
+        step: AtomicInteger,
+        offered: java.util.concurrent.ConcurrentHashMap<Int, Set<String>>,
+        usageOf: () -> Usage,
+        record: (Usage) -> Unit,
+    ): ModelResponse {
+        var messages = portRequest.messages
+        val discarded = mutableListOf<Message>()
+        var callStep: Int? = null
+        var reasksUsed = 0
+        while (true) {
+            for (mw in middleware) {
+                messages = mw.beforeModel(AgentState(messages, callStep ?: step.get(), usageOf()), context).messages
+            }
+            val thisStep = callStep ?: step.getAndIncrement().also { callStep = it }
+            val request = ModelRequest(
+                model = model,
+                messages = requestMessages(messages, null, context, AgentState(messages, thisStep, usageOf())),
+            )
+                .withTools(portRequest.tools)
+                .withStep(thisStep)
+                .withTemperature(portRequest.temperature ?: temperature)
+            val tokens: (suspend (AgentEvent) -> Unit)? = chunks?.let { send ->
+                { event -> if (event is AgentEvent.Token) send(ModelChunk(textDelta = event.text)) }
+            }
+            val (response, providerUsage) = callModel(request, context, emit = tokens) { sent ->
+                val shown = sent.tools.map { it.name }.toSet()
+                offered.merge(thisStep, shown) { current, next -> current intersect next }
+            }
+            record(providerUsage ?: response.usage ?: Usage())
+            if (!response.refusal.isNullOrBlank()) {
+                chunks?.invoke(finalChunk(response))
+                return response
+            }
+            val answered = messages + response.message
+            var state = AgentState(answered, thisStep, usageOf())
+            val turn = LoopTurn()
+            for (mw in middleware.asReversed()) {
+                try {
+                    state = AgentState(mw.afterModel(turn, state, context).messages, thisStep, usageOf())
+                } catch (_: Reasked) {
+                }
+                if (turn.feedback != null || turn.misuse != null) break
+            }
+            turn.closed = true
+            turn.misuse?.let { throw KaitConfigurationException("KAIT-E122", it) }
+            val lastAssistant = state.messages.filterIsInstance<Message.Assistant>().lastOrNull()
+            val effective = if (lastAssistant == null || messages.any { it === lastAssistant }) {
+                Message.Assistant("")
+            } else {
+                lastAssistant
+            }
+            val feedback = turn.feedback
+            if ((response.message.text.isNotBlank() || response.message.toolCalls.isNotEmpty()) &&
+                effective.text.isBlank() && effective.toolCalls.isEmpty() && feedback == null
+            ) {
+                throw blankedAnswer()
+            }
+            if (feedback != null) {
+                if (chunks != null && !streamOnlyAcceptedText) throw reaskOnStream()
+                if (reasksUsed >= maxReasks) {
+                    throw AnswerRejectedException(
+                        feedback, reasksUsed + 1, messages.filter { m -> discarded.none { it === m } },
+                    )
+                }
+                reasksUsed++
+                val rejected = listOf(effective) + notExecuted(effective.toolCalls) + Message.User(feedback)
+                discarded += rejected
+                messages = messages + rejected
+                continue
+            }
+            val last = state.messages.lastOrNull()
+            if (last is Message.User && answered.none { it === last }) throw unansweredUserMessage()
+            val accepted = response.withMessage(effective)
+            if (chunks != null) {
+                if (streamOnlyAcceptedText && effective.text.isNotEmpty()) chunks(ModelChunk(textDelta = effective.text))
+                chunks(finalChunk(accepted))
+            }
+            return accepted
+        }
     }
 
     private fun runModelCalls(context: C): RunModelCalls = RunModelCalls { request ->
@@ -566,26 +681,11 @@ internal class LoopAgent<C>(
                     effectiveMessage.text.isBlank() && toolCalls.isEmpty() &&
                     turn.feedback == null
                 ) {
-                    throw KaitConfigurationException(
-                        "KAIT-E122",
-                        "afterModel deleted or blanked the model's answer, so the " +
-                            "run would succeed with an empty reply. Keep an assistant " +
-                            "message, rewrite its text, or call reask(feedback) to " +
-                            "reject the answer explicitly.",
-                    )
+                    throw blankedAnswer()
                 }
                 val feedback = turn.feedback
                 if (feedback != null) {
-                    if (emit != null && !streamOnlyAcceptedText) {
-                        throw KaitConfigurationException(
-                            "KAIT-E122",
-                            "reask(feedback) was called on a stream, but the " +
-                                "rejected text was already sent as tokens. Set " +
-                                "streamOnlyAcceptedText = true in createAgent { } " +
-                                "so text is sent only after afterModel accepts it, " +
-                                "or use invoke instead of stream.",
-                        )
-                    }
+                    if (emit != null && !streamOnlyAcceptedText) throw reaskOnStream()
                     if (reasksUsed >= maxReasks) {
                         throw AnswerRejectedException(
                             feedback, reasksUsed + 1,
@@ -593,15 +693,7 @@ internal class LoopAgent<C>(
                         )
                     }
                     reasksUsed++
-                    val notExecuted = toolCalls.map { call ->
-                        Message.ToolOutput(
-                            call.id,
-                            "Not executed: the answer was rejected. " +
-                                "Answer the feedback first.",
-                            isError = true,
-                            toolName = call.name,
-                        )
-                    }
+                    val notExecuted = notExecuted(toolCalls)
                     val ask = Message.User(feedback)
                     messages.addAll(notExecuted)
                     messages.add(ask)
@@ -615,12 +707,7 @@ internal class LoopAgent<C>(
                 if (lastMessage is Message.User &&
                     preHookMessages.none { it === lastMessage }
                 ) {
-                    throw KaitConfigurationException(
-                        "KAIT-E122",
-                        "afterModel left a user message after the model's answer; " +
-                            "it would never be answered. Call reask(feedback) " +
-                            "inside afterModel to ask the model again.",
-                    )
+                    throw unansweredUserMessage()
                 }
                 if (emit != null && streamOnlyAcceptedText &&
                     effectiveMessage.text.isNotEmpty()
@@ -794,13 +881,68 @@ internal class LoopAgent<C>(
                 }
             }
         }
-        var end: RunEnd = when {
+        val end: RunEnd = when {
             commitFailure != null -> RunEnd.Failed(commitFailure)
             failure == null -> RunEnd.Completed(committedResult!!)
             timedOut -> RunEnd.Failed(KaitTimeoutException(deadlineExpiredAfter ?: timeout!!))
             failure is CancellationException -> RunEnd.Cancelled
             else -> RunEnd.Failed(failure)
         }
+        val afterFailure = afterAgentHooks(end, context, ::snapshot, ::adopt)
+
+        if (failure != null) {
+            afterFailure?.let { failure.addSuppressed(it) }
+            throw failure
+        }
+        if (commitFailure != null) {
+            afterFailure?.let { commitFailure.addSuppressed(it) }
+            throw commitFailure
+        }
+        if (afterFailure != null) throw afterFailure
+
+        val completedResult = committedResult!!
+        val lastAssistant = messages.filterIsInstance<Message.Assistant>().lastOrNull()
+        val resultAssistant = completedResult.messages
+            .filterIsInstance<Message.Assistant>()
+            .lastOrNull()
+        val finalText = when {
+            lastAssistant == null -> ""
+            lastAssistant === resultAssistant -> completedResult.text
+            completedResult.messages.any { it === lastAssistant } -> ""
+            else -> lastAssistant.text
+        }
+        if (completedResult.text.isNotBlank() && finalText.isBlank()) {
+            throw KaitConfigurationException(
+                "KAIT-E122",
+                "afterAgent deleted or blanked the completed answer, so the " +
+                    "run would succeed with an empty reply. Keep an assistant " +
+                    "message or rewrite it to non-blank text; use a guardrail " +
+                    "or reask(feedback) to reject an answer explicitly. " +
+                    "History was already committed before afterAgent hooks, " +
+                    "so the committed answer remains in saved history.",
+            )
+        }
+        countModelCalls()
+        val finalResult = completedResult
+            .withText(finalText)
+            .withMessages(messages.toList())
+            .withUsage(usage)
+            .withRunId(run?.runId ?: "")
+            .withProviderAttempts(run?.providerAttemptCount() ?: 0)
+        return finalResult
+    }
+
+    /**
+     * Runs every afterAgent hook in reverse registration order, under NonCancellable and bounded by cleanupTimeout, as
+     * a run ends. A hook sees [end], or the failure of a hook that ran before it; [adopt] gets a replacement only when
+     * that is [RunEnd.Completed]. Returns the hooks' failure, the later ones suppressed into the first.
+     */
+    private suspend fun afterAgentHooks(
+        end: RunEnd,
+        context: C,
+        snapshot: () -> AgentState,
+        adopt: (AgentState, AgentState) -> Unit,
+    ): Throwable? {
         var afterFailure: Throwable? = null
         withContext(NonCancellable) {
             val cleanup: suspend () -> Unit = {
@@ -848,47 +990,7 @@ internal class LoopAgent<C>(
                 }
             }
         }
-
-        if (failure != null) {
-            afterFailure?.let { failure.addSuppressed(it) }
-            throw failure
-        }
-        if (commitFailure != null) {
-            afterFailure?.let { commitFailure.addSuppressed(it) }
-            throw commitFailure
-        }
-        if (afterFailure != null) throw afterFailure
-
-        val completedResult = committedResult!!
-        val lastAssistant = messages.filterIsInstance<Message.Assistant>().lastOrNull()
-        val resultAssistant = completedResult.messages
-            .filterIsInstance<Message.Assistant>()
-            .lastOrNull()
-        val finalText = when {
-            lastAssistant == null -> ""
-            lastAssistant === resultAssistant -> completedResult.text
-            completedResult.messages.any { it === lastAssistant } -> ""
-            else -> lastAssistant.text
-        }
-        if (completedResult.text.isNotBlank() && finalText.isBlank()) {
-            throw KaitConfigurationException(
-                "KAIT-E122",
-                "afterAgent deleted or blanked the completed answer, so the " +
-                    "run would succeed with an empty reply. Keep an assistant " +
-                    "message or rewrite it to non-blank text; use a guardrail " +
-                    "or reask(feedback) to reject an answer explicitly. " +
-                    "History was already committed before afterAgent hooks, " +
-                    "so the committed answer remains in saved history.",
-            )
-        }
-        countModelCalls()
-        val finalResult = completedResult
-            .withText(finalText)
-            .withMessages(messages.toList())
-            .withUsage(usage)
-            .withRunId(run?.runId ?: "")
-            .withProviderAttempts(run?.providerAttemptCount() ?: 0)
-        return finalResult
+        return afterFailure
     }
 
     private suspend fun requestMessages(
@@ -1471,6 +1573,11 @@ private class ThreadLocks {
 
 
 @OptIn(ExperimentalKaitApi::class)
+/** Runs a scope's block between the agent's beforeAgent and afterAgent hooks; a child scope runs its own. */
+internal interface ScopeHooks {
+    suspend fun <T> run(block: suspend () -> T): T
+}
+
 internal class LoopRunScope<C>(
     override val runId: String,
     override val model: ModelPort,
@@ -1479,18 +1586,19 @@ internal class LoopRunScope<C>(
     private val modelCalls: RunModelCalls,
     private val durable: DurableRunState?,
     private val approvalCalls: ApprovalCalls,
+    private val hooks: ScopeHooks,
 ) : KaitRunScope<C>() {
     override val usage: Usage get() = usageOf()
 
     @ExperimentalKaitApi
     override suspend fun <T> childScope(block: suspend KaitRunScope<C>.() -> T): T {
         val child = LoopRunScope<C>(
-            java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable, approvalCalls,
+            java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable, approvalCalls, hooks,
         )
         val parentAttempts = (currentCoroutineContext()[KaitRun] as? LoopRun)?.providerAttempts
         return withContext(
             LoopRun(child.runId, modelCalls, parentAttempts ?: java.util.concurrent.atomic.AtomicInteger(0)),
-        ) { child.block() }
+        ) { hooks.run { child.block() } }
     }
 
     @ExperimentalKaitApi
@@ -1819,6 +1927,41 @@ internal class LoopTurn : ModelTurn {
 }
 
 internal class Reasked : RuntimeException(null, null, false, false)
+
+private fun blankedAnswer(): KaitConfigurationException = KaitConfigurationException(
+    "KAIT-E122",
+    "afterModel deleted or blanked the model's answer, so the " +
+        "run would succeed with an empty reply. Keep an assistant " +
+        "message, rewrite its text, or call reask(feedback) to " +
+        "reject the answer explicitly.",
+)
+
+private fun reaskOnStream(): KaitConfigurationException = KaitConfigurationException(
+    "KAIT-E122",
+    "reask(feedback) was called on a stream, but the " +
+        "rejected text was already sent as tokens. Set " +
+        "streamOnlyAcceptedText = true in createAgent { } " +
+        "so text is sent only after afterModel accepts it, " +
+        "or use invoke instead of stream.",
+)
+
+private fun unansweredUserMessage(): KaitConfigurationException = KaitConfigurationException(
+    "KAIT-E122",
+    "afterModel left a user message after the model's answer; " +
+        "it would never be answered. Call reask(feedback) " +
+        "inside afterModel to ask the model again.",
+)
+
+/** The outputs recorded for the tool calls of a rejected answer, which never run. */
+private fun notExecuted(toolCalls: List<ToolCall>): List<Message.ToolOutput> = toolCalls.map { call ->
+    Message.ToolOutput(
+        call.id,
+        "Not executed: the answer was rejected. " +
+            "Answer the feedback first.",
+        isError = true,
+        toolName = call.name,
+    )
+}
 
 internal fun operationIdFor(runId: String, step: Int, index: Int): String =
     "$runId:$step:$index"
