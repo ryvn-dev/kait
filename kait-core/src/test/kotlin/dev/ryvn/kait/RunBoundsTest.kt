@@ -67,7 +67,7 @@ class RunBoundsTest {
 
     @Test
     fun inMemoryCheckpointerEvictsLeastRecentlyUsedThreads() = runTest {
-        val checkpointer = InMemoryCheckpointer(maxThreads = 2)
+        val checkpointer = InMemoryCheckpointer(maxConversations = 2)
         checkpointer.save("a", listOf(Message.User("a")))
         checkpointer.save("b", listOf(Message.User("b")))
         checkpointer.load("a")

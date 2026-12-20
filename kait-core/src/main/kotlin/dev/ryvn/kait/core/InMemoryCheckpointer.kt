@@ -13,19 +13,19 @@ public class InMemoryCheckpointer(
     /** Maximum messages kept per conversation; default 100. */
     public val maxMessages: Int = 100,
     /** Maximum conversations kept, least-recently-used evicted; default 1000. */
-    public val maxThreads: Int = 1_000,
+    public val maxConversations: Int = 1_000,
 ) : Checkpointer {
     private class Stored(val messages: List<Message>, val version: Long)
 
     private val threads = object : LinkedHashMap<String, Stored>(16, 0.75f, true) {
         override fun removeEldestEntry(
             eldest: MutableMap.MutableEntry<String, Stored>,
-        ): Boolean = size > maxThreads
+        ): Boolean = size > maxConversations
     }
 
     init {
         require(maxMessages > 0) { "maxMessages must be positive." }
-        require(maxThreads > 0) { "maxThreads must be positive." }
+        require(maxConversations > 0) { "maxConversations must be positive." }
     }
 
     override suspend fun load(conversationId: String): List<Message> =

@@ -24,8 +24,8 @@ public final class dev/ryvn/kait/core/InMemoryCheckpointer : dev/ryvn/kait/Check
 	public fun <init> (II)V
 	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun clear (Ljava/lang/String;)V
+	public final fun getMaxConversations ()I
 	public final fun getMaxMessages ()I
-	public final fun getMaxThreads ()I
 	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun save (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

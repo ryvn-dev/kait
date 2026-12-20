@@ -156,7 +156,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   request state in tools or hooks.
 - Conversation history: pass a `conversationId` only with a `Checkpointer` (otherwise KAIT-E210 before any model call)
   (`InMemoryCheckpointer` for v0.1, bounded by `maxMessages` and
-  LRU `maxThreads`). Context is never stored in history.
+  LRU `maxConversations`). Context is never stored in history.
 - Structured output: `@Serializable` data class +
   `agent.invoke<MyType>(prompt)`. Parse repair happens inside the
   same run (`structuredRepairAttempts`, default 1; `cleanupTimeout` bounds

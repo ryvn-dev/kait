@@ -516,8 +516,8 @@ agent.invoke("My name is Ryvn.", conversationId = "user-42")
 val result = agent.invoke("What's my name?", conversationId = "user-42") // remembers
 ```
 
-`InMemoryCheckpointer` bounds memory with `maxMessages` per thread
-(default 100, orphan tool results trimmed) and `maxThreads`
+`InMemoryCheckpointer` bounds memory with `maxMessages` per conversation
+(default 100, orphan tool results trimmed) and `maxConversations`
 (default 1000, least-recently-used eviction).
 
 Concurrent runs on the same `conversationId` are serialized per agent

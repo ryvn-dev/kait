@@ -94,7 +94,7 @@ class BuilderValidationAndTenantTest {
     @Test
     fun `in memory checkpointer rejects non positive bounds and clear drops one thread`() = runTest {
         assertFailsWith<IllegalArgumentException> { InMemoryCheckpointer(maxMessages = 0) }
-        assertFailsWith<IllegalArgumentException> { InMemoryCheckpointer(maxThreads = 0) }
+        assertFailsWith<IllegalArgumentException> { InMemoryCheckpointer(maxConversations = 0) }
 
         val checkpointer = InMemoryCheckpointer()
         checkpointer.save("tenant-a:chat", listOf(Message.User("a")))
