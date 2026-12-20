@@ -251,8 +251,16 @@ public class OpenAiChatModel(
         }
     }
 
-    private suspend fun mapResponseException(e: ResponseException): Exception =
-        mapError(e.response, runCatching { e.response.bodyAsText() }.getOrDefault(""))
+    private suspend fun mapResponseException(e: ResponseException): Exception {
+        val body = try {
+            e.response.bodyAsText()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (unreadable: Exception) {
+            ""
+        }
+        return mapError(e.response, body)
+    }
 
     private fun mapError(response: HttpResponse, bodyText: String): Exception {
         val summary = summarizeError(bodyText)
@@ -322,17 +330,38 @@ public class OpenAiChatModel(
         return if (message == null) bodyDescription(bodyText) else redact(message.take(300))
     }
 
-    private fun providerError(error: JsonElement): ProviderException {
+    /**
+     * Maps an error object sent inside a successful response or stream. A numeric `code` is read as an HTTP status; a
+     * rate-limit code or type is [RateLimitException]; a transient string code or type, or none at all, keeps
+     * [ProviderException.statusCode] null (retryable); any other string code, such as `invalid_api_key` or
+     * `context_length_exceeded`, or a request, auth or quota type, is deterministic and carries the HTTP status 200 of
+     * the response that delivered it, so it is not retried.
+     */
+    private fun providerError(error: JsonElement): KaitException {
         val errorObject = error.objectOrNull()
         val message = errorObject?.get("message").stringOrNull()
             ?: error.stringOrNull()
             ?: "provider error object (${bodyDescription(error.toString())})"
-        val statusCode = errorObject?.get("code").stringOrNull()?.toIntOrNull()
-        return ProviderException(
-            statusCode = statusCode,
-            message = "Provider sent an error from $messageEndpoint: ${redact(message.take(300))}. " +
-                "Check the provider status and request, then retry.",
-        )
+        val code = errorObject?.get("code").stringOrNull()?.takeUnless { it.isBlank() }
+        val type = errorObject?.get("type").stringOrNull()?.takeUnless { it.isBlank() || it == "error" }
+        val numericStatus = code?.toIntOrNull()
+        val detail = "Provider sent an error from $messageEndpoint: ${redact(message.take(300))}."
+        if (numericStatus == 429 || code in RATE_LIMIT_ERRORS || type in RATE_LIMIT_ERRORS) {
+            return RateLimitException(retryAfter = null, message = "$detail Retry later.")
+        }
+        val deterministic = when {
+            numericStatus != null -> false
+            code != null -> code !in TRANSIENT_ERRORS
+            else -> type in DETERMINISTIC_ERROR_TYPES
+        }
+        return when {
+            numericStatus != null -> ProviderException(numericStatus, "$detail Check the provider status and request, then retry.")
+            deterministic -> ProviderException(
+                OK_STATUS,
+                "$detail Fix the request, key or model first: sending it again fails the same way.",
+            )
+            else -> ProviderException(null, "$detail Check the provider status, then retry.")
+        }
     }
 
     private fun bodyDescription(body: String, cause: Exception? = null): String {
@@ -1016,3 +1045,20 @@ private fun JsonElement?.stringOrNull(): String? =
     (this as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
 
 private fun JsonElement?.intOrNullValue(): Int? = stringOrNull()?.toIntOrNull()
+
+private const val OK_STATUS = 200
+
+/** Error codes and types that mean the provider rate-limited the call. */
+private val RATE_LIMIT_ERRORS = setOf("rate_limit_exceeded", "rate_limit_error", "requests", "tokens")
+
+/** String error codes and types that mean a provider-side, transient failure worth retrying. */
+private val TRANSIENT_ERRORS = setOf(
+    "server_error", "internal_error", "internal_server_error", "api_error", "service_unavailable", "overloaded",
+    "overloaded_error", "slow_down", "timeout", "vector_store_timeout",
+)
+
+/** Error types without a code that mean the request itself, the key or the account is wrong. */
+private val DETERMINISTIC_ERROR_TYPES = setOf(
+    "invalid_request_error", "authentication_error", "permission_error", "not_found_error", "insufficient_quota",
+    "invalid_prompt",
+)

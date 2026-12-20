@@ -14,6 +14,7 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.canonicalArgumentsHash
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -623,7 +624,14 @@ public abstract class ExecutionStoreContract {
             val writers = (0 until WRITERS).map { writer ->
                 async {
                     start.await()
-                    writer to runCatching { action(writer, stores[writer % stores.size]) }
+                    val outcome = try {
+                        Result.success(action(writer, stores[writer % stores.size]))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Result.failure(e)
+                    }
+                    writer to outcome
                 }
             }
             start.complete(Unit)

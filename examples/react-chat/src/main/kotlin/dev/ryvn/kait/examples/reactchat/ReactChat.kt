@@ -35,6 +35,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -278,6 +279,8 @@ class RunStore(
                 agentFor(message).stream(message, context = RunContext(run.id, this@RunStore)).collect { event ->
                     run.record(event.toStep())
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: KaitException) {
                 System.err.println("Run ${run.id} failed: ${e.message}")
                 run.record(buildJsonObject {
@@ -536,8 +539,9 @@ fun Application.reactChatModule(
                 call.respond(HttpStatusCode.Forbidden, "missing or wrong approval token")
                 return@post
             }
+            val body = call.receiveText()
             val approved = runCatching {
-                Json.parseToJsonElement(call.receiveText()).jsonObject["approved"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
+                Json.parseToJsonElement(body).jsonObject["approved"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
             }.getOrNull()
             val approvalId = call.parameters["approvalId"] ?: ""
             when {

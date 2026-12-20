@@ -56,9 +56,16 @@ public sealed class KaitException(
     cause,
 )
 
-/** Provider call failed (KAIT-E301); [statusCode] is null for network failures. */
+/**
+ * Provider call failed (KAIT-E301). Retried, and marked retryable by the Ktor routes, when [statusCode] is null, 429 or
+ * 5xx.
+ */
 public class ProviderException(
-    /** HTTP status from the provider, or null when no response arrived. */
+    /**
+     * HTTP status from the provider. Null when no response arrived, or when a response that had already started
+     * (status 200) carried an error the provider marks as transient. An error carried in a 200 response that will fail
+     * the same way again, such as an invalid key or too long a prompt, keeps that 200, so it is not retried.
+     */
     public val statusCode: Int?,
     message: String,
     cause: Throwable? = null,

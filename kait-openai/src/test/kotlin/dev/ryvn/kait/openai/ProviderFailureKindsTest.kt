@@ -139,6 +139,56 @@ class ProviderFailureKindsTest {
         assertTrue(error.isFailure, "empty stream must not succeed: ${error.getOrNull()}")
     }
 
+    private fun stream(body: String): MockEngine =
+        MockEngine {
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        }
+
+    @Test
+    fun `a string error code in a 200 body is not read as a status and is not retryable`() = runTest {
+        for (body in listOf(
+            """{"error":{"message":"Incorrect API key","type":"invalid_request_error","code":"invalid_api_key"}}""",
+            """{"error":{"message":"Too long","type":"invalid_request_error","code":"context_length_exceeded"}}""",
+            """{"error":{"message":"Bad field","type":"invalid_request_error","code":null}}""",
+        )) {
+            val chatModel = model(failing(HttpStatusCode.OK, body = body))
+            val error = assertFailsWith<ProviderException>(body) { chatModel.complete(request(chatModel)) }
+            assertEquals(200, error.statusCode, body)
+        }
+    }
+
+    @Test
+    fun `a transient string error code in a 200 body stays retryable with no status`() = runTest {
+        val chatModel = model(failing(HttpStatusCode.OK, body = """{"error":{"message":"busy","code":"server_error"}}"""))
+        val error = assertFailsWith<ProviderException> { chatModel.complete(request(chatModel)) }
+        assertNull(error.statusCode)
+    }
+
+    @Test
+    fun `a rate limit sent in a 200 body or inside a stream is a rate limit error`() = runTest {
+        val body = """{"error":{"message":"Slow down","type":"requests","code":"rate_limit_exceeded"}}"""
+        val chatModel = model(failing(HttpStatusCode.OK, body = body))
+        assertEquals("KAIT-E302", assertFailsWith<RateLimitException> { chatModel.complete(request(chatModel)) }.code)
+
+        val sse = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":null}]}\n\n" +
+            "data: {\"error\":{\"message\":\"Slow down\",\"code\":\"rate_limit_exceeded\"}}\n\n"
+        val streaming = model(stream(sse))
+        assertFailsWith<RateLimitException> { streaming.stream(request(streaming)).toList() }
+
+        val numeric = model(stream("data: {\"error\":{\"message\":\"Slow down\",\"code\":429}}\n\n"))
+        assertFailsWith<RateLimitException> { numeric.stream(request(numeric)).toList() }
+
+        val responses = OpenAiChatModel(
+            apiKey = "test-key",
+            model = "gpt-6-luna",
+            api = OpenAiApi.Responses,
+            httpClient = HttpClient(
+                stream("data: {\"type\":\"error\",\"code\":\"rate_limit_exceeded\",\"message\":\"Slow down\"}\n\n"),
+            ) { expectSuccess = false },
+        )
+        assertFailsWith<RateLimitException> { responses.stream(request(responses)).toList() }
+    }
+
     @Test
     fun `error messages never contain the api key`() = runTest {
         val chatModel = model(failing(HttpStatusCode.InternalServerError, body = "test-key leaked"))
