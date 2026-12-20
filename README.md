@@ -112,8 +112,8 @@ capabilities at three depths — not three runtimes:
    A booking agent is read tools for search and availability plus a
    `writeTool` for the booking itself, whose required `allow` check
    carries the user's confirmation and whose declared idempotency
-   key — minted by trusted application code in the caller context,
-   never invented by the model — lets your system drop a repeat:
+   key, minted by trusted application code in the caller context and
+   never invented by the model, lets your system drop a repeat:
    Kait still calls the tool again on a retry, so the booking
    system deduplicates on that key:
 
@@ -590,8 +590,8 @@ val result = agent.invoke(message, conversationId = sessionId, context = Request
 Context is passed per call, reaches every tool and hook, and is never
 stored in agent state or conversation history. Namespace a
 client-supplied `sessionId` per user before using it as the
-`conversationId` — `conversationIdFor(userId, sessionId)` from
-`kait-ktor` — so two users cannot join each other's history by
+`conversationId` (`conversationIdFor(userId, sessionId)` from
+`kait-ktor`), so two users cannot join each other's history by
 sending the same id. Without
 `createAgent<Ctx>`, everything works exactly as in the quickstart.
 
@@ -828,7 +828,7 @@ validation is yours: the built-in routes also reject a blank
 
 Opt in to each control in the builder; [docs/production.md](docs/production.md) has the full contract.
 
-- **Budgets:** `budgetMiddleware` and `withBudget { }` set a soft ceiling on tokens or cost — checked before each model call, in memory per process, so a call already in flight can overshoot and another process starts from zero — for one run or several invokes together ([details](docs/production.md#cost-and-content-guardrails)).
+- **Budgets:** `budgetMiddleware` and `withBudget { }` set a soft ceiling on tokens or cost, checked before each model call and kept in memory per process, so a call already in flight can overshoot and another process starts from zero, for one run or several invokes together ([details](docs/production.md#cost-and-content-guardrails)).
 - **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops ([details](docs/production.md#advanced-middleware-hooks)).
 - **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](docs/production.md#cost-and-content-guardrails)).
 - **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](docs/production.md#tool-timeouts-output-limits-and-write-checks)).
@@ -1066,7 +1066,7 @@ suspend fun bookingAgent(client: Client, model: ChatModel): Agent<Unit> {
 
 An imported write sends its Kait idempotency key (the tool's
 operation id) in the `tools/call` request's `_meta` under
-`dev.ryvn.kait/idempotencyKey` — a Kait convention, not part of MCP,
+`dev.ryvn.kait/idempotencyKey`, a Kait convention and not part of MCP,
 so the server deduplicates a repeated write only if it reads that
 key; read calls send none. Export works the other way:
 `server.kaitTools(context) { readTool(...); writeTool(...) }`
