@@ -337,7 +337,8 @@ public abstract class Agent<C> {
      * Streams one run in [conversationId] (null, the default, keeps no history) as [AgentEvent]s: tokens and tool events
      * from every model call, ending with [AgentEvent.Completed], or a thrown [KaitException] subtype. The flow is cold;
      * each collection starts a run. As with [invoke], a call without history names the context: `stream(message,
-     * context = ctx)`.
+     * context = ctx)`. Cancelling the collection cancels the run and delivers no further event, so a tool call still
+     * running has an [AgentEvent.ToolStarted] without its [AgentEvent.ToolFinished]: treat such a write as `Unknown`.
      */
     public abstract fun stream(
         message: String,

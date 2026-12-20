@@ -563,7 +563,9 @@ marker; Completed is emitted only on success and may carry
 finishReason=Length for truncated output. Retries never replay a
 streaming call after its first chunk, and collector exceptions
 propagate as-is without retry. Tool errors are ToolFinished
-events with isError=true unless throwOnToolError.
+events with isError=true unless throwOnToolError. Cancelling the
+collection delivers no further event: a tool call still running has
+ToolStarted without ToolFinished; treat such a write as Unknown.
 
 ### Durable steps (experimental)
 

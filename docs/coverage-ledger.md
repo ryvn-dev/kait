@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 66 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
 
-Sections B, C and D share `kait-core/src/test` (657 tests)
+Sections B, C and D share `kait-core/src/test` (659 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 52 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1370 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1372 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -62,7 +62,9 @@ behaviour coverage, not scenario closure.
   leading brace groups that do not decode, nested, fenced or with
   braces in strings, while a JSON object after the decoded one stays
   several objects (`StructuredOutputCheckTest`); cancelling a stream
-  cancels the model call and running tools. A run scope's streamed
+  cancels the model call and running tools, delivers no `ToolFinished`
+  for a read or write still running, and ends the run `Cancelled`
+  (`StreamCollectorCancellationTest`). A run scope's streamed
   model port call goes through the same wrap chain, budget checks,
   deadline, `modelCallTimeout` and attempt cap, is not retried after
   its first token, keeps the text sent before a failure, makes a new

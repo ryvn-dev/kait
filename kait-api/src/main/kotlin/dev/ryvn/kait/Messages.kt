@@ -411,7 +411,7 @@ public sealed interface AgentEvent {
         override fun toString(): String = "ToolStarted(id=$id, name=$name, arguments=$arguments)"
     }
 
-    /** A tool call reached its single terminal outcome. */
+    /** A tool call reached its single terminal outcome; a collector that cancelled the stream first never sees it. */
     public class ToolFinished(
         /** Id of the tool call, the [ToolCall.id] its [ToolStarted] carried. */
         public val id: String,

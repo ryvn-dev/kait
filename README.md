@@ -339,7 +339,10 @@ sent. Exceptions thrown by your collector propagate
 as-is and are not retried. Tool errors are `ToolFinished` events
 with `isError = true`, not throws, unless `throwOnToolError` is
 set. Cancelling the collecting coroutine (for example on client
-disconnect) cancels the model stream and any running tools;
+disconnect) cancels the model stream and any running tools, and
+no event reaches the cancelled collector afterwards: a running tool
+call's `ToolFinished` is not delivered, so treat a write with a
+`ToolStarted` and no `ToolFinished` as `Unknown`;
 `afterAgent` hooks still run to completion for cleanup, so keep
 them fast. The default provider HTTP client sets no engine request
 timeout, so the invoke `timeout` above is the governing deadline;

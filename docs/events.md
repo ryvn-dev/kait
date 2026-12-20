@@ -3,12 +3,21 @@
 `agent.stream(...)` returns a cold `Flow<AgentEvent>`: collecting it
 starts one run, and collecting it again starts another run. Events
 are `Token` (text delta), `ToolStarted`, `ToolFinished` (exactly one
-terminal event per tool call, with its `ToolCallOutcome`), the
+terminal event per tool call, with its `ToolCallOutcome`, while the
+collector keeps collecting), the
 experimental `Custom` (a third-party type/payload pair; the core
 does not emit it yet), and `Completed` (final text, usage, and
 `finishReason` — check it for `Length` truncation). A failed run
 throws a typed `KaitException` from the flow instead of emitting
 `Completed`; tool failures arrive as `ToolFinished(isError = true)`.
+
+Cancelling the collection cancels the run, and no event reaches the
+cancelled collector after that: a tool call still running gets its
+outcome (`Unknown` for a started write, `Cancelled` for a read) but
+its `ToolFinished` is never delivered, and `afterAgent` sees
+`RunEnd.Cancelled`. Treat a `ToolStarted` without a `ToolFinished` in
+a cancelled stream as `Unknown` for a write tool, and reconcile it by
+its idempotency key.
 
 ## The envelope
 

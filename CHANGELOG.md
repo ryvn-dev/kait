@@ -246,8 +246,10 @@ store or runtime can be written against it alone.
   threw `ToolException`; a last `ToolException` after an earlier
   attempt failed some other way ends `Unknown` (KAIT-E123), since
   that attempt may have landed.
-- Tool outcomes: every `ToolStarted` event gets one `ToolFinished`,
-  and results carry a `ToolCallOutcome` (`Completed`, `Failed`,
+- Tool outcomes: every `ToolStarted` event gets one `ToolFinished`
+  while the collector keeps collecting (a collector that cancels gets
+  no further event, so a write it cut off has no `ToolFinished` and
+  is `Unknown`), and results carry a `ToolCallOutcome` (`Completed`, `Failed`,
   `Rejected`, `Cancelled`, `Unknown`). A started write that is
   cancelled is `Unknown`, never `Cancelled`; a write that may have
   taken effect without a confirmed result is
