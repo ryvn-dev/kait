@@ -412,4 +412,30 @@ class ToolRetryAndRefusalTest {
         assertEquals(4, attempts)
         assertEquals(6_000L, testScheduler.currentTime - start)
     }
+
+    @Test
+    fun `a call refused by the tool call limit is rejected, not failed`() = runTest {
+        var executed = 0
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("lookup", buildJsonObject { put("requestId", "a") }),
+                FakeStep.toolCall("lookup", buildJsonObject { put("requestId", "b") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                readTool<IdempotentOrder>("lookup", "Lookup") {
+                    executed++
+                    "found"
+                }
+            }
+            middleware { use(toolCallLimitMiddleware(1)) }
+        }
+        val events = mutableListOf<AgentEvent>()
+        assertFailsWith<LimitExceededException> { agent.stream("x").toList(events) }
+        assertEquals(1, executed)
+        assertEquals(
+            listOf(ToolCallOutcome.Completed, ToolCallOutcome.Rejected),
+            events.filterIsInstance<AgentEvent.ToolFinished>().map { it.outcome },
+        )
+    }
 }

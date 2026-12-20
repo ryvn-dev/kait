@@ -4,6 +4,7 @@ import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitTimeoutException
+import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
@@ -15,6 +16,7 @@ import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.toolCallLimitMiddleware
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
@@ -102,6 +104,28 @@ class AgentListenerTest {
         assertEquals(1, summary.steps)
         assertEquals(Usage(20, 10), summary.usage)
         assertTrue(summary.end is RunEnd.Completed)
+    }
+
+    @Test
+    fun `a call refused by the tool call limit is recorded as rejected`() = runTest {
+        val recorder = Recorder<Unit>()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.ToolCallStep(name = "lookup", arguments = city, id = "call_1"),
+                FakeStep.ToolCallStep(name = "lookup", arguments = city, id = "call_2"),
+                FakeStep.reply("Done."),
+            )
+            tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
+            middleware {
+                use(listenerMiddleware(recorder, timeSource = testTimeSource))
+                use(toolCallLimitMiddleware(1))
+            }
+        }
+        assertFailsWith<LimitExceededException> { agent.invoke("go") }
+        assertEquals(
+            listOf(ToolCallOutcome.Completed, ToolCallOutcome.Rejected),
+            recorder.toolCalls().map { it.outcome },
+        )
     }
 
     @Test

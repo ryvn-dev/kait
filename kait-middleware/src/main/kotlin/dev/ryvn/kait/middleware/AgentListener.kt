@@ -4,6 +4,7 @@ import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RunEnd
@@ -88,7 +89,8 @@ public class ToolCallRecord internal constructor(
     public val isError: Boolean,
     /**
      * How the call ended: the returned result's outcome, or for a thrown [error] `Unknown`
-     * ([UnknownToolOutcomeException]), `Rejected` ([ToolDeniedException]) or `Failed`.
+     * ([UnknownToolOutcomeException]), `Rejected` ([ToolDeniedException], or [LimitExceededException] from a
+     * call limit that refused the call) or `Failed`.
      */
     public val outcome: ToolCallOutcome,
     /** Exception the tool threw, or null when it returned a result (even an error result). */
@@ -208,7 +210,7 @@ internal class ListenerMiddleware<C>(
         } catch (e: Exception) {
             val outcome = when (e) {
                 is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
-                is ToolDeniedException -> ToolCallOutcome.Rejected
+                is ToolDeniedException, is LimitExceededException -> ToolCallOutcome.Rejected
                 else -> ToolCallOutcome.Failed
             }
             val record = ToolCallRecord(toolRunId(request), request.name, request.call.id, start.elapsedNow(), true, outcome, e)

@@ -1240,6 +1240,7 @@ internal class LoopAgent<C>(
                 e is CancellationException -> ToolCallOutcome.Cancelled
                 e is ToolDeniedException ->
                     ToolCallOutcome.Rejected
+                e is LimitExceededException && !handlerCalled.get() -> ToolCallOutcome.Rejected
                 else -> ToolCallOutcome.Failed
             }
             withContext(NonCancellable) {
