@@ -17,6 +17,7 @@ class DocumentedAgentsTest {
             dev.ryvn.kait.docs.production.hooks.agent,
             dev.ryvn.kait.docs.production.guardrails.agent,
             dev.ryvn.kait.docs.production.tooling.agent,
+            dev.ryvn.kait.docs.production.tooling.retryingAgent,
             dev.ryvn.kait.docs.production.observability.agent,
             dev.ryvn.kait.docs.production.summary.agent,
         )

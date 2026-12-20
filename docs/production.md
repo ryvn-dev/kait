@@ -136,7 +136,9 @@ Lower-level types a reusable middleware may meet:
   `declaredIdempotencyKey`, `operationId`, `idempotencyKey`) is what
   `wrapToolCall` receives. `operationId` is Kait-assigned
   (`runId:step:index`, stable on replay) and is the fallback
-  `idempotencyKey` when the tool declares none. Pass it to
+  `idempotencyKey` when the tool declares none. In a child run scope,
+  `runId` is the child's own id while `operationId` keeps the root
+  scope's run id. Pass it to
   `handler` unchanged: a changed copy fails the run with `KAIT-E119`,
   because the gate approved the original.
 - `currentCoroutineContext()[KaitRun]` is the per-run scope: `runId`, a
@@ -390,6 +392,56 @@ stored, and continued later; the experimental durable step
 tools can dedupe retried runs on a declared
 `ToolCallRequest.idempotencyKey`; the default fallback key is the
 operation id, which changes every run.
+
+### Tool retry
+
+`retry = ToolRetryPolicy.Transient(maxAttempts, initialBackoff)` on
+`readTool` or `writeTool` retries a failed call within the same tool
+call: up to `maxAttempts` attempts including the first (default 3),
+waiting `initialBackoff * n` before retry n (default 200 ms, no
+jitter). Without it a tool runs once (`ToolRetryPolicy.Never`).
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolRetry.kt#tool-retry -->
+```kotlin
+val retryingAgent = createAgent {
+    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    tools {
+        readTool<StockQuery>(
+            "check_stock",
+            "Check stock for a product",
+            retry = ToolRetryPolicy.Transient(maxAttempts = 3),
+        ) { input -> warehouse.stock(input.sku) }
+        writeTool<ChargeInput>(
+            "charge_card",
+            "Charge the customer's card for an order",
+            allow = { input, _ ->
+                if (input.cents <= 5_000) ToolDecision.Allow
+                else ToolDecision.Deny("charges over 50.00 need a human")
+            },
+            idempotencyKey = { input, _ -> "charge-${input.orderId}" },
+            retry = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 500.milliseconds),
+        ) { input, _, key -> cards.charge(input.orderId, input.cents, key) }
+    }
+}
+```
+
+- Every attempt sends the same idempotency key, the one the tool
+  declares, so the other system can tell a retry from a new write.
+  A write tool with a retry policy must declare `idempotencyKey`:
+  registering one without it fails with `KaitConfigurationException`
+  KAIT-E209, because any attempt may have taken effect.
+- A handler exception is retried, including a `ToolException`, which
+  says the attempt had no effect. A denial, a configuration error,
+  invalid arguments, an `UnknownToolOutcomeException` the handler
+  throws, cancellation (a timeout included) and fatal JVM errors are
+  never retried.
+- When the last attempt of a write fails with anything but a
+  `ToolException`, the call ends `Unknown` (KAIT-E123): reconcile by
+  the key before trying again.
+- The retries happen inside the tool call, so `wrapToolCall`
+  middleware, `toolCallLimitMiddleware` and listeners see one call
+  however many attempts it took. They are separate from the
+  provider retries (`maxRetries`) above.
 
 ### Run observability
 
