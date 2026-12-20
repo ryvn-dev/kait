@@ -555,6 +555,9 @@ run id, the model step (from 0) and the call's place in that step
 ... }` gets that key instead, so it depends only on what you derive it
 from. An external tool (from kait-mcp or `externalTool`) with no
 declared key gets `external:<name>:<random UUID>`, new on every call.
+Tools imported with kait-mcp's `mcpTools` never declare one, and the
+import does not send any key to the MCP server, so the server cannot
+tell a repeated call from a new one.
 
 A write tool runs more than once in these cases:
 
