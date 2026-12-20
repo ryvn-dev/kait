@@ -41,7 +41,9 @@ machine-readable summary.
 - JDK 17 target, Kotlin 2.5.0, Gradle wrapper pinned in the repo.
 - API reference: `./gradlew apiDocs` writes Dokka HTML for the
   published modules to `build/api-docs`; experimental declarations
-  show `@ExperimentalKaitApi`. It is not part of `preflight`.
+  show `@ExperimentalKaitApi`. It is not part of `preflight`; each
+  published module's javadoc jar holds its own Dokka HTML, which
+  `rehearseRelease` checks.
 - `examples/live-test` needs a real API key via `OPENAI_API_KEY`
   env; never commit keys, never print them.
 - Benchmarks: see `benchmarks/README.md`. Do not publish benchmark

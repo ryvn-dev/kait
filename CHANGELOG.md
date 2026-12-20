@@ -592,6 +592,10 @@ pre-release build; see also Upgrading below):
 
 ### Fixed
 
+- Every published javadoc jar except `kait`'s holds that module's
+  Dokka HTML reference, so IDEs and javadoc.io show the API docs; they
+  held only a manifest. `kait` has no code, so its javadoc jar stays
+  empty.
 - `mcpTools` follows `tools/list` pagination to the last page instead
   of importing only the first, so `expose` can name a tool on any
   page. A server that repeats a cursor or still pages after 100 pages

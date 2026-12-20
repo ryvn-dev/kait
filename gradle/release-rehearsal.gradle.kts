@@ -15,9 +15,19 @@ val rehearsalBuildTasks = rootProject.extra["buildTaskPaths"] as List<String>
 val rehearsalRepository = layout.buildDirectory.dir("preflight-repo")
 val publishTasks = publishedDescriptions.keys.map { "$it:publishAllPublicationsToPreflightRepository" }
 
+fun publicClassPages(abiDump: File): List<String> =
+    abiDump.readLines()
+        .mapNotNull { Regex("""^public .*class ([\w/]+)(?: |$)""").find(it)?.groupValues?.get(1) }
+        .filter { !it.endsWith("Kt") }
+        .map { binaryName ->
+            val simpleName = binaryName.substringAfterLast('/')
+            val kebab = simpleName.replace(Regex("[A-Z]")) { "-" + it.value.lowercase() }
+            "${binaryName.substringBeforeLast('/').replace('/', '.')}/$kebab/index.html"
+        }
+
 val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
     group = "verification"
-    description = "Checks every publication in build/preflight-repo: jar, sources jar, javadoc jar, POM fields, Gradle module metadata, the pinned module name, and that POM and module metadata declare the same dependencies."
+    description = "Checks every publication in build/preflight-repo: jar, sources jar, javadoc jar with Dokka HTML, POM fields, Gradle module metadata, the pinned module name, and that POM and module metadata declare the same dependencies."
     dependsOn(publishTasks)
     mustRunAfter(rehearsalBuildTasks)
     outputs.upToDateWhen { false }
@@ -28,7 +38,7 @@ val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
     val moduleNames = pinnedModuleNames
     doLast {
         val problems = mutableListOf<String>()
-        val emptyJavadoc = mutableListOf<String>()
+        val documentedClasses = mutableListOf<String>()
         val xpath = XPathFactory.newInstance().newXPath()
         fun parse(file: File): Element = DocumentBuilderFactory.newInstance().apply {
             setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
@@ -51,7 +61,18 @@ val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
             if (pinned != moduleNames.getValue(artifact)) problems += "$artifact: jar manifest Automatic-Module-Name is ${pinned ?: "missing"}, expected ${moduleNames.getValue(artifact)}"
             val sources = entries(directory.resolve("$base-sources.jar")).filter { it.endsWith(".kt") }
             if (artifact != "kait" && sources.isEmpty()) problems += "$artifact: sources jar holds no .kt files"
-            if (entries(directory.resolve("$base-javadoc.jar")).none { !it.startsWith("META-INF/") }) emptyJavadoc += artifact
+            val javadoc = entries(directory.resolve("$base-javadoc.jar")).toSet()
+            if (artifact == "kait") {
+                if (javadoc.any { !it.startsWith("META-INF/") }) problems += "kait: javadoc jar should hold only a manifest (the umbrella artifact has no code), it holds ${javadoc.sorted()}"
+            } else {
+                val publicClasses = publicClassPages(rootDir.resolve("$artifact/api/$artifact.api"))
+                val documented = publicClasses.filter { page -> javadoc.any { it.endsWith(page) } }
+                when {
+                    "index.html" !in javadoc -> problems += "$artifact: javadoc jar has no index.html (${javadoc.size} entries); it should hold the Dokka HTML of dokkaGeneratePublicationHtml"
+                    documented.isEmpty() -> problems += "$artifact: javadoc jar has no page for any of its ${publicClasses.size} public classes (looked for ${publicClasses.take(3)} ...)"
+                    else -> documentedClasses += "$artifact ${documented.size}/${publicClasses.size}"
+                }
+            }
 
             val pom = parse(directory.resolve("$base.pom"))
             val required = mapOf(
@@ -118,8 +139,8 @@ val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
         }
         if (problems.isNotEmpty()) throw GradleException("Published artifacts in build/preflight-repo are incomplete:\n" + problems.joinToString("\n"))
         logger.lifecycle(
-            "Published artifacts: ${descriptions.size} modules each have jar, sources, javadoc, POM and module metadata with matching dependencies and pinned module names." +
-                if (emptyJavadoc.isEmpty()) "" else " Javadoc jars that hold only a manifest: ${emptyJavadoc.sorted().joinToString()}.",
+            "Published artifacts: ${descriptions.size} modules each have jar, sources, javadoc, POM and module metadata with matching dependencies and pinned module names. " +
+                "Javadoc jars hold Dokka HTML with pages for public classes (${documentedClasses.joinToString()}); kait's holds only a manifest.",
         )
     }
 }

@@ -92,9 +92,6 @@ configure(subprojects.filter { it.path in publishedModules }) {
             @OptIn(ExperimentalAbiValidation::class)
             abiValidation()
         }
-        configure<MavenPublishBaseExtension> {
-            configure(KotlinJvm(javadocJar = JavadocJar.Javadoc(), sourcesJar = SourcesJar.Sources()))
-        }
         tasks.named<Jar>("jar") {
             manifest.attributes("Automatic-Module-Name" to automaticModuleName(project.name))
         }
@@ -109,6 +106,11 @@ configure(subprojects.filter { it.path in publishedModules }) {
                     }
                 }
             }
+        }
+        // The javadoc jar holds this module's Dokka HTML; kait has no code, so its javadoc jar is empty.
+        val javadocJar = if (path in documentedModules) JavadocJar.Dokka("dokkaGeneratePublicationHtml") else JavadocJar.Empty()
+        configure<MavenPublishBaseExtension> {
+            configure(KotlinJvm(javadocJar = javadocJar, sourcesJar = SourcesJar.Sources()))
         }
     }
 

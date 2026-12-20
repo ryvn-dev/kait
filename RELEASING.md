@@ -151,8 +151,10 @@ Steps 2 and 4 to 12 are owner only.
         jar, javadoc jar, POM and Gradle module metadata, that the POM
         has name, description, url, license, developer and scm, that
         POM scopes and module metadata variants declare the same
-        dependencies, and that the jar pins its module name. It prints
-        which javadoc jars hold only a manifest.
+        dependencies, and that the jar pins its module name. Each
+        javadoc jar must hold the module's Dokka HTML: an `index.html`
+        and a page for a public class from `<module>/api/<module>.api`
+        (`kait` has no code, so its javadoc jar holds only a manifest).
       - External consumer: the separate project in
         `preflight/consumer` resolves `kait`, `kait-ktor`, and
         `kait-test` from there only (other groups from Maven Central).
@@ -248,11 +250,9 @@ Steps 2 and 4 to 12 are owner only.
    This list is `gradle/modules.txt` rows marked `published`;
    `checkModuleManifest` fails when they differ. Each artifact has jar,
    sources, javadoc, pom, module, and `.asc` files. The `kait` jar and
-   sources jar hold only a manifest. Every javadoc jar holds only a
-   manifest too: Dokka is applied, but only for the HTML reference
-   (`apiDocs`); the javadoc jar comes from the publishing plugin's
-   `JavadocJar.Javadoc()` option, which packages Gradle's `javadoc` task,
-   and Kait has no Java sources for it to document.
+   sources jar hold only a manifest, and so does its javadoc jar. Every
+   other javadoc jar holds that module's Dokka HTML, from the publishing
+   plugin's `JavadocJar.Dokka("dokkaGeneratePublicationHtml")` option.
 8. Press **Publish** on the deployment. Release is permanent: a
    published version can never be changed or deleted.
 9. Close the terminal that holds the credentials.
