@@ -14,7 +14,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.junit.jupiter.api.Disabled
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -95,8 +94,6 @@ class DurableStepUndecodableResultTest {
         )
         for ((label, payload) in payloads) assertUndecodable(label, payload)
     }
-
-    @Disabled("docs say the result envelope is read strictly as {\"v\":1,...}, but a string \"1\" version is accepted")
     @Test
     fun `a string version in the recorded envelope fails with KAIT-E132 and never reruns`() = runTest {
         val booking = buildJsonObject { put("reference", "H-42") }

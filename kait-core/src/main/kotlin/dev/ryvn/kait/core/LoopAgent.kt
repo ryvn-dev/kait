@@ -1574,7 +1574,7 @@ internal class LoopRunScope<C>(
 @OptIn(ExperimentalKaitApi::class)
 private fun <T> recordedResult(runId: String, step: StepKey, payload: JsonElement, serializer: KSerializer<T>): T {
     val result = (payload as? JsonObject)
-        ?.takeIf { (it["v"] as? JsonPrimitive)?.intOrNull == 1 }
+        ?.takeIf { (it["v"] as? JsonPrimitive)?.let { v -> !v.isString && v.intOrNull == 1 } == true }
         ?.get("result")
         ?: throw undecodableResult(runId, step, serializer, "it is not in that shape", null)
     return try {
