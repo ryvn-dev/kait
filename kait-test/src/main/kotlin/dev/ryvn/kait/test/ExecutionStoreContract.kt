@@ -374,7 +374,7 @@ public abstract class ExecutionStoreContract {
     public fun `an approval id already used in the run conflicts`(): Unit = runBlocking {
         val requested = store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
 
-        val conflict = conflictOf { store.requestApproval(RUN, "ap-1", binding.copy(domainVersion = "quote-7@4"), inTenMinutes(), requested) }
+        val conflict = conflictOf { store.requestApproval(RUN, "ap-1", binding.withDomainVersion("quote-7@4"), inTenMinutes(), requested) }
 
         assertEquals(ExecutionConflictReason.ApprovalExists, conflict.reason)
         assertEquals("ap-1", conflict.approvalId)
@@ -399,7 +399,7 @@ public abstract class ExecutionStoreContract {
         val other = store.saveRun("another-run", RunStatus.Running, state("other"), RunSnapshot.NO_VERSION)
 
         rejects { store.requestApproval("another-run", "ap-1", binding, inTenMinutes(), other) }
-        rejects { store.requestApproval(RUN, "ap-1", binding.copy(runId = "another-run"), inTenMinutes(), created) }
+        rejects { store.requestApproval(RUN, "ap-1", binding.withRunId("another-run"), inTenMinutes(), created) }
 
         assertNull(store.loadApproval(RUN, "ap-1"))
         assertNull(store.loadApproval("another-run", "ap-1"))
@@ -422,13 +422,13 @@ public abstract class ExecutionStoreContract {
         assertEquals(requested, store.loadRun(RUN)!!.run.version)
         assertTrue(expected.permits(binding, decidedAt))
         listOf(
-            binding.copy(argumentsHash = canonicalArgumentsHash(buildJsonObject { put("hotel", "hotel-1"); put("price", 260) })),
-            binding.copy(principal = "bob"),
-            binding.copy(tenant = "other-tenant"),
-            binding.copy(domainVersion = "quote-7@4"),
-            binding.copy(toolName = "cancel_booking"),
-            binding.copy(step = StepKey(book.id, book.version + 1)),
-            binding.copy(runId = "another-run"),
+            binding.withArgumentsHash(canonicalArgumentsHash(buildJsonObject { put("hotel", "hotel-1"); put("price", 260) })),
+            binding.withPrincipal("bob"),
+            binding.withTenant("other-tenant"),
+            binding.withDomainVersion("quote-7@4"),
+            binding.withToolName("cancel_booking"),
+            binding.withStep(StepKey(book.id, book.version + 1)),
+            binding.withRunId("another-run"),
         ).forEach { assertFalse(expected.permits(it, decidedAt), "must not permit $it") }
         assertFalse(expected.permits(binding, expiresAt))
     }

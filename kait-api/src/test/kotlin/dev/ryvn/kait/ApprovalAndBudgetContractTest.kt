@@ -48,13 +48,13 @@ class ApprovalAndBudgetContractTest {
         val approved = record(ApprovalState.Approved)
         val now = expiry.minusSeconds(30)
 
-        assertFalse(approved.permits(binding.copy(tenant = "tenant-b"), now))
-        assertFalse(approved.permits(binding.copy(principal = "user-2"), now))
-        assertFalse(approved.permits(binding.copy(argumentsHash = "sha256:other"), now))
-        assertFalse(approved.permits(binding.copy(domainVersion = "quote-8"), now))
-        assertFalse(approved.permits(binding.copy(step = StepKey("book", 2)), now))
-        assertFalse(approved.permits(binding.copy(toolName = "cancel_booking"), now))
-        assertFalse(approved.permits(binding.copy(runId = "run-2"), now))
+        assertFalse(approved.permits(binding.withTenant("tenant-b"), now))
+        assertFalse(approved.permits(binding.withPrincipal("user-2"), now))
+        assertFalse(approved.permits(binding.withArgumentsHash("sha256:other"), now))
+        assertFalse(approved.permits(binding.withDomainVersion("quote-8"), now))
+        assertFalse(approved.permits(binding.withStep(StepKey("book", 2)), now))
+        assertFalse(approved.permits(binding.withToolName("cancel_booking"), now))
+        assertFalse(approved.permits(binding.withRunId("run-2"), now))
     }
 
     @Test

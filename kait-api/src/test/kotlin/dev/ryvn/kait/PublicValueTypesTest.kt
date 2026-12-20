@@ -310,6 +310,101 @@ class PublicValueTypesTest {
         assertValueContract(TextContentPart("hi"), same = TextContentPart("hi"), variants = mapOf("text" to TextContentPart("other")))
     }
 
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun `execution store records keep value semantics and each with function changes one field`() {
+        val step = StepKey("book", 1)
+        val other = StepKey("book", 2)
+        val json = JsonPrimitive("a")
+        val changedJson = JsonPrimitive("b")
+
+        val snapshot = RunSnapshot("run-1", RunStatus.Running, json, 1)
+        assertValueContract(
+            snapshot,
+            same = RunSnapshot("run-1", RunStatus.Running, JsonPrimitive("a"), 1),
+            variants = mapOf(
+                "runId" to snapshot.withRunId("run-2"),
+                "status" to snapshot.withStatus(RunStatus.Finished),
+                "state" to snapshot.withState(changedJson),
+                "version" to snapshot.withVersion(2),
+            ),
+        )
+
+        val started = StepRecord.Started(step, json, 1)
+        assertValueContract(
+            started,
+            same = StepRecord.Started(StepKey("book", 1), JsonPrimitive("a"), 1),
+            variants = mapOf(
+                "step" to started.withStep(other),
+                "intent" to started.withIntent(changedJson),
+                "runVersion" to started.withRunVersion(2),
+            ),
+        )
+        val completed = StepRecord.Completed(step, json, json, 1)
+        assertValueContract(
+            completed,
+            same = StepRecord.Completed(StepKey("book", 1), JsonPrimitive("a"), JsonPrimitive("a"), 1),
+            variants = mapOf(
+                "step" to completed.withStep(other),
+                "intent" to completed.withIntent(null),
+                "result" to completed.withResult(changedJson),
+                "runVersion" to completed.withRunVersion(2),
+            ),
+        )
+        val failed = StepRecord.Failed(step, json, json, 1)
+        assertValueContract(
+            failed,
+            same = StepRecord.Failed(StepKey("book", 1), JsonPrimitive("a"), JsonPrimitive("a"), 1),
+            variants = mapOf(
+                "step" to failed.withStep(other),
+                "intent" to failed.withIntent(null),
+                "error" to failed.withError(changedJson),
+                "runVersion" to failed.withRunVersion(2),
+            ),
+        )
+
+        val binding = ApprovalBinding("run-1", step, "book", "sha256:a", "alice", "acme", "quote-7")
+        assertValueContract(
+            binding,
+            same = ApprovalBinding("run-1", StepKey("book", 1), "book", "sha256:a", "alice", "acme", "quote-7"),
+            variants = mapOf(
+                "runId" to binding.withRunId("run-2"),
+                "step" to binding.withStep(other),
+                "toolName" to binding.withToolName("cancel"),
+                "argumentsHash" to binding.withArgumentsHash("sha256:b"),
+                "principal" to binding.withPrincipal("bob"),
+                "tenant" to binding.withTenant("other"),
+                "domainVersion" to binding.withDomainVersion("quote-8"),
+            ),
+        )
+
+        val at = java.time.Instant.parse("2027-01-01T00:00:00Z")
+        val approval = ApprovalRecord("ap-1", binding, at, ApprovalState.Approved, "carol", at)
+        assertValueContract(
+            approval,
+            same = ApprovalRecord("ap-1", binding, at, ApprovalState.Approved, "carol", at),
+            variants = mapOf(
+                "approvalId" to approval.withApprovalId("ap-2"),
+                "binding" to approval.withBinding(binding.withTenant("other")),
+                "expiresAt" to approval.withExpiresAt(at.plusSeconds(60)),
+                "state" to approval.withState(ApprovalState.Denied),
+                "decidedBy" to approval.withDecidedBy(null),
+                "decidedAt" to approval.withDecidedAt(null),
+            ),
+        )
+
+        val stored = StoredRun(snapshot, listOf(started), listOf(approval))
+        assertValueContract(
+            stored,
+            same = StoredRun(snapshot, listOf(started), listOf(approval)),
+            variants = mapOf(
+                "run" to stored.withRun(snapshot.withVersion(2)),
+                "steps" to stored.withSteps(emptyList()),
+                "approvals" to stored.withApprovals(emptyList()),
+            ),
+        )
+    }
+
     @Test
     fun `ToolCallRequest keeps value semantics and each with function changes one field`() {
         val tool = Tool("lookup", "Lookup", schema, execute = { _, _, _ -> "ok" })

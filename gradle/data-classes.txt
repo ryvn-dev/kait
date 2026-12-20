@@ -4,27 +4,22 @@
 # (constructor, copy, componentN), so list a type here only when its
 # fields are final. A type that may grow is a plain class with value
 # equals, hashCode and toString and `with` functions (see AgentResult,
-# Usage, TokenPricing, ToolSpec). Every group below says why its types
+# Usage, Message, AgentEvent). Every group below says why its types
 # stay data classes. One fully qualified name per line; nested classes
 # use dots.
 
-# Content parts: the type and payload are the part itself.
+# Unknown content part: the received `{type, payload}` envelope is its
+# whole wire form, kept verbatim, so it has nothing to add.
 dev.ryvn.kait.UnknownContentPart
 
-# Cases of sealed types whose fields are the case itself.
+# Run ends: one-value wrappers of the outcome; new run data goes into
+# AgentResult or the exception they carry.
 dev.ryvn.kait.RunEnd.Completed
 dev.ryvn.kait.RunEnd.Failed
 
-# Experimental execution store records: their fields are the stored row,
-# reviewed together with the ExecutionStore API before it is stable.
-dev.ryvn.kait.ApprovalBinding
-dev.ryvn.kait.ApprovalRecord
-dev.ryvn.kait.RunSnapshot
+# Experimental step identity: a step is its id plus its code version;
+# another field would change which stored steps match.
 dev.ryvn.kait.StepKey
-dev.ryvn.kait.StepRecord.Completed
-dev.ryvn.kait.StepRecord.Failed
-dev.ryvn.kait.StepRecord.Started
-dev.ryvn.kait.StoredRun
 
 # Experimental conversation store value: the messages and the version
 # they were stored at are the compare-and-set pair, and nothing else.

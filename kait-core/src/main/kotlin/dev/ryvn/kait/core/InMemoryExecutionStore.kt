@@ -131,7 +131,7 @@ public class InMemoryExecutionStore(
             }
             val next = expectedVersion + 1
             run.approvals[approvalId] = StoredApproval(approvalId, binding, expiresAt, ApprovalState.Pending)
-            run.snapshot = run.snapshot.copy(version = next)
+            run.snapshot = run.snapshot.withVersion(next)
             return next
         }
     }
@@ -184,7 +184,7 @@ public class InMemoryExecutionStore(
                 StepChange.Complete -> StepRecord.Completed(step, existing?.intent, payload, next)
                 StepChange.Fail -> StepRecord.Failed(step, existing?.intent, payload, next)
             }
-            run.snapshot = run.snapshot.copy(version = next)
+            run.snapshot = run.snapshot.withVersion(next)
             return next
         }
     }

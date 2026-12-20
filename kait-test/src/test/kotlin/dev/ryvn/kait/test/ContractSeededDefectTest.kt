@@ -78,11 +78,12 @@ class ContractSeededDefectTest {
                     approvalId: String,
                     approved: Boolean,
                     decidedBy: String,
-                ) = delegate.loadApproval(runId, approvalId)?.copy(
-                    state = if (approved) dev.ryvn.kait.ApprovalState.Approved
-                    else dev.ryvn.kait.ApprovalState.Denied,
-                    decidedBy = decidedBy,
-                )
+                ) = delegate.loadApproval(runId, approvalId)
+                    ?.withState(
+                        if (approved) dev.ryvn.kait.ApprovalState.Approved
+                        else dev.ryvn.kait.ApprovalState.Denied,
+                    )
+                    ?.withDecidedBy(decidedBy)
             }
         }
         assertFailsWith<AssertionError> {

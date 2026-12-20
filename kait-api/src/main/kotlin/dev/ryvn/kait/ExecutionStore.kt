@@ -88,9 +88,9 @@ public enum class RunStatus {
     Finished,
 }
 
-/** The stored snapshot of a run: its [status], the caller's opaque [state] and the [version] it was stored at. */
+/** The stored snapshot of a run: its [status], the caller's opaque [state] and the [version] it was stored at. A plain class: changed copies come from the `with` functions. */
 @ExperimentalKaitApi
-public data class RunSnapshot(
+public class RunSnapshot(
     /** Run identity, stable across processes. */
     public val runId: String,
     /** Lifecycle status. */
@@ -100,6 +100,29 @@ public data class RunSnapshot(
     /** Version of the run; every change returns a greater one. */
     public val version: Long,
 ) {
+    /** Returns a copy with [runId] replaced. */
+    public fun withRunId(runId: String): RunSnapshot = RunSnapshot(runId, status, state, version)
+
+    /** Returns a copy with [status] replaced. */
+    public fun withStatus(status: RunStatus): RunSnapshot = RunSnapshot(runId, status, state, version)
+
+    /** Returns a copy with [state] replaced. */
+    public fun withState(state: JsonElement): RunSnapshot = RunSnapshot(runId, status, state, version)
+
+    /** Returns a copy with [version] replaced. */
+    public fun withVersion(version: Long): RunSnapshot = RunSnapshot(runId, status, state, version)
+
+    override fun equals(other: Any?): Boolean =
+        other is RunSnapshot &&
+            runId == other.runId &&
+            status == other.status &&
+            state == other.state &&
+            version == other.version
+
+    override fun hashCode(): Int = listOf(runId, status, state, version).hashCode()
+
+    override fun toString(): String = "RunSnapshot(runId=$runId, status=$status, state=$state, version=$version)"
+
     /** Holds the version of a run that was never saved. */
     public companion object {
         /** Version 0 of a run that was never saved; pass it to [ExecutionStore.saveRun] to create the run. */
@@ -121,7 +144,7 @@ public data class StepKey(
     }
 }
 
-/** What the store knows about one step; the subclass is the state, so an unknown outcome cannot be mistaken for a result. */
+/** What the store knows about one step; the subclass is the state, so an unknown outcome cannot be mistaken for a result. Each kind is a plain class: changed copies come from the `with` functions. */
 @ExperimentalKaitApi
 public sealed class StepRecord {
     /** The step this record is about. */
@@ -134,17 +157,36 @@ public sealed class StepRecord {
     public abstract val runVersion: Long
 
     /** Intent recorded, outcome not: on resume the call may or may not have happened, and the step is never started again. */
-    public data class Started(
+    public class Started(
         /** The step that was started. */
         override val step: StepKey,
         /** Intent recorded before the call; never null for a started step. */
         override val intent: JsonElement,
         /** Run version at which the start was recorded. */
         override val runVersion: Long,
-    ) : StepRecord()
+    ) : StepRecord() {
+        /** Returns a copy with [step] replaced. */
+        public fun withStep(step: StepKey): Started = Started(step, intent, runVersion)
+
+        /** Returns a copy with [intent] replaced. */
+        public fun withIntent(intent: JsonElement): Started = Started(step, intent, runVersion)
+
+        /** Returns a copy with [runVersion] replaced. */
+        public fun withRunVersion(runVersion: Long): Started = Started(step, intent, runVersion)
+
+        override fun equals(other: Any?): Boolean =
+            other is Started &&
+                step == other.step &&
+                intent == other.intent &&
+                runVersion == other.runVersion
+
+        override fun hashCode(): Int = listOf(step, intent, runVersion).hashCode()
+
+        override fun toString(): String = "Started(step=$step, intent=$intent, runVersion=$runVersion)"
+    }
 
     /** Confirmed result; resume returns it instead of calling again. */
-    public data class Completed(
+    public class Completed(
         /** The step that completed. */
         override val step: StepKey,
         /** Intent recorded before the call, or null when the step completed without a recorded start. */
@@ -153,10 +195,34 @@ public sealed class StepRecord {
         public val result: JsonElement,
         /** Run version at which the result was recorded. */
         override val runVersion: Long,
-    ) : StepRecord()
+    ) : StepRecord() {
+        /** Returns a copy with [step] replaced. */
+        public fun withStep(step: StepKey): Completed = Completed(step, intent, result, runVersion)
+
+        /** Returns a copy with [intent] replaced. */
+        public fun withIntent(intent: JsonElement?): Completed = Completed(step, intent, result, runVersion)
+
+        /** Returns a copy with [result] replaced. */
+        public fun withResult(result: JsonElement): Completed = Completed(step, intent, result, runVersion)
+
+        /** Returns a copy with [runVersion] replaced. */
+        public fun withRunVersion(runVersion: Long): Completed = Completed(step, intent, result, runVersion)
+
+        override fun equals(other: Any?): Boolean =
+            other is Completed &&
+                step == other.step &&
+                intent == other.intent &&
+                result == other.result &&
+                runVersion == other.runVersion
+
+        override fun hashCode(): Int = listOf(step, intent, result, runVersion).hashCode()
+
+        override fun toString(): String =
+            "Completed(step=$step, intent=$intent, result=$result, runVersion=$runVersion)"
+    }
 
     /** Confirmed failure with no effect; final for this step key. */
-    public data class Failed(
+    public class Failed(
         /** The step that failed. */
         override val step: StepKey,
         /** Intent recorded before the call, or null when the step failed without a recorded start. */
@@ -165,12 +231,35 @@ public sealed class StepRecord {
         public val error: JsonElement,
         /** Run version at which the failure was recorded. */
         override val runVersion: Long,
-    ) : StepRecord()
+    ) : StepRecord() {
+        /** Returns a copy with [step] replaced. */
+        public fun withStep(step: StepKey): Failed = Failed(step, intent, error, runVersion)
+
+        /** Returns a copy with [intent] replaced. */
+        public fun withIntent(intent: JsonElement?): Failed = Failed(step, intent, error, runVersion)
+
+        /** Returns a copy with [error] replaced. */
+        public fun withError(error: JsonElement): Failed = Failed(step, intent, error, runVersion)
+
+        /** Returns a copy with [runVersion] replaced. */
+        public fun withRunVersion(runVersion: Long): Failed = Failed(step, intent, error, runVersion)
+
+        override fun equals(other: Any?): Boolean =
+            other is Failed &&
+                step == other.step &&
+                intent == other.intent &&
+                error == other.error &&
+                runVersion == other.runVersion
+
+        override fun hashCode(): Int = listOf(step, intent, error, runVersion).hashCode()
+
+        override fun toString(): String = "Failed(step=$step, intent=$intent, error=$error, runVersion=$runVersion)"
+    }
 }
 
-/** A run with its steps, ordered by the version that recorded them, and its approvals, ordered by id. */
+/** A run with its steps, ordered by the version that recorded them, and its approvals, ordered by id. A plain class: changed copies come from the `with` functions. */
 @ExperimentalKaitApi
-public data class StoredRun(
+public class StoredRun(
     /** The run snapshot. */
     public val run: RunSnapshot,
     /** Step records, oldest change first. */
@@ -178,6 +267,25 @@ public data class StoredRun(
     /** Approvals of the run, by approval id. */
     public val approvals: List<ApprovalRecord>,
 ) {
+    /** Returns a copy with [run] replaced. */
+    public fun withRun(run: RunSnapshot): StoredRun = StoredRun(run, steps, approvals)
+
+    /** Returns a copy with [steps] replaced. */
+    public fun withSteps(steps: List<StepRecord>): StoredRun = StoredRun(run, steps, approvals)
+
+    /** Returns a copy with [approvals] replaced. */
+    public fun withApprovals(approvals: List<ApprovalRecord>): StoredRun = StoredRun(run, steps, approvals)
+
+    override fun equals(other: Any?): Boolean =
+        other is StoredRun &&
+            run == other.run &&
+            steps == other.steps &&
+            approvals == other.approvals
+
+    override fun hashCode(): Int = listOf(run, steps, approvals).hashCode()
+
+    override fun toString(): String = "StoredRun(run=$run, steps=$steps, approvals=$approvals)"
+
     /** Steps whose intent is recorded but whose outcome is not: never call them again without reconciling. */
     public val outcomeUnknown: List<StepRecord.Started>
         get() = steps.filterIsInstance<StepRecord.Started>()
@@ -189,9 +297,9 @@ public data class StoredRun(
     public fun approvalRecord(approvalId: String): ApprovalRecord? = approvals.firstOrNull { it.approvalId == approvalId }
 }
 
-/** Exactly what an approval allows: one tool call with these arguments, in this run and step, for this principal, tenant and domain version. */
+/** Exactly what an approval allows: one tool call with these arguments, in this run and step, for this principal, tenant and domain version. A plain class: changed copies come from the `with` functions. */
 @ExperimentalKaitApi
-public data class ApprovalBinding(
+public class ApprovalBinding(
     /** Run the approval belongs to. */
     public val runId: String,
     /** Step that makes the call. */
@@ -206,7 +314,52 @@ public data class ApprovalBinding(
     public val tenant: String,
     /** Version of the business object the approval is about, such as a quote; another version needs a new approval. */
     public val domainVersion: String,
-)
+) {
+    /** Returns a copy with [runId] replaced. */
+    public fun withRunId(runId: String): ApprovalBinding =
+        ApprovalBinding(runId, step, toolName, argumentsHash, principal, tenant, domainVersion)
+
+    /** Returns a copy with [step] replaced. */
+    public fun withStep(step: StepKey): ApprovalBinding =
+        ApprovalBinding(runId, step, toolName, argumentsHash, principal, tenant, domainVersion)
+
+    /** Returns a copy with [toolName] replaced. */
+    public fun withToolName(toolName: String): ApprovalBinding =
+        ApprovalBinding(runId, step, toolName, argumentsHash, principal, tenant, domainVersion)
+
+    /** Returns a copy with [argumentsHash] replaced. */
+    public fun withArgumentsHash(argumentsHash: String): ApprovalBinding =
+        ApprovalBinding(runId, step, toolName, argumentsHash, principal, tenant, domainVersion)
+
+    /** Returns a copy with [principal] replaced. */
+    public fun withPrincipal(principal: String): ApprovalBinding =
+        ApprovalBinding(runId, step, toolName, argumentsHash, principal, tenant, domainVersion)
+
+    /** Returns a copy with [tenant] replaced. */
+    public fun withTenant(tenant: String): ApprovalBinding =
+        ApprovalBinding(runId, step, toolName, argumentsHash, principal, tenant, domainVersion)
+
+    /** Returns a copy with [domainVersion] replaced. */
+    public fun withDomainVersion(domainVersion: String): ApprovalBinding =
+        ApprovalBinding(runId, step, toolName, argumentsHash, principal, tenant, domainVersion)
+
+    override fun equals(other: Any?): Boolean =
+        other is ApprovalBinding &&
+            runId == other.runId &&
+            step == other.step &&
+            toolName == other.toolName &&
+            argumentsHash == other.argumentsHash &&
+            principal == other.principal &&
+            tenant == other.tenant &&
+            domainVersion == other.domainVersion
+
+    override fun hashCode(): Int =
+        listOf(runId, step, toolName, argumentsHash, principal, tenant, domainVersion).hashCode()
+
+    override fun toString(): String =
+        "ApprovalBinding(runId=$runId, step=$step, toolName=$toolName, argumentsHash=$argumentsHash, " +
+            "principal=$principal, tenant=$tenant, domainVersion=$domainVersion)"
+}
 
 /** Decision state of an approval. */
 @ExperimentalKaitApi
@@ -224,9 +377,9 @@ public enum class ApprovalState {
     Expired,
 }
 
-/** A stored approval: its [binding], [expiresAt], decision [state], and who decided and when. */
+/** A stored approval: its [binding], [expiresAt], decision [state], and who decided and when. A plain class: changed copies come from the `with` functions. */
 @ExperimentalKaitApi
-public data class ApprovalRecord(
+public class ApprovalRecord(
     /** Approval id, unique within the run. */
     public val approvalId: String,
     /** What the approval allows. */
@@ -240,6 +393,45 @@ public data class ApprovalRecord(
     /** When it was approved or denied; null otherwise. */
     public val decidedAt: Instant?,
 ) {
+    /** Returns a copy with [approvalId] replaced. */
+    public fun withApprovalId(approvalId: String): ApprovalRecord =
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+
+    /** Returns a copy with [binding] replaced. */
+    public fun withBinding(binding: ApprovalBinding): ApprovalRecord =
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+
+    /** Returns a copy with [expiresAt] replaced. */
+    public fun withExpiresAt(expiresAt: Instant): ApprovalRecord =
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+
+    /** Returns a copy with [state] replaced. */
+    public fun withState(state: ApprovalState): ApprovalRecord =
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+
+    /** Returns a copy with [decidedBy] replaced. */
+    public fun withDecidedBy(decidedBy: String?): ApprovalRecord =
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+
+    /** Returns a copy with [decidedAt] replaced. */
+    public fun withDecidedAt(decidedAt: Instant?): ApprovalRecord =
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+
+    override fun equals(other: Any?): Boolean =
+        other is ApprovalRecord &&
+            approvalId == other.approvalId &&
+            binding == other.binding &&
+            expiresAt == other.expiresAt &&
+            state == other.state &&
+            decidedBy == other.decidedBy &&
+            decidedAt == other.decidedAt
+
+    override fun hashCode(): Int = listOf(approvalId, binding, expiresAt, state, decidedBy, decidedAt).hashCode()
+
+    override fun toString(): String =
+        "ApprovalRecord(approvalId=$approvalId, binding=$binding, expiresAt=$expiresAt, state=$state, " +
+            "decidedBy=$decidedBy, decidedAt=$decidedAt)"
+
     /** True only when approved, bound to exactly [binding], and [now] is before [expiresAt]; anything else needs a new approval. */
     public fun permits(binding: ApprovalBinding, now: Instant): Boolean =
         state == ApprovalState.Approved && this.binding == binding && now.isBefore(expiresAt)
