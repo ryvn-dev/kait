@@ -285,6 +285,7 @@ internal class LoopAgent<C>(
         val modelCalls = runModelCalls(context)
         fun scopeUsage(): Usage = usage.updateAndGet { it + modelCalls.drain() }
         val step = java.util.concurrent.atomic.AtomicInteger(0)
+        val offered = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
         val scope = LoopRunScope<C>(
             runId = id,
             model = managedModelPort { portRequest ->
@@ -299,7 +300,10 @@ internal class LoopAgent<C>(
                     .withTools(portRequest.tools)
                     .withStep(step.getAndIncrement())
                     .withTemperature(portRequest.temperature ?: temperature)
-                val (response, providerUsage) = callModel(request, context, emit = null)
+                val (response, providerUsage) = callModel(request, context, emit = null) { sent ->
+                    val shown = sent.tools.map { it.name }.toSet()
+                    offered.merge(request.step, shown) { current, next -> current intersect next }
+                }
                 usage.updateAndGet { it + (providerUsage ?: response.usage ?: Usage()) }
                 response
             },
@@ -308,7 +312,7 @@ internal class LoopAgent<C>(
                     call,
                     context,
                     emit = null,
-                    visibleTools = toolsByName.keys,
+                    visibleTools = offered[callStep] ?: toolsByName.keys,
                     operationId = operationIdFor(id, callStep, index),
                     recordInterrupted = true,
                 )

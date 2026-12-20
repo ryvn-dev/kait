@@ -46,6 +46,45 @@ class RunScopeTest {
         assertEquals(0, executions)
     }
 
+    @Test fun `scope tool port refuses a tool the model request at that step did not offer`() = runTest {
+        var charges = 0
+        var lookups = 0
+        val rejected = mutableListOf<String>()
+        val agent = createAgent {
+            model = FakeModel.scripted("plan")
+            tools {
+                readTool<ScopeInput>("lookup", "lookup") {
+                    lookups++
+                    "found"
+                }
+                writeTool<ScopeInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }) {
+                    charges++
+                    "charged"
+                }
+            }
+            middleware {
+                use(object : AgentMiddleware<Unit> {
+                    override suspend fun onToolRejected(request: ToolCallRequest, error: KaitException, context: Unit) {
+                        rejected += request.name
+                    }
+                })
+            }
+        }
+        agent.runScope {
+            val lookup = tools.tools.filter { it.name == "lookup" }
+            model.complete(ModelPortRequest(listOf(Message.User("plan"))).withTools(lookup))
+            val refused = tools.call(ToolCall("c1", "charge", buildJsonObject { put("id", "1") }), step = 0, index = 0)
+            assertEquals(ToolCallOutcome.Rejected, refused.outcome)
+            assertTrue(refused.isError)
+            assertTrue("was not offered" in refused.text, refused.text)
+            val offered = tools.call(ToolCall("c2", "lookup", buildJsonObject { put("id", "1") }), step = 0, index = 1)
+            assertEquals(ToolCallOutcome.Completed, offered.outcome)
+        }
+        assertEquals(0, charges)
+        assertEquals(1, lookups)
+        assertEquals(listOf("charge"), rejected)
+    }
+
     @Test fun `child scope has new id and shared usage`() = runTest {
         val agent = createAgent { model = FakeModel.scripted("x") }
         agent.runScope {

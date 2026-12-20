@@ -21,10 +21,14 @@ public abstract class KaitRunScope<C> {
     /** Identity of this run scope. */
     public abstract val runId: String
 
-    /** Model operations; [ModelPort.guarantees] says what the runtime enforces. */
+    /** Model operations; each call is the next model step, counted from 0. [ModelPort.guarantees] says what the runtime enforces. */
     public abstract val model: ModelPort
 
-    /** Tool operations; [ToolPort.guarantees] says what the runtime enforces. */
+    /**
+     * Tool operations; [ToolPort.guarantees] says what the runtime enforces. As in the agent loop, a call to a tool
+     * that the model request of the same step did not offer is refused with a `Rejected` result and never runs; at a
+     * step with no model call, every agent tool may be called.
+     */
     public abstract val tools: ToolPort
 
     /** Usage recorded by managed model calls in this scope so far. */
