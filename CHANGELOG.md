@@ -509,7 +509,9 @@ than OpenAI are untested.
   (`runId`). Its `usage`, and that of the SSE `completed` event, is
   `null` when the run recorded no tokens, never zeros. SSE opens with a `: connected` comment and sends token,
   tool and completion events, heartbeat comments (default every
-  15 s) and a terminal structured `error` event. Tool
+  15 s) and a terminal structured `error` event; it answers 200 to
+  every request it accepts, and every run failure, also one before
+  any model call, is that `error` event. Tool
   arguments and results stay hidden unless `exposeToolPayloads =
   true`. A client disconnect cancels the run.
 - Failures map by `KAIT-E*` code to an HTTP status and a `{type,

@@ -2,12 +2,15 @@
 
 The built-in JSON and SSE routes map a run failure to an HTTP status
 and a structured error body `{error: {type, message, retryable,
-code}}`. On the SSE route a failure after streaming has started
-sends the same body as its terminal `error` event. The HTTP status
-is already 200 and the event body has no status field: use its
-`type`, `retryable` and `code`, which match the table below. A
-failure before streaming starts returns the JSON body with the
-mapped status. Cancellation and client disconnect produce no error
+code}}`. The SSE route (`/chat/stream`) answers 200 to every request
+it accepts and sends every run failure, including one before any
+model call (a configuration error such as KAIT-E210), as the same
+body in its terminal `error` event. The event body has no status
+field: use its `type`, `retryable` and `code`, which match the table
+below. Only a request the route rejects before the run starts gets
+the JSON body with its status: 400 for a body that is not a valid
+chat request, 401 without a principal, 500 when the principal
+resolver fails. Cancellation and client disconnect produce no error
 body or event. `KtorErrorTableTest` checks every row of this table
 against the experimental `kaitHttpError`.
 

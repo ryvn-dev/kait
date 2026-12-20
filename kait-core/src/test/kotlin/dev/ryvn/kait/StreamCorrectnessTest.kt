@@ -139,4 +139,20 @@ class StreamCorrectnessTest {
         assertNull(failure, "stream failed after ${events.size} events: $failure")
         assertEquals(words.joinToString(""), events.filterIsInstance<AgentEvent.Completed>().single().text)
     }
+
+    @Test
+    fun `a custom stream that ends without a finish reason completes as Stop`() = runTest {
+        val model = object : ChatModel {
+            override suspend fun complete(request: ModelRequest): ModelResponse = error("unused")
+
+            override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+                emit(ModelChunk(textDelta = "Hello "))
+                emit(ModelChunk(textDelta = "there"))
+            }
+        }
+        val agent = createAgent { this.model = model; maxRetries = 0 }
+        val completed = agent.stream("hi").toList().filterIsInstance<AgentEvent.Completed>().single()
+        assertEquals("Hello there", completed.text)
+        assertEquals(FinishReason.Stop, completed.finishReason)
+    }
 }

@@ -213,8 +213,10 @@ public interface ChatModel {
     /**
      * Streams one model call as a cold flow: each collection is a new provider call. Text deltas are joined in order,
      * the last chunk with tool calls must carry the complete list, and the last non-null usage and finish reason win.
-     * Providers may emit empty heartbeat chunks while tool arguments stream in; they carry no text. Failures follow
-     * the [ChatModel] contract.
+     * Providers may emit empty heartbeat chunks while tool arguments stream in; they carry no text. A stream that ends
+     * without a finish reason completes as [FinishReason.Stop] ([FinishReason.ToolCalls] when it carried tool calls),
+     * never as truncated, so emit [FinishReason.Length] when the provider cut the reply. Failures follow the
+     * [ChatModel] contract.
      */
     public fun stream(request: ModelRequest): Flow<ModelChunk>
 }
