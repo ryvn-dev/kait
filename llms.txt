@@ -300,7 +300,7 @@ labelled stable / recipes / labs.
 - docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
 - docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
 - docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
-- CHANGELOG.md — Unreleased changes and the Upgrading list of source, binary, and behaviour breaks (nothing tagged or published yet)
+- CHANGELOG.md — what the first release adds, by module, and its known limitations (nothing tagged or published yet)
 - DESIGN.md — positioning, principles, milestones
 - examples/live-test — real-endpoint smoke test
 - examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
