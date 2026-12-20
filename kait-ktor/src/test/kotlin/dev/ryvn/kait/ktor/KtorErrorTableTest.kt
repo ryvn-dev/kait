@@ -47,6 +47,17 @@ class KtorErrorTableTest {
     }
 
     @Test
+    fun `a provider error with status 429, such as an exhausted quota, maps like any other permanent one`() {
+        val (status, body) = kaitHttpError(ProviderException(429, "quota"))
+        val (permanentStatus, permanentBody) = kaitHttpError(ProviderException(401, "key"))
+        assertEquals(502, status.value)
+        assertEquals(permanentStatus, status)
+        assertEquals(permanentBody.error.type, body.error.type)
+        assertEquals("KAIT-E301", body.error.code)
+        assertEquals(false, body.error.retryable)
+    }
+
+    @Test
     fun `unlisted codes and unknown failures use the documented fallbacks`() {
         val (configStatus, configBody) = kaitHttpError(KaitConfigurationException("KAIT-E212", "probe"))
         assertEquals(500, configStatus.value)

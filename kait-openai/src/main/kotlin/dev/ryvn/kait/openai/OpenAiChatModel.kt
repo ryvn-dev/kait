@@ -133,7 +133,7 @@ public class OpenAiChatModel(
         configureClient()
     }
 
-    /** Runs one non-streaming completion; a 400 that rejects the native response schema is retried once with the prompt schema only. Throws [RateLimitException] (KAIT-E302) on HTTP 429 and [ProviderException] (KAIT-E301) on other provider or network failures, an unsendable content part fails before any HTTP call (KAIT-E212), and cancellation propagates unwrapped. */
+    /** Runs one non-streaming completion; a 400 that rejects the native response schema is retried once with the prompt schema only. Throws [RateLimitException] (KAIT-E302) on HTTP 429 and [ProviderException] (KAIT-E301) on an HTTP 429 for an exhausted quota (`insufficient_quota`, not retried) and on other provider or network failures, an unsendable content part fails before any HTTP call (KAIT-E212), and cancellation propagates unwrapped. */
     override suspend fun complete(request: ModelRequest): ModelResponse {
         try {
             return completeOnce(request)
@@ -268,7 +268,7 @@ public class OpenAiChatModel(
 
     private fun mapError(response: HttpResponse, bodyText: String): Exception {
         val summary = summarizeError(bodyText)
-        return if (response.status.value == 429) {
+        return if (response.status.value == 429 && !isQuotaError(bodyText)) {
             val retryAfter = parseRetryAfter(response.headers[HttpHeaders.RetryAfter])
             RateLimitException(
                 retryAfter = retryAfter,
@@ -281,6 +281,8 @@ public class OpenAiChatModel(
             ) {
                 " The key may not grant $messageEndpoint; check the key permissions " +
                     "for this endpoint or switch the OpenAI API mode."
+            } else if (response.status.value == 429) {
+                QUOTA_HINT
             } else {
                 ""
             }
@@ -326,6 +328,12 @@ public class OpenAiChatModel(
         return rebuild(e)
     }
 
+    /** Whether an error body names an exhausted quota: an HTTP 429 that retrying cannot fix. */
+    private fun isQuotaError(bodyText: String): Boolean {
+        val error = runCatching { json.parseToJsonElement(bodyText) }.getOrNull().objectOrNull()?.get("error").objectOrNull()
+        return error?.get("code").stringOrNull() in QUOTA_ERRORS || error?.get("type").stringOrNull() in QUOTA_ERRORS
+    }
+
     private fun summarizeError(bodyText: String): String {
         val parsed = runCatching { json.parseToJsonElement(bodyText) }.getOrNull().objectOrNull()
         val error = parsed?.get("error")
@@ -336,6 +344,7 @@ public class OpenAiChatModel(
 
     /**
      * Maps an error object sent inside a successful response or stream. A numeric `code` is read as an HTTP status; a
+     * quota code or type is a [ProviderException] that is not retried, with that status or 200; otherwise a
      * rate-limit code or type is [RateLimitException]; a transient string code or type, or none at all, keeps
      * [ProviderException.statusCode] null (retryable); any other string code, such as `invalid_api_key` or
      * `context_length_exceeded`, or a request, auth or quota type, is deterministic and carries the HTTP status 200 of
@@ -350,6 +359,9 @@ public class OpenAiChatModel(
         val type = errorObject?.get("type").stringOrNull()?.takeUnless { it.isBlank() || it == "error" }
         val numericStatus = code?.toIntOrNull()
         val detail = "Provider sent an error from $messageEndpoint: ${redact(message.take(300))}."
+        if (code in QUOTA_ERRORS || type in QUOTA_ERRORS) {
+            return ProviderException(numericStatus ?: OK_STATUS, "$detail$QUOTA_HINT")
+        }
         if (numericStatus == 429 || code in RATE_LIMIT_ERRORS || type in RATE_LIMIT_ERRORS) {
             return RateLimitException(retryAfter = null, message = "$detail Retry later.")
         }
@@ -1166,6 +1178,12 @@ private fun JsonElement?.integralOrNull(): Int? {
 }
 
 private const val OK_STATUS = 200
+
+/** Error codes and types that mean the account is out of quota or credit, which retrying cannot fix. */
+private val QUOTA_ERRORS = setOf("insufficient_quota")
+
+private const val QUOTA_HINT = " The account is out of quota: add credit or raise the quota first; sending it again fails " +
+    "the same way."
 
 /** Error codes and types that mean the provider rate-limited the call. */
 private val RATE_LIMIT_ERRORS = setOf("rate_limit_exceeded", "rate_limit_error", "requests", "tokens")

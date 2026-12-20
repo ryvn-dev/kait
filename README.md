@@ -372,7 +372,9 @@ an injected client's own timeouts are yours to configure.
 `timeout` bounds the whole run (model calls, retries, tools, structured
 repair) and throws `KaitTimeoutException` on expiry; `modelCallTimeout`
 bounds each provider request, and one that runs over is retried;
-`maxRetries` retries 429, 5xx, and network failures with jittered backoff.
+`maxRetries` retries 429, 5xx, and network failures with jittered backoff;
+an OpenAI 429 for an exhausted quota (`insufficient_quota`) is a
+`ProviderException` and is not retried.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/timelimits/TimeLimits.kt#time-limits -->
 ```kotlin

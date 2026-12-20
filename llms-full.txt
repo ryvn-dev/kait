@@ -684,8 +684,9 @@ retried, and leaves invoke as a cancellation.
 Retries (maxRetries = 3): RateLimitException (429, waits Retry-After up
 to 60 s; retryAfter is null without one, then the normal backoff
 applies) and ProviderException with a 5xx status or no status
-(network failure, unreadable response); never other 4xx,
-cancellation, or a stream after its first chunk. Up to maxRetries + 1
+(network failure, unreadable response); never other 4xx, an OpenAI
+429 for an exhausted quota (insufficient_quota, a ProviderException
+with status 429), cancellation, or a stream after its first chunk. Up to maxRetries + 1
 provider requests per model call, backoff from 200 ms doubling to at
 most 5 s, jittered; maxProviderAttempts caps requests per run
 (including experimental KaitRun.callModel requests such as the summary call). The

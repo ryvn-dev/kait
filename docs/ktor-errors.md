@@ -37,8 +37,11 @@ Explicit mappings by KAIT code:
 | KAIT-E301 | 502 | provider_error | depends |
 | KAIT-E302 | 429 | rate_limited | true |
 
-`KAIT-E301` is retryable when the provider status is absent, 429, or
-5xx; otherwise it is not retryable.
+`KAIT-E301` is retryable when the provider status is absent or 5xx;
+otherwise it is not retryable, the same rule `maxRetries` follows. A
+rate limit is `KAIT-E302`; an HTTP 429 that `openAi(...)` reads as an
+exhausted quota (`insufficient_quota`) is `KAIT-E301` with status 429,
+not retryable, because sending it again fails the same way.
 
 The routes send no `Retry-After` header, including for `KAIT-E302`:
 the provider's delay (`RateLimitException.retryAfter`) may be

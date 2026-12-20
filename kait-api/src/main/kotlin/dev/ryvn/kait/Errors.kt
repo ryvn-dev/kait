@@ -57,8 +57,9 @@ public sealed class KaitException(
 )
 
 /**
- * Provider call failed (KAIT-E301). Retried, and marked retryable by the Ktor routes, when [statusCode] is null, 429 or
- * 5xx.
+ * Provider call failed (KAIT-E301). Retried, and marked retryable by the Ktor routes, when [statusCode] is null or
+ * 5xx. Any other status is not: `openAi(...)` reports an HTTP 429 for an exhausted quota (`insufficient_quota`) as
+ * this exception with status 429, because retrying fails the same way; other 429s are [RateLimitException].
  */
 public class ProviderException(
     /**

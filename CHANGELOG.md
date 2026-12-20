@@ -451,7 +451,10 @@ structured output (strict by default) with a retry without the
 response format when an endpoint rejects it, model refusals,
 `reasoningEffort` and `extraBody`, and API keys redacted from error
 messages. A 429 is a `RateLimitException` (KAIT-E302) with the
-provider's `Retry-After` when it sent one. `close()` closes an HTTP
+provider's `Retry-After` when it sent one, except one for an exhausted
+quota (`insufficient_quota`, in the HTTP status, a 200 body or a
+stream), which is a `ProviderException` (KAIT-E301) with status 429 or
+200 that is not retried and that the Ktor routes mark not retryable. `close()` closes an HTTP
 client it created. A streamed tool call keeps the first
 non-empty id and name the provider sends and ignores later ones, so an
 endpoint that repeats the full name in every delta yields the name

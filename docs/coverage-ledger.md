@@ -15,8 +15,8 @@ test file, so the ledger never claims coverage the tree does not have.
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 146 |
-| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 135 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 106 |
+| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 138 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 107 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 67 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
@@ -24,7 +24,7 @@ test file, so the ledger never claims coverage the tree does not have.
 Sections B, C and D share `kait-core/src/test` (673 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 55 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1439 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1443 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -204,7 +204,9 @@ behaviour coverage, not scenario closure.
 - F: request shapes for both API modes; mid-stream failure throws a
   typed provider error; error bodies are redacted and bounded; an
   in-body string error code is not a status, a deterministic one is
-  not retried, and an in-body rate limit is a rate-limit error;
+  not retried, and an in-body rate limit is a rate-limit error; an
+  exhausted quota (`insufficient_quota`), in an HTTP 429, a 200 body or
+  a stream, is a provider error that is never retried, in both APIs;
   cancelling while an error body is read stays a cancellation, never a
   provider error; each `extraBody` field replaces Kait's default for it
   whole, and never the model, stream, messages, tools or format the
@@ -221,7 +223,8 @@ behaviour coverage, not scenario closure.
 - G: the same client conversation id is isolated per authenticated
   principal, and the anonymous namespace cannot collide with a
   principal; a missing or blank conversation id is stateless; the
-  documented error table matches the route mapping; only a full
+  documented error table matches the route mapping, and a provider
+  error with status 429 is not retryable; only a full
   registry answers 503 `run_capacity`, and a custom route can address
   an anonymous run; a run started by a request inside `withBudget` is
   stopped by that budget (`RunObservationTest`), as is a registry run

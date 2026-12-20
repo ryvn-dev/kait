@@ -7,6 +7,7 @@ import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.UnknownContentPart
+import dev.ryvn.kait.core.createAgent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -14,6 +15,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -187,6 +189,76 @@ class ProviderFailureKindsTest {
             ) { expectSuccess = false },
         )
         assertFailsWith<RateLimitException> { responses.stream(request(responses)).toList() }
+    }
+
+    private val quotaBody = """{"error":{"message":"You exceeded your current quota, please check your plan and """ +
+        """billing details.","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}"""
+
+    private fun model(api: OpenAiApi, engine: MockEngine): OpenAiChatModel = OpenAiChatModel(
+        apiKey = "test-key",
+        model = "gpt-6-luna",
+        api = api,
+        httpClient = HttpClient(engine) { expectSuccess = false },
+    )
+
+    @Test
+    fun `an HTTP 429 for an exhausted quota is a permanent provider error in both APIs, streamed or not`() = runTest {
+        for (api in OpenAiApi.entries) {
+            val chatModel = model(api, failing(HttpStatusCode.TooManyRequests, body = quotaBody))
+            val completed = assertFailsWith<ProviderException>("$api complete") { chatModel.complete(request(chatModel)) }
+            val streamed = assertFailsWith<ProviderException>("$api stream") {
+                chatModel.stream(request(chatModel)).toList()
+            }
+            for (error in listOf(completed, streamed)) {
+                assertEquals(429, error.statusCode, "$api")
+                assertEquals("KAIT-E301", error.code, "$api")
+                assertTrue("quota" in error.message!!, error.message)
+            }
+        }
+    }
+
+    @Test
+    fun `a quota provider error in a 200 body or stream is permanent, also with a numeric 429 code`() = runTest {
+        val inBody = model(failing(HttpStatusCode.OK, body = quotaBody))
+        assertEquals(200, assertFailsWith<ProviderException> { inBody.complete(request(inBody)) }.statusCode)
+
+        val numeric = model(
+            stream("data: {\"error\":{\"message\":\"Out of quota\",\"type\":\"insufficient_quota\",\"code\":429}}\n\n"),
+        )
+        assertEquals(429, assertFailsWith<ProviderException> { numeric.stream(request(numeric)).toList() }.statusCode)
+
+        val responses = model(
+            OpenAiApi.Responses,
+            stream("data: {\"type\":\"error\",\"code\":\"insufficient_quota\",\"message\":\"Out of quota\"}\n\n"),
+        )
+        assertEquals(200, assertFailsWith<ProviderException> { responses.stream(request(responses)).toList() }.statusCode)
+    }
+
+    @Test
+    fun `an agent does not retry an exhausted quota in either API and still retries a rate limit`() = runBlocking {
+        for (api in OpenAiApi.entries) {
+            var quotaCalls = 0
+            val quota = MockEngine {
+                quotaCalls++
+                respond(quotaBody, HttpStatusCode.TooManyRequests, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+            val quotaAgent = createAgent { model = model(api, quota) }
+            assertEquals(429, assertFailsWith<ProviderException>("$api") { quotaAgent.invoke("hi") }.statusCode)
+            assertEquals(1, quotaCalls, "$api quota requests")
+        }
+
+        var rateCalls = 0
+        val rate = MockEngine {
+            rateCalls++
+            respond(
+                """{"error":{"message":"Rate limit reached","type":"requests","code":"rate_limit_exceeded"}}""",
+                HttpStatusCode.TooManyRequests,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val rateAgent = createAgent { model = model(rate); maxRetries = 2 }
+        assertFailsWith<RateLimitException> { rateAgent.invoke("hi") }
+        assertEquals(3, rateCalls)
     }
 
     @Test
