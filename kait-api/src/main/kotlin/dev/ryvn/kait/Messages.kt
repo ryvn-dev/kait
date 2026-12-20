@@ -377,51 +377,30 @@ public sealed interface AgentEvent {
     }
 }
 
-internal fun AgentEvent.stamped(runId: String, sequence: Long): AgentEvent {
-    val eventId = if (runId.isEmpty()) "" else "$runId:$sequence"
-    when (this) {
-        is AgentEvent.Token -> {
-            this.runId = runId; this.eventId = eventId; this.sequence = sequence
-        }
-        is AgentEvent.ToolStarted -> {
-            this.runId = runId; this.eventId = eventId; this.sequence = sequence
-        }
-        is AgentEvent.ToolFinished -> {
-            this.runId = runId; this.eventId = eventId; this.sequence = sequence
-        }
-        is AgentEvent.Custom -> {
-            this.runId = runId; this.eventId = eventId; this.sequence = sequence
-        }
-        is AgentEvent.Completed -> {
-            this.runId = runId; this.eventId = eventId; this.sequence = sequence
-        }
-    }
-    return this
-}
+/** Returns a copy of this event carrying [runId] and [sequence]; the event itself is never changed. */
+internal fun AgentEvent.stamped(runId: String, sequence: Long): AgentEvent =
+    withEnvelope(runId, if (runId.isEmpty()) "" else "$runId:$sequence", sequence, schemaVersion)
 
+/** Returns a copy of this event with the given envelope fields; the event itself is never changed. */
 internal fun AgentEvent.withEnvelope(
     runId: String,
     eventId: String,
     sequence: Long,
     schemaVersion: Int,
-): AgentEvent {
-    stamped(runId, sequence)
-    when (this) {
-        is AgentEvent.Token -> {
-            this.eventId = eventId; this.schemaVersion = schemaVersion
-        }
-        is AgentEvent.ToolStarted -> {
-            this.eventId = eventId; this.schemaVersion = schemaVersion
-        }
-        is AgentEvent.ToolFinished -> {
-            this.eventId = eventId; this.schemaVersion = schemaVersion
-        }
-        is AgentEvent.Custom -> {
-            this.eventId = eventId; this.schemaVersion = schemaVersion
-        }
-        is AgentEvent.Completed -> {
-            this.eventId = eventId; this.schemaVersion = schemaVersion
-        }
+): AgentEvent = when (this) {
+    is AgentEvent.Token -> copy().also {
+        it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
     }
-    return this
+    is AgentEvent.ToolStarted -> copy().also {
+        it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
+    }
+    is AgentEvent.ToolFinished -> copy().also {
+        it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
+    }
+    is AgentEvent.Custom -> copy().also {
+        it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
+    }
+    is AgentEvent.Completed -> copy().also {
+        it.runId = runId; it.eventId = eventId; it.sequence = sequence; it.schemaVersion = schemaVersion
+    }
 }

@@ -5,8 +5,11 @@ package dev.ryvn.kait
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
@@ -75,6 +78,52 @@ class EventEnvelopeTest {
         val decoded = decodeAgentEvent(encodeAgentEvent(event))
         assertFailsWith<IllegalArgumentException> { other.stamp(decoded) }
         assertEquals(0, other.stamp(AgentEvent.Token("b")).sequence)
+    }
+
+    @Test
+    fun `stamping returns a copy and never changes a shared event`() {
+        val shared = AgentEvent.Token("a")
+        val first = AgentEventStamper("run-1").stamp(shared)
+        val second = AgentEventStamper("run-2").stamp(shared)
+        assertEquals("", shared.runId)
+        assertEquals(0L, shared.sequence)
+        assertEquals(listOf("run-1:0", "run-2:0"), listOf(first.eventId, second.eventId))
+        assertEquals(shared, first)
+    }
+
+    /** A runtime that emits the same unstamped event instances on every run, as a custom runtime may. */
+    private class ReusingAgent(private val events: List<AgentEvent>) : Agent<Unit>() {
+        override fun manifest(): JsonObject = JsonObject(emptyMap())
+        override suspend fun invoke(message: String, conversationId: String?, context: Unit): AgentResult =
+            error("not used")
+        override suspend fun <T> invokeStructuredOutput(
+            message: String,
+            conversationId: String?,
+            context: Unit,
+            output: StructuredOutput<T>,
+        ): StructuredResult<T> = error("not used")
+        override fun stream(message: String, conversationId: String?, context: Unit): Flow<AgentEvent> =
+            events.asFlow()
+        override suspend fun <T> runScope(context: Unit, block: suspend KaitRunScope<Unit>.() -> T): T =
+            error("not used")
+        override suspend fun <T> runScope(
+            executionStore: ExecutionStore,
+            runId: String,
+            context: Unit,
+            block: suspend KaitRunScope<Unit>.() -> T,
+        ): T = error("not used")
+    }
+
+    @Test
+    fun `the default stream with a run id numbers unstamped events and leaves the originals alone`() = runTest {
+        val shared = listOf(AgentEvent.Token("a"), AgentEvent.Token("b"), AgentEvent.Completed("ab", Usage(1, 1), FinishReason.Stop))
+        val agent = ReusingAgent(shared)
+        val first = agent.stream("hi", null, Unit, "run-a").toList()
+        val second = agent.stream("hi", null, Unit, "run-b").toList()
+        assertEquals(listOf(0L, 1L, 2L), first.map { it.sequence })
+        assertEquals(listOf("run-a:0", "run-a:1", "run-a:2"), first.map { it.eventId })
+        assertEquals(listOf("run-b:0", "run-b:1", "run-b:2"), second.map { it.eventId })
+        assertTrue(shared.all { it.runId.isEmpty() && it.sequence == 0L })
     }
 
     @Test

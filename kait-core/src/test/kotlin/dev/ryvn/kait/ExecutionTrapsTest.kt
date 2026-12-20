@@ -131,7 +131,7 @@ class ExecutionTrapsTest {
 
     @Test
     fun simpleAgentValidatesMaxReasksLikeTypedAgent() {
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<KaitConfigurationException> {
             createAgent {
                 model = FakeModel.scripted("x")
                 maxReasks = -1

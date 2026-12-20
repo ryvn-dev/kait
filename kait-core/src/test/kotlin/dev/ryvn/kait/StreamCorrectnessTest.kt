@@ -116,7 +116,7 @@ class StreamCorrectnessTest {
 
     @Test
     fun modelCallTimeoutMustBePositive() = runTest {
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<KaitConfigurationException> {
             createAgent {
                 model = FakeModel.scripted("hi")
                 modelCallTimeout = 0.seconds

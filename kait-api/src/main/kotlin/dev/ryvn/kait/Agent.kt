@@ -3,18 +3,25 @@
 package dev.ryvn.kait
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import java.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 @KaitDsl
-/** Receiver of every `createAgent { }` block, in kait-core and on an [AgentRuntime]; what it collects becomes an [AgentSpec]. Set [model] and options, then the block returns an agent. */
+/**
+ * Receiver of every `createAgent { }` block, in kait-core and on an [AgentRuntime]; what it collects becomes an
+ * [AgentSpec]. Set [model] and options, then the block returns an agent. The settings are checked when the block
+ * returns: a missing model, a step, parallel or provider-attempt limit below 1, a negative retry, repair or reask
+ * count, a timeout that is not positive, or two tools with one name throws [KaitConfigurationException] KAIT-E216
+ * and no agent is built.
+ */
 public class AgentBuilder<C> internal constructor() {
-    /** The chat model used for every model call; required, building without it fails. */
+    /** The chat model used for every model call; required, building without it fails with KAIT-E216. */
     public var model: ChatModel? = null
 
     /** Static system prompt, sent first on every model call; null (default) sends none. */
@@ -109,20 +116,24 @@ public class AgentBuilder<C> internal constructor() {
     }
 
     internal fun spec(): AgentSpec<C> {
-        val model = requireNotNull(model) { "createAgent requires a model: model = ..." }
-        require(maxSteps > 0) { "maxSteps must be positive." }
-        require(maxParallelTools > 0) { "maxParallelTools must be positive." }
-        require(structuredRepairAttempts >= 0) {
-            "structuredRepairAttempts must not be negative."
+        val model = model ?: invalidSetting("createAgent requires a model: set model = ... in the builder.")
+        if (maxSteps <= 0) invalidSetting("maxSteps must be positive, but was $maxSteps.")
+        if (maxParallelTools <= 0) invalidSetting("maxParallelTools must be positive, but was $maxParallelTools.")
+        if (structuredRepairAttempts < 0) {
+            invalidSetting("structuredRepairAttempts must not be negative, but was $structuredRepairAttempts.")
         }
-        require(maxReasks >= 0) { "maxReasks must not be negative." }
+        if (maxReasks < 0) invalidSetting("maxReasks must not be negative, but was $maxReasks.")
+        if (maxRetries < 0) invalidSetting("maxRetries must not be negative, but was $maxRetries; pass 0 to turn retries off.")
+        if (maxProviderAttempts <= 0) {
+            invalidSetting("maxProviderAttempts must be positive, but was $maxProviderAttempts.")
+        }
+        requirePositiveOrNull("timeout", timeout)
+        requirePositiveOrNull("modelCallTimeout", modelCallTimeout)
+        requirePositiveOrNull("cleanupTimeout", cleanupTimeout)
         val middleware = middlewareBuilder.middleware.toList()
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
-        require(duplicates.isEmpty()) { "Duplicate tool names: ${duplicates.joinToString()}." }
-        require(modelCallTimeout == null || modelCallTimeout!!.isPositive()) {
-            "modelCallTimeout must be positive or null."
-        }
+        if (duplicates.isNotEmpty()) invalidSetting("Duplicate tool names: ${duplicates.joinToString()}.")
         return AgentSpec(
             model = model,
             systemPrompt = systemPrompt,
@@ -146,6 +157,13 @@ public class AgentBuilder<C> internal constructor() {
             clock = clock,
         )
     }
+
+    private fun requirePositiveOrNull(name: String, value: Duration?) {
+        if (value != null && !value.isPositive()) invalidSetting("$name must be positive or null, but was $value.")
+    }
+
+    private fun invalidSetting(problem: String): Nothing =
+        throw KaitConfigurationException("KAIT-E216", "Agent builder setting rejected: $problem The agent was not built.")
 }
 
 /** Experimental: everything a runtime needs to build an agent, as collected by [AgentBuilder]. */
@@ -270,7 +288,7 @@ public abstract class Agent<C> {
         conversationId: String? = null,
         context: C,
         noinline validator: (T) -> String? = { null },
-    ): T = invokeStructuredOutput(message, conversationId, context, StructuredOutput(serializer<T>(), validator)).value
+    ): T = invokeStructuredValue(message, conversationId, context, serializer<T>(), validator).value
 
     @OptIn(ExperimentalSerializationApi::class)
     /** Runs one turn in [conversationId] (null, the default, keeps no history) and returns the parsed value with usage and run id. */
@@ -280,7 +298,22 @@ public abstract class Agent<C> {
         context: C,
         noinline validator: (T) -> String? = { null },
     ): StructuredResult<T> =
-        invokeStructuredOutput(message, conversationId, context, StructuredOutput(serializer<T>(), validator))
+        invokeStructuredValue(message, conversationId, context, serializer<T>(), validator)
+
+    /**
+     * Not for direct use: the stable inline [invoke] and [invokeStructured] call it, so their callers' bytecode refers
+     * only to this stable member and not to the experimental [StructuredOutput] or [invokeStructuredOutput].
+     */
+    @PublishedApi
+    @OptIn(ExperimentalKaitApi::class)
+    internal suspend fun <T> invokeStructuredValue(
+        message: String,
+        conversationId: String?,
+        context: C,
+        serializer: KSerializer<T>,
+        validator: (T) -> String?,
+    ): StructuredResult<T> =
+        invokeStructuredOutput(message, conversationId, context, StructuredOutput(serializer, validator))
 
     /** Experimental: runs one turn whose final reply must pass [output]; returns the value with usage and run id. */
     @ExperimentalKaitApi
@@ -305,8 +338,9 @@ public abstract class Agent<C> {
 
     /**
      * Experimental: streams one run under the caller's [runId]; collect it once, since collecting again starts another
-     * run with the same id. The default renames only the events of [stream]; a runtime overrides it so that its run
-     * scope, tools and listeners see [runId] too, as the built-in runtime does.
+     * run with the same id. The default renames only the events of [stream], stamping a copy of each with [runId] and
+     * a sequence counted from 0 in emission order; a runtime overrides it so that its run scope, tools and listeners
+     * see [runId] too, as the built-in runtime does.
      */
     @ExperimentalKaitApi
     public open fun stream(
@@ -318,7 +352,10 @@ public abstract class Agent<C> {
         require(runId.isNotBlank()) {
             "stream needs a non-blank runId: pass a stable id for the run, such as one derived from the request's intent."
         }
-        return stream(message, conversationId, context).map { it.stamped(runId, it.sequence) }
+        return flow {
+            var sequence = 0L
+            stream(message, conversationId, context).collect { emit(it.stamped(runId, sequence++)) }
+        }
     }
 
     /**

@@ -93,7 +93,7 @@ class AgentRuntimeTest {
     @Test
     fun `builder validation runs before the runtime sees a spec`() {
         val runtime = RecordingRuntime()
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<KaitConfigurationException> {
             createAgent(runtime) {
                 model = FakeModel.scripted("x")
                 maxSteps = 0

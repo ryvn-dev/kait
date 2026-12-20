@@ -23,49 +23,51 @@ private data class TenantProbeInput(val accountId: String)
 
 class BuilderValidationAndTenantTest {
 
+    private fun assertInvalidSetting(name: String, block: AgentBuilder<Unit>.() -> Unit) {
+        val error = assertFailsWith<KaitConfigurationException> {
+            createAgent {
+                model = FakeModel.scripted("x")
+                block()
+            }
+        }
+        assertEquals("KAIT-E216", error.code)
+        assertTrue(name in error.message!!, error.message)
+    }
+
     @Test
     fun `building without a model fails naming the fix`() {
-        val error = assertFailsWith<IllegalArgumentException> { createAgent { } }
+        val error = assertFailsWith<KaitConfigurationException> { createAgent { } }
 
+        assertEquals("KAIT-E216", error.code)
         assertTrue(error.message!!.contains("model = ..."), error.message)
     }
 
     @Test
     fun `builder rejects non positive step and parallel limits`() {
-        assertFailsWith<IllegalArgumentException> {
-            createAgent {
-                model = FakeModel.scripted("x")
-                maxSteps = 0
-            }
-        }
-        assertFailsWith<IllegalArgumentException> {
-            createAgent {
-                model = FakeModel.scripted("x")
-                maxParallelTools = 0
-            }
-        }
-        assertFailsWith<IllegalArgumentException> {
-            createAgent {
-                model = FakeModel.scripted("x")
-                modelCallTimeout = 0.seconds
-            }
+        assertInvalidSetting("maxSteps") { maxSteps = 0 }
+        assertInvalidSetting("maxParallelTools") { maxParallelTools = 0 }
+        assertInvalidSetting("modelCallTimeout") { modelCallTimeout = 0.seconds }
+    }
+
+    @Test
+    fun `builder rejects non positive attempts and timeouts at build`() {
+        assertInvalidSetting("maxProviderAttempts") { maxProviderAttempts = 0 }
+        assertInvalidSetting("maxRetries") { maxRetries = -1 }
+        assertInvalidSetting("timeout") { timeout = 0.seconds }
+        assertInvalidSetting("timeout") { timeout = (-1).seconds }
+        assertInvalidSetting("cleanupTimeout") { cleanupTimeout = 0.seconds }
+        createAgent {
+            model = FakeModel.scripted("x")
+            maxRetries = 0
+            timeout = null
+            cleanupTimeout = null
         }
     }
 
     @Test
     fun `builder rejects negative repair and reask bounds but allows zero`() = runTest {
-        assertFailsWith<IllegalArgumentException> {
-            createAgent {
-                model = FakeModel.scripted("x")
-                structuredRepairAttempts = -1
-            }
-        }
-        assertFailsWith<IllegalArgumentException> {
-            createAgent {
-                model = FakeModel.scripted("x")
-                maxReasks = -1
-            }
-        }
+        assertInvalidSetting("structuredRepairAttempts") { structuredRepairAttempts = -1 }
+        assertInvalidSetting("maxReasks") { maxReasks = -1 }
         val agent = createAgent {
             model = FakeModel.scripted("ok")
             structuredRepairAttempts = 0
