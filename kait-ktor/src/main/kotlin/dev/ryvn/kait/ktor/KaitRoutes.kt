@@ -33,6 +33,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration
@@ -175,26 +178,19 @@ internal suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepa
         )
     }
     val request = try {
+        chatRequestProblem(body)?.let { problem ->
+            return rejected(HttpStatusCode.BadRequest, errorResponse("bad_request", problem, retryable = false))
+        }
         kaitJson.decodeFromString<ChatRequest>(body)
     } catch (e: SerializationException) {
         return rejected(
             HttpStatusCode.BadRequest,
-            errorResponse(
-                "bad_request",
-                "Request body must be JSON such as " +
-                    "{\"message\":\"...\",\"conversationId\":\"...\"}: ${e.message}",
-                retryable = false,
-            ),
+            errorResponse("bad_request", "Request body must be JSON such as $chatRequestExample.", retryable = false),
         )
     } catch (e: IllegalArgumentException) {
         return rejected(
             HttpStatusCode.BadRequest,
-            errorResponse(
-                "bad_request",
-                "Request body must be JSON such as " +
-                    "{\"message\":\"...\",\"conversationId\":\"...\"}.",
-                retryable = false,
-            ),
+            errorResponse("bad_request", "Request body must be JSON such as $chatRequestExample.", retryable = false),
         )
     }
     if (request.message.isBlank()) {
@@ -223,6 +219,30 @@ internal suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepa
     }
     val suppliedConversation = conversationId?.takeIf { it.isNotBlank() }
     return Prepared.Ready(request, suppliedConversation?.let(caller::scoped), caller)
+}
+
+private const val chatRequestExample = "{\"message\":\"...\",\"conversationId\":\"...\"}"
+
+// Names the field and the fix itself, so no serializer wording reaches the client.
+private fun chatRequestProblem(body: String): String? {
+    val root = try {
+        kaitJson.parseToJsonElement(body)
+    } catch (e: SerializationException) {
+        return "Request body must be JSON such as $chatRequestExample."
+    }
+    if (root !is JsonObject) return "Request body must be a JSON object such as $chatRequestExample."
+    val message = root["message"]
+        ?: return "Field \"message\" is required. Send JSON such as $chatRequestExample."
+    if (message !is JsonPrimitive || message is JsonNull || !message.isString) {
+        return "Field \"message\" must be a string. Send JSON such as $chatRequestExample."
+    }
+    val conversationId = root["conversationId"]
+    if (conversationId != null && conversationId !is JsonNull &&
+        (conversationId !is JsonPrimitive || !conversationId.isString)
+    ) {
+        return "Field \"conversationId\" must be a string or null. Send JSON such as $chatRequestExample."
+    }
+    return null
 }
 
 internal fun rejected(status: HttpStatusCode, error: KaitErrorResponse): Rejected =
@@ -528,6 +548,7 @@ internal fun errorResponse(
 
 internal val kaitJson: Json = Json {
     encodeDefaults = true
+    ignoreUnknownKeys = true
 }
 
 private fun dev.ryvn.kait.FinishReason.wireName(): String = when (this) {

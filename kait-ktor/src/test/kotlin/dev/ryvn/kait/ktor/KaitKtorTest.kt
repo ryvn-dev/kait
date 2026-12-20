@@ -219,15 +219,14 @@ class KaitKtorTest {
         for (body in listOf(
             """{"message":"  "}""",
             """not json""",
-            """{"message":"hi","userId":"victim"}""",
             """{"message":"hi","conversationId":"${"x".repeat(129)}"}""",
         )) {
             val response = postChat(body)
             assertEquals(HttpStatusCode.BadRequest, response.status, body)
             assertTrue(response.bodyAsText().contains(""""type":"bad_request""""), body)
         }
-        val unknown = postChat("""{"message":"hi","userId":"victim"}""").bodyAsText()
-        assertTrue(unknown.contains("conversationId"), unknown)
+        val malformed = postChat("""not json""").bodyAsText()
+        assertTrue(malformed.contains("conversationId"), malformed)
     }
 
     @Test

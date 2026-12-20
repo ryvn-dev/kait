@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.ktor
 
+import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import io.ktor.client.request.header
@@ -24,7 +25,10 @@ class ChatBodyErrorJsonTest {
         testApplication {
             application {
                 install(Kait) {
-                    agent = createAgent { model = FakeModel.scripted("hello", "hello", "hello") }
+                    agent = createAgent {
+                        model = FakeModel.scripted("hello", "hello", "hello")
+                        checkpointer = InMemoryCheckpointer()
+                    }
                     principalId = { call -> call.request.headers["X-User"] }
                 }
                 routing { kaitAgent("/chat") }
@@ -45,9 +49,8 @@ class ChatBodyErrorJsonTest {
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertEquals(
             "{\"error\":{\"type\":\"bad_request\",\"message\":\"Request body must be JSON such as " +
-                "{\\\"message\\\":\\\"...\\\",\\\"conversationId\\\":\\\"...\\\"}: " +
-                "Unexpected JSON token at offset 0: Expected start of the object '{', but had 'n' instead " +
-                "at path: $\\nJSON input: not json\",\"retryable\":false,\"code\":null}}",
+                "{\\\"message\\\":\\\"...\\\",\\\"conversationId\\\":\\\"...\\\"}.\"," +
+                "\"retryable\":false,\"code\":null}}",
             response.bodyAsText(),
         )
     }
@@ -57,10 +60,9 @@ class ChatBodyErrorJsonTest {
         val response = post("""{"conversationId":"c1"}""")
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertEquals(
-            "{\"error\":{\"type\":\"bad_request\",\"message\":\"Request body must be JSON such as " +
-                "{\\\"message\\\":\\\"...\\\",\\\"conversationId\\\":\\\"...\\\"}: " +
-                "Field 'message' is required for type with serial name 'dev.ryvn.kait.ktor.ChatRequest', " +
-                "but it was missing at path: $\",\"retryable\":false,\"code\":null}}",
+            "{\"error\":{\"type\":\"bad_request\",\"message\":\"Field \\\"message\\\" is required. " +
+                "Send JSON such as {\\\"message\\\":\\\"...\\\",\\\"conversationId\\\":\\\"...\\\"}.\"," +
+                "\"retryable\":false,\"code\":null}}",
             response.bodyAsText(),
         )
     }
@@ -71,9 +73,8 @@ class ChatBodyErrorJsonTest {
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertEquals(
             "{\"error\":{\"type\":\"bad_request\",\"message\":\"Request body must be JSON such as " +
-                "{\\\"message\\\":\\\"...\\\",\\\"conversationId\\\":\\\"...\\\"}: " +
-                "Expected start of the object '{', but had 'EOF' instead at path: $\\nJSON input: " +
-                "\",\"retryable\":false,\"code\":null}}",
+                "{\\\"message\\\":\\\"...\\\",\\\"conversationId\\\":\\\"...\\\"}.\"," +
+                "\"retryable\":false,\"code\":null}}",
             response.bodyAsText(),
         )
     }
@@ -87,6 +88,66 @@ class ChatBodyErrorJsonTest {
                 "Send a non-empty message.\",\"retryable\":false,\"code\":null}}",
             response.bodyAsText(),
         )
+    }
+
+    @Test
+    fun `unknown request fields are ignored`() = app {
+        val response = post("""{"message":"hi","temperature":0.2,"userId":"bob","extra":{"a":[1]}}""")
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(response.bodyAsText().contains("hello"))
+    }
+
+    @Test
+    fun `wrong field types are 400 naming the field and the expected type`() = app {
+        val cases = mapOf(
+            """{"message":1}""" to "Field \\\"message\\\" must be a string.",
+            """{"message":null}""" to "Field \\\"message\\\" must be a string.",
+            """{"message":{"text":"hi"}}""" to "Field \\\"message\\\" must be a string.",
+            """{"message":"hi","conversationId":5}""" to "Field \\\"conversationId\\\" must be a string or null.",
+            """{"message":"hi","conversationId":["c1"]}""" to "Field \\\"conversationId\\\" must be a string or null.",
+            """["hi"]""" to "Request body must be a JSON object such as",
+            """"hi"""" to "Request body must be a JSON object such as",
+        )
+        for ((body, expected) in cases) {
+            val response = post(body)
+            assertEquals(HttpStatusCode.BadRequest, response.status, body)
+            val text = response.bodyAsText()
+            assertTrue(text.startsWith("{\"error\":{\"type\":\"bad_request\",\"message\":\"$expected"), text)
+            assertTrue(text.endsWith("\"retryable\":false,\"code\":null}}"), text)
+        }
+    }
+
+    @Test
+    fun `request validation keeps its bounds while unknown fields pass`() = app {
+        assertEquals(HttpStatusCode.BadRequest, post("{\"message\":").status)
+        assertEquals(HttpStatusCode.OK, post("""{"message":"hi","temperature":0.2}""").status)
+        assertEquals(HttpStatusCode.OK, post("""{"message":"hi","conversationId":"${"x".repeat(128)}"}""").status)
+        assertEquals(HttpStatusCode.BadRequest, post("""{"message":"hi","conversationId":"${"x".repeat(129)}"}""").status)
+        val noUser = client.post("/chat") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"message":"hi"}""")
+        }
+        assertEquals(HttpStatusCode.Unauthorized, noUser.status)
+    }
+
+    @Test
+    fun `no 400 body leaks serializer internals`() = app {
+        val bodies = listOf(
+            "not json", "", "{\"message\":", "{\"conversationId\":\"c1\"}", "{\"message\":1}",
+            "{\"message\":\"hi\",\"conversationId\":5}", "[1]", "{\"message\":\"hi\",}",
+            "{\"message\":\"hi\" \"x\":1}",
+        )
+        val internals = listOf(
+            "ignoreUnknownKeys", "serial name", "JSON input", "at path", "offset", "Unexpected JSON token",
+            "kotlinx", "dev.ryvn", "Exception",
+        )
+        for (body in bodies) {
+            val response = post(body)
+            assertEquals(HttpStatusCode.BadRequest, response.status, body)
+            val text = response.bodyAsText()
+            assertTrue(text.startsWith("{\"error\":{\"type\":\"bad_request\","), text)
+            for (internal in internals) assertTrue(internal !in text, "$body leaked '$internal': $text")
+        }
     }
 
     @Test

@@ -466,7 +466,9 @@ item id or output index continues the current call.
 - Failures map by `KAIT-E*` code to an HTTP status and a `{type,
   message, retryable, code}` body
   ([docs/ktor-errors.md](docs/ktor-errors.md)); a denied tool call is
-  403.
+  403. The chat request body ignores unknown fields; a malformed one
+  gets a 400 that names the field and the expected shape, without the
+  JSON parser's wording.
 - Experimental: helpers for routes you write yourself
   (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`), and
   `kaitRuns` run routes over a `RunRegistry`, scoped to the principal,

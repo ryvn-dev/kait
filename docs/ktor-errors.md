@@ -78,9 +78,13 @@ internal detail.
 
 Request-level failures before a run starts: missing authentication
 returns HTTP 401 `unauthorized` (unless anonymous access is
-allowed); a malformed body, unknown JSON field, blank message, or
-invalid conversation id (over 128 characters or containing control
-characters) returns HTTP 400 `bad_request`. A blank conversation id
+allowed); a body that is not a JSON object, a missing or non-string
+`message`, a `conversationId` that is neither a string nor null, a
+blank message, or an invalid conversation id (over 128 characters or
+containing control characters) returns HTTP 400 `bad_request`. The
+message names the field and the expected shape, never the JSON
+parser's own wording. Unknown request fields are ignored, so a client
+that sends extra fields still gets an answer. A blank conversation id
 is not invalid: the turn is stateless. A principal resolver that
 throws, or a principal over 256 characters, returns HTTP 500
 `internal_error`. None of these is retryable.
