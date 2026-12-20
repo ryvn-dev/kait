@@ -12,7 +12,9 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 @Serializable
 private data class TransferInput(val amount: Int)
@@ -55,11 +57,13 @@ class UnknownWriteOutcomeTest {
     }
 
     @Test
-    fun `a transient retry policy does not resend a write whose outcome is unknown`() = runTest {
-        // Today ToolRetryAndRefusalTest pins the opposite: a lost response is retried with the same key.
+    fun `a transient retry policy resends a keyed write whose response was lost and ends unknown`() = runTest {
+        // The declared key makes the resend safe: the external system sees "transfer-1" three times.
         val landed = AtomicInteger()
-        transferAgent(landed, ToolRetryPolicy.Transient(maxAttempts = 3)).invoke("pay")
-        assertEquals(1, landed.get())
+        val outcome = transferAgent(landed, ToolRetryPolicy.Transient(maxAttempts = 3)).stream("pay").toList()
+            .filterIsInstance<AgentEvent.ToolFinished>().single().outcome
+        assertEquals(3, landed.get())
+        assertEquals(ToolCallOutcome.Unknown, outcome)
     }
 
     @Test
@@ -70,7 +74,7 @@ class UnknownWriteOutcomeTest {
     }
 
     @Test
-    fun `an unexpected exception from a started write is unknown and not retried`() = runTest {
+    fun `an unexpected exception from a started keyed write is retried and ends unknown`() = runTest {
         val landed = AtomicInteger()
         val agent = createAgent {
             model = FakeModel.ofSteps(
@@ -93,7 +97,60 @@ class UnknownWriteOutcomeTest {
         val outcome = agent.stream("pay").toList()
             .filterIsInstance<AgentEvent.ToolFinished>().single().outcome
         assertEquals(ToolCallOutcome.Unknown, outcome)
-        assertEquals(1, landed.get())
+        assertEquals(3, landed.get())
+    }
+
+    private fun throwingWriteAgent(landed: AtomicInteger, throwErrors: Boolean, error: () -> Throwable) = createAgent {
+        model = FakeModel.ofSteps(
+            FakeStep.toolCall("transfer", buildJsonObject { put("amount", 100) }),
+            FakeStep.reply("done"),
+        )
+        maxRetries = 0
+        throwOnToolError = throwErrors
+        tools {
+            writeTool<TransferInput>("transfer", "Transfer money", allow = { _, _ -> ToolDecision.Allow }) { _ ->
+                landed.incrementAndGet()
+                throw error()
+            }
+        }
+    }
+
+    @Test
+    fun `a started write that throws a non fatal Error is unknown and no raw Error escapes`() = runTest {
+        for (error in listOf<() -> Throwable>({ NotImplementedError("not wired") }, { AssertionError("bad state") })) {
+            val landed = AtomicInteger()
+            val events = throwingWriteAgent(landed, throwErrors = false, error).stream("pay").toList()
+            assertEquals(ToolCallOutcome.Unknown, events.filterIsInstance<AgentEvent.ToolFinished>().single().outcome)
+            assertEquals("done", events.filterIsInstance<AgentEvent.Completed>().single().text)
+            assertEquals(1, landed.get())
+
+            val thrown = assertFailsWith<UnknownToolOutcomeException> {
+                throwingWriteAgent(AtomicInteger(), throwErrors = true, error).invoke("pay")
+            }
+            assertEquals("KAIT-E123", thrown.code)
+            assertTrue(thrown.cause is Error, thrown.cause.toString())
+        }
+    }
+
+    @Test
+    fun `a read that throws a non fatal Error fails without a raw Error escaping`() = runTest {
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("balance", buildJsonObject { put("amount", 1) }),
+                FakeStep.reply("done"),
+            )
+            tools { readTool<TransferInput>("balance", "Balance") { TODO("not wired") } }
+        }
+        val events = agent.stream("check").toList()
+        assertEquals(ToolCallOutcome.Failed, events.filterIsInstance<AgentEvent.ToolFinished>().single().outcome)
+        assertEquals("done", events.filterIsInstance<AgentEvent.Completed>().single().text)
+    }
+
+    @Test
+    fun `a fatal JVM error from a write still propagates`() = runTest {
+        assertFailsWith<OutOfMemoryError> {
+            throwingWriteAgent(AtomicInteger(), throwErrors = false) { OutOfMemoryError("test heap") }.invoke("pay")
+        }
     }
 
     @Test

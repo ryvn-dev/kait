@@ -15,6 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 import kotlinx.coroutines.flow.toList
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 data class IdempotentOrder(val requestId: String)
@@ -284,4 +285,131 @@ class ToolRetryAndRefusalTest {
         assertTrue(manifest.contains("\"name\": \"wrapToolCall\""))
         assertTrue(manifest.contains("\"name\": \"beforeAgent#2\""))
         assertTrue(!manifest.contains("\"custom\""))
-    }}
+    }
+
+    private fun keyedWriteAgent(keys: MutableList<String>, failures: Int, failure: () -> Throwable) = createAgent {
+        model = FakeModel.ofSteps(
+            FakeStep.toolCall("purchase_create", buildJsonObject { put("requestId", "req-7") }),
+            FakeStep.reply("done"),
+        )
+        maxRetries = 0
+        tools {
+            writeTool<IdempotentOrder>(
+                "purchase_create", "Create",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { input, _ -> "order:${input.requestId}" },
+                retry = ToolRetryPolicy.Transient(maxAttempts = 3),
+            ) { _, _, key ->
+                keys += key
+                if (keys.size <= failures) throw failure()
+                "created"
+            }
+        }
+    }
+
+    @Test
+    fun `a keyed write under transient retry resends a network failure with the same key`() = runTest {
+        val keys = mutableListOf<String>()
+        val events = keyedWriteAgent(keys, failures = 1) { java.io.IOException("connection reset") }
+            .stream("buy").toList()
+        assertEquals(listOf("order:req-7", "order:req-7"), keys)
+        val finished = events.filterIsInstance<AgentEvent.ToolFinished>().single()
+        assertEquals(ToolCallOutcome.Completed, finished.outcome)
+        assertEquals("created", finished.result)
+    }
+
+    @Test
+    fun `a keyed write under transient retry resends a non fatal error with the same key`() = runTest {
+        val keys = mutableListOf<String>()
+        val events = keyedWriteAgent(keys, failures = 1) { AssertionError("client assertion") }
+            .stream("buy").toList()
+        assertEquals(listOf("order:req-7", "order:req-7"), keys)
+        assertEquals(ToolCallOutcome.Completed, events.filterIsInstance<AgentEvent.ToolFinished>().single().outcome)
+    }
+
+    @Test
+    fun `a keyed write that fails every attempt ends unknown with its key`() = runTest {
+        val keys = mutableListOf<String>()
+        val agent = keyedWriteAgent(keys, failures = 3) { java.io.IOException("connection reset") }
+        val finished = agent.stream("buy").toList().filterIsInstance<AgentEvent.ToolFinished>().single()
+        assertEquals(List(3) { "order:req-7" }, keys)
+        assertEquals(ToolCallOutcome.Unknown, finished.outcome)
+        assertTrue("KAIT-E123" in finished.result, finished.result)
+    }
+
+    @Test
+    fun `a write without a declared key runs once and ends unknown`() = runTest {
+        var runs = 0
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("purchase_create", buildJsonObject { put("requestId", "req-8") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }) { _ ->
+                    runs++
+                    throw java.io.IOException("connection reset")
+                }
+            }
+        }
+        val finished = agent.stream("buy").toList().filterIsInstance<AgentEvent.ToolFinished>().single()
+        assertEquals(1, runs)
+        assertEquals(ToolCallOutcome.Unknown, finished.outcome)
+    }
+
+    @Serializable
+    data class CheckedOrder(val requestId: String) {
+        init {
+            require(requestId.startsWith("req-")) { "requestId must start with req-" }
+        }
+    }
+
+    @Test
+    fun `argument decode errors are not retried and cost no backoff`() = runTest {
+        var handlerRuns = 0
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("lookup", buildJsonObject { put("other", "x") }),
+                FakeStep.toolCall("checked", buildJsonObject { put("requestId", "bad") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                readTool<IdempotentOrder>("lookup", "Lookup", retry = ToolRetryPolicy.Transient(5, 1.seconds)) {
+                    handlerRuns++
+                    "found"
+                }
+                readTool<CheckedOrder>("checked", "Checked", retry = ToolRetryPolicy.Transient(5, 1.seconds)) {
+                    handlerRuns++
+                    "found"
+                }
+            }
+        }
+        val start = testScheduler.currentTime
+        val outputs = agent.invoke("x").messages.filterIsInstance<Message.ToolOutput>()
+        assertEquals(0, handlerRuns)
+        assertEquals(0L, testScheduler.currentTime - start)
+        assertEquals(2, outputs.size)
+        assertTrue(outputs.all { it.isError && "Could not parse arguments" in it.text }, outputs.toString())
+    }
+
+    @Test
+    fun `tool retry backoff is linear in the attempt number without jitter`() = runTest {
+        var attempts = 0
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("lookup", buildJsonObject { put("requestId", "r1") }),
+                FakeStep.reply("done"),
+            )
+            tools {
+                readTool<IdempotentOrder>("lookup", "Lookup", retry = ToolRetryPolicy.Transient(4, 1.seconds)) {
+                    attempts++
+                    throw IllegalStateException("down")
+                }
+            }
+        }
+        val start = testScheduler.currentTime
+        agent.invoke("x")
+        assertEquals(4, attempts)
+        assertEquals(6_000L, testScheduler.currentTime - start)
+    }
+}

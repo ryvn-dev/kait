@@ -1189,7 +1189,8 @@ internal class LoopAgent<C>(
                 if (throwErrors) throw e
                 ToolResult(call.id, "Error: tool call denied: ${e.reason}", isError = true)
                     .withOutcome(ToolCallOutcome.Rejected)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                if (isFatal(e)) throw e
                 if (throwErrors) {
                     throw if (e is ToolException) e
                     else ToolException(call.name, "Tool '${call.name}' failed: ${e.message}", e)
@@ -1260,38 +1261,25 @@ internal class LoopAgent<C>(
         return result
     }
 
+    /**
+     * Runs the admitted handler, retrying under [ToolRetryPolicy.Transient] with a linear backoff of
+     * `initialBackoff * attempt` and no jitter. Every attempt reuses the same idempotency key. A write
+     * retries only when its tool declares a key; without one it runs once. Denials, configuration
+     * errors, argument errors, an [UnknownToolOutcomeException] the handler throws itself, cancellation
+     * and fatal JVM errors are never retried. A write that ends in anything other than a [ToolException]
+     * is [UnknownToolOutcomeException] (KAIT-E123): it started, so it may have taken effect.
+     */
     private suspend fun executeWithRetry(
         request: ToolCallRequest,
         admitted: ToolAdmission.Admitted,
     ): String {
-        suspend fun once(): String = try {
-            admitted.execute(request.idempotencyKey)
-        } catch (e: ToolException) {
-            throw e
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: UnknownToolOutcomeException) {
-            throw e
-        } catch (e: ToolDeniedException) {
-            throw e
-        } catch (e: KaitConfigurationException) {
-            throw e
-        } catch (e: Exception) {
-            if (request.tool.writes) {
-                throw UnknownToolOutcomeException(
-                    request.name, request.idempotencyKey, cause = e,
-                )
-            }
-            throw e
-        }
         val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
             ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
-            ?: return once()
         var attempt = 0
         while (true) {
             attempt++
             try {
-                return once()
+                return admitted.execute(request.idempotencyKey)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: UnknownToolOutcomeException) {
@@ -1300,13 +1288,13 @@ internal class LoopAgent<C>(
                 throw e
             } catch (e: KaitConfigurationException) {
                 throw e
-            } catch (e: Exception) {
-                if (e is ToolException &&
-                    e.cause is kotlinx.serialization.SerializationException
-                ) {
-                    throw e
+            } catch (e: Throwable) {
+                if (isFatal(e)) throw e
+                val argumentError = e is ToolException && e.cause is IllegalArgumentException
+                if (policy == null || argumentError || attempt >= policy.maxAttempts) {
+                    if (e is ToolException || !request.tool.writes) throw e
+                    throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
                 }
-                if (attempt >= policy.maxAttempts) throw e
                 delay(policy.initialBackoff * attempt)
             }
         }
@@ -1670,3 +1658,12 @@ internal class Reasked : RuntimeException(null, null, false, false)
 
 internal fun operationIdFor(runId: String, step: Int, index: Int): String =
     "$runId:$step:$index"
+
+/**
+ * Errors the run must not turn into a tool result: the JVM is out of memory or broken, or a class failed to link.
+ * A [StackOverflowError] has unwound by the time it is caught, so it is treated like any other failure.
+ */
+internal fun isFatal(error: Throwable): Boolean =
+    (error is VirtualMachineError && error !is StackOverflowError) ||
+        error is LinkageError ||
+        error.javaClass.name == "java.lang.ThreadDeath"

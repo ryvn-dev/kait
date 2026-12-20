@@ -13,11 +13,20 @@ public sealed interface ToolRetryPolicy {
     /** Single attempt only; the default. */
     public data object Never : ToolRetryPolicy
 
-    /** Retry transient failures up to [maxAttempts] with backoff. */
+    /**
+     * Retry failures up to [maxAttempts] with linear backoff, reusing the call's idempotency key on every attempt.
+     * A write tool needs a declared idempotency key for this policy (KAIT-E209). Denials, configuration errors,
+     * argument errors, an [UnknownToolOutcomeException] the handler throws, cancellation and fatal JVM errors
+     * are never retried. A write whose last attempt failed with anything but a [ToolException] ends
+     * [ToolCallOutcome.Unknown] (KAIT-E123).
+     */
     public data class Transient(
         /** Maximum attempts including the first; default 3. A value of 1 or less throws IllegalArgumentException. */
         public val maxAttempts: Int = 3,
-        /** First retry delay before jitter; default 200 milliseconds. */
+        /**
+         * Backoff unit; default 200 milliseconds. The wait before retry n (from 1) is `initialBackoff * n`, so it
+         * grows linearly, with no jitter. The waits count against the run timeout.
+         */
         public val initialBackoff: Duration = 200.milliseconds,
     ) : ToolRetryPolicy {
         init {
@@ -616,5 +625,9 @@ internal fun <Input> decodeToolInput(
 ): Input = try {
     toolJson.decodeFromJsonElement(serializer, arguments)
 } catch (e: Exception) {
-    throw ToolException(name, "Could not parse arguments for tool '$name': ${cleanDecoderMessage(e.message)}")
+    throw ToolException(
+        name,
+        "Could not parse arguments for tool '$name': ${cleanDecoderMessage(e.message)}",
+        e as? IllegalArgumentException ?: IllegalArgumentException(e.message, e),
+    )
 }

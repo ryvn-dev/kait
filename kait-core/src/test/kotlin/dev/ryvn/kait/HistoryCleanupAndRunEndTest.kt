@@ -153,10 +153,12 @@ class HistoryCleanupAndRunEndTest {
                     FakeStep.Reply("done"),
                 ),
             )
+            throwOnToolError = true
             tools { readTool<CleanupCity>("lookup", "Lookup") { TODO("not yet") } }
             middleware { afterAgent { state, end, _ -> ends += end; state } }
         }
-        assertFailsWith<NotImplementedError> { agent.invoke("q") }
+        val failure = assertFailsWith<ToolException> { agent.invoke("q") }
+        assertTrue(failure.cause is NotImplementedError, "cause: ${failure.cause}")
         assertEquals(1, ends.size, "afterAgent calls: $ends")
         assertTrue(ends.single() is RunEnd.Failed)
     }
