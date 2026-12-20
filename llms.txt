@@ -236,7 +236,7 @@ or route overloads `kaitAgent(path, agent)` /
 `kaitAgent(path, agent) { call -> ctx }`. No structured-output HTTP
 endpoint in v0.1. Own routes reuse the built-in behaviour:
 `conversationIdFor(principalId, conversationId)` (principal-namespaced
-thread id; null/blank -> "default"), `writeAgentSse(flow,
+thread id; null/blank -> null, a stateless turn), `writeAgentSse(flow,
 heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk ->
 }` (same SSE events, heartbeats and terminal `error` event) and
 `kaitHttpError(error)` (status + `KaitErrorResponse`, unknown -> 500).

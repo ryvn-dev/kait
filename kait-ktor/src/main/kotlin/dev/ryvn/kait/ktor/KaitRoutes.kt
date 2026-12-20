@@ -98,21 +98,29 @@ internal fun normalizePath(path: String, routes: String = "kaitAgent", example: 
     return path.trimEnd('/')
 }
 
-/** Namespaces a client [conversationId] (null or blank means default) under an authenticated [principalId], as the built-in routes do; throws IllegalArgumentException for a blank [principalId]. */
+/**
+ * Namespaces a client [conversationId] under an authenticated [principalId], as the built-in routes do. A null or
+ * blank [conversationId] returns null, a stateless turn with no saved history, never a shared default conversation;
+ * throws IllegalArgumentException for a blank [principalId].
+ */
 @ExperimentalKaitApi
-public fun conversationIdFor(principalId: String, conversationId: String?): String {
+public fun conversationIdFor(principalId: String, conversationId: String?): String? {
+    val namespaced = principalScopedId("conversationIdFor", principalId, conversationId.orEmpty())
+    return if (conversationId.isNullOrBlank()) null else namespaced
+}
+
+internal fun principalScopedId(caller: String, principalId: String, id: String): String {
     require(principalId.isNotBlank()) {
-        "conversationIdFor principalId must not be blank: pass the " +
+        "$caller principalId must not be blank: pass the " +
             "authenticated principal id, not an empty or missing identity."
     }
-    val conversation = conversationId?.takeIf { it.isNotBlank() } ?: "default"
-    return "kait:${principalId.length}:$principalId:$conversation"
+    return "kait:${principalId.length}:$principalId:$id"
 }
 
 internal sealed interface Identified
 
 internal class Caller(private val principal: String, private val anonymous: Boolean) : Identified {
-    fun scoped(id: String): String = if (anonymous) "kait:anon:$id" else conversationIdFor(principal, id)
+    fun scoped(id: String): String = if (anonymous) "kait:anon:$id" else principalScopedId("conversationIdFor", principal, id)
 }
 
 internal sealed interface Prepared {

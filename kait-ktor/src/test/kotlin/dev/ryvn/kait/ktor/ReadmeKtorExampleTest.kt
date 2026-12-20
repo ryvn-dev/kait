@@ -152,8 +152,8 @@ class ReadmeKtorExampleTest {
         }
         assertEquals(HttpStatusCode.OK, classified.status)
         assertEquals("""{"category":"billing","urgent":true}""", classified.bodyAsText())
-        assertTrue(checkpointer.load(conversationIdFor("alice", "support-1")).isNotEmpty())
-        assertTrue(checkpointer.load(conversationIdFor("bob", "support-1")).isEmpty())
+        assertTrue(checkpointer.load(conversationIdFor("alice", "support-1")!!).isNotEmpty())
+        assertTrue(checkpointer.load(conversationIdFor("bob", "support-1")!!).isEmpty())
         assertTrue(checkpointer.load("support-1").isEmpty())
 
         val stream = client.post("/support/stream") {

@@ -642,7 +642,8 @@ in your own route.
 Own routes (no install(Kait) needed) reuse three public helpers:
 conversationIdFor(principalId, conversationId) namespaces the client
 id under the principal exactly as the built-in routes do (null or
-blank -> "default"). writeAgentSse(flow, heartbeatInterval =
+blank -> null: a stateless turn with no saved history, never a shared
+default conversation). writeAgentSse(flow, heartbeatInterval =
 15.seconds, exposeToolPayloads = false) { chunk -> } writes an
 AgentEvent flow as the same SSE events, heartbeat comments, and
 terminal error event; you supply the write (writeStringUtf8 + flush

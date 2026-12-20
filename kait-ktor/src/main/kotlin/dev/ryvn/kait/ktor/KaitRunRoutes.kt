@@ -44,7 +44,7 @@ public fun runIdFor(principalId: String, runId: String): String {
         "runIdFor principalId must not be blank: pass the authenticated principal id, not an empty or missing identity."
     }
     require(runId.isNotBlank()) { "runIdFor runId must not be blank: pass the run id from the route." }
-    return conversationIdFor(principalId, runId)
+    return principalScopedId("runIdFor", principalId, runId)
 }
 
 private suspend fun <C> handleStart(

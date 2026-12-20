@@ -537,7 +537,7 @@ class KaitKtorTest {
     @Test
     fun `thread ids cannot collide across principals`() {
         assertTrue(conversationIdFor("a:b", "c") != conversationIdFor("a", "b:c"))
-        assertEquals(conversationIdFor("alice", null), conversationIdFor("alice", "default"))
+        assertNull(conversationIdFor("alice", null))
         assertTrue(conversationIdFor("alice", "shared") != conversationIdFor("bob", "shared"))
         for (blank in listOf("", " ", "\t")) {
             val error = assertFailsWith<IllegalArgumentException> {
@@ -545,6 +545,16 @@ class KaitKtorTest {
             }
             assertTrue("principalId" in error.message!!, error.message)
         }
+    }
+
+    @Test
+    fun `a null or blank conversation id is stateless and never maps to a shared default history`() {
+        for (stateless in listOf(null, "", " ", "\t")) {
+            assertNull(conversationIdFor("alice", stateless), "conversation id '$stateless'")
+        }
+        val named = conversationIdFor("alice", "default")
+        assertEquals("kait:5:alice:default", named)
+        assertTrue(named != conversationIdFor("bob", "default"))
     }
 
     @Test
