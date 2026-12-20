@@ -22,7 +22,7 @@ fun Application.bookingRuns(agent: Agent<Traveller>) {
     install(Kait) {
         principalId = { call -> call.principal<UserIdPrincipal>()?.name }
     }
-    val runs = RunRegistry(agent, scope = this, bufferCapacity = 1024, retention = 5.minutes)
+    val runs = RunRegistry(agent, scope = this, maxEventsPerRun = 1024, retention = 5.minutes)
     routing {
         authenticate {
             kaitRuns("/runs", runs) { call ->

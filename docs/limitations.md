@@ -31,7 +31,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   runs the turn again; only the write tool's idempotency key prevents
   a second effect. Events are not persisted
   (`RunObservationTest`, `RunRegistryTest`).
-- A registry keeps the last `bufferCapacity` events per run (default
+- A registry keeps the last `maxEventsPerRun` events per run (default
   1024), counted in events, not bytes. An observer that needs an
   evicted event gets a gap error (KAIT-E128) instead of a resumed
   stream. A finished run is forgotten after `retention` (default 5

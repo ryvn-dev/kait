@@ -78,7 +78,7 @@ Experimental. `RunRegistry` runs each turn once under a run id you
 choose and lets any number of observers watch it by that id.
 Observing never runs anything.
 
-- `start(runId, message, conversationId, context)` starts the run in
+- `start(message, conversationId, context, runId)` starts the run in
   the registry's scope and returns true. The same id with the same
   message and conversation id attaches and returns false. A
   different request under that id throws `RunStartConflictException`
@@ -95,7 +95,7 @@ Observing never runs anything.
   scope, does; observers then get `RunCancelledException`
   (KAIT-E130, outcome `UnknownOutcome`: tools the run started may
   have taken effect).
-- Each run keeps its last `bufferCapacity` events (default 1024).
+- Each run keeps its last `maxEventsPerRun` events (default 1024).
   An observer that asks for, or falls behind to, an event no longer
   kept gets `RunEventGapException` (KAIT-E128, outcome
   `BudgetExceeded`: the event limit stopped the observer, not the
@@ -120,7 +120,7 @@ renamed to the run id, but its tools do not see it.
 install(Kait) {
     principalId = { call -> call.principal<UserIdPrincipal>()?.name }
 }
-val runs = RunRegistry(agent, scope = this, bufferCapacity = 1024, retention = 5.minutes)
+val runs = RunRegistry(agent, scope = this, maxEventsPerRun = 1024, retention = 5.minutes)
 routing {
     authenticate {
         kaitRuns("/runs", runs) { call ->

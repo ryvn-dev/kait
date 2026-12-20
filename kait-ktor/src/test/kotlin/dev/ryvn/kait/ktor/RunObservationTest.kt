@@ -85,14 +85,14 @@ private class BookingRun(private val toolGate: CompletableDeferred<Unit>? = null
     }
 }
 
-private fun ApplicationTestBuilder.serveRuns(booking: BookingRun, bufferCapacity: Int = 1024): () -> RunRegistry<ConfirmedIntent> {
+private fun ApplicationTestBuilder.serveRuns(booking: BookingRun, maxEventsPerRun: Int = 1024): () -> RunRegistry<ConfirmedIntent> {
     lateinit var runs: RunRegistry<ConfirmedIntent>
     application {
         install(Kait) {
             principalId = { call -> call.request.headers["X-User"] }
             heartbeatInterval = null
         }
-        runs = RunRegistry(booking.agent, this, bufferCapacity = bufferCapacity)
+        runs = RunRegistry(booking.agent, this, maxEventsPerRun = maxEventsPerRun)
         routing {
             kaitRuns("/runs", runs) { call -> ConfirmedIntent(call.request.headers["X-Intent"] ?: "missing") }
         }
@@ -250,7 +250,7 @@ class RunObservationTest {
     fun `an observer asking for evicted events gets a typed gap error instead of a partial stream`() = testApplication {
         val toolGate = CompletableDeferred<Unit>()
         val booking = BookingRun(toolGate)
-        val runs = serveRuns(booking, bufferCapacity = 3)
+        val runs = serveRuns(booking, maxEventsPerRun = 3)
         client.startRun("alice", "intent-1")
         client.watch("/runs/intent-1/events", "alice") { "event: tool_started" in it }
         val tail = coroutineScope {

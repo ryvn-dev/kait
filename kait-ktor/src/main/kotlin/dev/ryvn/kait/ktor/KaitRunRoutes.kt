@@ -67,7 +67,7 @@ private suspend fun <C> handleStart(
         return call.respondError(HttpStatusCode.InternalServerError, internalError())
     }
     val started = try {
-        runs.start(prepared.caller.scoped(runId), prepared.request.message, prepared.conversationId, runContext)
+        runs.start(prepared.request.message, prepared.conversationId, runContext, prepared.caller.scoped(runId))
     } catch (e: KaitException) {
         val (status, error) = e.toHttpError()
         return call.respondError(status, error)

@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.minutes
  *   tool's idempotency key prevents a second effect.
  * - Runs execute in [scope], not in the caller or an observer: a run completes with nobody observing, and an observer
  *   that stops never cancels it. Only [cancel], or cancelling [scope], does.
- * - Each run keeps its last [bufferCapacity] events. An observer that asks for, or falls behind to, an event no longer
+ * - Each run keeps its last [maxEventsPerRun] events. An observer that asks for, or falls behind to, an event no longer
  *   kept gets [RunEventGapException] naming the first missing sequence; no event is skipped silently.
  * - A finished run stays observable, and a start with its id attaches to it, for [retention]; then it is forgotten and
  *   its id would start a new run. At most [maxRuns] runs are held: a full registry forgets its oldest finished run
@@ -37,7 +37,7 @@ public class RunRegistry<C>(
     private val agent: Agent<C>,
     scope: CoroutineScope,
     /** Events kept per run for observers that join late or reconnect; default 1024. */
-    public val bufferCapacity: Int = 1024,
+    public val maxEventsPerRun: Int = 1024,
     /** How long a finished run stays observable; default 5 minutes. */
     public val retention: Duration = 5.minutes,
     /** Most runs held at once, unfinished or retained; default 1000. */
@@ -49,7 +49,7 @@ public class RunRegistry<C>(
     private var generations = 0L
 
     init {
-        require(bufferCapacity > 0) { "bufferCapacity must be positive; got $bufferCapacity." }
+        require(maxEventsPerRun > 0) { "maxEventsPerRun must be positive; got $maxEventsPerRun." }
         require(!retention.isNegative()) {
             "retention must not be negative; got $retention. Pass Duration.ZERO to forget a run as soon as it finishes."
         }
@@ -61,7 +61,7 @@ public class RunRegistry<C>(
      * [message] and [conversationId], returns false and runs nothing. A different request under a held id throws
      * [RunStartConflictException]. [context] is used only by the start that creates the run.
      */
-    public fun start(runId: String, message: String, conversationId: String?, context: C): Boolean {
+    public fun start(message: String, conversationId: String?, context: C, runId: String): Boolean {
         require(runId.isNotBlank()) {
             "RunRegistry.start needs a non-blank runId: derive it from the request's intent, such as a booking id."
         }
@@ -79,7 +79,7 @@ public class RunRegistry<C>(
                 )
                 forget(oldest)
             }
-            RegisteredRun(runId, ++generations, message, conversationId, bufferCapacity).also { run ->
+            RegisteredRun(runId, ++generations, message, conversationId, maxEventsPerRun).also { run ->
                 run.job = runScope.launch(start = CoroutineStart.LAZY) {
                     run.record { agent.stream(message, conversationId, context, runId) }
                 }
@@ -228,7 +228,7 @@ public class RunStartConflictException(
 
 /**
  * An observer needs run events that are no longer kept (KAIT-E128); [firstMissingSequence] is the first it cannot
- * get. Outcome `BudgetExceeded`: the registry's event limit (`bufferCapacity` or retention) stopped this observer;
+ * get. Outcome `BudgetExceeded`: the registry's event limit (`maxEventsPerRun` or retention) stopped this observer;
  * the run itself is not affected.
  */
 @ExperimentalKaitApi
@@ -243,7 +243,7 @@ public class RunEventGapException(
     "Run '$runId' no longer keeps events before sequence $firstKeptSequence, so this observer cannot get the events " +
         "from sequence $firstMissingSequence on; none was skipped silently. Read the run's outcome from its result or " +
         "conversation history, observe again from $firstKeptSequence only if the missing events do not matter, or " +
-        "raise bufferCapacity.",
+        "raise maxEventsPerRun.",
     outcome = RunOutcome.BudgetExceeded,
     code = "KAIT-E128",
 )

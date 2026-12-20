@@ -124,7 +124,7 @@ class RunRegistryTest {
         val toolGate = CompletableDeferred<Unit>()
         val runs = RunRegistry(bookingAgent(model, toolGate), backgroundScope)
 
-        assertTrue(runs.start("intent-1", "Book hotel-1.", null, intent))
+        assertTrue(runs.start("Book hotel-1.", null, intent, "intent-1"))
         val first = async { runs.observe("intent-1")!!.toList() }
         val second = async { runs.observe("intent-1")!!.toList() }
         toolEntered.await()
@@ -148,7 +148,7 @@ class RunRegistryTest {
     fun `a run completes with nobody observing`() = runTest {
         val runs = RunRegistry(bookingAgent(bookingModel()), backgroundScope)
 
-        runs.start("intent-1", "Book hotel-1.", null, intent)
+        runs.start("Book hotel-1.", null, intent, "intent-1")
         runCurrent()
 
         assertEquals(1, executions.get())
@@ -160,7 +160,7 @@ class RunRegistryTest {
     fun `a late observer replays from the sequence it asks for and then gets live events`() = runTest {
         val toolGate = CompletableDeferred<Unit>()
         val runs = RunRegistry(bookingAgent(bookingModel(), toolGate), backgroundScope)
-        runs.start("intent-1", "Book hotel-1.", null, intent)
+        runs.start("Book hotel-1.", null, intent, "intent-1")
         val everything = async { runs.observe("intent-1")!!.toList() }
         toolEntered.await()
         runCurrent()
@@ -181,7 +181,7 @@ class RunRegistryTest {
     fun `the terminal event arrives exactly once for early, mid-run and late observers`() = runTest {
         val toolGate = CompletableDeferred<Unit>()
         val runs = RunRegistry(bookingAgent(bookingModel(), toolGate), backgroundScope)
-        runs.start("intent-1", "Book hotel-1.", null, intent)
+        runs.start("Book hotel-1.", null, intent, "intent-1")
         val early = async { runs.observe("intent-1")!!.toList() }
         toolEntered.await()
         runCurrent()
@@ -201,7 +201,7 @@ class RunRegistryTest {
     fun `an observer that stops or is cancelled does not cancel the run`() = runTest {
         val toolGate = CompletableDeferred<Unit>()
         val runs = RunRegistry(bookingAgent(bookingModel(), toolGate), backgroundScope)
-        runs.start("intent-1", "Book hotel-1.", null, intent)
+        runs.start("Book hotel-1.", null, intent, "intent-1")
         val watcher = launch { runs.observe("intent-1")!!.toList() }
         toolEntered.await()
         runCurrent()
@@ -220,15 +220,15 @@ class RunRegistryTest {
         val model = bookingModel()
         val runs = RunRegistry(bookingAgent(model), backgroundScope)
 
-        assertTrue(runs.start("intent-1", "Book hotel-1.", null, intent))
-        assertFalse(runs.start("intent-1", "Book hotel-1.", null, RegistryIntent("other")))
+        assertTrue(runs.start("Book hotel-1.", null, intent, "intent-1"))
+        assertFalse(runs.start("Book hotel-1.", null, RegistryIntent("other"), "intent-1"))
         runCurrent()
-        assertFalse(runs.start("intent-1", "Book hotel-1.", null, intent))
+        assertFalse(runs.start("Book hotel-1.", null, intent, "intent-1"))
         val otherMessage = assertFailsWith<RunStartConflictException> {
-            runs.start("intent-1", "Book hotel-2.", null, intent)
+            runs.start("Book hotel-2.", null, intent, "intent-1")
         }
         val otherConversation = assertFailsWith<RunStartConflictException> {
-            runs.start("intent-1", "Book hotel-1.", "trip-2", intent)
+            runs.start("Book hotel-1.", "trip-2", intent, "intent-1")
         }
 
         assertEquals("KAIT-E129", otherMessage.code)
@@ -236,14 +236,14 @@ class RunRegistryTest {
         assertEquals("intent-1", otherConversation.runId)
         assertEquals(2, model.requests.size)
         assertEquals(1, executions.get())
-        assertFailsWith<IllegalArgumentException> { runs.start(" ", "Book hotel-1.", null, intent) }
+        assertFailsWith<IllegalArgumentException> { runs.start("Book hotel-1.", null, intent, " ") }
     }
 
     @Test
     fun `a late observer past the buffer gets a gap error naming the first missing sequence`() = runTest {
         val model = FakeModel.ofSteps(FakeStep.replyChunks("a", "b", "c", "d", "e", "f"))
-        val runs = RunRegistry(createAgent<Unit> { this.model = model }, backgroundScope, bufferCapacity = 3)
-        runs.start("chunks", "Spell it.", null, Unit)
+        val runs = RunRegistry(createAgent<Unit> { this.model = model }, backgroundScope, maxEventsPerRun = 3)
+        runs.start("Spell it.", null, Unit, "chunks")
         runCurrent()
 
         val fromStart = runs.observe("chunks")!!.observed()
@@ -269,8 +269,8 @@ class RunRegistryTest {
             FakeStep.toolCall("create_booking", buildJsonObject { put("hotelId", "hotel-1") }),
             FakeStep.replyChunks("one", " two", " three", " four", " five"),
         )
-        val runs = RunRegistry(bookingAgent(model, toolGate), backgroundScope, bufferCapacity = 2)
-        runs.start("intent-1", "Book hotel-1.", null, intent)
+        val runs = RunRegistry(bookingAgent(model, toolGate), backgroundScope, maxEventsPerRun = 2)
+        runs.start("Book hotel-1.", null, intent, "intent-1")
         val received = mutableListOf<AgentEvent>()
         val slow = async {
             assertFailsWith<RunEventGapException> {
@@ -303,7 +303,7 @@ class RunRegistryTest {
             FakeStep.error(ProviderException(503, "model down")),
         )
         val runs = RunRegistry(bookingAgent(model), backgroundScope)
-        runs.start("intent-1", "Book hotel-1.", null, intent)
+        runs.start("Book hotel-1.", null, intent, "intent-1")
 
         val first = async { runs.observe("intent-1")!!.observed() }
         val second = async { runs.observe("intent-1")!!.observed() }
@@ -322,7 +322,7 @@ class RunRegistryTest {
     @Test
     fun `cancel through the registry ends the run and every observer gets the cancellation`() = runTest {
         val runs = RunRegistry(bookingAgent(bookingModel(), CompletableDeferred()), backgroundScope)
-        runs.start("intent-1", "Book hotel-1.", null, intent)
+        runs.start("Book hotel-1.", null, intent, "intent-1")
         val watcher = async { runs.observe("intent-1")!!.observed() }
         toolEntered.await()
         runCurrent()
@@ -339,7 +339,7 @@ class RunRegistryTest {
         assertTrue(late.events.none { it is AgentEvent.Completed })
         assertFalse(runs.cancel("intent-1"))
         assertFalse(runs.cancel("unknown"))
-        assertFalse(runs.start("intent-1", "Book hotel-1.", null, intent))
+        assertFalse(runs.start("Book hotel-1.", null, intent, "intent-1"))
         assertEquals(1, executions.get())
     }
 
@@ -347,7 +347,7 @@ class RunRegistryTest {
     fun `a finished run is forgotten after its retention and its id then starts a new run`() = runTest {
         val model = bookingModel()
         val runs = RunRegistry(bookingAgent(model), backgroundScope, retention = 1.minutes)
-        runs.start("intent-1", "Book hotel-1.", null, intent)
+        runs.start("Book hotel-1.", null, intent, "intent-1")
         runCurrent()
 
         advanceTimeBy(59.seconds)
@@ -355,7 +355,7 @@ class RunRegistryTest {
         advanceTimeBy(2.seconds)
         assertNull(runs.observe("intent-1"))
 
-        assertTrue(runs.start("intent-1", "Book hotel-1.", null, intent))
+        assertTrue(runs.start("Book hotel-1.", null, intent, "intent-1"))
         runCurrent()
         assertEquals(4, model.requests.size)
         assertEquals(2, executions.get())
@@ -370,19 +370,19 @@ class RunRegistryTest {
             ModelResponse(Message.Assistant("done $text"), Usage(1, 1), FinishReason.Stop)
         }
         val runs = RunRegistry(createAgent<Unit> { this.model = model }, backgroundScope, maxRuns = 2)
-        runs.start("a", "quick", null, Unit)
+        runs.start("quick", null, Unit, "a")
         runCurrent()
-        runs.start("b", "hold", null, Unit)
-        runs.start("c", "hold", null, Unit)
+        runs.start("hold", null, Unit, "b")
+        runs.start("hold", null, Unit, "c")
         runCurrent()
 
         assertNull(runs.observe("a"))
-        val refused = assertFailsWith<IllegalStateException> { runs.start("d", "quick", null, Unit) }
+        val refused = assertFailsWith<IllegalStateException> { runs.start("quick", null, Unit, "d") }
         assertTrue("maxRuns" in refused.message!!, refused.message)
 
         hold.complete(Unit)
         runCurrent()
-        assertTrue(runs.start("d", "quick", null, Unit))
+        assertTrue(runs.start("quick", null, Unit, "d"))
         assertEquals(1, listOf("b", "c").count { runs.observe(it) == null })
     }
 
