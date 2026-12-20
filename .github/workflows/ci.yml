@@ -48,7 +48,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       # preflight: clean build and tests of every module (kait-store-jdbc and kait-mcp included),
       # core and middleware dependency budgets, checkKotlinAbi for every published module,
-      # local publish, the module-path check and the preflight/consumer and preflight/api-consumer projects.
+      # and rehearseRelease: local publish, artifact checks, module names, and the three preflight/ consumer projects.
       - run: ./gradlew --console=plain preflight scorecard reliabilityTable --continue
       - if: always()
         uses: actions/upload-artifact@v4
