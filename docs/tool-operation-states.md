@@ -59,8 +59,9 @@ They are what the runtime does today: a write cancelled before its
 handler ran ends Unknown; a call that throws before its handler runs,
 such as a write refused with KAIT-E218, an error thrown by a
 restriction, or a store write of an approval call that fails, ends
-Failed; and a handler that throws `ToolDeniedException` ends Denied,
-reported as `Rejected`.
+Failed; and a handler that throws `ToolDeniedException`, or a retry
+that the tool's allow check denies when it is admitted again, ends
+Denied, reported as `Rejected`.
 
 An approval call (`callAfterApproval`) records that it is executing,
 the one store write that uses its approval, where the handler is
