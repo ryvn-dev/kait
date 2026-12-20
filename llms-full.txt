@@ -402,7 +402,7 @@ starting at a user message. Summary usage is added to the run; the
 summary is never streamed; compacted history is what is saved. No
 second compaction in a run while still over the trigger. The summary
 request goes through KaitRun.callModel: the agent's modelCallTimeout,
-retries, maxProviderAttempts and withBudget apply and
+maxRetries, maxProviderAttempts and withBudget apply and
 providerAttempts counts it; an attempt over modelCallTimeout is
 retried, then the run throws KaitTimeoutException with
 perModelCall = true.
@@ -412,7 +412,7 @@ middleware or a tool during a run, any model instance, read from
 currentCoroutineContext()[KaitRun]. It takes the agent's own metered
 path: usage is added to the run usage (budgetMiddleware sees it at its
 next check), withBudget is charged, maxProviderAttempts and
-providerAttempts count it, modelCallTimeout and retries apply. Other
+providerAttempts count it, modelCallTimeout and maxRetries apply. Other
 wrapModelCall middleware does not run on it, so an output guardrail
 asking a judge does not re-enter itself. A direct ChatModel.complete
 call is not metered. After the run ends it throws
