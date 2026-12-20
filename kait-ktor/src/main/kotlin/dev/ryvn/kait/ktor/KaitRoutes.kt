@@ -3,14 +3,15 @@
 package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
-import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitTimeoutException
+import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RunEventGapException
 import dev.ryvn.kait.RunOutcome
-import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.Usage
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -260,7 +261,12 @@ private suspend fun handleInvoke(
                 val result = handler.invoke(call, prepared.request.message, prepared.conversationId)
                 call.respondText(
                     kaitJson.encodeToString(
-                        ChatResponse(result.text, result.finishReason.wireName(), result.usage, runId = result.runId),
+                        ChatResponse(
+                            result.text,
+                            result.finishReason.wireName(),
+                            result.usage.recordedOrNull(),
+                            runId = result.runId,
+                        ),
                     ),
                     ContentType.Application.Json,
                     HttpStatusCode.OK,
@@ -389,9 +395,14 @@ private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) 
     )
     is AgentEvent.Completed -> sseEvent(
         "completed",
-        kaitJson.encodeToString(ChatResponse(text, finishReason.wireName(), usage, runId, eventId, sequence, schemaVersion)),
+        kaitJson.encodeToString(
+            ChatResponse(text, finishReason.wireName(), usage.recordedOrNull(), runId, eventId, sequence, schemaVersion),
+        ),
     )
 }
+
+// A run that recorded no tokens did not learn its usage; zeros would claim it was free.
+private fun Usage.recordedOrNull(): Usage? = takeUnless { it == Usage() }
 
 private fun sseEvent(name: String, data: String): String = "event: $name\ndata: $data\n\n"
 

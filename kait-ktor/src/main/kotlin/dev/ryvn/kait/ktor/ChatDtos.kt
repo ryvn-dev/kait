@@ -37,7 +37,7 @@ public class ChatResponse internal constructor(
     public val text: String,
     /** Wire finish reason, one of `STOP`, `TOOL_CALLS`, `LENGTH` (a truncated answer), `CONTENT_FILTER` or `UNKNOWN`. */
     public val finishReason: String,
-    /** Token usage for the run; absent from the JSON, and so null, when the run reported none. */
+    /** Token usage for the run; `null` in the JSON when the run recorded no tokens, and null when the field is absent. */
     public val usage: Usage? = null,
     /** Id of the run that answered, on a `POST` response and on streamed events; empty when the run had none. */
     public val runId: String = "",

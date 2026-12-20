@@ -483,7 +483,8 @@ leaves out is kept.
   client's `conversationId` is never identity, and a request without a
   principal gets 401 unless `allowAnonymous = true`.
 - The JSON response carries the id of the run that answered
-  (`runId`). SSE opens with a `: connected` comment and sends token,
+  (`runId`). Its `usage`, and that of the SSE `completed` event, is
+  `null` when the run recorded no tokens, never zeros. SSE opens with a `: connected` comment and sends token,
   tool and completion events, heartbeat comments (default every
   15 s) and a terminal structured `error` event. Tool
   arguments and results stay hidden unless `exposeToolPayloads =

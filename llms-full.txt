@@ -765,7 +765,7 @@ routing {
 
 Registers POST /chat (JSON {"message", "conversationId"?} ->
 {"text", "finishReason", "usage"}; finishReason "LENGTH" means
-truncated) and POST /chat/stream (SSE). SSE events: token
+truncated, usage is null when the run recorded no tokens) and POST /chat/stream (SSE). SSE events: token
 {"text"}, tool_started {"id","name","arguments"}, tool_finished
 {"id","name","result","isError","outcome"}, completed (JSON
 response shape), terminal error

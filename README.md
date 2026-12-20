@@ -703,6 +703,8 @@ This registers two routes:
   `{"message": "...", "conversationId": "support-1"}` →
   `{"text": "...", "finishReason": "STOP", "usage": {"inputTokens": 10, "outputTokens": 5}, "runId": "...", "eventId": "", "sequence": 0, "schemaVersion": 2}`.
   Check `finishReason`: `"LENGTH"` means the answer was truncated.
+  `usage` is `null` when the run recorded no tokens (the provider
+  reported none and no budget estimated them), never zeros.
   `runId` is the id of the run that answered; `eventId` and `sequence`
   are for streamed events, so they are empty and 0 here.
 - `POST /chat/stream` — Server-Sent Events. The stream opens with a
