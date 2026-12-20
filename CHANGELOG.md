@@ -165,7 +165,9 @@ store or runtime can be written against it alone.
   5 minutes retention, 1000 runs; docs/events.md).
 - Experimental extension points: the runtime seam (`AgentRuntime`,
   `AgentSpec`, `createAgent(runtime) { }`), `invokeStructuredOutput`,
-  `Tool.admit` and `ManagedTool`, `asUnmanagedPort`, and
+  `Tool.admit` and `ManagedTool`, `asUnmanagedPort` (its tool port
+  turns a tool failure, a non-fatal `Error` included, into the same
+  result as a run scope's port), and
   `externalTool`, which registers a tool from a JSON schema as a write
   unless declared otherwise and then requires an `allow` check
   (KAIT-E211).

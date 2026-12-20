@@ -173,7 +173,9 @@ public fun ChatModel.asUnmanagedPort(temperature: Double? = null): ModelPort =
 /**
  * Experimental: plain Kotlin tool port with no run, for the caller's run [runId]. Calls still
  * pass [Tool.admit] (allow check and idempotency key), so it declares `admission = true`;
- * restrictions and middleware do not run.
+ * restrictions and middleware do not run. A tool failure becomes the same result as on a run
+ * scope's port; configuration errors, cancellation and fatal JVM errors (VirtualMachineError
+ * other than StackOverflowError, LinkageError) still throw.
  */
 @ExperimentalKaitApi
 public fun List<Tool>.asUnmanagedPort(context: Any?, runId: String): ToolPort =
@@ -257,9 +259,14 @@ private class UnmanagedToolPort(
             throw e
         } catch (e: UnknownToolOutcomeException) {
             unknown(id, e)
+        } catch (e: KaitConfigurationException) {
+            throw e
+        } catch (e: ToolDeniedException) {
+            ToolResult(id, "Error: tool call denied: ${e.reason}", isError = true).withOutcome(ToolCallOutcome.Rejected)
         } catch (e: ToolException) {
             ToolResult(id, "Error: ${e.message}", isError = true)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            if (isFatal(e)) throw e
             if (tool.writes) {
                 unknown(id, UnknownToolOutcomeException(tool.name, key, cause = e))
             } else {
@@ -277,3 +284,9 @@ private class UnmanagedToolPort(
     private fun unknown(id: String, error: UnknownToolOutcomeException): ToolResult =
         ToolResult(id, "Error: ${error.message}", isError = true).withOutcome(ToolCallOutcome.Unknown)
 }
+
+/** JVM errors no tool result can stand for; every other throwable becomes one, as in the managed port. */
+private fun isFatal(error: Throwable): Boolean =
+    (error is VirtualMachineError && error !is StackOverflowError) ||
+        error is LinkageError ||
+        error.javaClass.name == "java.lang.ThreadDeath"
