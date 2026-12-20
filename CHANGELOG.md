@@ -471,7 +471,13 @@ completes from the text and function calls already streamed, with the
 terminal event's usage and status; only when nothing was streamed
 either is a missing output (or a missing `response` object) a
 `ProviderException`. A streamed function call that a non-empty output
-leaves out is kept.
+leaves out is kept. A Chat Completions choice without a message
+object, a tool call or tool-call delta that is not an object, a
+Responses output item that is not an object, and a refusal part or
+refusal delta without string text are a `ProviderException` instead
+of being dropped. A missing tool-call id or name still passes through
+empty (the loop answers an empty name as an unknown tool), and a
+missing or unrecognised finish reason is `Unknown`.
 
 #### `kait-ktor` (published, stable; experimental parts need opt-in)
 

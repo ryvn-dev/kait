@@ -390,6 +390,21 @@ public class OpenAiChatModel(
         else -> content.textOrNull() ?: throw malformedContent(body)
     }
 
+    // Refusal parts in order; one without string refusal text is malformed. Null when there are none.
+    private fun refusalText(parts: JsonArray?, body: String): String? {
+        val refusals = parts.orEmpty()
+            .mapNotNull { it.objectOrNull() }
+            .filter { it["type"].stringOrNull() == "refusal" }
+            .map { it["refusal"].textOrNull() ?: throw malformedField("a refusal part without string refusal", body) }
+        return if (refusals.isEmpty()) null else refusals.joinToString("")
+    }
+
+    private fun malformedField(what: String, body: String): ProviderException = ProviderException(
+        null,
+        "Provider sent $what (${bodyDescription(body)}). Check that the endpoint speaks the OpenAI " +
+            "${if (api == OpenAiApi.Responses) "Responses" else "Chat Completions"} format, then retry.",
+    )
+
     private fun malformedContent(body: String): ProviderException = ProviderException(
         null,
         "Provider sent message content that is neither text nor a list of parts with string text " +
@@ -620,19 +635,13 @@ public class OpenAiChatModel(
                 "Provider response had no choices (${bodyDescription(bodyText)}). " +
                     "Check the provider status and request, then retry.",
             )
-        val message = choice["message"].objectOrNull() ?: buildJsonObject { }
+        val message = choice["message"].objectOrNull()
+            ?: throw malformedField("a choice without a message object", bodyText)
         val text = contentText(message["content"], "text", bodyText)
         val refusal = message["refusal"].stringOrNull()
-            ?: message["content"].arrayOrNull()?.firstNotNullOfOrNull { element ->
-                val part = element.objectOrNull()
-                if (part?.get("type").stringOrNull() == "refusal") {
-                    part?.get("refusal").stringOrNull()
-                } else {
-                    null
-                }
-            }
-        val toolCalls = message["tool_calls"].arrayOrNull()?.mapNotNull { element ->
-            val call = element.objectOrNull() ?: return@mapNotNull null
+            ?: refusalText(message["content"].arrayOrNull(), bodyText)
+        val toolCalls = message["tool_calls"].arrayOrNull()?.map { element ->
+            val call = element.objectOrNull() ?: throw malformedField("a tool call that is not an object", bodyText)
             val function = call["function"].objectOrNull()
             toolCall(
                 id = call["id"].stringOrNull() ?: "",
@@ -699,16 +708,11 @@ public class OpenAiChatModel(
         val refusal = StringBuilder()
         val toolCalls = mutableListOf<ToolCall>()
         for (element in output) {
-            val item = element.objectOrNull() ?: continue
+            val item = element.objectOrNull() ?: throw malformedField("an output item that is not an object", bodyText)
             when (item["type"].stringOrNull()) {
                 "message" -> {
                     text.append(contentText(item["content"], "output_text", bodyText))
-                    for (partElement in item["content"].arrayOrNull().orEmpty()) {
-                        val part = partElement.objectOrNull() ?: continue
-                        if (part["type"].stringOrNull() == "refusal") {
-                            refusal.append(part["refusal"].stringOrNull() ?: "")
-                        }
-                    }
+                    refusalText(item["content"].arrayOrNull(), bodyText)?.let { refusal.append(it) }
                 }
                 "function_call" -> toolCalls += toolCall(
                     id = item["call_id"].stringOrNull()
@@ -814,7 +818,8 @@ public class OpenAiChatModel(
             val delta = choice["delta"].objectOrNull() ?: return null
             val toolCallDeltas = delta["tool_calls"].arrayOrNull()
             toolCallDeltas?.forEach { element ->
-                val call = element.objectOrNull() ?: return@forEach
+                val call = element.objectOrNull()
+                    ?: throw malformedField("a tool call delta that is not an object", trimmedData)
                 val index = call["index"].integralOrNull()
                     ?: indexWithoutIndexField(call["id"].stringOrNull())
                 currentIndex = index
@@ -901,7 +906,13 @@ public class OpenAiChatModel(
                 )
             return when (root["type"].stringOrNull()) {
                 "response.refusal.delta" -> {
-                    val delta = root["delta"].stringOrNull() ?: ""
+                    val delta = root["delta"].let { delta ->
+                        if (delta == null || delta is JsonNull) {
+                            ""
+                        } else {
+                            delta.textOrNull() ?: throw malformedField("a refusal delta that is not a string", trimmedData)
+                        }
+                    }
                     if (delta.isNotEmpty()) sawRefusalDelta = true
                     if (delta.isNotEmpty()) ModelChunk().withRefusalDelta(delta) else null
                 }
