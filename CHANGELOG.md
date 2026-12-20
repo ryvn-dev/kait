@@ -282,7 +282,10 @@ store or runtime can be written against it alone.
 - Budgets: `withBudget(maxTokens, maxCost, pricing) { }` is a soft
   ceiling shared by every invoke in the block
   (`BudgetExceededException`, KAIT-E111); `TokenPricing` turns usage
-  into cost, and `TokenEstimator.Approximate` estimates tokens.
+  into cost, and `TokenEstimator.Approximate` estimates tokens. A call
+  without usage is estimated; one that reports 0 output tokens for a
+  reply with text or tool calls keeps its input and has its output
+  estimated, in `withBudget` and `budgetMiddleware` alike.
 - Errors: a sealed `KaitException` hierarchy. Every failure carries a
   `RunOutcome` and a stable code: KAIT-E1xx runtime, E2xx
   configuration and registration (`KaitConfigurationException`), E3xx
@@ -458,6 +461,11 @@ other part types skipped; a Responses message may carry its content as
 a string. Content that is neither null, a string nor such a list, a
 text part without string text, and a Responses text delta that is not
 a string are a `ProviderException` (KAIT-E301), never an empty answer.
+A token count in another integral notation (`12.0`, `"12"`) is read
+as that integer; usage with a count missing, negative or not an
+integer, or with only `total_tokens`, is reported as unknown (`null`),
+never as zeros, in both APIs and both streaming modes, so budgets
+estimate the call.
 
 #### `kait-ktor` (published, stable; experimental parts need opt-in)
 

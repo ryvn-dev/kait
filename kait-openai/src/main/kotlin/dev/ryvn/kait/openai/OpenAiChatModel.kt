@@ -642,7 +642,7 @@ public class OpenAiChatModel(
         } ?: emptyList()
         return ModelResponse(
             message = Message.Assistant(text, toolCalls),
-            usage = parseUsage(root["usage"].objectOrNull()),
+            usage = parseUsage(root["usage"].objectOrNull(), "prompt_tokens", "completion_tokens"),
             finishReason = parseFinishReason(choice["finish_reason"].stringOrNull()),
         )
             .withRefusal(refusal)
@@ -717,18 +717,10 @@ public class OpenAiChatModel(
         }
         return ModelResponse(
             message = Message.Assistant(text.toString(), toolCalls),
-            usage = parseResponsesUsage(root["usage"].objectOrNull()),
+            usage = parseUsage(root["usage"].objectOrNull(), "input_tokens", "output_tokens"),
             finishReason = finishReason,
         )
             .withRefusal(refusal.toString().takeIf { it.isNotEmpty() })
-    }
-
-    private fun parseResponsesUsage(usage: JsonObject?): Usage? {
-        if (usage == null) return null
-        return Usage(
-            inputTokens = usage["input_tokens"].intOrNullValue() ?: 0,
-            outputTokens = usage["output_tokens"].intOrNullValue() ?: 0,
-        )
     }
 
     private fun toolCall(id: String, name: String, rawArguments: String?): ToolCall {
@@ -756,12 +748,12 @@ public class OpenAiChatModel(
         }
     }
 
-    private fun parseUsage(usage: JsonObject?): Usage? {
+    // Usage missing either count, or with one that is not a non-negative integer, is unknown: budgets then estimate.
+    private fun parseUsage(usage: JsonObject?, inputKey: String, outputKey: String): Usage? {
         if (usage == null) return null
-        return Usage(
-            inputTokens = usage["prompt_tokens"].intOrNullValue() ?: 0,
-            outputTokens = usage["completion_tokens"].intOrNullValue() ?: 0,
-        )
+        val input = usage[inputKey].integralOrNull() ?: return null
+        val output = usage[outputKey].integralOrNull() ?: return null
+        return Usage(input, output)
     }
 
     private fun parseFinishReason(raw: String?): FinishReason = when (raw) {
@@ -805,7 +797,9 @@ public class OpenAiChatModel(
                 )
             root["error"]?.takeUnless { it is JsonNull }
                 ?.let { throw providerError(it) }
-            parseUsage(root["usage"].objectOrNull())?.let { usage = it }
+            root["usage"]?.takeUnless { it is JsonNull }?.let {
+                usage = parseUsage(it.objectOrNull(), "prompt_tokens", "completion_tokens")
+            }
             val choice = root["choices"].arrayOrNull()?.firstOrNull().objectOrNull()
                 ?: return null
             choice["finish_reason"].stringOrNull()?.let {
@@ -815,7 +809,7 @@ public class OpenAiChatModel(
             val toolCallDeltas = delta["tool_calls"].arrayOrNull()
             toolCallDeltas?.forEach { element ->
                 val call = element.objectOrNull() ?: return@forEach
-                val index = call["index"].intOrNullValue()
+                val index = call["index"].integralOrNull()
                     ?: indexWithoutIndexField(call["id"].stringOrNull())
                 currentIndex = index
                 val partial = toolCalls.getOrPut(index) { PartialToolCall() }
@@ -921,7 +915,7 @@ public class OpenAiChatModel(
                     if (item?.get("type").stringOrNull() == "function_call") {
                         val partial = partialFor(
                             itemId = item?.get("id").stringOrNull(),
-                            outputIndex = root["output_index"].intOrNullValue(),
+                            outputIndex = root["output_index"].integralOrNull(),
                             startsItem = root["type"].stringOrNull() == "response.output_item.added",
                         )
                         partial.adoptId(item?.get("call_id").stringOrNull())
@@ -941,7 +935,7 @@ public class OpenAiChatModel(
                 "response.function_call_arguments.delta" -> {
                     val partial = partialFor(
                         itemId = root["item_id"].stringOrNull(),
-                        outputIndex = root["output_index"].intOrNullValue(),
+                        outputIndex = root["output_index"].integralOrNull(),
                         startsItem = false,
                     )
                     partial.adoptName(root["name"].stringOrNull())
@@ -951,7 +945,7 @@ public class OpenAiChatModel(
                 "response.function_call_arguments.done" -> {
                     val partial = partialFor(
                         itemId = root["item_id"].stringOrNull(),
-                        outputIndex = root["output_index"].intOrNullValue(),
+                        outputIndex = root["output_index"].integralOrNull(),
                         startsItem = false,
                     )
                     partial.adoptName(root["name"].stringOrNull())
@@ -1130,7 +1124,13 @@ private fun JsonElement?.stringOrNull(): String? =
 private fun JsonElement?.textOrNull(): String? =
     (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-private fun JsonElement?.intOrNullValue(): Int? = stringOrNull()?.toIntOrNull()
+// A non-negative integer in any JSON notation (12, 12.0, 1.2e1, "12"); anything else reads as null.
+private fun JsonElement?.integralOrNull(): Int? {
+    val number = stringOrNull()?.trim()?.toBigDecimalOrNull() ?: return null
+    if (number.signum() < 0 || number.precision() - number.scale() > 10) return null
+    val integral = runCatching { number.toBigIntegerExact() }.getOrNull() ?: return null
+    return integral.takeIf { it.bitLength() < Int.SIZE_BITS }?.toInt()
+}
 
 private const val OK_STATUS = 200
 

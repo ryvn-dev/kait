@@ -1078,12 +1078,7 @@ internal class LoopAgent<C>(
                 lastProviderUsage.set(reported)
                 providerUsage.updateAndGet { current -> (current ?: Usage()) + reported }
             }
-            RunBudget.charge(
-                response.usage ?: Usage(
-                    TokenEstimator.Approximate.estimate(req.messages),
-                    TokenEstimator.Approximate.estimate(listOf(response.message)),
-                ),
-            )
+            RunBudget.charge(budgetedUsage(response.usage, req.messages, response.message, TokenEstimator.Approximate))
             lastProvider.set(response)
             response
         }

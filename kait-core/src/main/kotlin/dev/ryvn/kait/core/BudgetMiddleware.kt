@@ -15,7 +15,9 @@ import dev.ryvn.kait.Usage
  * Middleware enforcing a soft per-run token/cost ceiling: every model call already in flight when the limit is crossed
  * completes, so the overshoot is bounded by the calls in flight, one call when calls are sequential as in the agent
  * loop. It checks before each model
- * call and after one that asks for tools, in the agent loop and on the managed model port of a run scope alike. For a
+ * call and after one that asks for tools, in the agent loop and on the managed model port of a run scope alike. A call
+ * without usage is estimated with [estimator], and so is the output of one reporting 0 output tokens for a reply with
+ * text or tool calls. For a
  * ceiling shared by several runs, use [dev.ryvn.kait.withBudget]. The returned middleware's class is internal, so these parameters are
  * the only way to configure it.
  */
@@ -54,10 +56,8 @@ internal class BudgetMiddleware<C>(
         handler: suspend (ModelRequest) -> ModelResponse,
     ): ModelResponse {
         val response = handler(request)
-        if (response.usage != null) return response
-        return response.withUsage(
-            Usage(estimator.estimate(request.messages), estimator.estimate(listOf(response.message))),
-        )
+        val counted = budgetedUsage(response.usage, request.messages, response.message, estimator)
+        return if (counted == response.usage) response else response.withUsage(counted)
     }
 
     override suspend fun afterModel(turn: ModelTurn, state: AgentState, context: C): AgentState {
@@ -73,4 +73,19 @@ internal class BudgetMiddleware<C>(
         val costReached = maxCost != null && cost != null && cost >= maxCost
         if (tokensReached || costReached) throw BudgetExceededException(usage, cost, maxTokens, maxCost)
     }
+}
+
+/**
+ * Usage a budget counts for one call: an estimate when the provider reported none, and the reported input with an
+ * estimated output when it reported 0 output tokens for a reply that has text or tool calls.
+ */
+internal fun budgetedUsage(
+    reported: Usage?,
+    sent: List<Message>,
+    reply: Message.Assistant,
+    estimator: TokenEstimator,
+): Usage {
+    if (reported == null) return Usage(estimator.estimate(sent), estimator.estimate(listOf(reply)))
+    val unreportedOutput = reported.outputTokens == 0 && (reply.text.isNotEmpty() || reply.toolCalls.isNotEmpty())
+    return if (unreportedOutput) reported.withOutputTokens(estimator.estimate(listOf(reply))) else reported
 }

@@ -339,7 +339,10 @@ flight: one model call when calls are sequential, as in the agent
 loop, and every parallel call on an experimental run scope's model port that
 passed its check (`ParallelCallBoundsTest`). A final answer that
 crosses the limit is still returned. When a provider reports no usage, the call is estimated
-with `TokenEstimator.Approximate` (about four characters per token).
+with `TokenEstimator.Approximate` (about four characters per token). The OpenAI provider
+reports no usage when a count is missing, negative or not an integer (`12.0` and `"12"`
+read as 12), never zeros. A call reported with 0 output tokens whose reply has text or
+tool calls keeps its reported input and has its output estimated, here and in `withBudget`.
 In an experimental run scope the same two checks run on the scope's
 managed model port, through the same `beforeModel` and `afterModel`
 hooks, against the scope's usage: before each `model.complete` or

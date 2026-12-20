@@ -392,7 +392,10 @@ crossed completes, the overshoot is bounded by the calls in flight
 (one model call when they are sequential, as in the agent loop), and
 a final answer over the limit is still returned. Throws
 BudgetExceededException. Missing provider usage is estimated with
-TokenEstimator.Approximate (about 4 characters per token).
+TokenEstimator.Approximate (about 4 characters per token); the
+OpenAI provider reports usage with a missing, negative or
+non-integral count as missing, and a reported 0 output for a reply
+with text or tool calls has its output estimated (also in withBudget).
 withBudget(maxTokens?, maxCost?, pricing?) { ... } caps the total
 across every invoke in the block (parallel children and nested
 scopes share the meter, nested limits both apply), and every run
