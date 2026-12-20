@@ -17,8 +17,9 @@ public sealed interface ToolRetryPolicy {
      * Retry failures up to [maxAttempts] with linear backoff, reusing the call's idempotency key on every attempt.
      * A write tool needs a key function for this policy, not [RepeatIsNewWrite] (KAIT-E209). Denials, configuration errors,
      * argument errors, an [UnknownToolOutcomeException] the handler throws, cancellation and fatal JVM errors
-     * are never retried. A write whose last attempt failed with anything but a [ToolException] ends
-     * [ToolCallOutcome.Unknown] (KAIT-E123). A plain class: changed copies come from the `with` functions.
+     * are never retried. A write whose last attempt failed with anything but a [ToolException], or whose earlier
+     * attempt did, ends [ToolCallOutcome.Unknown] (KAIT-E123): a [ToolException] says only that its own attempt did
+     * nothing. A plain class: changed copies come from the `with` functions.
      */
     public class Transient(
         /** Maximum attempts including the first; default 3. A value of 1 or less throws IllegalArgumentException. */

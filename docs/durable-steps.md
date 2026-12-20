@@ -134,6 +134,16 @@ middleware that rebuilds the result with `ToolResult(id, text,
 isError)` still leaves the step Started, and an approval call records
 the write's own outcome (`WrapToolCallOutcomeTest`).
 
+Only `Unknown` keeps the step Started. A nested write that ended
+`Failed` (its handler threw `ToolException`, which says nothing
+happened) does not, and the step completes with whatever the block
+returns. A write retried under `ToolRetryPolicy.Transient` is
+`Failed` only when every attempt threw `ToolException`; one whose
+earlier attempt failed some other way ends `Unknown`
+(`DurableStepNestedWriteTest`). An imported MCP write the server
+answers with `isError` is `Failed` on the server's word
+([limitations](limitations.md)).
+
 The step sees a write through the coroutine context its block runs
 in. A write in a coroutine that does not inherit that context is not
 seen, and the step is recorded Completed over it: a coroutine of

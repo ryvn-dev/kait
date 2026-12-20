@@ -202,6 +202,59 @@ class DurableStepNestedWriteTest {
     }
 
     @Test
+    fun `a nested retried write ending in ToolException after a possible effect keeps the durable step started`() = runTest {
+        val agent = createAgent {
+            model = chargeThenReply()
+            maxRetries = 0
+            tools {
+                writeTool<NestedCharge>(
+                    "charge", "Charge an account",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { input, _ -> "charge:${input.account}:${input.cents}" },
+                    retry = ToolRetryPolicy.Transient(maxAttempts = 2),
+                ) { _, _, key ->
+                    remote += key
+                    if (remote.size == 1) throw IOException("read timed out after the provider committed the charge")
+                    throw ToolException("charge", "rate limited; this request was not applied")
+                }
+            }
+        }
+        val store = InMemoryExecutionStore()
+
+        val thrown = assertFailsWith<UnknownToolOutcomeException> {
+            agent.runScope(store, "run-retried") {
+                durableStep<String>("pay", 1, boundTo = "order-1") { agent.invoke("Charge acme 10 USD").text }
+            }
+        }
+
+        assertLeftStarted(store, "run-retried", thrown)
+        assertEquals(2, remote.size)
+    }
+
+    @Test
+    fun `a nested write that failed with ToolException lets the durable step complete`() = runTest {
+        val agent = createAgent {
+            model = chargeThenReply("The charge was declined.")
+            maxRetries = 0
+            tools {
+                writeTool<NestedCharge>(
+                    "charge", "Charge an account",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { input, _ -> "charge:${input.account}:${input.cents}" },
+                ) { _, _, _ -> throw ToolException("charge", "card declined; nothing was charged") }
+            }
+        }
+        val store = InMemoryExecutionStore()
+
+        val text = agent.runScope(store, "run-declined") {
+            durableStep<String>("pay", 1, boundTo = "order-1") { agent.invoke("Charge acme 10 USD").text }
+        }
+
+        assertEquals("The charge was declined.", text)
+        assertIs<StepRecord.Completed>(store.loadRun("run-declined")!!.stepRecord(pay))
+    }
+
+    @Test
     fun `a write in a coroutine that does not inherit the block's context is not seen by the durable step`() {
         val agent = payments(chargeThenReply())
         val store = InMemoryExecutionStore()

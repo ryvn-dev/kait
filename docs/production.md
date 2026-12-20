@@ -534,7 +534,11 @@ val retryingAgent = createAgent {
   never retried.
 - When the last attempt of a write fails with anything but a
   `ToolException`, the call ends `Unknown` (KAIT-E123): reconcile by
-  the key before trying again.
+  the key before trying again. So does a write whose last attempt
+  threw `ToolException` after an earlier attempt failed some other
+  way: the `ToolException` says only that its own attempt did
+  nothing, and the earlier one may have landed. A write ends `Failed`
+  only when every attempt threw `ToolException`.
 - The retries happen inside the tool call, so `wrapToolCall`
   middleware, `toolCallLimitMiddleware` and listeners see one call
   however many attempts it took. They are separate from the

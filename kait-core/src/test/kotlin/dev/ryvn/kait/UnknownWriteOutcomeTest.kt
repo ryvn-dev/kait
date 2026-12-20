@@ -100,6 +100,46 @@ class UnknownWriteOutcomeTest {
         assertEquals(3, landed.get())
     }
 
+    /** The first attempt lands and loses its response; every resend is refused with a ToolException. */
+    private fun landedThenRefusedAgent(landed: AtomicInteger, throwErrors: Boolean = false) = createAgent {
+        model = FakeModel.ofSteps(
+            FakeStep.toolCall("transfer", buildJsonObject { put("amount", 100) }),
+            FakeStep.reply("done"),
+        )
+        maxRetries = 0
+        throwOnToolError = throwErrors
+        tools {
+            writeTool<TransferInput>(
+                "transfer", "Transfer money",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { _, _ -> "transfer-1" },
+                retry = ToolRetryPolicy.Transient(maxAttempts = 3),
+            ) { _, _, _ ->
+                if (landed.incrementAndGet() == 1) throw SocketTimeoutException("Read timed out")
+                throw ToolException("transfer", "rate limited; this request was not applied")
+            }
+        }
+    }
+
+    @Test
+    fun `a retried write whose last attempt threw ToolException after an attempt that may have landed ends unknown`() = runTest {
+        val landed = AtomicInteger()
+        val finished = landedThenRefusedAgent(landed).stream("pay").toList()
+            .filterIsInstance<AgentEvent.ToolFinished>().single()
+        assertEquals(3, landed.get())
+        assertEquals(ToolCallOutcome.Unknown, finished.outcome)
+        assertTrue("KAIT-E123" in finished.result, finished.result)
+    }
+
+    @Test
+    fun `a retried write ending in ToolException after a possible effect throws E123 with its key`() = runTest {
+        val thrown = assertFailsWith<UnknownToolOutcomeException> {
+            landedThenRefusedAgent(AtomicInteger(), throwErrors = true).invoke("pay")
+        }
+        assertEquals("transfer-1", thrown.intentId)
+        assertTrue(thrown.cause is ToolException, thrown.cause.toString())
+    }
+
     private fun throwingWriteAgent(landed: AtomicInteger, throwErrors: Boolean, error: () -> Throwable) = createAgent {
         model = FakeModel.ofSteps(
             FakeStep.toolCall("transfer", buildJsonObject { put("amount", 100) }),

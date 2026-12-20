@@ -53,6 +53,14 @@ writeTool<Refund>("refund", "Refund an order", allow = { _, _ -> ToolDecision.Al
 writeTool<Cancel>("cancel_order", "Cancel an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { input, _, _ -> orders.ensureCancelled(input.orderId) }
 ```
 
+A write under `ToolRetryPolicy.Transient` whose last attempt throws
+`ToolException` after an earlier attempt failed some other way now
+ends `Unknown` (`UnknownToolOutcomeException`, KAIT-E123, with the
+`ToolException` as its cause) instead of `Failed`: the earlier
+attempt may have landed. Code that caught `ToolException` from such a
+call catches KAIT-E123 too and reconciles by its `intentId`; inside
+`durableStep` the step stays Started.
+
 A `RepeatIsNewWrite` write called through a run scope's tool port
 inside `durableStep` is now keyed
 `runId:<step id>@<version>:step:index` instead of `runId:step:index`.
@@ -231,7 +239,10 @@ store or runtime can be written against it alone.
   (`{ input, context, key -> }`).
   `ToolRetryPolicy.Transient` retries a tool with linear backoff,
   reusing the key; a write tool needs a key function for it
-  (KAIT-E209).
+  (KAIT-E209). A retried write is `Failed` only when every attempt
+  threw `ToolException`; a last `ToolException` after an earlier
+  attempt failed some other way ends `Unknown` (KAIT-E123), since
+  that attempt may have landed.
 - Tool outcomes: every `ToolStarted` event gets one `ToolFinished`,
   and results carry a `ToolCallOutcome` (`Completed`, `Failed`,
   `Rejected`, `Cancelled`, `Unknown`). A started write that is

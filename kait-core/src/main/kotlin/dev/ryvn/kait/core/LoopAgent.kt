@@ -1521,6 +1521,7 @@ internal class LoopAgent<C>(
         val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
             ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
         var attempt = 0
+        var mayHaveLanded = false
         while (true) {
             attempt++
             try {
@@ -1537,9 +1538,11 @@ internal class LoopAgent<C>(
                 if (isFatal(e)) throw e
                 val argumentError = e is ToolException && e.cause is IllegalArgumentException
                 if (policy == null || argumentError || attempt >= policy.maxAttempts) {
-                    if (e is ToolException || !request.tool.writes) throw e
+                    // A ToolException says only that its own attempt did nothing; an earlier attempt may have landed.
+                    if (!request.tool.writes || (e is ToolException && !mayHaveLanded)) throw e
                     throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
                 }
+                if (e !is ToolException) mayHaveLanded = true
                 delay(policy.initialBackoff * attempt)
             }
         }

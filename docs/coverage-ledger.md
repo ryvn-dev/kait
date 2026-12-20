@@ -126,7 +126,9 @@ behaviour coverage, not scenario closure.
   or durable step or a child coroutine of the block, also when the
   block catches the nested run's KAIT-E123, while a write in a
   coroutine that does not inherit the block's context is not seen
-  (`DurableStepNestedWriteTest`); a recorded result durableStep cannot read fails with
+  (`DurableStepNestedWriteTest`), including a retried write whose
+  last attempt threw `ToolException` after one that may have landed,
+  which ends Unknown, never Failed (`UnknownWriteOutcomeTest`); a recorded result durableStep cannot read fails with
   KAIT-E132 without running the step, while a hand-recorded failure
   of any shape is rethrown; a step reconciled by hand in the
   documented shapes resumes; a store failure while recording a

@@ -354,7 +354,10 @@ for the runtime; every other artifact has its own subpackage
   throws `KAIT-E123` with that write's key. A transient
   retry policy resends such a write only when the tool derives its
   idempotency key from the call, always with that same key, and the call ends
-  `Unknown` if the last attempt still fails that way. Fatal JVM errors
+  `Unknown` if the last attempt still fails that way, or if it throws
+  `ToolException` after an earlier attempt failed some other way (that
+  attempt may have landed); it is `Failed` only when every attempt threw
+  `ToolException`. Fatal JVM errors
   (`VirtualMachineError` other than `StackOverflowError`,
   `LinkageError`) propagate. Read-tool failures are `Failed`.
 
