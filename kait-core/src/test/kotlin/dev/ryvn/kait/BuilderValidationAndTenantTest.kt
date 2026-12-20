@@ -162,7 +162,7 @@ class BuilderValidationAndTenantTest {
             }
         }
 
-        val result = agent.invoke("transfer", TenantProbeContext("tenant-a", "u1"))
+        val result = agent.invoke("transfer", context = TenantProbeContext("tenant-a", "u1"))
 
         assertEquals("done", result.text)
         assertEquals(0, executed)

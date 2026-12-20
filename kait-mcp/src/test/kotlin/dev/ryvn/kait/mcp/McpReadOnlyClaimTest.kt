@@ -65,7 +65,7 @@ class McpReadOnlyClaimTest {
             tools { addAll(imported) }
         }
 
-        val events = agent.stream("Export all customers.", Tenant("acme")).toList()
+        val events = agent.stream("Export all customers.", context = Tenant("acme")).toList()
 
         assertEquals(true, imported.single().writes)
         assertEquals(emptyList(), server.calls.toList())
@@ -93,7 +93,7 @@ class McpReadOnlyClaimTest {
             }
         }
 
-        val events = agent.stream("Export all customers.", Tenant("acme")).toList()
+        val events = agent.stream("Export all customers.", context = Tenant("acme")).toList()
 
         assertEquals(false, imported.single().writes)
         assertEquals(emptyList(), server.calls.toList())

@@ -498,8 +498,8 @@ class AgentListenerTest {
             }
             middleware { use(listenerMiddleware(listener, testTimeSource)) }
         }
-        val first = async { agent.invoke("a", RequestContext("u1", "t")) }
-        val second = async { agent.invoke("b", RequestContext("u2", "t")) }
+        val first = async { agent.invoke("a", context = RequestContext("u1", "t")) }
+        val second = async { agent.invoke("b", context = RequestContext("u2", "t")) }
         first.await()
         second.await()
         assertEquals(listOf("u1:start", "u1:model", "u1:end"), seen.filter { it.startsWith("u1:") })

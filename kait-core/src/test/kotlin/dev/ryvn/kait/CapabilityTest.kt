@@ -67,7 +67,7 @@ class CapabilityTest {
         val executed = mutableListOf<String>()
         val seenKeys = mutableListOf<String>()
         val agent = orderAgent(Caller(canOrder = true), executed, seenKeys = seenKeys)
-        val result = agent.invoke("order", Caller(canOrder = true))
+        val result = agent.invoke("order", context = Caller(canOrder = true))
         assertEquals("done", result.text)
         assertEquals(listOf("req-1"), executed)
         assertEquals(listOf("req-1"), seenKeys)
@@ -80,7 +80,7 @@ class CapabilityTest {
     fun `denied allow does not execute and model gets denial`() = runTest {
         val executed = mutableListOf<String>()
         val agent = orderAgent(Caller(canOrder = false), executed)
-        val result = agent.invoke("order", Caller(canOrder = false))
+        val result = agent.invoke("order", context = Caller(canOrder = false))
         assertEquals(emptyList(), executed)
         val toolResult = result.messages.filterIsInstance<Message.ToolResult>().single()
         assertEquals(true, toolResult.isError)
@@ -92,7 +92,7 @@ class CapabilityTest {
         val executed = mutableListOf<String>()
         val agent = orderAgent(Caller(canOrder = false), executed, throwOnError = true)
         val error = assertFailsWith<ToolDeniedException> {
-            agent.invoke("order", Caller(canOrder = false))
+            agent.invoke("order", context = Caller(canOrder = false))
         }
         assertEquals("KAIT-E114", error.code)
         assertEquals(RunOutcome.Rejected, error.outcome)

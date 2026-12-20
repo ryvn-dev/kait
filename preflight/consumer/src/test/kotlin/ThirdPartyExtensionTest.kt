@@ -38,8 +38,8 @@ data class Desk(val canPublish: Boolean)
 
 /** A third-party strategy: a plain suspend function composing two agents, no Kait base class. */
 suspend fun draftThenPublish(writer: Agent<Desk>, publisher: Agent<Desk>, task: String, desk: Desk): String {
-    val draft = writer.invoke("Draft: $task", desk).text
-    return publisher.invoke("Publish this draft: $draft", desk).text
+    val draft = writer.invoke("Draft: $task", context = desk).text
+    return publisher.invoke("Publish this draft: $draft", context = desk).text
 }
 
 private fun missingRuntime(piece: String) {
@@ -130,7 +130,7 @@ class ThirdPartyExtensionTest {
                 }
             }
         }
-        assertEquals("denied", agent.invoke("invoice", Desk(canPublish = false)).text)
+        assertEquals("denied", agent.invoke("invoice", context = Desk(canPublish = false)).text)
         assertEquals(schema, adapterModel.requests.first().tools.single().parameters)
         assertEquals(emptyList(), forwarded.toList())
     }

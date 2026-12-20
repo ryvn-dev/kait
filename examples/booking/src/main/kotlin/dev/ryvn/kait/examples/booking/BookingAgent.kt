@@ -79,7 +79,7 @@ suspend fun book(
     maxTokens: Int = 10_000,
 ): StructuredResult<BookingConfirmation> =
     withBudget(maxTokens = maxTokens) {
-        agent.invokeStructured<BookingConfirmation>(request, caller)
+        agent.invokeStructured<BookingConfirmation>(request, context = caller)
     }
 
 fun modelFromEnvironment(): ChatModel {

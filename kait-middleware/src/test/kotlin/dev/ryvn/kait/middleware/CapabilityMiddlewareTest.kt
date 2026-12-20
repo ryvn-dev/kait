@@ -68,11 +68,11 @@ class CapabilityMiddlewareTest {
     fun `write tool denied by its own allow check under budget guardrail and a restriction`() =
         runTest {
             val allowedCounters = Counters()
-            val allowed = guardedAgent(allowedCounters).invoke("order", Caller(canOrder = true))
+            val allowed = guardedAgent(allowedCounters).invoke("order", context = Caller(canOrder = true))
             assertEquals(1, allowedCounters.executions.get())
 
             val counters = Counters()
-            val denied = guardedAgent(counters).invoke("order", Caller(canOrder = false))
+            val denied = guardedAgent(counters).invoke("order", context = Caller(canOrder = false))
             assertEquals(0, counters.executions.get())
             assertEquals(0, counters.restrictions.get())
             assertEquals(allowedCounters.guardrailChecks.get(), counters.guardrailChecks.get())
@@ -88,7 +88,7 @@ class CapabilityMiddlewareTest {
     fun `allow denial thrown under middleware stays typed and executes nothing`() = runTest {
         val counters = Counters()
         val error = assertFailsWith<ToolDeniedException> {
-            guardedAgent(counters, throwOnError = true).invoke("order", Caller(canOrder = false))
+            guardedAgent(counters, throwOnError = true).invoke("order", context = Caller(canOrder = false))
         }
         assertEquals("KAIT-E114", error.code)
         assertEquals(RunOutcome.Rejected, error.outcome)

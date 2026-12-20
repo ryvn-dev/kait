@@ -59,7 +59,7 @@ class RetriedBookingIntentTest {
         val bookings = RoomBookings()
         val model = FakeModel.ofSteps(book("req-1"), book("req-2"), FakeStep.reply("booked"))
 
-        bookingAgent(model, bookings).invoke("Book room 7.", BookingIntent("intent-1"))
+        bookingAgent(model, bookings).invoke("Book room 7.", context = BookingIntent("intent-1"))
 
         assertEquals(1, bookings.created.get())
         assertEquals(listOf("intent-1", "intent-1"), bookings.keys.toList())
@@ -71,9 +71,9 @@ class RetriedBookingIntentTest {
         val intent = BookingIntent("intent-1")
 
         val first = bookingAgent(FakeModel.ofSteps(book("req-1"), FakeStep.reply("booked")), bookings)
-            .invoke("Book room 7.", intent)
+            .invoke("Book room 7.", context = intent)
         val retry = bookingAgent(FakeModel.ofSteps(book("req-9"), FakeStep.reply("booked")), bookings)
-            .invoke("Book room 7.", intent)
+            .invoke("Book room 7.", context = intent)
 
         assertNotEquals(first.runId, retry.runId)
         assertEquals(1, bookings.created.get())

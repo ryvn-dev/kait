@@ -552,11 +552,11 @@ class ReadmeExamplesTest {
             put("storeId", "s1"); put("totalUsd", 42)
         }
         val allowed = FakeModel.ofSteps(FakeStep.toolCall("purchase_create", order), FakeStep.reply("Ordered."))
-        assertEquals("Ordered.", agentWith(allowed).invoke("Buy", Caller(ConfirmedOrder("intent-1", "s1", 42))).text)
+        assertEquals("Ordered.", agentWith(allowed).invoke("Buy", context = Caller(ConfirmedOrder("intent-1", "s1", 42))).text)
         assertEquals(listOf("created s1 (intent-1)"), created)
 
         val denied = FakeModel.ofSteps(FakeStep.toolCall("purchase_create", order), FakeStep.reply("Not allowed."))
-        assertEquals("Not allowed.", agentWith(denied).invoke("Buy", Caller(null)).text)
+        assertEquals("Not allowed.", agentWith(denied).invoke("Buy", context = Caller(null)).text)
         assertEquals(listOf("created s1 (intent-1)"), created)
         val denial = denied.requests.last().messages.filterIsInstance<Message.ToolResult>().single()
         assertEquals("Error: tool call denied: order needs user confirmation", denial.text)

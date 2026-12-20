@@ -19,12 +19,12 @@ internal suspend fun <C> planExecuteStrategy(
     goal: String,
     caller: C,
 ): Pair<String, Usage> = planner.runScope(caller) {
-    val planned = planner.invokeStructured<PlanExecutePlan>("Plan: $goal", caller)
+    val planned = planner.invokeStructured<PlanExecutePlan>("Plan: $goal", context = caller)
     val plan = planned.value
     var usage = planned.usage
     val outcomes = mutableListOf<String>()
     for (step in plan.steps) {
-        val result = executor.invoke("Do ${step.action} for ${step.item}", caller)
+        val result = executor.invoke("Do ${step.action} for ${step.item}", context = caller)
         usage += result.usage
         outcomes += result.text
     }
@@ -39,19 +39,19 @@ internal suspend fun <C> reflectionStrategy(
     caller: C,
     maxRounds: Int = 3,
 ): Pair<String, Usage> = writer.runScope(caller) {
-    var draft = writer.invoke("Draft: $topic", caller)
+    var draft = writer.invoke("Draft: $topic", context = caller)
     var usage = draft.usage
     repeat(maxRounds) {
         val reviewed = critic.invokeStructured<ReflectionCritique>(
-            "Critique: ${draft.text}", caller,
+            "Critique: ${draft.text}", context = caller,
         )
         usage += reviewed.usage
         val critique = reviewed.value
         if (critique.approved) {
-            val published = publisher.invoke("Publish: ${draft.text}", caller)
+            val published = publisher.invoke("Publish: ${draft.text}", context = caller)
             return@runScope published.text to usage + published.usage
         }
-        draft = writer.invoke("Revise: ${draft.text}. Feedback: ${critique.feedback}", caller)
+        draft = writer.invoke("Revise: ${draft.text}. Feedback: ${critique.feedback}", context = caller)
         usage += draft.usage
     }
     draft.text to usage

@@ -220,8 +220,10 @@ Things that surprise:
 - A `Deny` from `allow` or `restrictTools` does not pause the run: the
   model gets an error result and continues (`ToolDeniedException` with
   `throwOnToolError = true`).
-- On `Agent<C>` the second positional `invoke` argument is the context:
-  with `C = String`, `invoke(message, "conv-1")` uses no conversation.
+- On `Agent<C>` the second positional `invoke` and `stream` argument is
+  always the conversation id and the context has no default, so a turn
+  without history names it: `invoke(message, context = ctx)`. With
+  `C = String`, `invoke(message, "conv-1")` does not compile.
 - A route you write yourself must namespace `conversationId` under the
   authenticated principal with `conversationIdFor(principalId, conversationId)`,
   as `kaitAgent` does ([Writing your own route](../README.md#writing-your-own-route)).

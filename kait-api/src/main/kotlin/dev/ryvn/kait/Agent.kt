@@ -243,63 +243,36 @@ public abstract class Agent<C> {
             manifest(),
         )
     /**
-     * Invokes with per-run [context] and no conversation history. On an
-     * `Agent<String>` the second argument is the context, not a
-     * conversation id; use the three-argument
-     * `invoke(message, conversationId, context)` for history.
+     * Runs one turn in [conversationId] (null, the default, keeps no history) with per-run [context] and returns the
+     * final result; failures throw [KaitException] subtypes. The context has no default, so a call without history
+     * names it: `invoke(message, context = ctx)`.
      */
-    public suspend fun invoke(message: String, context: C): AgentResult =
-        invoke(message, null, context)
-
-    /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public abstract suspend fun invoke(
         message: String,
-        conversationId: String?,
+        conversationId: String? = null,
         context: C,
     ): AgentResult
 
     @OptIn(ExperimentalSerializationApi::class)
     @JvmName("invokeStructuredValue")
     /**
-     * Runs one turn with no history and returns the final reply parsed as [T]. The model is asked for JSON matching
-     * the schema of [T]; a reply that fails to parse, breaks the schema, or gets a message back from [validator] is
-     * repaired up to `structuredRepairAttempts` times, then throws [StructuredOutputException].
+     * Runs one turn in [conversationId] (null, the default, keeps no history) and returns the final reply parsed as
+     * [T]. The model is asked for JSON matching the schema of [T]; a reply that fails to parse, breaks the schema, or
+     * gets a message back from [validator] is repaired up to `structuredRepairAttempts` times, then throws
+     * [StructuredOutputException].
      */
     public suspend inline fun <reified T> invoke(
         message: String,
-        context: C,
-        noinline validator: (T) -> String? = { null },
-    ): T = invokeStructuredOutput(message, null, context, StructuredOutput(serializer<T>(), validator)).value
-
-    @OptIn(ExperimentalSerializationApi::class)
-    @JvmName("invokeStructuredValueInThread")
-    /**
-     * Runs one turn in [conversationId] and returns the final reply parsed as [T]. The model is asked for JSON matching
-     * the schema of [T]; a reply that fails to parse, breaks the schema, or gets a message back from [validator] is
-     * repaired up to `structuredRepairAttempts` times, then throws [StructuredOutputException].
-     */
-    public suspend inline fun <reified T> invoke(
-        message: String,
-        conversationId: String?,
+        conversationId: String? = null,
         context: C,
         noinline validator: (T) -> String? = { null },
     ): T = invokeStructuredOutput(message, conversationId, context, StructuredOutput(serializer<T>(), validator)).value
 
     @OptIn(ExperimentalSerializationApi::class)
-    /** Runs one turn and returns the parsed value with usage and run id. */
+    /** Runs one turn in [conversationId] (null, the default, keeps no history) and returns the parsed value with usage and run id. */
     public suspend inline fun <reified T> invokeStructured(
         message: String,
-        context: C,
-        noinline validator: (T) -> String? = { null },
-    ): StructuredResult<T> =
-        invokeStructuredOutput(message, null, context, StructuredOutput(serializer<T>(), validator))
-
-    @OptIn(ExperimentalSerializationApi::class)
-    @JvmName("invokeStructuredResultInThread")
-    /** Runs one turn and returns the parsed value with usage and run id. */
-    public suspend inline fun <reified T> invokeStructured(
-        message: String,
-        conversationId: String?,
+        conversationId: String? = null,
         context: C,
         noinline validator: (T) -> String? = { null },
     ): StructuredResult<T> =
@@ -315,19 +288,14 @@ public abstract class Agent<C> {
     ): StructuredResult<T>
 
     /**
-     * Streams with per-run [context] and no conversation history; see
-     * [invoke] for the `Agent<String>` overload trap.
-     */
-    public fun stream(message: String, context: C): Flow<AgentEvent> =
-        stream(message, null, context)
-
-    /**
-     * Streams one run as [AgentEvent]s: tokens and tool events from every model call, ending with
-     * [AgentEvent.Completed], or a thrown [KaitException] subtype. The flow is cold; each collection starts a run.
+     * Streams one run in [conversationId] (null, the default, keeps no history) as [AgentEvent]s: tokens and tool events
+     * from every model call, ending with [AgentEvent.Completed], or a thrown [KaitException] subtype. The flow is cold;
+     * each collection starts a run. As with [invoke], a call without history names the context: `stream(message,
+     * context = ctx)`.
      */
     public abstract fun stream(
         message: String,
-        conversationId: String?,
+        conversationId: String? = null,
         context: C,
     ): Flow<AgentEvent>
 

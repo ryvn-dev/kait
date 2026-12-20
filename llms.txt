@@ -213,7 +213,8 @@ suspend fun main() {
   `maxReasks` = 2, `AnswerRejectedException` KAIT-E121; on a
   stream without the property, KAIT-E122); a wrapping
   middleware must forward `tools`; on `Agent<C>` the
-  second positional `invoke` argument is the context.
+  second positional `invoke` argument is the conversation id and
+  context has no default: `invoke(message, context = ctx)`.
 
 ## Ktor integration
 

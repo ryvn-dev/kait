@@ -45,8 +45,8 @@ class ToolRetryAndRefusalTest {
                 }
             }
         }
-        val first = agent().invoke("buy", TenantContext("t1"))
-        val second = agent().invoke("buy", TenantContext("t1"))
+        val first = agent().invoke("buy", context = TenantContext("t1"))
+        val second = agent().invoke("buy", context = TenantContext("t1"))
         assertTrue(first.runId != second.runId)
         assertEquals(listOf("t1:req-9", "t1:req-9"), seenByExecute)
         assertEquals(seenByExecute, seenByMiddleware)
@@ -215,7 +215,7 @@ class ToolRetryAndRefusalTest {
                 "Tenant ${context.tenantId} step ${state.step}."
             }
         }
-        val result = agent.invoke("hi", TenantContext("t7"))
+        val result = agent.invoke("hi", context = TenantContext("t7"))
         assertEquals(listOf("Static.|Tenant t7 step 0."), seen)
         assertTrue(result.messages.none {
             it is Message.System && it.text.contains("Tenant")

@@ -9,7 +9,7 @@ class AgentLoopConformanceTest : StrategyConformanceTest() {
             setup.tools(this)
             setup.settings(this)
         }
-        val result = agent.invokeStructured<ConformanceAnswer>(task, caller)
+        val result = agent.invokeStructured<ConformanceAnswer>(task, context = caller)
         StrategyOutcome(result.value.answer, result.usage)
     }
     override val validStructuredReply = """{"answer":"done"}"""

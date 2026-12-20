@@ -105,13 +105,13 @@ suspend fun planAndExecute(
         withBudget(maxTokens = maxTokens) {
             val results = mutableListOf<StepResult>()
             var replans = 0
-            val plan = planner.invokeStructured<Plan>("Goal: $goal", shopper, atMostFiveSteps)
+            val plan = planner.invokeStructured<Plan>("Goal: $goal", context = shopper, validator = atMostFiveSteps)
             var usage = plan.usage
             var pending = plan.value.steps
             while (pending.isNotEmpty()) {
                 val step = pending.first()
                 pending = pending.drop(1)
-                val outcome = executor.invokeStructured<StepOutcome>(step, shopper)
+                val outcome = executor.invokeStructured<StepOutcome>(step, context = shopper)
                 usage += outcome.usage
                 results += StepResult(step, outcome.value)
                 if (outcome.value.done) continue
@@ -120,8 +120,8 @@ suspend fun planAndExecute(
                 val history = results.joinToString("\n") { "- ${it.step}: ${it.outcome.summary}" }
                 val revised = planner.invokeStructured<Plan>(
                     "Goal: $goal\nSo far:\n$history\nThe last step failed. Plan only the remaining steps.",
-                    shopper,
-                    atMostFiveSteps,
+                    context = shopper,
+                    validator = atMostFiveSteps,
                 )
                 usage += revised.usage
                 pending = revised.value.steps

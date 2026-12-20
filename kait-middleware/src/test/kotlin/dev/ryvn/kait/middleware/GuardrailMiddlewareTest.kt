@@ -75,7 +75,7 @@ class GuardrailMiddlewareTest {
                 })
             }
         }
-        agent.invoke("hi", RequestContext(userId = "u1", tenantId = "t1"))
+        agent.invoke("hi", context = RequestContext(userId = "u1", tenantId = "t1"))
         assertEquals(listOf("input:t1", "output:u1"), seen)
     }
 

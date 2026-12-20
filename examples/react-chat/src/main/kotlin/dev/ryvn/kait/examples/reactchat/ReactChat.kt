@@ -275,7 +275,7 @@ class RunStore(
         run.record(step("run_started", "runId" to run.id))
         scope.launch {
             try {
-                agentFor(message).stream(message, RunContext(run.id, this@RunStore)).collect { event ->
+                agentFor(message).stream(message, context = RunContext(run.id, this@RunStore)).collect { event ->
                     run.record(event.toStep())
                 }
             } catch (e: KaitException) {

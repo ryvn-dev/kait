@@ -133,7 +133,7 @@ class ToolGateTest {
                 ) { _, _ -> "deleted" }
             }
         }
-        agent.invoke("go", RequestContext(userId = "u1", tenantId = "t1"))
+        agent.invoke("go", context = RequestContext(userId = "u1", tenantId = "t1"))
         assertEquals(listOf("A:u1", "delete:t1"), seen)
     }
 
@@ -261,8 +261,8 @@ class ToolGateTest {
                 }
             }
         }
-        val guest = async { agent.invoke("go", RequestContext(userId = "guest", tenantId = "t1")) }
-        val admin = async { agent.invoke("go", RequestContext(userId = "admin", tenantId = "t1")) }
+        val guest = async { agent.invoke("go", context = RequestContext(userId = "guest", tenantId = "t1")) }
+        val admin = async { agent.invoke("go", context = RequestContext(userId = "admin", tenantId = "t1")) }
         assertEquals("deleted", admin.await().text)
         assertEquals("Error: tool call denied: guest may not delete", guest.await().text)
         assertEquals(1, runs)
