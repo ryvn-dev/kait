@@ -57,10 +57,11 @@ public abstract class KaitRunScope<C> {
      * [ToolCallRequest.runId]), and the same managed operations, usage meter, model step counter, deadline, provider
      * attempt limit and durable state. It is its own run for the middleware: its beforeAgent and afterAgent run under
      * its run id, inside the parent's, with the shared step counter and usage, and its [KaitRun.attributes] are new.
-     * Tool calls keep the root scope's operation ids: `rootRunId:step:index`, from the run id of the scope opened by
-     * runScope (the store run id when it has a store) and the caller's step and index, which is also a write's
-     * idempotency key unless the tool declares one. So two child scopes naming the same step and index repeat one call
-     * under one key, and naming a different tool or different arguments there throws KAIT-E215.
+     * Tool calls keep the root scope's operation ids: `rootRunId:step:index` (`rootRunId:<step id>@<version>:step:index`
+     * inside a durable step), from the run id of the scope opened by runScope (the store run id when it has a store)
+     * and the caller's step and index, which is also a write's idempotency key under [RepeatIsNewWrite]. So two child
+     * scopes naming the same step and index repeat one call under one key, and naming a different tool or different
+     * arguments there throws KAIT-E215.
      */
     @ExperimentalKaitApi
     public abstract suspend fun <T> childScope(block: suspend KaitRunScope<C>.() -> T): T
@@ -84,9 +85,10 @@ public abstract class KaitRunScope<C> {
      * A recorded result that is not `{"v":1,"result":<value>}` with a value
      * [serializer] decodes throws KAIT-E132 without running [block]. Requires a
      * scope opened with an execution store and a stable run id. A write tool declared
-     * with [RepeatIsNewWrite] may be called through [tools] only in here; its
-     * key stays `runId:step:index`, so a rerun under a new [version] or another
-     * step id at the same step and index reuses an earlier write's key.
+     * with [RepeatIsNewWrite] may be called through [tools] only in here. A tool
+     * call in here gets the operation id `runId:<id>@<version>:step:index`, so no
+     * other step or [version] shares its key; this step's record, not the key,
+     * keeps the call from running again once the step completed.
      */
     @ExperimentalKaitApi
     public abstract suspend fun <T> durableStep(

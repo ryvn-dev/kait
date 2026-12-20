@@ -318,7 +318,8 @@ internal class LoopAgent<C>(
                 }
             },
             tools = managedToolPort(toolSpecs, coroutines) { call, callStep, index ->
-                val operationId = operationIdFor(id, callStep, index)
+                val inStep = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state === durable }
+                val operationId = operationIdFor(id, callStep, index, inStep?.step)
                 operationIds.claim(operationId, call)
                 executeTool(
                     call,
@@ -328,8 +329,7 @@ internal class LoopAgent<C>(
                     operationId = operationId,
                     throwErrors = false,
                     recordInterrupted = true,
-                    refuseUndeclaredWrite = durable != null &&
-                        currentCoroutineContext()[DurableStepElement]?.state !== durable,
+                    refuseUndeclaredWrite = durable != null && inStep == null,
                 )
             },
             usageOf = ::scopeUsage,
@@ -1660,7 +1660,7 @@ internal class LoopRunScope<C>(
             )
         }
         val result = try {
-            withContext(DurableStepElement(state)) { block() }
+            withContext(DurableStepElement(state, key)) { block() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -1990,11 +1990,14 @@ private fun notExecuted(toolCalls: List<ToolCall>): List<Message.ToolOutput> = t
     )
 }
 
-internal fun operationIdFor(runId: String, step: Int, index: Int): String =
-    "$runId:$step:$index"
+/** `runId:step:index`, or `runId:<step id>@<version>:step:index` for a call inside the durable step [durableStep]. */
+internal fun operationIdFor(runId: String, step: Int, index: Int, durableStep: String? = null): String =
+    if (durableStep == null) "$runId:$step:$index" else "$runId:$durableStep:$step:$index"
 
-/** Marks the coroutines of a durable step of the run scope that holds [state]. */
-internal class DurableStepElement(val state: DurableRunState) : AbstractCoroutineContextElement(Key) {
+/** Marks the coroutines of durable step [stepKey] of the run scope that holds [state]. */
+internal class DurableStepElement(val state: DurableRunState, stepKey: StepKey) : AbstractCoroutineContextElement(Key) {
+    val step: String = "${stepKey.id}@${stepKey.version}"
+
     companion object Key : CoroutineContext.Key<DurableStepElement>
 }
 

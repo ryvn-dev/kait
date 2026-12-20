@@ -98,7 +98,7 @@ class ResumedOperationIdTest {
             durableStep("pay-alice", 1) { tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 0, 0).text }
         }
         assertEquals("receipt:alice:100", receipt)
-        assertEquals(listOf("run-42:0:0"), bank.keys)
+        assertEquals(listOf("run-42:pay-alice@1:0:0"), bank.keys)
     }
 
     @Test fun `a write in a durableStep of an outer scope is still refused in an inner store backed scope`() = runTest {
@@ -129,7 +129,7 @@ class ResumedOperationIdTest {
         assertEquals(listOf("$scopeRunId:0:0"), bank.keys)
     }
 
-    @Test fun `current behaviour - a durableStep rerun under a new version reuses the old version's operation id`() = runTest {
+    @Test fun `a durableStep rerun under a new version keys its write by the new version`() = runTest {
         val bank = DedupingBank()
         val store = InMemoryExecutionStore()
         assertFailsWith<IllegalStateException> {
@@ -143,9 +143,51 @@ class ResumedOperationIdTest {
         val resumed = processAgent(bank).runScope(store, "run-42") {
             durableStep("pay", 2) { tools.call(ToolCall("c9", "transfer", transfer("bob", 250)), 0, 0).text }
         }
-        assertEquals(listOf("run-42:0:0", "run-42:0:0"), bank.keys)
-        assertEquals("receipt:alice:100", resumed)
-        assertEquals(listOf(Transfer("alice", 100)), bank.executed)
+        assertEquals(listOf("run-42:pay@1:0:0", "run-42:pay@2:0:0"), bank.keys)
+        assertEquals("receipt:bob:250", resumed)
+        assertEquals(listOf(Transfer("alice", 100), Transfer("bob", 250)), bank.executed)
+    }
+
+    @Test fun `two durableSteps calling a write at the same step and index get their own operation ids`() = runTest {
+        val bank = DedupingBank()
+        val store = InMemoryExecutionStore()
+        val receipts = processAgent(bank).runScope(store, "run-42") {
+            listOf(
+                durableStep("pay-alice", 1) { tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 0, 0).text },
+                durableStep("pay-bob", 1) { tools.call(ToolCall("c2", "transfer", transfer("bob", 250)), 0, 0).text },
+            )
+        }
+        assertEquals(listOf("receipt:alice:100", "receipt:bob:250"), receipts)
+        assertEquals(listOf("run-42:pay-alice@1:0:0", "run-42:pay-bob@1:0:0"), bank.keys)
+        assertEquals(listOf(Transfer("alice", 100), Transfer("bob", 250)), bank.executed)
+    }
+
+    @Test fun `a declared key inside durableStep is passed on unchanged under the step's operation id`() = runTest {
+        val bank = DedupingBank()
+        val store = InMemoryExecutionStore()
+        val key: (Transfer, Unit) -> String = { input, _ -> "transfer:${input.to}:${input.amount}" }
+        val operationIds = mutableListOf<String>()
+        val agent = createAgent {
+            model = FakeModel.scripted()
+            tools {
+                writeTool<Transfer>(
+                    "transfer", "Send money",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = key,
+                ) { input, _, idempotencyKey -> bank.transfer(input, idempotencyKey) }
+            }
+            middleware {
+                wrapToolCall { request, handler ->
+                    operationIds += request.operationId
+                    handler(request)
+                }
+            }
+        }
+        agent.runScope(store, "run-42") {
+            durableStep("pay", 3) { tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 2, 1).text }
+        }
+        assertEquals(listOf("transfer:alice:100"), bank.keys)
+        assertEquals(listOf("run-42:pay@3:2:1"), operationIds)
     }
 
     @Test fun `current behaviour - a declared key reused for other arguments after a restart is passed on unchanged`() = runTest {

@@ -106,9 +106,9 @@ internal fun derivedOutcome(isError: Boolean): ToolCallOutcome =
 /**
  * The explicit opt-out for a write tool's required `idempotencyKey`: no key is derived from the call, so a repeated
  * call reaches the other system as a new write. Kait keys each call itself: by its operation id in a run
- * (`runId:step:index`, a new run id for every `invoke` and `stream`, so a client retry of a turn writes again), by
- * a new random key through [ManagedTool]. Pass it as `idempotencyKey = RepeatIsNewWrite`; it is a marker, and
- * calling it throws IllegalStateException.
+ * (`runId:step:index`, a new run id for every `invoke` and `stream`, so a client retry of a turn writes again;
+ * `runId:<step id>@<version>:step:index` inside a durable step), by a new random key through [ManagedTool]. Pass it
+ * as `idempotencyKey = RepeatIsNewWrite`; it is a marker, and calling it throws IllegalStateException.
  */
 public val RepeatIsNewWrite: (Any?, Any?) -> String = { _, _ ->
     throw IllegalStateException(
@@ -257,8 +257,9 @@ public class ToolCallRequest private constructor(
     /** Idempotency key derived by the tool's key function, or null under [RepeatIsNewWrite] or a read with none. */
     public val declaredIdempotencyKey: String?,
     /**
-     * Kait-assigned operation identity `runId:step:index`, stable on replay; inside a child scope its run id is the
-     * root scope's, not [runId]. Empty outside a run.
+     * Kait-assigned operation identity `runId:step:index`, stable on replay; `runId:<step id>@<version>:step:index`
+     * for a run scope tool call inside a durable step; inside a child scope its run id is the root scope's, not
+     * [runId]. Empty outside a run.
      */
     public val operationId: String,
 ) {
