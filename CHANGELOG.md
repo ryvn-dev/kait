@@ -124,6 +124,14 @@ durableStep<String>("pay", 1, boundTo = order.id) { tools.call(pay, 0, 0).also {
 durableStep<String>("pay", 1, boundTo = order.id) { tools.call(pay, 0, 0).text }
 ```
 
+A `wrapToolCall` middleware no longer changes the outcome of a call
+whose handler ran, except a read's: a write's result keeps the
+outcome it ran with and an error flag that follows it, and `Unknown`
+stays `Unknown`, whatever result the middleware returns. Middleware
+that marked a completed write as an error to steer the model keeps
+its text, but the call is reported `Completed`; to refuse a write,
+return without calling the handler.
+
 ### Added
 
 #### `kait` (published, stable)
@@ -192,7 +200,10 @@ store or runtime can be written against it alone.
   `beforeModel`, `wrapModelCall`, `afterModel`, `wrapToolCall`,
   `afterAgent`) plus `onToolRejected`, or the same hooks inline in
   `middleware { }`. `afterAgent` gets a `RunEnd` (`Completed`,
-  `Failed`, `Cancelled`).
+  `Failed`, `Cancelled`). Once a `wrapToolCall` handler ran, the
+  runtime owns the outcome: middleware may change the text, but an
+  `Unknown` outcome stays `Unknown` and a write keeps the outcome it
+  ran with, in events, durable steps, approval calls and the result.
 - History: a `Checkpointer` keeps history by `conversationId`;
   passing a `conversationId` to an agent without one fails with
   KAIT-E210. Every checkpointer declares `versioning`:

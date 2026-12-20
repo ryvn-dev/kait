@@ -50,7 +50,16 @@ public interface AgentMiddleware<C> {
         handler: suspend (ModelRequest) -> ModelResponse,
     ): ModelResponse = handler(request)
 
-    /** Wraps one gated tool call; calling [handler] more than once fails. */
+    /**
+     * Wraps one gated tool call; calling [handler] more than once fails (KAIT-E120). Returning without calling
+     * [handler] short-circuits: the tool does not run and the returned result stands as it is, outcome included. Once
+     * [handler] was called, the runtime owns the outcome: the returned text is what the model, the events and the
+     * caller see, but an `Unknown` outcome stays `Unknown`, and a write keeps the outcome it ran with (a completed
+     * write cannot become `Failed`, nor a failed one `Completed`), its error flag following that outcome. That
+     * outcome is what durable steps, approval calls, [AgentEvent.ToolFinished] and the unknown-write check use. Only a
+     * read's error flag and outcome are the middleware's to change. A middleware that throws after a write ran fails
+     * the call, and its `ToolFinished` still carries the write's outcome; a cancelled write is `Unknown`.
+     */
     public suspend fun wrapToolCall(
         request: ToolCallRequest,
         context: C,
@@ -182,7 +191,10 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Wraps one gated tool call; calling the handler more than once fails. */
+    /**
+     * Wraps one gated tool call; calling the handler more than once fails. The runtime owns the outcome of a call
+     * whose handler was called, as [AgentMiddleware.wrapToolCall] says; the hook may change its text.
+     */
     public fun wrapToolCall(
         hook: suspend (ToolCallRequest, suspend (ToolCallRequest) -> ToolResult) -> ToolResult,
     ) {
@@ -197,7 +209,10 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Wraps one gated tool call with the run context; calling the handler more than once fails. */
+    /**
+     * Wraps one gated tool call with the run context; calling the handler more than once fails. The runtime owns the
+     * outcome of a call whose handler was called, as [AgentMiddleware.wrapToolCall] says; the hook may change its text.
+     */
     public fun wrapToolCall(
         hook: suspend (ToolCallRequest, C, suspend (ToolCallRequest) -> ToolResult) -> ToolResult,
     ) {

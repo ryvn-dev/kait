@@ -621,6 +621,11 @@ A write that completed is not reported as failed, so the model is
 not invited to repeat it: `toolOutputLimitMiddleware` keeps a
 completed write successful whatever the size of its output, with a
 notice that says the write happened (`ToolOutputLimitMiddlewareTest`).
+No `wrapToolCall` middleware can change a write's outcome after it
+ran: an unknown write stays `Unknown` and a completed one `Completed`
+in its `ToolFinished` event, the result the model and the caller
+get, durable steps and approval calls; a middleware may change only
+the text (`WrapToolCallOutcomeTest`).
 
 When the key changes, a system that drops repeated keys cannot tell
 the repeat from a new write. Give a write tool a key derived from the

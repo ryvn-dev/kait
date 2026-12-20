@@ -1277,6 +1277,7 @@ internal class LoopAgent<C>(
         var approved: GateApproval? = null
         val handlerCalled = java.util.concurrent.atomic.AtomicBoolean(false)
         val handlerClosed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val executed = java.util.concurrent.atomic.AtomicReference<ToolCallOutcome?>(null)
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
             if (handlerClosed.get()) {
                 throw KaitConfigurationException(
@@ -1309,7 +1310,7 @@ internal class LoopAgent<C>(
                         "arguments in afterModel, before the gate runs.",
                 )
             }
-            try {
+            val produced = try {
                 ToolResult(call.id, executeWithRetry(gate, approval.admitted))
             } catch (e: CancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
@@ -1360,6 +1361,17 @@ internal class LoopAgent<C>(
                 }
                 ToolResult(call.id, "Error: ${e.message ?: e::class.simpleName}", isError = true)
             }
+            executed.set(produced.outcome)
+            produced
+        }
+        val innermost = handler
+        handler = { req ->
+            try {
+                innermost(req)
+            } catch (e: Throwable) {
+                if (handlerCalled.get() && executed.get() == null) executed.set(thrownOutcome(e, tool.writes))
+                throw e
+            }
         }
         for (mw in middleware.asReversed()) {
             val next = handler
@@ -1385,15 +1397,18 @@ internal class LoopAgent<C>(
             beforeRun?.invoke(approval.request)?.let { return finishTool(call, emit, it) }
             approved = approval
             try {
-                handler(approval.request)
+                settleToolResult(handler(approval.request), executed.get(), tool.writes)
             } finally {
                 handlerClosed.set(true)
             }
         } catch (e: Throwable) {
+            val ran = executed.get()
             val outcome = when {
-                e is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
+                ran == ToolCallOutcome.Unknown -> ToolCallOutcome.Unknown
                 e is CancellationException && tool.writes -> ToolCallOutcome.Unknown
                 e is CancellationException -> ToolCallOutcome.Cancelled
+                ran != null && tool.writes -> ran
+                e is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
                 e is ToolDeniedException ->
                     ToolCallOutcome.Rejected
                 e is LimitExceededException && !handlerCalled.get() -> ToolCallOutcome.Rejected
@@ -1429,6 +1444,30 @@ internal class LoopAgent<C>(
             onUnknownWrite?.invoke(approved?.request?.idempotencyKey ?: request.idempotencyKey)
         }
         return result
+    }
+
+    /**
+     * What the tool call itself ended in when its handler threw: null when the throw did not come from running the
+     * tool (a misused handler, KAIT-E119 or KAIT-E120) or is fatal, so the caller's own rules apply.
+     */
+    private fun thrownOutcome(e: Throwable, writes: Boolean): ToolCallOutcome? = when {
+        e is KaitConfigurationException || isFatal(e) -> null
+        e is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
+        e is CancellationException -> if (writes) ToolCallOutcome.Unknown else ToolCallOutcome.Cancelled
+        e is ToolDeniedException -> ToolCallOutcome.Rejected
+        else -> ToolCallOutcome.Failed
+    }
+
+    /**
+     * The runtime owns the outcome of a call that ran: [returned] keeps the text `wrapToolCall` middleware gave it,
+     * but an [executed] `Unknown` stays `Unknown`, and a write keeps the outcome it [executed] with, its error flag
+     * following it. A read's flag and outcome are middleware's to change; a call that never ran keeps [returned].
+     */
+    private fun settleToolResult(returned: ToolResult, executed: ToolCallOutcome?, writes: Boolean): ToolResult = when {
+        executed == null -> returned
+        executed == ToolCallOutcome.Unknown -> returned.withIsError(true).withOutcome(ToolCallOutcome.Unknown)
+        writes -> returned.withIsError(executed != ToolCallOutcome.Completed).withOutcome(executed)
+        else -> returned
     }
 
     /**

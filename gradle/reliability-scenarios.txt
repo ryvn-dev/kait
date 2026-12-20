@@ -135,3 +135,4 @@ class dev.ryvn.kait.StreamCollectedTwiceRunsTwiceTest = matched only
 class dev.ryvn.kait.ResumedOperationIdTest = matched only
 class dev.ryvn.kait.CallModelBypassTest = hook authority
 class dev.ryvn.kait.MiddlewareOrderTest = hook authority
+class dev.ryvn.kait.WrapToolCallOutcomeTest = hook authority

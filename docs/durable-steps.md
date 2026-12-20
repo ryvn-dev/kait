@@ -115,7 +115,12 @@ write's tool name and idempotency key as `intentId`, so the next call
 throws KAIT-E126 until you reconcile the step by that key
 ([Reconciling a started step](#reconciling-a-started-step)). The
 block cannot complete such a step itself; one that throws after it is
-recorded as Failed, like any other throw.
+recorded as Failed, like any other throw. `wrapToolCall` middleware
+cannot hide it either: the outcome is the one the write ran with,
+whatever result a middleware builds from it, so a redacting
+middleware that rebuilds the result with `ToolResult(id, text,
+isError)` still leaves the step Started, and an approval call records
+the write's own outcome (`WrapToolCallOutcomeTest`).
 
 If recording a failure itself fails (for example a stale run
 version), the block's failure is still the one thrown, with the

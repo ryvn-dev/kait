@@ -347,7 +347,13 @@ blank feedback, a stale ModelTurn, or an appended user message
 without reask fails with KAIT-E122. A middleware that wraps
 another must forward tools, which are read once at
 build time. wrapToolCall may call its handler once (KAIT-E120 on a
-second call); tool retries belong in the tool retry policy. On
+second call); tool retries belong in the tool retry policy. A
+wrapToolCall that returns without calling the handler short-circuits:
+nothing runs and its result stands. Once the handler ran, the runtime
+owns the outcome: middleware may change the text, but Unknown stays
+Unknown and a write keeps the outcome it ran with (error flag
+following it) in ToolFinished, durable steps, approval calls and the
+result; only a read's error flag and outcome may change. On
 Agent<C>, the second positional invoke argument is the conversation
 id and context has no default: invoke(message, context = ctx).
 
