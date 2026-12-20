@@ -34,8 +34,10 @@
 - You need a large integration catalog (vector stores, loaders,
   chains): LangChain4j has far more today.
 - You are deep in Spring: Spring AI fits that stack better.
-- You need graph multi-agent orchestration or human-in-the-loop
-  resume: planned, not in v0.1.
+- You need graph multi-agent orchestration (a non-goal before 1.0),
+  or a built-in loop that pauses for a person and resumes later
+  (planned). Today only a run scope you write can, with the
+  experimental callAfterApproval.
 - You need a stable 1.0 API today.
 
 ## Install (intended 0.1 coordinates, not yet published)
@@ -91,7 +93,7 @@ suspend fun main() {
   (default `https://api.openai.com/v1`).
 - `kait-test`: `FakeModel` scripted model for offline tests.
 - `kait-mcp` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-mcp` dependency for the alpha): `mcpTools(client, expose, readOnly, allow)` imports MCP tools (read-only only when declared in code; others write-gated, deny by default), `tools { addAll(imported) }`; `Server.kaitTools(context) { ... }` exports gated Kait tools to an MCP server. Official MCP Kotlin SDK underneath; transport/OAuth are the application's.
-- `kait-store-jdbc` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-store-jdbc` dependency for the alpha): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run.
+- `kait-store-jdbc` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-store-jdbc` dependency for the alpha): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run; `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` stores runs, durable steps and approvals behind the experimental `ExecutionStore` port. Call `createSchema()` on either store at start-up: it refuses tables of another shape with KAIT-E217.
 - `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
   conversation history. Package `dev.ryvn.kait.ktor`.
 
@@ -105,7 +107,7 @@ suspend fun main() {
 - `agent.invoke(message, conversationId?)` returns `AgentResult` (`text`,
   `messages`, `usage`, `finishReason`, `runId`, `providerAttempts`);
   `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
-  ToolFinished, Completed(text, usage, finishReason)); every event carries experimental (opt-in) runId, eventId, sequence, schemaVersion=2 (docs/events.md: de-duplicate on eventId, no replay or resume; re-collecting starts a new run). Stream failures throw a typed
+  ToolFinished, Completed(text, usage, finishReason)); every event carries experimental (opt-in) runId, eventId, sequence, schemaVersion=2 (docs/events.md: de-duplicate on eventId; a plain stream does not replay, and re-collecting starts a new run whose tools may run again; the experimental in-process RunRegistry lets an observer reconnect with Last-Event-ID). Stream failures throw a typed
   `KaitException` from the flow, including a stream cut before its
   terminal marker; `Completed` means success and may carry
   `finishReason = Length`. Retries never replay a stream after its
@@ -126,7 +128,7 @@ suspend fun main() {
   `StructuredOutputException` (KAIT-E105) with `kind =
   RepairsExhausted`, `attempts`, `field`, `rawReply`, and `causeKind` (`Parse`, `Schema`,
   `Domain`, `Truncated`). Returns only `T`; invokeStructured<T> returns StructuredResult (value, usage, runId).
-- Experimental durable steps: agent.runScope(store, runId) { durableStep<T>("book-room", 1) { ... } } records intent before the block and its result or failure after; a completed step returns the stored result without re-running, a failed step rethrows DurableStepFailedException (KAIT-E127), a step left started is unknown outcome (KAIT-E126) and never re-runs (reconcile it with completeStep({"v":1,"result":...}) or failStep, never under a new step id), cancellation or an unknown write outcome (KAIT-E123) mid-block leaves it started, and a recorded result it cannot decode is KAIT-E132. Bump the step version when the step means something new; a bumped version runs again. See docs/durable-steps.md.
+- Experimental durable steps: agent.runScope(store, runId) { durableStep<T>("book-room", 1) { ... } } records intent before the block and its result or failure after; a completed step returns the stored result without re-running, a failed step rethrows DurableStepFailedException (KAIT-E127), a step left started is unknown outcome (KAIT-E126) and never re-runs (reconcile it with completeStep({"v":1,"result":...}) or failStep, never under a new step id), cancellation or an unknown write outcome (KAIT-E123) mid-block leaves it started, and a recorded result it cannot decode is KAIT-E132. Bump the step version when the step means something new; a bumped version runs again. A Failed record means the block threw; whether its effect happened is unknown. Only durable steps and approval calls are recorded: after a restart a plain tools.call runs again with the same key, model calls run and are billed again, and the budget starts from zero. A run scope runs the wrap hooks (the output guardrail included) but no beforeAgent, beforeModel, afterModel or afterAgent hook, so the input guardrail, summarization and a listener's run start and end are off; its ModelPort has no events and no streaming. A write tool can run more than once; see docs/production.md, "When a write can run twice". See docs/durable-steps.md.
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
@@ -161,7 +163,8 @@ suspend fun main() {
   first Deny stops the call; a throwing check denies. A denied call
   never runs, never reaches `wrapToolCall`, and the model sees
   `Error: tool call denied: <reason>`; with `throwOnToolError = true`
-  it throws `ToolDeniedException` (KAIT-E114). Not pause and resume.
+  it throws `ToolDeniedException` (KAIT-E114). The built-in loop cannot
+  pause and resume; a run scope can, with experimental callAfterApproval.
   Observers get `onToolRejected(request, error, context)`, or
   `middleware { onToolRejected { request, error -> } }`, for gate
   rejections. Read tools use `readTool<Input>(name, description) {
@@ -291,9 +294,11 @@ not a comparative claim. The three philosophies stand — Calm
 Technology, Agent Experience, thinking-order writing; speed of
 thought and TTFC express and measure them, not replace them.
 Three levels over one capability set:
-ready-to-use strategies and components, composable recipes and
-building blocks, Kotlin execution primitives; maturity
-labelled stable / recipes / labs.
+the agent loop and its components, composition in plain Kotlin, and
+the experimental run-scope ports (ModelPort.complete has no events
+and no streaming). The only maturity labels in the code are stable
+and experimental (@ExperimentalKaitApi); recipes and labs are
+roadmap.
 
 ## Links
 

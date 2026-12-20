@@ -31,8 +31,10 @@
 - You need a large integration catalog (vector stores, loaders,
   chains): LangChain4j has far more today.
 - You are deep in Spring: Spring AI fits that stack better.
-- You need graph multi-agent orchestration or human-in-the-loop
-  resume: planned, not in v0.1.
+- You need graph multi-agent orchestration (a non-goal before 1.0),
+  or a built-in loop that pauses for a person and resumes later
+  (planned). Today only a run scope you write can, with the
+  experimental callAfterApproval.
 - You need a stable 1.0 API today.
 
 ## Install (intended 0.1 coordinates, not yet published)
@@ -94,7 +96,7 @@ suspend fun main() {
   MCP server. Official MCP Kotlin SDK underneath; transport/OAuth are
   the application's.
 - `kait-test`: `FakeModel` scripted model for offline tests.
-- `kait-store-jdbc` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-store-jdbc` dependency for the alpha): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run.
+- `kait-store-jdbc` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-store-jdbc` dependency for the alpha): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run; `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` stores runs, durable steps and approvals behind the experimental `ExecutionStore` port. Call `createSchema()` on either store at start-up: it refuses tables of another shape with KAIT-E217.
 - `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
   conversation history. Package `dev.ryvn.kait.ktor`.
 
@@ -135,7 +137,8 @@ suspend fun main() {
   first Deny stops the call; a throwing check denies. A denied call
   never runs, never reaches `wrapToolCall`, and the model sees
   `Error: tool call denied: <reason>`; with `throwOnToolError = true`
-  it throws `ToolDeniedException` (KAIT-E114). Not pause and resume.
+  it throws `ToolDeniedException` (KAIT-E114). The built-in loop cannot
+  pause and resume; a run scope can, with experimental callAfterApproval.
   Observers get `onToolRejected(request, error, context)`, or
   `middleware { onToolRejected { request, error -> } }`, for gate
   rejections.
@@ -216,9 +219,11 @@ not a comparative claim. The three philosophies stand — Calm
 Technology, Agent Experience, thinking-order writing; speed of
 thought and TTFC express and measure them, not replace them.
 Three levels over one capability set:
-ready-to-use strategies and components, composable recipes and
-building blocks, Kotlin execution primitives; maturity
-labelled stable / recipes / labs. Discovery shipped: README
+the agent loop and its components, composition in plain Kotlin, and
+the experimental run-scope ports (ModelPort.complete has no events
+and no streaming). The only maturity labels in the code are stable
+and experimental (@ExperimentalKaitApi); recipes and labs are
+roadmap. Discovery shipped: README
 compiling examples, AGENTS.md, llms files, experimental manifest.
 
 ## Links
@@ -386,7 +391,8 @@ order, first Deny wins, a throwing check denies. A denied tool never
 runs and the model sees "Error: tool call denied: <reason>";
 throwOnToolError = true raises ToolDeniedException instead. allow may
 suspend to ask a person; the wait counts against the invoke timeout.
-Not human-in-the-loop pause/resume.
+The built-in loop cannot pause and resume; a run scope can, with the
+experimental callAfterApproval.
 
 listenerMiddleware(AgentListener<C>): onRunStart, onModelCall
 (ModelCallRecord: runId, step, duration, usage, finishReason,
@@ -492,7 +498,7 @@ agent.stream(message, conversationId?, context?) returns
 Flow<AgentEvent>: Token(text), ToolStarted(id, name, arguments),
 ToolFinished(id, name, result, isError, outcome), Completed(text,
 usage, finishReason); every event carries the experimental (opt-in)
-runId, eventId, sequence, schemaVersion=2, and SSE payloads emit the same envelope fields. De-duplicate on eventId (runId + sequence); a sequence gap means loss with no replay API, and re-collecting starts a new run, never a resume. The experimental encodeAgentEvent/decodeAgentEvent pair writes schema version 2 and reads version 1 payloads (no envelope fields) with empty ids and sequence 0; unknown types decode as AgentEvent.Custom. See docs/events.md. Cold flow; cancelling collection cancels the model
+runId, eventId, sequence, schemaVersion=2, and SSE payloads emit the same envelope fields. De-duplicate on eventId (runId + sequence); a plain stream has no replay: a sequence gap means loss, and re-collecting starts a new run, never a resume, whose tools may run again (the experimental in-process RunRegistry lets an observer reconnect with Last-Event-ID). The experimental encodeAgentEvent/decodeAgentEvent pair writes schema version 2 and reads version 1 payloads (no envelope fields) with empty ids and sequence 0; unknown types decode as AgentEvent.Custom. See docs/events.md. Cold flow; cancelling collection cancels the model
 stream and running tools. Failure contract: the flow throws a
 typed KaitException on provider failure, including mid-stream, an
 in-stream error event, and a stream cut before its terminal
@@ -509,7 +515,9 @@ records intent in the execution store before the block runs, then its
 confirmed result (through the caller's serializer) or failure. A
 completed step returns the stored result without running the block,
 across scopes and processes sharing the store; a failed step rethrows
-DurableStepFailedException (KAIT-E127) with the recorded message; a
+DurableStepFailedException (KAIT-E127) with the recorded message (a
+Failed record means the block threw; whether its effect happened is
+unknown); a
 step left started has an unknown outcome and throws
 ExecutionConflictException (KAIT-E126, StepOutcomeUnknown) instead of
 running again — reconcile with the other system, then record the
@@ -520,11 +528,22 @@ not in that shape or does not decode is KaitConfigurationException
 KAIT-E132, and the block is not run again. Cancellation or timeout
 mid-block, or an unknown-outcome exception (KAIT-E123) from it, leaves
 the step started. Without a store, durableStep fails with KAIT-E210.
-Store writes are version-checked; a stale write is KAIT-E126 and is
-never retried or re-run. StepKey(id, version) is the identity: bump
+Store writes are version-checked; a stale write is KAIT-E126 and the
+block is never re-run (the JDBC store re-runs only its own SQL when
+the database aborts a transaction for contention). StepKey(id, version) is the identity: bump
 the version when the step means something new, knowing a bumped
 version has no record and runs again. It does not make the external
 call idempotent, resume arbitrary Kotlin code, or finish the run.
+Only durable steps and approval calls are recorded: after a restart a
+plain tools.call runs again with the same key, model calls run and are
+billed again, and the budget starts from zero; a result field equal to
+its default is not stored, so a changed default changes a replayed
+value (use @EncodeDefault or bump the version). A run scope runs the
+wrap hooks (the output guardrail included) but no beforeAgent,
+beforeModel, afterModel or afterAgent hook, so the input guardrail,
+summarization and a listener's run start and end are off there, and
+its ModelPort has no events and no streaming. A write tool can run
+more than once: see docs/production.md, "When a write can run twice".
 See docs/durable-steps.md and docs/stores.md.
 
 ### Time limits and retries
@@ -596,8 +615,9 @@ starts history with an orphaned tool result. Message/ToolCall are
 the same conversationId are serialized per agent instance (waiting
 counts toward the invoke timeout); different threads run in
 parallel. Memory is history-only: the interface is
-load(conversationId) and save(conversationId, messages); there is no
-run-state resume.
+load(conversationId) and save(conversationId, messages). Run-state
+resume is separate: the experimental execution store with durableStep
+and callAfterApproval (docs/stores.md).
 
 ### Ktor integration (kait-ktor)
 
@@ -644,7 +664,8 @@ principal via the principalId resolver (return null when
 unauthenticated -> 401). The client-supplied conversationId only
 selects a conversation within that principal's namespace; two
 principals using the same conversationId are isolated, and omitting
-it uses one default conversation per principal. Never derive
+it (or sending a blank one) runs a stateless turn with no saved
+history. Never derive
 principalId from a request header/body. Registration fails fast
 when no resolver is set; allowAnonymous = true opts into one shared
 anonymous namespace for local single-user apps. Typed context:
