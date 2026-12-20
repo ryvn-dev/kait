@@ -18,13 +18,13 @@ test file, so the ledger never claims coverage the tree does not have.
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 146 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 108 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
-| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 67 |
+| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 85 |
 
-Sections B, C and D share `kait-core/src/test` (684 tests)
+Sections B, C and D share `kait-core/src/test` (687 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 55 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1463 `@Test`
+adds 58 tests, of which the PostgreSQL ones only run when
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1472 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -129,7 +129,11 @@ behaviour coverage, not scenario closure.
   version after eviction or `clear`, so a stale save after its
   conversation was evicted and saved again fails instead of
   overwriting, and a run whose conversation is evicted mid-run fails
-  with KAIT-E124 saying so (`InMemoryCheckpointerEvictionTest`); a durable step is bound to its
+  with KAIT-E124 saying so (`InMemoryCheckpointerEvictionTest`);
+  `InMemoryConversationStore` shares that version rule, so a stale
+  writer conflicts after its conversation was evicted and created
+  again, through the store and through both checkpointers
+  (`ConversationStoreContract`, `CheckpointerContractTest`); a durable step is bound to its
   `boundTo`, so a resumed call with other input, or a record without a
   binding, fails with KAIT-E133 before the block runs or a recorded
   result is returned, while the same input in another key order
@@ -274,6 +278,12 @@ becomes a fix; the test flips when the behaviour changes.
   approval bindings carry the tenant, but nothing namespaces history,
   run ids or idempotency keys automatically. See the tenant note in
   [production.md](production.md).
+- JDBC conversation versions after a delete: a row deleted with SQL
+  and created again starts at version 1 again, so a writer that loaded
+  it before the delete overwrites it. The store contract's case for a
+  lost and recreated conversation is disabled for the JDBC stores and
+  the reuse is recorded as current behaviour
+  (`JdbcConversationStoreContract`).
 - Disabled acceptance tests: managed child runs, the only one left.
   See [acceptance-scenarios.md](acceptance-scenarios.md).
 - Repeated writes: the suite records that a write runs again under a

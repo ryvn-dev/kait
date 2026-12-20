@@ -104,6 +104,12 @@ fails with an error that names the format; it is never guessed.
 - A conversation that was never saved is at version 0
   (`VersionedConversation.NO_VERSION`). Each save returns a greater
   version. Treat versions as opaque.
+- `InMemoryConversationStore` takes versions from one counter per
+  store and never hands one out twice, also after eviction: a writer
+  holding a version of an evicted conversation conflicts when the
+  conversation is created again. `JdbcConversationStore` starts each
+  conversation at version 1, so a row deleted with SQL and created
+  again reuses its versions; see "What Kait does not do".
 - `save(conversationId, messages, expectedVersion)` writes only when
   the stored version equals `expectedVersion`. In SQL that is a
   single `UPDATE ... WHERE version = ?`, or
@@ -149,7 +155,10 @@ fails with an error that names the format; it is never guessed.
   `createSchema()` refuses tables of another shape instead of changing
   them.
 - Pools, retention, deletion. Bring your own `DataSource`; delete or
-  expire rows with SQL.
+  expire rows with SQL. Delete only conversations that no run or
+  caller still holds: a conversation created again after its row was
+  deleted starts at version 1, so a writer that loaded the deleted one
+  can overwrite it instead of conflicting.
 - Execution state in the conversation store. It holds messages
   only; runs in flight, step outcomes and pending approvals belong
   in the execution store below; the experimental `durableStep`

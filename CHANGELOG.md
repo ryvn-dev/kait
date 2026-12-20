@@ -6,6 +6,14 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Experimental `InMemoryConversationStore` no longer reuses a version
+  after it evicts a conversation. It now shares the version rule of
+  `InMemoryCheckpointer`: one counter per store, never reused, so a
+  writer holding a version of an evicted conversation fails with
+  KAIT-E124 when the conversation is created again instead of
+  overwriting it.
 ## [0.1.0-alpha.1] - 2026-12-21
 
 Kait `0.1.0-alpha.1` is the first alpha of a Kotlin agent toolkit for

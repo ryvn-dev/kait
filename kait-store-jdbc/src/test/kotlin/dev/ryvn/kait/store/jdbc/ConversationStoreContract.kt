@@ -35,6 +35,9 @@ abstract class ConversationStoreContract {
 
     protected open fun disposeStore() {}
 
+    /** Makes [store] lose [conversationId] the way this kind of store can: eviction, or a row deleted with SQL. */
+    protected abstract suspend fun forget(store: ConversationStore, conversationId: String)
+
     private lateinit var store: ConversationStore
 
     @BeforeEach
@@ -112,6 +115,22 @@ abstract class ConversationStoreContract {
         assertEquals(VersionedConversation(emptyList(), VersionedConversation.NO_VERSION), store.load("never-saved"))
         assertEquals(version, ahead.actualVersion)
         assertEquals(VersionedConversation(listOf(Message.User("one")), version), store.load("c1"))
+    }
+
+    @Test
+    open fun `a stale writer conflicts after its conversation was lost and created again`() = runTest {
+        val stale = store.save("c1", listOf(Message.User("first")), VersionedConversation.NO_VERSION)
+        forget(store, "c1")
+        assertEquals(VersionedConversation(emptyList(), VersionedConversation.NO_VERSION), store.load("c1"))
+        val recreated = store.save("c1", listOf(Message.User("recreated")), VersionedConversation.NO_VERSION)
+
+        val conflict = assertFailsWith<ConversationVersionConflictException> {
+            store.save("c1", listOf(Message.User("stale write")), stale)
+        }
+
+        assertEquals(stale, conflict.expectedVersion)
+        assertEquals(recreated, conflict.actualVersion)
+        assertEquals(VersionedConversation(listOf(Message.User("recreated")), recreated), store.load("c1"))
     }
 
     @Test

@@ -26,7 +26,16 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   with KAIT-E124 (the message says it is no longer stored) and its turn
   is lost; versions never repeat, so it cannot overwrite a turn saved
   since (`InMemoryCheckpointerEvictionTest`). Size `maxConversations`
-  above the conversations active at once.
+  above the conversations active at once. `InMemoryConversationStore`
+  evicts and numbers versions the same way, so a writer holding a
+  version of an evicted conversation conflicts when it is created
+  again (`ConversationStoreContract`, `CheckpointerContractTest`).
+- `JdbcConversationStore` starts a conversation at version 1. A row
+  deleted with SQL and created again reuses its old versions, so a
+  writer that loaded it before the delete overwrites the new one
+  instead of conflicting (recorded as current behaviour in
+  `JdbcConversationStoreContract`). Delete only conversations that no
+  run or caller still holds.
 - Every `Checkpointer` declares its `versioning`. Those two report
   the experimental `CompareAndSet`, so their saves are version-checked, also behind a
   wrapper that forwards `versioning` (`Checkpointer by inner` does).
