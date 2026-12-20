@@ -27,10 +27,12 @@ import javax.sql.DataSource
 /**
  * [ExecutionStore] in three SQL tables (`<prefix>runs`, `<prefix>steps`, `<prefix>approvals`) over plain JDBC. Each
  * change is one transaction that first moves the run row's version with `UPDATE ... WHERE version = ?`, so two
- * connections or processes changing one run are serialized by the database and the loser gets KAIT-E126; a load is
- * one read transaction (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default
- * [Dispatchers.IO]); approval expiry is read from [clock]; the tables must exist first ([createSchema] or [schema]);
- * an invalid [tablePrefix] throws [IllegalArgumentException].
+ * connections or processes changing one run are serialized by the database and the loser gets KAIT-E126; a
+ * transaction the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is run again,
+ * store SQL only, at most three times in all, and then also ends in KAIT-E126. A load is one read transaction
+ * (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default [Dispatchers.IO]); approval expiry is
+ * read from [clock]; the tables must exist first ([createSchema] or [schema]); an invalid [tablePrefix] throws
+ * [IllegalArgumentException].
  */
 @ExperimentalKaitApi
 public class JdbcExecutionStore(
@@ -64,6 +66,7 @@ public class JdbcExecutionStore(
     private val runs = "${tablePrefix}runs"
     private val steps = "${tablePrefix}steps"
     private val approvals = "${tablePrefix}approvals"
+    private val transactions = JdbcTransactions(dataSource, dialect)
 
     /** `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` statements in [dialect], in order; run them with your migration tool or call [createSchema]. */
     public val schema: List<String> = run {
@@ -158,7 +161,7 @@ public class JdbcExecutionStore(
     /** Runs [schema] in one transaction; does nothing for tables and indexes that exist, and throws the driver's [SQLException] on failure. */
     public suspend fun createSchema() {
         withContext(dispatcher) {
-            transaction { connection ->
+            transactions.run { connection ->
                 connection.createStatement().use { statement -> schema.forEach { statement.execute(it) } }
             }
         }
@@ -167,8 +170,8 @@ public class JdbcExecutionStore(
     override suspend fun loadRun(runId: String): StoredRun? {
         val now = clock.instant()
         return withContext(dispatcher) {
-            transaction(consistentRead = true) { connection ->
-                val run = readRun(connection, runId) ?: return@transaction null
+            transactions.run(consistentRead = true) { connection ->
+                val run = readRun(connection, runId) ?: return@run null
                 val stepRecords = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
                 val approvalRecords = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row).toRecord(now) }
                 StoredRun(
@@ -183,7 +186,7 @@ public class JdbcExecutionStore(
     override suspend fun listResumableRuns(limit: Int, afterRunId: String?): List<RunSnapshot> {
         require(limit > 0) { "limit must be positive; got $limit." }
         return withContext(dispatcher) {
-            transaction { connection ->
+            transactions.run { connection ->
                 val read = { row: ResultSet ->
                     val runId = row.getString(1)
                     RunSnapshot(runId, runStatusOf(runId, row.getString(3)), decodeRunPayload(runId, row.getString(4)), row.getLong(2))
@@ -201,7 +204,7 @@ public class JdbcExecutionStore(
         val payload = encodeRunPayload(state)
         val next = expectedVersion + 1
         return withContext(dispatcher) {
-            transaction { connection ->
+            transactions.run(contended = { contention(runId, expectedVersion, it) }) { connection ->
                 val written = if (expectedVersion == RunSnapshot.NO_VERSION) {
                     connection.update(insertRunSql, runId, next, runStatusColumn(status), payload)
                 } else {
@@ -240,7 +243,7 @@ public class JdbcExecutionStore(
         val payload = encodeApprovalPayload(binding, expiresAt)
         val next = expectedVersion + 1
         return withContext(dispatcher) {
-            transaction { connection ->
+            transactions.run(contended = { contention(runId, expectedVersion, it) }) { connection ->
                 if (connection.update(bumpRunSql, next, runId, expectedVersion) != 1) {
                     throw runConflict(connection, runId, expectedVersion)
                 }
@@ -257,10 +260,10 @@ public class JdbcExecutionStore(
         val now = clock.instant()
         val state = approvalStateColumn(if (approved) ApprovalState.Approved else ApprovalState.Denied)
         val decision = withContext(dispatcher) {
-            transaction { connection ->
+            transactions.run(contended = { contention(runId, null, it) }) { connection ->
                 val decided = connection.update(decideApprovalSql, state, decidedBy, now.toString(), runId, approvalId) == 1
                 val row = connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()
-                    ?: return@transaction null
+                    ?: return@run null
                 if (decided) {
                     val run = connection.query(selectRunForDecisionSql, runId) { it.getString(1) to it.getLong(2) }.singleOrNull()
                     if (run?.first == RUN_FINISHED) {
@@ -295,7 +298,7 @@ public class JdbcExecutionStore(
     override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? {
         val now = clock.instant()
         return withContext(dispatcher) {
-            transaction { connection ->
+            transactions.run { connection ->
                 connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()?.toRecord(now)
             }
         }
@@ -311,12 +314,12 @@ public class JdbcExecutionStore(
         requireRecordedVersion(expectedVersion)
         val next = expectedVersion + 1
         return withContext(dispatcher) {
-            transaction { connection ->
+            transactions.run(contended = { contention(runId, expectedVersion, it) }) { connection ->
                 val moved = connection.update(bumpRunSql, next, runId, expectedVersion) == 1
                 val existing = connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) }.singleOrNull()
                 if (existing != null && repeats(existing, change, payload)) {
                     connection.rollback()
-                    return@transaction existing.runVersion
+                    return@run existing.runVersion
                 }
                 if (!moved) throw runConflict(connection, runId, expectedVersion)
                 when (existing) {
@@ -393,30 +396,12 @@ public class JdbcExecutionStore(
         }
     }
 
-    private inline fun <T> transaction(consistentRead: Boolean = false, block: (Connection) -> T): T =
-        dataSource.connection.use { connection ->
-            val autoCommit = connection.autoCommit
-            val isolation = connection.transactionIsolation
-            val raise = consistentRead && dialect == JdbcDialect.PostgreSql &&
-                isolation < Connection.TRANSACTION_REPEATABLE_READ
-            if (raise) connection.transactionIsolation = Connection.TRANSACTION_REPEATABLE_READ
-            connection.autoCommit = false
-            val result = try {
-                block(connection).also { connection.commit() }
-            } catch (failure: Throwable) {
-                try {
-                    connection.rollback()
-                    connection.autoCommit = autoCommit
-                    if (raise) connection.transactionIsolation = isolation
-                } catch (cleanupFailure: SQLException) {
-                    failure.addSuppressed(cleanupFailure)
-                }
-                throw failure
-            }
-            connection.autoCommit = autoCommit
-            if (raise) connection.transactionIsolation = isolation
-            result
-        }
+    /** Every try of a change was aborted for contention: the change was not applied, as for any stale version. */
+    private fun contention(runId: String, expectedVersion: Long?, failure: SQLException): Nothing {
+        val actual = transactions.readAfter(failure) { readRun(it, runId)?.version ?: RunSnapshot.NO_VERSION }
+        throw ExecutionConflictException(runId, ExecutionConflictReason.StaleVersion, expectedVersion, actual)
+            .apply { addSuppressed(failure) }
+    }
 }
 
 private fun Connection.update(sql: String, vararg parameters: Any?): Int =

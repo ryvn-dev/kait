@@ -3,34 +3,35 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
-import org.junit.jupiter.api.Assumptions.assumeTrue
-import org.postgresql.ds.PGSimpleDataSource
-import java.util.UUID
+import org.junit.jupiter.api.Test
 import javax.sql.DataSource
+import kotlin.test.assertEquals
 
-class PostgresExecutionStoreContractTest : JdbcExecutionStoreContract() {
-    private val databaseUrl: String? = System.getenv(URL_VARIABLE)
+/** The execution store contract on PostgreSQL with every session at [isolation]. */
+abstract class PostgresExecutionStoreContract(private val isolation: String) : JdbcExecutionStoreContract() {
 
     override val dialect: JdbcDialect = JdbcDialect.PostgreSql
 
-    override val tablePrefix: String = "kait_x" + UUID.randomUUID().toString().replace("-", "").take(12) + "_"
+    override val tablePrefix: String = PostgresTestDatabase.uniqueName("kait_x") + "_"
 
     override fun prepareStorage() {
-        assumeTrue(!databaseUrl.isNullOrBlank(), "$URL_VARIABLE is not set, so the PostgreSQL execution store contract was not run.")
+        PostgresTestDatabase.assumeAvailable("the PostgreSQL execution store contract at $isolation")
     }
 
-    override fun newDataSource(): DataSource = PGSimpleDataSource().apply { setURL(databaseUrl) }
+    override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource(isolation)
 
     override fun disposeStore() {
-        if (databaseUrl.isNullOrBlank()) return
-        newDataSource().connection.use { connection ->
-            connection.createStatement().use { statement ->
-                listOf("runs", "steps", "approvals").forEach { statement.execute("DROP TABLE IF EXISTS $tablePrefix$it") }
-            }
-        }
+        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals").map { tablePrefix + it }.toTypedArray())
     }
 
-    private companion object {
-        const val URL_VARIABLE = "KAIT_TEST_POSTGRES_URL"
+    @Test
+    fun `every connection of this contract runs at the isolation level under test`() {
+        assertEquals(isolation, PostgresTestDatabase.sessionIsolation(newDataSource()))
     }
 }
+
+class PostgresExecutionStoreContractTest : PostgresExecutionStoreContract("read committed")
+
+class PostgresRepeatableReadExecutionStoreContractTest : PostgresExecutionStoreContract("repeatable read")
+
+class PostgresSerializableExecutionStoreContractTest : PostgresExecutionStoreContract("serializable")

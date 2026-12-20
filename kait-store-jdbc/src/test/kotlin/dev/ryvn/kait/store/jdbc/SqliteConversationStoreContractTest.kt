@@ -2,22 +2,21 @@
 
 package dev.ryvn.kait.store.jdbc
 
-import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ExperimentalKaitApi
-import kotlinx.coroutines.runBlocking
 import org.sqlite.SQLiteDataSource
 import java.io.File
 import java.nio.file.Files
+import javax.sql.DataSource
 
-class SqliteConversationStoreContractTest : ConversationStoreContract() {
+class SqliteConversationStoreContractTest : JdbcConversationStoreContract() {
     private val directory: File = Files.createTempDirectory("kait-sqlite-store").toFile()
 
-    override fun createStore(): ConversationStore {
-        val dataSource = SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "store.db").path}" }
-        val store = JdbcConversationStore(dataSource, JdbcDialect.Sqlite)
-        runBlocking { store.createSchema() }
-        return store
-    }
+    override val dialect: JdbcDialect = JdbcDialect.Sqlite
+
+    override val tableName: String = "kait_conversations"
+
+    override fun newDataSource(): DataSource =
+        SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "store.db").path}" }
 
     override fun disposeStore() {
         directory.deleteRecursively()

@@ -24,8 +24,10 @@ public enum class JdbcDialect {
 
 /**
  * [ConversationStore] in one SQL table over plain JDBC: each save is a single compare-and-set statement in its own
- * transaction, blocking calls run on [dispatcher] (default [Dispatchers.IO]), the table must exist first ([createSchema]
- * or [schema]), and an invalid [tableName] throws [IllegalArgumentException].
+ * transaction; a save the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is run
+ * again, store SQL only, at most three times in all, and then throws KAIT-E124. Blocking calls run on [dispatcher]
+ * (default [Dispatchers.IO]), the table must exist first ([createSchema] or [schema]), and an invalid [tableName]
+ * throws [IllegalArgumentException].
  */
 @ExperimentalKaitApi
 public class JdbcConversationStore(
@@ -43,6 +45,8 @@ public class JdbcConversationStore(
                 "optionally schema-qualified, such as kait_conversations or app.kait_conversations."
         }
     }
+
+    private val transactions = JdbcTransactions(dataSource, dialect)
 
     /** `CREATE TABLE IF NOT EXISTS` statement for [tableName] in [dialect]; run it with your migration tool or call [createSchema]. */
     public val schema: String = when (dialect) {
@@ -78,14 +82,14 @@ public class JdbcConversationStore(
     /** Runs [schema] in one transaction; does nothing when the table already exists, and throws the driver's [SQLException] on failure. */
     public suspend fun createSchema() {
         withContext(dispatcher) {
-            transaction { connection ->
+            transactions.run { connection ->
                 connection.createStatement().use { it.execute(schema) }
             }
         }
     }
 
     override suspend fun load(conversationId: String): VersionedConversation = withContext(dispatcher) {
-        transaction { connection ->
+        transactions.run { connection ->
             connection.prepareStatement(selectSql).use { statement ->
                 statement.setString(1, conversationId)
                 statement.executeQuery().use { row ->
@@ -106,7 +110,11 @@ public class JdbcConversationStore(
         val payload = encodePayload(messages)
         val nextVersion = expectedVersion + 1
         return withContext(dispatcher) {
-            transaction { connection ->
+            val contended = { failure: SQLException ->
+                val actual = transactions.readAfter(failure) { storedVersion(it, conversationId) } ?: expectedVersion
+                throw ConversationVersionConflictException(conversationId, expectedVersion, actual).apply { addSuppressed(failure) }
+            }
+            transactions.run(contended = contended) { connection ->
                 val written = if (expectedVersion == VersionedConversation.NO_VERSION) {
                     connection.prepareStatement(insertSql).use { statement ->
                         statement.setString(1, conversationId)
@@ -143,24 +151,6 @@ public class JdbcConversationStore(
             }
         }
 
-    private inline fun <T> transaction(block: (Connection) -> T): T =
-        dataSource.connection.use { connection ->
-            val autoCommit = connection.autoCommit
-            connection.autoCommit = false
-            val result = try {
-                block(connection).also { connection.commit() }
-            } catch (failure: Throwable) {
-                try {
-                    connection.rollback()
-                    connection.autoCommit = autoCommit
-                } catch (cleanupFailure: SQLException) {
-                    failure.addSuppressed(cleanupFailure)
-                }
-                throw failure
-            }
-            connection.autoCommit = autoCommit
-            result
-        }
 }
 
 private val tableNamePattern = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?")

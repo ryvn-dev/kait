@@ -2,35 +2,37 @@
 
 package dev.ryvn.kait.store.jdbc
 
-import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ExperimentalKaitApi
-import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.Assumptions.assumeTrue
-import org.postgresql.ds.PGSimpleDataSource
-import java.util.UUID
+import org.junit.jupiter.api.Test
+import javax.sql.DataSource
+import kotlin.test.assertEquals
 
-class PostgresConversationStoreContractTest : ConversationStoreContract() {
-    private val tableName = "kait_conversations_" + UUID.randomUUID().toString().replace("-", "").take(16)
-    private var dataSource: PGSimpleDataSource? = null
+/** The conversation store contract on PostgreSQL with every session at [isolation]. */
+abstract class PostgresConversationStoreContract(private val isolation: String) : JdbcConversationStoreContract() {
 
-    override fun createStore(): ConversationStore {
-        val url = System.getenv(URL_VARIABLE)
-        assumeTrue(!url.isNullOrBlank(), "$URL_VARIABLE is not set, so the PostgreSQL store contract was not run.")
-        val source = PGSimpleDataSource().apply { setURL(url) }
-        dataSource = source
-        val store = JdbcConversationStore(source, JdbcDialect.PostgreSql, tableName)
-        runBlocking { store.createSchema() }
-        return store
+    override val dialect: JdbcDialect = JdbcDialect.PostgreSql
+
+    override val tableName: String = PostgresTestDatabase.uniqueName("kait_conversations_")
+
+    override fun prepareStorage() {
+        PostgresTestDatabase.assumeAvailable("the PostgreSQL conversation store contract at $isolation")
     }
+
+    override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource(isolation)
 
     override fun disposeStore() {
-        val source = dataSource ?: return
-        source.connection.use { connection ->
-            connection.createStatement().use { it.execute("DROP TABLE IF EXISTS $tableName") }
-        }
+        PostgresTestDatabase.dropTables(tableName)
     }
 
-    private companion object {
-        const val URL_VARIABLE = "KAIT_TEST_POSTGRES_URL"
+    @Test
+    fun `every connection of this contract runs at the isolation level under test`() {
+        PostgresTestDatabase.assumeAvailable("the isolation check")
+        assertEquals(isolation, PostgresTestDatabase.sessionIsolation(newDataSource()))
     }
 }
+
+class PostgresConversationStoreContractTest : PostgresConversationStoreContract("read committed")
+
+class PostgresRepeatableReadConversationStoreContractTest : PostgresConversationStoreContract("repeatable read")
+
+class PostgresSerializableConversationStoreContractTest : PostgresConversationStoreContract("serializable")

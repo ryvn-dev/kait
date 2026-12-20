@@ -93,6 +93,22 @@ fails with an error that names the format; it is never guessed.
 - Kait never retries, merges, or re-runs a turn whose save
   conflicted: its tools may already have run. Load the conversation
   again and decide.
+- The database can abort a save because of another transaction
+  instead of making it wait: PostgreSQL under repeatable read or
+  serializable (SQLState `40001`, or `40P01` for a deadlock), and
+  SQLite when another connection keeps the database locked past the
+  busy timeout (`SQLITE_BUSY`, `SQLITE_LOCKED`). The store then rolls
+  back and runs its own `INSERT` or `UPDATE` again, at most three
+  tries in all; no Kait or application code runs in between. A try
+  after the winner committed fails the version check, so the loser
+  gets the same `ConversationVersionConflictException` as under read
+  committed. If every try is aborted, the save throws that exception
+  too, and nothing was written. The store contract runs on PostgreSQL
+  under read committed, repeatable read and serializable
+  (`PostgresConversationStoreContractTest`,
+  `PostgresRepeatableReadConversationStoreContractTest`,
+  `PostgresSerializableConversationStoreContractTest`), and a held
+  SQLite lock is tested in `SqliteLockContentionTest`.
 - Through an agent, the conflict surfaces as the typed
   `ConversationVersionConflictException` (KAIT-E124) itself, not
   wrapped as an uncertain checkpoint failure: nothing was saved,
@@ -167,6 +183,22 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
   "an approval of a finished run cannot be decided and stays
   pending"). `listResumableRuns(limit, afterRunId)` pages through the
   others by run id.
+- The database can abort a change because of another transaction:
+  PostgreSQL under repeatable read or serializable (SQLState `40001`,
+  or `40P01` for a deadlock), and SQLite when another connection keeps
+  the database locked past the busy timeout (`SQLITE_BUSY`,
+  `SQLITE_LOCKED`). The store rolls back and runs its own statements
+  again, at most three tries in all; no Kait or application code runs
+  in between. A try after the winner committed gets what a loser gets
+  under read committed: the version conflict, the recorded version of
+  an identical `completeStep` or `failStep`, or `ApprovalDecided`. If
+  every try is aborted, the change throws KAIT-E126 `StaleVersion`
+  with the version it could read, and nothing was written. The store
+  contract runs on PostgreSQL under all three levels
+  (`PostgresExecutionStoreContractTest`,
+  `PostgresRepeatableReadExecutionStoreContractTest`,
+  `PostgresSerializableExecutionStoreContractTest`), and a held SQLite
+  lock is tested in `SqliteLockContentionTest`.
 
 ### Steps
 
