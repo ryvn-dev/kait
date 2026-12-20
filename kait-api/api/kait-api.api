@@ -5,7 +5,7 @@ public abstract class dev/ryvn/kait/Agent {
 	public abstract fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun manifest ()Lkotlinx/serialization/json/JsonObject;
 	public final fun manifestJson ()Ljava/lang/String;
-	public abstract fun runScope (Ljava/lang/Object;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stream (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public fun stream (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
@@ -959,10 +959,10 @@ public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
 	public synthetic fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Lkotlin/Unit;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun manifest ()Lkotlinx/serialization/json/JsonObject;
+	public synthetic fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/Unit;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public synthetic fun runScope (Ljava/lang/Object;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public synthetic fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun runScope (Lkotlin/Unit;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun runScope (Lkotlin/Unit;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun runScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stream (Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;

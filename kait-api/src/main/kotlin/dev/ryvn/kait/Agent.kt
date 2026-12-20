@@ -333,9 +333,9 @@ public abstract class Agent<C> {
      */
     @ExperimentalKaitApi
     public abstract suspend fun <T> runScope(
-        context: C,
         executionStore: ExecutionStore,
         runId: String,
+        context: C,
         block: suspend KaitRunScope<C>.() -> T,
     ): T
 }
@@ -391,11 +391,11 @@ public class SimpleAgent internal constructor(
     /** Experimental: store-backed run scope; see [Agent.runScope]. */
     @ExperimentalKaitApi
     override suspend fun <T> runScope(
-        context: Unit,
         executionStore: ExecutionStore,
         runId: String,
+        context: Unit,
         block: suspend KaitRunScope<Unit>.() -> T,
-    ): T = delegate.runScope(context, executionStore, runId, block)
+    ): T = delegate.runScope(executionStore, runId, context, block)
 
     /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
@@ -440,5 +440,5 @@ public class SimpleAgent internal constructor(
         executionStore: ExecutionStore,
         runId: String,
         block: suspend KaitRunScope<Unit>.() -> T,
-    ): T = runScope(Unit, executionStore, runId, block)
+    ): T = runScope(executionStore, runId, Unit, block)
 }

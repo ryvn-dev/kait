@@ -85,7 +85,7 @@ abstract class JdbcApprovalResumeTest {
     private fun process(): JdbcExecutionStore = JdbcExecutionStore(newDataSource(), dialect, tablePrefix, clock)
 
     private suspend fun run(store: ExecutionStore, model: ChatModel = FakeModel.ofSteps(), quote: Quote = this.quote) =
-        desk.agent(model, clock).runScope("alice", store, RUN) { book(quote) }
+        desk.agent(model, clock).runScope(store, RUN, "alice") { book(quote) }
 
     @Test
     fun `a second process resumes the approved booking from the same snapshot and books once`(): Unit = runBlocking {
@@ -175,7 +175,7 @@ abstract class JdbcApprovalResumeTest {
         process().decideApproval(RUN, waiting.approval.approvalId, approved = false, decidedBy = "manager-bob")
         val recorded = assertIs<ApprovalCall.Done>(run(process()))
 
-        val later = desk.agent(FakeModel.ofSteps(), clock, permissive = true).runScope("alice", process(), RUN) { book(quote) }
+        val later = desk.agent(FakeModel.ofSteps(), clock, permissive = true).runScope(process(), RUN, "alice") { book(quote) }
 
         val done = assertIs<ApprovalCall.Done>(later)
         assertEquals(ToolCallOutcome.Rejected, done.result.outcome)

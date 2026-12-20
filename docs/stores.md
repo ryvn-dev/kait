@@ -118,7 +118,7 @@ fails with an error that names the format; it is never guessed.
 ## Execution store
 
 Experimental. `durableStep` and `callAfterApproval` on a run scope
-opened with `runScope(context, executionStore, runId)` write to it
+opened with `runScope(executionStore, runId, context)` write to it
 (see [docs/durable-steps.md](durable-steps.md)); the built-in loop
 does not. An execution store records a run in flight so that another process can
 resume it: the run's own state, the intent and outcome of each
@@ -226,7 +226,7 @@ val agent = createAgent<Session> {
 }
 
 // The first process and every process that resumes "refund-o-1" run the same code.
-val call = agent.runScope(session, store, runId = "refund-o-1") {
+val call = agent.runScope(store, "refund-o-1", session) {
     callAfterApproval(
         id = "refund",
         version = 1,

@@ -37,7 +37,7 @@ class ApprovalCallTest {
     private val quote = HotelQuote("quote-7@1", 240, at("12:00"))
 
     private suspend fun process(store: ExecutionStore = this.store, traveller: Traveller = alice, quote: HotelQuote = this.quote) =
-        desk.agent(FakeModel.ofSteps(planHotel()), clock).runScope(traveller, store, RUN) { bookHotel(traveller, quote) }
+        desk.agent(FakeModel.ofSteps(planHotel()), clock).runScope(store, RUN, traveller) { bookHotel(traveller, quote) }
 
     private suspend fun waitingApproval(): ApprovalRecord = assertIs<ApprovalCall.Waiting>(process()).approval
 
@@ -283,7 +283,7 @@ class ApprovalCallTest {
         val recorded = assertIs<ApprovalCall.Done>(process())
 
         desk.mayBook["alice"] = true
-        val afterChange = desk.agent(FakeModel.ofSteps(), clock, permissive = true).runScope(alice, store, RUN) {
+        val afterChange = desk.agent(FakeModel.ofSteps(), clock, permissive = true).runScope(store, RUN, alice) {
             bookHotel(alice, quote)
         }
 

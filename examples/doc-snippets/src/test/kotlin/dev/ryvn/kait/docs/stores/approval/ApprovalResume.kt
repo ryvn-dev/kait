@@ -42,7 +42,7 @@ suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, se
     }
 
     // The first process and every process that resumes "refund-o-1" run the same code.
-    val call = agent.runScope(session, store, runId = "refund-o-1") {
+    val call = agent.runScope(store, "refund-o-1", session) {
         callAfterApproval(
             id = "refund",
             version = 1,

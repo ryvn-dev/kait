@@ -19,8 +19,8 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 ## Runs and durability
 
 - Durable runs are experimental and limited to a run scope you write:
-  `durableStep` and `callAfterApproval` on `runScope(context,
-  executionStore, runId)`. The built-in loop (`invoke`, `stream`) does
+  `durableStep` and `callAfterApproval` on `runScope(executionStore,
+  runId, context)`. The built-in loop (`invoke`, `stream`) does
   not pause for approval or resume after a restart.
 - A tool that ran but whose result was not saved before a crash is an
   unknown outcome on resume; Kait throws instead of guessing, and the

@@ -268,9 +268,9 @@ internal class LoopAgent<C>(
 
     @ExperimentalKaitApi
     override suspend fun <T> runScope(
-        context: C,
         executionStore: ExecutionStore,
         runId: String,
+        context: C,
         block: suspend KaitRunScope<C>.() -> T,
     ): T = runScopeImpl(context, executionStore, runId, block)
 
@@ -1480,7 +1480,7 @@ internal class LoopRunScope<C>(
         val state = durable ?: throw KaitConfigurationException(
             "KAIT-E210",
             "durableStep '$id' needs an execution store, but this run scope has none, so nothing " +
-                "would be recorded. Open the scope with runScope(context, executionStore, runId) " +
+                "would be recorded. Open the scope with runScope(executionStore, runId, context) " +
                 "using a stable run id.",
         )
         val key = StepKey(id, version)

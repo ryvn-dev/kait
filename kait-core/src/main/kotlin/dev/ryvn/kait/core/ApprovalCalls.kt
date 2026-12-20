@@ -61,7 +61,7 @@ internal class ApprovalCalls(
         val state = durable ?: throw KaitConfigurationException(
             "KAIT-E210",
             "callAfterApproval '$id' needs an execution store, but this run scope has none, so no approval could be " +
-                "recorded. Open the scope with runScope(context, executionStore, runId) using a stable run id.",
+                "recorded. Open the scope with runScope(executionStore, runId, context) using a stable run id.",
         )
         val step = StepKey(id, version)
         val callId = "${state.runId}:$id@$version"

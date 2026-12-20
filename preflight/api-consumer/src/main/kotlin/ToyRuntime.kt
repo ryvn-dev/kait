@@ -111,9 +111,9 @@ private class ToyAgent<C>(private val spec: AgentSpec<C>) : Agent<C>() {
         unsupported("runScope")
 
     override suspend fun <T> runScope(
-        context: C,
         executionStore: ExecutionStore,
         runId: String,
+        context: C,
         block: suspend KaitRunScope<C>.() -> T,
     ): T = unsupported("durable runScope")
 

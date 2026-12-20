@@ -21,7 +21,7 @@ class PendingApprovalResumeTest {
         val desk = BookingDesk()
         val alice = Traveller("alice", "bearer-1")
         val quote = HotelQuote("quote-7@1", 240, at("12:00"))
-        val waiting = desk.agent(FakeModel.ofSteps(planHotel()), clock).runScope(alice, store, RUN) {
+        val waiting = desk.agent(FakeModel.ofSteps(planHotel()), clock).runScope(store, RUN, alice) {
             bookHotel(alice, quote)
         }
         assertIs<ApprovalCall.Waiting>(waiting)
@@ -31,8 +31,8 @@ class PendingApprovalResumeTest {
         val restarted = desk.agent(restartedModel, clock)
         val found = store.listResumableRuns(limit = 10)
         store.decideApproval(RUN, waiting.approval.approvalId, approved = true, decidedBy = "alice")
-        val resumed = restarted.runScope(Traveller("alice", "bearer-2"), store, RUN) { bookHotel(alice, quote) }
-        val again = restarted.runScope(Traveller("alice", "bearer-3"), store, RUN) { bookHotel(alice, quote) }
+        val resumed = restarted.runScope(store, RUN, Traveller("alice", "bearer-2")) { bookHotel(alice, quote) }
+        val again = restarted.runScope(store, RUN, Traveller("alice", "bearer-3")) { bookHotel(alice, quote) }
 
         val searches = desk.searches
         val bookings = desk.bookings
@@ -63,7 +63,7 @@ class PendingApprovalResumeTest {
         val store = InMemoryExecutionStore(clock = clock)
         val desk = BookingDesk()
         val alice = Traveller("alice", "bearer-1")
-        val first = desk.agent(FakeModel.ofSteps(planHotel()), clock).runScope(alice, store, RUN) {
+        val first = desk.agent(FakeModel.ofSteps(planHotel()), clock).runScope(store, RUN, alice) {
             bookHotel(alice, HotelQuote("quote-7@1", 240, at("12:00")))
         }
         assertIs<ApprovalCall.Waiting>(first)
@@ -72,7 +72,7 @@ class PendingApprovalResumeTest {
 
         clock.set(at("12:05"))
         val refreshed = HotelQuote("quote-7@2", 250, at("13:00"))
-        val afterExpiry = desk.agent(FakeModel.ofSteps(), clock).runScope(alice, store, RUN) { bookHotel(alice, refreshed) }
+        val afterExpiry = desk.agent(FakeModel.ofSteps(), clock).runScope(store, RUN, alice) { bookHotel(alice, refreshed) }
 
         assertIs<ApprovalCall.Waiting>(afterExpiry)
         assertNotEquals(first.approval.approvalId, afterExpiry.approval.approvalId)
@@ -83,7 +83,7 @@ class PendingApprovalResumeTest {
 
         clock.set(at("12:10"))
         store.decideApproval(RUN, afterExpiry.approval.approvalId, approved = true, decidedBy = "manager-bob")
-        val changed = desk.agent(FakeModel.ofSteps(), clock).runScope(alice, store, RUN) {
+        val changed = desk.agent(FakeModel.ofSteps(), clock).runScope(store, RUN, alice) {
             bookHotel(alice, HotelQuote("quote-7@2", 260, at("13:00")))
         }
 

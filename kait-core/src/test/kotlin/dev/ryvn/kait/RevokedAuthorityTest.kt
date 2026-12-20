@@ -93,13 +93,13 @@ class RevokedAuthorityTest {
         )
 
         val before = Session("alice", "bearer-before-restart")
-        val waiting = process().runScope(before, store, RUN) { refundAfterApproval(before) }
+        val waiting = process().runScope(store, RUN, before) { refundAfterApproval(before) }
         assertIs<ApprovalCall.Waiting>(waiting)
         store.decideApproval(RUN, waiting.approval.approvalId, approved = true, decidedBy = "manager-bob")
         mayRefund["alice"] = false
 
         val after = Session("alice", "bearer-after-restart")
-        val (resumed, childCall, childApproval) = process().runScope(after, store, RUN) {
+        val (resumed, childCall, childApproval) = process().runScope(store, RUN, after) {
             Triple(
                 refundAfterApproval(after),
                 child { tools.call(ToolCall("refund-1", "refund", buildJsonObject { put("orderId", "o-1") }), step = 0, index = 0) },
