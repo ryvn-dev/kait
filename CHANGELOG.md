@@ -535,6 +535,14 @@ main ones:
   not deduplicated. `KaitRun.callModel` skips `wrapModelCall`
   middleware. `ExecutionGuarantees` are declared by the port's
   author and checked by nothing.
+- A durable run has no owner, lease or heartbeat: a Started step may
+  belong to a process that is still running it. A reconciler that
+  records its outcome first wins, the owner's effect can still
+  happen, and the owner's record fails with KAIT-E126. Reconcile only
+  runs whose owner you know is gone, or steps whose `startedAt` is
+  older than a bound longer than your longest step
+  ([docs/durable-steps.md](docs/durable-steps.md#reconciling-a-started-step)).
+  `StepRecord.Failed` never claims the effect did not happen.
 - `RepeatIsNewWrite` keys come from the run id: passing one caller
   `runId` to `stream` for two turns repeats the operation ids, so both
   turns' writes share keys, while a client retrying `invoke` gets a

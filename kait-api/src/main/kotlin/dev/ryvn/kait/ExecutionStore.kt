@@ -19,6 +19,12 @@ import java.time.Instant
  *   allows the call: a step that already has a record conflicts. A [StepRecord.Started] step has an unknown outcome
  *   until [completeStep] or [failStep] records what the application confirmed. Rejected: accepting a repeated identical
  *   start, which would let a resumed process make the call twice.
+ * - A run has no owner, lease or heartbeat: a [StepRecord.Started] step may belong to a process that is still running
+ *   it, and nothing in the store tells that apart from one whose process stopped. Whoever records the step's outcome
+ *   first wins and the other writer gets KAIT-E126, the owner included. Reconcile a started step only when you know
+ *   its owner is gone, or after a time bound you choose that exceeds your longest step, measured from
+ *   [StepRecord.Started.startedAt] (docs/durable-steps.md, "Reconciling a started step"). Rejected: a lease, which
+ *   none of the durable-execution systems Kait was compared with uses to stop this either.
  * - [completeStep] and [failStep] with the identical payload succeed again and return the version that recorded it,
  *   whatever version is passed, because repeating them causes no effect; a different payload conflicts.
  * - Approval decisions are a compare-and-set on the approval's own state, not on the run version, because approvers act
@@ -43,7 +49,12 @@ public interface ExecutionStore {
     /** Returns the run with all its steps and approvals as one consistent read, or null when [runId] was never saved. */
     public suspend fun loadRun(runId: String): StoredRun?
 
-    /** Returns at most [limit] runs that are not [RunStatus.Finished], ordered by run id, after [afterRunId] when given; pass the last id of a page to get the next. */
+    /**
+     * Returns at most [limit] runs that are not [RunStatus.Finished], ordered by run id, after [afterRunId] when given;
+     * pass the last id of a page to get the next. A listed run may still be running in another process: the store
+     * records no owner, so a run whose process stopped and a run in progress look the same. Before you reconcile its
+     * started steps, know that the owner is gone or that [StepRecord.Started.startedAt] is older than your longest step.
+     */
     public suspend fun listResumableRuns(limit: Int, afterRunId: String? = null): List<RunSnapshot>
 
     /** Creates the run when [expectedVersion] is [RunSnapshot.NO_VERSION], otherwise replaces its status and state, and returns the new version. */
@@ -52,13 +63,22 @@ public interface ExecutionStore {
     /** Records [intent] for [step] before its external call and returns the new version; a step that already has a record conflicts. */
     public suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long
 
-    /** Records the confirmed [result] of [step], keeping its intent, and returns the new version; an identical result already recorded returns the version that recorded it. */
+    /**
+     * Records the confirmed [result] of [step], keeping its intent, and returns the new version; an identical result
+     * already recorded returns the version that recorded it. `durableStep` calls it when its block returned. An
+     * application reconciling a started step calls it too, which the step's owner may still be about to do: the
+     * second writer gets KAIT-E126, so reconcile only a step whose owner is gone (see [listResumableRuns]).
+     */
     public suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long
 
     /**
      * Records that [step] failed and returns the new version; an identical error already recorded returns the version
      * that recorded it. `durableStep` calls it when its block threw, without knowing whether the block's effect
-     * happened; an application reconciling a started step calls it once the other system confirmed no effect.
+     * happened; an application reconciling a started step calls it when the other system reports no effect. Either
+     * way the record says only that the step failed, never that its effect did not happen: a live owner can still
+     * cause the effect after a reconciler recorded the failure (its own record then fails with KAIT-E126), so
+     * reconcile only a step whose owner is gone (see [listResumableRuns]) and ask by the idempotency key before running
+     * the work again.
      */
     public suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long
 
@@ -178,8 +198,7 @@ public sealed class StepRecord {
         override val runVersion: Long,
         /**
          * When the store recorded the start, read from the store's clock, so an operator can tell how long a step has
-         * been Started; null when the store does not record it (a store of your own, or a record written before it
-         * did). Read-only: Kait never decides anything by it.
+         * been Started; null from a store that does not record it. Read-only: Kait never decides anything by it.
          */
         public val startedAt: Instant?,
     ) : StepRecord() {
@@ -248,9 +267,11 @@ public sealed class StepRecord {
     }
 
     /**
-     * Recorded failure; final for this step key. Written by `durableStep` when its block threw, so the effect may or
-     * may not have happened; by `callAfterApproval` when the approver denied the call, which never ran; or by the
-     * application with [ExecutionStore.failStep].
+     * Recorded failure; final for this step key. It means the step threw or someone recorded a failure; Kait never
+     * claims the effect did not happen. Written by `durableStep` when its block threw, so the effect may or may not
+     * have happened; by `callAfterApproval` when the approver denied the call, which never ran; or by the application
+     * with [ExecutionStore.failStep], which a live owner of the step may have outrun. Ask the other system by the
+     * idempotency key before running the work again.
      */
     public class Failed(
         /** The step that failed. */
@@ -316,7 +337,11 @@ public class StoredRun(
 
     override fun toString(): String = "StoredRun(run=$run, steps=$steps, approvals=$approvals)"
 
-    /** Steps whose intent is recorded but whose outcome is not: never call them again without reconciling. */
+    /**
+     * Steps whose intent is recorded but whose outcome is not: never call them again without reconciling. Such a step
+     * may still be running in the process that started it; reconcile it only when you know that process is gone, or
+     * when its [StepRecord.Started.startedAt] is older than a bound you choose that exceeds your longest step.
+     */
     public val outcomeUnknown: List<StepRecord.Started>
         get() = steps.filterIsInstance<StepRecord.Started>()
 
@@ -551,9 +576,9 @@ private fun conflictMessage(
             "$stepName already completed with a recorded result; this change was not applied. Use the stored result " +
                 "from loadRun, or use a new step id or version for new work."
         ExecutionConflictReason.StepFailed ->
-            "$stepName already failed with a recorded error, which is final; this change was not applied. When " +
-                "durableStep recorded it, the block threw and Kait does not know whether its effect happened: check " +
-                "the other system, then reconcile."
+            "$stepName already failed with a recorded error, which is final; this change was not applied. The step " +
+                "threw or someone recorded a failure, and Kait does not know whether its effect happened: check the " +
+                "other system by your idempotency key before running the work again."
         ExecutionConflictReason.ApprovalExists ->
             "Run '$runId' already has approval '$approvalId'; this request was not applied. Use a new approval id."
         ExecutionConflictReason.ApprovalDecided ->

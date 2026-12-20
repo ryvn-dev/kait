@@ -83,6 +83,11 @@ public abstract class KaitRunScope<C> {
      * returns the stored result without running [block] again; a failed step
      * rethrows [DurableStepFailedException]; a step left started has an unknown
      * outcome and throws [ExecutionConflictException] instead of running again.
+     * A started step may still be running in another process: reconcile it only
+     * as [ExecutionStore.listResumableRuns] says. When someone else recorded the
+     * step's outcome while [block] ran, recording this call's value or failure
+     * throws [ExecutionConflictException] (KAIT-E126), though the block's effect
+     * happened; the record keeps the other writer's outcome.
      * Any other exception [block] throws is recorded as the step's failure, though
      * Kait does not know whether the block's effect happened: check the other
      * system, then reconcile. Cancellation mid-block, or a [KaitException] with
@@ -155,8 +160,9 @@ public abstract class KaitRunScope<C> {
      *   own, and its result is recorded.
      * A recorded step returns its stored result without the tool or the gate running again. A step started but not
      * recorded (the process stopped between the call and saving its result) has an unknown outcome and throws
-     * [ExecutionConflictException]; ask the other system with the idempotency key and record the outcome with
-     * [ExecutionStore.completeStep] or [ExecutionStore.failStep], which the next call returns as the tool result. Two
+     * [ExecutionConflictException]; once the process that started it is gone (see [ExecutionStore.listResumableRuns]),
+     * ask the other system with the idempotency key and record the outcome with [ExecutionStore.completeStep] or
+     * [ExecutionStore.failStep], which the next call returns as the tool result. Two
      * processes resuming one run at once: one proceeds and the other gets [ExecutionConflictException]. Tool outcomes
      * are returned, not thrown, whatever `throwOnToolError` says. The binding names the tool only by [toolName]: if
      * another tool is registered under that name when the run resumes, the approval applies to it (its own allow

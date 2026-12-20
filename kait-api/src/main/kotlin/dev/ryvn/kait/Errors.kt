@@ -282,9 +282,9 @@ public class UnknownToolOutcomeException(
 ) : KaitException(message, cause, RunOutcome.UnknownOutcome, "KAIT-E123")
 
 /**
- * A durable step has a recorded failure in the execution store (KAIT-E127), so it is not run again. When `durableStep`
- * recorded it, the block threw and Kait does not know whether its effect happened: check the other system, then
- * reconcile.
+ * A durable step has a recorded failure in the execution store (KAIT-E127), so it is not run again. The block threw,
+ * or someone recorded a failure with `ExecutionStore.failStep`; either way Kait does not know whether its effect
+ * happened: check the other system by your idempotency key before running the work again.
  */
 @ExperimentalKaitApi
 public class DurableStepFailedException(
@@ -296,8 +296,9 @@ public class DurableStepFailedException(
     public val recordedMessage: String,
 ) : KaitException(
     "Durable step '${step.id}' version ${step.version} of run '$runId' already failed: $recordedMessage " +
-        "It is not run again. When durableStep recorded this failure, the block threw and Kait does not know " +
-        "whether its effect happened: check the other system, then reconcile.",
+        "It is not run again. The block threw or someone recorded a failure, and Kait does not know " +
+        "whether its effect happened: check the other system, then reconcile, asking it by your idempotency key " +
+        "before you run the work again.",
     outcome = RunOutcome.ToolFailure,
     code = "KAIT-E127",
 )

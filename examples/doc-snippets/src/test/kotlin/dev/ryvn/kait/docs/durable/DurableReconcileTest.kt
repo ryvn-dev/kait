@@ -16,6 +16,11 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,6 +28,16 @@ import kotlin.test.assertFailsWith
 class DurableReconcileTest {
     private val agent = createAgent { model = FakeModel.scripted() }
     private val request = RoomRequest(hotel = "harbour", room = "12", night = "2027-03-01")
+    private val clock = MovableClock(Instant.parse("2027-03-01T09:00:00Z"))
+    private val store = InMemoryExecutionStore(clock = clock)
+
+    private class MovableClock(var now: Instant) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId): Clock = this
+
+        override fun instant(): Instant = now
+    }
 
     private suspend fun TestScope.crashMidBooking(store: ExecutionStore) {
         val entered = CompletableDeferred<Unit>()
@@ -41,11 +56,24 @@ class DurableReconcileTest {
     }
 
     @Test
-    fun `a booking reconciled as made resumes with the recorded confirmation`() = runTest {
-        val store = InMemoryExecutionStore()
+    fun `a step younger than the longest step is left for its owner`() = runTest {
         crashMidBooking(store)
+        clock.now = clock.now.plus(Duration.ofMinutes(15))
 
-        reconcileBooking(store) { BookingConfirmation("H-42") }
+        reconcileBooking(store, clock) { error("the hotel must not be asked while the owner may be running") }
+
+        val unknown = assertFailsWith<ExecutionConflictException> {
+            bookOnce(agent, store, request) { error("an unknown booking must not be made again") }
+        }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
+    }
+
+    @Test
+    fun `a booking reconciled as made resumes with the recorded confirmation`() = runTest {
+        crashMidBooking(store)
+        clock.now = clock.now.plus(Duration.ofMinutes(16))
+
+        reconcileBooking(store, clock) { BookingConfirmation("H-42") }
 
         val resumed = bookOnce(agent, store, request) { error("a recorded booking must not be made again") }
         assertEquals(BookingConfirmation("H-42"), resumed)
@@ -53,10 +81,10 @@ class DurableReconcileTest {
 
     @Test
     fun `a booking reconciled as not made resumes with the recorded failure`() = runTest {
-        val store = InMemoryExecutionStore()
         crashMidBooking(store)
+        clock.now = clock.now.plus(Duration.ofMinutes(16))
 
-        reconcileBooking(store) { null }
+        reconcileBooking(store, clock) { null }
 
         val failed = assertFailsWith<DurableStepFailedException> {
             bookOnce(agent, store, request) { error("a failed booking must not be made again") }

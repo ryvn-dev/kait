@@ -580,14 +580,24 @@ confirmed result (through the caller's serializer) or failure. A
 completed step returns the stored result without running the block,
 across scopes and processes sharing the store; a failed step rethrows
 DurableStepFailedException (KAIT-E127) with the recorded message (a
-Failed record means the block threw; whether its effect happened is
-unknown); a
+Failed record means the block threw or someone recorded a failure;
+Kait never claims the effect did not happen); a
 step left started has an unknown outcome and throws
 ExecutionConflictException (KAIT-E126, StepOutcomeUnknown) instead of
 running again — reconcile with the other system, then record the
 outcome with completeStep({"v":1,"result":<value as the serializer
 encodes it>}) or failStep({"v":1,"type":...,"message":...}); never
-retry it under a new step id or version. A recorded result that is
+retry it under a new step id or version. A Started step may belong to
+a process that is still running it: there is no owner, lease or
+heartbeat. Reconcile by this procedure: 1. know the owner is gone, or
+see that StepRecord.Started.startedAt (the store's clock; null from a
+store that does not record it) is older than a bound you choose that
+exceeds your longest step; 2. ask the other system by your idempotency
+key; 3. record completeStep or failStep at the run's current version
+(KAIT-E126 there: reload and start again); 4. if the owner was alive
+after all, its effect can still happen after your record, its own
+record fails with KAIT-E126 and yours stays, so only the idempotency
+key lets the other system deduplicate a retry. A recorded result that is
 not in that shape or does not decode is KaitConfigurationException
 KAIT-E132, and the block is not run again. Cancellation or timeout
 mid-block, or an unknown-outcome exception (KAIT-E123) from it, leaves

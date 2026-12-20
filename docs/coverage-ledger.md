@@ -161,7 +161,13 @@ behaviour coverage, not scenario closure.
   durable step get one effect per run, and a step killed mid-block
   stays Started and is not run again (`TwoProcessTest`, which also
   records that a plain run-scope call of a write with a key function
-  runs again after a kill). Tenant context alone does not namespace history —
+  runs again after a kill); a reconciler that fails a step while its
+  owner, on another data source, is still in the block keeps its
+  Failed record, the owner's effect happens and its record is refused
+  with KAIT-E126 `StaleVersion`, and a retry under a new step version
+  with the same key gets the first booking back from a system that
+  deduplicates (`SqliteLiveOwnerReconcileTest`,
+  `PostgresLiveOwnerReconcileTest`). Tenant context alone does not namespace history —
   namespaced conversation ids do (see
   [production.md](production.md)).
 - E: guardrails trip before any model call on input and never leak

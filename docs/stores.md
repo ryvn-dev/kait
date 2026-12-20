@@ -214,7 +214,11 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
   pending approvals, which stays pending (`JdbcExecutionStoreContract`,
   "an approval of a finished run cannot be decided and stays
   pending"). `listResumableRuns(limit, afterRunId)` pages through the
-  others by run id.
+  others by run id. A listed run may still be running in another
+  process: the store records no owner, lease or heartbeat. Do not
+  resume or reconcile one until you know its process is gone, or its
+  started steps are older than your longest step
+  ([Reconciling a started step](durable-steps.md#reconciling-a-started-step)).
 - The database can abort a change because of another transaction:
   PostgreSQL under repeatable read or serializable (SQLState `40001`,
   or `40P01` for a deadlock), and SQLite when another connection keeps
@@ -252,19 +256,30 @@ version = store.completeStep("run-7", book, confirmation, version)
 1. `startStep` persists the intent before the call. Put the
    idempotency key you send to the other system in it.
 2. Make the call.
-3. Record `completeStep` with its result, or `failStep` when the
-   application confirmed the call had no effect.
+3. Record `completeStep` with its result, or `failStep` when it
+   failed.
 
 On resume, `loadRun(runId)` returns every step's record:
 
 - `StepRecord.Completed`: use `result`; never call again.
-- `StepRecord.Failed`: the call had no effect.
+- `StepRecord.Failed`: the step threw, or someone recorded a failure
+  with `failStep`. Kait does not claim the call had no effect; ask
+  the other system by your key before you make the call again.
 - `StepRecord.Started`: outcome unknown. The call may or may not
-  have happened. `startStep` on it throws (`StepOutcomeUnknown`), so
-  a fresh start can never overwrite it. Ask the other system with the
-  key in `intent`, then record `completeStep` or `failStep`. For a
-  step that `durableStep` started, record the payloads it reads, shown
-  in [Reconciling a started step](durable-steps.md#reconciling-a-started-step);
+  have happened, and the process that started the step may still be
+  running it: the store records no owner, so a step in progress and
+  one whose process crashed look the same. `startStep` on it throws
+  (`StepOutcomeUnknown`), so a fresh start can never overwrite it.
+  Reconcile it by the numbered procedure in
+  [Reconciling a started step](durable-steps.md#reconciling-a-started-step):
+  only once you know its owner is gone, or once `startedAt` is
+  further back than a bound longer than your longest step, ask the
+  other system with your key, then record `completeStep` or
+  `failStep`. Get that wrong and the owner's effect can still happen
+  after your record; the owner's own record then fails with
+  KAIT-E126 and yours stays, so the key is what lets the other system
+  deduplicate a retry. For a step that `durableStep` started, record
+  the payloads it reads, shown in that section;
   its intent holds the step id, the version and the `boundTo` hash of
   the step's input, not your key, so ask by the key your own code
   sent. `StoredRun.outcomeUnknown` lists these steps.

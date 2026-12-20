@@ -657,6 +657,7 @@ A write tool runs more than once in these cases:
 | A client retries a turn that failed after the write: a provider error, a timeout, or a crash before the turn's history was saved (history is saved at turn end) | the whole turn | new: `invoke`, and `stream` without a run id, mint a new run id on every call | the same, when derived from the same input |
 | Two turns on one conversation run at once | both turns, and both writes take effect; one history save fails with KAIT-E124 and that turn's messages are not saved (`SqliteConcurrentConversationTurnsTest`) | different: two run ids | the same, when the inputs match |
 | A plain `tools.call(...)` in a run scope, after a restart or from two processes running the same store run id (`TwoProcessTest`); also calling it again with the same step and index in one scope | the call: nothing about it is recorded | refused before it runs (KAIT-E218) when the scope has an execution store and the call is outside `durableStep`; otherwise the same, since the run id is yours and `<run id>:<step>:<index>` repeats | the same |
+| A reconciler records a result for a Started durable step whose owner is still running it, and the work is run again after that record (`SqliteLiveOwnerReconcileTest`) | the owner's block still runs to its effect, and its own record fails with KAIT-E126; whoever runs the work again (a new step version, a person) repeats it | new: a new step version gets a new operation id | the same, when derived from the same input: the other system deduplicates |
 
 A write that completed is not reported as failed, so the model is
 not invited to repeat it: `toolOutputLimitMiddleware` keeps a
@@ -715,3 +716,16 @@ but a Failed record does not prove the effect did not happen
 ([docs/durable-steps.md](durable-steps.md)). Everything else above
 runs again, and the key is the only defence: reconcile an `Unknown`
 by its key before you try again.
+
+A Started step may belong to a process that is still running it:
+an execution store records no owner, lease or heartbeat, so a run
+listed by `listResumableRuns` may be in progress elsewhere. A
+recovery job that reconciles such a step (asks the other system,
+finds nothing yet, records `failStep`) wins the record, the owner's
+effect happens anyway, and the owner's `completeStep` fails with
+KAIT-E126. Run recovery only by the numbered procedure in
+[Reconciling a started step](durable-steps.md#reconciling-a-started-step):
+reconcile only runs whose owner you know is gone, or steps whose
+`StepRecord.Started.startedAt` is older than a bound you choose that
+exceeds your longest step, and send the same idempotency key on any
+retry.

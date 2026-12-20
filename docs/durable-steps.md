@@ -79,8 +79,10 @@ and checks the binding above, then acts on the stored record for
   again either.
 - **Failed**: the recorded failure is rethrown as
   `DurableStepFailedException` (KAIT-E127) with the recorded
-  message; the block does not run again. A Failed record means the
-  block threw; Kait does not know whether its effect happened. Any
+  message; the block does not run again. A Failed record means one
+  thing: the block threw, or someone recorded a failure with
+  `failStep` (an operator reconciling the step). Kait never claims
+  the effect did not happen, and does not know whether it did. Any
   exception the block throws is recorded this way, except a Kait
   exception whose outcome is `UnknownOutcome` (below) and
   cancellation, so a socket timeout thrown after the other system
@@ -93,8 +95,10 @@ and checks the binding above, then acts on the stored record for
   `ExecutionConflictException` (KAIT-E126, reason
   `StepOutcomeUnknown`, outcome `UnknownOutcome`) and never starts
   the step again. Do not retry it under a new step id or version:
-  that would repeat an effect that may have happened. Reconcile with
-  the other system first, then record the outcome yourself; see
+  that would repeat an effect that may have happened. The process
+  that started it may also still be running its block. Reconcile
+  with the other system first, then record the outcome yourself, by
+  the procedure in
   [Reconciling a started step](#reconciling-a-started-step).
 - **No record**: the intent is persisted (`startStep`) before the
   block runs, then the result (`completeStep`) or the failure
@@ -220,17 +224,53 @@ effect it cannot confirm.
 
 ## Reconciling a started step
 
-Ask the other system what happened, by the idempotency key you sent
-it, then record what you confirmed with the store run's current
-version. Record a result in the shape `durableStep` reads, and the
-next `durableStep` call returns it; record a failure, and it
-rethrows `DurableStepFailedException` with your message:
+A Started step may belong to a process that is still running its
+block. The store records no owner, lease or heartbeat, so
+`listResumableRuns`, `loadRun` and `StoredRun.outcomeUnknown` show
+a step in progress exactly like one whose process crashed. Kait
+refuses only the late writer: whoever records the step's outcome
+first wins, and the other's record attempt fails with KAIT-E126.
+Reconcile a started step like this:
+
+1. Decide that the step's owner is gone. Either you know it (the
+   process running that run exited or was stopped, and nothing else
+   resumes the run), or you apply a time bound you choose that
+   exceeds your longest step, retries and deadlines included: the
+   step is past it when `StepRecord.Started.startedAt`, the store's
+   clock at the start, is longer ago than the bound. `startedAt` is
+   null from a store that does not record it; then only the first
+   way works. Otherwise leave the step and look again later.
+2. Ask the other system what happened, by the idempotency key you
+   sent it.
+3. Record what you confirmed with the store run's current version.
+   Record a result in the shape `durableStep` reads, and the next
+   `durableStep` call returns it; record a failure with `failStep`,
+   and it rethrows `DurableStepFailedException` with your message.
+   KAIT-E126 here means another writer recorded first: load the run
+   and start again at 1.
+4. Know what happens if step 1 was wrong and the owner was alive.
+   Its effect can still happen after you recorded a result. Its own
+   record attempt then fails with KAIT-E126 (`StaleVersion`, outcome
+   `CheckpointFailure`) and your record stays, even a Failed record
+   for an effect that happened. Only the idempotency key lets the
+   other system deduplicate: whoever runs the work again, under a new
+   step version, in another process or by hand, must send the same
+   key, so the other system returns the first result instead of
+   acting twice (`SqliteLiveOwnerReconcileTest`,
+   `PostgresLiveOwnerReconcileTest`).
+
+A Failed record you write in step 3 says only that you recorded a
+failure; like one `durableStep` writes, it never proves the effect
+did not happen. The snippet applies steps 1 to 3 with a time bound:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#reconcile -->
 ```kotlin
+val longestStep = Duration.ofMinutes(15) // longer than any booking takes, retries included
 val step = StepKey("book-room", 1)
 val stored = store.loadRun("booking-42") ?: return
-if (stored.stepRecord(step) is StepRecord.Started) {
+val started = stored.stepRecord(step) as? StepRecord.Started ?: return
+val startedAt = started.startedAt ?: return // no start time: reconcile only once you know the owner is gone
+if (Duration.between(startedAt, clock.instant()) > longestStep) {
     val confirmation = findBooking() // ask the hotel, by your own idempotency key
     if (confirmation != null) {
         store.completeStep(
@@ -321,6 +361,12 @@ the new code does not run for that run.
   wins, the other gets KAIT-E126 or, once the winner completed, the
   recorded result. It never merges or re-runs. `TwoProcessTest` in
   kait-store-jdbc checks this with two JVMs.
+- It does not know whether a run's process is alive. There is no
+  owner, lease or heartbeat, so a reconciler that records a result
+  for a step whose owner is still running wins the record, and the
+  owner's effect can still happen after it; the owner then gets
+  KAIT-E126. Follow the procedure in
+  [Reconciling a started step](#reconciling-a-started-step).
 - It does not carry anything else across a restart. A run scope
   records only durable steps and approval calls. In a new process:
   - the budget starts again from zero, because usage and the budget

@@ -60,6 +60,19 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `tools.call(...)` of a write with a key function runs again with
   that key, model calls run and are billed again, and the budget
   starts from zero (`TwoProcessTest`, [durable-steps.md](durable-steps.md)).
+- A run has no owner, lease or heartbeat. A Started step may belong
+  to a process that is still running its block, and
+  `listResumableRuns` and `outcomeUnknown` cannot tell it from one
+  whose process crashed. A reconciler that records a result for it
+  wins the record; the owner's effect can still happen afterwards,
+  and the owner's own record fails with KAIT-E126, so the store can
+  say Failed for an effect that happened. Reconcile only runs whose
+  owner you know is gone, or steps whose `startedAt` is older than a
+  bound longer than your longest step, and keep the idempotency key
+  on any retry ([durable-steps.md](durable-steps.md#reconciling-a-started-step),
+  `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
+- A `StepRecord.Failed` means the step threw or someone recorded a
+  failure; Kait never claims the effect did not happen.
 - A store-backed run scope refuses a `RepeatIsNewWrite` write
   through its tool port outside `durableStep` (KAIT-E218), because a
   resumed run could give a different write the old write's

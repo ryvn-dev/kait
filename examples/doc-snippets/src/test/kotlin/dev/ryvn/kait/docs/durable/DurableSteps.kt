@@ -12,6 +12,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
+import java.time.Clock
+import java.time.Duration
 
 @Serializable
 data class BookingConfirmation(val reference: String)
@@ -36,12 +38,16 @@ suspend fun bookOnce(
 
 suspend fun reconcileBooking(
     store: ExecutionStore,
+    clock: Clock,
     findBooking: suspend () -> BookingConfirmation?,
 ) {
     // region reconcile
+    val longestStep = Duration.ofMinutes(15) // longer than any booking takes, retries included
     val step = StepKey("book-room", 1)
     val stored = store.loadRun("booking-42") ?: return
-    if (stored.stepRecord(step) is StepRecord.Started) {
+    val started = stored.stepRecord(step) as? StepRecord.Started ?: return
+    val startedAt = started.startedAt ?: return // no start time: reconcile only once you know the owner is gone
+    if (Duration.between(startedAt, clock.instant()) > longestStep) {
         val confirmation = findBooking() // ask the hotel, by your own idempotency key
         if (confirmation != null) {
             store.completeStep(
