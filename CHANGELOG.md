@@ -452,6 +452,12 @@ tool-call delta without `index` continues the current call, or starts
 the next one when it carries a different non-empty `id`, so several
 whole calls in one chunk stay separate; a Responses event without an
 item id or output index continues the current call.
+Message content given as a list of parts, in a Chat Completions reply
+or a streamed delta, is the `text` of its text parts joined in order,
+other part types skipped; a Responses message may carry its content as
+a string. Content that is neither null, a string nor such a list, a
+text part without string text, and a Responses text delta that is not
+a string are a `ProviderException` (KAIT-E301), never an empty answer.
 
 #### `kait-ktor` (published, stable; experimental parts need opt-in)
 

@@ -376,6 +376,27 @@ public class OpenAiChatModel(
             (offset?.let { ", parse offset $it" } ?: "")
     }
 
+    // Text content is a string or a list of parts; parts of other types are skipped, anything else is malformed.
+    private fun contentText(content: JsonElement?, textPartType: String, body: String): String = when (content) {
+        null, is JsonNull -> ""
+        is JsonArray -> buildString {
+            for (element in content) {
+                val part = element.objectOrNull() ?: throw malformedContent(body)
+                if (part["type"].stringOrNull() == textPartType) {
+                    append(part["text"].textOrNull() ?: throw malformedContent(body))
+                }
+            }
+        }
+        else -> content.textOrNull() ?: throw malformedContent(body)
+    }
+
+    private fun malformedContent(body: String): ProviderException = ProviderException(
+        null,
+        "Provider sent message content that is neither text nor a list of parts with string text " +
+            "(${bodyDescription(body)}). Check that the endpoint speaks the OpenAI " +
+            "${if (api == OpenAiApi.Responses) "Responses" else "Chat Completions"} format, then retry.",
+    )
+
     private fun invalidJson(body: String, cause: Exception? = null): ProviderException =
         ProviderException(
             null,
@@ -600,7 +621,7 @@ public class OpenAiChatModel(
                     "Check the provider status and request, then retry.",
             )
         val message = choice["message"].objectOrNull() ?: buildJsonObject { }
-        val text = message["content"].stringOrNull() ?: ""
+        val text = contentText(message["content"], "text", bodyText)
         val refusal = message["refusal"].stringOrNull()
             ?: message["content"].arrayOrNull()?.firstNotNullOfOrNull { element ->
                 val part = element.objectOrNull()
@@ -664,11 +685,11 @@ public class OpenAiChatModel(
             val item = element.objectOrNull() ?: continue
             when (item["type"].stringOrNull()) {
                 "message" -> {
+                    text.append(contentText(item["content"], "output_text", bodyText))
                     for (partElement in item["content"].arrayOrNull().orEmpty()) {
                         val part = partElement.objectOrNull() ?: continue
-                        when (part["type"].stringOrNull()) {
-                            "output_text" -> text.append(part["text"].stringOrNull() ?: "")
-                            "refusal" -> refusal.append(part["refusal"].stringOrNull() ?: "")
+                        if (part["type"].stringOrNull() == "refusal") {
+                            refusal.append(part["refusal"].stringOrNull() ?: "")
                         }
                     }
                 }
@@ -681,7 +702,7 @@ public class OpenAiChatModel(
             }
         }
         if (text.isEmpty()) {
-            root["output_text"].stringOrNull()?.let { text.append(it) }
+            root["output_text"].textOrNull()?.let { text.append(it) }
         }
         val incompleteReason = root["incomplete_details"].objectOrNull()
             ?.get("reason").stringOrNull()
@@ -805,7 +826,7 @@ public class OpenAiChatModel(
                     partial.arguments.append(it)
                 }
             }
-            val text = delta["content"].stringOrNull() ?: ""
+            val text = contentText(delta["content"], "text", trimmedData)
             val refusal = delta["refusal"].stringOrNull()
             return when {
                 text.isNotEmpty() -> ModelChunk(textDelta = text).withRefusalDelta(refusal)
@@ -885,7 +906,13 @@ public class OpenAiChatModel(
                     if (delta.isNotEmpty()) ModelChunk().withRefusalDelta(delta) else null
                 }
                 "response.output_text.delta" -> {
-                    val delta = root["delta"].stringOrNull() ?: ""
+                    val delta = root["delta"].let { delta ->
+                        if (delta == null || delta is JsonNull) {
+                            ""
+                        } else {
+                            delta.textOrNull() ?: throw malformedContent(trimmedData)
+                        }
+                    }
                     if (delta.isNotEmpty()) sawTextDelta = true
                     if (delta.isNotEmpty()) ModelChunk(textDelta = delta) else null
                 }
@@ -1099,6 +1126,9 @@ private fun JsonElement?.arrayOrNull(): JsonArray? = this as? JsonArray
 
 private fun JsonElement?.stringOrNull(): String? =
     (this as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
+
+private fun JsonElement?.textOrNull(): String? =
+    (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun JsonElement?.intOrNullValue(): Int? = stringOrNull()?.toIntOrNull()
 

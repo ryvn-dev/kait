@@ -146,3 +146,4 @@ class dev.ryvn.kait.WrapToolCallOutcomeTest = hook authority
 class dev.ryvn.kait.WrapModelCallGuaranteeTest = hook authority
 class dev.ryvn.kait.TruncatedToolCallTest = disconnect or truncated stream
 class dev.ryvn.kait.middleware.ReadToolTimeoutRetryTest = timeout
+class dev.ryvn.kait.openai.OpenAiContentShapeTest = matched only
