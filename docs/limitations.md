@@ -113,6 +113,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   the caller sees it only with an `InterruptedWriteRecorder` in its
   coroutine context; without one the port just rethrows the
   cancellation (`PortCancellationTest`).
+- An imported MCP write that the server answers with `isError` is
+  reported `Failed`, on the server's word, so the model may call it
+  again under a new key; only a call that throws (a lost connection,
+  say) is `Unknown` (`McpImportEdgeTest`).
 - A listener records a call that threw by its exception: when a
   middleware registered inside the listener throws after a write
   completed, the record says `Failed` while `ToolFinished` says

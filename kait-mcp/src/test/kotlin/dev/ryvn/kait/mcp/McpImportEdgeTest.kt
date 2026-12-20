@@ -1,7 +1,9 @@
 package dev.ryvn.kait.mcp
 
+import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
@@ -9,6 +11,7 @@ import dev.ryvn.kait.test.FakeStep
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -146,5 +149,29 @@ class McpImportEdgeTest {
             .filterIsInstance<dev.ryvn.kait.Message.ToolOutput>().single()
         assertTrue(toolResult.isError)
         assertTrue(toolResult.text.contains("server exploded"), toolResult.text)
+    }
+
+    @Test
+    fun `a write the server answers with an error is failed and one whose call throws is unknown`() = runTest {
+        val refused = ScriptedCaller(
+            listOf(remote("book")),
+            CallToolResult(content = listOf(TextContent("no rooms")), isError = true),
+        )
+        val lost = object : McpToolCaller {
+            override suspend fun listTools(): List<McpTool> = listOf(remote("book"))
+
+            override suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult =
+                throw java.io.IOException("connection reset after the request was sent")
+        }
+        val outcomes = listOf(refused, lost).map { caller ->
+            val imported = mcpTools<Unit>(caller, expose = null, readOnly = emptySet()) { _, _, _ -> ToolDecision.Allow }
+            val agent = createAgent {
+                model = FakeModel.ofSteps(FakeStep.toolCall("book"), FakeStep.reply("done"))
+                tools { addAll(imported) }
+            }
+            agent.stream("book").toList().filterIsInstance<AgentEvent.ToolFinished>().single().outcome
+        }
+
+        assertEquals(listOf(ToolCallOutcome.Failed, ToolCallOutcome.Unknown), outcomes)
     }
 }
