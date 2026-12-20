@@ -555,13 +555,14 @@ internal class LoopAgent<C>(
             )
         }
         val modelCalls = runModelCalls(context)
+        val runTimeout = timeout?.let(::RunTimeout)
         val body: suspend () -> AgentResult = {
             if (conversationId != null && checkpointer != null) {
                 threadLocks.withLock(conversationId) {
-                    runLoop(message, conversationId, context, structured, emit, modelCalls)
+                    runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout)
                 }
             } else {
-                runLoop(message, conversationId, context, structured, emit, modelCalls)
+                runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout)
             }
         }
         val run = LoopRun(runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls)
@@ -572,13 +573,7 @@ internal class LoopAgent<C>(
                 modelCalls.close()
             }
         }
-        val bounded: suspend () -> AgentResult = {
-            if (timeout == null) {
-                scoped()
-            } else {
-                withTimeoutOrNull(timeout) { scoped() } ?: throw KaitTimeoutException(timeout)
-            }
-        }
+        val bounded: suspend () -> AgentResult = { runTimeout?.bound(scoped) ?: scoped() }
         val deadline = currentCoroutineContext()[RunDeadline]
         if (deadline == null || !holdsDeadline) return bounded()
         return deadline.nestedRun(bounded)
@@ -591,6 +586,7 @@ internal class LoopAgent<C>(
         structured: StructuredSpec?,
         emit: (suspend (AgentEvent) -> Unit)?,
         modelCalls: RunModelCalls,
+        runTimeout: RunTimeout?,
     ): AgentResult {
         val messages = ArrayList<Message>()
         val tokens = (currentCoroutineContext()[KaitRun] as? LoopRun)?.tokens ?: AtomicReference(TokenTotals())
@@ -893,7 +889,7 @@ internal class LoopAgent<C>(
         countModelCalls()
         val deadlineExpiredAfter = currentCoroutineContext()[RunDeadline]?.expiredAfter
         val timedOut = failure is TimeoutCancellationException &&
-            (timeout != null || deadlineExpiredAfter != null) && !currentCoroutineContext().isActive
+            (runTimeout?.expired() == true || deadlineExpiredAfter != null) && !currentCoroutineContext().isActive
         val run = currentCoroutineContext()[KaitRun]
         var commitFailure: Throwable? = null
         var committedResult: AgentResult? = null
@@ -1363,11 +1359,17 @@ internal class LoopAgent<C>(
                     ToolResult(call.id, "Error: ${unknown.message}", isError = true)
                         .withOutcome(ToolCallOutcome.Unknown)
                 } else if (e is TimeoutCancellationException) {
-                    if (throwErrors) throw ToolException(call.name, "Tool '${call.name}' timed out: ${e.message}", e)
+                    if (throwErrors) {
+                        throw ToolException(
+                            call.name,
+                            "Tool '${call.name}' timed out inside the tool or a wrapToolCall middleware, " +
+                                "not at the run timeout or toolTimeoutMiddleware: ${e.message}",
+                            e,
+                        )
+                    }
                     ToolResult(
                         call.id,
-                        "Error: Tool '${call.name}' timed out (${e.message}). " +
-                            "Retry with a narrower request or raise the tool timeout.",
+                        "Error: Tool '${call.name}' timed out (${e.message}). Retry with a narrower request.",
                         isError = true,
                     )
                 } else {

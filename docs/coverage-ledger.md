@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 85 |
 
-Sections B, C and D share `kait-core/src/test` (687 tests)
+Sections B, C and D share `kait-core/src/test` (697 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 58 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1472 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1482 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -57,6 +57,9 @@ behaviour coverage, not scenario closure.
   `RepeatIsNewWrite` with KAIT-E209, and `RepeatIsNewWrite` called as
   a key function throws before the handler runs.
 - B: the loop bounds steps, provider attempts, retries and timeouts,
+  and only the bound that created a timeout reports it as KAIT-E103:
+  an inner or a caller's `withTimeout` passes through unchanged
+  (`DeadlineOwnershipTest`);
   invalid retry settings fail with KAIT-E214 and invalid builder
   settings with KAIT-E216; stamping never mutates a shared event;
   hooks and `reask` cannot resurrect rejected text into history;

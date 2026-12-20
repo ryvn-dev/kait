@@ -205,6 +205,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   run in it (`StrategyConformanceCases`, `RunDeadlineTest`). A
   `withDeadline` inside the scope cancels nested runs from outside, so
   a stream there loses the `ToolFinished` event of a write in flight.
+  A timeout is reported as KAIT-E103 only by the bound that created
+  it: a `withTimeout` inside `withDeadline` or a run that expires
+  first throws its own `TimeoutCancellationException` (inside a tool
+  it is that tool's error result), and a caller's `withTimeout` around
+  `invoke` or `stream` ends the run `Cancelled` for afterAgent
+  (`DeadlineOwnershipTest`).
 
 ## OpenAI-compatible endpoints
 

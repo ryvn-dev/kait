@@ -14,6 +14,17 @@ pre-release: the API may change in any 0.x version.
   writer holding a version of an evicted conversation fails with
   KAIT-E124 when the conversation is created again instead of
   overwriting it.
+- Experimental `KaitRunScope.withDeadline` reports KAIT-E103 only when
+  its own timeout expires. A timeout inside the block that expires
+  first now throws its own `TimeoutCancellationException` unchanged
+  instead of KAIT-E103 naming the outer deadline.
+- A caller's `withTimeout` around `invoke` or `stream` no longer
+  reaches afterAgent hooks as `RunEnd.Failed` with KAIT-E103 for the
+  run's `timeout`; the run ends `Cancelled`, and the caller's
+  exception is thrown as before. The error result of a tool whose own
+  `withTimeout` expired no longer tells the model to raise the tool
+  timeout.
+
 ## [0.1.0-alpha.1] - 2026-12-21
 
 Kait `0.1.0-alpha.1` is the first alpha of a Kotlin agent toolkit for

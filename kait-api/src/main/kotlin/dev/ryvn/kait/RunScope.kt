@@ -1,9 +1,6 @@
 package dev.ryvn.kait
 
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -188,18 +185,20 @@ public abstract class KaitRunScope<C> {
     /**
      * Bounds [block] by [timeout]; expiry throws [KaitTimeoutException] (KAIT-E103) with `perModelCall = false`, the
      * same code and flag as a whole-run timeout, so a caller that must tell them apart catches it around this call.
+     * Only this deadline's own expiry becomes that error: a timeout inside [block] that expires first throws its own
+     * `TimeoutCancellationException` through this call unchanged.
      */
     @ExperimentalKaitApi
     public suspend fun <T> withDeadline(
         timeout: Duration,
         block: suspend KaitRunScope<C>.() -> T,
-    ): T = try {
-        withTimeout(timeout) { block() }
-    } catch (e: TimeoutCancellationException) {
-        if (!currentCoroutineContext().isActive) throw e
-        throw KaitTimeoutException(timeout)
+    ): T {
+        val finished = withTimeoutOrNull(timeout) { DeadlineResult(block()) } ?: throw KaitTimeoutException(timeout)
+        return finished.value
     }
 }
+
+private class DeadlineResult<T>(val value: T)
 
 /** Experimental: what [KaitRunScope.callAfterApproval] did; a sealed result, so waiting cannot be mistaken for a tool result. */
 @ExperimentalKaitApi

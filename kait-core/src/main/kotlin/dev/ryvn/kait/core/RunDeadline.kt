@@ -1,8 +1,10 @@
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.KaitTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -12,6 +14,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -94,6 +97,28 @@ internal class RunDeadline(
         if (!currentCoroutineContext().isActive) return failure
         return KaitTimeoutException(after)
     }
+}
+
+/**
+ * A run's own timeout. Only its expiry becomes [KaitTimeoutException]: a timeout of the caller or inside the run
+ * cancels the run with someone else's [TimeoutCancellationException], which passes through unchanged.
+ */
+internal class RunTimeout(private val limit: Duration) {
+    @Volatile
+    private var caller: Job? = null
+
+    @Volatile
+    private var started = false
+
+    suspend fun bound(block: suspend () -> AgentResult): AgentResult {
+        caller = currentCoroutineContext()[Job]
+        started = true
+        return withTimeoutOrNull(limit) { block() } ?: throw KaitTimeoutException(limit)
+    }
+
+    /** True in the run when this timeout cancelled it: the run is cancelled while the coroutine that bounded it is not. */
+    suspend fun expired(): Boolean =
+        started && !currentCoroutineContext().isActive && caller?.isActive != false
 }
 
 /** Runs [block] under one deadline: [timeout] when set, and the enclosing run deadline when there is one. */
