@@ -139,8 +139,9 @@ suspend fun main() {
   `Agent<C>` (name `context =` when you omit the conversation id). The validator is
   not suspend; null accepts, a string feeds the repair turn, a throw
   counts as a schema failure. The JSON object may sit in prose or a
-  fence; decoding is strict, unknown keys included; a reply with
-  several JSON objects is a `Parse` failure and gets a repair turn. Failure:
+  fence; decoding is strict, unknown keys included; the first brace group
+  that decodes is the answer (leading prose groups are skipped), and a JSON
+  object after it is a `Parse` failure (several objects) with a repair turn. Failure:
   `StructuredOutputException` (KAIT-E105) with `kind =
   RepairsExhausted`, `attempts`, `field`, `rawReply`, and `causeKind` (`Parse`, `Schema`,
   `Domain`, `Truncated`). Returns only `T`; invokeStructured<T> returns StructuredResult (value, usage, runId).

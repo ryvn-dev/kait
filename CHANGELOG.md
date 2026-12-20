@@ -204,7 +204,10 @@ store or runtime can be written against it alone.
   Structured `invoke<T>` and `invokeStructured<T>` parse the final
   reply into a `@Serializable` type, repair a reply that fails to
   parse, breaks the schema or fails a `validator` inside the same run,
-  then throw `StructuredOutputException`.
+  then throw `StructuredOutputException`. The first brace group that
+  decodes to the type is the answer, so a prose group such as
+  `{label, score}` before the object is skipped; a JSON object after
+  it still makes the reply several objects.
 - Builder settings and defaults: `maxSteps` 8, `timeout` 120 s for
   the whole invoke, `maxRetries` 3 (429, 5xx and network errors,
   jittered backoff), `maxProviderAttempts` 64, `modelCallTimeout`

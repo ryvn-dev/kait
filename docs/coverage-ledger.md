@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 66 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
 
-Sections B, C and D share `kait-core/src/test` (618 tests)
+Sections B, C and D share `kait-core/src/test` (657 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 52 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1360 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1370 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -58,7 +58,10 @@ behaviour coverage, not scenario closure.
   invalid retry settings fail with KAIT-E214 and invalid builder
   settings with KAIT-E216; stamping never mutates a shared event;
   hooks and `reask` cannot resurrect rejected text into history;
-  structured repair never re-executes tools; cancelling a stream
+  structured repair never re-executes tools; a structured reply skips
+  leading brace groups that do not decode, nested, fenced or with
+  braces in strings, while a JSON object after the decoded one stays
+  several objects (`StructuredOutputCheckTest`); cancelling a stream
   cancels the model call and running tools. A run scope's streamed
   model port call goes through the same wrap chain, budget checks,
   deadline, `modelCallTimeout` and attempt cap, is not retried after

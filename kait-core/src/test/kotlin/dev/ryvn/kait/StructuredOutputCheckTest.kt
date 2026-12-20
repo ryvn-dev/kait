@@ -16,6 +16,12 @@ import kotlin.test.assertNull
 @Serializable
 private data class Quote(val amount: Int, val currency: String)
 
+@Serializable
+private data class OrderLine(val sku: String, val qty: Int)
+
+@Serializable
+private data class Order(val id: Int, val lines: List<OrderLine>)
+
 class StructuredOutputCheckTest {
     private val output = StructuredOutput(serializer<Quote>()) { quote ->
         if (quote.amount < 0) "amount must not be negative" else null
@@ -55,6 +61,77 @@ class StructuredOutputCheckTest {
         )
         assertEquals(StructuredOutputFailure.Domain, rejected.kind)
         assertEquals("domain validation failed: amount must not be negative", rejected.error)
+    }
+
+    private fun accepted(reply: String): Quote =
+        assertIs<StructuredCheck.Accepted<Quote>>(output.check(reply), reply).value
+
+    private fun rejected(reply: String): StructuredCheck.Rejected =
+        assertIs<StructuredCheck.Rejected>(output.check(reply), reply)
+
+    @Test
+    fun `a prose brace group before the object is skipped`() {
+        assertEquals(Quote(3, "EUR"), accepted("""Here is {amount, currency} filled in: {"amount": 3, "currency": "EUR"}"""))
+    }
+
+    @Test
+    fun `a fenced block after a prose brace group decodes`() {
+        val reply = "Shape {amount, currency}:\n```json\n{\"amount\": 3, \"currency\": \"EUR\"}\n```\n"
+        assertEquals(Quote(3, "EUR"), accepted(reply))
+    }
+
+    @Test
+    fun `an object of another shape before the answer is skipped`() {
+        assertEquals(Quote(3, "EUR"), accepted("""Schema {"type": "object"} answer {"amount": 3, "currency": "EUR"}"""))
+    }
+
+    @Test
+    fun `nested objects and arrays after a nested prose group decode`() {
+        val order = StructuredOutput(serializer<Order>())
+        val reply = """Shape {id, lines: [{sku, qty}]}, see [1, 2]: {"id": 1, "lines": [{"sku": "a", "qty": 2}, {"sku": "b", "qty": 1}]}"""
+        val value = assertIs<StructuredCheck.Accepted<Order>>(order.check(reply)).value
+        assertEquals(Order(1, listOf(OrderLine("a", 2), OrderLine("b", 1))), value)
+    }
+
+    @Test
+    fun `braces inside strings do not split groups`() {
+        assertEquals(
+            Quote(3, "{EUR}"),
+            accepted("""Note {see "}" here} then {"amount": 3, "currency": "{EUR}"} done"""),
+        )
+    }
+
+    @Test
+    fun `the decoded object still goes through the validator`() {
+        val rejected = rejected("""Shape {amount, currency}: {"amount": -1, "currency": "EUR"}""")
+        assertEquals(StructuredOutputFailure.Domain, rejected.kind)
+    }
+
+    @Test
+    fun `a parseable object after the decoded one is still several objects`() {
+        val rejected = rejected("""Schema {"type": "object"} answer {"amount": 3, "currency": "EUR"} or {"other": 1}""")
+        assertEquals(StructuredOutputFailure.Parse, rejected.kind)
+        assertEquals("several JSON objects in the reply; reply with one JSON object", rejected.error)
+    }
+
+    @Test
+    fun `a single object that does not decode reports its schema error past a prose group`() {
+        val rejected = rejected("""Shape {amount, currency}: {"amount": "x", "currency": "EUR"}""")
+        assertEquals(StructuredOutputFailure.Schema, rejected.kind)
+        assertEquals("amount", rejected.field)
+    }
+
+    @Test
+    fun `two objects that do not decode are several objects`() {
+        val rejected = rejected("""{"a": 1} and {"b": 2}""")
+        assertEquals("several JSON objects in the reply; reply with one JSON object", rejected.error)
+    }
+
+    @Test
+    fun `a lone prose group is a parse failure`() {
+        val rejected = rejected("""Shape {amount, currency} only""")
+        assertEquals(StructuredOutputFailure.Parse, rejected.kind)
+        assertNotNull(rejected.cause)
     }
 
     @Test

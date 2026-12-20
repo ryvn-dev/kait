@@ -525,8 +525,10 @@ rejecting the native format retries once with the prompt schema
 only, in OpenAiChatModel.complete only (stream has no such fallback:
 the 400 is a ProviderException, KAIT-E301). The JSON object may sit inside prose or a code fence; it is
 decoded strictly (unquoted keys, trailing commas, and unknown
-keys fail). A reply with several JSON objects is a Parse failure,
-never a guess. A failed reply gets a correction turn
+keys fail). Brace groups are tried in order and the first that
+decodes is the answer, so a leading prose group or an object of
+another shape is skipped; a JSON object after the decoded one is a
+Parse failure (several JSON objects), never a guess. A failed reply gets a correction turn
 inside the same run (structuredRepairAttempts, default 1) that
 offers no tools, so tools never run again; it shares the invoke
 timeout and same-thread lock, and the failed reply and correction

@@ -523,9 +523,13 @@ Validation has three layers — JSON syntax, schema, and your domain
 rules (the validator below), and domain failures feed the same repair
 turn. The JSON object may sit inside prose or a code fence; it is
 decoded strictly, so unquoted keys or trailing commas count as a
-syntax failure, and unknown keys fail as a schema mismatch. A reply
-with several JSON objects (an example next to the answer, say) is
-never guessed at: it is a syntax failure and takes a correction turn.
+syntax failure, and unknown keys fail as a schema mismatch. Brace
+groups are tried in order and the first that decodes to the type is
+the answer, so a group in leading prose (`{label, score}`, or an
+object of another shape) is skipped. A reply with several JSON objects
+(an example next to the answer, say) is never guessed at: a JSON
+object after the one that decodes, or two objects of which none
+decodes, is a syntax failure and takes a correction turn.
 A brace group in trailing prose that is not itself a balanced,
 parseable JSON object (`{label, score}`, say) does not count as a
 second object.

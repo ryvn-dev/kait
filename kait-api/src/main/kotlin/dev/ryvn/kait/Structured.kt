@@ -29,19 +29,13 @@ public class StructuredOutput<T>(
     /** Serial name of the type, used in error messages. */
     public val typeName: String = serializer.descriptor.serialName
 
-    /** Checks one model [reply]: exactly one JSON object that decodes and passes [validator]. */
+    /**
+     * Checks one model [reply]: the first brace group that decodes is the answer and must pass [validator]; groups
+     * before it that do not decode are skipped, and a JSON object after it makes the reply ambiguous.
+     */
     public fun check(reply: String): StructuredCheck<T> {
-        val json = extractJsonObject(reply)
-        if (json != null && hasSecondJsonObject(reply)) {
-            return StructuredCheck.Rejected(
-                "several JSON objects in the reply; reply with one JSON object",
-                StructuredOutputFailure.Parse,
-                field = null,
-                rawReply = reply,
-                cause = null,
-            )
-        }
-        if (json == null) {
+        val groups = jsonObjectGroups(reply)
+        if (groups.isEmpty()) {
             return StructuredCheck.Rejected(
                 "no JSON object found in the reply",
                 StructuredOutputFailure.Parse,
@@ -50,21 +44,22 @@ public class StructuredOutput<T>(
                 cause = null,
             )
         }
-        val element = try {
-            structuredJson.parseToJsonElement(json)
-        } catch (e: Exception) {
-            return StructuredCheck.Rejected(
-                cleanDecoderMessage(e.message),
-                StructuredOutputFailure.Parse,
-                field = structuredFieldOf(e),
-                rawReply = reply,
-                cause = e,
-            )
-        }
-        return try {
-            val value = structuredJson.decodeFromJsonElement(serializer, element)
-            val domainError = validator(value)
-            if (domainError == null) {
+        val parsed = groups.map { range -> attempt { structuredJson.parseToJsonElement(reply.substring(range)) } }
+        val objects = parsed.indices.filter { parsed[it].getOrNull() is JsonObject }
+        var firstSchemaError: Exception? = null
+        for (index in objects) {
+            val decoded = attempt { structuredJson.decodeFromJsonElement(serializer, parsed[index].getOrThrow()) }
+            val value = decoded.getOrElse {
+                if (firstSchemaError == null) firstSchemaError = it as Exception
+                continue
+            }
+            if (objects.any { it > index }) return severalObjects(reply)
+            val domainError = try {
+                validator(value)
+            } catch (e: Exception) {
+                return schemaRejected(reply, e)
+            }
+            return if (domainError == null) {
                 StructuredCheck.Accepted(value)
             } else {
                 StructuredCheck.Rejected(
@@ -75,16 +70,34 @@ public class StructuredOutput<T>(
                     cause = null,
                 )
             }
-        } catch (e: Exception) {
-            StructuredCheck.Rejected(
-                cleanDecoderMessage(e.message),
-                StructuredOutputFailure.Schema,
-                field = structuredFieldOf(e),
-                rawReply = reply,
-                cause = e,
-            )
         }
+        if (objects.size > 1) return severalObjects(reply)
+        firstSchemaError?.let { return schemaRejected(reply, it) }
+        val parseError = parsed.first().exceptionOrNull() as Exception
+        return StructuredCheck.Rejected(
+            cleanDecoderMessage(parseError.message),
+            StructuredOutputFailure.Parse,
+            field = structuredFieldOf(parseError),
+            rawReply = reply,
+            cause = parseError,
+        )
     }
+
+    private fun schemaRejected(reply: String, error: Exception): StructuredCheck.Rejected = StructuredCheck.Rejected(
+        cleanDecoderMessage(error.message),
+        StructuredOutputFailure.Schema,
+        field = structuredFieldOf(error),
+        rawReply = reply,
+        cause = error,
+    )
+
+    private fun severalObjects(reply: String): StructuredCheck.Rejected = StructuredCheck.Rejected(
+        "several JSON objects in the reply; reply with one JSON object",
+        StructuredOutputFailure.Parse,
+        field = null,
+        rawReply = reply,
+        cause = null,
+    )
 }
 
 /** Experimental: result of [StructuredOutput.check]. */
@@ -148,27 +161,19 @@ private val schemaCache =
 
 private val structuredJson = Json
 
-private fun extractJsonObject(text: String): String? {
-    val range = jsonObjectRange(text, 0) ?: return null
-    return text.substring(range)
+private inline fun <R> attempt(block: () -> R): Result<R> = try {
+    Result.success(block())
+} catch (e: Exception) {
+    Result.failure(e)
 }
 
-private fun hasSecondJsonObject(text: String): Boolean {
-    val first = jsonObjectRange(text, 0) ?: return false
-    var i = first.last + 1
-    while (i < text.length) {
-        if (text[i] != '{') {
-            i++
-            continue
-        }
-        val candidate = jsonObjectRange(text, i, requireBalanced = true) ?: return false
-        val parsed = runCatching {
-            structuredJson.parseToJsonElement(text.substring(candidate))
-        }.getOrNull()
-        if (parsed is kotlinx.serialization.json.JsonObject) return true
-        i = candidate.last + 1
+// Top-level brace groups in order; the first may run unbalanced to the end, later ones must close.
+private fun jsonObjectGroups(text: String): List<IntRange> {
+    val first = jsonObjectRange(text, 0) ?: return emptyList()
+    val groups = mutableListOf(first)
+    while (true) {
+        groups += jsonObjectRange(text, groups.last().last + 1, requireBalanced = true) ?: return groups
     }
-    return false
 }
 
 private fun jsonObjectRange(
