@@ -36,7 +36,11 @@ then acts on the stored record for `StepKey(id, version)`:
 
 - **Completed**: the stored result is decoded and returned; the
   block does not run again. This holds across scopes and processes
-  that share the store.
+  that share the store. A recorded result that is not in the shape
+  shown under [The serializer](#the-serializer), or that the step's
+  serializer cannot decode, throws
+  `KaitConfigurationException` (KAIT-E132); the block does not run
+  again either.
 - **Failed**: the recorded failure is rethrown as
   `DurableStepFailedException` (KAIT-E127) with the recorded
   message; the block does not run again. Only a failure the block
@@ -46,22 +50,38 @@ then acts on the stored record for `StepKey(id, version)`:
   not have happened — so the call throws
   `ExecutionConflictException` (KAIT-E126, reason
   `StepOutcomeUnknown`, outcome `UnknownOutcome`) and never starts
-  the step again. Reconcile with the other system first, then record
-  the outcome in the store (`completeStep` or `failStep`) yourself;
-  see [docs/stores.md](stores.md).
+  the step again. Do not retry it under a new step id or version:
+  that would repeat an effect that may have happened. Reconcile with
+  the other system first, then record the outcome yourself; see
+  [Reconciling a started step](#reconciling-a-started-step).
 - **No record**: the intent is persisted (`startStep`) before the
   block runs, then the result (`completeStep`) or the failure
   (`failStep`) is persisted after. If the process dies in between,
   the step is left Started, which is the unknown case above — never
   a silent re-run.
 
+A block that throws a Kait exception whose outcome is
+`UnknownOutcome` — `UnknownToolOutcomeException` (KAIT-E123) from a
+write inside the step, for example an agent run with
+`throwOnToolError = true` — is not recorded as failed: the step stays
+Started and the exception is rethrown, because a failed step means
+the call had no effect. If recording a failure itself fails (for
+example a stale run version), the block's failure is still the one
+thrown, with the store failure attached as suppressed, and the step
+stays Started.
+
 Store writes from one scope are serialized and version-checked: the
 scope holds one run version and every write names it. If another
 writer changed the run in between, the write records nothing and
 throws `ExecutionConflictException` (KAIT-E126, reason
 `StaleVersion`). Kait never retries that write for you, and never
-re-runs a block whose outcome it cannot prove. Child scopes share
-the parent scope's durable state and run id.
+re-runs a block whose outcome it cannot prove. A child scope
+(`childScope`) records its durable steps in the same store run as the
+scope that opened it. Its own `runId` is a new random id that labels
+its model and tool calls; it is not the store run id. Its tool calls
+keep the root scope's operation ids, `<store run id>:<step>:<index>`,
+which are also the default idempotency keys, so two child scopes that
+name the same step and index repeat one call under one key.
 
 ## Cancellation
 
@@ -73,17 +93,65 @@ cancels the block. If you need a step to be recorded as failed,
 the block must throw that failure itself, before any external
 effect it cannot confirm.
 
+## Reconciling a started step
+
+Ask the other system what happened, by the idempotency key you sent
+it, then record what you confirmed with the store run's current
+version. Record a result in the shape `durableStep` reads, and the
+next `durableStep` call returns it; record a failure, and it
+rethrows `DurableStepFailedException` with your message:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#reconcile -->
+```kotlin
+val step = StepKey("book-room", 1)
+val stored = store.loadRun("booking-42") ?: return
+if (stored.stepRecord(step) is StepRecord.Started) {
+    val confirmation = findBooking() // ask the hotel, by your own idempotency key
+    if (confirmation != null) {
+        store.completeStep(
+            "booking-42", step,
+            buildJsonObject {
+                put("v", 1)
+                put("result", Json.encodeToJsonElement(confirmation))
+            },
+            stored.run.version,
+        )
+    } else {
+        store.failStep(
+            "booking-42", step,
+            buildJsonObject {
+                put("v", 1)
+                put("type", "NotBooked")
+                put("message", "the hotel has no booking for this request")
+            },
+            stored.run.version,
+        )
+    }
+}
+```
+
 ## The serializer
 
 The result is stored through a caller-supplied serializer: the
 reified overload infers `serializer<T>()`, or pass a `KSerializer`
-explicitly. The stored envelope is `{"v":1,"result":...}`; a
-recorded failure stores `{"v":1,"type":...,"message":...}`. The
-result type must round-trip through that serializer — a type that
-only encodes, or whose shape changed since the result was stored,
-fails when a later scope tries to decode it. Keep stored result
-types small and stable, like a confirmation reference, not a whole
-domain object.
+explicitly. `durableStep` records:
+
+| Record | Payload |
+|---|---|
+| intent (`startStep`) | `{"step":<id>,"version":<version>}` |
+| result (`completeStep`) | `{"v":1,"result":<the result as the step's serializer encodes it>}` |
+| failure (`failStep`) | `{"v":1,"type":<exception class>,"message":<exception message>}` |
+
+A recorded failure is read leniently: its `message` field, or the
+whole payload when it has none. A recorded result is read strictly:
+a payload in another shape, or a result the serializer cannot
+decode, throws KAIT-E132 instead of running the block again, because
+a completed record is final. The result type must round-trip
+through its serializer — a type that only encodes, or whose shape
+changed since the result was stored, fails this way. Correct the
+record in the store, or raise the step version only if running the
+step again is safe. Keep stored result types small and stable, like
+a confirmation reference, not a whole domain object.
 
 ## Versioning a step
 

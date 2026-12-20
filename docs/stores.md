@@ -152,7 +152,7 @@ outcome it does not know.
 A step is a `StepKey(id, version)`. Raise the version when the step
 means something new, so an old record is never mistaken for it.
 
-<!-- illustrative: shows the store calls that durableStep makes for you; the compiled callers are inside the runtime. -->
+<!-- illustrative: shows the store calls of a step you write by hand; durableStep makes the same calls with its own payloads (docs/durable-steps.md). -->
 ```kotlin
 val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)
 store.createSchema()
@@ -177,8 +177,11 @@ On resume, `loadRun(runId)` returns every step's record:
 - `StepRecord.Started`: outcome unknown. The call may or may not
   have happened. `startStep` on it throws (`StepOutcomeUnknown`), so
   a fresh start can never overwrite it. Ask the other system with the
-  key in `intent`, then record `completeStep` or `failStep`.
-  `StoredRun.outcomeUnknown` lists these steps.
+  key in `intent`, then record `completeStep` or `failStep`. For a
+  step that `durableStep` started, record the payloads it reads, shown
+  in [Reconciling a started step](durable-steps.md#reconciling-a-started-step);
+  its intent holds only the step id and version, so ask by the key
+  your own code sent. `StoredRun.outcomeUnknown` lists these steps.
 - No record: the step was never started.
 
 Recording an identical `completeStep` or `failStep` again returns
