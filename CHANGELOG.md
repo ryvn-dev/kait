@@ -50,6 +50,16 @@ pre-release: the API may change in any 0.x version.
   exception is thrown as before. The error result of a tool whose own
   `withTimeout` expired no longer tells the model to raise the tool
   timeout.
+- Experimental `callAfterApproval` uses its approval where the tool's
+  handler is called, after every `wrapToolCall` middleware, instead of
+  before the middleware ran. A middleware that answers without calling
+  the handler no longer has its answer recorded as the step's result,
+  and a middleware that throws before the handler no longer leaves the
+  step started with an unknown outcome: in both cases no step is
+  started, the run stays waiting, and the next call can still run the
+  tool under the same approval. The approval's expiry is checked again
+  at that point; one that expired while middleware ran throws KAIT-E126
+  `ApprovalExpired` and the tool does not run.
 
 ### Changed
 

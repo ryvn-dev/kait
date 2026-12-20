@@ -68,6 +68,10 @@ class ToolOperationTransitionTest {
             ends = OperationState.Unknown, reports = ToolCallOutcome.Unknown,
         ),
         walk("a middleware answer", GateAllowed, AnsweredWithoutHandler, ends = OperationState.Substituted, reports = null),
+        walk(
+            "an approval that expired before the handler", ApprovalNeeded, ApprovalGranted, ApprovalExpired,
+            ends = OperationState.Expired, reports = ToolCallOutcome.Rejected,
+        ),
         walk("a call limit before the handler", GateAllowed, EndedRejected, ends = OperationState.Denied, reports = ToolCallOutcome.Rejected),
         walk("a read cancelled before the handler", GateAllowed, EndedCancelled, ends = OperationState.Cancelled, reports = ToolCallOutcome.Cancelled),
         walk("a write refused with KAIT-E218", GateAllowed, EndedFailed, ends = OperationState.Failed, reports = ToolCallOutcome.Failed),
@@ -122,7 +126,7 @@ class ToolOperationTransitionTest {
         }
         val expired = ExecutionConflictException("run-1", ExecutionConflictReason.ApprovalExpired)
         assertEquals(ApprovalExpired, thrownEvent(OperationState.AwaitingApproval, expired, ToolCallOutcome.Failed))
-        assertEquals(EndedFailed, thrownEvent(OperationState.Authorized, expired, ToolCallOutcome.Failed))
+        assertEquals(ApprovalExpired, thrownEvent(OperationState.Authorized, expired, ToolCallOutcome.Failed))
         assertEquals(EndedUnknown, thrownEvent(OperationState.Authorized, CancellationException("stop"), ToolCallOutcome.Unknown))
     }
 

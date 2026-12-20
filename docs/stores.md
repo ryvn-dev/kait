@@ -390,11 +390,15 @@ returned and not recorded. Then, by the step's approval:
 - Denied: the step is recorded as failed, and every call returns the
   denial as a rejected `ApprovalCall.Done`.
 - Approved and `permits` this call at the agent's `clock` (set it in
-  the agent builder): the step is started from the run version the
-  approval was checked at, in one compare-and-set write that records
-  the approval id, so of two processes only one starts it. The tool
-  runs once with the idempotency key `<runId>:<id>@<version>` unless
-  it declares its own, and the result is recorded.
+  the agent builder): the call goes through the `wrapToolCall`
+  middleware, and where the tool's handler is called the approval is
+  checked again and the step is started from the run version the
+  scope loaded, in one compare-and-set write that records the approval
+  id, so of two processes only one starts it. The tool runs once with
+  the idempotency key `<runId>:<id>@<version>` unless it declares its
+  own, and the result is recorded. A middleware that answers without
+  calling the handler, or throws before it, starts no step: its
+  answer is returned and not recorded, and the approval stays usable.
 
 Approvals live in the execution store as records of their own, next
 to the run's steps, never inside the run's state. The step's approval

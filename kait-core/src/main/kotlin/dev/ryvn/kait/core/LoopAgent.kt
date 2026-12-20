@@ -1313,7 +1313,9 @@ internal class LoopAgent<C>(
         }
 
         var approved: GateApproval? = null
+        var atHandler: (suspend () -> Unit)? = null
         val handlerClosed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val handlerEntered = java.util.concurrent.atomic.AtomicBoolean(false)
         val executed = java.util.concurrent.atomic.AtomicReference<ToolCallOutcome?>(null)
         var handler: suspend (ToolCallRequest) -> ToolResult = { req ->
             if (handlerClosed.get()) {
@@ -1330,16 +1332,15 @@ internal class LoopAgent<C>(
                     "before the policy gate approved it, so the tool was not " +
                     "executed. Call handler during wrapToolCall, not later.",
             )
-            if (!operation.startHandler()) {
-                val state = operation.state
-                if (state == OperationState.Proposed || state == OperationState.AwaitingApproval) throw beforeGate()
-                throw KaitConfigurationException(
-                    "KAIT-E120",
-                    "wrapToolCall called its handler more than once for tool " +
-                        "'${call.name}', so the tool was not executed again. " +
-                        "Call handler once; declare retries with the tool retry policy.",
-                )
-            }
+            fun moreThanOnce() = KaitConfigurationException(
+                "KAIT-E120",
+                "wrapToolCall called its handler more than once for tool " +
+                    "'${call.name}', so the tool was not executed again. " +
+                    "Call handler once; declare retries with the tool retry policy.",
+            )
+            val state = operation.state
+            if (state == OperationState.Proposed || state == OperationState.AwaitingApproval) throw beforeGate()
+            if (state != OperationState.Authorized || !handlerEntered.compareAndSet(false, true)) throw moreThanOnce()
             val approval = approved ?: throw beforeGate()
             val gate = approval.request
             if (req != gate) {
@@ -1350,6 +1351,10 @@ internal class LoopAgent<C>(
                         "arguments in afterModel, before the gate runs.",
                 )
             }
+            // An approval call records that it is executing here, after every middleware, so a middleware answer or a
+            // throw before this point leaves the approval unused and no step started.
+            atHandler?.invoke()
+            if (!operation.startHandler()) throw moreThanOnce()
             val produced = try {
                 ToolResult(call.id, executeWithRetry(gate, approval.admitted))
             } catch (e: CancellationException) {
@@ -1445,6 +1450,7 @@ internal class LoopAgent<C>(
                 val decided = beforeRun(approval.request)
                 decided.event?.let(operation::on)
                 decided.result?.let { return finishTool(call, emit, it) }
+                atHandler = decided.atHandler
             }
             approved = approval
             val returned = try {

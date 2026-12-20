@@ -33,6 +33,7 @@ stateDiagram-v2
     AwaitingApproval --> Unknown: EndedUnknown *
     Authorized --> Executing: HandlerCalled
     Authorized --> Substituted: AnsweredWithoutHandler
+    Authorized --> Expired: ApprovalExpired
     Authorized --> Denied: EndedRejected
     Authorized --> Cancelled: EndedCancelled
     Authorized --> Failed: EndedFailed *
@@ -60,3 +61,10 @@ such as a write refused with KAIT-E218, an error thrown by a
 restriction, or a store write of an approval call that fails, ends
 Failed; and a handler that throws `ToolDeniedException` ends Denied,
 reported as `Rejected`.
+
+An approval call (`callAfterApproval`) records that it is executing,
+the one store write that uses its approval, where the handler is
+called, after every `wrapToolCall` middleware. A call that ends before
+that point, Substituted, Failed from Authorized, or Expired because the
+approval expired while middleware ran, started no step, so the
+approval stays usable and the next call can still run the tool.

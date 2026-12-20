@@ -91,6 +91,7 @@ internal val operationTransitions: List<OperationTransition> = run {
         move(OperationState.AwaitingApproval, OperationEvent.EndedUnknown, OperationState.Unknown, breaksOrder = true),
         move(OperationState.Authorized, OperationEvent.HandlerCalled, OperationState.Executing),
         move(OperationState.Authorized, OperationEvent.AnsweredWithoutHandler, OperationState.Substituted),
+        move(OperationState.Authorized, OperationEvent.ApprovalExpired, OperationState.Expired),
         move(OperationState.Authorized, OperationEvent.EndedRejected, OperationState.Denied),
         move(OperationState.Authorized, OperationEvent.EndedCancelled, OperationState.Cancelled),
         move(OperationState.Authorized, OperationEvent.EndedFailed, OperationState.Failed, breaksOrder = true),
@@ -169,10 +170,13 @@ internal fun thrownOutcome(error: Throwable, writes: Boolean, ran: ToolCallOutco
         else -> ToolCallOutcome.Failed
     }
 
-/** The event a call in [state] that threw [error], classified as [outcome], takes. */
+/**
+ * The event a call in [state] that threw [error], classified as [outcome], takes. An approval found expired while it
+ * was read, or where the handler is called, ends the call Expired.
+ */
 internal fun thrownEvent(state: OperationState, error: Throwable, outcome: ToolCallOutcome): OperationEvent =
-    if (state == OperationState.AwaitingApproval && error is ExecutionConflictException &&
-        error.reason == ExecutionConflictReason.ApprovalExpired
+    if ((state == OperationState.AwaitingApproval || state == OperationState.Authorized) &&
+        error is ExecutionConflictException && error.reason == ExecutionConflictReason.ApprovalExpired
     ) {
         OperationEvent.ApprovalExpired
     } else {

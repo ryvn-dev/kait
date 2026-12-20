@@ -30,8 +30,15 @@ import java.time.Clock
 import java.time.Instant
 import java.util.UUID
 
-/** What an approval call decided after the gate: [event] moves the call, and a [result] ends it without running the tool. */
-internal class ApprovalStep(val event: OperationEvent?, val result: ToolResult?)
+/**
+ * What an approval call decided after the gate: [event] moves the call, and a [result] ends it without running the
+ * tool. [atHandler] runs where the handler is called, after every middleware, and records that the call is executing.
+ */
+internal class ApprovalStep(
+    val event: OperationEvent?,
+    val result: ToolResult?,
+    val atHandler: (suspend () -> Unit)? = null,
+)
 
 /** Runtime side of callAfterApproval; [gated] calls its hook after the gate allowed the call, and a hook result replaces the run. */
 internal class ApprovalCalls(
@@ -41,7 +48,7 @@ internal class ApprovalCalls(
     private sealed interface Decision {
         class Settled(val result: ToolResult, val event: OperationEvent) : Decision
         class Wait(val approval: ApprovalRecord) : Decision
-        object Run : Decision
+        class Run(val approval: ApprovalRecord) : Decision
     }
 
     suspend fun call(
@@ -69,6 +76,7 @@ internal class ApprovalCalls(
             state.loadOrCreate().stepRecord(step)?.let { return ApprovalCall.Done(replay(state.runId, it, callId)) }
         }
         var decision: Decision? = null
+        var started = false
         val result = gated(ToolCall(callId, name, arguments)) { request ->
             val decided = state.mutex.withLock { decide(state, step, callId, binding, request, expiresAt) }
             decision = decided
@@ -76,12 +84,16 @@ internal class ApprovalCalls(
                 is Decision.Settled -> ApprovalStep(decided.event, decided.result)
                 is Decision.Wait ->
                     ApprovalStep(null, ToolResult(callId, "Waiting for approval '${decided.approval.approvalId}'.", isError = true))
-                Decision.Run -> ApprovalStep(OperationEvent.ApprovalGranted, null)
+                is Decision.Run -> ApprovalStep(OperationEvent.ApprovalGranted, null) {
+                    state.mutex.withLock { start(state, step, binding, request, decided.approval) }
+                    started = true
+                }
             }
         }
         when (val decided = decision) {
             is Decision.Wait -> return ApprovalCall.Waiting(decided.approval)
-            Decision.Run -> state.mutex.withLock { record(state, step, result) }
+            // Only a call whose handler was reached used the approval; a middleware answer or a throw before it did not.
+            is Decision.Run -> if (started) state.mutex.withLock { record(state, step, result) }
             else -> Unit
         }
         return ApprovalCall.Done(result)
@@ -104,23 +116,7 @@ internal class ApprovalCalls(
         val now = clock.instant()
         return when {
             approval != null && approval.state == ApprovalState.Denied -> deny(state, stored, step, callId, approval)
-            approval != null && approval.permits(binding, now) -> {
-                // Starting the step from the version the approval was checked at is the one write that uses the
-                // approval: of two processes that both found it valid, only one start succeeds.
-                state.version = state.store.startStep(
-                    state.runId, step,
-                    buildJsonObject {
-                        put("v", 1)
-                        put("tool", binding.toolName)
-                        put("argumentsHash", binding.argumentsHash)
-                        put("approvalId", approval.approvalId)
-                        put("idempotencyKey", request.idempotencyKey)
-                    },
-                    state.version,
-                )
-                withStatus(state, stored, RunStatus.Running)
-                Decision.Run
-            }
+            approval != null && approval.permits(binding, now) -> Decision.Run(approval)
             approval != null && approval.state == ApprovalState.Pending && approval.binding == binding &&
                 now.isBefore(approval.expiresAt) -> Decision.Wait(approval)
             else -> {
@@ -142,6 +138,38 @@ internal class ApprovalCalls(
                 Decision.Wait(ApprovalRecord(requested, binding, expiresAt, ApprovalState.Pending, null, null))
             }
         }
+    }
+
+    /**
+     * Records that the call is executing, at the point its handler is called. Starting the step from the version this
+     * scope loaded is the one write that uses the approval: of two processes that both found it valid, only one start
+     * succeeds. The approval is checked again here, since time passed while the middleware ran.
+     */
+    private suspend fun start(
+        state: DurableRunState,
+        step: StepKey,
+        binding: ApprovalBinding,
+        request: ToolCallRequest,
+        approval: ApprovalRecord,
+    ) {
+        val stored = state.loadOrCreate()
+        if (!approval.permits(binding, clock.instant())) {
+            throw ExecutionConflictException(
+                state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
+            )
+        }
+        state.version = state.store.startStep(
+            state.runId, step,
+            buildJsonObject {
+                put("v", 1)
+                put("tool", binding.toolName)
+                put("argumentsHash", binding.argumentsHash)
+                put("approvalId", approval.approvalId)
+                put("idempotencyKey", request.idempotencyKey)
+            },
+            state.version,
+        )
+        withStatus(state, stored, RunStatus.Running)
     }
 
     private suspend fun deny(
