@@ -72,11 +72,14 @@ store or runtime can be written against it alone.
   `ToolDecision.Allow` or `ToolDecision.Deny`; `restrictTools` adds
   agent-wide rules. These checks run before the call reaches any
   `wrapToolCall` middleware, and a denied call never runs
-  (`ToolDeniedException`, KAIT-E114). Writes run one at a time unless
-  declared `parallel = true`; reads run concurrently up to
-  `maxParallelTools`. Tool names must match `^[a-zA-Z0-9_-]{1,64}$`
-  (KAIT-E213). Tool arguments that are not valid JSON never run the
-  tool; the model gets an error result.
+  (`ToolDeniedException`, KAIT-E114). A check that throws denies the
+  call: the model sees a fixed reason, and listeners get the exception
+  as the cause. Writes run one at a time unless declared
+  `parallel = true`; reads run concurrently up to `maxParallelTools`.
+  Tool names must match `^[a-zA-Z0-9_-]{1,64}$` (KAIT-E213); a second
+  tool with a registered name, or a blank or repeated restriction
+  name, fails when it is added (KAIT-E216). Tool arguments that are
+  not valid JSON never run the tool; the model gets an error result.
 - Idempotency and tool retry: a write tool may declare an idempotency
   key computed from its input and context and passed to its handler;
   without one the key is the operation id `runId:step:index`.

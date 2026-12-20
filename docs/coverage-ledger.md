@@ -10,21 +10,21 @@ test file, so the ledger never claims coverage the tree does not have.
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 81 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 88 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 109 |
-| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 71 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 82 |
+| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 74 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 83 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 42 |
-| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 55 |
+| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 56 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 80 |
 
 Sections B, C and D share `kait-core/src/test` (494 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 36 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1102 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1114 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -42,7 +42,10 @@ behaviour coverage, not scenario closure.
   inline structured `invoke` compiles to no experimental declaration;
   stored history, tool calls and event envelopes keep their exact JSON,
   and messages, events (envelope aside), decisions, retry policies and
-  execution-store records keep their equality and `toString`.
+  execution-store records keep their equality and `toString`; each
+  `with` function changes only its field, and an event's returns it
+  unstamped; a second tool with a registered name fails with KAIT-E216
+  on every registration path.
 - B: the loop bounds steps, provider attempts, retries and timeouts,
   invalid retry settings fail with KAIT-E214 and invalid builder
   settings with KAIT-E216; stamping never mutates a shared event;
@@ -52,7 +55,10 @@ behaviour coverage, not scenario closure.
 - C: denials never execute; malformed tool arguments never execute;
   writes run serially unless declared parallel; a started write whose
   outcome is unknown is reported as unknown, never as rolled back;
-  builder and restriction names are validated at build time. Every
+  builder settings are validated at build time, and a blank or repeated
+  restriction name fails with KAIT-E216; a restriction that throws
+  denies the call with a fixed reason the model sees and hands the
+  exception to listeners as the cause. Every
   tool port keys a write by the caller's run id, step and index, and
   reports a write that crashed, timed out or was cancelled as unknown;
   a run scope's tool port refuses a tool the run did not offer, returns
@@ -76,7 +82,9 @@ behaviour coverage, not scenario closure.
 - F: request shapes for both API modes; mid-stream failure throws a
   typed provider error; error bodies are redacted and bounded; an
   in-body string error code is not a status, a deterministic one is
-  not retried, and an in-body rate limit is a rate-limit error.
+  not retried, and an in-body rate limit is a rate-limit error;
+  cancelling while an error body is read stays a cancellation, never a
+  provider error.
 - G: the same client conversation id is isolated per authenticated
   principal, and the anonymous namespace cannot collide with a
   principal; a missing or blank conversation id is stateless; the
