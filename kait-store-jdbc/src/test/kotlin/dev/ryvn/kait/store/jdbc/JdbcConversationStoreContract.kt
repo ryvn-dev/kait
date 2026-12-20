@@ -9,7 +9,6 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.VersionedConversation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.Disabled
 import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,7 +33,7 @@ abstract class JdbcConversationStoreContract : ConversationStoreContract() {
         return store
     }
 
-    override suspend fun forget(store: ConversationStore, conversationId: String) {
+    private suspend fun forget(store: ConversationStore, conversationId: String) {
         newDataSource().connection.use { connection ->
             connection.prepareStatement("DELETE FROM $tableName WHERE conversation_id = ?").use { statement ->
                 statement.setString(1, conversationId)
@@ -42,10 +41,6 @@ abstract class JdbcConversationStoreContract : ConversationStoreContract() {
             }
         }
     }
-
-    @Disabled("A row deleted with SQL and created again restarts at version 1; see the current behaviour test below.")
-    @Test
-    override fun `a stale writer conflicts after its conversation was lost and created again`() = runTest {}
 
     @Test
     fun `current behaviour - a conversation deleted with SQL and created again reuses its versions`() = runTest {

@@ -286,9 +286,9 @@ becomes a fix; the test flips when the behaviour changes.
   [production.md](production.md).
 - JDBC conversation versions after a delete: a row deleted with SQL
   and created again starts at version 1 again, so a writer that loaded
-  it before the delete overwrites it. The store contract's case for a
-  lost and recreated conversation is disabled for the JDBC stores and
-  the reuse is recorded as current behaviour
+  it before the delete overwrites it. The in-memory store refuses that
+  writer after an eviction (`InMemoryConversationStoreContractTest`);
+  for the JDBC stores the reuse is recorded as current behaviour
   (`JdbcConversationStoreContract`).
 - Disabled acceptance tests: managed child runs, the only one left.
   See [acceptance-scenarios.md](acceptance-scenarios.md).
