@@ -313,7 +313,7 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E122 | reask misuse: blank feedback, stale turn, stream without streamOnlyAcceptedText, or appended user message (`KaitConfigurationException`) |
   | KAIT-E123 | Write outcome unknown; reconcile intent identity before retry (`UnknownToolOutcomeException`) |
   | KAIT-E124 | Conversation version conflict; stale save rejected, turn not re-run (`ConversationVersionConflictException`) |
-  | KAIT-E125 | `KaitRun.callModel` called after its run ended; model not called (`KaitConfigurationException`) |
+  | KAIT-E125 | `KaitRun.callModel`, or a run scope's model or tool port, called after its run ended or from outside the run's coroutines; nothing called (`KaitConfigurationException`) |
   | KAIT-E126 | Execution store change refused, or an approval expired before it was decided or used; nothing written, reload the run before deciding again (`ExecutionConflictException`) |
   | KAIT-E127 | Durable step recorded as failed: its block threw, and whether its effect happened is unknown; not run again, so reconcile with the other system before running the work under a new step id or version (`DurableStepFailedException`, experimental) |
   | KAIT-E128 | Observer needs run events no longer kept; nothing skipped, the first missing sequence is named (`RunEventGapException`, experimental, outcome `BudgetExceeded`) |
