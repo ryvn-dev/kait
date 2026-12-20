@@ -1,6 +1,10 @@
+import dev.ryvn.kait.ContentPartSerializer
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.Message
 import dev.ryvn.kait.RunOutcome
+import dev.ryvn.kait.TextContentPart
+import dev.ryvn.kait.UnknownContentPart
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.ktor.Kait
 import dev.ryvn.kait.ktor.kaitAgent
@@ -22,6 +26,8 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -87,6 +93,15 @@ class ConsumerSmokeTest {
         val conflict: KaitException = ConversationVersionConflictException("t1", expectedVersion = 1, actualVersion = 2)
         assertEquals("KAIT-E124", (conflict as? ConversationVersionConflictException)?.code)
         assertEquals(RunOutcome.CheckpointFailure, conflict.outcome)
+    }
+
+    @Test
+    fun contentPartsSerializeWithoutOptIn() {
+        val encoded = Json.encodeToString(ContentPartSerializer, TextContentPart("hi"))
+        assertEquals("""{"type":"text","payload":{"text":"hi"}}""", encoded)
+        val unknown = Json.decodeFromString(ContentPartSerializer, """{"type":"acme.chart","payload":{}}""")
+        assertEquals(UnknownContentPart("acme.chart", JsonObject(emptyMap())), unknown)
+        assertEquals(listOf(TextContentPart("hi")), Message.User("hi", listOf(TextContentPart("hi"))).parts)
     }
 
     @Test

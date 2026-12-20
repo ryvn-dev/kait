@@ -21,8 +21,10 @@ import kotlinx.serialization.json.put
  * One extensible piece of message content beyond plain text, identified by a
  * stable [type] string and carried as a JSON [payload]. Third parties
  * implement this in their own code; unknown types round-trip as
- * [UnknownContentPart] and are never dropped. Pre-1.0: this interface
- * may still change; the envelope helpers are experimental.
+ * [UnknownContentPart] and are never dropped. The interface, the built-in
+ * [TextContentPart] and [UnknownContentPart], and the `{type, payload}`
+ * envelope that [ContentPartSerializer] writes are stable; the helpers
+ * [toJson] and [contentPartFromJson] are experimental.
  */
 @Serializable(with = ContentPartSerializer::class)
 public interface ContentPart {
@@ -34,7 +36,6 @@ public interface ContentPart {
 }
 
 /** Plain-text content part; the text also stays in the message `text` field. */
-@ExperimentalKaitApi
 public data class TextContentPart(
     /** Text carried by this part. */
     public val text: String,
@@ -44,8 +45,8 @@ public data class TextContentPart(
 }
 
 /** A content part whose [type] this code does not know; preserved verbatim. */
-@ExperimentalKaitApi
 public data class UnknownContentPart(
+    /** Wire name of the unknown part kind, as received. */
     override val type: String,
     /** Raw JSON payload, preserved exactly as received. */
     public val payload: JsonObject,
@@ -92,8 +93,7 @@ public fun contentPartFromJson(
     }
 }
 
-@ExperimentalKaitApi
-/** Serializer for [ContentPart] envelopes; unknown types decode as [UnknownContentPart]. */
+/** Serializer for [ContentPart] envelopes, used by `@Serializable` messages; unknown types decode as [UnknownContentPart]. JSON formats only: another format throws SerializationException. */
 public object ContentPartSerializer : KSerializer<ContentPart> {
     override val descriptor: SerialDescriptor =
         buildClassSerialDescriptor("dev.ryvn.kait.ContentPart")
