@@ -80,10 +80,8 @@ private fun git(directory: File, vararg arguments: String): String {
     return output
 }
 
-fun main(arguments: Array<String>) {
-    val version = arguments.singleOrNull() ?: error("Usage: ReleaseGuard <project version>; run it as ./gradlew releaseGuard.")
-    val directory = File(".").absoluteFile
-    val report = try {
+fun runReleaseGuard(directory: File, version: String): GuardReport =
+    try {
         git(directory, "fetch", "--quiet", "--tags", "origin", "main")
         val originMain = runCatching { git(directory, "rev-parse", "--verify", "refs/remotes/origin/main").trim() }.getOrNull()
         guard(
@@ -98,6 +96,10 @@ fun main(arguments: Array<String>) {
     } catch (exception: IllegalStateException) {
         GuardReport(listOf("[stop] ${exception.message}", "Refusing to continue."), passed = false)
     }
+
+fun main(arguments: Array<String>) {
+    val version = arguments.singleOrNull() ?: error("Usage: ReleaseGuard <project version>; run it as ./gradlew releaseGuard.")
+    val report = runReleaseGuard(File(".").absoluteFile, version)
     report.lines.forEach(::println)
     if (!report.passed) exitProcess(1)
 }

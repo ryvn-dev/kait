@@ -191,6 +191,22 @@ Steps 2 and 4 to 12 are owner only.
         with "reads package ... from both" when two artifacts share a
         package.
       - `git status` still shows nothing to commit.
+
+   4. `releaseGuard`'s git steps, once per release in
+      `/tmp/kait-release`: the Docker image has no git, so
+      `ReleaseGuardGitTest` skips there with a message. Run it with git
+      installed in the same container:
+
+      ```bash
+      docker run --rm -v "$PWD":/w -v kait-gradle-cache:/root/.gradle -w /w eclipse-temurin:21-jdk \
+        sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends git && ./gradlew --console=plain :release-guard:test --rerun-tasks'
+      ```
+
+      It builds a temporary origin and checkout and checks that a dirty
+      tree, a `HEAD` ahead of or behind `origin/main`, and a version not
+      newer than the latest `v*` tag on origin are refused, and that a
+      clean release prints the tag command. Its 5 tests must not be
+      skipped (`gradle/release-guard/build/test-results/test`).
 4. Open a new terminal for the credentials, so they disappear when it
    closes. PowerShell:
 
