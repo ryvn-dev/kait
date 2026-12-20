@@ -252,6 +252,46 @@ val preflightApiConsumer = tasks.register<GradleBuild>("preflightApiConsumer") {
     mustRunAfter(buildableModules.map { "${it.path}:build" })
 }
 
+val consumerKotlinFloor = libs.versions.kotlin.consumer.floor.get()
+
+val preflightKotlinFloor = tasks.register<GradleBuild>("preflightKotlinFloor") {
+    group = "verification"
+    description = "Compiles and runs the quickstart (kait + kait-test, a typed tool, structured output) with the oldest supported consumer Kotlin, kotlin-consumer-floor in gradle/libs.versions.toml, against build/preflight-repo."
+    dir = file("preflight/kotlin-floor")
+    tasks = listOf("run")
+    startParameter.projectProperties = mapOf(
+        "kaitRepository" to preflightRepository.get().asFile.toURI().toString(),
+        "kaitVersion" to version.toString(),
+    )
+    dependsOn(publishedModules.keys.map { "$it:publishAllPublicationsToPreflightRepository" })
+    mustRunAfter(buildableModules.map { "${it.path}:build" })
+}
+
+tasks.register("checkKotlinFloor") {
+    group = "verification"
+    description = "Checks that docs/compatibility.md and README.md state the consumer Kotlin floor that preflight/kotlin-floor compiles with (kotlin-consumer-floor in gradle/libs.versions.toml)."
+    val floor = consumerKotlinFloor
+    val pages = mapOf(
+        "docs/compatibility.md" to file("docs/compatibility.md"),
+        "README.md" to file("README.md"),
+    )
+    inputs.files(pages.values)
+    inputs.property("floor", floor)
+    doLast {
+        val statement = Regex("""Oldest consumer Kotlin tested: (\S+?)\.?(\s|$)""")
+        val problems = pages.mapNotNull { (name, page) ->
+            val stated = statement.findAll(page.readText()).map { it.groupValues[1] }.toSet()
+            when {
+                stated.isEmpty() -> "$name has no line \"Oldest consumer Kotlin tested: $floor\"."
+                stated != setOf(floor) -> "$name states the consumer Kotlin floor as ${stated.sorted().joinToString()}, but preflight/kotlin-floor compiles with $floor (kotlin-consumer-floor in gradle/libs.versions.toml). Change the page or the catalog so they agree."
+                else -> null
+            }
+        }
+        if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
+        logger.lifecycle("Consumer Kotlin floor: docs/compatibility.md and README.md state $floor, the version preflight/kotlin-floor compiles with.")
+    }
+}
+
 val preflightModulePath = tasks.register("preflightModulePath") {
     group = "verification"
     description = "Checks the Automatic-Module-Name of every jar in build/preflight-repo and compiles a module-info.java that requires them all, so two published artifacts can never share a package."
@@ -341,7 +381,7 @@ apply(from = "gradle/release-rehearsal.gradle.kts")
 
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the module manifest, and the release rehearsal (rehearseRelease): local publish, artifact and POM checks, pinned module names, a consumer smoke test, a toy runtime built on kait-api alone, and a Maven-style consumer on the class path and the module path."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the module manifest, the consumer Kotlin floor stated in the docs, and the release rehearsal (rehearseRelease): local publish, artifact and POM checks, pinned module names, a consumer smoke test, the quickstart compiled with the oldest supported consumer Kotlin, a toy runtime built on kait-api alone, and a Maven-style consumer on the class path and the module path."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
     dependsOn(":kait-api:checkCoreBudget")
@@ -352,5 +392,6 @@ tasks.register("preflight") {
     dependsOn("checkDataClasses")
     dependsOn("checkDocSnippets")
     dependsOn("checkModuleManifest")
+    dependsOn("checkKotlinFloor")
     dependsOn("rehearseRelease")
 }

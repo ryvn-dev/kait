@@ -9,7 +9,8 @@ pre-release: the API may change in any 0.x version.
 Nothing has been released or published yet; this section describes
 the first release as it stands. Artifacts: `io.github.ryvn-dev:kait`,
 `kait-api`, `kait-core`, `kait-middleware`, `kait-openai`, `kait-ktor`,
-`kait-test`. JVM 17 bytecode, Kotlin 2.5. The owner cuts the version
+`kait-test`. JVM 17 bytecode; built with Kotlin 2.5.0; consumer Kotlin
+2.2.0 and 2.5.0 tested (docs/compatibility.md). The owner cuts the version
 section at tag time (RELEASING.md).
 
 ### Added
@@ -356,6 +357,12 @@ section at tag time (RELEASING.md).
 
 ### Changed
 
+- Published modules compile with Kotlin `languageVersion` and
+  `apiVersion` 2.2 and declare kotlin-stdlib 2.2.0 instead of 2.5.0, and
+  kotlinx-serialization 1.11.0 instead of 1.13.0, so a project on
+  Kotlin 2.2.0 can compile against them (tested); before, Kotlin 2.3
+  and older could not read their metadata. `preflightKotlinFloor`
+  compiles and runs the quickstart with Kotlin 2.2.0 in `preflight`.
 - Renamed and reordered before alpha, so the first release ships one
   naming and parameter-order convention and nobody migrates twice.
   Behaviour is unchanged. `Agent<C>` has one `invoke`, `stream` and

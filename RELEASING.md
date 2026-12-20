@@ -173,6 +173,15 @@ Steps 2 and 4 to 12 are owner only.
       - API-only consumer: `preflight/api-consumer` builds a toy runtime
         against `kait-api` and `kait-test` alone and fails if `kait` or
         `kait-core` is resolved.
+      - Oldest consumer Kotlin: `preflightKotlinFloor` builds
+        `preflight/kotlin-floor` with the Kotlin Gradle and
+        serialization plugins at `kotlin-consumer-floor`
+        (`gradle/libs.versions.toml`), compiles the quickstart against
+        `kait` and `kait-test`, and runs it; it must print
+        `Kait quickstart compiled by Kotlin <floor> (metadata ...)`.
+        `checkKotlinFloor` fails when docs/compatibility.md or README.md
+        state another floor. The first run on a machine downloads those
+        plugins; later runs work offline.
       - Maven-style consumer: `preflight/maven-consumer` resolves Kait
         from the POMs only, ignoring the Gradle module metadata, as
         Maven does. It checks that every adapter (`kait-middleware`,

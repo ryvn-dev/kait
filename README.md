@@ -1064,7 +1064,9 @@ so on), declared as `Automatic-Module-Name` in the jar manifest.
 ## Requirements
 
 - Java 17 bytecode; tested on JDK 21 only
-- Kotlin 2.5 (built and tested with 2.5.0)
+- Kotlin in your build: Oldest consumer Kotlin tested: 2.2.0 (the quickstart
+  compiles and runs with it). Kait is built and tested with 2.5.0; other
+  versions are not checked by the gate.
 - Gradle (Kotlin DSL recommended)
 
 See [docs/compatibility.md](docs/compatibility.md) for what is tested

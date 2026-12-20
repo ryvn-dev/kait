@@ -1,5 +1,6 @@
 [versions]
 kotlin = "2.5.0"
+kotlin-consumer-floor = "2.2.0"
 coroutines = "1.11.0"
 serialization = "1.11.0"
 ktor = "3.6.3"
@@ -44,5 +45,7 @@ koog-http-client-core = { module = "ai.koog:http-client-core", version.ref = "ko
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+kotlin-floor-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin-consumer-floor" }
+kotlin-floor-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin-consumer-floor" }
 maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "maven-publish" }
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
