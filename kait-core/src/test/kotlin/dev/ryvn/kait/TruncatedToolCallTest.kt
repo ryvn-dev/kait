@@ -92,4 +92,62 @@ class TruncatedToolCallTest {
         assertEquals(ToolCallOutcome.Completed, result.outcome)
         assertEquals(listOf(10), refunds.toList())
     }
+
+    @Test
+    fun `a step limit reached through truncated tool calls counts none of them as completed`() = runTest {
+        val truncated = FakeStep.ToolCallStep(
+            name = "refund",
+            arguments = buildJsonObject { put("cents", 10) },
+            finishReason = FinishReason.Length,
+        )
+        val error = assertFailsWith<MaxStepsExceededException> {
+            createAgent<Unit> {
+                model = FakeModel(List(4) { truncated })
+                maxRetries = 0
+                maxSteps = 3
+                tools {
+                    writeTool<Refund>(
+                        "refund", "Refund an order",
+                        allow = { _, _ -> ToolDecision.Allow },
+                        idempotencyKey = { input, _ -> "refund:${input.cents}" },
+                    ) { input, _, _ ->
+                        refunds += input.cents
+                        "refunded"
+                    }
+                }
+            }.invoke("Refund 10 cents", context = Unit)
+        }
+        assertEquals("KAIT-E101", error.code)
+        assertEquals(emptyList(), refunds.toList())
+        assertEquals(emptyList(), error.completedToolCalls)
+        assertTrue("(0 tool call(s) completed" in error.message!!, error.message)
+    }
+
+    @Test
+    fun `a step limit message counts the calls that ran, not the ones refused before running`() = runTest {
+        val error = assertFailsWith<MaxStepsExceededException> {
+            createAgent<Unit> {
+                model = FakeModel.ofSteps(
+                    FakeStep.ToolCallStep(name = "refund", arguments = buildJsonObject { put("cents", 10) }),
+                    FakeStep.ToolCallStep(name = "missing"),
+                    FakeStep.ToolCallStep(name = "refund", arguments = buildJsonObject { put("cents", 20) }),
+                )
+                maxRetries = 0
+                maxSteps = 3
+                tools {
+                    writeTool<Refund>(
+                        "refund", "Refund an order",
+                        allow = { _, _ -> ToolDecision.Allow },
+                        idempotencyKey = { input, _ -> "refund:${input.cents}" },
+                    ) { input, _, _ ->
+                        refunds += input.cents
+                        "refunded"
+                    }
+                }
+            }.invoke("Refund twice", context = Unit)
+        }
+        assertEquals(listOf(10), refunds.toList())
+        assertEquals(listOf("refund"), error.completedToolCalls)
+        assertTrue("(1 tool call(s) completed" in error.message!!, error.message)
+    }
 }

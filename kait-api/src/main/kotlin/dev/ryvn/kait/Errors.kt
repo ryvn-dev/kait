@@ -100,7 +100,11 @@ public class MaxStepsExceededException(
     public val usage: Usage = Usage(),
     /** Conversation messages for this state, result, or failure. */
     public val messages: List<Message> = emptyList(),
-    /** Names of tool calls that completed before the step limit. */
+    /**
+     * Names of the tool calls that ran before the step limit, failed ones included. A call refused before it ran
+     * (outcome `Rejected`: from a truncated reply, unknown, with invalid arguments, denied, or over a call limit) is
+     * left out, and so is not counted in the message.
+     */
     public val completedToolCalls: List<String> = emptyList(),
 ) : KaitException(
     "Agent did not finish within $maxSteps steps " +

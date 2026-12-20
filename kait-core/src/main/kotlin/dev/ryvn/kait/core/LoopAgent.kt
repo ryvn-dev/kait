@@ -871,7 +871,9 @@ internal class LoopAgent<C>(
                 } else {
                     executeTools(toolCalls, context, emit, visibleTools.get(), step)
                 }
-                completedToolCalls += toolCalls.map { it.name }
+                completedToolCalls += toolCalls.zip(toolResults)
+                    .filter { (_, result) -> result.outcome != ToolCallOutcome.Rejected }
+                    .map { (call, _) -> call.name }
                 for ((call, toolResult) in toolCalls.zip(toolResults)) {
                     messages.add(
                         Message.ToolOutput(

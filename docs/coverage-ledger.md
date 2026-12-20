@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 67 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 83 |
 
-Sections B, C and D share `kait-core/src/test` (676 tests)
+Sections B, C and D share `kait-core/src/test` (678 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 55 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1446 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1448 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -96,8 +96,8 @@ behaviour coverage, not scenario closure.
   `wrapModelCall` middleware cannot hide a truncation or a refusal,
   so a truncated tool call never runs (`WrapModelCallGuaranteeTest`);
   a tool call from a `Length` reply never runs, streamed, under
-  `throwOnToolError`, or through a run scope's tool port
-  (`TruncatedToolCallTest`);
+  `throwOnToolError`, or through a run scope's tool port, and a step
+  limit counts only the calls that ran (`TruncatedToolCallTest`);
   builder settings are validated at build time, and a blank or repeated
   restriction name fails with KAIT-E216; a restriction that throws
   denies the call with a fixed reason the model sees and hands the

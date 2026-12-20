@@ -296,7 +296,10 @@ store or runtime can be written against it alone.
   configuration and registration (`KaitConfigurationException`), E3xx
   provider; DESIGN.md lists them. A model refusal is kept apart from
   answer text (`ModelResponse.refusal`) and throws
-  `ModelRefusalException` (KAIT-E117).
+  `ModelRefusalException` (KAIT-E117). A step limit
+  (`MaxStepsExceededException`, KAIT-E101) lists and counts only the
+  tool calls that ran; a call refused before it ran, such as one from
+  a truncated reply, is left out.
 - Content parts: `Message.User` and `Message.Assistant` carry
   `ContentPart`s beside text. Parts serialize as a `{type, payload}`
   envelope, unknown types round-trip as `UnknownContentPart`, and a
