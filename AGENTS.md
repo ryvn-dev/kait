@@ -1,4 +1,4 @@
-# AGENTS.md — working in the Kait repository
+# AGENTS.md: working in the Kait repository
 
 Guidance for coding agents (and humans) contributing to Kait, and
 for integrating Kait into another project.
@@ -19,7 +19,7 @@ Kotlin primitives); feature maturity is labelled stable or
 experimental (`@ExperimentalKaitApi`); recipes and labs are roadmap. Shipped discovery: README examples, this file, llms.txt,
 llms-full.txt, experimental manifest. Roadmap only: strategies
 beyond the built-in loop, recipe registry, coding-agent skills,
-capability manifest of absent features, labs — do not generate
+capability manifest of absent features, labs: do not generate
 code using them. Write tools with required allow checks, standardized KAIT-E*
 error codes, and the versioned agent manifest exist.
 Positioning is frozen to what is shipped and what is being
@@ -191,11 +191,11 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `error` event; disconnect cancels the run.
 - Streaming: collect `agent.stream(...)`; cancelling collection
   (client disconnect) cancels the model call and running tools.
-  `afterAgent` hooks still run for cleanup — keep them fast.
+  `afterAgent` hooks still run for cleanup: keep them fast.
   Provider failure throws a typed `KaitException` from the flow,
   including mid-stream and on a stream cut before its terminal
   marker; `AgentEvent.Completed` means success and may carry
-  `finishReason = Length` (truncated — check it). Retries never
+  `finishReason = Length` (truncated: check it). Retries never
   replay a streaming call after its first chunk. Collector
   exceptions propagate as-is, never relabelled or retried. Tool
   errors arrive as `ToolFinished(isError = true)` events.
