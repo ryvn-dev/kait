@@ -759,6 +759,7 @@ public class OpenAiChatModel(
 
     internal inner class ChatStreamAccumulator : StreamAccumulator {
         private val toolCalls = sortedMapOf<Int, PartialToolCall>()
+        private var currentIndex: Int? = null
         private var usage: Usage? = null
         private var finishReason: FinishReason? = null
         private var emittedFinal = false
@@ -793,7 +794,9 @@ public class OpenAiChatModel(
             val toolCallDeltas = delta["tool_calls"].arrayOrNull()
             toolCallDeltas?.forEach { element ->
                 val call = element.objectOrNull() ?: return@forEach
-                val index = call["index"].intOrNullValue() ?: 0
+                val index = call["index"].intOrNullValue()
+                    ?: indexWithoutIndexField(call["id"].stringOrNull())
+                currentIndex = index
                 val partial = toolCalls.getOrPut(index) { PartialToolCall() }
                 partial.adoptId(call["id"].stringOrNull())
                 val function = call["function"].objectOrNull()
@@ -810,6 +813,14 @@ public class OpenAiChatModel(
                 !toolCallDeltas.isNullOrEmpty() -> ModelChunk()
                 else -> null
             }
+        }
+
+        // A delta without index continues the current call unless it names another id.
+        private fun indexWithoutIndexField(id: String?): Int {
+            val current = currentIndex ?: return 0
+            val currentId = toolCalls.getValue(current).id
+            val startsNext = !id.isNullOrEmpty() && currentId.isNotEmpty() && id != currentId
+            return if (startsNext) toolCalls.lastKey() + 1 else current
         }
 
         override fun finish(): ModelChunk? {
@@ -842,6 +853,8 @@ public class OpenAiChatModel(
 
     internal inner class ResponsesStreamAccumulator : StreamAccumulator {
         private val partialCalls = linkedMapOf<String, PartialToolCall>()
+        private val keysByOutputIndex = mutableMapOf<Int, String>()
+        private var currentKey: String? = null
         private var terminalChunk: ModelChunk? = null
         private var emittedFinal = false
         private var sawTextDelta = false
@@ -879,10 +892,11 @@ public class OpenAiChatModel(
                 "response.output_item.added", "response.output_item.done" -> {
                     val item = root["item"].objectOrNull()
                     if (item?.get("type").stringOrNull() == "function_call") {
-                        val key = item?.get("id").stringOrNull()
-                            ?: root["output_index"].intOrNullValue()?.toString()
-                            ?: partialCalls.size.toString()
-                        val partial = partialCalls.getOrPut(key) { PartialToolCall() }
+                        val partial = partialFor(
+                            itemId = item?.get("id").stringOrNull(),
+                            outputIndex = root["output_index"].intOrNullValue(),
+                            startsItem = root["type"].stringOrNull() == "response.output_item.added",
+                        )
                         partial.adoptId(item?.get("call_id").stringOrNull())
                         partial.adoptItemId(item?.get("id").stringOrNull())
                         partial.adoptName(item?.get("name").stringOrNull())
@@ -898,19 +912,21 @@ public class OpenAiChatModel(
                     }
                 }
                 "response.function_call_arguments.delta" -> {
-                    val key = root["item_id"].stringOrNull()
-                        ?: root["output_index"].intOrNullValue()?.toString()
-                        ?: partialCalls.size.toString()
-                    val partial = partialCalls.getOrPut(key) { PartialToolCall() }
+                    val partial = partialFor(
+                        itemId = root["item_id"].stringOrNull(),
+                        outputIndex = root["output_index"].intOrNullValue(),
+                        startsItem = false,
+                    )
                     partial.adoptName(root["name"].stringOrNull())
                     root["delta"].stringOrNull()?.let { partial.arguments.append(it) }
                     ModelChunk()
                 }
                 "response.function_call_arguments.done" -> {
-                    val key = root["item_id"].stringOrNull()
-                        ?: root["output_index"].intOrNullValue()?.toString()
-                        ?: partialCalls.size.toString()
-                    val partial = partialCalls.getOrPut(key) { PartialToolCall() }
+                    val partial = partialFor(
+                        itemId = root["item_id"].stringOrNull(),
+                        outputIndex = root["output_index"].intOrNullValue(),
+                        startsItem = false,
+                    )
                     partial.adoptName(root["name"].stringOrNull())
                     root["arguments"].stringOrNull()?.let {
                         partial.arguments.clear()
@@ -973,6 +989,20 @@ public class OpenAiChatModel(
                     null
                 }
             }
+        }
+
+        // An event names its call by item id, output index, or neither (the current call).
+        private fun partialFor(itemId: String?, outputIndex: Int?, startsItem: Boolean): PartialToolCall {
+            val id = itemId?.takeIf { it.isNotEmpty() }
+            val key = id?.takeIf { it in partialCalls }
+                ?: outputIndex?.let { keysByOutputIndex[it] }
+                ?: id
+                ?: outputIndex?.let { "#$it" }
+                ?: currentKey?.takeUnless { startsItem }
+                ?: "#new${partialCalls.size}"
+            outputIndex?.let { keysByOutputIndex.putIfAbsent(it, key) }
+            currentKey = key
+            return partialCalls.getOrPut(key) { PartialToolCall() }
         }
 
         override fun finish(): ModelChunk? {

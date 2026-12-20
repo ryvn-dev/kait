@@ -150,4 +150,107 @@ class OpenAiStreamToolCallDeltaTest {
         assertEquals(weatherOslo, call.arguments)
         assertNull(call.argumentsError)
     }
+
+    private fun summary(calls: List<ToolCall>) =
+        calls.map { listOf(it.id, it.name, it.arguments.toString(), it.argumentsError.toString()) }
+
+    @Test
+    fun `chat two whole calls in one chunk without index stay two calls`() {
+        val calls = chatCalls(
+            """[{"id":"a","type":"function","function":{"name":"f","arguments":"{\"q\":\"1\"}"}},{"id":"b","type":"function","function":{"name":"g","arguments":"{\"q\":\"2\"}"}}]""",
+        )
+        assertEquals(
+            listOf(
+                listOf("a", "f", "{\"q\":\"1\"}", "null"),
+                listOf("b", "g", "{\"q\":\"2\"}", "null"),
+            ),
+            summary(calls),
+        )
+    }
+
+    @Test
+    fun `chat one call split over chunks without index stays one call`() {
+        val call = chatCalls(
+            """[{"id":"c1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":"}}]""",
+            """[{"function":{"arguments":"\"Oslo\""}}]""",
+            """[{"function":{"arguments":"}"}}]""",
+        ).single()
+        assertEquals("c1", call.id)
+        assertEquals(weatherOslo, call.arguments)
+    }
+
+    @Test
+    fun `chat id repeated on every delta without index stays one call`() {
+        val call = chatCalls(
+            """[{"id":"c1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":"}}]""",
+            """[{"id":"c1","type":"function","function":{"name":"get_weather","arguments":"\"Oslo\"}"}}]""",
+        ).single()
+        assertEquals("get_weather", call.name)
+        assertEquals(weatherOslo, call.arguments)
+    }
+
+    @Test
+    fun `chat delta without index takes the id of a call that had none`() {
+        val call = chatCalls(
+            """[{"function":{"name":"get_weather","arguments":"{\"city\":"}}]""",
+            """[{"id":"c1","function":{"arguments":"\"Oslo\"}"}}]""",
+        ).single()
+        assertEquals("c1", call.id)
+        assertEquals(weatherOslo, call.arguments)
+    }
+
+    @Test
+    fun `chat deltas with and without index mix`() {
+        val calls = chatCalls(
+            """[{"index":0,"id":"a","function":{"name":"f","arguments":"{\"q\":"}}]""",
+            """[{"function":{"arguments":"1}"}}]""",
+            """[{"id":"b","function":{"name":"g","arguments":"{\"q\":"}}]""",
+            """[{"id":"b","function":{"arguments":"2}"}}]""",
+            """[{"index":2,"id":"c","function":{"name":"h","arguments":"{"}}]""",
+            """[{"function":{"arguments":"}"}}]""",
+            """[{"index":0,"function":{"arguments":""}}]""",
+        )
+        assertEquals(
+            listOf(
+                listOf("a", "f", "{\"q\":1}", "null"),
+                listOf("b", "g", "{\"q\":2}", "null"),
+                listOf("c", "h", "{}", "null"),
+            ),
+            summary(calls),
+        )
+    }
+
+    @Test
+    fun `chat deltas with index behave as before`() {
+        val calls = chatCalls(
+            """[{"index":1,"id":"b","function":{"name":"g","arguments":"{"}},{"index":0,"id":"a","function":{"name":"f","arguments":"{"}}]""",
+            """[{"index":0,"function":{"arguments":"}"}},{"index":1,"function":{"arguments":"}"}}]""",
+        )
+        assertEquals(listOf("a" to "f", "b" to "g"), calls.map { it.id to it.name })
+        assertNull(calls[0].argumentsError)
+        assertNull(calls[1].argumentsError)
+    }
+
+    @Test
+    fun `responses argument deltas without item id continue the call they belong to`() {
+        val call = responsesCalls(
+            """{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc1","call_id":"c1","name":"get_weather"}}""",
+            """{"type":"response.function_call_arguments.delta","output_index":0,"delta":"{\"city\":"}""",
+            """{"type":"response.function_call_arguments.delta","delta":"\"Oslo\"}"}""",
+        ).single()
+        assertEquals("c1", call.id)
+        assertEquals(weatherOslo, call.arguments)
+    }
+
+    @Test
+    fun `responses items without id or output index stay separate calls`() {
+        val calls = responsesCalls(
+            """{"type":"response.output_item.added","item":{"type":"function_call","call_id":"c1","name":"f","arguments":"{}"}}""",
+            """{"type":"response.output_item.added","item":{"type":"function_call","call_id":"c2","name":"g"}}""",
+            """{"type":"response.function_call_arguments.delta","delta":"{}"}""",
+        )
+        assertEquals(listOf("c1" to "f", "c2" to "g"), calls.map { it.id to it.name })
+        assertNull(calls[0].argumentsError)
+        assertNull(calls[1].argumentsError)
+    }
 }

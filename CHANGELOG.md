@@ -442,7 +442,11 @@ provider's `Retry-After` when it sent one. `close()` closes an HTTP
 client it created. A streamed tool call keeps the first
 non-empty id and name the provider sends and ignores later ones, so an
 endpoint that repeats the full name in every delta yields the name
-once; argument fragments are appended in order.
+once; argument fragments are appended in order. A Chat Completions
+tool-call delta without `index` continues the current call, or starts
+the next one when it carries a different non-empty `id`, so several
+whole calls in one chunk stay separate; a Responses event without an
+item id or output index continues the current call.
 
 #### `kait-ktor` (published, stable; experimental parts need opt-in)
 
