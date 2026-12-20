@@ -47,7 +47,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlin.time.Duration.Companion.seconds
 
-/** Which OpenAI HTTP API [openAi] speaks. Chat Completions suits compatible endpoints. */
+/** Which OpenAI HTTP API an [OpenAiChatModel] speaks. Chat Completions suits OpenAI-compatible endpoints. */
 public enum class OpenAiApi {
     /** Chat Completions API (`/chat/completions`); suits OpenAI-compatible endpoints. */
     ChatCompletions,
@@ -84,7 +84,13 @@ public fun openAi(
     configureClient = configureClient,
 )
 
-/** OpenAI-compatible [ChatModel] behind [openAi]; prefer the factory unless you need [close] or [api]. One instance may serve concurrent calls; call [close] once in-flight calls finish. */
+/**
+ * OpenAI [ChatModel] that [openAi] returns, for OpenAI and OpenAI-compatible endpoints; Kotlin names spell the
+ * provider `OpenAi`. [api] is which OpenAI HTTP API it speaks, and [providerKind] is always `openai`. The other
+ * settings (key, model name, base URL, reasoning effort, strictness, extra body) are constructor arguments, not
+ * properties, so the API key can never be read back from the instance. One instance may serve concurrent calls; call
+ * [close] once in-flight calls finish.
+ */
 public class OpenAiChatModel(
     private val apiKey: String?,
     private val model: String,
