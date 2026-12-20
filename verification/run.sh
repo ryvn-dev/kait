@@ -3,12 +3,14 @@
 # TLC is never a build dependency: this script downloads a pinned
 # tla2tools.jar, checks its SHA-256 and runs it in eclipse-temurin:21-jdk.
 #
-# Usage: verification/run.sh [all|base|reach|findings|mutants]
+# Usage: verification/run.sh [all|base|large|reach|findings|mutants]
 #   base      the model against every property; must find no violation
+#   large     the same at the larger bounds of ToolOperationLarge.cfg
 #   reach     each of the twelve states and the happy path must be reachable
 #   findings  known counterexamples against the design; reported, never hidden
 #   mutants   each mutant must make TLC report a violation of its target
 #   all       all of the above, then writes evidence/tool-operation.json
+#   evidence  rewrites evidence/tool-operation.json from the last run's logs
 #
 # Prints PASS only if the base run finds no violation, the happy path and
 # every state are reached, and every mutant is caught.
@@ -128,6 +130,16 @@ run_base() {
   [ "$r" = "PASS" ] || { ok=0; grep -m3 '^Error' "$work/base.log" || true; }
 }
 
+run_large() {
+  tlc tla/ToolOperationLarge.cfg tla/ToolOperation.tla "$work/large.log"
+  local r
+  r="$(verdict "$work/large.log")"
+  printf 'large     %-8s %s distinct states, %s generated, depth %s, TLC %s, wall %ss\n' \
+    "$r" "$(distinct_of "$work/large.log")" "$(generated_of "$work/large.log")" \
+    "$(depth_of "$work/large.log")" "$(tlc_time_of "$work/large.log")" "$(wall_of "$work/large.log")"
+  [ "$r" = "PASS" ] || { ok=0; grep -m3 '^Error' "$work/large.log" || true; }
+}
+
 run_reach() {
   local n r
   for n in $REACH; do
@@ -195,6 +207,42 @@ run_mutants() {
 
 json_str() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 
+# bounds_json <cfg>: the constants of a configuration as a JSON object
+bounds_json() {
+  local first=1 line
+  printf '{'
+  while IFS= read -r line; do
+    [ "$first" = 1 ] || printf ', '
+    first=0
+    printf '"%s": "%s"' "$(printf '%s' "$line" | sed -E 's/^ *([A-Za-z]+) = .*/\1/')" \
+      "$(printf '%s' "$line" | sed -E 's/^ *[A-Za-z]+ = (.*)$/\1/' | json_str)"
+  done < <(awk '/^CONSTANTS/ { on = 1; next } /^SPECIFICATION/ { on = 0 } on && / = / { print }' "$1" | grep -v -E '^ *No[A-Za-z]+ = ')
+  printf '}'
+}
+
+# run_json <log> <cfg>: one model-checking run as a JSON object
+run_json() {
+  printf '{"config": "verification/tla/%s", "bounds": %s, "result": "%s", "distinct_states": %s, "states_generated": %s, "depth": %s, "tlc_time": "%s", "wall_seconds": %s, "checks": "TypeOK, P1 to P7, TransitionsFollowTable"}' \
+    "$(basename "$2")" "$(bounds_json "$2")" "$(verdict "$1")" "$(distinct_of "$1")" "$(generated_of "$1")" \
+    "$(depth_of "$1")" "$(tlc_time_of "$1")" "$(wall_of "$1")"
+}
+
+# PASS or FAIL, recomputed from the logs of the last run
+overall_from_logs() {
+  local n m b target
+  [ "$(verdict "$work/base.log")" = "PASS" ] || { echo FAIL; return; }
+  [ "$(verdict "$work/large.log")" = "PASS" ] || { echo FAIL; return; }
+  for n in $REACH; do
+    [ "$(verdict "$work/$n.log")" = "VIOLATED $n" ] || { echo FAIL; return; }
+  done
+  for m in "$here"/tla/mutants/M*.tla; do
+    b="$(basename "$m" .tla)"
+    target="$(header_of "$m" target | head -n1)"
+    [ "$(verdict "$work/$b.log")" = "VIOLATED $target" ] || { echo FAIL; return; }
+  done
+  echo PASS
+}
+
 write_evidence() {
   local out="$here/evidence/tool-operation.json" commit modified tlcv first n r m b target claim id
   mkdir -p "$here/evidence"
@@ -215,25 +263,20 @@ write_evidence() {
     printf '  "date": "%s",\n' "$(date -u +%Y-%m-%d)"
     printf '  "model": {"files": ["verification/tla/ToolOperation.tla", "verification/tla/ToolOperation.cfg"], "commit": "%s", "modified_since_commit": %s},\n' "$commit" "$modified"
     printf '  "tool": {"name": "TLC", "version": "%s", "release": "%s", "jar": "tla2tools.jar", "sha256": "%s", "image": "%s"},\n' "$tlcv" "$TLA_VERSION" "$TLA_SHA256" "$IMAGE"
-    printf '  "bounds": {'
-    first=1
-    while IFS= read -r line; do
-      [ "$first" = 1 ] || printf ', '
-      first=0
-      printf '"%s": "%s"' "$(printf '%s' "$line" | sed -E 's/^ *([A-Za-z]+) = .*/\1/')" \
-        "$(printf '%s' "$line" | sed -E 's/^ *[A-Za-z]+ = (.*)$/\1/' | json_str)"
-    done < <(awk '/^CONSTANTS/ { on = 1; next } /^SPECIFICATION/ { on = 0 } on && / = / { print }' "$base_cfg" | grep -v -E '^ *No[A-Za-z]+ = ')
-    printf '},\n'
-    printf '  "base_run": {"result": "%s", "distinct_states": %s, "states_generated": %s, "depth": %s, "tlc_time": "%s", "wall_seconds": %s, "checks": "TypeOK, P1 to P7, TransitionsFollowTable"},\n' \
-      "$(verdict "$work/base.log")" "$(distinct_of "$work/base.log")" "$(generated_of "$work/base.log")" \
-      "$(depth_of "$work/base.log")" "$(tlc_time_of "$work/base.log")" "$(wall_of "$work/base.log")"
+    printf '  "bounds_note": "reachability, findings, proposals and mutants use the base_run bounds",\n'
+    printf '  "base_run": %s,\n' "$(run_json "$work/base.log" "$base_cfg")"
+    printf '  "large_run": %s,\n' "$(run_json "$work/large.log" "$here/tla/ToolOperationLarge.cfg")"
     printf '  "properties": [\n'
     first=1
     while IFS= read -r line; do
       id="${line%%:*}"
       claim="$(printf '%s' "${line#*: }" | json_str)"
       n="$(grep -o -E "^${id}_[A-Za-z]+ ==" "$model" | head -n1 | cut -d' ' -f1)"
-      if [ "$(verdict "$work/base.log")" = "PASS" ]; then r="no violation within the bounds"; else r="see base_run"; fi
+      if [ "$(verdict "$work/base.log")" = "PASS" ] && [ "$(verdict "$work/large.log")" = "PASS" ]; then
+        r="no violation within the bounds"
+      else
+        r="see base_run and large_run"
+      fi
       if [ "${id#F}" != "$id" ]; then
         if [ "$(verdict "$work/$n.log")" = "VIOLATED $n" ]; then r="violated by the design (finding)"; else r="no violation within the bounds"; fi
       fi
@@ -249,6 +292,22 @@ write_evidence() {
       first=0
       printf '    {"id": "%s", "name": "%s", "claim": "%s", "result": "%s", "mutants_caught": [%s]}' "$id" "$n" "$claim" "$r" "$caught"
     done < <(sed -n -E 's/^\(\* ((P|F)[0-9]): (.*) \*\)$/\1: \3/p' "$model")
+    n="TransitionsFollowTable"
+    if [ "$(verdict "$work/base.log")" = "PASS" ] && [ "$(verdict "$work/large.log")" = "PASS" ]; then
+      r="no violation within the bounds"
+    else
+      r="see base_run and large_run"
+    fi
+    claim="$(sed -n -E 's/^\(\* (Every change of an operation.*) \*\)$/\1/p' "$model" | head -n1 | json_str)"
+    caught=""
+    for m in "$here"/tla/mutants/M*.tla; do
+      b="$(basename "$m" .tla)"
+      target="$(header_of "$m" target | head -n1)"
+      if [ "$target" = "$n" ] && [ "$(verdict "$work/$b.log")" = "VIOLATED $target" ]; then
+        caught="$caught${caught:+, }\"${b%%_*}\""
+      fi
+    done
+    printf ',\n    {"id": "Table", "name": "%s", "claim": "%s", "result": "%s", "mutants_caught": [%s]}' "$n" "$claim" "$r" "$caught"
     printf '\n  ],\n'
     printf '  "reachability": ['
     first=1
@@ -292,8 +351,7 @@ write_evidence() {
         "${b%%_*}" "$b" "$claim" "$target" "$r" "$(trace_of "$work/$b.log")" "$(distinct_of "$work/$b.log")"
     done
     printf '\n  ],\n'
-    if [ "$ok" = 1 ]; then r="PASS"; else r="FAIL"; fi
-    printf '  "overall": "%s"\n' "$r"
+    printf '  "overall": "%s"\n' "$(overall_from_logs)"
     printf '}\n'
   } >"$out"
   echo "evidence  written to verification/evidence/tool-operation.json"
@@ -304,10 +362,12 @@ mkdir -p "$work"
 fetch_jar
 case "$mode" in
   base) run_base ;;
+  large) run_large ;;
   reach) run_reach ;;
   findings) run_findings; run_proposals ;;
   mutants) run_mutants ;;
-  all) run_base; run_reach; run_findings; run_proposals; run_mutants; write_evidence ;;
-  *) echo "usage: $0 [all|base|reach|findings|mutants]" >&2; exit 2 ;;
+  all) run_base; run_large; run_reach; run_findings; run_proposals; run_mutants; write_evidence ;;
+  evidence) write_evidence; [ "$(overall_from_logs)" = "PASS" ] || ok=0 ;;
+  *) echo "usage: $0 [all|base|large|reach|findings|mutants|evidence]" >&2; exit 2 ;;
 esac
 if [ "$ok" = 1 ]; then echo "PASS"; else echo "FAIL"; exit 1; fi
