@@ -107,21 +107,43 @@ A block that throws a Kait exception whose outcome is
 write inside the step, for example an agent run with
 `throwOnToolError = true` — is not recorded as failed: the step stays
 Started and the exception is rethrown, because Kait already knows
-that outcome is unknown. A port `tools.call` never throws for an
-unknown write: it returns a result with `outcome = Unknown`. The step
-notes it, and when the block then returns normally the step is not
-recorded as Completed: it stays Started and the call throws
-`UnknownToolOutcomeException` (KAIT-E123) with the first such
-write's tool name and idempotency key as `intentId`, so the next call
-throws KAIT-E126 until you reconcile the step by that key
+that outcome is unknown.
+
+The step also sees every write Kait runs inside its block, not only
+the calls through its own `tools` port: writes of a nested
+`agent.invoke`, `agent.stream` or structured `invoke<T>` (of this
+agent or another), of a nested run scope and its durable steps, and
+of coroutines the block starts (`coroutineScope { async { } }`). A
+port `tools.call` never throws for an unknown write, and a nested
+run with the default `throwOnToolError = false` hands it to the model
+as an error result; either way the step notes it. When any such write
+ended with `outcome = Unknown` and the block then returns normally,
+the step is not recorded as Completed: it stays Started and the call
+throws `UnknownToolOutcomeException` (KAIT-E123) with the first such
+write's tool name and idempotency key as `intentId`, whatever
+`throwOnToolError` says and whatever the block returns — catching the
+nested run's exception does not change it. The next call throws
+KAIT-E126 until you reconcile the step by that key
 ([Reconciling a started step](#reconciling-a-started-step)). The
 block cannot complete such a step itself; one that throws after it is
-recorded as Failed, like any other throw. `wrapToolCall` middleware
+recorded as Failed, like any other throw (and Failed never claims the
+effect did not happen). `wrapToolCall` middleware
 cannot hide it either: the outcome is the one the write ran with,
 whatever result a middleware builds from it, so a redacting
 middleware that rebuilds the result with `ToolResult(id, text,
 isError)` still leaves the step Started, and an approval call records
 the write's own outcome (`WrapToolCallOutcomeTest`).
+
+The step sees a write through the coroutine context its block runs
+in. A write in a coroutine that does not inherit that context is not
+seen, and the step is recorded Completed over it: a coroutine of
+another `CoroutineScope` or of `GlobalScope`, and a `RunRegistry`
+run, which is its own run (`DurableStepNestedWriteTest`,
+`RunRegistryTest`). Nor does it see a write Kait does not run: a
+`ManagedTool.call`, an unmanaged port (`asUnmanagedPort`) or your own
+client call returns or throws to your code, which decides what the
+block does with it. Start nested work from the block, or throw from
+the block when work it waited for has an unknown outcome.
 
 If recording a failure itself fails (for example a stale run
 version), the block's failure is still the one thrown, with the

@@ -590,10 +590,14 @@ retry it under a new step id or version. A recorded result that is
 not in that shape or does not decode is KaitConfigurationException
 KAIT-E132, and the block is not run again. Cancellation or timeout
 mid-block, or an unknown-outcome exception (KAIT-E123) from it, leaves
-the step started; so does a write through the scope's tools port whose
-result has outcome Unknown: when the block returns, the step is not
+the step started; so does any write Kait runs in the block's coroutines
+whose outcome is Unknown, through the scope's tools port or a nested
+invoke, stream, structured call, run scope or durable step, whatever
+throwOnToolError says: when the block returns, the step is not
 recorded completed and the call throws UnknownToolOutcomeException
-(KAIT-E123) with that write's key, to reconcile by. Without a store, durableStep fails with KAIT-E210.
+(KAIT-E123) with that write's key, to reconcile by. A write in a
+coroutine that does not inherit the block's context (another
+CoroutineScope, GlobalScope, a RunRegistry run) is not seen. Without a store, durableStep fails with KAIT-E210.
 Store writes are version-checked; a stale write is KAIT-E126 and the
 block is never re-run (the JDBC store re-runs only its own SQL when
 the database aborts a transaction for contention). StepKey(id, version) is the identity: bump

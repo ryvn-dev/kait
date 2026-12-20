@@ -87,6 +87,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   observing it answers 404 and starting its id runs the turn again.
 - A second start with the same run id is compared on message and
   conversation id only; its context is not compared and is not used.
+- A durable step sees the writes Kait runs in its block's coroutines,
+  nested runs, scopes and steps included. A write in a coroutine that
+  does not inherit the block's context (another `CoroutineScope`,
+  `GlobalScope`) is not seen, so the step is recorded Completed even
+  when that write ended Unknown (`DurableStepNestedWriteTest`).
 - A registry run takes only the caller's `withBudget` scopes from
   the coroutine that starts it. It is its own run: the caller's run
   id, deadline, provider attempt count, durable step and

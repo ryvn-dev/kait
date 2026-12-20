@@ -334,7 +334,6 @@ internal class LoopAgent<C>(
                     fromTruncatedReply = cutOff[callStep]?.contains(call.id) == true,
                     recordInterrupted = true,
                     refuseUndeclaredWrite = durable != null && inStep == null,
-                    onUnknownWrite = inStep?.let { element -> { key -> element.noteUnknownWrite(call.name, key) } },
                 )
             },
             usageOf = ::scopeUsage,
@@ -1266,7 +1265,6 @@ internal class LoopAgent<C>(
         beforeRun: (suspend (ToolCallRequest) -> ToolResult?)? = null,
         recordInterrupted: Boolean = false,
         refuseUndeclaredWrite: Boolean = false,
-        onUnknownWrite: ((String) -> Unit)? = null,
         fromTruncatedReply: Boolean = false,
     ): ToolResult {
         if (call.argumentsError != null) {
@@ -1454,6 +1452,11 @@ internal class LoopAgent<C>(
                 )
             }
             val started = approved
+            if (tool.writes && outcome == ToolCallOutcome.Unknown && handlerCalled.get()) {
+                currentCoroutineContext()[DurableStepElement]?.noteUnknownWrite(
+                    call.name, started?.request?.idempotencyKey ?: request.idempotencyKey,
+                )
+            }
             if (recordInterrupted && e is CancellationException && tool.writes && started != null) {
                 val unknown = UnknownToolOutcomeException(call.name, started.request.idempotencyKey, cause = e)
                 currentCoroutineContext()[InterruptedWriteRecorder]?.record(
@@ -1471,7 +1474,9 @@ internal class LoopAgent<C>(
             ),
         )
         if (tool.writes && result.outcome == ToolCallOutcome.Unknown) {
-            onUnknownWrite?.invoke(approved?.request?.idempotencyKey ?: request.idempotencyKey)
+            currentCoroutineContext()[DurableStepElement]?.noteUnknownWrite(
+                call.name, approved?.request?.idempotencyKey ?: request.idempotencyKey,
+            )
         }
         return result
     }
@@ -1738,7 +1743,7 @@ internal class LoopRunScope<C>(
             }
             state.version = state.store.startStep(state.runId, key, durableStepIntent(id, version, bound), state.version)
         }
-        val element = DurableStepElement(state, key)
+        val element = DurableStepElement(state, key, currentCoroutineContext()[DurableStepElement])
         val result = try {
             withContext(element) { block() }
         } catch (e: CancellationException) {
@@ -2107,17 +2112,26 @@ private fun notExecuted(toolCalls: List<ToolCall>): List<Message.ToolOutput> = t
 internal fun operationIdFor(runId: String, step: Int, index: Int, durableStep: String? = null): String =
     if (durableStep == null) "$runId:$step:$index" else "$runId:$durableStep:$step:$index"
 
-/** Marks the coroutines of durable step [stepKey] of the run scope that holds [state]. */
-internal class DurableStepElement(val state: DurableRunState, stepKey: StepKey) : AbstractCoroutineContextElement(Key) {
+/**
+ * Marks the coroutines of durable step [stepKey] of the run scope that holds [state], inside the durable step
+ * [enclosing] when there is one. Every write the runtime settles in these coroutines is seen here, whichever agent,
+ * run or scope made it; a coroutine that does not inherit this context is not.
+ */
+internal class DurableStepElement(
+    val state: DurableRunState,
+    stepKey: StepKey,
+    private val enclosing: DurableStepElement?,
+) : AbstractCoroutineContextElement(Key) {
     val step: String = "${stepKey.id}@${stepKey.version}"
 
     private val firstUnknownWrite = java.util.concurrent.atomic.AtomicReference<Pair<String, String>?>(null)
 
-    /** Tool name and idempotency key of the first write through the scope's tool port in this step that ended Unknown. */
+    /** Tool name and idempotency key of the first write in this step, nested runs and steps included, that ended Unknown. */
     val unknownWrite: Pair<String, String>? get() = firstUnknownWrite.get()
 
     fun noteUnknownWrite(toolName: String, key: String) {
         firstUnknownWrite.compareAndSet(null, toolName to key)
+        enclosing?.noteUnknownWrite(toolName, key)
     }
 
     companion object Key : CoroutineContext.Key<DurableStepElement>

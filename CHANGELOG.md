@@ -128,12 +128,17 @@ as a failure, where an `outcome` field in the payload used to decide,
 and a non-string `v`, `outcome` or `text` used to throw
 `IllegalArgumentException`.
 
-A write through a run scope's tool port inside `durableStep` whose
-result has outcome `Unknown` now keeps the step Started when the
-block returns normally: the call throws `UnknownToolOutcomeException`
-(KAIT-E123) with that write's key instead of recording the block's
-value as Completed. The block cannot opt out; drop the outcome check
-it no longer needs and reconcile by the exception's `intentId`:
+A write inside `durableStep` whose result has outcome `Unknown` now
+keeps the step Started when the block returns normally, whether it
+went through the run scope's tool port or a nested `invoke`,
+`stream`, structured call, run scope or durable step in the block's
+coroutines, and whatever `throwOnToolError` says: the call throws
+`UnknownToolOutcomeException` (KAIT-E123) with that write's key
+instead of recording the block's value as Completed. A block that
+caught a nested run's KAIT-E123, or read the model's answer after a
+nested write ended Unknown, used to complete the step. The block
+cannot opt out; drop the outcome check it no longer needs and
+reconcile by the exception's `intentId`:
 
 ```kotlin
 // before
@@ -317,9 +322,13 @@ store or runtime can be written against it alone.
   approvals as records of their own in the store and never in the
   run's state (docs/durable-steps.md, docs/stores.md). A step whose block throws
   an unknown outcome (KAIT-E123) stays started, never failed, and so
-  does one where a write through the scope's tool port ended Unknown,
-  even when the block returns: the call throws KAIT-E123 with that
-  write's key instead of recording the step completed. Any
+  does one where a write Kait ran in the block's coroutines ended
+  Unknown (through the scope's tool port, or a nested `invoke`,
+  `stream`, structured call, run scope or durable step, whatever
+  `throwOnToolError` says), even when the block returns: the call
+  throws KAIT-E123 with that write's key instead of recording the
+  step completed. A write in a coroutine that does not inherit the
+  block's context is not seen. Any
   other exception from the block is recorded as the step's failure
   and rethrown later as `DurableStepFailedException` (KAIT-E127),
   though Kait does not know whether the block's effect happened:

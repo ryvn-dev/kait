@@ -86,12 +86,17 @@ public abstract class KaitRunScope<C> {
      * Any other exception [block] throws is recorded as the step's failure, though
      * Kait does not know whether the block's effect happened: check the other
      * system, then reconcile. Cancellation mid-block, or a [KaitException] with
-     * outcome `UnknownOutcome` from it, leaves the step started. A write through
-     * [tools] in here whose result has outcome [ToolCallOutcome.Unknown] is noted:
-     * when the block then returns normally, the step is not recorded completed but
-     * stays started, and this call throws [UnknownToolOutcomeException] (KAIT-E123)
-     * with the first such write's tool name and idempotency key; reconcile the step
-     * by that key. The block cannot override this. A
+     * outcome `UnknownOutcome` from it, leaves the step started. Every write Kait
+     * runs in the block's coroutines is noted, whichever agent runs it: through
+     * [tools], a nested `invoke`, `stream` or structured call, a nested run scope or
+     * durable step, and coroutines the block starts. When one ended with outcome
+     * [ToolCallOutcome.Unknown] and the block then returns normally, the step is not
+     * recorded completed but stays started, and this call throws
+     * [UnknownToolOutcomeException] (KAIT-E123) with the first such write's tool name
+     * and idempotency key, whatever `throwOnToolError` says and whatever the block
+     * returns; reconcile the step by that key. A write in a coroutine that does not
+     * inherit the block's context (another CoroutineScope, GlobalScope, a
+     * [RunRegistry] run) is not seen. A
      * value [serializer] cannot encode throws [KaitConfigurationException]
      * KAIT-E132 and leaves the step started, since its effect may have happened.
      * A recorded result that is not `{"v":1,"result":<value>}` with a value

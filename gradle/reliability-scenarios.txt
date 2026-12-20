@@ -124,6 +124,7 @@ class dev.ryvn.kait.PortCancellationTest = cancellation
 class dev.ryvn.kait.ToolOwnCancellationTest = cancellation
 class dev.ryvn.kait.MiddlewareBuilderHookNamesTest = hook authority
 class dev.ryvn.kait.DurableStepUndecodableResultTest = matched only
+class dev.ryvn.kait.DurableStepNestedWriteTest = matched only
 class dev.ryvn.kait.BuilderValidationTableTest = matched only
 class dev.ryvn.kait.ktor.PostResponseRunIdListenerTest = matched only
 class dev.ryvn.kait.store.jdbc.SqliteTwoProcessTest = version conflict

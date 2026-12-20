@@ -76,7 +76,7 @@ class DurableStepRecordingTest {
     }
 
     @Test
-    fun `a write with an unknown outcome inside a nested invoke leaves the durable step started`() = runTest {
+    fun `an unknown write outcome a nested invoke throws under throwOnToolError leaves the durable step started`() = runTest {
         val store = InMemoryExecutionStore()
         val payments = createAgent {
             model = FakeModel.ofSteps(
