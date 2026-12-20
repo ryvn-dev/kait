@@ -37,12 +37,12 @@ public class ToolResult private constructor(
     public val text: String,
     /** True when this result or event represents a failure. */
     public val isError: Boolean,
-    /** Terminal outcome; derived from isError by default. */
+    /** Terminal outcome: `Failed` when [isError], else `Completed`, unless [withOutcome] set another. */
     public val outcome: ToolCallOutcome,
 ) {
     /** Result whose [outcome] is `Failed` when [isError], else `Completed`; set another with [withOutcome]. */
     public constructor(toolCallId: String, text: String, isError: Boolean = false) : this(
-        toolCallId, text, isError, if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
+        toolCallId, text, isError, derivedOutcome(isError),
     )
 
     /** Returns a copy answering [toolCallId]. */
@@ -51,8 +51,12 @@ public class ToolResult private constructor(
     /** Returns a copy with [text] replaced. */
     public fun withText(text: String): ToolResult = ToolResult(toolCallId, text, isError, outcome)
 
-    /** Returns a copy with [isError] replaced; [outcome] is kept, set it with [withOutcome]. */
-    public fun withIsError(isError: Boolean): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+    /**
+     * Returns a copy with [isError] replaced. An [outcome] derived from the old [isError] (`Completed` or `Failed`)
+     * is derived again from the new one; any other outcome, such as `Unknown` or `Rejected`, is kept.
+     */
+    public fun withIsError(isError: Boolean): ToolResult =
+        ToolResult(toolCallId, text, isError, if (outcome == derivedOutcome(this.isError)) derivedOutcome(isError) else outcome)
 
     /** Returns a copy with [outcome] replaced. */
     public fun withOutcome(outcome: ToolCallOutcome): ToolResult = ToolResult(toolCallId, text, isError, outcome)
@@ -70,11 +74,14 @@ public class ToolResult private constructor(
         "ToolResult(toolCallId=$toolCallId, text=$text, isError=$isError, outcome=$outcome)"
 }
 
+private fun derivedOutcome(isError: Boolean): ToolCallOutcome =
+    if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed
+
 /** A registered tool: schema, write flag, retry policy, and gated handler. */
 public class Tool internal constructor(
-    /** Name of the tool or entry. */
+    /** Name the model calls this tool by. */
     public val name: String,
-    /** Description shown to the model or caller. */
+    /** Description shown to the model. */
     public val description: String,
     /** JSON schema object describing tool arguments. */
     public val parameters: JsonObject,

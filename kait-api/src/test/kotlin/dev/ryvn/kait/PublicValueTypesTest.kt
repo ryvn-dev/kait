@@ -131,7 +131,7 @@ class PublicValueTypesTest {
             variants = mapOf(
                 "toolCallId" to base.withToolCallId("call_2"),
                 "text" to base.withText("other"),
-                "isError" to base.withIsError(true),
+                "isError" to base.withIsError(true).withOutcome(ToolCallOutcome.Completed),
                 "outcome" to base.withOutcome(ToolCallOutcome.Unknown),
             ),
         )
@@ -141,6 +141,18 @@ class PublicValueTypesTest {
     fun `ToolResult derives its outcome from isError`() {
         kotlin.test.assertEquals(ToolCallOutcome.Completed, ToolResult("call_1", "ok").outcome)
         kotlin.test.assertEquals(ToolCallOutcome.Failed, ToolResult("call_1", "boom", isError = true).outcome)
+    }
+
+    @Test
+    fun `ToolResult withIsError derives the outcome unless another outcome was set`() {
+        val ok = ToolResult("call_1", "ok")
+        kotlin.test.assertEquals(ToolCallOutcome.Failed, ok.withIsError(true).outcome)
+        kotlin.test.assertEquals(ToolCallOutcome.Completed, ok.withIsError(true).withIsError(false).outcome)
+        kotlin.test.assertEquals(ToolCallOutcome.Completed, ToolResult("call_1", "boom", isError = true).withIsError(false).outcome)
+        for (kept in listOf(ToolCallOutcome.Unknown, ToolCallOutcome.Rejected, ToolCallOutcome.Cancelled)) {
+            kotlin.test.assertEquals(kept, ok.withOutcome(kept).withIsError(true).outcome)
+            kotlin.test.assertEquals(kept, ok.withOutcome(kept).withIsError(true).withIsError(false).outcome)
+        }
     }
 
     @Test
