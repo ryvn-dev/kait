@@ -1,6 +1,6 @@
-# Kait — Kotlin AI Toolkit
+# Kait: Kotlin AI Toolkit
 
-> Kait (pronounced "kite") — build agents at the speed of thought,
+> Kait (pronounced "kite"): build agents at the speed of thought,
 > in Kotlin. It makes Kotlin feel like it naturally gained AI
 > ability: ordinary Kotlin on top, agent runtime
 > underneath. Use intelligence where uncertainty exists; use
@@ -328,9 +328,9 @@ task-oriented coding-agent skills, capability manifest of absent
 features, labs research implementations. Do not generate code
 using doctor, Nursery, recipes, strategy, skill, or middleware-role
 APIs; they do not exist yet. Product metric: Time to First Correct
-Agent — a hypothesis being measured (booking-agent AX benchmark,
+Agent: a hypothesis being measured (booking-agent AX benchmark,
 five cumulative stages, competitors with full official tooling),
-not a comparative claim. The three philosophies stand — Calm
+not a comparative claim. The three philosophies stand: Calm
 Technology, Agent Experience, thinking-order writing; speed of
 thought and TTFC express and measure them, not replace them.
 Three levels over one capability set:
@@ -344,22 +344,22 @@ roadmap.
 
 ## Links
 
-- README.md — full guide, comparison table, FAQ
-- docs/production.md — retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
-- docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
-- docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
-- docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
-- docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
-- CHANGELOG.md — what the first release adds, by module, and its known limitations
-- DESIGN.md — positioning, principles, milestones
-- examples/live-test — real-endpoint smoke test
-- examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
-- examples/structured-output — invoke<T>() and handling StructuredOutputException
-- examples/fake-model-testing — offline agent tests with FakeModel
-- examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, admin-only cancel writeTool
-- examples/evaluate-then-grow — Labs DAGent evaluate-then-grow concept reproduction, plain Kotlin, fixed-plan baseline tool-call counts
-- examples/plan-and-execute — plain-Kotlin plan-and-execute: typed plan via structured output, executor with an allow-gated writeTool, bounded replan, one withBudget
-- examples/react-chat — local demo only (no login, not for deployment): ReAct chat API + frontend: streaming answer, visible steps, run snapshot, human approval before a write tool
-- benchmarks/README.md — overhead benchmark methodology
-- AGENTS.md — guidance for coding agents working in this repo
-- llms-full.txt — extended machine-readable reference
+- README.md: full guide, comparison table, FAQ
+- docs/production.md: retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
+- docs/durable-steps.md: experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
+- docs/events.md: streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
+- docs/stores.md: experimental conversation and execution stores, versioned compare-and-set
+- docs/ktor-errors.md: KAIT code to HTTP status, error type, and retryable table
+- CHANGELOG.md: what the first release adds, by module, and its known limitations
+- DESIGN.md: positioning, principles, milestones
+- examples/live-test: real-endpoint smoke test
+- examples/ktor-chat: Ktor chat endpoint with a tool and per-user history
+- examples/structured-output: invoke<T>() and handling StructuredOutputException
+- examples/fake-model-testing: offline agent tests with FakeModel
+- examples/ktor-streaming-middleware: SSE endpoint with budget, tool timeout, admin-only cancel writeTool
+- examples/evaluate-then-grow: Labs DAGent evaluate-then-grow concept reproduction, plain Kotlin, fixed-plan baseline tool-call counts
+- examples/plan-and-execute: plain-Kotlin plan-and-execute: typed plan via structured output, executor with an allow-gated writeTool, bounded replan, one withBudget
+- examples/react-chat: local demo only (no login, not for deployment): ReAct chat API + frontend: streaming answer, visible steps, run snapshot, human approval before a write tool
+- benchmarks/README.md: overhead benchmark methodology
+- AGENTS.md: guidance for coding agents working in this repo
+- llms-full.txt: extended machine-readable reference

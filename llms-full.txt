@@ -1,4 +1,4 @@
-# Kait — Kotlin AI Toolkit
+# Kait: Kotlin AI Toolkit
 
 > Kait (pronounced "kite") is a lightweight, Kotlin-native agent
 > toolkit for JVM backends, designed for developers and coding
@@ -243,9 +243,9 @@ features, labs research implementations. Do not generate code
 using doctor, Nursery, recipes, strategy, skill, or middleware-role
 APIs; they do not exist yet. Positioning: build agents at the
 speed of thought, in Kotlin. Product metric: Time to First Correct
-Agent — a hypothesis being measured (booking-agent AX benchmark,
+Agent: a hypothesis being measured (booking-agent AX benchmark,
 five cumulative stages, competitors with full official tooling),
-not a comparative claim. The three philosophies stand — Calm
+not a comparative claim. The three philosophies stand: Calm
 Technology, Agent Experience, thinking-order writing; speed of
 thought and TTFC express and measure them, not replace them.
 Three levels over one capability set:
@@ -260,24 +260,24 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 
 ## Links
 
-- README.md — full guide, comparison table, FAQ
-- docs/production.md — retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
-- docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
-- docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
-- docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
-- docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
-- CHANGELOG.md — what the first release adds, by module, and its known limitations
-- DESIGN.md — positioning, principles, milestones
-- examples/live-test — real-endpoint smoke test
-- examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
-- examples/structured-output — invoke<T>() and handling StructuredOutputException
-- examples/fake-model-testing — offline agent tests with FakeModel
-- examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, admin-only cancel writeTool
-- examples/plan-and-execute — plain-Kotlin plan-and-execute: typed plan via structured output, executor with an allow-gated writeTool, bounded replan, one withBudget
-- examples/react-chat — local demo only (no login, not for deployment): ReAct chat API + frontend: streaming answer, visible steps, run snapshot, human approval before a write tool
-- benchmarks/README.md — overhead benchmark methodology
-- AGENTS.md — guidance for coding agents working in this repo
-- llms-full.txt — extended machine-readable reference
+- README.md: full guide, comparison table, FAQ
+- docs/production.md: retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
+- docs/durable-steps.md: experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
+- docs/events.md: streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
+- docs/stores.md: experimental conversation and execution stores, versioned compare-and-set
+- docs/ktor-errors.md: KAIT code to HTTP status, error type, and retryable table
+- CHANGELOG.md: what the first release adds, by module, and its known limitations
+- DESIGN.md: positioning, principles, milestones
+- examples/live-test: real-endpoint smoke test
+- examples/ktor-chat: Ktor chat endpoint with a tool and per-user history
+- examples/structured-output: invoke<T>() and handling StructuredOutputException
+- examples/fake-model-testing: offline agent tests with FakeModel
+- examples/ktor-streaming-middleware: SSE endpoint with budget, tool timeout, admin-only cancel writeTool
+- examples/plan-and-execute: plain-Kotlin plan-and-execute: typed plan via structured output, executor with an allow-gated writeTool, bounded replan, one withBudget
+- examples/react-chat: local demo only (no login, not for deployment): ReAct chat API + frontend: streaming answer, visible steps, run snapshot, human approval before a write tool
+- benchmarks/README.md: overhead benchmark methodology
+- AGENTS.md: guidance for coding agents working in this repo
+- llms-full.txt: extended machine-readable reference
 
 ## Extended reference
 
@@ -512,7 +512,7 @@ is keyed by principal plus session and two users sending the same id
 cannot join each other's history. The experimental
 conversationIdFor(userId, sessionId) from kait-ktor is one way.
 createAgent { } without a type argument yields SimpleAgent
-(Agent<Unit>) with invoke(message, conversationId) — no context ceremony.
+(Agent<Unit>) with invoke(message, conversationId): no context ceremony.
 
 ### Structured output
 
@@ -594,7 +594,7 @@ Failed record means the block threw or someone recorded a failure;
 Kait never claims the effect did not happen); a
 step left started has an unknown outcome and throws
 ExecutionConflictException (KAIT-E126, StepOutcomeUnknown) instead of
-running again — reconcile with the other system, then record the
+running again: reconcile with the other system, then record the
 outcome with completeStep({"v":1,"result":<value as the serializer
 encodes it>}) or failStep({"v":1,"type":...,"message":...}); never
 retry it under a new step id or version. A Started step may belong to
