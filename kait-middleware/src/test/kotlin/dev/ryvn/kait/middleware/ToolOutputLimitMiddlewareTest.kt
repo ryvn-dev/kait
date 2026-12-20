@@ -357,6 +357,78 @@ class ToolOutputLimitMiddlewareTest {
     }
 
     @Test
+    fun `read and write over the limit side by side keep their own model-visible text in both modes`() = runTest {
+        for (mode in ToolOutputOverflow.entries) {
+            val model = FakeModel { request ->
+                if (request.messages.none { it is Message.ToolOutput }) {
+                    ModelResponse(
+                        Message.Assistant(
+                            "",
+                            listOf(
+                                ToolCall("call_read", "lookup", city),
+                                ToolCall("call_write", "pay", city),
+                            ),
+                        ),
+                        Usage(1, 1),
+                        FinishReason.ToolCalls,
+                    )
+                } else {
+                    ModelResponse(Message.Assistant("Done."), Usage(1, 1))
+                }
+            }
+            var writes = 0
+            val events = createAgent {
+                this.model = model
+                tools {
+                    readTool<CityInput>("lookup", "Lookup") { "r".repeat(30) }
+                    writeTool<CityInput>(
+                        "pay", "Pay",
+                        allow = { _, _ -> ToolDecision.Allow },
+                        idempotencyKey = { input, _ -> "pay:${input.city}" },
+                    ) { _, _, _ ->
+                        writes++
+                        "p".repeat(30)
+                    }
+                }
+                middleware { use(toolOutputLimitMiddleware(10, onOverflow = mode)) }
+            }.stream("go").toList()
+
+            val readText = if (mode == ToolOutputOverflow.Truncate) {
+                truncated("r".repeat(10), 30)
+            } else {
+                "Error: tool 'lookup' returned 30 characters, over the limit of 10. " +
+                    "Call it again with a narrower request."
+            }
+            val writeText = if (mode == ToolOutputOverflow.Truncate) {
+                "p".repeat(10) + "\n\n[Output truncated: the write completed; its output has 30 characters " +
+                    "and only the first 10 are shown. Do not call it again to see the rest.]"
+            } else {
+                "Tool 'pay' completed its write, but its output of 30 characters is over the " +
+                    "limit of 10 and is not shown. Do not call it again to see the output."
+            }
+            assertEquals(
+                listOf(
+                    Message.ToolOutput("call_read", readText, isError = mode == ToolOutputOverflow.ErrorResult, toolName = "lookup"),
+                    Message.ToolOutput("call_write", writeText, isError = false, toolName = "pay"),
+                ),
+                model.requests.last().messages.filterIsInstance<Message.ToolOutput>(),
+                "$mode",
+            )
+            val finished = events.filterIsInstance<AgentEvent.ToolFinished>()
+            assertEquals(listOf("lookup", "pay"), finished.map { it.name }, "$mode")
+            assertEquals(
+                listOf(
+                    if (mode == ToolOutputOverflow.ErrorResult) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
+                    ToolCallOutcome.Completed,
+                ),
+                finished.map { it.outcome },
+                "$mode",
+            )
+            assertEquals(1, writes, "$mode")
+        }
+    }
+
+    @Test
     fun `construction fails for non-positive limits`() {
         assertFailsWith<IllegalArgumentException> { toolOutputLimitMiddleware<Unit>(0) }
         assertFailsWith<IllegalArgumentException> { toolOutputLimitMiddleware<Unit>(-5) }
