@@ -260,7 +260,8 @@ public class ToolCallRequest private constructor(
     /**
      * Kait-assigned operation identity `runId:step:index`, stable on replay; `runId:<step id>@<version>:step:index`
      * for a run scope tool call inside a durable step; inside a child scope its run id is the root scope's, not
-     * [runId]. Empty outside a run.
+     * [runId]. '%', ':' and '@' in a run or step id are written `%25`, `%3A` and `%40`, so two operations never
+     * share one. Empty outside a run.
      */
     public val operationId: String,
 ) {

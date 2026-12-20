@@ -190,7 +190,8 @@ suspend fun main() {
   `RepeatIsNewWrite` the key is the
   operation id `runId:step:index` (model step and position in it,
   from 0; `runId:<step id>@<version>:step:index` inside the
-  experimental `durableStep`) and changes on a rerun under a new run id. `invoke` and
+  experimental `durableStep`; `%`, `:` and `@` in an id are written
+  `%25`, `%3A` and `%40`) and changes on a rerun under a new run id. `invoke` and
   `stream` mint a new run id on every call, so a client retry gets a
   new key; a run id reused for another turn
   (the experimental `stream(..., runId)`) gives two different writes one key. An

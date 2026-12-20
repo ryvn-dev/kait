@@ -8,6 +8,32 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- Two different tool operations no longer share an operation id, and
+  so no longer share the idempotency key of a write declared with
+  `RepeatIsNewWrite` or the call id and key of `callAfterApproval`.
+  The parts were joined with `:` and `@` as they were: run `a:b` with
+  approval step `c` and run `a` with step `b:c` both got `a:b:c@1`,
+  and a write in durable step `z` of run `x:y` and one in step `y:z`
+  of run `x` both got `x:y:z@1:1:0`, so a system that deduplicates on
+  Kait's key could answer the second write with the first one's
+  result. Every run id, step id and call id in an operation id now has
+  `%`, `:` and `@` written as `%25`, `%3A` and `%40` (`a%3Ab:c@1` and
+  `a:b%3Ac@1`). The same applies to the `runId:callId` fallback of
+  `ToolCallRequest.idempotencyKey` and to the key of the experimental
+  `asUnmanagedPort`. What a downstream system that deduplicates on
+  Kait's key sees: ids without those three characters, such as the
+  random run ids `invoke`, `stream` and `runScope` mint, give exactly
+  the keys 0.1.0-alpha.1 gave; a key built from an id that contains
+  one of them changes, so a write retried across the upgrade under
+  such an id (a `stream(..., runId)` turn retried, a plain run scope
+  or `asUnmanagedPort` call replayed under the same run id) reaches
+  that system as a new write. Give such a write a key function, or let
+  runs in flight finish before upgrading. Records written by
+  0.1.0-alpha.1 stay readable: steps are found by step id and version,
+  a recorded `durableStep` or `callAfterApproval` still never runs
+  again, and a recorded intent keeps the `idempotencyKey` it was
+  written with, so reconcile a step left started by that key.
+
 - Experimental `InMemoryConversationStore` no longer reuses a version
   after it evicts a conversation. It now shares the version rule of
   `InMemoryCheckpointer`: one counter per store, never reused, so a

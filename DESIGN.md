@@ -703,7 +703,11 @@ such a reuse, so its tool port refuses a `RepeatIsNewWrite` write
 outside `durableStep` (KAIT-E218). Inside `durableStep` the
 operation id is `runId:<step id>@<version>:step:index`, so another
 step or a new version never shares it; the step's record, not that
-key, keeps a completed step from running again.
+key, keeps a completed step from running again. An approval call's id
+and key is `runId:<id>@<version>`. In every form, `%`, `:` and `@` in
+a run id, step id or call id are written `%25`, `%3A` and `%40`, so
+the encoding is injective: two different operations never share an
+operation id, and ids without those characters appear unchanged.
 
 Streaming rules: (1) tokens of one response arrive in provider
 order; (2) `ToolStarted` events of a step are emitted in declaration

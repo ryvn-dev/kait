@@ -499,7 +499,9 @@ is always handed to the handler as its third parameter, so your repository
 can deduplicate retries of the same logical write. Under
 `idempotencyKey = RepeatIsNewWrite` the key is the operation id
 `runId:step:index`: the run id, the model step (from 0) and the
-call's position in that step (from 0). Core does
+call's position in that step (from 0); `%`, `:` and `@` in the run
+id are written `%25`, `%3A` and `%40`, so two runs never share a
+key. Core does
 not dedupe execution itself. Each `invoke` and `stream` mints a new
 run id, so under `RepeatIsNewWrite` a retried turn gets a new key
 and the write happens again; reusing one run id makes those keys

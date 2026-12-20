@@ -138,7 +138,8 @@ public interface ModelPort {
  * The caller names each call: the result answers [ToolCall.id], and the operation id
  * `runId:step:index` (a write's idempotency key under [RepeatIsNewWrite]) comes from the
  * caller's step and index, so a replayed run repeats it; a run scope's port names a call inside
- * a durable step `runId:<step id>@<version>:step:index`. Ports mint no ids.
+ * a durable step `runId:<step id>@<version>:step:index`. '%', ':' and '@' in an id are written
+ * `%25`, `%3A` and `%40`. Ports mint no ids.
  * [Tool] and [ToolAdmission] constructors stay internal: a port over another framework's tools
  * registers each one with [ToolsBuilder.externalTool] and calls [Tool.admit] before running it.
  */

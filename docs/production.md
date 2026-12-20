@@ -167,7 +167,8 @@ Lower-level types a reusable middleware may meet:
 - `ToolCallRequest` (`call`, `tool`, `runId`, `name`, `arguments`,
   `declaredIdempotencyKey`, `operationId`, `idempotencyKey`) is what
   `wrapToolCall` receives. `operationId` is Kait-assigned
-  (`runId:step:index`) and is the `idempotencyKey` when the tool is
+  (`runId:step:index`, with `%`, `:` and `@` in the run id written
+  `%25`, `%3A` and `%40`) and is the `idempotencyKey` when the tool is
   declared with `RepeatIsNewWrite`. It is the same on a later attempt only when the
   run id is: in an experimental run scope opened with your run id, or
   an experimental `stream(..., runId)` given one. `invoke` and `stream` without a run id mint a new run id
