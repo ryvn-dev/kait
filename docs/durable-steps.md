@@ -222,9 +222,11 @@ the new code does not run for that run.
     meters live in memory, so a run split across a restart can spend
     up to the budget in each process;
   - model calls run again and are billed again;
-  - a plain `tools.call(...)` runs again, under the same default key
-    `<run id>:<step>:<index>`, and two processes running one scope
-    both run it (see
+  - a plain `tools.call(...)` runs again, and two processes running
+    one scope both run it; a write with no declared key is refused
+    there outside a durable step (KAIT-E218), since its default key
+    `<run id>:<step>:<index>` could name a different write after a
+    restart, so it runs again only under its declared key (see
     [When a write can run twice](production.md#when-a-write-can-run-twice)).
 - The in-memory execution store loses everything on restart. Use
   the JDBC store for anything that must actually survive one; it is

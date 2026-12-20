@@ -171,7 +171,14 @@ store or runtime can be written against it alone.
   KAIT-E132 and leaves the step started; a recorded result
   `durableStep` cannot read fails with KAIT-E132 instead of running
   the step again; docs/durable-steps.md shows the payloads to record
-  when reconciling a step by hand.
+  when reconciling a step by hand. Its tool port refuses a write tool
+  with no declared idempotency key outside `durableStep` with
+  `KaitConfigurationException` KAIT-E218 before the tool runs: a
+  resumed run could otherwise give a different write the old write's
+  `runId:step:index` key, and a system that drops repeated keys would
+  answer it with the old write's result. Declare `idempotencyKey` or
+  call the write inside `durableStep`; a scope without a store keeps
+  the default key.
 - Experimental stores and run observation: `ConversationStore`
   (compare-and-set saves); `ExecutionStore` (run snapshots, step
   records and approvals, written with compare-and-set so a stale view
@@ -318,6 +325,11 @@ main ones:
 - Child run scopes key tool calls by the root scope's operation ids
   (`runId:step:index`), so two child scopes that name the same step
   and index repeat one call under one idempotency key.
+- Inside `durableStep` a write with no declared key keeps the default
+  key `runId:step:index`, so a step rerun under a new version, or
+  another step at the same step and index, reuses an earlier write's
+  key; a declared key is passed on unchanged, so one not derived from
+  the write's arguments can name two different writes after a restart.
 - A `ToolResult` with outcome `Unknown` that a `durableStep` block
   returns (from `tools.call`, say) is recorded as the step's
   completed value; check `ToolResult.outcome` in the block and throw

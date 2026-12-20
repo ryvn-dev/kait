@@ -47,9 +47,17 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   resume; Kait throws KAIT-E126 instead of guessing, and the
   application asks the other system with the idempotency key.
   Nothing else in a run scope is recorded: after a restart a plain
-  `tools.call(...)` runs again with the same key, model calls run
-  and are billed again, and the budget starts from zero
-  (`TwoProcessTest`, [durable-steps.md](durable-steps.md)).
+  `tools.call(...)` of a write with a declared key runs again with
+  that key, model calls run and are billed again, and the budget
+  starts from zero (`TwoProcessTest`, [durable-steps.md](durable-steps.md)).
+- A store-backed run scope refuses a write with no declared key
+  through its tool port outside `durableStep` (KAIT-E218), because a
+  resumed run could give a different write the old write's
+  `runId:step:index` key. Inside `durableStep` that key is kept, so a
+  step rerun under a new version, or another step at the same step
+  and index, reuses an earlier write's key; a declared key is passed
+  on unchanged, so one not derived from the write's arguments can
+  name two writes (`ResumedOperationIdTest`).
 - A write tool can run more than once: when the model calls it again
   after an unknown outcome, under a transient retry policy, when a
   client retries a failed turn, in two concurrent turns, and in the

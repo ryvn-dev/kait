@@ -162,7 +162,9 @@ suspend fun main() {
   from 0) and changes on a rerun under a new run id. `invoke` and
   `stream` mint a new run id on every call, so a client retry gets a
   new default key; a run id reused for another turn
-  (`stream(..., runId)`) gives two different writes one key. Declare a
+  (`stream(..., runId)`) gives two different writes one key. A
+  store-backed run scope refuses a write with no declared key outside
+  `durableStep` (KAIT-E218). Declare a
   key from the business intent. See docs/production.md, "When a write
   can run twice".
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
@@ -544,7 +546,12 @@ version has no record and runs again. It does not make the external
 call idempotent, resume arbitrary Kotlin code, or finish the run.
 Only durable steps and approval calls are recorded: after a restart a
 plain tools.call runs again with the same key, model calls run and are
-billed again, and the budget starts from zero; a result field equal to
+billed again, and the budget starts from zero; a store-backed scope's
+tool port refuses a write tool with no declared idempotencyKey outside
+durableStep (KAIT-E218), because a resumed run could give a different
+write the old runId:step:index key: declare idempotencyKey on the
+write tool or call it inside durableStep, where the default key stays
+and a step rerun under a new version reuses an earlier write's key; a result field equal to
 its default is not stored, so a changed default changes a replayed
 value (use @EncodeDefault or bump the version). A run scope is one
 run for the agent's middleware: beforeAgent and afterAgent run once

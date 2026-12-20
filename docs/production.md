@@ -604,7 +604,7 @@ A write tool runs more than once in these cases:
 | The tool has `retry = ToolRetryPolicy.Transient(...)` | the handler, up to `maxAttempts` times within one call (`UnknownWriteOutcomeTest`) | none: a write tool with a retry policy must declare a key (KAIT-E209) | the same on every attempt |
 | A client retries a turn that failed after the write: a provider error, a timeout, or a crash before the turn's history was saved (history is saved at turn end) | the whole turn | new: `invoke`, and `stream` without a run id, mint a new run id on every call | the same, when derived from the same input |
 | Two turns on one conversation run at once | both turns, and both writes take effect; one history save fails with KAIT-E124 and that turn's messages are not saved (`SqliteConcurrentConversationTurnsTest`) | different: two run ids | the same, when the inputs match |
-| A plain `tools.call(...)` in a store-backed run scope, after a restart or from two processes running the same run id (`TwoProcessTest`); also calling it again with the same step and index in one scope | the call: nothing about it is recorded | the same: the run id is yours, so `<run id>:<step>:<index>` repeats | the same |
+| A plain `tools.call(...)` in a run scope, after a restart or from two processes running the same store run id (`TwoProcessTest`); also calling it again with the same step and index in one scope | the call: nothing about it is recorded | refused before it runs (KAIT-E218) when the scope has an execution store and the call is outside `durableStep`; otherwise the same, since the run id is yours and `<run id>:<step>:<index>` repeats | the same |
 
 When the key changes, a system that drops repeated keys cannot tell
 the repeat from a new write. Give a write tool a key derived from the
@@ -620,6 +620,24 @@ write or returns the first one's result. Pass a new run id for each
 turn. Two child scopes of one run scope that name the same step and
 index also share one key, because a child keeps the root scope's
 operation ids.
+
+A resumed run scope can name a different write at a step and index an
+earlier process already used, because the strategy, or the model
+behind it, decides again. Under the default key the new write gets
+the old write's `<run id>:<step>:<index>`, a system that drops
+repeated keys answers it with the old write's result, and the run
+reports success for a write that never happened. Within one process
+Kait refuses that reuse (KAIT-E215), but it keeps nothing about it in
+the store. So a run scope opened with an execution store refuses a
+write tool with no declared key, called through its tool port outside
+`durableStep`, before the tool runs: `KaitConfigurationException`
+KAIT-E218. Declare `idempotencyKey` on the write tool or call it
+inside `durableStep`. Two collisions remain (`ResumedOperationIdTest`):
+inside `durableStep` the default key is still the operation id, so a
+step rerun under a new version, or another step at the same step and
+index, reuses an earlier write's key; and a declared key is passed on
+as it is, so one not derived from the write's arguments collides the
+same way. A scope without a store keeps the default key.
 
 Only `durableStep` and `callAfterApproval` refuse to run work again.
 They record the intent in the execution store before the effect, and

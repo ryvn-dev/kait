@@ -331,6 +331,7 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
   | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, or two tools with one name (at registration or build); nothing built (`KaitConfigurationException`) |
   | KAIT-E217 | `createSchema()` of a JDBC store found a table without the columns this version reads and writes, or a schema marker with another version; nothing created (`KaitConfigurationException`, kait-store-jdbc, experimental) |
+  | KAIT-E218 | Write tool with no declared idempotency key called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, declare `idempotencyKey` or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
@@ -654,7 +655,8 @@ Within one run a write runs again when the model calls it again
 after an unknown outcome, and up to `maxAttempts` times under
 `ToolRetryPolicy.Transient`. Across runs it runs again when a client
 retries a turn, when two turns run at once, and when a run scope's
-plain tool call is resumed or run by two processes
+plain call of a write with a declared key is resumed or run by two
+processes
 (docs/production.md, "When a write can run twice"). Only
 `durableStep` and `callAfterApproval` refuse to re-run recorded
 work. Core does not dedupe execution itself. The exact idempotency
@@ -672,7 +674,10 @@ declared key the default is the operation id `runId:step:index`: it
 names one call position within one run, so a run resumed under the
 same run id repeats it, a new run id changes it, so it dedupes
 nothing across runs, and a run id reused for different work gives
-two different writes one key.
+two different writes one key. A resumed store-backed run scope is
+such a reuse, so its tool port refuses a write with no declared key
+outside `durableStep` (KAIT-E218); inside `durableStep` the default
+key stays, and a rerun under a new version reuses it.
 
 Streaming rules: (1) tokens of one response arrive in provider
 order; (2) `ToolStarted` for every call of a step is emitted in
@@ -796,7 +801,10 @@ Nothing records a port call, so a replayed run scope runs it again
 under that key.
 Within one run scope an operation id names one call: repeating the
 same tool with the same arguments reuses it, and using it for another
-tool or other arguments fails with KAIT-E215 before anything runs. The
+tool or other arguments fails with KAIT-E215 before anything runs. That
+check is in memory, so with an execution store a write with no
+declared key is refused outside `durableStep` (KAIT-E218): a resumed
+run could name another write at the same step and index. The
 scope's tool port returns denials, failures and unknown outcomes as
 error results whatever `throwOnToolError` says; configuration errors,
 call limits and cancellation throw. A
