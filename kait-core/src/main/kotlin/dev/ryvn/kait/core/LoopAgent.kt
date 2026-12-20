@@ -298,7 +298,7 @@ internal class LoopAgent<C>(
         val coroutines = ScopeCoroutines(id)
         val scope = LoopRunScope<C>(
             runId = id,
-            model = managedModelPort(coroutines) { portRequest ->
+            model = managedModelPort(coroutines) { portRequest, chunks ->
                 for (budget in budgets) budget.checkBudget(scopeUsage())
                 val messages = portRequest.messages
                 val request = ModelRequest(
@@ -311,13 +311,22 @@ internal class LoopAgent<C>(
                     .withTools(portRequest.tools)
                     .withStep(step.getAndIncrement())
                     .withTemperature(portRequest.temperature ?: temperature)
-                val (response, providerUsage) = callModel(request, context, emit = null) { sent ->
+                val tokens: (suspend (AgentEvent) -> Unit)? = chunks?.let { send ->
+                    { event -> if (event is AgentEvent.Token) send(ModelChunk(textDelta = event.text)) }
+                }
+                val (response, providerUsage) = callModel(request, context, emit = tokens) { sent ->
                     val shown = sent.tools.map { it.name }.toSet()
                     offered.merge(request.step, shown) { current, next -> current intersect next }
                 }
                 usage.updateAndGet { it + (providerUsage ?: response.usage ?: Usage()) }
                 if (response.message.toolCalls.isNotEmpty()) {
                     for (budget in budgets) budget.checkBudget(scopeUsage())
+                }
+                if (chunks != null) {
+                    if (streamOnlyAcceptedText && response.message.text.isNotEmpty()) {
+                        chunks(ModelChunk(textDelta = response.message.text))
+                    }
+                    chunks(finalChunk(response))
                 }
                 response
             },
@@ -1621,18 +1630,53 @@ private fun recordedMessage(error: JsonElement): String =
         ?: (error as? JsonPrimitive)?.contentOrNull
         ?: error.toString()
 
+/**
+ * The run scope's model port: [call] sends one request; given a chunk sink it streams, sending text as it arrives
+ * and then one last chunk with the call's tool calls, usage, finish reason and refusal. A failure is thrown to the
+ * collector after every chunk sent before it, so text streamed before a dropped connection is not lost.
+ */
 @OptIn(ExperimentalKaitApi::class)
 private fun managedModelPort(
     coroutines: ScopeCoroutines,
-    send: suspend (ModelPortRequest) -> ModelResponse,
+    call: suspend (ModelPortRequest, (suspend (ModelChunk) -> Unit)?) -> ModelResponse,
 ): ModelPort =
     object : ModelPort {
         override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Managed
         override suspend fun complete(request: ModelPortRequest): ModelResponse {
             coroutines.check("model port", "the model was not called")
-            return send(request)
+            return call(request, null)
+        }
+
+        override fun stream(request: ModelPortRequest): Flow<ModelChunk> = flow {
+            coroutines.check("model port", "the model was not called")
+            coroutineScope {
+                val chunks = Channel<ModelChunk>(Channel.BUFFERED)
+                val failure = AtomicReference<Throwable?>()
+                val producer = launch {
+                    try {
+                        call(request) { chunk -> chunks.send(chunk) }
+                    } catch (e: Throwable) {
+                        failure.set(e)
+                    } finally {
+                        chunks.close()
+                    }
+                }
+                try {
+                    for (chunk in chunks) emit(chunk)
+                } catch (e: Throwable) {
+                    producer.cancel()
+                    throw e
+                }
+                producer.join()
+                failure.get()?.let { throw it }
+            }
         }
     }
+
+/** The last chunk of a streamed port call: everything the call returned except the text already streamed. */
+private fun finalChunk(response: ModelResponse): ModelChunk =
+    ModelChunk(toolCalls = response.message.toolCalls, usage = response.usage, finishReason = response.finishReason)
+        .withRefusalDelta(response.refusal)
 
 @OptIn(ExperimentalKaitApi::class)
 private fun managedToolPort(

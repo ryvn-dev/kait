@@ -6,6 +6,7 @@ import ai.koog.http.client.KoogHttpClientException
 import ai.koog.prompt.executor.clients.LLMClientException
 import ai.koog.prompt.message.MessagePart
 import ai.koog.prompt.params.LLMParams
+import ai.koog.prompt.streaming.StreamFrame
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
@@ -22,6 +23,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -41,6 +45,91 @@ private suspend fun ModelPort.ask(prompt: String): ModelResponse = complete(Mode
 private suspend fun ModelPort.send(messages: List<Message>): ModelResponse = complete(ModelPortRequest(messages))
 
 class KoogModelPortTest {
+    @Test
+    fun streamSendsTextDeltasAsTheyArriveAndEndsWithToolCallsUsageAndFinishReason() = runTest {
+        val executor = ScriptedPromptExecutor().streaming(
+            flowOf(
+                StreamFrame.TextDelta("Checking"),
+                StreamFrame.TextDelta(" weather"),
+                StreamFrame.TextComplete("Checking weather"),
+                StreamFrame.ToolCallComplete("call-1", "weather", """{"city":"Taipei"}"""),
+                StreamFrame.ToolCallComplete(null, "weather", """{"city":"Tainan"}"""),
+                StreamFrame.End("tool_calls", meta(12, 3)),
+            ),
+        )
+        val port = KoogModelPort(executor, testModel, params = LLMParams(temperature = 0.2))
+        val spec = ToolSpec("weather", "Current weather for a city", buildJsonObject { put("type", "object") })
+
+        val chunks = port.stream(ModelPortRequest(listOf(Message.User("Hi"))).withTools(listOf(spec)).withTemperature(0.7)).toList()
+
+        assertEquals(listOf("Checking", " weather", ""), chunks.map { it.textDelta })
+        val last = chunks.last()
+        assertEquals(
+            listOf(
+                ToolCall("call-1", "weather", buildJsonObject { put("city", "Taipei") }),
+                ToolCall("koog-call-1", "weather", buildJsonObject { put("city", "Tainan") }),
+            ),
+            last.toolCalls,
+        )
+        assertEquals(Usage(12, 3), last.usage)
+        assertEquals(FinishReason.ToolCalls, last.finishReason)
+        assertTrue(chunks.dropLast(1).all { it.toolCalls.isEmpty() && it.usage == null && it.finishReason == null })
+        assertTrue(executor.calls.isEmpty())
+        val sent = executor.streamCalls.single()
+        assertEquals(listOf("weather"), sent.tools.map { it.name })
+        assertEquals(0.7, sent.prompt.params.temperature)
+    }
+
+    @Test
+    fun streamSendsTextThatArrivesOnlyAsACompleteFrame() = runTest {
+        val executor = ScriptedPromptExecutor().streaming(
+            flowOf(StreamFrame.TextComplete("Hello."), StreamFrame.End("stop")),
+        )
+
+        val chunks = KoogModelPort(executor, testModel).stream(ModelPortRequest(listOf(Message.User("Hi")))).toList()
+
+        assertEquals(listOf("Hello.", ""), chunks.map { it.textDelta })
+        assertEquals(FinishReason.Stop, chunks.last().finishReason)
+        assertNull(chunks.last().usage)
+    }
+
+    @Test
+    fun aKoogStreamFailureIsATypedKaitErrorAfterTheTextSentBeforeIt() = runTest {
+        val serverError = LLMClientException("OpenAI", "Bad gateway", KoogHttpClientException("OpenAI", 502, "{}"))
+        val executor = ScriptedPromptExecutor().streaming(
+            flow {
+                emit(StreamFrame.TextDelta("par"))
+                throw serverError
+            },
+        )
+        val received = mutableListOf<String>()
+
+        val error = assertFailsWith<ProviderException> {
+            KoogModelPort(executor, testModel).stream(ModelPortRequest(listOf(Message.User("Hi")))).collect {
+                received += it.textDelta
+            }
+        }
+
+        assertEquals(listOf("par"), received)
+        assertEquals(502, error.statusCode)
+        assertSame(serverError, error.cause)
+    }
+
+    @Test
+    fun aCollectorFailureIsNotWrappedAsAProviderFailure() = runTest {
+        val executor = ScriptedPromptExecutor().streaming(
+            flowOf(StreamFrame.TextDelta("a"), StreamFrame.End("stop")),
+        )
+
+        val error = assertFailsWith<IllegalStateException> {
+            KoogModelPort(executor, testModel).stream(ModelPortRequest(listOf(Message.User("Hi")))).collect {
+                error("collector gave up")
+            }
+        }
+
+        assertEquals("collector gave up", error.message)
+    }
+
     @Test
     fun textReplyMapsTextUsageAndFinishReason() = runTest {
         val executor = ScriptedPromptExecutor(

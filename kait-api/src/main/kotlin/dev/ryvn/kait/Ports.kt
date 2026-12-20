@@ -6,6 +6,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
@@ -111,6 +114,21 @@ public interface ModelPort {
 
     /** One model call offering exactly [ModelPortRequest.tools]. */
     public suspend fun complete(request: ModelPortRequest): ModelResponse
+
+    /**
+     * One streamed model call offering exactly [ModelPortRequest.tools], as a cold flow: each collection is a new
+     * model call, so collecting twice calls the model twice. Chunks follow [ChatModel.stream]: text arrives as
+     * [ModelChunk.textDelta]s and the last chunk that carries tool calls carries all of them. The default calls
+     * [complete] once per collection and emits one chunk with the whole reply, so a port that cannot stream still
+     * answers; a chunk has no field for [Message.Assistant.parts], so that chunk drops them.
+     */
+    public fun stream(request: ModelPortRequest): Flow<ModelChunk> = flow {
+        val response = complete(request)
+        emit(
+            ModelChunk(response.message.text, response.message.toolCalls, response.usage, response.finishReason)
+                .withRefusalDelta(response.refusal),
+        )
+    }
 }
 
 /**
@@ -167,8 +185,8 @@ public class InterruptedWriteRecorder(
 }
 
 /**
- * Experimental: plain Kotlin model port with no run; each call sends the next step number, and
- * [temperature] when the request sets none.
+ * Experimental: plain Kotlin model port with no run; each call, and each collection of [ModelPort.stream], sends
+ * the next step number, and [temperature] when the request sets none. Its stream is [ChatModel.stream] unchanged.
  */
 @ExperimentalKaitApi
 public fun ChatModel.asUnmanagedPort(temperature: Double? = null): ModelPort =
@@ -193,13 +211,17 @@ private class UnmanagedModelPort(
 
     override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Unmanaged
 
-    override suspend fun complete(request: ModelPortRequest): ModelResponse =
-        model.complete(
-            ModelRequest(model = model, messages = request.messages)
-                .withTools(request.tools)
-                .withStep(step.getAndIncrement())
-                .withTemperature(request.temperature ?: temperature),
-        )
+    override suspend fun complete(request: ModelPortRequest): ModelResponse = model.complete(modelRequest(request))
+
+    override fun stream(request: ModelPortRequest): Flow<ModelChunk> = flow {
+        emitAll(model.stream(modelRequest(request)))
+    }
+
+    private fun modelRequest(request: ModelPortRequest): ModelRequest =
+        ModelRequest(model = model, messages = request.messages)
+            .withTools(request.tools)
+            .withStep(step.getAndIncrement())
+            .withTemperature(request.temperature ?: temperature)
 }
 
 private class UnmanagedToolPort(

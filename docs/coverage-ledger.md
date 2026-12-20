@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store contract | `kait-test/src/test` | 58 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 82 |
 
-Sections B, C and D share `kait-core/src/test` (509 tests)
+Sections B, C and D share `kait-core/src/test` (541 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 50 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1148 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1185 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -56,7 +56,13 @@ behaviour coverage, not scenario closure.
   settings with KAIT-E216; stamping never mutates a shared event;
   hooks and `reask` cannot resurrect rejected text into history;
   structured repair never re-executes tools; cancelling a stream
-  cancels the model call and running tools.
+  cancels the model call and running tools. A run scope's streamed
+  model port call goes through the same wrap chain, budget checks,
+  deadline, `modelCallTimeout` and attempt cap, is not retried after
+  its first token, keeps the text sent before a failure, makes a new
+  model call at the next step on each collection, and is cancelled
+  with its collector; a port that only completes streams its whole
+  reply as one chunk.
 - C: denials never execute; malformed tool arguments never execute;
   writes run serially unless declared parallel; a started write whose
   outcome is unknown is reported as unknown, never as rolled back;

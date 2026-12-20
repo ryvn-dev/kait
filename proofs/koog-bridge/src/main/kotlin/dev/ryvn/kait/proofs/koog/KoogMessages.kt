@@ -83,7 +83,7 @@ internal object KoogMessages {
         return if (status == 429) RateLimitException(message = message, cause = error) else ProviderException(status, message, error)
     }
 
-    private fun toolCall(index: Int, call: MessagePart.Tool.Call): ToolCall {
+    fun toolCall(index: Int, call: MessagePart.Tool.Call): ToolCall {
         val id = call.id ?: "koog-call-$index"
         return try {
             ToolCall(id, call.tool, json.parseToJsonElement(call.args).jsonObject)
@@ -92,13 +92,13 @@ internal object KoogMessages {
         }
     }
 
-    private fun usageOf(meta: ResponseMetaInfo): Usage? {
+    fun usageOf(meta: ResponseMetaInfo): Usage? {
         val input = meta.inputTokensCount ?: return null
         val output = meta.outputTokensCount ?: return null
         return Usage(input, output)
     }
 
-    private fun finishReasonOf(raw: String?): FinishReason = when (raw?.lowercase()) {
+    fun finishReasonOf(raw: String?): FinishReason = when (raw?.lowercase()) {
         "stop", "end_turn", "stop_sequence" -> FinishReason.Stop
         "tool_calls", "tool_use", "function_call" -> FinishReason.ToolCalls
         "length", "max_tokens" -> FinishReason.Length

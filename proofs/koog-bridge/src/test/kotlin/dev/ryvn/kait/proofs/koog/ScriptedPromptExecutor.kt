@@ -18,12 +18,19 @@ val testModel: LLModel = LLModel(LLMProvider.OpenAI, "scripted-model")
 /** One `execute` call the bridge made. */
 class ExecuteCall(val prompt: Prompt, val model: LLModel, val tools: List<ToolDescriptor>)
 
-/** Offline Koog executor: answers each `execute` with the next scripted step and records what it was sent. */
+/**
+ * Offline Koog executor: answers each `execute` with the next scripted step, and each `executeStreaming` with the
+ * next scripted frame flow, and records what it was sent.
+ */
 class ScriptedPromptExecutor(vararg steps: suspend (Prompt) -> Message.Assistant) : PromptExecutorAPI {
     private val remaining = ArrayDeque(steps.toList())
+    private val streams = ArrayDeque<Flow<StreamFrame>>()
     val calls: MutableList<ExecuteCall> = mutableListOf()
-    var streamingCalls: Int = 0
-        private set
+    val streamCalls: MutableList<ExecuteCall> = mutableListOf()
+    val streamingCalls: Int get() = streamCalls.size
+
+    /** Scripts the frames of the next `executeStreaming` calls, one flow per call. */
+    fun streaming(vararg frames: Flow<StreamFrame>): ScriptedPromptExecutor = apply { streams.addAll(frames) }
 
     override suspend fun execute(prompt: Prompt, model: LLModel, tools: List<ToolDescriptor>): Message.Assistant {
         calls += ExecuteCall(prompt, model, tools)
@@ -32,8 +39,8 @@ class ScriptedPromptExecutor(vararg steps: suspend (Prompt) -> Message.Assistant
     }
 
     override fun executeStreaming(prompt: Prompt, model: LLModel, tools: List<ToolDescriptor>): Flow<StreamFrame> {
-        streamingCalls++
-        error("ModelPort has no streaming member, so the bridge must never stream.")
+        streamCalls += ExecuteCall(prompt, model, tools)
+        return streams.removeFirstOrNull() ?: error("ScriptedPromptExecutor has no stream left for call ${streamCalls.size}.")
     }
 
     override suspend fun moderate(prompt: Prompt, model: LLModel): ModerationResult =
@@ -59,3 +66,6 @@ fun reply(
 }
 
 fun fails(error: Exception): suspend (Prompt) -> Message.Assistant = { throw error }
+
+/** Response meta info reporting [input] and [output] tokens. */
+fun meta(input: Int, output: Int): ResponseMetaInfo = ResponseMetaInfo(at, input + output, input, output)

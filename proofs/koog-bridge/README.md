@@ -79,7 +79,7 @@ Transitive dependencies of note:
 | `ToolSpec` JSON schema | `ToolDescriptor` | Objects, arrays, strings, string enums, integers, numbers, booleans and `anyOf`. Any other keyword fails before the Koog call instead of being dropped. |
 | `ToolDescriptor` | `ToolSpec` JSON schema | Clean, round trip tested. |
 | Provider failure | `ProviderException`, `RateLimitException` | The HTTP status is read from `KoogHttpClientException` in the cause chain. 429 is a `RateLimitException` with `retryAfter = null` (unknown), because Koog 1.4.0 does not expose `Retry-After`; Kait's retry then uses its normal backoff. The Koog exception stays as the cause. |
-| Streaming | `executeStreaming` | Not used: `ModelPort` has no streaming member. |
+| `ModelPort.stream` | `executeStreaming` | Each collection is one call. `TextDelta` frames become text chunks as they arrive; a text part sent only as `TextComplete` is sent whole. The last chunk carries the `ToolCallComplete` calls and the `End` frame's usage and finish reason, mapped as for `complete`. Reasoning frames are dropped: a `ModelChunk` has no field for them. A Koog failure, before or mid-stream, is a Kait provider error after the text sent before it; a collector's own exception is not wrapped. |
 | Tool admission | before `ToolBase.execute` | Kait's `Tool.admit` decides first. A denied, unknown or undecodable write never reaches the Koog tool. |
 | Operation id | `ToolCallMetadata` | `runId:step:index` from the caller's step and index, so a replay repeats it, plus the idempotency key. The result answers the caller's tool call id. Koog `Tool` and `SimpleTool` subclasses run, but in Koog 1.4.0 their `execute(args)` does not receive the metadata. |
 
@@ -121,8 +121,8 @@ adds `admission`. `ExecutionGuaranteesTest` asserts each value.
 
 ## Tests
 
-Offline, with a scripted `PromptExecutorAPI` that fails if asked to
-stream:
+Offline, with a scripted `PromptExecutorAPI` that answers `execute`
+and `executeStreaming` from scripted replies and frames:
 
 ```bash
 ./gradlew --offline :proofs:koog-bridge:test
