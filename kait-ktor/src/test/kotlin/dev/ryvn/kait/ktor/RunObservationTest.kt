@@ -11,6 +11,7 @@ import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.withBudget
 import dev.ryvn.kait.test.FakeModel
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -24,6 +25,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.install
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
@@ -183,6 +185,31 @@ class RunObservationTest {
         assertEquals(2, booking.model.requests.size)
         assertEquals(1, booking.executions.get())
         assertEquals(1, booking.bookings.size)
+    }
+
+    @Test
+    fun `a run started by a request inside withBudget is bounded by that budget`() = testApplication {
+        val booking = BookingRun()
+        application {
+            install(Kait) {
+                principalId = { call -> call.request.headers["X-User"] }
+                heartbeatInterval = null
+            }
+            intercept(ApplicationCallPipeline.Plugins) { withBudget(maxTokens = 2) { proceed() } }
+            val runs = RunRegistry(booking.agent, this)
+            routing {
+                kaitRuns(runs, context = { call -> ConfirmedIntent(call.request.headers["X-Intent"] ?: "missing") }, path = "/runs")
+            }
+        }
+
+        assertEquals(HttpStatusCode.Accepted, client.startRun("alice", "intent-1").status)
+        val events = client.watch("/runs/intent-1/events", "alice")
+
+        val failure = events.last()
+        assertTrue(failure.startsWith("event: error"), events.toString())
+        assertTrue("\"code\":\"KAIT-E111\"" in failure && "\"type\":\"budget_exceeded\"" in failure, failure)
+        assertEquals(1, booking.model.requests.size)
+        assertEquals(1, booking.executions.get())
     }
 
     @Test

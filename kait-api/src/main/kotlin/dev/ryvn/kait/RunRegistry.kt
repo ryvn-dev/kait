@@ -12,7 +12,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
@@ -60,11 +63,16 @@ public class RunRegistry<C>(
      * Starts the run [runId] in the registry's scope and returns true; when [runId] is already held with the same
      * [message] and [conversationId], returns false and runs nothing. A different request under a held id throws
      * [RunStartConflictException]. [context] is used only by the start that creates the run.
+     *
+     * The run is charged to every [withBudget] scope around this call, also after it returned, as an invoke there
+     * would be. It inherits nothing else from the caller: it is its own run, with its own id, deadline and provider
+     * attempt count, and not part of a caller's run scope or durable step.
      */
-    public fun start(message: String, conversationId: String?, context: C, runId: String): Boolean {
+    public suspend fun start(message: String, conversationId: String?, context: C, runId: String): Boolean {
         require(runId.isNotBlank()) {
             "RunRegistry.start needs a non-blank runId: derive it from the request's intent, such as a booking id."
         }
+        val budget = inheritedBudget(currentCoroutineContext()[BudgetScope])
         val run = synchronized(runs) {
             runs[runId]?.let { held ->
                 if (held.message != message || held.conversationId != conversationId) {
@@ -77,7 +85,7 @@ public class RunRegistry<C>(
                 forget(oldest)
             }
             RegisteredRun(runId, ++generations, message, conversationId, maxEventsPerRun).also { run ->
-                run.job = runScope.launch(start = CoroutineStart.LAZY) {
+                run.job = runScope.launch(budget, start = CoroutineStart.LAZY) {
                     run.record { agent.stream(message, conversationId, context, runId) }
                 }
                 runs[runId] = run
@@ -86,6 +94,13 @@ public class RunRegistry<C>(
         run.job.invokeOnCompletion { cause -> ended(run, cause) }
         run.job.start()
         return true
+    }
+
+    /** The caller's budget meters on top of any the registry's scope has, or nothing to add when the caller has none. */
+    private fun inheritedBudget(caller: BudgetScope?): CoroutineContext {
+        if (caller == null) return EmptyCoroutineContext
+        val own = runScope.coroutineContext[BudgetScope]?.meters.orEmpty()
+        return BudgetScope(own + caller.meters.filter { meter -> own.none { it === meter } })
     }
 
     /**

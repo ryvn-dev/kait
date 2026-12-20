@@ -924,7 +924,7 @@ public final class dev/ryvn/kait/RunRegistry {
 	public final fun getRetention-UwyO8pc ()J
 	public final fun observe (Ljava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun observe$default (Ldev/ryvn/kait/RunRegistry;Ljava/lang/String;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public final fun start (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Z
+	public final fun start (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/RunSnapshot {

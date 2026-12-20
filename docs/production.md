@@ -358,7 +358,10 @@ that sent the event. Nested `invoke` runs, `callAfterApproval` and
 To cap a strategy that composes several invokes, wrap it in
 `withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }`:
 every invoke inside, including parallel children and nested scopes,
-charges one shared meter (nested limits both apply). It is the same
+charges one shared meter (nested limits both apply). A run started
+inside with `RunRegistry.start`, or through the `kaitRuns` routes
+under a `withBudget` around the request, charges it too, also after
+the block returned (`RunRegistryTest`, `RunObservationTest`). It is the same
 soft ceiling — checked before each provider call, charged after, so
 calls already in flight can overshoot — and it composes with
 per-invoke `budgetMiddleware` limits; either can stop the work.

@@ -86,6 +86,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   observing it answers 404 and starting its id runs the turn again.
 - A second start with the same run id is compared on message and
   conversation id only; its context is not compared and is not used.
+- A registry run takes only the caller's `withBudget` scopes from
+  the coroutine that starts it. It is its own run: the caller's run
+  id, deadline, provider attempt count, durable step and
+  `InterruptedWriteRecorder` do not reach it, so a run started inside
+  a durable step is not recorded by that step (`RunRegistryTest`).
 - A runtime that implements only the plain `stream` gets its events
   renamed to the run id, but its tools and listeners still see the
   runtime's own run id.

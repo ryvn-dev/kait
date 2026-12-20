@@ -150,6 +150,43 @@ class RunRegistryTest {
     }
 
     @Test
+    fun `a run started inside withBudget is bounded by that budget after the block returned`() = runTest {
+        val model = bookingModel()
+        val runs = RunRegistry(bookingAgent(model), backgroundScope)
+        val agent = bookingAgent(FakeModel.scripted("unused"))
+
+        withBudget(maxTokens = 2) { assertTrue(runs.start("Book hotel-1.", null, intent, "intent-1")) }
+        val observed = runs.observe("intent-1")!!.observed()
+
+        val spent = assertIs<BudgetExceededException>(observed.failure)
+        assertEquals("KAIT-E111", spent.code)
+        assertEquals(1, model.requests.size)
+        assertEquals(1, executions.get())
+
+        val laterInvoke = withBudget(maxTokens = 2) {
+            runs.start("Book hotel-2.", null, RegistryIntent("intent-2"), "intent-2")
+            runs.observe("intent-2")!!.observed()
+            runCatching { agent.invoke("Anything else?", context = intent) }
+        }
+        assertIs<BudgetExceededException>(laterInvoke.exceptionOrNull())
+        assertEquals(2, model.requests.size)
+    }
+
+    @Test
+    fun `a run started inside another run is its own run with its own id and keys`() = runTest {
+        val runs = RunRegistry(bookingAgent(bookingModel()), backgroundScope)
+
+        bookingAgent(FakeModel.scripted("unused")).runScope(intent) {
+            runs.start("Book hotel-1.", null, intent, "intent-1")
+        }
+        val observed = runs.observe("intent-1")!!.observed()
+
+        assertNull(observed.failure)
+        assertTrue(observed.events.all { it.runId == "intent-1" }, observed.events.toString())
+        assertTrue(operationKeys.single().startsWith("intent-1:"), operationKeys.toString())
+    }
+
+    @Test
     fun `a run completes with nobody observing`() = runTest {
         val runs = RunRegistry(bookingAgent(bookingModel()), backgroundScope)
 

@@ -134,6 +134,17 @@ return without calling the handler. Likewise a `wrapModelCall` can no
 longer clear a refusal or a `Length` finish reason of the provider
 response it got; to recover, call the handler again.
 
+Experimental `RunRegistry.start` is now a `suspend` function, so the
+run it starts is charged to the `withBudget` scopes around it. Call it
+from a coroutine (a Ktor route handler is one):
+
+```kotlin
+// before
+fun book(id: String) = registry.start("Book it.", null, intent, id)
+// after
+suspend fun book(id: String) = registry.start("Book it.", null, intent, id)
+```
+
 ### Added
 
 #### `kait` (published, stable)
@@ -306,6 +317,7 @@ store or runtime can be written against it alone.
   records and approvals, written with compare-and-set so a stale view
   records nothing, KAIT-E126; a finished run is never changed again,
   and an approval of a finished run cannot be decided); `RunRegistry`, which starts a run once
+  (charged to every `withBudget` around its suspending `start`)
   under a caller-chosen run id and lets observers replay its events
   from a sequence and follow it live (defaults: 1024 events per run,
   5 minutes retention, 1000 runs; docs/events.md).

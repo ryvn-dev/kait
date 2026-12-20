@@ -113,7 +113,13 @@ Observing never runs anything.
   different request under that id throws `RunStartConflictException`
   (KAIT-E129, outcome `ConfigurationError`: reusing a run id for
   another request is misuse). Only the first start's `context` is
-  used.
+  used. `start` suspends so that the run is charged to every
+  `withBudget` scope around it, also after `start` returned, as an
+  invoke there would be; the `kaitRuns` routes start inside the
+  request, so a `withBudget` around the route applies. Nothing else
+  passes from the caller: the run has its own id, deadline and
+  provider attempt count, and is not part of a caller's run scope or
+  durable step (`RunRegistryTest`, `RunObservationTest`).
 - `observe(runId, fromSequence)` returns the kept events from
   `fromSequence`, then live ones, and ends after `Completed`; a
   failed run throws its failure to every observer, after the same
