@@ -13,10 +13,10 @@ Oldest consumer Kotlin tested: 2.2.0
 | JVM bytecode | Java 17 target (`jvmTarget = 17`) in every module | JDK 21 (Temurin) for the release gate `preflight`, and JDK 17 (Temurin) for `rehearseRelease` before each release, both run by hand while GitHub Actions is switched off; `.github/workflows/ci.yml` holds the gate on JDK 17 and 21 for when it is switched on (see RELEASING.md) |
 | Kotlin, library | Kotlin 2.5.0 compiler; the published modules' main code uses `languageVersion` and `apiVersion` 2.2, so their class metadata is version 2.2.0 | Every module's tests run on Kotlin 2.5.0 |
 | Kotlin, consumer | | `preflight/kotlin-floor` with the Kotlin Gradle and serialization plugins 2.2.0; `preflight/consumer`, `preflight/api-consumer` and `preflight/maven-consumer` with 2.5.0 |
-| kotlin-stdlib | POMs declare 2.2.0 | Resolved by each build: the 2.2.0 consumer runs on 2.3.21, which Ktor 3.6.3 requires |
+| kotlin-stdlib | POMs declare 2.2.0, the floor for compiling against Kait. Kait's own dependencies need a newer one at run time: kotlinx-serialization-json 1.11.0 declares 2.3.20 and Ktor 3.6.3 declares 2.3.21 | Resolved by each build: the 2.2.0 consumer compiles with 2.2.0 and runs on 2.3.21 |
 | Ktor (`kait-openai`, `kait-ktor`) | 3.6.3 | Ktor 3.6.3 client and test host |
-| kotlinx.coroutines | 1.11.0 | 1.11.0 in every test |
-| kotlinx.serialization | 1.11.0 | 1.11.0 in every test |
+| kotlinx.coroutines | 1.11.0 | The catalog version in the repository's builds; not pinned, so a dependency may raise it, and no check fails then |
+| kotlinx.serialization | 1.11.0 | The catalog version in the repository's builds; not pinned, so a dependency may raise it, and no check fails then |
 
 Versions come from `gradle/libs.versions.toml` (`kotlin-consumer-floor`
 is the consumer floor) and the root `build.gradle.kts`.
@@ -44,25 +44,18 @@ it needs the network once):
   -PconsumerKotlin=<version>
 ```
 
-### Measured consumer matrix
+### Consumer versions a gate checks
 
-The same quickstart, compiled by each consumer Kotlin version, on Gradle
-9.8.1 and JDK 21 (measured 2026-12-20):
+The quickstart, on Gradle 9.8.1 and JDK 21:
 
-| Consumer Kotlin | Kait compiled with language 2.5 (before) | Kait compiled with language 2.2, serialization 1.11.0 (now) |
+| Consumer Kotlin | Result | Gate |
 |---|---|---|
-| 2.5.0 | compiles and runs | compiles and runs (`preflight/consumer`) |
-| 2.4.21 | compiles and runs | compiles and runs |
-| 2.3.21 | fails: Kait, kotlin-stdlib 2.5.0 | compiles and runs |
-| 2.2.21 | fails: Kait, kotlin-stdlib 2.5.0, kotlinx-serialization 1.13.0 | compiles and runs |
-| 2.2.0 | not tried | compiles and runs (the gate) |
-| 2.1.21 | fails | fails: Ktor 3.6.3, kotlinx-io 0.9.3, kotlinx-serialization 1.11.0, kotlin-stdlib 2.3.21 |
-| 2.0.21 | fails | fails: the same, and Kait and kotlinx-coroutines 1.11.0 |
+| 2.5.0 | compiles and runs | `preflight/consumer` |
+| 2.2.0 | compiles and runs | `preflight/kotlin-floor` |
 
-A Kotlin compiler reads class metadata up to one minor version newer
-than its own. The failures read, for example, "Module was compiled with
-an incompatible version of Kotlin. The binary version of its metadata is
-2.3.0, expected version is 2.1.0."
+Other versions are not checked by any gate; try one with the command
+above. A Kotlin compiler reads class metadata up to one minor version
+newer than its own.
 
 ### Why the floor is 2.2
 
@@ -84,9 +77,11 @@ an incompatible version of Kotlin. The binary version of its metadata is
 
 ### Not tested
 
-- Consumer Kotlin versions other than those in the matrix, and any
+- Consumer Kotlin versions other than 2.2.0 and 2.5.0, and any
   consumer Kotlin below 2.5.0 on JDK 17 or with Maven
   (`preflight/maven-project` and `preflight/maven-consumer` use 2.5.0).
+- Running with kotlin-stdlib forced down to the declared 2.2.0, below
+  what kotlinx-serialization and Ktor declare.
 - Other Gradle versions for consumers, Kotlin Multiplatform, Android.
 - A `kait-api`-only consumer on Kotlin below 2.2: Kait's own metadata
   would allow 2.1, but kotlinx-serialization 1.11.0 (metadata 2.3.0)
