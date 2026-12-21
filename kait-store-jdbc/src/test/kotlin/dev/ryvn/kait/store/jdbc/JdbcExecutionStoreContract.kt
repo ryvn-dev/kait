@@ -351,7 +351,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         "{\"format\":1,\"stepId\":\"book\",\"stepVersion\":2,\"toolName\":\"create_booking\",\"argumentsHash\":\"sha256:00\"," +
             "\"principal\":\"alice\",\"tenant\":\"acme\",\"domainVersion\":\"quote@1\",\"expiresAt\":\"$expiresAt\",\"note\":\"$approvalId\"}"
 
-    /** The tables and marker 0.2.0-alpha.1 created, schema version 3, in place of the ones this store made. */
+    /** The tables and marker of schema version 3, as created before the migration, in place of the ones this store made. */
     private fun createVersion3Tables() {
         val integer = if (dialect == JdbcDialect.Sqlite) "INTEGER" else "BIGINT"
         val timestamp = if (dialect == JdbcDialect.Sqlite) "TEXT" else "TIMESTAMP WITH TIME ZONE"

@@ -727,7 +727,7 @@ names the table and the expected columns or version, and the
 transaction rolls back, so nothing is created. The check covers
 column names only, not their types, keys or indexes.
 
-Version 3 tables, which 0.2.0-alpha.1 wrote, have a migration:
+Version 3 tables, written before this change, have a migration:
 `JdbcExecutionStore.migrateSchema()`, which the KAIT-E217 for them
 names. Call it once, from one process, before `createSchema()`. In
 one transaction it adds the five columns, fills them for the

@@ -258,7 +258,7 @@ public class JdbcExecutionStore(
     }
 
     /**
-     * Moves tables of schema version 3, which 0.2.0-alpha.1 wrote, to version 4 in one transaction, keeping every row:
+     * Moves tables of schema version 3, written before this change, to version 4 in one transaction, keeping every row:
      * it adds the approval columns version 4 lists approvals by and resolves references with, fills them for the
      * approvals already stored, each with a new reference, creates their indexes and records version 4. Tables already
      * at version 4 are left as they are. Call it once, from one process, before [createSchema], which refuses version 3

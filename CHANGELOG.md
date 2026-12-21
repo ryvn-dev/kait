@@ -6,69 +6,6 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
-Everything listed here is experimental (`@ExperimentalKaitApi`).
-
-### Added
-
-- An approver can approve a call with changed arguments, as other
-  runtimes let a reviewer edit a tool call: a tool declared with the
-  new `requireApproval(..., editable = true)` overload takes
-  `ApprovalDecision.approve(approvalId, by, arguments)`. A tool is not
-  editable unless it says so. The arguments are checked against the
-  tool's input before anything is recorded (KAIT-E140 otherwise); the
-  store records them with the decision through the new
-  `ExecutionStore.approveWithArguments` (KAIT-E223 for a store that
-  does not implement it); `ApprovalRecord.editedArguments` and
-  `approvedBinding` keep the model's arguments for audit and permit
-  only the changed ones. The call runs with them, gated again and
-  keyed by them, must keep its principal, tenant and domain version,
-  and its result starts with a note to the model that the approver
-  changed them; the transition table gains `ApprovalEdited`. The
-  `kaitTurns` decision body takes `"arguments"`, and KAIT-E140 is 422
-  `arguments_rejected`. `Agent.inputError` lets a runtime check
-  arguments against a tool's input.
-- `ExecutionStore.listApprovals` lists the approvals of unfinished
-  runs in every state, ordered by expiry and paged, narrowed by run,
-  tenant, principal and expiry; a pending one past its expiry reads as
-  expired. The in-memory and JDBC stores implement it, the JDBC store
-  from an index on the expiry; the default reads every unfinished run.
-- `ExecutionStore.finishExpiredTurns(grace, limit)` in kait-core
-  finishes the turns nobody continued: waiting, with no call of
-  unknown outcome, every approval expired more than `grace` ago. Each
-  is finished once, at the version read; a later `resume` or decision
-  gets `RunFinished`. Kait starts no thread for it: the application
-  calls it from its scheduler.
-
-- `ExecutionStore.approvalReference` and `approvalByReference`: the
-  in-memory and JDBC stores issue each approval a random reference,
-  32 bytes base64url, that names it and reveals nothing about it;
-  `PendingApproval.reference` carries it and
-  `Agent.approvalByReference` resolves it. The defaults issue none.
-
-### Changed
-
-- kait-ktor: the `approvalRef` of the `kaitTurns` routes is the
-  store's opaque reference in place of the base64 run id and approval
-  id, so it no longer reveals the owner's principal, tenant or run id.
-  References of the earlier form are not found (404); a store that
-  issues none answers `"approvalRef": null`.
-- kait-store-jdbc: the execution tables are schema version 4. The
-  approvals table has five new columns, `reference`,
-  `edited_arguments`, `tenant`, `principal` and `expires_at`, with an
-  index on the reference and one on the expiry, and `requestApproval`
-  fills them. `createSchema()` refuses version 3 tables, which
-  0.2.0-alpha.1 wrote, with KAIT-E217 naming the new
-  `JdbcExecutionStore.migrateSchema()`: called once, from one process,
-  it adds the columns, fills them for the approvals already stored and
-  records version 4 in one transaction, keeping every row. Tables of
-  version 1 or 2 are still refused, with no migration.
-- `verification/`: the model of the tool operation design covers
-  approval with changed arguments and the expiry sweep, with two new
-  properties (an approval never authorises arguments other than the
-  ones it recorded; the sweep finishes only runs whose approvals
-  expired past the grace period and nothing moves after it) and six
-  new mutants. It still models the design, not the Kotlin code.
-
 Everything listed here is experimental (`@ExperimentalKaitApi`) unless
 it says otherwise. The stable surface of 0.1.0-alpha.1 keeps its
 signatures; its behaviour changes in the fixes marked stable API below
@@ -233,6 +170,39 @@ agent's tool restrictions run again before every retry.
   and finite. New KAIT-E126 reasons on `ExecutionConflictReason`:
   `ApproverRefused`, `ApprovalBindingMismatch`, `StepRunning`,
   `RunNotFound`.
+- An approver can approve a call with changed arguments, as other
+  runtimes let a reviewer edit a tool call: a tool declared with the
+  new `requireApproval(..., editable = true)` overload takes
+  `ApprovalDecision.approve(approvalId, by, arguments)`. A tool is not
+  editable unless it says so. The arguments are checked against the
+  tool's input before anything is recorded (KAIT-E140 otherwise); the
+  store records them with the decision through the new
+  `ExecutionStore.approveWithArguments` (KAIT-E223 for a store that
+  does not implement it); `ApprovalRecord.editedArguments` and
+  `approvedBinding` keep the model's arguments for audit and permit
+  only the changed ones. The call runs with them, gated again and
+  keyed by them, must keep its principal, tenant and domain version,
+  and its result starts with a note to the model that the approver
+  changed them; the transition table gains `ApprovalEdited`. The
+  `kaitTurns` decision body takes `"arguments"`, and KAIT-E140 is 422
+  `arguments_rejected`. `Agent.inputError` lets a runtime check
+  arguments against a tool's input.
+- `ExecutionStore.listApprovals` lists the approvals of unfinished
+  runs in every state, ordered by expiry and paged, narrowed by run,
+  tenant, principal and expiry; a pending one past its expiry reads as
+  expired. The in-memory and JDBC stores implement it, the JDBC store
+  from an index on the expiry; the default reads every unfinished run.
+- `ExecutionStore.finishExpiredTurns(grace, limit)` in kait-core
+  finishes the turns nobody continued: waiting, with no call of
+  unknown outcome, every approval expired more than `grace` ago. Each
+  is finished once, at the version read; a later `resume` or decision
+  gets `RunFinished`. Kait starts no thread for it: the application
+  calls it from its scheduler.
+- `ExecutionStore.approvalReference` and `approvalByReference`: the
+  in-memory and JDBC stores issue each approval a random reference,
+  32 bytes base64url, that names it and reveals nothing about it;
+  `PendingApproval.reference` carries it and
+  `Agent.approvalByReference` resolves it. The defaults issue none.
 
 ### Changed
 
@@ -301,6 +271,27 @@ agent's tool restrictions run again before every retry.
   - `AgentBuilder.clock` and `AgentSpec.clock` are deprecated.
   - `kaitHttpError(error, afterWrite)` and `WriteCallRecorder` are new
     (see Fixed).
+- kait-ktor: the `approvalRef` of the `kaitTurns` routes is the
+  store's opaque reference in place of the base64 run id and approval
+  id, so it no longer reveals the owner's principal, tenant or run id.
+  References of the earlier form are not found (404); a store that
+  issues none answers `"approvalRef": null`.
+- kait-store-jdbc: the execution tables are schema version 4. The
+  approvals table has five new columns, `reference`,
+  `edited_arguments`, `tenant`, `principal` and `expires_at`, with an
+  index on the reference and one on the expiry, and `requestApproval`
+  fills them. `createSchema()` refuses version 3 tables, written
+  before this change, with KAIT-E217 naming the new
+  `JdbcExecutionStore.migrateSchema()`: called once, from one process,
+  it adds the columns, fills them for the approvals already stored and
+  records version 4 in one transaction, keeping every row. Tables of
+  version 1 or 2 are still refused, with no migration.
+- `verification/`: the model of the tool operation design covers
+  approval with changed arguments and the expiry sweep, with two new
+  properties (an approval never authorises arguments other than the
+  ones it recorded; the sweep finishes only runs whose approvals
+  expired past the grace period and nothing moves after it) and six
+  new mutants. It still models the design, not the Kotlin code.
 
 ### Fixed
 
