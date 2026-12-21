@@ -188,6 +188,37 @@ private fun requireDecider(approvalId: String, by: String) {
     require(by.isNotBlank()) { "A decision needs the principal of the person deciding, such as their user id." }
 }
 
+/**
+ * Experimental: who a turn that can pause belongs to: [principal] and [tenant], as the application authenticated them.
+ * [Agent.start] keeps it with the run, and [Agent.resume] continues the run only for the same owner. Kait does not
+ * authenticate anyone: build it from the application's authenticated context, never from a request body. A blank
+ * principal or tenant throws IllegalArgumentException.
+ */
+@ExperimentalKaitApi
+public class TurnOwner(
+    /** The authenticated principal the turn runs for, such as a user id. */
+    public val principal: String,
+    /** The tenant the principal belongs to. */
+    public val tenant: String,
+) {
+    init {
+        require(principal.isNotBlank()) { "A turn owner needs the authenticated principal, such as a user id." }
+        require(tenant.isNotBlank()) { "A turn owner needs the principal's tenant; use one fixed value for a single tenant." }
+    }
+
+    /** Returns a copy with [principal] replaced. */
+    public fun withPrincipal(principal: String): TurnOwner = TurnOwner(principal, tenant)
+
+    /** Returns a copy with [tenant] replaced. */
+    public fun withTenant(tenant: String): TurnOwner = TurnOwner(principal, tenant)
+
+    override fun equals(other: Any?): Boolean = other is TurnOwner && principal == other.principal && tenant == other.tenant
+
+    override fun hashCode(): Int = listOf(principal, tenant).hashCode()
+
+    override fun toString(): String = "TurnOwner(principal=$principal, tenant=$tenant)"
+}
+
 /** KAIT-E219: this agent's runtime does not run turns that can pause, so [what] is not available. */
 internal fun turnsNotSupported(what: String): KaitConfigurationException =
     KaitConfigurationException(

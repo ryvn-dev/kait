@@ -553,11 +553,13 @@ val agent = createAgent<Staff> {
     }
 }
 
-var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42")
+// Kait authenticates no one: the owner and `by` come from your authenticated session, never a request body.
+val owner = TurnOwner(principal = staff.user, tenant = "acme")
+var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42", owner = owner)
 if (turn is Turn.AwaitingApproval) {
     // Show turn.approvals to a manager; later, in any process with the same store:
     val approval = turn.approvals.single()
-    turn = agent.resume("order-42", staff, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
+    turn = agent.resume("order-42", staff, owner, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
 }
 val answer = (turn as Turn.Completed).result.text
 ```

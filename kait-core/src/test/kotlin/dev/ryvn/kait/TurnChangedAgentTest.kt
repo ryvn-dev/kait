@@ -15,7 +15,7 @@ class TurnChangedAgentTest {
     private val alice = Customer("alice")
 
     private suspend fun pausedBooking(script: TurnScript): String =
-        assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+        assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
             .approvals.single().approvalId
 
     @Test
@@ -25,7 +25,7 @@ class TurnChangedAgentTest {
         store.decideApproval("r1", id, approved = false, decidedBy = "manager-bob")
 
         val changed = assertFailsWith<KaitConfigurationException> {
-            desk.agent(script.model(), store, booking = BookingTool.Plain).resume("r1", alice)
+            desk.agent(script.model(), store, booking = BookingTool.Plain).resume("r1", alice, aliceOwner)
         }
 
         assertEquals("KAIT-E221", changed.code)
@@ -39,7 +39,7 @@ class TurnChangedAgentTest {
         store.decideApproval("r1", id, approved = true, decidedBy = "manager-bob")
 
         val gone = assertFailsWith<KaitConfigurationException> {
-            desk.agent(script.model(), store, booking = BookingTool.Missing).resume("r1", alice)
+            desk.agent(script.model(), store, booking = BookingTool.Missing).resume("r1", alice, aliceOwner)
         }
 
         assertEquals("KAIT-E221", gone.code)
@@ -52,7 +52,7 @@ class TurnChangedAgentTest {
         val id = pausedBooking(script)
 
         val undeclared = assertFailsWith<KaitConfigurationException> {
-            desk.agent(script.model(), store, booking = BookingTool.Plain).resume("r1", alice, ApprovalDecision.approve(id, by = "manager-bob"))
+            desk.agent(script.model(), store, booking = BookingTool.Plain).resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob"))
         }
 
         assertEquals("KAIT-E221", undeclared.code)

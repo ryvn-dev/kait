@@ -21,12 +21,12 @@ class TurnConversationTest {
         val history = InMemoryCheckpointer()
         val script = TurnScript(calls(book("c1")))
         val id = assertIs<Turn.AwaitingApproval>(
-            desk.agent(script.model(), store, checkpointer = history).start("Book it", "t1", alice, "r1"),
+            desk.agent(script.model(), store, checkpointer = history).start("Book it", "t1", alice, "r1", aliceOwner),
         ).approvals.single().approvalId
         desk.agent(TurnScript().model(), store, checkpointer = history).invoke("Another question", "t1", alice)
 
         assertFailsWith<ConversationVersionConflictException> {
-            desk.agent(script.model(), store, checkpointer = history).resume("r1", alice, ApprovalDecision.approve(id, by = "manager-bob"))
+            desk.agent(script.model(), store, checkpointer = history).resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob"))
         }
 
         assertEquals(emptyList(), desk.ops)
@@ -37,12 +37,12 @@ class TurnConversationTest {
     fun `resuming under another checkpointer mode than the turn started under is refused with a code`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
         val id = assertIs<Turn.AwaitingApproval>(
-            desk.agent(script.model(), store, checkpointer = InMemoryCheckpointer()).start("Book it", "t1", alice, "r1"),
+            desk.agent(script.model(), store, checkpointer = InMemoryCheckpointer()).start("Book it", "t1", alice, "r1", aliceOwner),
         ).approvals.single().approvalId
 
         val changed = assertFailsWith<KaitConfigurationException> {
             desk.agent(script.model(), store, checkpointer = LastWriterWinsHistory())
-                .resume("r1", alice, ApprovalDecision.approve(id, by = "manager-bob"))
+                .resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob"))
         }
 
         assertEquals("KAIT-E221", changed.code)

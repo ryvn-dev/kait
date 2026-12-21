@@ -432,8 +432,10 @@ public abstract class Agent<C> {
      * result `invoke` would return, or [Turn.AwaitingApproval] when a model step calls a write tool declared with
      * `requireApproval`. Then that step's reads run, none of its writes runs, and every approval it needs is
      * requested and listed; [resume] continues the turn, in this process or another one with the same execution
-     * store. Needs the agent's execution store (KAIT-E210 without one); a [runId] already used throws
-     * ExecutionConflictException (KAIT-E126). The default implementation throws KAIT-E219.
+     * store, for the same [owner]. Needs the agent's execution store (KAIT-E220 without one), and an [owner] when the
+     * agent has a tool declared with `requireApproval` (KAIT-E222 without one); a [runId] already used throws
+     * ExecutionConflictException (KAIT-E126). Kait does not authenticate anyone: [owner] must come from the
+     * application's authenticated context. The default implementation throws KAIT-E219.
      */
     @ExperimentalKaitApi
     public open suspend fun start(
@@ -441,11 +443,14 @@ public abstract class Agent<C> {
         conversationId: String? = null,
         context: C,
         runId: String,
+        owner: TurnOwner? = null,
     ): Turn = throw turnsNotSupported("start")
 
     /**
-     * Experimental: continues the paused turn [runId] after recording [decisions] in the execution store, each final
-     * and checked by the tool's approver rule (ExecutionConflictException otherwise). While an approval of the paused
+     * Experimental: continues the paused turn [runId] of [owner] after recording [decisions] in the execution store,
+     * each final and checked by the tool's approver rule (ExecutionConflictException otherwise). A run the store does
+     * not have, or one started for another owner, throws ExecutionConflictException with reason `RunNotFound`, the same
+     * for both. While an approval of the paused
      * step is still pending, nothing runs and the turn is [Turn.AwaitingApproval] again. Otherwise each approved write
      * runs once, in call order, a rejected one returns its rejection message to the model, an expired one its
      * expiry, and the turn goes on as [start] does. A write whose start was recorded but not its end is never run
@@ -456,6 +461,7 @@ public abstract class Agent<C> {
     public open suspend fun resume(
         runId: String,
         context: C,
+        owner: TurnOwner?,
         vararg decisions: ApprovalDecision,
     ): Turn = throw turnsNotSupported("resume")
 
@@ -470,6 +476,7 @@ public abstract class Agent<C> {
         conversationId: String? = null,
         context: C,
         runId: String,
+        owner: TurnOwner? = null,
     ): Flow<TurnEvent> = flow { throw turnsNotSupported("streamTurn") }
 
     /**
@@ -481,6 +488,7 @@ public abstract class Agent<C> {
     public open fun streamResume(
         runId: String,
         context: C,
+        owner: TurnOwner?,
         vararg decisions: ApprovalDecision,
     ): Flow<TurnEvent> = flow { throw turnsNotSupported("streamResume") }
 
@@ -585,43 +593,48 @@ public class SimpleAgent internal constructor(
 
     /** Experimental: runs one turn that can pause for a person; see [Agent.start]. */
     @ExperimentalKaitApi
-    override suspend fun start(message: String, conversationId: String?, context: Unit, runId: String): Turn =
-        delegate.start(message, conversationId, context, runId)
+    override suspend fun start(message: String, conversationId: String?, context: Unit, runId: String, owner: TurnOwner?): Turn =
+        delegate.start(message, conversationId, context, runId, owner)
 
     /** Experimental: continues a paused turn; see [Agent.resume]. */
     @ExperimentalKaitApi
-    override suspend fun resume(runId: String, context: Unit, vararg decisions: ApprovalDecision): Turn =
-        delegate.resume(runId, context, *decisions)
+    override suspend fun resume(runId: String, context: Unit, owner: TurnOwner?, vararg decisions: ApprovalDecision): Turn =
+        delegate.resume(runId, context, owner, *decisions)
 
     /** Experimental: the streaming form of [start]; see [Agent.streamTurn]. */
     @ExperimentalKaitApi
-    override fun streamTurn(message: String, conversationId: String?, context: Unit, runId: String): Flow<TurnEvent> =
-        delegate.streamTurn(message, conversationId, context, runId)
+    override fun streamTurn(
+        message: String,
+        conversationId: String?,
+        context: Unit,
+        runId: String,
+        owner: TurnOwner?,
+    ): Flow<TurnEvent> = delegate.streamTurn(message, conversationId, context, runId, owner)
 
     /** Experimental: the streaming form of [resume]; see [Agent.streamResume]. */
     @ExperimentalKaitApi
-    override fun streamResume(runId: String, context: Unit, vararg decisions: ApprovalDecision): Flow<TurnEvent> =
-        delegate.streamResume(runId, context, *decisions)
+    override fun streamResume(runId: String, context: Unit, owner: TurnOwner?, vararg decisions: ApprovalDecision): Flow<TurnEvent> =
+        delegate.streamResume(runId, context, owner, *decisions)
 
     /** Experimental: runs one turn that can pause for a person; see [Agent.start]. */
     @ExperimentalKaitApi
-    public suspend fun start(message: String, conversationId: String? = null, runId: String): Turn =
-        start(message, conversationId, Unit, runId)
+    public suspend fun start(message: String, conversationId: String? = null, runId: String, owner: TurnOwner? = null): Turn =
+        start(message, conversationId, Unit, runId, owner)
 
     /** Experimental: continues a paused turn after recording [decisions]; see [Agent.resume]. */
     @ExperimentalKaitApi
-    public suspend fun resume(runId: String, vararg decisions: ApprovalDecision): Turn =
-        resume(runId, Unit, *decisions)
+    public suspend fun resume(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): Turn =
+        resume(runId, Unit, owner, *decisions)
 
     /** Experimental: the streaming form of [start]; see [Agent.streamTurn]. */
     @ExperimentalKaitApi
-    public fun streamTurn(message: String, conversationId: String? = null, runId: String): Flow<TurnEvent> =
-        streamTurn(message, conversationId, Unit, runId)
+    public fun streamTurn(message: String, conversationId: String? = null, runId: String, owner: TurnOwner? = null): Flow<TurnEvent> =
+        streamTurn(message, conversationId, Unit, runId, owner)
 
     /** Experimental: the streaming form of [resume]; see [Agent.streamResume]. */
     @ExperimentalKaitApi
-    public fun streamResume(runId: String, vararg decisions: ApprovalDecision): Flow<TurnEvent> =
-        streamResume(runId, Unit, *decisions)
+    public fun streamResume(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): Flow<TurnEvent> =
+        streamResume(runId, Unit, owner, *decisions)
 
     /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =

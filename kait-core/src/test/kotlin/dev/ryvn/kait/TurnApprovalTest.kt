@@ -34,6 +34,9 @@ internal class Customer(val principal: String)
 internal enum class BookingTool { NeedsPerson, Plain, Missing }
 
 /** What the turn tests' tools did, in order, and a hold a booking waits on so racing resumers overlap. */
+/** The owner every turn of these tests is started and resumed for. */
+internal val aliceOwner = TurnOwner(principal = "alice", tenant = "acme")
+
 internal class TurnDesk {
     val ops = CopyOnWriteArrayList<String>()
     val keys = CopyOnWriteArrayList<String>()
@@ -145,7 +148,7 @@ class TurnApprovalTest {
     @Test
     fun `a turn pauses before the approved write and runs it once on resume`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
-        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
 
         val pending = paused.approvals.single()
         assertEquals("r1", paused.runId)
@@ -164,7 +167,7 @@ class TurnApprovalTest {
         assertEquals(RunStatus.Waiting, store.loadRun("r1")!!.run.status)
 
         val done = assertIs<Turn.Completed>(
-            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(pending.approvalId, by = "manager-bob")),
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(pending.approvalId, by = "manager-bob")),
         )
 
         assertEquals("done", done.result.text)
@@ -174,7 +177,7 @@ class TurnApprovalTest {
         assertEquals("booked hotel-1 for 200", outputs(done.result).single().text)
         assertEquals(RunStatus.Finished, store.loadRun("r1")!!.run.status)
         val again = assertFailsWith<ExecutionConflictException> {
-            desk.agent(script.model(), store).resume("r1", alice)
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner)
         }
         assertEquals(ExecutionConflictReason.RunFinished, again.reason)
         assertEquals(listOf("book hotel-1"), desk.ops)
@@ -183,11 +186,11 @@ class TurnApprovalTest {
     @Test
     fun `a rejection reaches the model as the call's result and the turn goes on`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
-        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
 
         val done = assertIs<Turn.Completed>(
             desk.agent(script.model(), store).resume(
-                "r1", alice, ApprovalDecision.reject(paused.approvals.single().approvalId, by = "manager-bob", message = "Too expensive"),
+                "r1", alice, aliceOwner, ApprovalDecision.reject(paused.approvals.single().approvalId, by = "manager-bob", message = "Too expensive"),
             ),
         )
 
@@ -203,13 +206,13 @@ class TurnApprovalTest {
     @Test
     fun `an approval that expired is never used and the model is told it expired`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
-        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
         clock.set(at("10:30"))
 
         val late = assertFailsWith<ExecutionConflictException> {
-            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob"))
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob"))
         }
-        val done = assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice))
+        val done = assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, aliceOwner))
 
         assertEquals(ExecutionConflictReason.ApprovalExpired, late.reason)
         assertEquals(emptyList(), desk.ops)
@@ -221,11 +224,11 @@ class TurnApprovalTest {
     @Test
     fun `an approval approved before it expired but used after it is not used`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
-        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
         store.decideApproval("r1", paused.approvals.single().approvalId, approved = true, decidedBy = "manager-bob")
         clock.set(at("10:31"))
 
-        val done = assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice))
+        val done = assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, aliceOwner))
 
         assertEquals(emptyList(), desk.ops)
         assertTrue("expired" in outputs(done.result).single().text)
@@ -234,30 +237,30 @@ class TurnApprovalTest {
     @Test
     fun `a decider the approver rule refuses changes nothing and nothing runs`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
-        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
         val id = paused.approvals.single().approvalId
 
         val refused = assertFailsWith<ExecutionConflictException> {
-            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(id, by = "intern"))
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "intern"))
         }
         assertEquals(ExecutionConflictReason.ApproverRefused, refused.reason)
         assertEquals(ApprovalState.Pending, store.loadApproval("r1", id)!!.state)
         assertEquals(emptyList(), desk.ops)
 
-        val stillPaused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).resume("r1", alice))
+        val stillPaused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).resume("r1", alice, aliceOwner))
         assertEquals(listOf(id), stillPaused.approvals.map { it.approvalId })
-        assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(id, by = "manager-bob")))
+        assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob")))
         assertEquals(listOf("book hotel-1"), desk.ops)
     }
 
     @Test
     fun `an approval decided by someone the rule now refuses is not used and a new one is asked for`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
-        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
         val first = paused.approvals.single().approvalId
         store.decideApproval("r1", first, approved = true, decidedBy = "intern")
 
-        val again = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).resume("r1", alice))
+        val again = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).resume("r1", alice, aliceOwner))
 
         assertTrue(again.approvals.single().approvalId != first)
         assertEquals(emptyList(), desk.ops)
@@ -266,10 +269,10 @@ class TurnApprovalTest {
     @Test
     fun `changed arguments under the same call id need a fresh approval`() = runBlocking {
         val script = TurnScript(calls(book("c1", price = 200)), calls(book("c1", price = 300)))
-        val first = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+        val first = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
 
         val second = assertIs<Turn.AwaitingApproval>(
-            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(first.approvals.single().approvalId, by = "manager-bob")),
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(first.approvals.single().approvalId, by = "manager-bob")),
         )
 
         val pending = second.approvals.single()
@@ -277,27 +280,27 @@ class TurnApprovalTest {
         assertEquals("c1", pending.toolCallId)
         assertEquals(bookingArguments("hotel-1", 300), pending.arguments)
         assertEquals(listOf("book hotel-1"), desk.ops)
-        assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(pending.approvalId, by = "manager-bob")))
+        assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(pending.approvalId, by = "manager-bob")))
         assertEquals(listOf("book:alice:hotel-1:200", "book:alice:hotel-1:300"), desk.keys)
     }
 
     @Test
     fun `a step with two writes needing a person and a read runs the read, then each write once in call order`() = runBlocking {
         val script = TurnScript(calls(book("c1", hotel = "hotel-1"), search("c2"), note("c3", "late arrival"), book("c4", hotel = "hotel-2")))
-        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book both", context = alice, runId = "r1"))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book both", context = alice, runId = "r1", owner = aliceOwner))
 
         assertEquals(listOf("c1", "c4"), paused.approvals.map { it.toolCallId })
         assertEquals(listOf("search"), desk.ops)
 
         val (one, four) = paused.approvals.map { it.approvalId }
         val half = assertIs<Turn.AwaitingApproval>(
-            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(one, by = "manager-bob")),
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(one, by = "manager-bob")),
         )
         assertEquals(listOf(four), half.approvals.map { it.approvalId })
         assertEquals(listOf("search"), desk.ops)
 
         val done = assertIs<Turn.Completed>(
-            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.reject(four, by = "manager-bob", message = "One is enough")),
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.reject(four, by = "manager-bob", message = "One is enough")),
         )
 
         assertEquals(listOf("search", "book hotel-1", "note late arrival"), desk.ops)
@@ -316,15 +319,15 @@ class TurnApprovalTest {
     fun `two resumers start an approved write at most once`() = runBlocking {
         withTimeout(30.seconds) {
             val script = TurnScript(calls(book("c1")))
-            val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+            val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
             store.decideApproval("r1", paused.approvals.single().approvalId, approved = true, decidedBy = "manager-bob")
             val started = StartedSignal(store)
             val hold = CompletableDeferred<Unit>()
             desk.hold = hold
 
-            val first = async { desk.agent(script.model(), started).resume("r1", alice) }
+            val first = async { desk.agent(script.model(), started).resume("r1", alice, aliceOwner) }
             started.written.await()
-            val second = runCatching { desk.agent(script.model(), store).resume("r1", alice) }
+            val second = runCatching { desk.agent(script.model(), store).resume("r1", alice, aliceOwner) }
             hold.complete(Unit)
 
             assertIs<Turn.Completed>(first.await())
@@ -338,15 +341,15 @@ class TurnApprovalTest {
     fun `a write whose start was recorded is never run again, StepRunning while leased and Unknown after`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
         val agent = { s: ExecutionStore -> desk.agent(script.model(), s, lease = 2.minutes) }
-        val paused = assertIs<Turn.AwaitingApproval>(agent(store).start("Book it", context = alice, runId = "r1"))
+        val paused = assertIs<Turn.AwaitingApproval>(agent(store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
         store.decideApproval("r1", paused.approvals.single().approvalId, approved = true, decidedBy = "manager-bob")
 
-        assertFailsWith<IllegalStateException> { agent(CrashAfterStart(store)).resume("r1", alice) }
+        assertFailsWith<IllegalStateException> { agent(CrashAfterStart(store)).resume("r1", alice, aliceOwner) }
         val record = assertIs<StepRecord.Started>(store.loadRun("r1")!!.stepRecord(StepKey("tool-call:0:0", 0)))
         clock.set(at("10:01"))
-        val running = assertFailsWith<ExecutionConflictException> { agent(store).resume("r1", alice) }
+        val running = assertFailsWith<ExecutionConflictException> { agent(store).resume("r1", alice, aliceOwner) }
         clock.set(at("10:02"))
-        val unknown = assertFailsWith<ExecutionConflictException> { agent(store).resume("r1", alice) }
+        val unknown = assertFailsWith<ExecutionConflictException> { agent(store).resume("r1", alice, aliceOwner) }
 
         assertEquals(ExecutionConflictReason.StepRunning, running.reason)
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
@@ -357,10 +360,10 @@ class TurnApprovalTest {
     @Test
     fun `a fresh agent over the same store resumes a turn another instance paused`() = runBlocking {
         val script = TurnScript(calls(search("c0")), calls(book("c1")))
-        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
 
         val done = assertIs<Turn.Completed>(
-            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob")),
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob")),
         )
 
         assertEquals(listOf("search", "book hotel-1"), desk.ops)
@@ -427,7 +430,7 @@ class TurnApprovalTest {
     @Test
     fun `streamTurn sends the run's events and ends with the turn`() = runBlocking {
         val script = TurnScript(calls(search("c0"), book("c1")))
-        val items = desk.agent(script.model(), store).streamTurn("Book it", context = alice, runId = "r1").toList()
+        val items = desk.agent(script.model(), store).streamTurn("Book it", context = alice, runId = "r1", owner = aliceOwner).toList()
 
         val paused = assertIs<Turn.AwaitingApproval>(items.last())
         val events = items.dropLast(1).map { assertIs<TurnEvent.Progress>(it).event }
@@ -436,10 +439,10 @@ class TurnApprovalTest {
         assertEquals(listOf("search"), desk.ops)
 
         val done = assertIs<Turn.Completed>(
-            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob")),
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob")),
         )
         assertEquals("done", done.result.text)
-        val completed = desk.agent(TurnScript().model(), store).streamTurn("Hello", context = alice, runId = "r2").toList()
+        val completed = desk.agent(TurnScript().model(), store).streamTurn("Hello", context = alice, runId = "r2", owner = aliceOwner).toList()
         assertEquals("done", assertIs<Turn.Completed>(completed.last()).result.text)
         assertTrue(completed.dropLast(1).all { it is TurnEvent.Progress })
     }
@@ -453,14 +456,14 @@ class TurnApprovalTest {
 
     @Test
     fun `a run id used before cannot start another turn`() = runBlocking {
-        assertIs<Turn.Completed>(desk.agent(TurnScript().model(), store).start("Hello", context = alice, runId = "r1"))
-        assertIs<Turn.AwaitingApproval>(desk.agent(TurnScript(calls(book("c1"))).model(), store).start("Book", context = alice, runId = "r2"))
+        assertIs<Turn.Completed>(desk.agent(TurnScript().model(), store).start("Hello", context = alice, runId = "r1", owner = aliceOwner))
+        assertIs<Turn.AwaitingApproval>(desk.agent(TurnScript(calls(book("c1"))).model(), store).start("Book", context = alice, runId = "r2", owner = aliceOwner))
 
         val finished = assertFailsWith<ExecutionConflictException> {
-            desk.agent(TurnScript().model(), store).start("Hello again", context = alice, runId = "r1")
+            desk.agent(TurnScript().model(), store).start("Hello again", context = alice, runId = "r1", owner = aliceOwner)
         }
         val paused = assertFailsWith<ExecutionConflictException> {
-            desk.agent(TurnScript(calls(book("c1"))).model(), store).start("Book again", context = alice, runId = "r2")
+            desk.agent(TurnScript(calls(book("c1"))).model(), store).start("Book again", context = alice, runId = "r2", owner = aliceOwner)
         }
 
         assertEquals(ExecutionConflictReason.RunFinished, finished.reason)

@@ -15,6 +15,7 @@ import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
@@ -79,8 +80,9 @@ internal sealed interface TurnCheckpoint {
         private val messageList = ListSerializer(Message.serializer())
         private val toolCallList = ListSerializer(ToolCall.serializer())
 
-        fun encode(checkpoint: TurnCheckpoint): JsonObject = buildJsonObject {
+        fun encode(checkpoint: TurnCheckpoint, owner: TurnOwner?): JsonObject = buildJsonObject {
             put("kaitTurn", FORMAT)
+            put("owner", encodeOwner(owner))
             when (checkpoint) {
                 is Started -> {
                     put("phase", "started")
@@ -180,6 +182,24 @@ internal sealed interface TurnCheckpoint {
             }
         }
 
+        /** The run's state once its turn ended: no history, calls or arguments, only who owned it. */
+        fun finished(owner: TurnOwner?): JsonObject = buildJsonObject {
+            put("kaitTurn", FORMAT)
+            put("owner", encodeOwner(owner))
+            put("phase", "finished")
+        }
+
+        /** The owner a turn's [state] was started for; null when it has none or is no turn's state. */
+        fun ownerOf(state: JsonElement): TurnOwner? {
+            val owner = ((state as? JsonObject)?.get("owner") as? JsonObject) ?: return null
+            val principal = (owner["principal"] as? JsonPrimitive)?.contentOrNull ?: return null
+            val tenant = (owner["tenant"] as? JsonPrimitive)?.contentOrNull ?: return null
+            return if (principal.isBlank() || tenant.isBlank()) null else TurnOwner(principal, tenant)
+        }
+
+        private fun encodeOwner(owner: TurnOwner?): JsonElement =
+            owner?.let { buildJsonObject { put("principal", it.principal); put("tenant", it.tenant) } } ?: JsonNull
+
         private fun encodeBinding(binding: ApprovalBinding): JsonObject = buildJsonObject {
             put("runId", binding.runId)
             put("stepId", binding.step.id)
@@ -208,6 +228,7 @@ internal sealed interface TurnCheckpoint {
 internal class TurnSession(
     val durable: DurableRunState,
     val restored: TurnCheckpoint?,
+    val owner: TurnOwner?,
     val rejections: Map<String, TurnCheckpoint.Rejection> = emptyMap(),
 ) {
     @Volatile
@@ -217,7 +238,7 @@ internal class TurnSession(
     suspend fun save(checkpoint: TurnCheckpoint, status: RunStatus) {
         durable.mutex.withLock {
             durable.loadOrCreate()
-            durable.version = durable.store.saveRun(durable.runId, status, TurnCheckpoint.encode(checkpoint), durable.version)
+            durable.version = durable.store.saveRun(durable.runId, status, TurnCheckpoint.encode(checkpoint, owner), durable.version)
         }
     }
 
@@ -226,7 +247,7 @@ internal class TurnSession(
         durable.mutex.withLock {
             durable.loadOrCreate()
             durable.version = durable.store.saveRun(
-                durable.runId, RunStatus.Finished, buildJsonObject { put("kaitTurn", 1); put("phase", "finished") }, durable.version,
+                durable.runId, RunStatus.Finished, TurnCheckpoint.finished(owner), durable.version,
             )
         }
     }

@@ -16,6 +16,7 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
@@ -110,20 +111,22 @@ abstract class JdbcTurnResumeTest {
         }
     }
 
+    private val owner = TurnOwner(principal = "alice", tenant = "acme")
+
     @Test
     fun `a turn paused in one process is decided and finished in another, each write once`(): Unit = runBlocking {
-        val paused = assertIs<Turn.AwaitingApproval>(agent(process()).start("Book both", context = "alice", runId = "turn-1"))
+        val paused = assertIs<Turn.AwaitingApproval>(agent(process()).start("Book both", context = "alice", runId = "turn-1", owner = owner))
         assertEquals(listOf("c1", "c3"), paused.approvals.map { it.toolCallId })
         assertEquals(RunStatus.Waiting, process().loadRun("turn-1")!!.run.status)
         val (first, second) = paused.approvals.map { it.approvalId }
 
         val refused = assertFailsWith<ExecutionConflictException> {
-            agent(process()).resume("turn-1", "alice", ApprovalDecision.approve(first, by = "intern"))
+            agent(process()).resume("turn-1", "alice", owner, ApprovalDecision.approve(first, by = "intern"))
         }
         assertEquals(ExecutionConflictReason.ApproverRefused, refused.reason)
         val done = assertIs<Turn.Completed>(
             agent(process()).resume(
-                "turn-1", "alice", ApprovalDecision.approve(first, by = "manager-bob"), ApprovalDecision.reject(second, by = "manager-bob", message = "One is enough"),
+                "turn-1", "alice", owner, ApprovalDecision.approve(first, by = "manager-bob"), ApprovalDecision.reject(second, by = "manager-bob", message = "One is enough"),
             ),
         )
 
@@ -134,7 +137,7 @@ abstract class JdbcTurnResumeTest {
         assertTrue("One is enough" in outputs[2].text, outputs[2].text)
         assertEquals(ApprovalState.Denied, process().loadApproval("turn-1", second)!!.state)
         assertEquals(RunStatus.Finished, process().loadRun("turn-1")!!.run.status)
-        val again = assertFailsWith<ExecutionConflictException> { agent(process()).resume("turn-1", "alice") }
+        val again = assertFailsWith<ExecutionConflictException> { agent(process()).resume("turn-1", "alice", owner) }
         assertEquals(ExecutionConflictReason.RunFinished, again.reason)
         assertEquals(listOf("hotel-1"), booked)
     }

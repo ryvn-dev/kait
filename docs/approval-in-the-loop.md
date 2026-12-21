@@ -9,6 +9,13 @@ process or another one. Everything on this page is experimental
 own code, without the agent loop, see `callAfterApproval` in
 [stores](stores.md).
 
+Kait does not authenticate anyone. A turn belongs to the owner it was
+started for (`TurnOwner(principal, tenant)`), and a decision names who
+made it (`by`); Kait compares them, it does not check who they are.
+Take both from your application's authenticated session, never from a
+request body: a `by` or owner a caller can type is a decision or a
+resume anyone can make.
+
 ## Declaring a tool that needs a person
 
 Pass `approval = requireApproval(...)` to the `writeTool` overload
@@ -36,11 +43,13 @@ val agent = createAgent<Staff> {
     }
 }
 
-var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42")
+// Kait authenticates no one: the owner and `by` come from your authenticated session, never a request body.
+val owner = TurnOwner(principal = staff.user, tenant = "acme")
+var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42", owner = owner)
 if (turn is Turn.AwaitingApproval) {
     // Show turn.approvals to a manager; later, in any process with the same store:
     val approval = turn.approvals.single()
-    turn = agent.resume("order-42", staff, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
+    turn = agent.resume("order-42", staff, owner, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
 }
 val answer = (turn as Turn.Completed).result.text
 ```
@@ -60,6 +69,17 @@ run timeout plus 30 seconds, or 10 minutes and 30 seconds.
 
 Building an agent with such a tool and no `executionStore` throws
 KAIT-E216.
+
+## Who a turn belongs to
+
+`start` and `streamTurn` of an agent with such a tool need
+`owner = TurnOwner(principal, tenant)`, KAIT-E222 without one; the
+owner is kept with the run. `resume` and `streamResume` take the
+owner again and continue the run only when it is the same: a run the
+store does not have and a run started for another owner both throw
+`ExecutionConflictException` (KAIT-E126) with reason `RunNotFound`
+and the same message, before anything is read from the run, recorded
+or run.
 
 ## What pauses
 

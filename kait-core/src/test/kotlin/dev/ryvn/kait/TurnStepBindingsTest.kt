@@ -16,7 +16,7 @@ class TurnStepBindingsTest {
     private val alice = Customer("alice")
 
     private suspend fun approvedPair(script: TurnScript) {
-        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book both", context = alice, runId = "r1"))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book both", context = alice, runId = "r1", owner = aliceOwner))
         assertEquals(2, paused.approvals.size)
         paused.approvals.forEach { store.decideApproval("r1", it.approvalId, approved = true, decidedBy = "manager-bob") }
     }
@@ -27,7 +27,7 @@ class TurnStepBindingsTest {
         approvedPair(script)
         desk.catalog = "#2"
 
-        val refused = assertFailsWith<ExecutionConflictException> { desk.agent(script.model(), store).resume("r1", alice) }
+        val refused = assertFailsWith<ExecutionConflictException> { desk.agent(script.model(), store).resume("r1", alice, aliceOwner) }
 
         assertEquals(ExecutionConflictReason.ApprovalBindingMismatch, refused.reason)
         assertEquals(emptyList(), desk.ops)
@@ -39,7 +39,7 @@ class TurnStepBindingsTest {
         val script = TurnScript(calls(book("c1", hotel = "hotel-1"), book("c2", hotel = "hotel-2")))
         approvedPair(script)
 
-        val done = assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice))
+        val done = assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, aliceOwner))
 
         assertEquals(listOf("book hotel-1"), desk.ops)
         val (first, second) = done.result.messages.filterIsInstance<Message.ToolOutput>()

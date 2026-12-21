@@ -460,10 +460,12 @@ suspend to ask a person; the wait counts against the invoke timeout.
 To pause for a person instead, declare the write tool with the
 experimental approval = requireApproval(principal, tenant,
 domainVersion, approvers, expiresIn, lease) and run the turn with
-agent.start(message, conversationId, context, runId): it returns
+agent.start(message, conversationId, context, runId, owner =
+TurnOwner(principal, tenant)) (owner required, KAIT-E222, and taken
+from the authenticated session: Kait authenticates no one): it returns
 Turn.Completed, or Turn.AwaitingApproval with every approval the step
 waits for (reads of the step ran, no write did); agent.resume(runId,
-context, ApprovalDecision.approve(id, by) or ApprovalDecision.reject(id,
+context, owner, ApprovalDecision.approve(id, by) or ApprovalDecision.reject(id,
 by, message)) records the
 decisions in the execution store and runs each approved write once,
 in call order, a rejection reaching the model as the call's result;

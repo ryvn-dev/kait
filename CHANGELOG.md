@@ -54,7 +54,14 @@ pre-release: the API may change in any 0.x version.
   with (KAIT-E221) and, under compare-and-set, only while the
   conversation is at the version it loaded: otherwise `resume` throws
   `ConversationVersionConflictException` (KAIT-E124) before any tool
-  runs. See docs/approval-in-the-loop.md.
+  runs. A turn belongs to its owner: `start` of an agent with such a
+  tool takes `owner = TurnOwner(principal, tenant)` (the new KAIT-E222
+  without one), and `resume`, which now takes the owner after the
+  context, continues the run only for the same owner; another owner
+  and an unknown run both get `ExecutionConflictException` with the
+  new reason `RunNotFound`. Kait authenticates no one: the owner and a
+  decision's `by` must come from the application's authenticated
+  session. See docs/approval-in-the-loop.md.
 - Experimental approver rules: `ExecutionStore.decideApproval(...,
   approvers)` asks the application's rule, a function of the pending
   approval and the decider's principal, before it decides, and a

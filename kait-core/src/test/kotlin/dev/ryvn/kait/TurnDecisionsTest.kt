@@ -19,7 +19,7 @@ class TurnDecisionsTest {
     private val alice = Customer("alice")
 
     private suspend fun paused(script: TurnScript): List<String> =
-        assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book", context = alice, runId = "r1"))
+        assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book", context = alice, runId = "r1", owner = aliceOwner))
             .approvals.map { it.approvalId }
 
     @Test
@@ -29,7 +29,7 @@ class TurnDecisionsTest {
         val before = store.loadRun("r1")!!.run
 
         val refused = assertFailsWith<ExecutionConflictException> {
-            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.reject(id, by = "intern", message = "Not this one"))
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.reject(id, by = "intern", message = "Not this one"))
         }
 
         assertEquals(ExecutionConflictReason.ApproverRefused, refused.reason)
@@ -44,7 +44,7 @@ class TurnDecisionsTest {
         val (one, two) = paused(script)
 
         val refused = assertFailsWith<ExecutionConflictException> {
-            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(one, by = "manager-bob"), ApprovalDecision.approve(two, by = "intern"))
+            desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(one, by = "manager-bob"), ApprovalDecision.approve(two, by = "intern"))
         }
 
         assertEquals(ExecutionConflictReason.ApproverRefused, refused.reason)
@@ -60,7 +60,7 @@ class TurnDecisionsTest {
 
         val raced = assertFailsWith<ExecutionConflictException> {
             desk.agent(script.model(), DecidedFirstBy(store, two, "manager-eve"))
-                .resume("r1", alice, ApprovalDecision.approve(one, by = "manager-bob"), ApprovalDecision.approve(two, by = "manager-bob"))
+                .resume("r1", alice, aliceOwner, ApprovalDecision.approve(one, by = "manager-bob"), ApprovalDecision.approve(two, by = "manager-bob"))
         }
 
         assertEquals(ExecutionConflictReason.ApprovalDecided, raced.reason)
@@ -81,10 +81,10 @@ class TurnDecisionsTest {
             val hold = CompletableDeferred<Unit>()
             desk.hold = hold
 
-            val running = async { desk.agent(script.model(), started).resume("r1", alice) }
+            val running = async { desk.agent(script.model(), started).resume("r1", alice, aliceOwner) }
             started.written.await()
             val late = runCatching {
-                desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.reject(two, by = "manager-bob", message = "One is enough"))
+                desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.reject(two, by = "manager-bob", message = "One is enough"))
             }
             hold.complete(Unit)
 

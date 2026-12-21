@@ -358,7 +358,7 @@ roadmap.
 - docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
 - docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
 - docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
-- docs/approval-in-the-loop.md — experimental turns that pause for a person: requireApproval, start/resume/streamTurn/streamResume, Turn.AwaitingApproval, ApprovalDecision.approve/reject, what is stored and enforced where
+- docs/approval-in-the-loop.md — experimental turns that pause for a person: requireApproval, start/resume/streamTurn/streamResume, TurnOwner, Turn.AwaitingApproval, ApprovalDecision.approve/reject, what is stored and enforced where
 - docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
 - CHANGELOG.md — what the first release adds, by module, and its known limitations
 - DESIGN.md — positioning, principles, milestones

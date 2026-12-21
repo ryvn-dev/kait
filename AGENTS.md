@@ -105,7 +105,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `ExecutionGuarantees`/`asUnmanagedPort`/`ToolRestriction`/
   `Tool.admit`/`ToolAdmission`/`ManagedTool`/`buildManaged`/
   `requireApproval`/`ToolApproval`/`Agent.start`/`resume`/`streamTurn`/
-  `streamResume`/`Turn`/`TurnEvent`/`PendingApproval`/
+  `streamResume`/`Turn`/`TurnEvent`/`TurnOwner`/`PendingApproval`/
   `ApprovalDecision.approve`/`ApprovalDecision.reject`/
   `externalTool`/`addAll`), the conversation/execution stores and
   their types and implementations, the run registry, the Ktor helpers

@@ -567,14 +567,21 @@ public enum class ExecutionConflictReason {
      * not started again and its outcome is not reported unknown before the lease ends.
      */
     StepRunning,
+
+    /**
+     * The execution store has no such run for this owner: none under this id, or one another owner started. The two
+     * are told apart by nothing, so a caller learns nothing about a run that is not theirs.
+     */
+    RunNotFound,
 }
 
 /**
  * An [ExecutionStore] change was refused for [reason] and nothing was written (KAIT-E126); reload the run before
  * deciding again. Unlike other Kait exceptions its [outcome] depends on [reason]: `UnknownOutcome` for
  * [ExecutionConflictReason.StepOutcomeUnknown], `Rejected` for [ExecutionConflictReason.ApprovalDecided],
- * [ExecutionConflictReason.ApprovalExpired], [ExecutionConflictReason.ApproverRefused] and
- * [ExecutionConflictReason.ApprovalBindingMismatch], and `CheckpointFailure` for every other reason.
+ * [ExecutionConflictReason.ApprovalExpired], [ExecutionConflictReason.ApproverRefused],
+ * [ExecutionConflictReason.ApprovalBindingMismatch] and [ExecutionConflictReason.RunNotFound], and
+ * `CheckpointFailure` for every other reason.
  */
 @ExperimentalKaitApi
 public class ExecutionConflictException(
@@ -596,6 +603,7 @@ public class ExecutionConflictException(
         ExecutionConflictReason.StepOutcomeUnknown -> RunOutcome.UnknownOutcome
         ExecutionConflictReason.ApprovalDecided, ExecutionConflictReason.ApprovalExpired,
         ExecutionConflictReason.ApproverRefused, ExecutionConflictReason.ApprovalBindingMismatch,
+        ExecutionConflictReason.RunNotFound,
         -> RunOutcome.Rejected
         else -> RunOutcome.CheckpointFailure
     },
@@ -650,6 +658,10 @@ private fun conflictMessage(
             "$stepName was started by another process whose lease on it has not ended, so its call may still be " +
                 "running there; it was not started again and nothing was written. Resume the run after the lease in " +
                 "the step's intent (leaseUntil) has passed: by then the step is recorded, or its outcome is unknown."
+        ExecutionConflictReason.RunNotFound ->
+            "No run '$runId' for this owner in the execution store, so nothing was resumed or recorded. Resume with " +
+                "the run id start returned and the owner it was started for, taken from the authenticated session, " +
+                "through an agent built with the same execution store."
     }
 }
 

@@ -20,7 +20,7 @@ class TurnNamesTest {
     private val alice = Customer("alice")
 
     private suspend fun paused(script: TurnScript): String =
-        assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
+        assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
             .approvals.single().approvalId
 
     @Test
@@ -53,7 +53,7 @@ class TurnNamesTest {
         val script = TurnScript(calls(book("c1")))
         val id = paused(script)
 
-        val items = desk.agent(script.model(), store).streamResume("r1", alice, ApprovalDecision.approve(id, by = "manager-bob")).toList()
+        val items = desk.agent(script.model(), store).streamResume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob")).toList()
 
         assertEquals("done", assertIs<Turn.Completed>(items.last()).result.text)
         val events = items.dropLast(1).map { assertIs<TurnEvent.Progress>(it).event }
@@ -77,7 +77,7 @@ class TurnNamesTest {
             }
         }
 
-        val items = desk.agent(script.model(), store, use = listOf(slowMiddleware)).streamResume("r1", alice).toList()
+        val items = desk.agent(script.model(), store, use = listOf(slowMiddleware)).streamResume("r1", alice, aliceOwner).toList()
 
         val done = assertIs<Turn.Completed>(items.last())
         val finished = items.dropLast(1).map { assertIs<TurnEvent.Progress>(it).event }
