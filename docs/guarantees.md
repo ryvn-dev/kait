@@ -96,7 +96,8 @@ it runs from every entry point under its `allow` check alone.
 of the run, step, tool and canonical arguments it was given for, with
 the same principal, tenant and domain version, before its expiry on
 the execution store's time, and only when the tool's approver rule
-accepts the person who decided it.
+accepts the person who decided it. A tool without an approver rule
+accepts any decider.
 
 **Enforcement boundary.** `kait-core`,
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
@@ -119,7 +120,8 @@ compare-and-set on the run's version.
 **Evidence level.** Tested.
 
 **Outside the guarantee.** Who the approver is: the decider's name
-comes from the application. A step the model calls again with the same
+comes from the application, and without an `approvers` rule anyone
+who can call `decide` or `resume` for the run decides. A step the model calls again with the same
 arguments under a new call is a new operation and needs its own
 approval. A tool's own transient retries of the one approved call run
 under that approval with the same key.
@@ -258,8 +260,11 @@ behaviour); delete runs only when no process holds them.
 
 **Guarantee.** A started call names its owner and a lease end on the
 store's time; while the lease is live another process that resumes
-the run gets `StepRunning` and does not run the call, and only after
-the lease ended does it get `StepOutcomeUnknown`.
+the run and reads the started call gets `StepRunning` and does not run
+the call, and only after the lease ended does it get
+`StepOutcomeUnknown`. A resumer that read the run before the start
+was recorded, and so raced it, gets `StaleVersion` instead, and does
+not run the call either.
 
 **Enforcement boundary.** `kait-core`,
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
@@ -269,7 +274,8 @@ lease is already over, and `startedConflict()` tells `StepRunning`
 from `StepOutcomeUnknown`.
 
 **Verification boundary.** `ApprovalLeaseTest`, `TurnApprovalTest`,
-`SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`.
+`ApprovalCallTest`, `SqliteLiveOwnerReconcileTest`,
+`PostgresLiveOwnerReconcileTest`.
 
 **Evidence level.** Tested.
 
@@ -333,9 +339,10 @@ denial or one written by hand, is read by every call of the step.
 ### A paused turn resumes only as it paused
 
 **Guarantee.** A paused turn cannot be resumed by another owner, under
-a tool declaration that changed since the pause, under another kind of
-checkpointer, over a conversation that moved on, or with a call
-binding that changed while it waited; each is refused before any
+a tool declaration that changed since the pause in its name, parameter
+schema, whether it writes or whether it needs a person, under another
+kind of checkpointer, over a conversation that moved on, or with a
+call binding that changed while it waited; each is refused before any
 decision is recorded or any tool runs.
 
 **Enforcement boundary.** `kait-core`,
@@ -353,7 +360,10 @@ decision is recorded or any tool runs.
 
 **Outside the guarantee.** The owner value itself comes from the
 application. A conversation kept by a checkpointer without
-compare-and-set cannot be checked for having moved on.
+compare-and-set cannot be checked for having moved on. Other changes
+to a tool's declaration are not detected: its description, approver
+rule, lease, `allow` check, expiry or handler can change between pause
+and resume, and the resumed turn uses the new ones.
 
 ## Errors and HTTP
 
