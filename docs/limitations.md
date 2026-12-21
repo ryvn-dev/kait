@@ -111,22 +111,38 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
 - A `StepRecord.Failed` means the step threw or someone recorded a
   failure; Kait never claims the effect did not happen.
-- An approval step started by `callAfterApproval` carries an owner
-  and a lease end (`owner`, `leaseUntil`) in its intent. Three things
-  follow. First, the lease is enforced by Kait's runtime through the
-  store's time (`ExecutionStore.now()`), not by the store: the store
-  never reads it, so a custom runtime or your own code that writes the
-  store directly (a reconciler calling `completeStep` or `failStep`)
-  is outside it and must wait for `leaseUntil` itself. Second, a
-  handler still running after its lease ended is not interrupted: the
-  lease must be longer than the longest handler run, retries
-  included. The default is the agent's run timeout plus 30 seconds,
-  or 10 minutes and 30 seconds for an agent without a run timeout;
-  pass `lease` to `callAfterApproval` for a tool that can run longer.
-  Third, steps started by 0.1.0-alpha.1 carry no lease, so such a
-  step left started is an unknown outcome at once, as before
-  (`ApprovalLeaseTest`, `SqliteApprovalResumeTest`,
-  `PostgresApprovalResumeTest`).
+- An approval step started by `callAfterApproval`, and every write of
+  a turn of `start` and `resume`, carries an owner and a lease end
+  (`owner`, `leaseUntil`) in its intent. Four things follow. First,
+  the lease is enforced by Kait's runtime through the store's time
+  (`ExecutionStore.now()`), not by the store: the store never reads
+  it, so a custom runtime or your own code that writes the store
+  directly (a reconciler calling `completeStep` or `failStep`) is
+  outside it and must wait for `leaseUntil` itself. Second, the owner
+  runs the handler under a deadline at the lease end, read on the
+  store's time when the call starts: a handler still running then,
+  retries included, is cancelled, and the call's outcome is unknown,
+  never retried automatically and never `Failed`; the step stays
+  started, which every later reader reports as `StepOutcomeUnknown`.
+  The default lease is the agent's run timeout plus 30 seconds, or 10
+  minutes and 30 seconds for an agent without a run timeout; pass
+  `lease` to `callAfterApproval` or `requireApproval` for a tool that
+  can run longer. A shorter `toolTimeoutMiddleware` still ends the
+  call first, with its own outcome (`LeaseDeadlineTest`,
+  `ToolTimeoutUnderLeaseTest`). Third, Kait cannot stop what happens
+  outside the process: cancellation stops the handler at its next
+  suspension point, and a tool whose remote side keeps acting after
+  that (a request already sent, a job already queued) can still take
+  effect after the outcome was reported unknown. For such a tool,
+  unknown means "may still land": make cancellation stop the effect
+  (cancel the remote request), or reconcile by the idempotency key
+  before acting on the unknown outcome. A handler that blocks its
+  thread instead of suspending cannot be cancelled at all: the call
+  waits for it, and its effect can land after the lease ended in the
+  same way. Fourth, steps started by
+  0.1.0-alpha.1 carry no lease, so such a step left started is an
+  unknown outcome at once, as before (`ApprovalLeaseTest`,
+  `SqliteApprovalResumeTest`, `PostgresApprovalResumeTest`).
 - The experimental `Tool.admit` route runs a tool's own allow check
   and key only, not `restrictTools` or middleware. A tool declared
   with `requireApproval` is never admitted there: `admit` returns

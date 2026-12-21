@@ -496,27 +496,40 @@ and a lease end in the step's intent: `owner`, a random id of the
 run scope, and `leaseUntil`, the store's time (`ExecutionStore.now()`)
 plus the lease. Only that owner calls the tool's handler, and only
 while `now()` is before `leaseUntil`; it refuses to call it after, and
-throws `StepOutcomeUnknown`. Any other process that resumes the run
-before `leaseUntil` gets `ExecutionConflictException` (`StepRunning`)
-and reports no unknown outcome; after it, `StepOutcomeUnknown`, and
-reconciling is safe as far as the lease goes. Plainly:
+throws `StepOutcomeUnknown`. It runs the handler under a deadline at
+`leaseUntil`, the time left read on the store's time when the call
+starts: a handler still running then, retries included, is cancelled
+and the call's outcome is unknown, never retried and never `Failed`.
+Any other process that resumes the run before `leaseUntil` gets
+`ExecutionConflictException` (`StepRunning`) and reports no unknown
+outcome; after it, `StepOutcomeUnknown`, and reconciling is safe as
+far as the lease goes. Plainly:
 
 - The lease is enforced by Kait's runtime through the store's time,
   not by the store. The store does not read `leaseUntil`, so a custom
   runtime or your own code that writes the store directly, such as a
   reconciler calling `completeStep` or `failStep`, is outside it and
   must wait until `leaseUntil` has passed.
-- A handler still running after its lease ended is not interrupted,
-  so the lease must be longer than the longest handler run, retries
-  included. The default is the agent's run timeout plus 30 seconds,
-  or 10 minutes and 30 seconds for an agent without a run timeout;
-  set it per call with `callAfterApproval(..., lease = ...)`.
+- The deadline cancels the handler; it cannot stop what the tool
+  started outside the process. Cancellation stops a handler at its
+  next suspension point, and one that blocks its thread is not
+  stopped at all. A tool whose remote side keeps acting after
+  cancellation (a request already sent, a job already queued) can
+  still take effect after the outcome was reported unknown, so for
+  such a tool unknown means "may still land": make cancellation stop
+  the effect, or reconcile by the idempotency key before acting on
+  the unknown outcome. Give a tool a lease longer than it needs,
+  retries included: the default is the agent's run timeout plus 30
+  seconds, or 10 minutes and 30 seconds for an agent without a run
+  timeout; set it per call with `callAfterApproval(..., lease = ...)`.
+  A shorter `toolTimeoutMiddleware` ends the call first, with its own
+  outcome.
 - Steps started by 0.1.0-alpha.1 carry no lease: such a step left
   started is an unknown outcome at once, as before.
 
 No column holds the lease, so tables of schema version 3 are
 unchanged and rows written by 0.1.0-alpha.1 stay readable
-(`ApprovalLeaseTest`, `JdbcApprovalResumeTest`,
+(`ApprovalLeaseTest`, `LeaseDeadlineTest`, `JdbcApprovalResumeTest`,
 `ExecutionStoreContract`).
 
 ### Payloads

@@ -198,10 +198,12 @@ public abstract class KaitRunScope<C> {
      *
      * [lease] is the length of the lease the step start records: the one store write that starts the step and uses
      * the approval also records an owner and a lease end, [lease] after [ExecutionStore.now]. Only that process calls
-     * the tool's handler, and only while the lease is live; any other process that resumes the run meanwhile gets
-     * [ExecutionConflictException] ([ExecutionConflictReason.StepRunning]) and reports no unknown outcome until the
-     * lease has ended. A null [lease] is the agent's run timeout plus 30 seconds, or 10 minutes and 30 seconds for an
-     * agent without one; pass one longer than the tool can run, its timeout and retries included. A [lease] that is
+     * the tool's handler, and only while the lease is live: a handler still running when the lease ends is cancelled,
+     * retries included, and the call's outcome is unknown, though the tool's own remote side may still act. Any other
+     * process that resumes the run meanwhile gets [ExecutionConflictException] ([ExecutionConflictReason.StepRunning])
+     * and reports no unknown outcome until the lease has ended. A null [lease] is the agent's run timeout plus 30
+     * seconds, or 10 minutes and 30 seconds for an agent without one; pass one longer than the tool can run, its
+     * timeout and retries included. A [lease] that is
      * not positive throws IllegalArgumentException before anything is written. A run scope that cannot check a rule
      * or record a lease throws UnsupportedOperationException for a non-null one.
      */

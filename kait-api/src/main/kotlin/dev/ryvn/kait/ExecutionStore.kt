@@ -23,8 +23,9 @@ import java.time.Instant
  *   the store does not tell that apart from one whose process stopped. Whoever records the step's outcome first wins
  *   and the other writer gets KAIT-E126, the owner included. A step `callAfterApproval` started carries an owner and
  *   a lease end (`owner`, `leaseUntil`, on the store's time) in its intent, written in the same [startStep]; the
- *   runtime calls the tool only while that lease is live and reports such a step to any other resumer as
- *   [ExecutionConflictReason.StepRunning] until it ends. The store itself does not read the lease, so a reconciler
+ *   runtime calls the tool only while that lease is live, cancels a handler still running when it ends, and reports
+ *   such a step to any other resumer as [ExecutionConflictReason.StepRunning] until it ends and as
+ *   [ExecutionConflictReason.StepOutcomeUnknown] after. The store itself does not read the lease, so a reconciler
  *   writing [completeStep] or [failStep] directly must wait for it. Reconcile a started step only when you know its
  *   owner is gone, after its lease ended, or after a time bound you choose that exceeds your longest step, measured
  *   from [StepRecord.Started.startedAt] (docs/durable-steps.md, "Reconciling a started step").

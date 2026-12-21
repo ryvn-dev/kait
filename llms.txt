@@ -195,7 +195,10 @@ suspend fun main() {
   it throws `ToolDeniedException` (KAIT-E114). To pause for a person, use
   the experimental `writeTool(..., approval = requireApproval(...))` with
   `agent.start`/`resume` (`invoke` and `stream` refuse such a step with
-  KAIT-E135), or callAfterApproval in a run scope.
+  KAIT-E135), or callAfterApproval in a run scope. A started write runs
+  only until its lease ends: then its handler is cancelled and its
+  outcome is unknown, which for a tool whose remote side keeps acting
+  means it may still land.
   Observers get `onToolRejected(request, error, context)`, or
   `middleware { onToolRejected { request, error -> } }`, for gate
   rejections. Read tools use `readTool<Input>(name, description) {

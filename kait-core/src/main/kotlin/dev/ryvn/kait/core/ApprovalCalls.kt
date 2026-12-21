@@ -29,17 +29,26 @@ import kotlinx.serialization.json.put
 import java.time.Instant
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.toKotlinDuration
 
 /**
  * What an approval call decided after the gate: [event] moves the call, and a [result] ends it without running the
- * tool. [atHandler] runs where the handler is called, after every middleware, and records that the call is executing.
+ * tool. [atHandler] runs where the handler is called, after every middleware, records that the call is executing and
+ * returns the lease the handler runs under.
  */
 internal class ApprovalStep(
     val event: OperationEvent?,
     val result: ToolResult?,
-    val atHandler: (suspend () -> Unit)? = null,
+    val atHandler: (suspend () -> LeaseDeadline)? = null,
     val held: HeldApproval? = null,
 )
+
+/**
+ * The lease of a call this process started: it ends at [until] on the execution store's time, [left] after the store's
+ * time read once the start was recorded. The handler runs under a deadline of [left]: from [until] on another process
+ * may report the call's outcome unknown, so the handler must not run past it.
+ */
+internal class LeaseDeadline(val until: Instant, val left: Duration)
 
 /** The approval a call runs under and the execution store's clock, for a tool that admits only with its approval in hand. */
 internal class HeldApproval(val approval: ApprovalRecord, val now: suspend () -> Instant)
@@ -147,14 +156,14 @@ internal class ApprovalCalls(
      * A write of a turn that needs no person, recorded as [step] so a resumed turn never runs it twice: a recorded
      * result is read back for [call]'s id, a start without an end is StepRunning while its owner's lease is live and
      * StepOutcomeUnknown after it. [run] runs the call and calls its hook where the handler is called, which records
-     * the start with this process as owner and [lease] as bound.
+     * the start with this process as owner and [lease] as bound, and returns the lease the handler runs under.
      */
     suspend fun recordedWrite(
         state: DurableRunState,
         call: ToolCall,
         step: StepKey,
         lease: Duration?,
-        run: suspend (atHandler: suspend (ToolCallRequest) -> Unit) -> ToolResult,
+        run: suspend (atHandler: suspend (ToolCallRequest) -> LeaseDeadline) -> ToolResult,
     ): ToolResult {
         val argumentsHash = canonicalArgumentsHash(call.arguments)
         state.mutex.withLock {
@@ -194,11 +203,8 @@ internal class ApprovalCalls(
                     },
                     state.version,
                 )
-                if (!state.store.now().isBefore(leaseUntil)) {
-                    throw ExecutionConflictException(state.runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
-                }
-            }
-            started = true
+                leaseFrom(state, step, leaseUntil)
+            }.also { started = true }
         }
         if (started) state.mutex.withLock { record(state, step, result) }
         return result
@@ -244,8 +250,7 @@ internal class ApprovalCalls(
                         atHandler = {
                             state.mutex.withLock {
                                 start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease)
-                            }
-                            started = true
+                            }.also { started = true }
                         },
                         held = HeldApproval(decided.approval) { state.store.now() },
                     )
@@ -335,9 +340,10 @@ internal class ApprovalCalls(
     }
 
     /**
-     * Records that the call is executing, at the point its handler is called. Starting the step from the version this
-     * scope loaded is the one write that uses the approval: of two processes that both found it valid, only one start
-     * succeeds. The approval is checked again here, at the store's time, since time passed while the middleware ran.
+     * Records that the call is executing, at the point its handler is called, and returns the lease its handler runs
+     * under. Starting the step from the version this scope loaded is the one write that uses the approval: of two
+     * processes that both found it valid, only one start succeeds. The approval is checked again here, at the store's
+     * time, since time passed while the middleware ran.
      */
     private suspend fun start(
         state: DurableRunState,
@@ -347,7 +353,7 @@ internal class ApprovalCalls(
         approval: ApprovalRecord,
         approvers: ApproverRule?,
         lease: Duration,
-    ) {
+    ): LeaseDeadline {
         val stored = state.loadOrCreate()
         val now = state.store.now()
         if (!approval.permits(binding, now)) {
@@ -375,11 +381,20 @@ internal class ApprovalCalls(
             state.version,
         )
         withStatus(state, stored, RunStatus.Running)
-        // Only the owner calls the handler, and only while its lease is live: after it, another process may report
-        // the outcome unknown.
-        if (!state.store.now().isBefore(leaseUntil)) {
+        return leaseFrom(state, step, leaseUntil)
+    }
+
+    /**
+     * The lease ending at [leaseUntil] of a step this process just started, read on the store's time. Only the owner
+     * calls the handler, and only while its lease is live: after it, another process may report the outcome unknown,
+     * so a lease already over refuses the call before the handler runs, and a live one bounds how long it may run.
+     */
+    private suspend fun leaseFrom(state: DurableRunState, step: StepKey, leaseUntil: Instant): LeaseDeadline {
+        val now = state.store.now()
+        if (!now.isBefore(leaseUntil)) {
             throw ExecutionConflictException(state.runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
         }
+        return LeaseDeadline(leaseUntil, java.time.Duration.between(now, leaseUntil).toKotlinDuration())
     }
 
     /** True without a rule; otherwise the rule's answer for whoever decided [approval]. */

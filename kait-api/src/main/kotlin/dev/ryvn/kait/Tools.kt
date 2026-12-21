@@ -212,7 +212,8 @@ public class ToolApproval<Input, C> internal constructor(
     public val expiresIn: Duration,
     /**
      * The lease the call's start records: only the process that started the call runs its handler, and only while the
-     * lease is live. Null takes the agent's run timeout plus 30 seconds, or 10 minutes and 30 seconds without one.
+     * lease is live; a handler still running when it ends is cancelled and the call's outcome is unknown. Null takes
+     * the agent's run timeout plus 30 seconds, or 10 minutes and 30 seconds without one.
      */
     public val lease: Duration?,
     internal val principalOf: (Input, C) -> String,
@@ -587,7 +588,8 @@ public class ToolsBuilder<C> public constructor() {
      * decide: it gets the pending approval, its binding included, and the decider's principal, and is asked when a
      * decision is recorded through `resume` and again where the tool's handler is called. A requested approval can be
      * decided and used for [expiresIn] from the execution store's time at the request. [lease] bounds how long the
-     * process that started the call may run it (null: the agent's run timeout plus 30 seconds). An [expiresIn] or
+     * process that started the call may run it (null: the agent's run timeout plus 30 seconds): the handler is
+     * cancelled when it ends and the call's outcome is unknown. An [expiresIn] or
      * [lease] that is not positive, or is infinite, throws KaitConfigurationException (KAIT-E216).
      */
     @ExperimentalKaitApi

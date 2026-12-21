@@ -1801,7 +1801,7 @@ internal class LoopAgent<C>(
         recordInterrupted: Boolean = false,
         refuseUndeclaredWrite: Boolean = false,
         fromTruncatedReply: Boolean = false,
-        onHandler: (suspend (ToolCallRequest) -> Unit)? = null,
+        onHandler: (suspend (ToolCallRequest) -> LeaseDeadline)? = null,
     ): ToolResult {
         if (call.argumentsError != null) {
             return toolError(
@@ -1840,7 +1840,7 @@ internal class LoopAgent<C>(
         }
 
         var approved: GateApproval? = null
-        var atHandler: (suspend () -> Unit)? = null
+        var atHandler: (suspend () -> LeaseDeadline)? = null
         var held: HeldApproval? = null
         val handlerClosed = java.util.concurrent.atomic.AtomicBoolean(false)
         val handlerEntered = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1889,13 +1889,15 @@ internal class LoopAgent<C>(
             }
             // An approval call records that it is executing here, after every middleware, so a middleware answer or a
             // throw before this point leaves the approval unused and no step started.
-            atHandler?.invoke() ?: onHandler?.invoke(gate)
+            val lease = atHandler?.invoke() ?: onHandler?.invoke(gate)
             if (!operation.startHandler()) throw moreThanOnce()
             if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
             val produced = try {
                 ToolResult(
                     call.id,
-                    executeWithRetry(gate, admitted) { admitWith(tool.admit(admitted.arguments, context), heldAt, call.name) },
+                    withinLease(lease, gate) {
+                        executeWithRetry(gate, admitted) { admitWith(tool.admit(admitted.arguments, context), heldAt, call.name) }
+                    },
                 )
             } catch (e: CancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
@@ -2128,6 +2130,24 @@ internal class LoopAgent<C>(
                 }
             }
         }
+    }
+
+    /**
+     * Runs [handler], the handler of a call this process started under [lease], until the lease ends: then the handler
+     * is cancelled, retries included, and the call's outcome is unknown, since from then on another process may report
+     * it so and the effect must not land after that. Without a lease it runs unbounded.
+     */
+    private suspend fun withinLease(lease: LeaseDeadline?, request: ToolCallRequest, handler: suspend () -> String): String {
+        if (lease == null) return handler()
+        return withTimeoutOrNull(lease.left) { handler() } ?: throw UnknownToolOutcomeException(
+            request.name,
+            request.idempotencyKey,
+            "Tool '${request.name}' was cancelled when its lease ended at ${lease.until}, so its outcome is unknown for " +
+                "intent '${request.idempotencyKey}': it may still land if the tool kept acting after cancellation. Do " +
+                "not retry under a new identity; query or reconcile intent '${request.idempotencyKey}' first. Give a " +
+                "tool that can run longer a longer lease (requireApproval(lease = ...) or callAfterApproval(lease = " +
+                "...)), or a longer run timeout for a write that needs no person.",
+        )
     }
 
     /** [admission], or for a tool that needs a person what the approval [held] admits at the store's time; KAIT-E135 without one. */

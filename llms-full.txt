@@ -471,6 +471,12 @@ decisions in the execution store and starts each approved write once,
 in call order after the step's reads (attempts follow the tool's retry
 policy), a rejection reaching the model as the call's result;
 agent.streamResume is its streaming form.
+A started write runs only until its lease ends (requireApproval lease,
+default the run timeout plus 30 seconds), on the store's time read
+when it starts: then its handler is cancelled, retries included, and
+its outcome is unknown, never retried and never Failed; a tool whose
+remote side keeps acting after cancellation may still land, so make
+cancellation stop the effect or reconcile by the idempotency key.
 invoke and stream refuse such a step with KAIT-E135 before any of its
 tools runs. See docs/approval-in-the-loop.md.
 

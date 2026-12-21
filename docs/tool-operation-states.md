@@ -73,7 +73,11 @@ approval stays usable and the next call can still run the tool. One
 Failed from Authorized comes after that write: when the lease the
 write recorded has already ended by the time it returns, the call
 throws `StepOutcomeUnknown` without calling the handler, and the
-started step is an unknown outcome for every later call.
+started step is an unknown outcome for every later call. A handler
+still running when that lease ends is cancelled there, retries
+included, and the call moves from Executing to Unknown, the move a
+cancelled write already takes; the step stays started, an unknown
+outcome for every later call.
 
 In the agent loop, a call to a tool declared with `requireApproval`
 takes the same path in a turn of `start`, `resume` or `streamTurn`: it

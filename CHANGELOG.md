@@ -164,8 +164,20 @@ pre-release: the API may change in any 0.x version.
   to the agent's run timeout plus 30 seconds (10 minutes and 30
   seconds without a run timeout) and is set per call with the new
   `lease` parameter of `callAfterApproval(..., approvers, lease)`.
-  The runtime enforces the lease, not the store; a handler still
-  running after its lease ended is not interrupted. No schema change:
+  The runtime enforces the lease, not the store. The lease is also the
+  handler's deadline: the owner runs the handler under a deadline at
+  the lease end, read on the store's time when the call starts, and a
+  handler still running then, retries included, is cancelled and the
+  call's outcome is unknown, never retried automatically and never
+  `Failed`; the step stays started, so every later resumer reports it
+  `StepOutcomeUnknown`, never `StepRunning`. The same holds for every
+  write of a turn of `start` and `resume`. A `toolTimeoutMiddleware`
+  shorter than the lease still ends the call first, with its own
+  outcome. Kait cannot stop what a tool started outside the process:
+  a tool whose remote side keeps acting after cancellation can still
+  take effect after the outcome was reported unknown, so for such a
+  tool unknown means "may still land"; make cancellation stop the
+  effect, or reconcile by the idempotency key. No schema change:
   steps started by 0.1.0-alpha.1 carry no lease and are unknown at
   once, as before.
 - Experimental `callAfterApproval` no longer hands a recorded step's
