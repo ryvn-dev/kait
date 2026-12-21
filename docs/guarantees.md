@@ -44,8 +44,8 @@ retry is admitted again and passes every restriction again first); a
 denied, hidden, truncated or malformed call never runs.
 
 **Enforcement boundary.** `kait-core`,
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
-`executeTool()` refuses a call the request did not offer or that came
+[`ToolPipeline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
+`execute()` refuses a call the request did not offer or that came
 from a truncated reply, and a handler called before the gate, twice or
 after the call finished (KAIT-E120);
 [`ToolGate.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt):
