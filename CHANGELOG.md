@@ -6,8 +6,6 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
-## [0.2.0-alpha.1] - 2026-12-21
-
 Everything listed here is experimental (`@ExperimentalKaitApi`) unless
 it says otherwise. The stable surface of 0.1.0-alpha.1 keeps its
 signatures; its behaviour changes in the fixes marked stable API below

@@ -1,7 +1,7 @@
-Koog app: ai.koog:agents-core:1.4.0, resolved for a Java 17 runtime without and with io.github.ryvn-dev:kait-api:0.2.0-alpha.1 from build/preflight-repo.
+Koog app: ai.koog:agents-core:1.4.0, resolved for a Java 17 runtime without and with io.github.ryvn-dev:kait-api:0.1.0-alpha.1 from build/preflight-repo.
 org.jetbrains.kotlin:kotlin-stdlib 2.3.10 -> 2.3.20 (forced up by kait-api)
 org.jetbrains.kotlinx:kotlinx-coroutines-core 1.10.2 -> 1.11.0 (forced up by kait-api)
 org.jetbrains.kotlinx:kotlinx-serialization-json 1.10.0 -> 1.11.0 (forced up by kait-api)
 Every module whose version moves: org.jetbrains.kotlin:kotlin-stdlib 2.3.10 -> 2.3.20, org.jetbrains.kotlinx:kotlinx-coroutines-bom 1.10.2 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-coroutines-core 1.10.2 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm 1.10.2 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-coroutines-jdk9 1.10.2 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-coroutines-reactive 1.10.2 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-coroutines-slf4j 1.10.2 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-serialization-bom 1.10.0 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-serialization-core 1.10.0 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-serialization-core-jvm 1.10.0 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-serialization-json 1.10.0 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-serialization-json-io 1.10.0 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-serialization-json-io-jvm 1.10.0 -> 1.11.0, org.jetbrains.kotlinx:kotlinx-serialization-json-jvm 1.10.0 -> 1.11.0
-Modules kait-api adds: io.github.ryvn-dev:kait-api 0.2.0-alpha.1
+Modules kait-api adds: io.github.ryvn-dev:kait-api 0.1.0-alpha.1
 This proof itself, on project(":kait-api") with this build's Kotlin plugin: org.jetbrains.kotlin:kotlin-stdlib 2.5.0, org.jetbrains.kotlinx:kotlinx-coroutines-core 1.11.0, org.jetbrains.kotlinx:kotlinx-serialization-json 1.11.0

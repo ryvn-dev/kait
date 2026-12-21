@@ -88,19 +88,19 @@ is `@Serializable` on your own data classes. Running a Kait
 capability inside another framework is experimental, proven once
 so far (see Why Kait?).
 
-> **Status:** alpha. `0.2.0-alpha.1` is on Maven Central; Kait is
+> **Status:** alpha. `0.1.0-alpha.1` is on Maven Central; Kait is
 > under active development and the API may change before 1.0.
 > Feedback is very
 > welcome. Shipped in `0.1.0-alpha.1`: typed read and write tools, the
 > tool-call gate, structured output, streaming, middleware hooks,
 > dynamic system prompts, tool retry in the tool contract, typed
 > model refusals, error codes, and the agent manifest.
-> New in `0.2.0-alpha.1`, all experimental: approval by a person
+> On main, not released yet, all experimental: approval by a person
 > in the main agent loop (`start`, `decide`, `resume`: the turn
 > pauses, is saved in an execution store and resumes after a
 > restart), Ktor routes for it, and the JDBC store as a published
 > module. A model of the tool operation design is checked in
-> [verification/](verification/README.md); it is not tied to the
+> [verification/](verification/README.md); it is not yet tied to the
 > code. See [Human approval](#human-approval-experimental),
 > [Guarantees](docs/guarantees.md) and [Roadmap](#roadmap).
 >
@@ -266,8 +266,8 @@ source set:
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
-    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
     testImplementation(kotlin("test"))
 }
 tasks.test { useJUnitPlatform() }
@@ -320,7 +320,7 @@ such as `http://localhost:11434/v1` for Ollama (default
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
 }
 ```
 
@@ -784,8 +784,8 @@ routes do. Without
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
-    implementation("io.github.ryvn-dev:kait-ktor:0.2.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait-ktor:0.1.0-alpha.1")
 }
 ```
 
@@ -1030,7 +1030,7 @@ Opt in to each control in the builder; [docs/production.md](docs/production.md) 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
 }
 ```
 
@@ -1081,8 +1081,7 @@ except `approval-ktor-postgres`, whose model is always scripted.
 - [`durable-approval`](examples/durable-approval) — a payout that
   waits for a human approval and survives restarts, on the
   experimental execution store. Surviving restarts needs the JDBC
-  store in `kait-store-jdbc`, experimental and on Maven Central from
-  `0.2.0-alpha.1`.
+  store in `kait-store-jdbc`, which is not yet on Maven Central.
 - [`ktor-two-tenant`](examples/ktor-two-tenant) — one agent served to
   two tenants over Ktor, with a test kit for the tenant boundary.
 - [`approval-ktor-postgres`](examples/approval-ktor-postgres) — a Ktor
@@ -1309,7 +1308,7 @@ artifact is published with the alpha release.
 | `kait-openai` | OpenAI provider: Chat Completions (OpenAI-compatible servers) and Responses API modes |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history; turn routes (`kaitTurns`) and run observation routes (`kaitRuns`), both opt-in and subject to change before 1.0 |
 | `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
-| `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL): `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable steps and approvals, so a paused turn resumes after a restart. Not in the default `kait` artifact; bring your own JDBC driver. On Maven Central from 0.2.0-alpha.1 ([stores](docs/stores.md)) |
+| `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL): `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable steps and approvals, so a paused turn resumes after a restart. Not in the default `kait` artifact; bring your own JDBC driver. Not yet on Maven Central: 0.1.0-alpha.1 does not include it, the next release publishes it ([stores](docs/stores.md)) |
 | `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |
 
 On the Java module path each published jar is an automatic module with a
@@ -1362,10 +1361,10 @@ dynamic system prompts, tool retry in the tool contract, typed
 model refusals, standardized error codes, an experimental
 agent manifest, in-memory checkpointer, OpenAI provider
 (Chat Completions and Responses), Ktor integration, production
-middleware, and a fake model for tests. Alpha, on Maven Central since
+middleware, and a fake model for tests. Alpha, on Maven Central as
 `0.1.0-alpha.1`.
 
-Added in `0.2.0-alpha.1`, all experimental: approval by a person in
+On main, not released yet, all experimental: approval by a person in
 the main agent loop (`start`, `decide`, `resume` and their streaming
 forms; the turn pauses, is saved in the execution store and resumes
 after a restart), with each approval bound to one call, one person

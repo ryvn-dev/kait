@@ -60,6 +60,6 @@ recording the result leaves the step's outcome unknown: Kait refuses to run
 it again (`KAIT-E126`), and reconciliation asks the payment service by that key. Approval
 expiry is read from an injected `Clock`, so tests advance time instead of
 sleeping. The execution store, `durableStep`, and `callAfterApproval` are experimental
-(`@ExperimentalKaitApi`), as is `kait-store-jdbc` (on Maven Central from 0.2.0-alpha.1);
+(`@ExperimentalKaitApi`) and `kait-store-jdbc` is not yet on Maven Central;
 the same code works against PostgreSQL by swapping the data source and
 `JdbcDialect`.
