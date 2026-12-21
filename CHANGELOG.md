@@ -244,6 +244,12 @@ and in the entries under Changed marked stable API behaviour.
 
 ### Changed
 
+- An imported MCP write (`mcpTools`) sends `sha256:` and the hex
+  SHA-256 of its operation id as `dev.ryvn.kait/idempotencyKey`, no
+  longer the operation id itself, which carries the run id and with
+  the Ktor routes the user and tenant. The key is still the same on
+  every replay of a run; a server that stored keys sent before sees
+  new ones.
 - `openAi(...)` and `OpenAiChatModel` with an `apiKey` refuse a plain
   `http` `baseUrl` to a host other than this machine with
   `KaitConfigurationException` `KAIT-E224` at construction (stable API

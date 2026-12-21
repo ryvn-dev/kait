@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.security.MessageDigest
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
 internal interface McpToolCaller {
@@ -99,10 +100,13 @@ private class ClientToolCaller(private val client: Client) : McpToolCaller {
  * [ToolException] (KAIT-E104), denials as [ToolDeniedException]
  * (KAIT-E114), and the client and [allow] may be called concurrently.
  * Imported writes are registered with [RepeatIsNewWrite]: a write call sends
- * its operation id as its Kait idempotency key, in the `tools/call` request's
- * `_meta` under `dev.ryvn.kait/idempotencyKey`, a Kait convention, not part
- * of MCP. A new run id is a new key, so the server can deduplicate only a
- * replay of the same run, and only if it reads that key. Read calls send none.
+ * `sha256:` and the hex SHA-256 of its operation id as its Kait idempotency
+ * key, in the `tools/call` request's `_meta` under
+ * `dev.ryvn.kait/idempotencyKey`, a Kait convention, not part of MCP. The
+ * hash keeps the run id, which can name the user and tenant, from the
+ * server, and is the same on every replay. A new run id is a new key, so
+ * the server can deduplicate only a replay of the same run, and only if it
+ * reads that key. Read calls send none.
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(
@@ -146,7 +150,7 @@ internal suspend fun <C> mcpTools(
             },
             idempotencyKey = if (writes) RepeatIsNewWrite else null,
         ) { arguments, _, key ->
-            val result = caller.callTool(remote.name, arguments, idempotencyKey = if (writes) key else null)
+            val result = caller.callTool(remote.name, arguments, idempotencyKey = if (writes) sentKey(key) else null)
             val text = result.content.filterIsInstance<TextContent>()
                 .joinToString("\n") { it.text }
                 .ifBlank { result.structuredContent?.toString() ?: "" }
@@ -237,3 +241,8 @@ private fun JsonObject.toToolSchema(): ToolSchema = ToolSchema(
         ?.mapNotNull { (it as? JsonPrimitive)?.content },
     defs = this["\$defs"] as? JsonObject,
 )
+
+/** The idempotency key a write sends to an MCP server: a SHA-256 of [operationKey], which can carry user and tenant ids. */
+internal fun sentKey(operationKey: String): String =
+    "sha256:" + MessageDigest.getInstance("SHA-256").digest(operationKey.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }

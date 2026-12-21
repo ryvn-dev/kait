@@ -686,9 +686,11 @@ run through an experimental `ManagedTool` from `buildManaged` (as
 kait-mcp's export does) under
 `RepeatIsNewWrite` gets `external:<name>:<random UUID>`, new on every
 call. Tools imported with kait-mcp's `mcpTools` are registered with
-`RepeatIsNewWrite`: an imported write sends the
-key Kait hands it, in a run the operation id, in the `tools/call`
-request's `_meta` under `dev.ryvn.kait/idempotencyKey` (`McpPeerTest`).
+`RepeatIsNewWrite`: an imported write sends a SHA-256 of the
+key Kait hands it, in a run the operation id, as `sha256:<hex>` in the
+`tools/call` request's `_meta` under `dev.ryvn.kait/idempotencyKey`
+(`McpPeerTest`), so the run id, which can name the user and tenant,
+never reaches the server.
 That is a Kait convention, not part of MCP, so the server tells a
 repeated call from a new one only if it reads that key.
 

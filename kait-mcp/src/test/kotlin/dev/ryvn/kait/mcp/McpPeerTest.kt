@@ -356,7 +356,7 @@ class McpPeerTest {
             .map { (it.params as JsonObject)["_meta"] as? JsonObject }
 
     @Test
-    fun `an approved write sends its idempotency key in the call metadata and a read sends none`() = runTest {
+    fun `an approved write sends a SHA-256 of its idempotency key in the call metadata and a read sends none`() = runTest {
         val peer = ScriptedPeer()
         val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
         val keys = mutableListOf<String>()
@@ -376,7 +376,10 @@ class McpPeerTest {
         }
         agent.invoke("go")
         val (write, read) = peer.sentCallMeta()
-        assertEquals(keys.first(), write?.get("dev.ryvn.kait/idempotencyKey")?.jsonPrimitive?.content, write.toString())
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(keys.first().toByteArray(Charsets.UTF_8))
+        val expected = "sha256:" + digest.joinToString("") { "%02x".format(it) }
+        assertEquals(expected, write?.get("dev.ryvn.kait/idempotencyKey")?.jsonPrimitive?.content, write.toString())
+        assertTrue(keys.first() !in peer.sent.toString(), "the operation id itself never reaches the server")
         assertEquals(null, read?.get("dev.ryvn.kait/idempotencyKey"), read.toString())
     }
 

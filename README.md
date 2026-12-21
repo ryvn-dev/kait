@@ -1307,8 +1307,9 @@ suspend fun bookingAgent(client: Client, model: ChatModel): Agent<Unit> {
 }
 ```
 
-An imported write sends its Kait idempotency key (the tool's
-operation id) in the `tools/call` request's `_meta` under
+An imported write sends its Kait idempotency key (`sha256:` and the
+hex SHA-256 of the tool's operation id, so the run id never reaches
+the server) in the `tools/call` request's `_meta` under
 `dev.ryvn.kait/idempotencyKey`, a Kait convention and not part of MCP,
 so the server deduplicates a repeated write only if it reads that
 key; read calls send none. Export works the other way:
