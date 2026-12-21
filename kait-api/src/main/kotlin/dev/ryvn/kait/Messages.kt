@@ -199,11 +199,11 @@ public enum class FinishReason {
 
 /** Immutable run state passed through middleware hooks; a hook returns a changed state built with the `with` functions. */
 public class AgentState(
-    /** Conversation messages for this state, result, or failure. */
+    /** Messages of the run so far, oldest first. */
     public val messages: List<Message>,
     /** Current model round, starting at 0. */
     public val step: Int = 0,
-    /** Token usage recorded for the run or call. */
+    /** Tokens the run has used so far. */
     public val usage: Usage = Usage(),
 ) {
     /** Returns a copy with [messages] replaced. */
@@ -227,9 +227,9 @@ public class AgentState(
 public class AgentResult private constructor(
     /** Final answer text. */
     public val text: String,
-    /** Conversation messages for this state, result, or failure. */
+    /** Messages of the run, oldest first. */
     public val messages: List<Message>,
-    /** Token usage recorded for the run or call. */
+    /** Tokens the run used, summed over its model calls. */
     public val usage: Usage,
     /** Why the run's last model response finished; check for [FinishReason.Length] truncation. */
     public val finishReason: FinishReason,
@@ -293,7 +293,7 @@ public class AgentResult private constructor(
 public class StructuredResult<T> private constructor(
     /** The parsed structured value. */
     public val value: T,
-    /** Token usage recorded for the run or call. */
+    /** Tokens the run used, summed over its model calls. */
     public val usage: Usage,
     /** Id of the run that produced this result; empty when not assigned. */
     public val runId: String,
@@ -333,7 +333,8 @@ public enum class ToolCallOutcome {
 }
 
 /**
- * One streamed run event: token, tool start/finish, experimental [Custom], or completion. Each kind is a plain class:
+ * What `agent.stream` emits while a run goes: text tokens, tool calls starting and finishing, experimental [Custom]
+ * events, and the completion. Each kind is a plain class:
  * changed copies come from the `with` functions. The envelope fields [runId], [eventId], [sequence] and
  * [schemaVersion] are not constructor properties, so `equals`, `hashCode` and `toString` ignore them: two events with
  * the same content are equal whichever run emitted them, and an event built by a constructor or a `with` function has
@@ -518,7 +519,7 @@ public sealed interface AgentEvent {
     public class Completed(
         /** Final answer text, the same as [AgentResult.text]. */
         public val text: String,
-        /** Token usage recorded for the run or call. */
+        /** Tokens the run used, the same as [AgentResult.usage]. */
         public val usage: Usage,
         /** Why the run's last model response finished; check for [FinishReason.Length] truncation. */
         public val finishReason: FinishReason,

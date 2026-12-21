@@ -44,7 +44,7 @@ public class TokenPricing(
 
 /** Thrown when a token or cost budget ceiling is reached (KAIT-E111). */
 public class BudgetExceededException internal constructor(
-    /** Token usage recorded for the run or call. */
+    /** Tokens counted against the budget when it was reached. */
     public val usage: Usage,
     /** Recorded cost, or null when no pricing applied. */
     public val cost: Double?,

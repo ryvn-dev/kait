@@ -96,9 +96,9 @@ public class ToolException(
 public class MaxStepsExceededException(
     /** The maxSteps limit this run reached without finishing. */
     public val maxSteps: Int,
-    /** Token usage recorded for the run or call. */
+    /** Tokens the run used before it stopped. */
     public val usage: Usage = Usage(),
-    /** Conversation messages for this state, result, or failure. */
+    /** Messages of the run when it stopped, oldest first. */
     public val messages: List<Message> = emptyList(),
     /**
      * Names of the tool calls that ran before the step limit, failed ones included. A call refused before it ran
@@ -204,7 +204,7 @@ public class AnswerRejectedException(
     public val feedback: String,
     /** Number of attempts made before giving up or being rejected. */
     public val attempts: Int,
-    /** Conversation messages for this state, result, or failure. */
+    /** Messages of the run when it stopped, oldest first. */
     public val messages: List<Message> = emptyList(),
 ) : KaitException(
     "The model's answer was rejected $attempts time(s) and " +

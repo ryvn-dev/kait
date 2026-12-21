@@ -13,8 +13,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Receiver of every `createAgent { }` block, in kait-core and on an [AgentRuntime]; what it collects becomes an
- * [AgentSpec]. Set [model] and options, then the block returns an agent. The settings are checked when the block
+ * The settings of an agent, written inside `createAgent { }`: set [model], which is required, and change any default
+ * you need; the block then returns the agent. What it collects becomes an [AgentSpec], in kait-core and on an
+ * [AgentRuntime]. The settings are checked when the block
  * returns: a missing model, a step, parallel or provider-attempt limit below 1, a negative retry, repair or reask
  * count, a timeout that is not positive, or two tools with one name throws [KaitConfigurationException] KAIT-E216
  * and no agent is built; a blank or repeated restriction name, or a second tool with a registered name, throws it
@@ -469,7 +470,13 @@ public class SimpleAgent internal constructor(
         conversationId: String?,
     ): Flow<AgentEvent> = delegate.stream(message, context, conversationId)
 
-    /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
+    /**
+     * Sends [message] to the agent and returns its final answer, with the usage and the run id. The run calls the
+     * model and your tools until the model answers, within the limits set in `createAgent { }`; by default 8 model
+     * rounds (`maxSteps`), 120 seconds for the whole run (`timeout`) and 3 retries of a failed model call
+     * (`maxRetries`). [conversationId] null, the default, keeps no history; a conversation id needs a `checkpointer`
+     * (KAIT-E210). Failures throw [KaitException] subtypes, each with its `KAIT-E` code.
+     */
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
         invoke(message, Unit, conversationId)
 
@@ -494,8 +501,10 @@ public class SimpleAgent internal constructor(
     ): StructuredResult<T> = invokeStructured<T>(message, Unit, conversationId, validator)
 
     /**
-     * Streams one run as [AgentEvent]s: tokens and tool events from every model call, ending with
-     * [AgentEvent.Completed], or a thrown [KaitException] subtype. The flow is cold; each collection starts a run.
+     * Sends [message] to the agent and streams the run as [AgentEvent]s: text tokens and tool events from every model
+     * call, ending with [AgentEvent.Completed], or a thrown [KaitException] subtype. The flow is cold: each collection
+     * starts a new run, whose tools may run again. The limits and defaults of [invoke] apply; [conversationId] null, the
+     * default, keeps no history.
      */
     public fun stream(message: String, conversationId: String? = null): Flow<AgentEvent> =
         stream(message, Unit, conversationId)

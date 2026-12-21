@@ -508,8 +508,19 @@ public class ToolsBuilder<C> public constructor() {
         tools.map { ManagedTool(it) }
 
     /**
-     * Registers a read-only tool with schema derived from [Input]; the handler receives the input and the run context.
-     * An optional [allow] check gates each call like a write's, and [retry] sets the retry policy.
+     * Gives the model a tool that reads: when the model calls [name], Kait decodes the arguments into [Input], whose
+     * schema the model sees with [description], and sends the handler's text back. The handler receives the input and
+     * the run context. [allow] (default none) gates each call like a write's, and [retry] sets the retry policy
+     * (default [ToolRetryPolicy.Never]).
+     *
+     * If the handler throws, the model reads that the call failed and may call again: a [ToolException]'s own
+     * message, or else a fixed text with the tool's name and KAIT-E104 (`toolErrorText` changes it); one WARN line is
+     * logged (`onToolError` replaces it), and with `throwOnToolError = true` the run fails instead. Arguments that do
+     * not decode never reach the handler. Cancellation propagates.
+     *
+     * Kait does not switch dispatcher: the handler runs in the coroutine context of the `invoke` call, or of the
+     * coroutine collecting `stream`, under the run's timeout. Consecutive reads of one model step run concurrently, up
+     * to `maxParallelTools` (default 8), so wrap blocking calls in `withContext(Dispatchers.IO)`.
      */
     @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> readTool(
@@ -522,7 +533,10 @@ public class ToolsBuilder<C> public constructor() {
         registerReadTool(name, description, serializer<Input>(), allow, retry, handler)
     }
 
-    /** Registers a read-only tool with schema derived from [Input]; the handler receives only the input, with no allow check or retry. */
+    /**
+     * Gives the model a tool that reads, with a handler that receives only the input, no allow check and no retry.
+     * Failures and dispatch are as for the `readTool` that takes `allow`.
+     */
     @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> readTool(
         name: String,
@@ -613,12 +627,24 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     /**
-     * Registers a write tool; [allow] is required and denials never execute, and [idempotencyKey] is required: a
+     * Gives the model a tool that changes something, such as placing an order. [allow] is required and runs before
+     * every call: a [ToolDecision.Deny], or an exception it throws, stops the call and the handler never runs.
+     * [idempotencyKey] is required: a
      * function deriving a stable key from the input and context, or, with the overload that takes `repeat`,
      * [WriteRepeat.NewWrite]. The handler always receives the input, the run context, and the call's idempotency key,
      * to pass on to the system it writes to: the derived key, the same on every [ToolRetryPolicy.Transient] attempt.
      * There is no handler shape without the key; write `{ input, context, _ -> }` only where the other system
-     * cannot take one.
+     * cannot take one. Defaults: [retry] [ToolRetryPolicy.Never], and [parallel] false, so each write runs alone.
+     *
+     * [allow] may suspend, for example to ask a person, within the run's timeout. The tool's own check runs first, then
+     * each `restrictTools` rule, all before any `wrapToolCall` middleware. The model reads a denial as
+     * `Error: tool call denied: <reason>`; with `throwOnToolError = true` it throws [ToolDeniedException] (KAIT-E114).
+     * A key function that throws, or returns a blank key (KAIT-E118), also stops the call.
+     *
+     * If the handler throws [ToolException], the write did not happen and the model reads its message; any other
+     * exception leaves the outcome unknown (KAIT-E123), since the write may have taken effect. Kait does not switch
+     * dispatcher: [allow], [idempotencyKey] and the handler run in the coroutine context of the `invoke` call, or of
+     * the coroutine collecting `stream`, under the run's timeout; wrap blocking calls in `withContext(Dispatchers.IO)`.
      */
     @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> writeTool(

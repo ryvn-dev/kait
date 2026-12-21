@@ -33,7 +33,7 @@ public class ToolSpec(
 public class ModelRequest private constructor(
     /** Model this request is addressed to. */
     public val model: ChatModel,
-    /** Conversation messages for this state, result, or failure. */
+    /** Messages sent to the model in this call, oldest first. */
     public val messages: List<Message>,
     /** Tools offered to the model; the public constructor offers none, and [withTools] sets them. */
     public val tools: List<ToolSpec>,
