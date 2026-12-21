@@ -157,6 +157,7 @@ only when the turn completes, as `invoke` saves it.
 | A recorded result is returned only under a matching binding | where a call's step record is read |
 | A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after | where a call's step record is read; never retried automatically |
 | Of two resumers, at most one starts a call | the store's version check on the step start |
+| A resumed step runs only under the agent setup it paused under: a call whose tool is missing or declared otherwise (schema, write flag, approval), or a decision for a tool not declared with `requireApproval`, is KAIT-E221 before any decision is recorded or tool runs; a call whose step has an approval record never runs as a plain write | `resume`, before it records decisions; again where a plain write of the turn starts |
 | A tool that needs a person runs only under an approval of exactly that call | `Tool.admit` returns `ToolAdmission.NeedsApproval`, which has no public way to run the tool; the runtime admits it through the protected `Agent.admitApproved`, under an approval it loaded from its execution store, and records the call's start in the same store before the handler runs |
 
 Every call's state moves through the runtime's transition table

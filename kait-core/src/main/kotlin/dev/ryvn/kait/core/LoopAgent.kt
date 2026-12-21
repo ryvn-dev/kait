@@ -657,7 +657,7 @@ internal class LoopAgent<C>(
                 conversationId, loadedVersion, messages.toList(),
                 discarded.map { gone -> messages.indexOfFirst { it === gone } }.filter { it >= 0 },
                 historySize, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(), calls, visible,
-                results, session?.rejections.orEmpty(),
+                results, session?.rejections.orEmpty(), calls.map { declarationOf(toolsByName[it.name]) },
             )
         }
 
@@ -1311,14 +1311,16 @@ internal class LoopAgent<C>(
         val durable = DurableRunState(store, runId)
         durable.version = stored.run.version
         var checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
+        requireSameTools(runId, checkpoint)
         for (decision in decisions) {
             val approval = stored.approvalRecord(decision.approvalId) ?: throw IllegalArgumentException(
                 "Run '$runId' has no approval '${decision.approvalId}', so no decision was recorded. Decide the " +
                     "approvals listed in Turn.AwaitingApproval.approvals of this run.",
             )
-            val declared = toolsByName[approval.binding.toolName]?.approval ?: throw IllegalArgumentException(
-                "Approval '${decision.approvalId}' is for tool '${approval.binding.toolName}', which this agent does " +
-                    "not declare with requireApproval, so no decision was recorded.",
+            val declared = toolsByName[approval.binding.toolName]?.approval ?: throw changedSetup(
+                runId,
+                "approval '${decision.approvalId}' is for tool '${approval.binding.toolName}', which this agent does " +
+                    "not declare with requireApproval",
             )
             val message = decision.message
             if (message != null && checkpoint.rejections[decision.approvalId]?.message != message) {
@@ -1368,6 +1370,26 @@ internal class LoopAgent<C>(
             RunSnapshot.NO_VERSION,
         )
         return TurnSession(durable, null)
+    }
+
+    /** KAIT-E221 unless every call of the paused step still without a result has its tool declared as at the pause. */
+    private fun requireSameTools(runId: String, checkpoint: TurnCheckpoint) {
+        if (checkpoint !is TurnCheckpoint.Tools) return
+        for ((index, call) in checkpoint.calls.withIndex()) {
+            if (index in checkpoint.results) continue
+            val tool = toolsByName[call.name]
+            if (declarationOf(tool) != checkpoint.declarations.getOrNull(index)) {
+                throw changedSetup(
+                    runId,
+                    if (tool == null) {
+                        "its call '${call.id}' is to tool '${call.name}', which this agent does not have"
+                    } else {
+                        "its call '${call.id}' is to tool '${call.name}', which this agent declares otherwise (its " +
+                            "schema, whether it writes, or whether it needs a person's approval)"
+                    },
+                )
+            }
+        }
     }
 
     private fun turnOf(turn: TurnSession, result: AgentResult): Turn =

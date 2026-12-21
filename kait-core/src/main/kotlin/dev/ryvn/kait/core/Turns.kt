@@ -3,12 +3,15 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -56,6 +59,8 @@ internal sealed interface TurnCheckpoint {
         val visibleTools: Set<String>?,
         val results: Map<Int, ToolResult>,
         override val rejections: Map<String, Rejection> = emptyMap(),
+        /** For each call, [declarationOf] its tool when the step's calls became known; a resume needs the same. */
+        val declarations: List<String?> = emptyList(),
     ) : TurnCheckpoint
 
     /** A rejection's [message] as [by] gave it; the model reads it only when the approval was denied by [by]. */
@@ -115,6 +120,10 @@ internal sealed interface TurnCheckpoint {
                             }
                         },
                     )
+                    put(
+                        "declarations",
+                        buildJsonArray { checkpoint.declarations.forEach { add(it?.let(::JsonPrimitive) ?: JsonNull) } },
+                    )
                 }
             }
         }
@@ -160,6 +169,7 @@ internal sealed interface TurnCheckpoint {
                             .let { if (outcome != null) it.withOutcome(outcome) else it }
                     },
                     rejections = rejections,
+                    declarations = fields["declarations"]?.jsonArray.orEmpty().map { (it as? JsonPrimitive)?.contentOrNull },
                 )
                 else -> throw IllegalArgumentException(
                     "Run '$runId' has turn state of an unknown phase '${text("phase")}', so it was not resumed.",
@@ -175,7 +185,7 @@ internal sealed interface TurnCheckpoint {
                     checkpoint.conversationId, checkpoint.conversationVersion, checkpoint.messages, checkpoint.discarded,
                     checkpoint.historySize, checkpoint.step, checkpoint.reasksUsed, checkpoint.inputTokens,
                     checkpoint.outputTokens, checkpoint.completedToolCalls, checkpoint.calls, checkpoint.visibleTools,
-                    checkpoint.results, rejections,
+                    checkpoint.results, rejections, checkpoint.declarations,
                 )
             }
         }
@@ -216,3 +226,26 @@ internal class TurnSession(
 
 /** The step id of tool call [index] of model step [step] of a turn: where its approval and its write are recorded. */
 internal fun turnStepId(step: Int, index: Int): String = "tool-call:$step:$index"
+
+/**
+ * What a paused call's tool was declared as, for comparing with the agent that resumes it: its name, schema, whether it
+ * writes and whether it needs a person; null for a tool the agent does not have.
+ */
+internal fun declarationOf(tool: Tool?): String? = tool?.let {
+    canonicalArgumentsHash(
+        buildJsonObject {
+            put("name", it.name)
+            put("parameters", it.parameters)
+            put("writes", it.writes)
+            put("needsPerson", it.approval != null)
+        },
+    )
+}
+
+/** KAIT-E221: the agent resuming run [runId] is not set up as the one that paused it, as [what] says; nothing ran. */
+internal fun changedSetup(runId: String, what: String): KaitConfigurationException = KaitConfigurationException(
+    "KAIT-E221",
+    "Run '$runId' paused under another agent setup: $what. Nothing was recorded and no tool ran. Resume it with an " +
+        "agent built as the one that started it (the same tools, each declared as before, and the same kind of " +
+        "checkpointer), or leave the run and start the work again under a new run id.",
+)

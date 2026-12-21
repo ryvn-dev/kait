@@ -143,7 +143,16 @@ internal class ApprovalCalls(
     ): ToolResult {
         val argumentsHash = canonicalArgumentsHash(call.arguments)
         state.mutex.withLock {
-            state.loadOrCreate().stepRecord(step)?.let { record ->
+            val stored = state.loadOrCreate()
+            // A step a person was asked about runs only under that person's approval, never as a plain write.
+            if (stored.approvals.any { it.binding.step == step }) {
+                throw changedSetup(
+                    state.runId,
+                    "its call '${call.id}' was paused for a person's approval, and this agent declares tool " +
+                        "'${call.name}' without requireApproval",
+                )
+            }
+            stored.stepRecord(step)?.let { record ->
                 val intent = record.intent as? JsonObject
                 fun text(key: String) = (intent?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
                 if (text("tool").let { it != null && it != call.name } ||

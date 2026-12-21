@@ -226,7 +226,7 @@ public class AnswerRejectedException(
  * KAIT-E215 for a run scope operation id reused for a different call, KAIT-E218 for a write declared with
  * `RepeatIsNewWrite` called outside a durable step through the tool port of a run scope with an execution store,
  * KAIT-E135 for a tool that needs a person's approval reached by a call that cannot pause, KAIT-E219 for turns on a
- * runtime that does not run them, KAIT-E132 for a durable step whose recorded result cannot be read or whose result cannot be
+ * runtime that does not run them, KAIT-E221 for a turn resumed under another agent setup than it paused under, KAIT-E132 for a durable step whose recorded result cannot be read or whose result cannot be
  * encoded, and KAIT-E133 for a durable step whose record is bound to other input than the call's `boundTo`. See the
  * error table in DESIGN.md.
  */

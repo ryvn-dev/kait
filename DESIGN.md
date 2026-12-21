@@ -345,6 +345,7 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E217 | `createSchema()` of a JDBC store found a table without the columns this version reads and writes, or a schema marker with another version; nothing created (`KaitConfigurationException`, kait-store-jdbc, experimental) |
   | KAIT-E218 | Write tool declared with `idempotencyKey = RepeatIsNewWrite` called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, pass a key function or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
   | KAIT-E219 | `start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them; nothing run (`KaitConfigurationException`, experimental) |
+  | KAIT-E221 | `resume` under another agent setup than the turn paused under: a paused call's tool missing or declared otherwise (schema, write flag, approval), or a decision for a tool not declared with `requireApproval`; nothing recorded or run, resume with the agent that started the turn (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
