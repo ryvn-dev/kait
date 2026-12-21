@@ -30,6 +30,7 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -97,12 +98,13 @@ private class PayoutDesk(invoices: List<String> = listOf("inv-7")) {
     }
 }
 
-private fun ApplicationTestBuilder.payoutApp(desk: PayoutDesk, tenants: Boolean = false) {
+private fun ApplicationTestBuilder.payoutApp(desk: PayoutDesk, tenants: Boolean = false, exposePayloads: Boolean = false) {
     application {
         install(Kait) {
             principalId = { call -> call.request.headers["X-User"] }
             if (tenants) tenantOf = { call -> call.request.headers["X-Tenant"] }
             heartbeatInterval = null
+            exposeToolPayloads = exposePayloads
         }
         routing {
             kaitTurns(desk.agent, context = { call ->
@@ -240,6 +242,36 @@ class TurnApproverRoutesTest {
         val approvals = desk.store.loadRun(runIdFor("clerk-ann", "pay-1"))!!.approvals
         assertEquals(listOf(ApprovalState.Pending, ApprovalState.Pending), approvals.map { it.state })
         assertEquals(emptyList(), desk.payouts)
+    }
+
+    @Test
+    fun `the owner's answers follow exposeToolPayloads for arguments, and an accepted approver always sees them`() = testApplication {
+        val desk = PayoutDesk()
+        payoutApp(desk)
+        val started = client.call("/turns/pay-1", "clerk-ann", """{"message":"Pay invoice inv-7."}""").json()
+        val ownerViews = listOf(
+            started.getValue("approvals").jsonArray.single().jsonObject,
+            client.call("/turns/pay-1/approvals", "clerk-ann", get = true).json().getValue("approvals").jsonArray.single().jsonObject,
+        )
+        val ref = ownerViews.first().text("approvalRef")
+        val approverView = client.call("/approvals/$ref", "manager-bob", get = true).json()
+            .getValue("approvals").jsonArray.single().jsonObject
+
+        ownerViews.forEach { assertEquals(JsonNull, it.getValue("arguments"), it.toString()) }
+        assertFalse("inv-7" in started.toString(), started.toString())
+        assertEquals(buildJsonObject { put("invoice", "inv-7"); put("amount", 420) }, approverView.getValue("arguments"))
+    }
+
+    @Test
+    fun `with exposeToolPayloads the owner's answers carry the arguments`() = testApplication {
+        val desk = PayoutDesk()
+        payoutApp(desk, exposePayloads = true)
+        val started = client.call("/turns/pay-1", "clerk-ann", """{"message":"Pay invoice inv-7."}""").json()
+
+        assertEquals(
+            buildJsonObject { put("invoice", "inv-7"); put("amount", 420) },
+            started.getValue("approvals").jsonArray.single().jsonObject.getValue("arguments"),
+        )
     }
 
     @Test

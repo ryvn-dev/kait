@@ -62,7 +62,11 @@ public class KaitConfig {
     /** Allows requests with no principal under a shared anonymous namespace; defaults to false, so a principal is required. */
     public var allowAnonymous: Boolean = false
 
-    /** Sends tool arguments and raw tool results over SSE; hidden by default. */
+    /**
+     * Sends tool arguments and raw tool results over SSE, and the arguments of pending approvals in the answers of the
+     * turn routes to the turn's owner; hidden by default. The approver routes always show an accepted approver the
+     * arguments it decides on.
+     */
     public var exposeToolPayloads: Boolean = false
 
     /** Serves a typed-context [agent], resolving its context from each request with [context]; replaces any plain [agent]. [context] runs per request; its exceptions become a 500 error response and cancellation propagates. */

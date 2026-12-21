@@ -29,6 +29,7 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -139,7 +140,7 @@ class TurnRoutesTest {
         val pending = turn.getValue("approvals").jsonArray.single().jsonObject
         assertEquals("call_1", pending.text("toolCallId"))
         assertEquals("book_room", pending.text("toolName"))
-        assertEquals(buildJsonObject { put("hotelId", "hotel-1"); put("nights", 2) }, pending.getValue("arguments"))
+        assertEquals(JsonNull, pending.getValue("arguments"))
         assertTrue(pending.containsKey("expiresAt"))
         assertEquals(emptyList(), desk.bookings)
 

@@ -143,6 +143,8 @@ fun Application.approvalService(agent: Agent<Guest>) {
     install(Kait) {
         // Demo only: the principal is whichever demo name the request sends, with no authentication. Never deploy this.
         principalId = { call -> demoPrincipal(call.request.headers[DEMO_USER_HEADER]) }
+        // The requester sees what its paused booking asks for; without this its answers carry null arguments.
+        exposeToolPayloads = true
     }
     routing {
         kaitTurns(agent, context = { call -> Guest(demoPrincipal(call.request.headers[DEMO_USER_HEADER]) ?: "nobody") })

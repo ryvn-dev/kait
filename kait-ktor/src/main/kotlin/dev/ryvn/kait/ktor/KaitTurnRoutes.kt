@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -49,7 +50,8 @@ private const val TURN_ROUTES_TENANT = "kait-ktor"
  * turn's owner:
  * - `POST [path]/{runId}` starts turn `runId` with a chat request body (`{"message":"...","conversationId":"..."}`) and
  *   answers the turn as JSON; `POST [path]/{runId}/stream` answers it as SSE, the run's events then one `turn` event.
- * - `GET [path]/{runId}/approvals` lists the approvals the paused turn still waits for, each with its call's arguments.
+ * - `GET [path]/{runId}/approvals` lists the approvals the paused turn still waits for. The owner's answers carry each
+ *   call's arguments only when the plugin's `exposeToolPayloads` is set, null otherwise.
  * - `POST [path]/{runId}/decisions` records one decision without running anything: `{"approvalId":"...",
  *   "decision":"approve"}` or `{"approvalId":"...","decision":"reject","message":"..."}`.
  * - `POST [path]/{runId}/resume` continues the turn and answers it as JSON; `POST [path]/{runId}/resume/stream` as SSE.
@@ -57,7 +59,7 @@ private const val TURN_ROUTES_TENANT = "kait-ktor"
  * For an approver, any authenticated principal, addressed by the `approvalRef` each pending approval carries, which
  * the application hands to the person who should decide:
  * - `GET [approvalsPath]/{approvalRef}` lists the turn's pending approvals the tool's approver rule accepts the
- *   principal for, with their arguments.
+ *   principal for, always with their arguments, which deciding needs.
  * - `POST [approvalsPath]/{approvalRef}/decisions` records one decision, with the same body as the owner's, for the
  *   approval the reference names only: a body that names another is 400 and records nothing. The reference is not
  *   opaque: its run id names the owner's principal, tenant and client run id.
@@ -202,7 +204,7 @@ private class TurnRoutes<C>(
             val (status, error) = turnHttpError(e, afterWrite = false)
             return call.respondError(status, error)
         }
-        call.respondApprovals(turn.clientRunId, turn.runId, pending)
+        call.respondApprovals(turn.clientRunId, turn.runId, pending, runtime.exposeToolPayloads)
     }
 
     suspend fun approverList(call: ApplicationCall) {
@@ -218,7 +220,7 @@ private class TurnRoutes<C>(
             val (status, error) = approverHttpError(e)
             return call.respondError(status, error)
         }
-        call.respondApprovals(null, runId, pending)
+        call.respondApprovals(null, runId, pending, arguments = true)
     }
 
     suspend fun approverDecide(call: ApplicationCall) {
@@ -246,7 +248,7 @@ private class TurnRoutes<C>(
             val (status, error) = approverHttpError(e)
             return call.respondError(status, error)
         }
-        call.respondApprovals(null, runId, pending)
+        call.respondApprovals(null, runId, pending, arguments = true)
     }
 
     suspend fun decide(call: ApplicationCall) {
@@ -260,7 +262,7 @@ private class TurnRoutes<C>(
             val (status, error) = turnHttpError(e, afterWrite = false)
             return call.respondError(status, error)
         }
-        call.respondApprovals(turn.clientRunId, turn.runId, pending)
+        call.respondApprovals(turn.clientRunId, turn.runId, pending, runtime.exposeToolPayloads)
     }
 
     suspend fun resume(call: ApplicationCall, stream: Boolean) {
@@ -352,7 +354,9 @@ private class TurnRoutes<C>(
             val (status, error) = turnHttpError(e, afterWrite = writes.called, onStart = onStart)
             return call.respondError(status, error)
         }
-        call.respondText(turnJson(clientRunId, runId, turn).toString(), ContentType.Application.Json, HttpStatusCode.OK)
+        call.respondText(
+            turnJson(clientRunId, runId, turn, runtime.exposeToolPayloads).toString(), ContentType.Application.Json, HttpStatusCode.OK,
+        )
     }
 
     private suspend fun ApplicationCall.respondTurnSse(
@@ -371,7 +375,7 @@ private class TurnRoutes<C>(
                 { item ->
                     when (item) {
                         is TurnEvent.Progress -> item.event.toSse(runtime.exposeToolPayloads, eventIds = false)
-                        is Turn -> sseEvent("turn", turnJson(clientRunId, runId, item).toString())
+                        is Turn -> sseEvent("turn", turnJson(clientRunId, runId, item, runtime.exposeToolPayloads).toString())
                     }
                 },
             ) { chunk ->
@@ -398,19 +402,27 @@ private fun approverHttpError(error: Throwable): Pair<HttpStatusCode, KaitErrorR
         turnHttpError(error, afterWrite = false)
     }
 
-/** The approvals of run [runId]; the owner's answer names the client's [clientRunId], an approver's names no run. */
-private suspend fun ApplicationCall.respondApprovals(clientRunId: String?, runId: String, approvals: List<PendingApproval>) {
+/**
+ * The approvals of run [runId]; the owner's answer names the client's [clientRunId] and carries [arguments] as the
+ * plugin's `exposeToolPayloads` says, an approver's names no run and always carries them, since deciding needs them.
+ */
+private suspend fun ApplicationCall.respondApprovals(
+    clientRunId: String?,
+    runId: String,
+    approvals: List<PendingApproval>,
+    arguments: Boolean,
+) {
     respondText(
         buildJsonObject {
             clientRunId?.let { put("runId", it) }
-            put("approvals", approvalsJson(runId, approvals))
+            put("approvals", approvalsJson(runId, approvals, arguments))
         }.toString(),
         ContentType.Application.Json,
         HttpStatusCode.OK,
     )
 }
 
-private fun turnJson(clientRunId: String, runId: String, turn: Turn): JsonObject = when (turn) {
+private fun turnJson(clientRunId: String, runId: String, turn: Turn, arguments: Boolean): JsonObject = when (turn) {
     is Turn.Completed -> buildJsonObject {
         put("runId", clientRunId)
         put("status", "completed")
@@ -421,18 +433,19 @@ private fun turnJson(clientRunId: String, runId: String, turn: Turn): JsonObject
     is Turn.AwaitingApproval -> buildJsonObject {
         put("runId", clientRunId)
         put("status", "awaiting_approval")
-        put("approvals", approvalsJson(runId, turn.approvals))
+        put("approvals", approvalsJson(runId, turn.approvals, arguments))
     }
 }
 
-private fun approvalsJson(runId: String, approvals: List<PendingApproval>): JsonArray = buildJsonArray {
+/** [approvals] as the turn routes answer them, with each call's arguments when [arguments], otherwise null. */
+private fun approvalsJson(runId: String, approvals: List<PendingApproval>, arguments: Boolean): JsonArray = buildJsonArray {
     for (approval in approvals) {
         add(
             buildJsonObject {
                 put("approvalId", approval.approvalId)
                 put("toolCallId", approval.toolCallId)
                 put("toolName", approval.toolName)
-                put("arguments", approval.arguments)
+                put("arguments", if (arguments) approval.arguments else JsonNull)
                 put("expiresAt", approval.expiresAt.toString())
                 put("approvalRef", approvalRef(runId, approval.approvalId))
             },

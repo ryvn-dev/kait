@@ -241,7 +241,7 @@ The experimental `kaitTurns(agent, context = { call -> ... }, path =
 |---|---|---|
 | `POST /turns/{runId}` | any principal; it becomes the owner | `start` with a chat body `{"message", "conversationId"?}`; answers the turn as JSON |
 | `POST /turns/{runId}/stream` | as above | `streamTurn`; the run's SSE events, then one `turn` event |
-| `GET /turns/{runId}/approvals` | the owner | `pendingApprovals`: the approvals still waiting, with arguments |
+| `GET /turns/{runId}/approvals` | the owner | `pendingApprovals`: the approvals still waiting, with arguments when `exposeToolPayloads` is set |
 | `POST /turns/{runId}/decisions` | the owner, if the approver rule accepts them | `decide` with `{"approvalId", "decision": "approve"}` or `{"approvalId", "decision": "reject", "message"}`; runs nothing |
 | `POST /turns/{runId}/resume` | the owner | `resume`; answers the turn as JSON |
 | `POST /turns/{runId}/resume/stream` | the owner | `streamResume`; SSE as above |
@@ -251,7 +251,10 @@ The experimental `kaitTurns(agent, context = { call -> ... }, path =
 A turn answers `{"runId", "status": "awaiting_approval", "approvals":
 [{"approvalId", "toolCallId", "toolName", "arguments", "expiresAt",
 "approvalRef"}]}` or `{"runId", "status": "completed", "text",
-"finishReason", "usage"}`.
+"finishReason", "usage"}`. On the owner's routes `arguments` is null
+unless the plugin's `exposeToolPayloads` is set, as for tool payloads
+over SSE; the approver routes always show an accepted approver the
+arguments, since deciding needs them.
 
 Identity comes only from the plugin's `principalId`, and the tenant
 from its experimental `tenantOf`, never from the request body: the

@@ -118,7 +118,9 @@ agent's tool restrictions run again before every retry.
   /approvals/{approvalRef}/decisions`, addressed by the `approvalRef`
   each pending approval carries, which decides only the approval it
   names (400 for a body naming another) and is not opaque (its run id
-  names the owner's principal, tenant and run id); a principal the
+  names the owner's principal, tenant and run id). The owner's answers
+  carry each approval's arguments only with `exposeToolPayloads`,
+  null otherwise; an accepted approver always sees them; a principal the
   approver rule refuses gets the same 404 as for a missing turn and
   never sees arguments, and so does a decider whose tenant differs from the
   turn's, before the rule is asked: cross-tenant approval is not
