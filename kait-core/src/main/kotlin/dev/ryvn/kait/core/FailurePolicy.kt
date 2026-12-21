@@ -25,3 +25,12 @@ internal fun transientProvider(error: Throwable): Boolean =
 internal fun keepsTurn(error: Throwable): Boolean =
     error is CancellationException || error is KaitTimeoutException || error is ExecutionConflictException ||
         error is UnknownToolOutcomeException || error is ConversationVersionConflictException || transientProvider(error)
+
+/**
+ * Errors the run must not turn into a tool result: the JVM is out of memory or broken, or a class failed to link.
+ * A [StackOverflowError] has unwound by the time it is caught, so it is treated like any other failure.
+ */
+internal fun isFatal(error: Throwable): Boolean =
+    (error is VirtualMachineError && error !is StackOverflowError) ||
+        error is LinkageError ||
+        error.javaClass.name == "java.lang.ThreadDeath"
