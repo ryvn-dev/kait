@@ -141,7 +141,7 @@ If an approval is pending, `start` returns `Turn.AwaitingApproval`
 with the run id and every pending approval of the step, in call order:
 its id, tool call id, tool name, arguments, binding and expiry.
 
-`streamTurn(message, conversationId, context, runId)` is the
+`streamTurn(message, conversationId, context, runId, owner)` is the
 streaming form: the run's events as `TurnEvent.Progress`, then the
 `Turn`, the last item, instead of `AgentEvent.Completed`. As in
 `stream`, a write's handler starts only after the collector took its
@@ -155,14 +155,14 @@ run scope's tool port fails the same way; there, use
 
 ## How to decide and resume
 
-`agent.resume(runId, context, decisions)` records each decision through
+`agent.resume(runId, context, owner, decisions)` records each decision through
 the execution store's `decideApproval`, then continues the turn:
 
 - `ApprovalDecision.approve(approvalId, by)` approves;
   `ApprovalDecision.reject(approvalId, by, message)` rejects, and the
   model reads, as that call's result, that `by` denied it, followed by
   `message`.
-- `agent.streamResume(runId, context, decisions)` is the streaming
+- `agent.streamResume(runId, context, owner, decisions)` is the streaming
   form: it records the decisions when collected, then sends the
   resumed run's events as `TurnEvent.Progress` and ends with the
   `Turn`. Collect it once; collecting it again resumes again.
@@ -345,7 +345,7 @@ deletes it; `ExecutionStore` has no delete. To drop an abandoned turn's
 history and arguments, mark it finished with an empty state; a later
 `resume` then gets `RunNotFound`:
 
-<!-- illustrative: store calls an application runs for a turn it abandons -->
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/AbandonTurn.kt#abandon-turn -->
 ```kotlin
 val run = store.loadRun(runId)?.run
 if (run != null && run.status != RunStatus.Finished) {

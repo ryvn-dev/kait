@@ -864,9 +864,10 @@ internal fun approvalNeeded(toolName: String, path: String): KaitConfigurationEx
     KaitConfigurationException(
         "KAIT-E135",
         "Tool '$toolName' needs a person's approval (declared with requireApproval), and $path cannot pause for " +
-            "one, so it did not run. Run the turn with agent.start(message, conversationId, context, runId), which " +
-            "returns Turn.AwaitingApproval when it pauses, and continue it with agent.resume(runId, context, " +
-            "decisions); in a run scope, call the tool with callAfterApproval.",
+            "one, so it did not run. Run the turn with agent.start(message, conversationId, context, runId, owner), " +
+            "which returns Turn.AwaitingApproval when it pauses, and continue it with agent.resume(runId, context, " +
+            "owner, decisions), owner = TurnOwner(principal, tenant) from the authenticated session; in a run scope, " +
+            "call the tool with callAfterApproval.",
     )
 
 internal fun retryRepeatsWrite(name: String, input: String): KaitConfigurationException =
