@@ -315,7 +315,9 @@ that pause for a person: `POST /turns/{runId}` (+ `/stream`), `GET
 `approvalRef` each pending approval carries: a decider of another
 tenant gets the same 404 as a missing turn before the tool's approver
 rule is asked (no cross-tenant approval), and so does a principal the
-rule refuses, no arguments. Owner (`turnOwnerFor(principal, tenant)`) and decider come
+rule refuses, no arguments; a decision decides only the approval the
+reference names (400 for another), and the reference is not opaque
+(its run id names the owner's principal, tenant and run id). Owner (`turnOwnerFor(principal, tenant)`) and decider come
 from `principalId` and experimental `tenantOf` only, never the body;
 no principal -> 401 even with allowAnonymous; another principal's or
 tenant's turn -> 404 like a missing one. See docs/approval-in-the-loop.md.

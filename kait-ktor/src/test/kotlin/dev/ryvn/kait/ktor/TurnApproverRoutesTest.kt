@@ -50,8 +50,11 @@ private data class Payout(val invoice: String, val amount: Int)
 
 private class Clerk(val user: String, val tenant: String)
 
-/** A payout agent whose write needs a manager: the requester may not approve their own payout. */
-private class PayoutDesk {
+/**
+ * A payout agent whose write needs a manager: the requester may not approve their own payout. The model pays each of
+ * [invoices] in one step.
+ */
+private class PayoutDesk(invoices: List<String> = listOf("inv-7")) {
     val payouts = CopyOnWriteArrayList<String>()
     val store = InMemoryExecutionStore()
     val agent: Agent<Clerk> = createAgent<Clerk> {
@@ -61,7 +64,9 @@ private class PayoutDesk {
                 ModelResponse(
                     Message.Assistant(
                         "",
-                        listOf(ToolCall("call_1", "pay_invoice", buildJsonObject { put("invoice", "inv-7"); put("amount", 420) })),
+                        invoices.mapIndexed { index, invoice ->
+                            ToolCall("call_${index + 1}", "pay_invoice", buildJsonObject { put("invoice", invoice); put("amount", 420) })
+                        },
                     ),
                     Usage(1, 1),
                     FinishReason.ToolCalls,
@@ -216,6 +221,25 @@ class TurnApproverRoutesTest {
         assertEquals(1, (refused + missing).map { it.bodyAsText() }.distinct().size)
         assertEquals(ApprovalState.Pending, desk.store.loadRun(runIdFor("clerk-ann", "pay-1"))!!.approvals.single().state)
         assertEquals(HttpStatusCode.Unauthorized, client.call("/approvals/$ref", null, get = true).status)
+    }
+
+    @Test
+    fun `an approver's decision for another approval than the reference names is refused and records nothing`() = testApplication {
+        val desk = PayoutDesk(invoices = listOf("inv-7", "inv-8"))
+        payoutApp(desk)
+        val started = client.call("/turns/pay-1", "clerk-ann", """{"message":"Pay both invoices."}""")
+        val (first, second) = started.json().getValue("approvals").jsonArray.map { it.jsonObject }
+
+        val crossed = client.call(
+            "/approvals/${first.text("approvalRef")}/decisions", "manager-bob",
+            """{"approvalId":"${second.text("approvalId")}","decision":"approve"}""",
+        )
+
+        assertEquals(HttpStatusCode.BadRequest, crossed.status, crossed.bodyAsText())
+        assertEquals("bad_request", crossed.json().errorType())
+        val approvals = desk.store.loadRun(runIdFor("clerk-ann", "pay-1"))!!.approvals
+        assertEquals(listOf(ApprovalState.Pending, ApprovalState.Pending), approvals.map { it.state })
+        assertEquals(emptyList(), desk.payouts)
     }
 
     @Test

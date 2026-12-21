@@ -116,9 +116,11 @@ agent's tool restrictions run again before every retry.
   it. For an approver, any authenticated principal: `GET
   /approvals/{approvalRef}` and `POST
   /approvals/{approvalRef}/decisions`, addressed by the `approvalRef`
-  each pending approval carries; a principal the approver rule
-  refuses gets the same 404 as for a missing turn and never sees
-  arguments, and so does a decider whose tenant differs from the
+  each pending approval carries, which decides only the approval it
+  names (400 for a body naming another) and is not opaque (its run id
+  names the owner's principal, tenant and run id); a principal the
+  approver rule refuses gets the same 404 as for a missing turn and
+  never sees arguments, and so does a decider whose tenant differs from the
   turn's, before the rule is asked: cross-tenant approval is not
   supported. The owner, `turnOwnerFor(principal, tenant)`, and every
   decider come only from the plugin's `principalId` and the new

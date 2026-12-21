@@ -246,7 +246,7 @@ The experimental `kaitTurns(agent, context = { call -> ... }, path =
 | `POST /turns/{runId}/resume` | the owner | `resume`; answers the turn as JSON |
 | `POST /turns/{runId}/resume/stream` | the owner | `streamResume`; SSE as above |
 | `GET /approvals/{approvalRef}` | any principal of the turn's tenant the approver rule accepts | `pendingApprovalsFor`: the waiting approvals the rule accepts that principal for, with arguments |
-| `POST /approvals/{approvalRef}/decisions` | as above | `decideAsApprover`, same body as the owner's; runs nothing |
+| `POST /approvals/{approvalRef}/decisions` | as above | `decideAsApprover`, same body as the owner's, for the approval the reference names only (400 for another); runs nothing |
 
 A turn answers `{"runId", "status": "awaiting_approval", "approvals":
 [{"approvalId", "toolCallId", "toolName", "arguments", "expiresAt",
@@ -271,7 +271,12 @@ carries an `approvalRef`, which names the turn's store run id and that
 approval's id; the application hands it to whoever should decide, such
 as a manager, who calls the `/approvals` routes with it. The approval
 id is random, so a caller cannot reach a turn by guessing an owner and
-a run id. On those routes the tool's `approvers` rule is the only
+a run id. The reference is not opaque: the run id in it is only
+base64-encoded, so whoever holds it can read the owner's principal,
+tenant and client run id; hand it only to someone who may know them.
+A decision posted with it decides exactly the approval it names: a
+body that names another approval of the turn is 400 `bad_request`
+and nothing is recorded. On those routes the tool's `approvers` rule is the only
 check: a principal it refuses gets the same 404 as for a reference
 that names no turn and never sees arguments, and a principal it
 accepts sees the pending approvals it may decide, with arguments.

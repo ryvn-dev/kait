@@ -58,7 +58,9 @@ private const val TURN_ROUTES_TENANT = "kait-ktor"
  * the application hands to the person who should decide:
  * - `GET [approvalsPath]/{approvalRef}` lists the turn's pending approvals the tool's approver rule accepts the
  *   principal for, with their arguments.
- * - `POST [approvalsPath]/{approvalRef}/decisions` records one decision, with the same body as the owner's.
+ * - `POST [approvalsPath]/{approvalRef}/decisions` records one decision, with the same body as the owner's, for the
+ *   approval the reference names only: a body that names another is 400 and records nothing. The reference is not
+ *   opaque: its run id names the owner's principal, tenant and client run id.
  *
  * The owner ([turnOwnerFor], with the tenant of the plugin's `tenantOf`) and the decider of every decision are the
  * principal the plugin's `principalId` resolves for the request, never a field of its body; a request without one is
@@ -134,7 +136,8 @@ private class TurnCaller(val clientRunId: String, val runId: String, val owner: 
 
 /**
  * The reference an approver addresses a turn by: the store's run id and one of its approval ids, which only those
- * the turn's answers reach know, so a caller cannot find a turn by guessing its owner and run id.
+ * the turn's answers reach know, so a caller cannot find a turn by guessing its owner and run id. It is not opaque: the
+ * run id is only base64-encoded.
  */
 private fun approvalRef(runId: String, approvalId: String): String =
     Base64.getUrlEncoder().withoutPadding().encodeToString(runId.toByteArray(Charsets.UTF_8)) + "." + approvalId
@@ -221,9 +224,20 @@ private class TurnRoutes<C>(
     suspend fun approverDecide(call: ApplicationCall) {
         val approver = principalOf(call) ?: return
         val tenant = tenantOf(call) ?: return
-        val (runId, _) = parseApprovalRef(call.parameters["approvalRef"]) ?: return call.respondNotFound()
+        val (runId, approvalId) = parseApprovalRef(call.parameters["approvalRef"]) ?: return call.respondNotFound()
         if (tenantOfRunId(runId) != tenant) return call.respondNotFound()
         val decision = readDecision(call, approver) ?: return
+        if (decision.approvalId != approvalId) {
+            return call.respondError(
+                HttpStatusCode.BadRequest,
+                errorResponse(
+                    "bad_request",
+                    "Field \"approvalId\" must be the approval this reference names, and nothing was recorded. Decide " +
+                        "another approval through its own approvalRef.",
+                    retryable = false,
+                ),
+            )
+        }
         val pending = try {
             agent.decideAsApprover(runId, decision)
         } catch (e: CancellationException) {

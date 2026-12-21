@@ -537,6 +537,10 @@ Kait relies on these and does not check them.
   asked (`TurnApproverRoutesTest`). Through `decideAsApprover` called
   directly, the approver rule is the only check, so a rule of your own
   must refuse other tenants.
+- **An `approvalRef` is not a secret about the owner.** It carries the
+  turn's store run id, only base64-encoded, so whoever holds it can
+  read the owner's principal, tenant and client run id. Hand it only
+  to people who may know them.
 
 ## Seven defects found in 0.1.0-alpha.1 and what changed
 

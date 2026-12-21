@@ -488,7 +488,10 @@ owner (agent.pendingApprovalsFor / agent.decideAsApprover): a decider
 whose tenant differs from the turn's gets the same 404 as a missing
 turn before the tool's approver rule is asked (cross-tenant approval
 is not supported), and so does a principal the rule refuses; neither
-sees arguments. The owner
+sees arguments. A decision there decides only the approval its
+approvalRef names (400 for a body naming another), and the reference
+is not opaque: its run id names the owner's principal, tenant and run
+id. The owner
 (turnOwnerFor(principal, tenant)) and the decider come from
 principalId and experimental tenantOf only; a request without them is
 401 even with allowAnonymous, and another principal's or tenant's turn
