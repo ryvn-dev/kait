@@ -40,6 +40,7 @@ class dev.ryvn.kait.FailureReportingTest = approval/guardrail/budget
 class dev.ryvn.kait.ktor.ErrorStatusMappingTest = approval/guardrail/budget
 class dev.ryvn.kait.ktor.RetryableAfterWriteTest = retry
 class dev.ryvn.kait.ktor.Alpha1AuditRetryableAfterWriteTest = retry
+class dev.ryvn.kait.ktor.TurnRoutesRetryableTest = retry
 class dev.ryvn.kait.PolicyGateTest = approval/guardrail/budget
 class dev.ryvn.kait.ToolRetryAndRefusalTest = matched only
 class dev.ryvn.kait.openai.OpenAiRefusalTest = matched only
