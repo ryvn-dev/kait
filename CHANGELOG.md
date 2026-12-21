@@ -9,8 +9,7 @@ pre-release: the API may change in any 0.x version.
 Everything listed here is experimental (`@ExperimentalKaitApi`) unless
 it says otherwise. The stable surface of 0.1.0-alpha.1 keeps its
 signatures; its behaviour changes in the fixes marked stable API below
-and in one change under Changed: a tool's `allow` check and the
-agent's tool restrictions run again before every retry.
+and in the entries under Changed marked stable API behaviour.
 
 ### Added
 
@@ -220,6 +219,15 @@ agent's tool restrictions run again before every retry.
 
 ### Changed
 
+- The built-in Ktor POST routes (`kaitAgent`, and the experimental
+  `kaitRuns` and `kaitTurns`) answer 415 `unsupported_media_type`, and
+  run nothing, unless the request's Content-Type is `application/json`,
+  also for a resume with no body (stable API behaviour). A form, a
+  text body or none is what a page on another site can send without
+  asking; clients that sent JSON without the header now need it. The
+  request limits under Added also apply to the stable chat routes: a
+  body over 1 MiB or a message over 100000 characters, accepted
+  before, is now 413.
 - A tool's `allow` check, and every `restrictTools` restriction, now
   runs again before every retry attempt of its declared transient
   retry policy (stable API behaviour). A retry either denies is not

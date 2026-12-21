@@ -127,10 +127,8 @@ private suspend fun HttpClient.call(
     val setup: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {
         user?.let { header("X-User", it) }
         tenant?.let { header("X-Tenant", it) }
-        if (body != null) {
-            contentType(ContentType.Application.Json)
-            setBody(body)
-        }
+        if (!get) contentType(ContentType.Application.Json)
+        if (body != null) setBody(body)
     }
     return if (get) get(path, setup) else post(path, setup)
 }

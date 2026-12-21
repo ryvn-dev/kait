@@ -131,10 +131,8 @@ private fun ApplicationTestBuilder.serve(desk: FlakyDesk) {
 private suspend fun HttpClient.send(path: String, body: String? = null): HttpResponse =
     post(path) {
         header("X-User", "alice")
-        if (body != null) {
-            contentType(ContentType.Application.Json)
-            setBody(body)
-        }
+        contentType(ContentType.Application.Json)
+        if (body != null) setBody(body)
     }
 
 private suspend fun HttpResponse.json(): JsonObject = Json.parseToJsonElement(bodyAsText()).jsonObject

@@ -1,7 +1,10 @@
 package dev.ryvn.kait.examples.approvalktor
 
 import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import java.io.File
@@ -29,7 +32,11 @@ class ApprovalServiceTest {
     @Test
     fun `a request without one of the demo principals is refused`() {
         serve(database) {
-            assertEquals(HttpStatusCode.Unauthorized, post("/turns/trip-4").status)
+            val anonymous = post("/turns/trip-4") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"message":"Book a room in Lisbon for two nights."}""")
+            }
+            assertEquals(HttpStatusCode.Unauthorized, anonymous.status)
         }
     }
 

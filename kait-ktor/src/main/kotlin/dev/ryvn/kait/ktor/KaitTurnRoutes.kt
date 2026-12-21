@@ -97,14 +97,14 @@ public fun <C> Route.kaitTurns(
             "path = \"/turns\" and approvalsPath = \"/approvals\"."
     }
     val turns = TurnRoutes(agent, context, runtime)
-    post("$base/{runId}") { turns.start(call, stream = false) }
-    post("$base/{runId}/stream") { turns.start(call, stream = true) }
+    post("$base/{runId}") { if (requireJsonBody(call)) turns.start(call, stream = false) }
+    post("$base/{runId}/stream") { if (requireJsonBody(call)) turns.start(call, stream = true) }
     get("$base/{runId}/approvals") { turns.approvals(call) }
-    post("$base/{runId}/decisions") { turns.decide(call) }
-    post("$base/{runId}/resume") { turns.resume(call, stream = false) }
-    post("$base/{runId}/resume/stream") { turns.resume(call, stream = true) }
+    post("$base/{runId}/decisions") { if (requireJsonBody(call)) turns.decide(call) }
+    post("$base/{runId}/resume") { if (requireJsonBody(call)) turns.resume(call, stream = false) }
+    post("$base/{runId}/resume/stream") { if (requireJsonBody(call)) turns.resume(call, stream = true) }
     get("$approvalsBase/{approvalRef}") { turns.approverList(call) }
-    post("$approvalsBase/{approvalRef}/decisions") { turns.approverDecide(call) }
+    post("$approvalsBase/{approvalRef}/decisions") { if (requireJsonBody(call)) turns.approverDecide(call) }
 }
 
 /**

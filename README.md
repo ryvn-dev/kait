@@ -903,8 +903,11 @@ terminal `error` event of a `200` response, instead of `completed`. A
 request body over 1 MiB or a `message` over 100000 characters is
 refused with `413` `payload_too_large` (`KAIT-E141`) before anything
 runs; set `maxRequestBytes` and `maxMessageChars` in `install(Kait)`
-to change them (experimental). Rate limits stay with your application
-(Ktor plugins or your gateway), as do CORS and TLS.
+to change them (experimental). Every built-in POST route answers
+`415` unless the request's Content-Type is `application/json`. With
+cookie-based authentication, also install Ktor's CSRF plugin
+(`io.ktor:ktor-server-csrf`) around the routes. Rate limits stay with
+your application (Ktor plugins or your gateway), as do CORS and TLS.
 
 ### Typed context and multiple agents
 

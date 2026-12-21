@@ -106,10 +106,8 @@ private fun ApplicationTestBuilder.turnApp(desk: TurnDesk, anonymous: Boolean = 
 private suspend fun HttpClient.send(path: String, user: String?, body: String? = null): HttpResponse =
     post(path) {
         user?.let { header("X-User", it) }
-        if (body != null) {
-            contentType(ContentType.Application.Json)
-            setBody(body)
-        }
+        contentType(ContentType.Application.Json)
+        if (body != null) setBody(body)
     }
 
 private suspend fun HttpResponse.json(): JsonObject = Json.parseToJsonElement(bodyAsText()).jsonObject

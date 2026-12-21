@@ -86,6 +86,7 @@ internal suspend fun HttpClient.decide(approvalRef: String, body: String, user: 
 
 internal suspend fun HttpClient.resume(runId: String): HttpResponse = post("/turns/$runId/resume") {
     header(DEMO_USER_HEADER, DEMO_REQUESTER)
+    contentType(ContentType.Application.Json)
 }
 
 /** [user] listing on the approver's route, addressed by [approvalRef]. */

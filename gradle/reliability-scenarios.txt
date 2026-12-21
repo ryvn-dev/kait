@@ -192,3 +192,4 @@ class dev.ryvn.kait.store.jdbc.SqliteContentionLoggingTest = retry
 class dev.ryvn.kait.middleware.ListenerFailureLoggingTest = hook authority
 class dev.ryvn.kait.openai.ProviderRetryLoggingTest = retry
 class dev.ryvn.kait.ktor.RequestSizeLimitTest = matched only
+class dev.ryvn.kait.ktor.JsonContentTypeTest = matched only

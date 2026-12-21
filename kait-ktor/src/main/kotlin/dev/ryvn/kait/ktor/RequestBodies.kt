@@ -1,7 +1,11 @@
 package dev.ryvn.kait.ktor
 
+import io.ktor.http.BadContentTypeFormatException
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.contentType
 import io.ktor.server.request.receiveChannel
 import io.ktor.utils.io.readRemaining
 import kotlinx.io.Buffer
@@ -40,3 +44,26 @@ internal fun messageTooLong(maxChars: Int): KaitErrorResponse = errorResponse(
     retryable = false,
     code = "KAIT-E141",
 )
+
+/**
+ * True when [call] declares a JSON body (`application/json`, with or without parameters); otherwise answers 415
+ * `unsupported_media_type` and returns false. A bodiless request needs the header too: a form, a text body or none is
+ * what a page on another site can send without asking, so no built-in POST route accepts one.
+ */
+internal suspend fun requireJsonBody(call: ApplicationCall): Boolean {
+    val declared = try {
+        call.request.contentType()
+    } catch (e: BadContentTypeFormatException) {
+        null
+    }
+    if (declared?.match(ContentType.Application.Json) == true) return true
+    call.respondError(
+        HttpStatusCode.UnsupportedMediaType,
+        errorResponse(
+            "unsupported_media_type",
+            "Content-Type must be application/json, and nothing was run. Send the request with that header, also when it has no body.",
+            retryable = false,
+        ),
+    )
+    return false
+}

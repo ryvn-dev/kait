@@ -33,7 +33,7 @@ public fun <C> Route.kaitRuns(
     val runtime = kaitRuntime("kaitRuns")
     requirePrincipalResolver(runtime, "kaitRuns", path)
     val base = normalizePath(path, "kaitRuns", "/runs")
-    post("$base/{runId}") { handleStart(call, runtime, runs, context) }
+    post("$base/{runId}") { if (requireJsonBody(call)) handleStart(call, runtime, runs, context) }
     get("$base/{runId}/events") { handleObserve(call, runtime, runs) }
 }
 

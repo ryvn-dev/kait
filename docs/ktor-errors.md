@@ -10,7 +10,8 @@ field: use its `type`, `retryable` and `code`, which match the table
 below. Only a request the route rejects before the run starts gets
 the JSON body with its status: 400 for a body that is not a valid
 chat request, 401 without a principal, 413 for a body or message over
-the plugin's limits, 500 when the principal resolver fails. Cancellation and client disconnect produce no error
+the plugin's limits, 415 without a JSON Content-Type, 500 when the
+principal resolver fails. Cancellation and client disconnect produce no error
 body or event. `KtorErrorTableTest` checks every row of this table
 against the experimental `kaitHttpError`.
 
@@ -157,7 +158,11 @@ KAIT code in the body. A failure that is not a Kait exception
 returns HTTP 500, error type `internal_error`, no code, and no
 internal detail.
 
-Request-level failures before a run starts: missing authentication
+Request-level failures before a run starts: a POST whose Content-Type
+is not `application/json` (parameters such as `charset` are fine)
+returns HTTP 415 `unsupported_media_type` on every built-in POST
+route, a resume without a body included, before anything else is
+checked; missing authentication
 returns HTTP 401 `unauthorized` (unless anonymous access is
 allowed); a body over the plugin's `maxRequestBytes` (1 MiB by
 default), by its Content-Length or once that many bytes were read,

@@ -43,7 +43,7 @@ import kotlinx.serialization.json.put
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** Registers `POST [path]` (JSON) and `POST [path]/stream` (SSE) for the installed agent inside your authenticate block; throws IllegalArgumentException at registration when the plugin, agent, or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
+/** Registers `POST [path]` (JSON) and `POST [path]/stream` (SSE) for the installed agent inside your authenticate block; both answer 415 unless the request's Content-Type is `application/json`; throws IllegalArgumentException at registration when the plugin, agent, or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
 public fun Route.kaitAgent(path: String = "/chat") {
     val runtime = kaitRuntime()
     val handler = requireNotNull(runtime.handler) {
@@ -81,8 +81,8 @@ private fun Route.registerKaitRoutes(
 ) {
     requirePrincipalResolver(runtime, "kaitAgent", path)
     val base = normalizePath(path)
-    post(base.ifEmpty { "/" }) { handleInvoke(call, runtime, handler) }
-    post("$base/stream") { handleStream(call, runtime, handler) }
+    post(base.ifEmpty { "/" }) { if (requireJsonBody(call)) handleInvoke(call, runtime, handler) }
+    post("$base/stream") { if (requireJsonBody(call)) handleStream(call, runtime, handler) }
 }
 
 internal fun requirePrincipalResolver(runtime: KaitRuntime, routes: String, path: String) {
