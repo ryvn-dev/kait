@@ -3,6 +3,7 @@
 package dev.ryvn.kait.openai
 
 import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.FinishReason
@@ -93,6 +94,28 @@ public fun openAi(
 )
 
 /**
+ * Experimental: [openAi] with the explicit opt-in [allowKeyOverHttp]. With `true`, an [apiKey] goes over a plain
+ * `http` [baseUrl] to any host instead of failing with KAIT-E224: anyone on the network path can read it, so use it
+ * only on a network you trust, such as a private gateway without TLS. With `false` it is the [openAi] without it.
+ */
+@ExperimentalKaitApi
+public fun openAi(
+    model: String,
+    apiKey: String? = null,
+    baseUrl: String = "https://api.openai.com/v1",
+    api: OpenAiApi = OpenAiApi.ChatCompletions,
+    reasoningEffort: String? = null,
+    structuredOutputStrict: Boolean = true,
+    extraBody: JsonObject = JsonObject(emptyMap()),
+    httpClient: HttpClient? = null,
+    allowKeyOverHttp: Boolean,
+    configureClient: HttpClientConfig<*>.() -> Unit = {},
+): OpenAiChatModel = OpenAiChatModel(
+    apiKey, model, baseUrl, api, reasoningEffort, structuredOutputStrict, extraBody, httpClient, configureClient,
+    allowKeyOverHttp,
+)
+
+/**
  * OpenAI [ChatModel] that [openAi] returns, for OpenAI and OpenAI-compatible endpoints; Kotlin names spell the
  * provider `OpenAi`. [api] is which OpenAI HTTP API it speaks, and [providerKind] is always `openai`. The other
  * settings (key, model name, base URL, reasoning effort, strictness, extra body) are constructor arguments, not
@@ -100,22 +123,39 @@ public fun openAi(
  * `api.openai.com` (KAIT-E225) and an API key over plain `http` to another host (KAIT-E224). One instance may serve concurrent calls; call [close] once in-flight calls
  * finish.
  */
-public class OpenAiChatModel(
+public class OpenAiChatModel internal constructor(
     private val apiKey: String?,
     private val model: String,
-    baseUrl: String = "https://api.openai.com/v1",
+    baseUrl: String,
     /** Which OpenAI HTTP API this model speaks; defaults to [OpenAiApi.ChatCompletions]. */
-    public val api: OpenAiApi = OpenAiApi.ChatCompletions,
-    private val reasoningEffort: String? = null,
-    private val structuredOutputStrict: Boolean = true,
-    private val extraBody: JsonObject = JsonObject(emptyMap()),
-    httpClient: HttpClient? = null,
-    configureClient: HttpClientConfig<*>.() -> Unit = {},
+    public val api: OpenAiApi,
+    private val reasoningEffort: String?,
+    private val structuredOutputStrict: Boolean,
+    private val extraBody: JsonObject,
+    httpClient: HttpClient?,
+    configureClient: HttpClientConfig<*>.() -> Unit,
+    allowKeyOverHttp: Boolean,
 ) : ChatModel {
+
+    /** The model at [baseUrl] with [apiKey] and the other settings as in [openAi]. */
+    public constructor(
+        apiKey: String?,
+        model: String,
+        baseUrl: String = "https://api.openai.com/v1",
+        api: OpenAiApi = OpenAiApi.ChatCompletions,
+        reasoningEffort: String? = null,
+        structuredOutputStrict: Boolean = true,
+        extraBody: JsonObject = JsonObject(emptyMap()),
+        httpClient: HttpClient? = null,
+        configureClient: HttpClientConfig<*>.() -> Unit = {},
+    ) : this(
+        apiKey, model, baseUrl, api, reasoningEffort, structuredOutputStrict, extraBody, httpClient, configureClient,
+        allowKeyOverHttp = false,
+    )
 
     init {
         requireKeyForOpenAi(apiKey, baseUrl)
-        requireKeySentOverTls(apiKey, baseUrl)
+        requireKeySentOverTls(apiKey, baseUrl, allowKeyOverHttp)
     }
 
     /** Provider kind reported in the agent manifest; always `openai`. */

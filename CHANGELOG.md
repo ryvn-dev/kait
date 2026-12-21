@@ -327,7 +327,9 @@ behaviour.
   `KaitConfigurationException` `KAIT-E224` at construction (stable API
   behaviour), since the key would be sent unencrypted. `localhost` and
   loopback addresses stay accepted, and so does any `http` URL
-  without a key.
+  without a key. The experimental `openAi(..., allowKeyOverHttp = true)`
+  opts in to sending the key over plain `http` to any host, for a
+  network the caller trusts; the KAIT-E224 message names it.
 - The Ktor plugin's `tenantOf` now applies to every built-in route:
   with it set, `kaitAgent`, `kaitRuns` and `kaitTurns` namespace each
   conversation id and run id under the tenant and the principal, so
