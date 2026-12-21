@@ -10,5 +10,5 @@ M01b_Substitute(p) ==
     /\ CasOk(p)
     /\ op' = [op EXCEPT ![OpOf(cur[p].call)].st = "Substituted"]
     /\ AfterWrite(p, "idle")
-    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 =============================================================================

@@ -6,8 +6,9 @@
 # Usage: verification/run.sh [all|base|large|reach|findings|mutants|evidence]
 #   base      the model against every property; must find no violation
 #   large     the same at the larger bounds of ToolOperationLarge.cfg
-#   reach     each of the twelve states, the happy path and the hazard of P8
-#             must be reachable
+#   reach     each of the twelve states, the happy path, the hazard of P8,
+#             an edited call that runs, an edit the gate refuses and the
+#             expiry sweep must be reachable
 #   findings  each finding drops one named assumption; TLC must still report
 #             the violation the finding records
 #   mutants   each mutant must make TLC report a violation of its target, and
@@ -16,7 +17,7 @@
 #   evidence  rewrites evidence/tool-operation.json from the last run's logs
 #
 # Prints PASS only if the base model has no violation at both bounds, every
-# state, the happy path and the hazard of P8 are reached, every finding is
+# state and every other witness above is reached, every finding is
 # reproduced, every mutant is caught by its target and every control run
 # finds no violation.
 set -euo pipefail
@@ -38,11 +39,11 @@ model="$here/tla/ToolOperation.tla"
 mode="${1:-all}"
 ok=1
 
-REACH="NoHappyPath NoUnknownWhileCallInFlight Never_Proposed Never_Denied
+REACH="NoHappyPath NoUnknownWhileCallInFlight NoEditedRun NoEditRefused NoSweep Never_Proposed Never_Denied
 Never_AwaitingApproval Never_Rejected Never_Expired Never_Authorized
 Never_Substituted Never_Executing Never_Confirmed Never_Failed Never_Unknown
 Never_Cancelled"
-CHECKS="TypeOK, P1 to P9, TransitionsFollowTable"
+CHECKS="TypeOK, P1 to P11, TransitionsFollowTable"
 
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
@@ -117,7 +118,7 @@ trace_of() { [ -f "$1" ] || { echo 0; return; }; grep -c '^State [0-9]*:' "$1" |
 
 kind_of() {
   case "$1" in
-    TypeOK|P5_*|P6_*|P7_*|Never_*|NoHappyPath|NoUnknownWhileCallInFlight) echo INVARIANT ;;
+    TypeOK|P5_*|P6_*|P7_*|Never_*|NoHappyPath|NoUnknownWhileCallInFlight|NoEditedRun|NoEditRefused|NoSweep) echo INVARIANT ;;
     *) echo PROPERTY ;;
   esac
 }
@@ -319,7 +320,7 @@ write_evidence() {
   fi
   {
     printf '{\n'
-    printf '  "subject": "Managed tool operation lifecycle with human approval and an owner lease on Executing, 0.2 target design",\n'
+    printf '  "subject": "Managed tool operation lifecycle with human approval, approval with changed arguments, the expiry sweep and an owner lease on Executing, 0.2 target design",\n'
     printf '  "evidence_label": "Model-checked within the stated bounds, against a model of the design; not yet tied to the implementation",\n'
     printf '  "implementation_conformance": "none yet",\n'
     printf '  "date": "%s",\n' "$(date -u -r "$work/base.log" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -360,7 +361,7 @@ write_evidence() {
       first=0
       printf '    {"id": "%s", "name": "%s", "claim": "%s", "result": "%s", "mutants_caught": [%s]}' \
         "$id" "$n" "$claim" "$both" "$(caught_by "$n")"
-    done < <(sed -n -E 's/^\(\* (P[0-9]): (.*) \*\)$/\1: \2/p' "$model")
+    done < <(sed -n -E 's/^\(\* (P[0-9]+): (.*) \*\)$/\1: \2/p' "$model")
     n="TransitionsFollowTable"
     claim="$(sed -n -E 's/^\(\* (Every change of an operation.*) \*\)$/\1/p' "$model" | head -n1 | json_str)"
     printf ',\n    {"id": "Table", "name": "%s", "claim": "%s", "result": "%s", "mutants_caught": [%s]}' "$n" "$claim" "$both" "$(caught_by "$n")"
@@ -374,6 +375,9 @@ write_evidence() {
       case "$n" in
         NoHappyPath) b="HappyPath" ;;
         NoUnknownWhileCallInFlight) b="UnknownWhileCallInFlight" ;;
+        NoEditedRun) b="EditedRun" ;;
+        NoEditRefused) b="EditRefused" ;;
+        NoSweep) b="Sweep" ;;
         *) b="${n#Never_}" ;;
       esac
       printf '{"target": "%s", "result": "%s", "trace_states": %s}' "$b" "$r" "$(trace_of "$work/$n.log")"

@@ -49,6 +49,18 @@
 (* - A read that is cancelled with its run, and a read found Executing by *)
 (*   another process after the lease ended, end Cancelled; a write in     *)
 (*   either case is Unknown.                                               *)
+(* - An approver of an editable call may approve it with other arguments. *)
+(*   The approval keeps the requested arguments and records the approved  *)
+(*   ones; a process that reads the approval runs the call with the       *)
+(*   approved ones, which the gate is asked about again. The model never  *)
+(*   proposes RefusedEditHash, and the gate refuses it for the editable   *)
+(*   write, so only an approver's change can name it.                     *)
+(* - The expiry sweep is the store's one compare-and-set write that       *)
+(*   finishes the run when no operation is Executing and every approval   *)
+(*   expired at least Grace ticks before. It is modelled without the      *)
+(*   implementation's further condition that no process holds the run,    *)
+(*   which only narrows when it may run. A finished run is never resumed  *)
+(*   and its approvals are never decided.                                  *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -58,6 +70,10 @@ CONSTANTS
     ReadCalls,          \* call ids of read tools
     Hashes,             \* argument hashes the model may propose for any call
     RefusedHash,        \* the argument hash the gate refuses for plain writes
+    EditableCalls,      \* call ids among ApprovalWriteCalls whose approver may change the arguments
+    EditHashes,         \* argument hashes an approver may change an editable call's arguments to
+    RefusedEditHash,    \* the argument hash the gate refuses for editable writes; never proposed
+    Grace,              \* clock ticks after its last approval expired before the sweep may finish a run
     Procs,              \* runtime processes that may start or resume the run
     Approvers,          \* people who may try to decide an approval
     ApproverRule,       \* the approvers the required-approver rule accepts
@@ -85,12 +101,16 @@ ASSUME
     /\ ApprovalWriteCalls \cap ReadCalls = {}
     /\ PlainWriteCalls \cap ReadCalls = {}
     /\ RefusedHash \in Hashes
+    /\ EditableCalls \subseteq ApprovalWriteCalls
+    /\ Hashes \subseteq EditHashes
+    /\ RefusedEditHash \in EditHashes \ Hashes
+    /\ Grace \in Nat
     /\ ApproverRule \subseteq Approvers
     /\ TTL \in Nat \ {0}
     /\ LeaseTicks \in Nat \ {0}
     /\ MaxClock \in Nat /\ MaxCrashes \in Nat /\ MaxProposals \in Nat
     /\ TimeoutWithinLease \in BOOLEAN /\ CancelStopsHandler \in BOOLEAN
-    /\ NoCall \notin Calls /\ NoHash \notin Hashes /\ NoOne \notin Approvers
+    /\ NoCall \notin Calls /\ NoHash \notin EditHashes /\ NoOne \notin Approvers
     /\ NoProc \notin Procs
 
 (* The operation id is an injective encoding of the call identity. *)
@@ -106,11 +126,13 @@ Stages == {"idle", "create", "gate", "mw", "innermost", "dispatch", "wait",
 
 NeedsApproval(c) == c \in ApprovalWriteCalls
 IsWrite(c) == c \in ApprovalWriteCalls \cup PlainWriteCalls
-GateAllows(c, h) == ~(c \in PlainWriteCalls /\ h = RefusedHash)
+GateAllows(c, h) ==
+    /\ ~(c \in PlainWriteCalls /\ h = RefusedHash)
+    /\ ~(c \in EditableCalls /\ h = RefusedEditHash)
 
 NoOp == [st |-> "None", call |-> NoCall, args |-> NoHash, ran |-> NoHash,
          owner |-> NoProc, lease |-> 0]
-NoApproval == [st |-> "None", hash |-> NoHash, rule |-> ApproverRule, exp |-> 0, by |-> NoOne]
+NoApproval == [st |-> "None", hash |-> NoHash, auth |-> NoHash, rule |-> ApproverRule, exp |-> 0, by |-> NoOne]
 NoCur == [call |-> NoCall, hash |-> NoHash, deadline |-> 0]
 
 VARIABLES
@@ -128,24 +150,26 @@ VARIABLES
     crashes,    \* crashes so far
     proposals,  \* model proposals so far
     execMoves,  \* history: how many times each operation was moved to Executing
-    apprUses    \* history: how many times each approval was used
+    apprUses,   \* history: how many times each approval was used
+    decided,    \* history: the arguments the approver approved for each operation, NoHash before
+    finished    \* store: the expiry sweep finished the run
 
 vars == <<clock, op, appr, effects, calls, orphans, pc, cur, fresh, gated, owns,
-          crashes, proposals, execMoves, apprUses>>
+          crashes, proposals, execMoves, apprUses, decided, finished>>
 
 TypeOK ==
     /\ clock \in 0..MaxClock
     /\ op \in [Ops -> [st : OpStates \cup {"None"}, call : Calls \cup {NoCall},
-                       args : Hashes \cup {NoHash}, ran : Hashes \cup {NoHash},
+                       args : EditHashes \cup {NoHash}, ran : EditHashes \cup {NoHash},
                        owner : Procs \cup {NoProc}, lease : 0..(MaxClock + LeaseTicks)]]
     /\ appr \in [Ops -> [st : ApprovalStates \cup {"None"}, hash : Hashes \cup {NoHash},
-                         rule : {ApproverRule}, exp : 0..(MaxClock + TTL),
+                         auth : EditHashes \cup {NoHash}, rule : {ApproverRule}, exp : 0..(MaxClock + TTL),
                          by : Approvers \cup {NoOne}]]
     /\ effects \in [Ops -> Nat]
     /\ calls \in [Ops -> Nat]
     /\ orphans \in [Ops -> Nat]
     /\ pc \in [Procs -> Stages]
-    /\ cur \in [Procs -> [call : Calls \cup {NoCall}, hash : Hashes \cup {NoHash},
+    /\ cur \in [Procs -> [call : Calls \cup {NoCall}, hash : EditHashes \cup {NoHash},
                           deadline : 0..(MaxClock + LeaseTicks)]]
     /\ fresh \in [Procs -> BOOLEAN]
     /\ gated \in [Procs -> BOOLEAN]
@@ -154,6 +178,8 @@ TypeOK ==
     /\ proposals \in 0..MaxProposals
     /\ execMoves \in [Ops -> Nat]
     /\ apprUses \in [Ops -> Nat]
+    /\ decided \in [Ops -> EditHashes \cup {NoHash}]
+    /\ finished \in BOOLEAN
 
 Init ==
     /\ clock = 0
@@ -171,12 +197,14 @@ Init ==
     /\ proposals = 0
     /\ execMoves = [o \in Ops |-> 0]
     /\ apprUses = [o \in Ops |-> 0]
+    /\ decided = [o \in Ops |-> NoHash]
+    /\ finished = FALSE
 
 -----------------------------------------------------------------------------
 (* The checks, one operator each. *)
 
 CasOk(p) == fresh[p]                      \* the version this process read is still current
-HashBound(a, h) == a.hash = h             \* the approval was given for these arguments
+HashBound(a, h) == a.auth = h             \* the approval authorises these arguments
 Unused(a) == a.st = "Approved"            \* approved and not yet used
 Live(a) == clock < a.exp                  \* not expired on the store's clock
 ApproverOk(x, a) == x \in a.rule          \* the rule accepts this approver
@@ -185,6 +213,12 @@ ReadBindingOk(r, h) == r.ran = h          \* a stored result is bound to the arg
 OwnerOk(p, r) == r.owner = p              \* p is the owner recorded with Executing
 LeaseHeld(r) == clock < r.lease           \* the owner calls the handler only while its lease is live
 LeaseEnded(r) == r.lease <= clock         \* another process records Unknown only after the lease ended
+MayEdit(o) == op[o].call \in EditableCalls \* the tool lets its approver change the arguments
+RunArgs(a, h) == IF a.st \in {"Approved", "Used"} /\ a.hash = h THEN a.auth ELSE h \* a call runs with the arguments its approval authorises
+GateArgs(a, h) == h                       \* the gate is asked about the arguments the call runs with
+RunOpen == ~finished                      \* the run was not finished by the sweep
+NotStarted(r) == r.st # "Executing"       \* the sweep finishes no run with an operation in flight
+ExpiredFor(a) == a.exp + Grace <= clock   \* the approval expired at least Grace ticks ago
 
 StartableStates == {"Authorized"}         \* the only state an operation moves to Executing from
 GateStates == {"Proposed", "AwaitingApproval"} \cup StartableStates
@@ -199,7 +233,8 @@ Settle(o, s) == [op EXCEPT ![o].st = s, ![o].owner = NoProc, ![o].lease = 0]
 (* What a process does next with call c and arguments h, given the store. *)
 Stage(c, h) ==
     LET r == op[OpOf(c)] IN
-    IF r.st = "None" THEN "create"
+    IF ~RunOpen THEN "idle"
+    ELSE IF r.st = "None" THEN "create"
     ELSE IF r.st \in GateStates THEN "gate"
     ELSE IF r.st = "Executing" THEN "classify"
     ELSE IF r.st = "Confirmed" /\ ReadBindingOk(r, h) THEN "read"
@@ -229,9 +264,12 @@ PassGate(p, wrote) ==
     /\ Moves(p, "mw", TRUE, owns[p])
     /\ IF wrote THEN Wrote(p, "mw") ELSE Kept(p, "mw")
 
-(* p reads the store and decides its next stage: a new attempt. *)
-Begin(p, c, h) ==
-    LET s == Stage(c, h) IN
+(* p reads the store and decides its next stage: a new attempt. A call whose *)
+(* approval was given for other arguments than its own carries those on.    *)
+Begin(p, c, h0) ==
+    LET h == RunArgs(appr[OpOf(c)], h0)
+        s == Stage(c, h)
+    IN
     /\ pc' = [pc EXCEPT ![p] = s]
     /\ cur' = [cur EXCEPT ![p] = IF s = "idle" THEN NoCur ELSE [NoCur EXCEPT !.call = c, !.hash = h]]
     /\ fresh' = [fresh EXCEPT ![p] = s # "idle"]
@@ -249,21 +287,21 @@ Propose(p, c, h) ==
     /\ proposals < MaxProposals
     /\ proposals' = proposals + 1
     /\ Begin(p, c, h)
-    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, execMoves, apprUses, decided, finished>>
 
 (* A process resumes a recorded operation with the arguments stored with it. *)
 Resume(p, o) ==
     /\ pc[p] = "idle"
     /\ op[o].st # "None"
     /\ Begin(p, op[o].call, op[o].args)
-    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* A compare-and-set would fail: read the store again and decide again. *)
 Reload(p) ==
     /\ pc[p] \in {"create", "gate", "mw", "innermost", "classify"}
     /\ ~CasOk(p)
     /\ Begin(p, cur[p].call, cur[p].hash)
-    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* Record the proposal. *)
 Create(p) ==
@@ -274,7 +312,7 @@ Create(p) ==
     /\ CasOk(p)
     /\ op' = [op EXCEPT ![OpOf(c)] = [NoOp EXCEPT !.st = "Proposed", !.call = c, !.args = h]]
     /\ AfterWrite(p, "gate")
-    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* The gate, then the approval. Asked again on every resume. *)
 Gate(p) ==
@@ -286,8 +324,8 @@ Gate(p) ==
     IN
     /\ pc[p] = "gate"
     /\ CasOk(p)
-    /\ UNCHANGED <<clock, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
-    /\ IF ~GateAllows(c, h) THEN
+    /\ UNCHANGED <<clock, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
+    /\ IF ~GateAllows(c, GateArgs(a, h)) THEN
           /\ op' = [op EXCEPT ![o].st = "Denied"]
           /\ UNCHANGED appr
           /\ AfterWrite(p, "idle")
@@ -295,7 +333,7 @@ Gate(p) ==
           IF NeedsApproval(c) THEN
              \* the wait and the approval request in one write; the turn pauses
              /\ op' = [op EXCEPT ![o].st = "AwaitingApproval"]
-             /\ appr' = [appr EXCEPT ![o] = [st |-> "Pending", hash |-> h, rule |-> ApproverRule,
+             /\ appr' = [appr EXCEPT ![o] = [st |-> "Pending", hash |-> h, auth |-> h, rule |-> ApproverRule,
                                              exp |-> clock + TTL, by |-> NoOne]]
              /\ AfterWrite(p, "idle")
           ELSE
@@ -341,7 +379,7 @@ Substitute(p) ==
     /\ CasOk(p)
     /\ op' = [op EXCEPT ![OpOf(cur[p].call)].st = "Substituted"]
     /\ AfterWrite(p, "idle")
-    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* Middleware throws before the handler: nothing ran, the approval is untouched. *)
 ThrowBeforeHandler(p) ==
@@ -349,13 +387,13 @@ ThrowBeforeHandler(p) ==
     /\ CasOk(p)
     /\ op' = [op EXCEPT ![OpOf(cur[p].call)].st = "Failed"]
     /\ AfterWrite(p, "idle")
-    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* Middleware calls the handler. *)
 PassToHandler(p) ==
     /\ pc[p] = "mw"
     /\ AfterRead(p, "innermost")
-    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* The innermost handler: record Executing, use the approval and record the *)
 (* owner and its lease end, in one versioned write.                         *)
@@ -367,16 +405,16 @@ StartExecuting(p) ==
     IN
     /\ pc[p] = "innermost"
     /\ CasOk(p)
-    /\ UNCHANGED <<clock, effects, calls, orphans, crashes, proposals>>
+    /\ UNCHANGED <<clock, effects, calls, orphans, crashes, proposals, decided, finished>>
     /\ IF NeedsApproval(c) /\ ~Permits(a, h) THEN
           IF a.st = "Approved" /\ ~Live(a) THEN
              \* the approval expired after the gate: nothing runs
              /\ op' = [op EXCEPT ![o].st = "Expired"]
              /\ appr' = [appr EXCEPT ![o].st = "Expired"]
-             /\ UNCHANGED <<execMoves, apprUses>>
+             /\ UNCHANGED <<execMoves, apprUses, decided, finished>>
              /\ AfterWrite(p, "idle")
           ELSE
-             /\ UNCHANGED <<op, appr, execMoves, apprUses>>
+             /\ UNCHANGED <<op, appr, execMoves, apprUses, decided, finished>>
              /\ AfterRead(p, "idle")
        ELSE
           /\ op' = [op EXCEPT ![o].st = "Executing", ![o].ran = h,
@@ -399,7 +437,7 @@ Dispatch(p) ==
             /\ UNCHANGED <<fresh, gated, owns>>
        ELSE /\ UNCHANGED calls
             /\ AfterRead(p, "idle")
-    /\ UNCHANGED <<clock, op, appr, effects, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* The handler's effect lands and its result comes back to the owner. *)
 Land(p) ==
@@ -408,7 +446,7 @@ Land(p) ==
     /\ CallMayLand(p)
     /\ effects' = [effects EXCEPT ![o] = @ + 1]
     /\ AfterRead(p, "record")
-    /\ UNCHANGED <<clock, op, appr, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* The handler times out and is cancelled. Without A2 it may still land later. *)
 Timeout(p) ==
@@ -416,7 +454,7 @@ Timeout(p) ==
     /\ pc[p] = "wait"
     /\ orphans' = IF CancelStopsHandler THEN orphans ELSE [orphans EXCEPT ![o] = @ + 1]
     /\ AfterRead(p, "timedout")
-    /\ UNCHANGED <<clock, op, appr, effects, calls, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* A handler call that no process waits for any more lands. *)
 OrphanLands(o) ==
@@ -424,7 +462,7 @@ OrphanLands(o) ==
     /\ orphans' = [orphans EXCEPT ![o] = @ - 1]
     /\ effects' = [effects EXCEPT ![o] = @ + 1]
     /\ UNCHANGED <<clock, op, appr, calls, pc, cur, fresh, gated, owns, crashes, proposals,
-                   execMoves, apprUses>>
+                   execMoves, apprUses, decided, finished>>
 
 Outcomes(c) == IF IsWrite(c) THEN {"Confirmed", "Failed", "Unknown"}
                ELSE {"Confirmed", "Failed", "Cancelled"}
@@ -437,7 +475,7 @@ RecordOutcome(p) ==
     /\ \E out \in IF pc[p] = "record" THEN Outcomes(c) ELSE {CancelledOutcome(c)} :
           op' = Settle(OpOf(c), out)
     /\ AfterWrite(p, "idle")
-    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* The record write would fail: read again, carry on only while still Executing. *)
 RecheckOwnership(p) ==
@@ -447,7 +485,7 @@ RecheckOwnership(p) ==
        THEN /\ fresh' = [fresh EXCEPT ![p] = TRUE]
             /\ UNCHANGED <<pc, cur, gated, owns>>
        ELSE AfterRead(p, "idle")
-    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* An operation found Executing by a process that did not start it: Unknown *)
 (* once the owner's lease has ended; until then the call is left to its owner. *)
@@ -460,13 +498,13 @@ Classify(p) ==
             /\ AfterWrite(p, "idle")
        ELSE /\ UNCHANGED op
             /\ AfterRead(p, "idle")
-    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* Hand a stored Confirmed result to the model. *)
 ReadResult(p) ==
     /\ pc[p] = "read"
     /\ AfterRead(p, "idle")
-    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 (* A crash loses the process's memory, never the store. A handler call in *)
 (* flight is cancelled with it; without A2 it may still land later.        *)
@@ -482,22 +520,51 @@ Crash(p) ==
     /\ fresh' = [fresh EXCEPT ![p] = FALSE]
     /\ gated' = [gated EXCEPT ![p] = FALSE]
     /\ owns' = [owns EXCEPT ![p] = FALSE]
-    /\ UNCHANGED <<clock, op, appr, effects, calls, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, effects, calls, proposals, execMoves, apprUses, decided, finished>>
 
-(* A person decides a pending approval. *)
+(* A person decides a pending approval of a run the sweep has not finished. *)
 Decide(x, o, v) ==
+    /\ RunOpen
     /\ appr[o].st = "Pending"
     /\ Live(appr[o])
     /\ ApproverOk(x, appr[o])
     /\ appr' = [appr EXCEPT ![o].st = v, ![o].by = x]
+    /\ decided' = IF v = "Approved" THEN [decided EXCEPT ![o] = appr[o].hash] ELSE decided
     /\ UNCHANGED <<clock, op, effects, calls, orphans, pc, cur, fresh, gated, owns, crashes,
-                   proposals, execMoves, apprUses>>
+                   proposals, execMoves, apprUses, finished>>
+
+(* A person approves an editable call with other arguments; the approval keeps *)
+(* the requested ones and records the approved ones.                           *)
+DecideEdit(x, o, e) ==
+    /\ RunOpen
+    /\ MayEdit(o)
+    /\ appr[o].st = "Pending"
+    /\ Live(appr[o])
+    /\ ApproverOk(x, appr[o])
+    /\ e # appr[o].hash
+    /\ appr' = [appr EXCEPT ![o].st = "Approved", ![o].by = x, ![o].auth = e]
+    /\ decided' = [decided EXCEPT ![o] = e]
+    /\ UNCHANGED <<clock, op, effects, calls, orphans, pc, cur, fresh, gated, owns, crashes,
+                   proposals, execMoves, apprUses, finished>>
+
+(* The application's expiry sweep: one versioned write that finishes the run *)
+(* while an operation waits for a person, none is Executing, and every       *)
+(* approval expired at least Grace ticks ago.                                 *)
+Sweep ==
+    /\ ~finished
+    /\ \E o \in Ops : op[o].st = "AwaitingApproval"
+    /\ \A o \in Ops : NotStarted(op[o])
+    /\ \A o \in Ops : appr[o].st # "None" => ExpiredFor(appr[o])
+    /\ finished' = TRUE
+    /\ fresh' = [q \in Procs |-> FALSE]
+    /\ UNCHANGED <<clock, op, appr, effects, calls, orphans, pc, cur, gated, owns, crashes,
+                   proposals, execMoves, apprUses, decided>>
 
 Tick ==
     /\ clock < MaxClock
     /\ clock' = clock + 1
     /\ UNCHANGED <<op, appr, effects, calls, orphans, pc, cur, fresh, gated, owns, crashes,
-                   proposals, execMoves, apprUses>>
+                   proposals, execMoves, apprUses, decided, finished>>
 
 Next ==
     \/ \E p \in Procs :
@@ -520,6 +587,8 @@ Next ==
           \/ Crash(p)
     \/ \E o \in Ops : OrphanLands(o)
     \/ \E x \in Approvers, o \in Ops, v \in {"Approved", "Denied"} : Decide(x, o, v)
+    \/ \E x \in Approvers, o \in Ops, e \in EditHashes : DecideEdit(x, o, e)
+    \/ Sweep
     \/ Tick
 
 Spec == Init /\ [][Next]_vars
@@ -551,7 +620,7 @@ CallAllowed(o) ==
               /\ GateAllows(c, h)
               /\ NeedsApproval(c) =>
                     /\ appr[o].st = "Used"
-                    /\ appr[o].hash = h
+                    /\ appr[o].auth = h
                     /\ appr[o].by \in appr[o].rule
 P1_HandlerOnlyWhenAuthorized ==
     [][\A o \in Ops : calls'[o] > calls[o] => CallAllowed(o)]_vars
@@ -563,7 +632,7 @@ P2_ApprovalOnceForItsBinding ==
             /\ appr[o].by # NoOne => appr[o].by \in appr[o].rule)
     /\ [][\A o \in Ops : apprUses'[o] > apprUses[o] =>
             /\ appr[o].st = "Approved"
-            /\ appr[o].hash = op'[o].ran
+            /\ appr[o].auth = op'[o].ran
             /\ clock < appr[o].exp]_vars
 
 (* P3: a Confirmed write stays Confirmed and its handler is never called or lands again. *)
@@ -608,6 +677,25 @@ P9_NoAnswerBeforeGate ==
            \/ op'[o].st # op[o].st /\ op'[o].st \in AnswerStates)
           => \E p \in Procs : Mover(p, o) /\ gated[p]]_vars
 
+(* P10: an approval never authorises arguments other than the ones it recorded: a call that needs a person runs only with the arguments its approver approved, the requested ones or, for an editable call only, the ones the approver changed them to; and the requested arguments stay recorded. *)
+P10_ApprovalAuthorisesOnlyItsRecordedArguments ==
+    /\ [](\A o \in Ops : appr[o].auth # appr[o].hash =>
+            /\ op[o].call \in EditableCalls
+            /\ appr[o].by \in appr[o].rule)
+    /\ [][\A o \in Ops :
+            /\ (calls'[o] > calls[o] /\ NeedsApproval(op[o].call)) => op[o].ran = decided[o]
+            /\ appr[o].st # "None" => appr'[o].hash = appr[o].hash]_vars
+
+(* P11: the expiry sweep finishes a run only while no operation is Executing and every approval expired at least Grace ticks before, and after it no operation or approval changes and no handler is called. *)
+P11_SweepEndsOnlyExpiredWaits ==
+    /\ [][(~finished /\ finished') => \A o \in Ops :
+            /\ op[o].st # "Executing"
+            /\ appr[o].st # "None" => appr[o].exp + Grace <= clock]_vars
+    /\ [][finished => \A o \in Ops :
+            /\ op'[o] = op[o]
+            /\ appr'[o] = appr[o]
+            /\ calls'[o] = calls[o]]_vars
+
 (* Every change of an operation's state is an edge of the design's transition table. *)
 Edges == {<<"None", "Proposed">>,
           <<"Proposed", "Denied">>, <<"Proposed", "AwaitingApproval">>, <<"Proposed", "Authorized">>,
@@ -632,6 +720,23 @@ HappyPath ==
         /\ appr[OpOf(c)].st = "Used"
         /\ effects[OpOf(c)] = 1
 NoHappyPath == ~HappyPath
+
+(* An approver changed an editable call's arguments, and the call ran once with them and is Confirmed. *)
+NoEditedRun ==
+    ~\E c \in EditableCalls :
+        /\ op[OpOf(c)].st = "Confirmed"
+        /\ appr[OpOf(c)].auth # appr[OpOf(c)].hash
+        /\ effects[OpOf(c)] = 1
+
+(* An approver changed an editable call's arguments to ones the gate refuses, and the call was Denied. *)
+NoEditRefused ==
+    ~\E c \in EditableCalls :
+        /\ op[OpOf(c)].st = "Denied"
+        /\ appr[OpOf(c)].st = "Approved"
+        /\ appr[OpOf(c)].auth = RefusedEditHash
+
+(* The expiry sweep finished the run. *)
+NoSweep == ~finished
 
 (* The hazard of P8: the operation is recorded Unknown while its owner's handler call is still in flight. *)
 NoUnknownWhileCallInFlight ==

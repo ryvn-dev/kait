@@ -11,7 +11,7 @@ M05_CallFirst(p) ==
     /\ calls' = [calls EXCEPT ![o] = @ + 1]
     /\ effects' = [effects EXCEPT ![o] = @ + 1]
     /\ AfterRead(p, "dispatch")
-    /\ UNCHANGED <<clock, op, appr, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, op, appr, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 
 M05_WriteExecutingAfter(p) ==
     LET c == cur[p].call
@@ -21,7 +21,7 @@ M05_WriteExecutingAfter(p) ==
     IN
     /\ pc[p] = "dispatch"
     /\ CasOk(p)
-    /\ UNCHANGED <<clock, effects, calls, orphans, crashes, proposals>>
+    /\ UNCHANGED <<clock, effects, calls, orphans, crashes, proposals, decided, finished>>
     /\ IF NeedsApproval(c) /\ ~Permits(a, h) THEN
           IF a.st = "Approved" /\ ~Live(a) THEN
              /\ op' = [op EXCEPT ![o].st = "Expired"]

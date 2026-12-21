@@ -19,5 +19,5 @@ M13_Classify(p) ==
             /\ AfterWrite(p, "idle")
        ELSE /\ UNCHANGED op
             /\ AfterRead(p, "dispatch")
-    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses>>
+    /\ UNCHANGED <<clock, appr, effects, calls, orphans, crashes, proposals, execMoves, apprUses, decided, finished>>
 =============================================================================
