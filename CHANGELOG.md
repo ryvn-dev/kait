@@ -250,8 +250,8 @@ behaviour.
   optional `apiKey` after it (stable API). A call that names both
   arguments compiles as before; a positional call with the key first
   now compiles with the two swapped, so name them.
-  Before: `openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")`
-  After: `openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))`
+  Before: `openAi(System.getenv("OPENAI_API_KEY"), "gpt-6-luna")`
+  After: `openAi("gpt-6-luna", System.getenv("OPENAI_API_KEY"))`
 - (breaking) `Agent.invoke`, `invoke<T>`, `invokeStructured<T>` and
   `stream` take the per-run `context` before the optional
   `conversationId` (stable API), and the experimental
