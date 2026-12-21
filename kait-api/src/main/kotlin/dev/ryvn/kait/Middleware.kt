@@ -98,8 +98,8 @@ public interface AgentMiddleware<C> {
     ): AgentState = afterAgent(state, context)
 }
 
-@KaitDsl
 /** Builder registering middleware and individual hooks. */
+@KaitDsl
 public class MiddlewareBuilder<C> internal constructor() {
     internal val middleware: MutableList<AgentMiddleware<C>> = mutableListOf()
 
@@ -306,27 +306,27 @@ public abstract class KaitRun(
     /** Id of this run, the same as [AgentResult.runId]. */
     public val runId: String,
 ) : AbstractCoroutineContextElement(KaitRun) {
-    @ExperimentalKaitApi
     /**
      * Experimental: per-run attribute bag for middleware state. Kait's own middleware keep their entries under keys
      * that end in a random UUID, so they never read or replace an entry another middleware put.
      */
+    @ExperimentalKaitApi
     public val attributes: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
     private val counters = ConcurrentHashMap<String, AtomicInteger>()
 
-    @ExperimentalKaitApi
     /**
      * Experimental: calls [ModelRequest.model] as part of this run, so usage, withBudget, provider attempts,
      * modelCallTimeout and retries count. It skips every wrapModelCall middleware the agent has (listenerMiddleware,
      * outputGuardrailMiddleware and budgetMiddleware's pre-call check included); only the built-in retry wraps it.
      */
+    @ExperimentalKaitApi
     public abstract suspend fun callModel(request: ModelRequest): ModelResponse
 
     /** Provider attempts spent so far in this run, retries and [callModel] calls included. */
     public abstract fun providerAttemptCount(): Int
 
-    @ExperimentalKaitApi
     /** Experimental: returns the named per-run counter, creating it at zero when absent. */
+    @ExperimentalKaitApi
     public fun counter(name: String): AtomicInteger =
         counters.computeIfAbsent(name) { AtomicInteger(0) }
 
@@ -334,11 +334,11 @@ public abstract class KaitRun(
     public companion object Key : CoroutineContext.Key<KaitRun>
 }
 
-@KaitDsl
 /** Handle for rejecting the current answer from afterModel. */
+@KaitDsl
 @SubclassOptInRequired(ExperimentalKaitApi::class)
 public interface ModelTurn {
-    @ExperimentalKaitApi
     /** Experimental: rejects this answer with [feedback] and asks the model again. */
+    @ExperimentalKaitApi
     public fun reask(feedback: String): Nothing
 }

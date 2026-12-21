@@ -12,7 +12,6 @@ import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-@KaitDsl
 /**
  * Receiver of every `createAgent { }` block, in kait-core and on an [AgentRuntime]; what it collects becomes an
  * [AgentSpec]. Set [model] and options, then the block returns an agent. The settings are checked when the block
@@ -21,6 +20,7 @@ import kotlin.time.Duration.Companion.seconds
  * and no agent is built; a blank or repeated restriction name, or a second tool with a registered name, throws it
  * as soon as it is added.
  */
+@KaitDsl
 public class AgentBuilder<C> internal constructor() {
     /** The chat model used for every model call; required, building without it fails with KAIT-E216. */
     public var model: ChatModel? = null
@@ -95,12 +95,12 @@ public class AgentBuilder<C> internal constructor() {
     /** Repair turns allowed for invalid structured output; default 1. */
     public var structuredRepairAttempts: Int = 1
 
-    @ExperimentalKaitApi
     /** Experimental: maximum [ModelTurn.reask] rejections per run; default 2. */
+    @ExperimentalKaitApi
     public var maxReasks: Int = 2
 
-    @ExperimentalKaitApi
     /** Experimental: hold streamed text until afterModel accepts it; default false. */
+    @ExperimentalKaitApi
     public var streamOnlyAcceptedText: Boolean = false
 
     /** Bound on afterAgent cleanup hooks; default 10 seconds, null disables it. */
@@ -114,8 +114,8 @@ public class AgentBuilder<C> internal constructor() {
     @ExperimentalKaitApi
     public var executionStore: ExecutionStore? = null
 
-    @ExperimentalKaitApi
     /** Experimental and no longer read: approval expiry is checked at the execution store's time, [ExecutionStore.now]. */
+    @ExperimentalKaitApi
     @Deprecated("Not read: approval expiry is checked at the execution store's time. Give the store the clock instead.")
     public var clock: Clock = Clock.systemUTC()
 
@@ -336,14 +336,14 @@ public abstract class Agent<C> {
         conversationId: String? = null,
     ): AgentResult
 
-    @OptIn(ExperimentalSerializationApi::class)
-    @JvmName("invokeStructuredValue")
     /**
      * Runs one turn in [conversationId] (null, the default, keeps no history) and returns the final reply parsed as
      * [T]. The model is asked for JSON matching the schema of [T]; a reply that fails to parse, breaks the schema, or
      * gets a message back from [validator] is repaired up to `structuredRepairAttempts` times, then throws
      * [StructuredOutputException].
      */
+    @OptIn(ExperimentalSerializationApi::class)
+    @JvmName("invokeStructuredValue")
     public suspend inline fun <reified T> invoke(
         message: String,
         context: C,
@@ -351,8 +351,8 @@ public abstract class Agent<C> {
         noinline validator: (T) -> String? = { null },
     ): T = invokeStructuredValue(message, conversationId, context, serializer<T>(), validator).value
 
-    @OptIn(ExperimentalSerializationApi::class)
     /** Runs one turn in [conversationId] (null, the default, keeps no history) and returns the parsed value with usage and run id. */
+    @OptIn(ExperimentalSerializationApi::class)
     public suspend inline fun <reified T> invokeStructured(
         message: String,
         context: C,
@@ -473,20 +473,20 @@ public class SimpleAgent internal constructor(
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
         invoke(message, Unit, conversationId)
 
-    @JvmName("invokeStructuredValueSimple")
     /**
      * Runs one turn and returns the final reply parsed as [T]. The model is asked for JSON matching the schema of [T];
      * a reply that fails to parse, breaks the schema, or gets a message back from [validator] is repaired up to
      * `structuredRepairAttempts` times, then throws [StructuredOutputException].
      */
+    @JvmName("invokeStructuredValueSimple")
     public suspend inline fun <reified T> invoke(
         message: String,
         conversationId: String? = null,
         noinline validator: (T) -> String? = { null },
     ): T = invoke<T>(message, Unit, conversationId, validator)
 
-    @JvmName("invokeStructuredResultSimple")
     /** Runs one turn and returns the parsed value with usage and run id. */
+    @JvmName("invokeStructuredResultSimple")
     public suspend inline fun <reified T> invokeStructured(
         message: String,
         conversationId: String? = null,

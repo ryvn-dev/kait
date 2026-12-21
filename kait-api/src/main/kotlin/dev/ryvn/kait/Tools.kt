@@ -485,17 +485,17 @@ internal fun operationIdPart(text: String): String =
         text.replace("%", "%25").replace(":", "%3A").replace("@", "%40")
     }
 
-@DslMarker
 /** DSL marker preventing implicit receiver leakage in Kait builders. */
+@DslMarker
 public annotation class KaitDsl
 
-@KaitDsl
 /**
  * Builder registering read and write tools; every tool name must match `^[a-zA-Z0-9_-]{1,64}$`, a Kait rule chosen to
  * stay portable across providers, or registration throws [KaitConfigurationException] (KAIT-E213). Its constructor is
  * public, unlike the other builders, so a tool list can be built outside an agent:
  * `ToolsBuilder<C>().apply { readTool<...>(...) }.build()`.
  */
+@KaitDsl
 public class ToolsBuilder<C> public constructor() {
     internal val tools: MutableList<Tool> = mutableListOf()
 

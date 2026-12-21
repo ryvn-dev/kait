@@ -8,11 +8,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-@Serializable
 /** One conversation message: system, user, assistant, or tool result. Each kind is a plain class: changed copies come from the `with` functions. */
+@Serializable
 public sealed interface Message {
-    @Serializable
     /** System instruction message. */
+    @Serializable
     public class System(
         /** Instruction text sent to the model. */
         public val text: String,
@@ -24,8 +24,8 @@ public sealed interface Message {
         override fun toString(): String = "System(text=$text)"
     }
 
-    @Serializable
     /** User message. */
+    @Serializable
     public class User(
         /** Text the user sent. */
         public val text: String,
@@ -45,8 +45,8 @@ public sealed interface Message {
         override fun toString(): String = "User(text=$text, parts=$parts)"
     }
 
-    @Serializable
     /** Assistant message, optionally carrying tool calls. */
+    @Serializable
     public class Assistant(
         /** Reply text; empty when the model only called tools. */
         public val text: String,
@@ -72,9 +72,9 @@ public sealed interface Message {
         override fun toString(): String = "Assistant(text=$text, toolCalls=$toolCalls, parts=$parts)"
     }
 
+    /** History entry for one tool call's output, as stored and sent back to the model; the [ToolResult] middleware sees also carries the outcome. The JSON type name stays the one written before the rename. */
     @Serializable
     @SerialName("dev.ryvn.kait.Message.ToolResult")
-    /** History entry for one tool call's output, as stored and sent back to the model; the [ToolResult] middleware sees also carries the outcome. The JSON type name stays the one written before the rename. */
     public class ToolOutput(
         /** Id of the tool call this result answers. */
         public val toolCallId: String,
@@ -112,8 +112,8 @@ public sealed interface Message {
     }
 }
 
-@Serializable
 /** One model-requested tool invocation. A plain class: changed copies come from the `with` functions. */
+@Serializable
 public class ToolCall(
     /** Provider-assigned id of this call; the matching [Message.ToolOutput.toolCallId] answers it. */
     public val id: String,
@@ -148,11 +148,11 @@ public class ToolCall(
     override fun toString(): String = "ToolCall(id=$id, name=$name, arguments=$arguments, argumentsError=$argumentsError)"
 }
 
-@Serializable
 /**
  * Token counts for one or more model calls; both default to 0. Sums saturate at [Int.MAX_VALUE] instead of wrapping:
  * a count of [Int.MAX_VALUE] means at least that many. A plain class: changed copies come from the `with` functions.
  */
+@Serializable
 public class Usage(
     /** Prompt tokens consumed; default 0. */
     public val inputTokens: Int = 0,
