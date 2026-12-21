@@ -626,7 +626,6 @@ internal class LoopAgent<C>(
         var reasksUsed = 0
         val discarded = mutableListOf<Message>()
         var repairStartMessage: Message? = null
-        var lastStructuredError: String? = null
         val completedToolCalls = mutableListOf<String>()
         var historySize = 0
 
@@ -918,7 +917,6 @@ internal class LoopAgent<C>(
                         )
                         break
                     }
-                    lastStructuredError = validationError
                     if (repairsUsed >= structuredRepairAttempts) {
                         val domainReason = when (validation.kind) {
                             StructuredOutputFailure.Domain -> ": $validationError"
