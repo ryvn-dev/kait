@@ -61,7 +61,10 @@ pre-release: the API may change in any 0.x version.
   and an unknown run both get `ExecutionConflictException` with the
   new reason `RunNotFound`. Kait authenticates no one: the owner and a
   decision's `by` must come from the application's authenticated
-  session. See docs/approval-in-the-loop.md.
+  session. A pause is not an end for middleware: `beforeAgent` runs
+  once when the turn starts and `afterAgent` once when it completes or
+  fails, and the turn is marked finished after `afterAgent` returned.
+  See docs/approval-in-the-loop.md.
 - Experimental approver rules: `ExecutionStore.decideApproval(...,
   approvers)` asks the application's rule, a function of the pending
   approval and the decider's principal, before it decides, and a

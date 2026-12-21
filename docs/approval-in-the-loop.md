@@ -214,12 +214,20 @@ Every call's state moves through the runtime's transition table
 
 ## Hooks
 
-Each call of `start` and `resume` is one run for the middleware hooks:
-`beforeAgent` runs at its start, on a resume with the history restored,
-and `afterAgent` at its end. A call that pauses ends with
-`RunEnd.Completed` whose result has empty text and
-`finishReason = ToolCalls`; that result is not returned by `start` or
-`resume`, which return `Turn.AwaitingApproval`.
+A turn is one run for the middleware hooks, however many calls of
+`start` and `resume` it takes: `beforeAgent` runs once, when `start`
+begins it, and `afterAgent` once, when the turn completes or fails,
+with that `RunEnd`. A pause is not an end: no `afterAgent` runs, no
+history is saved and no `AgentEvent.Completed` is sent. It is seen
+only in what `start` and `resume` return, `Turn.AwaitingApproval`,
+and as the last item of `streamTurn` and `streamResume`. A resumed
+paused step does not run `beforeAgent` again; `beforeModel`,
+`afterModel` and `wrapToolCall` run for each model call and tool call
+as usual. So `beforeAgent` and `afterAgent` of one turn can run in
+different processes, hours apart, and a middleware that keeps state
+between them in memory loses it across a pause. The turn is marked
+finished in the execution store after `afterAgent` returned, as
+`invoke` sends `Completed` after it.
 
 ## What is not supported
 
@@ -231,6 +239,5 @@ and `afterAgent` at its end. A call that pauses ends with
 - A turn runs a step's tool calls one at a time, in call order;
   `maxParallelTools` and parallel writes apply to `invoke` and `stream`
   only.
-- There is no streaming form of `resume`, and no structured-output
-  form of `start`.
+- There is no structured-output form of `start`.
 - More in [limitations](limitations.md).

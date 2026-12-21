@@ -711,9 +711,12 @@ internal class LoopAgent<C>(
                 historySize = history.size
                 messages.add(Message.User(message))
             }
-            for (mw in middleware) {
-                val before = snapshot()
-                adopt(mw.beforeAgent(before, context), before)
+            // A turn's beforeAgent runs once, when it starts; a resumed paused step continues the same turn.
+            if (resumed == null) {
+                for (mw in middleware) {
+                    val before = snapshot()
+                    adopt(mw.beforeAgent(before, context), before)
+                }
             }
             if (resumed != null) {
                 val toolResults = turnTools(
@@ -973,10 +976,18 @@ internal class LoopAgent<C>(
         }
 
         countModelCalls()
+        val run = currentCoroutineContext()[KaitRun]
+        // A paused turn has not ended: no history is saved and no afterAgent runs until it completes or fails.
+        if (paused && failure == null) {
+            return result!!
+                .withMessages(messages.toList())
+                .withUsage(usage())
+                .withRunId(run?.runId ?: "")
+                .withProviderAttempts(run?.providerAttemptCount() ?: 0)
+        }
         val deadlineExpiredAfter = currentCoroutineContext()[RunDeadline]?.expiredAfter
         val timedOut = failure is TimeoutCancellationException &&
             (runTimeout?.expired() == true || deadlineExpiredAfter != null) && !currentCoroutineContext().isActive
-        val run = currentCoroutineContext()[KaitRun]
         var commitFailure: Throwable? = null
         var committedResult: AgentResult? = null
         if (failure == null) {
@@ -985,7 +996,7 @@ internal class LoopAgent<C>(
                 .withUsage(usage())
                 .withRunId(run?.runId ?: "")
                 .withProviderAttempts(run?.providerAttemptCount() ?: 0)
-            if (conversationId != null && checkpointer != null && !paused) {
+            if (conversationId != null && checkpointer != null) {
                 try {
                     val store = versionedStore
                     if (store != null) {
@@ -1016,14 +1027,6 @@ internal class LoopAgent<C>(
                 }
             }
         }
-        if (session != null && failure == null && commitFailure == null && !paused) {
-            try {
-                session.finish()
-            } catch (e: Throwable) {
-                if (isFatal(e)) throw e
-                commitFailure = e
-            }
-        }
         val end: RunEnd = when {
             commitFailure != null -> RunEnd.Failed(commitFailure)
             failure == null -> RunEnd.Completed(committedResult!!)
@@ -1031,7 +1034,16 @@ internal class LoopAgent<C>(
             failure is CancellationException -> RunEnd.Cancelled
             else -> RunEnd.Failed(failure)
         }
-        val afterFailure = afterAgentHooks(end, context, ::snapshot, ::adopt)
+        var afterFailure = afterAgentHooks(end, context, ::snapshot, ::adopt)
+        // A turn that completed is finished after its afterAgent hooks, as `Completed` is sent after them.
+        if (session != null && failure == null && commitFailure == null && afterFailure == null) {
+            try {
+                session.finish()
+            } catch (e: Throwable) {
+                if (isFatal(e)) throw e
+                afterFailure = e
+            }
+        }
 
         if (failure != null) {
             afterFailure?.let { failure.addSuppressed(it) }

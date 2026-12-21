@@ -142,12 +142,14 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   structured-output form of `start`. An approval
   authorises its one call once: there is no "always allow" decision,
   and the approver cannot edit the arguments. A turn is marked
-  finished in the execution store after its conversation is saved;
-  when that last write fails, the call throws and a later `resume`
-  runs the last step's model call again, so with a last-writer-wins
-  checkpointer the answer can be saved twice. `beforeAgent` and
-  `afterAgent` run once per call of `start` and `resume`, not once per
-  turn.
+  finished in the execution store after its conversation is saved and
+  its `afterAgent` hooks returned; when that last write fails, the
+  call throws and a later `resume` runs the last step's model call
+  again, so with a last-writer-wins checkpointer the answer can be
+  saved twice. `beforeAgent` runs when the turn starts and
+  `afterAgent` when it completes or fails, possibly in another
+  process: middleware state kept in memory between them is lost
+  across a pause (`TurnHooksTest`).
 - A recorded approval result is returned only under its own binding,
   but a recorded denial is returned to every call of the step,
   whatever its principal, tenant or arguments: the denial's text names
