@@ -107,7 +107,7 @@ internal suspend fun HttpClient.startPaused(runId: String): Paused {
     assertEquals("awaiting_approval", turn.text("status"))
     val pending = turn.getValue("approvals").jsonArray.single().jsonObject
     assertEquals("book_room", pending.text("toolName"))
-    assertEquals(buildJsonObject { put("hotelId", "hotel-1"); put("nights", 2) }, pending.getValue("arguments"))
+    assertEquals(buildJsonObject { put("hotelId", "hotel-1"); put("checkIn", "2027-03-14"); put("nights", 2) }, pending.getValue("arguments"))
     return Paused(pending.text("approvalId"), pending.text("approvalRef"))
 }
 

@@ -39,7 +39,7 @@ curl -s -X POST localhost:8080/turns/trip-1 -H 'X-Demo-User: requester' \
   -H 'Content-Type: application/json' \
   -d '{"message":"Book a room in Lisbon for two nights."}'
 # {"runId":"trip-1","status":"awaiting_approval","approvals":[{"approvalId":"<id>",
-#   "toolCallId":"call_book","toolName":"book_room","arguments":{"hotelId":"hotel-1","nights":2},
+#   "toolCallId":"call_book","toolName":"book_room","arguments":{"hotelId":"hotel-1","checkIn":"2027-03-14","nights":2},
 #   "expiresAt":"...","approvalRef":"<ref>"}]}
 ```
 

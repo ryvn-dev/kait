@@ -54,7 +54,7 @@ fun demoPrincipal(header: String?): String? = header?.takeIf { it == DEMO_REQUES
 data class RoomSearch(val city: String)
 
 @Serializable
-data class RoomBooking(val hotelId: String, val nights: Int)
+data class RoomBooking(val hotelId: String, val checkIn: String, val nights: Int)
 
 /** Who a request runs for; built from the authenticated principal, never from the request body. */
 class Guest(val user: String)
@@ -108,9 +108,10 @@ fun bookingAgent(model: ChatModel, store: ExecutionStore, rooms: Rooms): Agent<G
         readTool<RoomSearch>("search_rooms", "Find hotel rooms in a city") { search -> rooms.search(search.city) }
         writeTool<RoomBooking>(
             "book_room",
-            "Book a hotel room for some nights",
+            "Book a hotel room from a check-in date (YYYY-MM-DD) for some nights",
             allow = { _, _ -> ToolDecision.Allow },
-            idempotencyKey = { booking, guest -> "booking:${guest.user}:${booking.hotelId}:${booking.nights}" },
+            // The check-in date tells two stays at one hotel apart; without it the second would replay the first.
+            idempotencyKey = { booking, guest -> "booking:${guest.user}:${booking.hotelId}:${booking.checkIn}:${booking.nights}" },
             approval = requireApproval(
                 principal = { _, guest -> guest.user },
                 tenant = { _, _ -> "demo" },
@@ -130,7 +131,9 @@ fun demoModel(): ChatModel = FakeModel { request ->
     val outputs = request.messages.filterIsInstance<Message.ToolOutput>()
     when (outputs.size) {
         0 -> calls(ToolCall("call_search", "search_rooms", buildJsonObject { put("city", "Lisbon") }))
-        1 -> calls(ToolCall("call_book", "book_room", buildJsonObject { put("hotelId", "hotel-1"); put("nights", 2) }))
+        1 -> calls(
+            ToolCall("call_book", "book_room", buildJsonObject { put("hotelId", "hotel-1"); put("checkIn", "2027-03-14"); put("nights", 2) }),
+        )
         else -> ModelResponse(Message.Assistant("Booking result: ${outputs.last().text}"), finishReason = FinishReason.Stop)
     }
 }
