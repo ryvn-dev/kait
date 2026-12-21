@@ -155,6 +155,8 @@ public interface ExecutionStore {
      * random token that names the approval and reveals nothing about it, its run or who requested it, as a task token
      * does; null for an approval the store does not have, and for every approval of a store that issues none, which
      * is the default. The application hands it to the person who should decide; [approvalByReference] resolves it.
+     * The kaitTurns routes take it in a path, so a store that issues its own should use 16 to 256 base64url
+     * characters, as the in-memory and JDBC stores do (32 random bytes).
      */
     @ExperimentalKaitApi
     public suspend fun approvalReference(runId: String, approvalId: String): String? = null
