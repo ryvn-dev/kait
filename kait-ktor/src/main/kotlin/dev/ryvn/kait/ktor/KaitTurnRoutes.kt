@@ -4,13 +4,18 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.PendingApproval
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -176,9 +181,9 @@ private class TurnRoutes<C>(
         val turnContext = contextOf(call) ?: return
         if (stream) {
             val flow = agent.streamTurn(request.request.message, request.conversationId, turnContext, turn.runId, turn.owner)
-            call.respondTurnSse(turn.clientRunId, turn.runId, flow)
+            call.respondTurnSse(turn.clientRunId, turn.runId, flow, onStart = true)
         } else {
-            respondTurn(call, turn.clientRunId, turn.runId) {
+            respondTurn(call, turn.clientRunId, turn.runId, onStart = true) {
                 agent.start(request.request.message, request.conversationId, turnContext, turn.runId, turn.owner)
             }
         }
@@ -317,27 +322,38 @@ private class TurnRoutes<C>(
         null
     }
 
-    private suspend fun respondTurn(call: ApplicationCall, clientRunId: String, runId: String, run: suspend () -> Turn) {
+    private suspend fun respondTurn(
+        call: ApplicationCall,
+        clientRunId: String,
+        runId: String,
+        onStart: Boolean = false,
+        run: suspend () -> Turn,
+    ) {
         val writes = WritesInRequest()
         val turn = try {
             withContext(writes.recorder) { run() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val (status, error) = turnHttpError(e, afterWrite = writes.called)
+            val (status, error) = turnHttpError(e, afterWrite = writes.called, onStart = onStart)
             return call.respondError(status, error)
         }
         call.respondText(turnJson(clientRunId, runId, turn).toString(), ContentType.Application.Json, HttpStatusCode.OK)
     }
 
-    private suspend fun ApplicationCall.respondTurnSse(clientRunId: String, runId: String, flow: Flow<TurnEvent>) {
+    private suspend fun ApplicationCall.respondTurnSse(
+        clientRunId: String,
+        runId: String,
+        flow: Flow<TurnEvent>,
+        onStart: Boolean = false,
+    ) {
         response.header(HttpHeaders.CacheControl, "no-cache")
         response.header("X-Accel-Buffering", "no")
         respondBytesWriter(ContentType.Text.EventStream, HttpStatusCode.OK) {
             writeSseOf(
                 flow,
                 runtime.heartbeatInterval,
-                { error, afterWrite -> turnHttpError(error, afterWrite).second },
+                { error, afterWrite -> turnHttpError(error, afterWrite, onStart).second },
                 { item ->
                     when (item) {
                         is TurnEvent.Progress -> item.event.toSse(runtime.exposeToolPayloads, eventIds = false)
@@ -485,17 +501,42 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
 }
 
 /**
- * The turn routes' answer to [error]: [kaitHttpError] with an [ExecutionConflictException] mapped by its reason. Never
- * retryable after a write ran in the request ([afterWrite]).
+ * Whether the turn that failed with [error] kept its state, so a resume goes on from it; any other failure finished
+ * the turn, as the agent runtime decides.
  */
-internal fun turnHttpError(error: Throwable, afterWrite: Boolean): Pair<HttpStatusCode, KaitErrorResponse> {
+private fun keepsTurn(error: Throwable): Boolean =
+    error is KaitTimeoutException || error is ExecutionConflictException || error is UnknownToolOutcomeException ||
+        error is ConversationVersionConflictException || error is RateLimitException ||
+        (error is ProviderException && error.statusCode.let { it == null || it >= 500 })
+
+/**
+ * The turn routes' answer to [error]: [kaitHttpError] with an [ExecutionConflictException] mapped by its reason, marked
+ * retryable only when repeating the request can succeed. A failure that finished the turn is not, and says to start a
+ * new turn; one on a start route ([onStart]) is not either, since the run now exists, and says to resume the turn it
+ * kept; and none is after a write ran in the request ([afterWrite]).
+ */
+internal fun turnHttpError(error: Throwable, afterWrite: Boolean, onStart: Boolean = false): Pair<HttpStatusCode, KaitErrorResponse> {
     val conflict = (error as? ExecutionConflictException)?.let { turnConflict(it.reason) }
-        ?: return kaitHttpError(error, afterWrite)
-    val repeatable = conflict.retryable && !afterWrite
-    val message = if (conflict.retryable && afterWrite) {
-        "${conflict.message} A write tool already ran in this request, so repeating it could repeat that write."
+    val (status, mapped) = if (conflict == null) {
+        kaitHttpError(error)
     } else {
-        conflict.message
+        conflict.status to errorResponse(conflict.type, conflict.message, retryable = conflict.retryable, code = (error as ExecutionConflictException).code)
     }
-    return conflict.status to errorResponse(conflict.type, message, retryable = repeatable, code = (error as ExecutionConflictException).code)
+    val body = mapped.error
+    var message = body.message
+    var retryable = body.retryable
+    if (retryable && !keepsTurn(error)) {
+        retryable = false
+        message += " This turn has finished, so repeating the request cannot succeed. Start a new turn with a new run id."
+    }
+    if (retryable && onStart) {
+        retryable = false
+        message += " The turn was kept: resume it (POST .../resume) instead of starting it again."
+    }
+    if (afterWrite) {
+        retryable = false
+        message += " A write tool already ran in this request, so repeating it could repeat that write."
+    }
+    if (message == body.message && retryable == body.retryable) return status to mapped
+    return status to errorResponse(body.type, message, retryable = retryable, code = body.code)
 }

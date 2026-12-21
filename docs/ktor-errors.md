@@ -73,12 +73,28 @@ run, is not seen. An unknown write outcome is reported separately as
 ## Turn routes
 
 The experimental turn routes (`kaitTurns`) map a failure as above,
-with two refinements. KAIT-E139, a decision for an approval the turn
-does not have, is 404 `approval_not_found`. And an
+with these refinements. KAIT-E139, a decision for an approval the turn
+does not have, is 404 `approval_not_found`. An
 `ExecutionConflictException` (KAIT-E126) is mapped by its reason;
 every reason not listed here keeps the `execution_conflict` row
 above. `KtorErrorTableTest` checks these rows against the routes'
-mapping.
+mapping. And `retryable` is true only when repeating the same request
+can succeed (`TurnRoutesRetryableTest`):
+
+- A failure that finished the turn, such as a tool timeout that failed
+  the run (KAIT-E113), is not retryable, and its message says to start
+  a new turn with a new run id: a repeated request gets
+  `run_finished`.
+- A failure of a start request (`POST /turns/{runId}` or its stream)
+  is not retryable, because the run now exists and starting it again
+  conflicts. A failure after which the turn kept its state (a rate
+  limit, a provider failure with no status or a 5xx, a timeout) says
+  to resume the turn instead; the resume goes on from the recorded
+  state.
+- On a resume request, such a failure keeps its `true`: repeating the
+  resume goes on from the same state.
+- After a write ran in the request, nothing is retryable, and the
+  message says a write ran, as for the JSON and SSE routes.
 
 | Reason (KAIT-E126) | HTTP | Error type | Retryable (no write ran) |
 | --- | --- | --- | --- |

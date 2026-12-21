@@ -46,6 +46,8 @@ import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ModelTurn
 import dev.ryvn.kait.PendingApproval
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.RunBudget
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.RunOutcome
@@ -1105,7 +1107,12 @@ internal class LoopAgent<C>(
      */
     private fun endsTurn(error: Throwable): Boolean =
         error !is CancellationException && error !is KaitTimeoutException && error !is ExecutionConflictException &&
-            error !is UnknownToolOutcomeException && error !is ConversationVersionConflictException
+            error !is UnknownToolOutcomeException && error !is ConversationVersionConflictException &&
+            !isTransientProviderFailure(error)
+
+    /** A provider failure that can pass, a rate limit or one with no status or a 5xx: the turn keeps its state for a resume. */
+    private fun isTransientProviderFailure(error: Throwable): Boolean =
+        error is RateLimitException || (error is ProviderException && error.statusCode.let { it == null || it >= 500 })
 
     /**
      * Runs every afterAgent hook in reverse registration order, under NonCancellable and bounded by cleanupTimeout, as

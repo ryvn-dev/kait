@@ -331,10 +331,13 @@ arguments as a hash, and who decided. Kait encrypts none of it.
 When the turn completes or fails for good, its run is marked
 `Finished` and its state is replaced by `kaitTurn`, `phase` and the
 owner only, after `afterAgent` returned. Failing for good is any
-failure but a cancellation or timeout, `ExecutionConflictException`
-(KAIT-E126), an unknown write outcome (KAIT-E123) or a conversation
-that moved on (KAIT-E124): after those the run keeps its state, for a
-resume, a reconciler or the application. The approval and step records
+failure but a cancellation or timeout, a provider failure that can
+pass (a rate limit, KAIT-E302, or KAIT-E301 with no status or a 5xx),
+`ExecutionConflictException` (KAIT-E126), an unknown write outcome
+(KAIT-E123) or a conversation that moved on (KAIT-E124): after those
+the run keeps its state, for a resume, a reconciler or the
+application. A resume goes on from the recorded state: a write that
+already ran answers from its record and does not run again. The approval and step records
 always stay, as the run's record of what was decided and done.
 
 A turn that is never resumed stays as it is until the application
@@ -421,9 +424,10 @@ finished in the execution store after `afterAgent` returned, as
 - Not yet: a flag in the agent manifest for the tools that need
   a person; a nested agent (an agent called from a tool) pausing the
   turn that called it, whose own `invoke` refuses such a tool with
-  KAIT-E135; and resuming a turn whose call failed (cancelled, timed
-  out, refused by the store) to completion: its run keeps its state
-  and its step records keep a write from running twice, but `resume`
-  is designed and tested for a turn paused for a person.
+  KAIT-E135; and resuming a turn whose call was cancelled or refused
+  by the store to completion: its run keeps its state and its step
+  records keep a write from running twice, but `resume` is designed
+  and tested for a turn paused for a person, and after a rate limit
+  or a run timeout (`TurnRoutesRetryableTest`).
 - There is no structured-output form of `start`.
 - More in [limitations](limitations.md).

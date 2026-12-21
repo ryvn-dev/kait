@@ -356,7 +356,15 @@ behaviour coverage, not scenario closure.
   turn is 409 `run_finished` and runs nothing; a request without a
   principal is 401 with `allowAnonymous` set; and the documented
   turn conflict table matches the mapping, none retryable after a write
-  (`TurnRoutesTest`, `KtorErrorTableTest`). A manager the rule accepts
+  (`TurnRoutesTest`, `KtorErrorTableTest`). A rate limit or run timeout
+  on start keeps the turn, is not retryable and says to resume, and the
+  resume goes on; a rate limit on resume before a write stays
+  retryable and the repeated resume goes on; a rate limit after an
+  approved write ran is not retryable on the route and its stream
+  form, says a write ran, and the later resume answers from the record
+  with the write run once; a tool timeout that finished the turn is not
+  retryable and says to start a new turn (`TurnRoutesRetryableTest`).
+  A manager the rule accepts
   lists and approves by `approvalRef` and the requester's resume pays
   once; the requester is refused on both routes and the approval stays
   pending; an outsider gets the same 404 body as a missing turn or an

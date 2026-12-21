@@ -281,6 +281,16 @@ apart from the fixes below.
   this through the new `removeFinishedRun` hook. `JdbcExecutionStore`
   still numbers a run whose rows were deleted with SQL from 1 again,
   as before; not doing so needs a schema change.
+- A turn of `start` or `resume` that fails with a provider failure
+  that can pass (a rate limit, KAIT-E302, or KAIT-E301 with no status
+  or a 5xx) keeps its run state instead of finishing, as a timeout
+  already did, so a resume goes on from the recorded state without
+  running a recorded write again; before, the turn was finished and
+  lost to a transient error. The `kaitTurns` routes mark a failure
+  `retryable: true` only when repeating the same request can succeed:
+  never on a start request, whose run then exists (a failure that kept
+  the turn says to resume it), never for a failure that finished the
+  turn (it says to start a new turn), and never after a write ran.
 - `KaitRunScope.withDeadline` reports KAIT-E103 only when its own
   timeout expires. A timeout inside the block that expires first now
   throws its own `TimeoutCancellationException` unchanged instead of

@@ -382,23 +382,23 @@ write, or after only read tools, stays retryable when its error is.
 ### The turn routes never say retryable after a write ran
 
 **Guarantee.** A failure of a `kaitTurns` start or resume request
-after a write's handler ran in that request has `retryable: false`.
+after a write's handler ran in that request has `retryable: false`,
+and says a write ran. So does every failure of a start request, whose
+run then exists, and every failure that finished the turn; a failure
+that kept the turn says to resume it.
 
 **Enforcement boundary.** `kait-ktor`,
 [`KaitTurnRoutes.kt`](../kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt):
 `turnHttpError()` with the `afterWrite` that a `WritesInRequest` of
-the request reports.
+the request reports, the start route's `onStart`, and `keepsTurn()`.
 
-**Verification boundary.** None for this case. `TurnRoutesTest`
-checks the flag for refusals and conflicts only, not for a failure
-after a write.
+**Verification boundary.** `TurnRoutesRetryableTest`, `TurnRoutesTest`.
 
-**Evidence level.** Unverified. The test that would back it: a
-`TurnRoutesTest` case that resumes an approved write, lets the next
-model call fail with a rate limit, and asserts `retryable: false` on
-the route and its stream form.
+**Evidence level.** Tested.
 
 **Outside the guarantee.** The same as for the JSON and SSE routes.
+`keepsTurn()` mirrors which failures the agent runtime keeps a turn
+for; an agent of your own that decides otherwise is outside it.
 
 ### A timeout is reported by the bound that owns it
 
