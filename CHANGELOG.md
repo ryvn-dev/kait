@@ -7,8 +7,10 @@ pre-release: the API may change in any 0.x version.
 ## [Unreleased]
 
 Everything listed here is experimental (`@ExperimentalKaitApi`) unless
-it says otherwise. The stable surface of 0.1.0-alpha.1 is unchanged,
-apart from the fixes below.
+it says otherwise. The stable surface of 0.1.0-alpha.1 keeps its
+signatures; its behaviour changes in the fixes marked stable API below
+and in one change under Changed: a tool's `allow` check runs again
+before every retry.
 
 ### Added
 
@@ -167,6 +169,15 @@ apart from the fixes below.
 
 ### Changed
 
+- A tool's `allow` check now runs again before every retry attempt of
+  its declared transient retry policy (stable API behaviour). A retry
+  it denies is not run, and the call ends `Rejected` with that denial,
+  or `Unknown` for a write whose earlier attempt may have landed.
+  Before, `allow` ran once per call and every retry ran under that
+  first answer. An `allow` that counts calls or has side effects now
+  sees each attempt; one that can change its answer between attempts
+  can now end a call that would have been retried. Every attempt keeps
+  the gate's idempotency key.
 - `Tool.admit` no longer admits a tool declared with
   `requireApproval`: it returns the new `ToolAdmission.NeedsApproval`,
   which has no public way to run the tool. Only an agent runtime
@@ -179,11 +190,8 @@ apart from the fixes below.
   call throws KAIT-E134 and does not run it, so authority admitted
   once can no longer run again after it was revoked. To retry, call
   `Tool.admit` again and execute the new admission with the same key.
-  The runtime does so for a tool's transient retry policy, so a tool's
-  allow check now runs again before every retry attempt; a retry it
-  denies is not run, and the call ends `Rejected` with that denial, or
-  `Unknown` for a write whose earlier attempt may have landed. Every
-  attempt keeps the gate's idempotency key.
+  The runtime does so for a tool's transient retry policy (see the
+  change to `allow` above).
 - An approval's expiry is checked at one time, the execution store's
   clock, both when it is decided and when it is used.
   `ExecutionStore` gains `now()`, the store's time, a new abstract
