@@ -1,0 +1,111 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.ktor
+
+import dev.ryvn.kait.ConversationVersionConflictException
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitTimeoutException
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.UnknownToolOutcomeException
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.start
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The routes' copy of the runtime's failure rules, run beside the runtime over the same failures: a difference fails
+ * here instead of reaching a client as a retryable error for a finished turn, or the reverse.
+ */
+class FailurePolicyParityTest {
+
+    private class FinishCountingStore(private val delegate: ExecutionStore) : ExecutionStore by delegate {
+        val finishes = AtomicInteger()
+
+        override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
+            if (status == RunStatus.Finished) finishes.incrementAndGet()
+            return delegate.saveRun(runId, status, state, expectedVersion)
+        }
+    }
+
+    private fun failures(): List<Pair<String, Throwable>> = listOf(
+        "cancellation" to CancellationException("cut"),
+        "run timeout" to KaitTimeoutException(5.seconds),
+        "model call timeout" to KaitTimeoutException(5.seconds, perModelCall = true),
+        "store conflict" to ExecutionConflictException("turn", ExecutionConflictReason.StaleVersion),
+        "unknown write" to UnknownToolOutcomeException("charge", "charge:1"),
+        "conversation moved" to ConversationVersionConflictException("conversation-1", 1, 2),
+        "rate limit" to RateLimitException(),
+        "provider without status" to ProviderException(null, "no response"),
+        "provider 500" to ProviderException(500, "server error"),
+        "provider 600" to ProviderException(600, "unexpected status"),
+        "provider 400" to ProviderException(400, "bad request"),
+        "quota 429" to ProviderException(429, "insufficient_quota"),
+        "suppressed timeout" to ProviderException(400, "bad request").apply { addSuppressed(KaitTimeoutException(5.seconds)) },
+        "plain failure" to IllegalStateException("boom"),
+    )
+
+    private suspend fun runtimeKeepsTurn(failure: Throwable): Boolean {
+        val store = FinishCountingStore(InMemoryExecutionStore())
+        val agent = createAgent {
+            model = FakeModel { _ -> throw failure }
+            maxRetries = 0
+            executionStore = store
+        }
+        runCatching { agent.start("go", runId = "parity") }
+        return store.finishes.get() == 0
+    }
+
+    private suspend fun runtimeRetries(failure: Throwable): Boolean {
+        val model = FakeModel.ofSteps(FakeStep.error(failure), FakeStep.reply("ok"))
+        val agent = createAgent {
+            this.model = model
+            maxRetries = 1
+        }
+        runCatching { agent.invoke("go") }
+        return model.requests.size == 2
+    }
+
+    @Test
+    fun `the routes keep a turn for exactly the failures the runtime keeps it for`() = runTest {
+        for ((name, failure) in failures()) {
+            assertEquals(runtimeKeepsTurn(failure), keepsTurn(failure), name)
+        }
+    }
+
+    @Test
+    fun `the routes call a provider failure transient for exactly the ones the runtime retries`() = runTest {
+        for ((name, failure) in failures()) {
+            if (failure is CancellationException || failure is KaitTimeoutException) continue
+            assertEquals(runtimeRetries(failure), transientProvider(failure), name)
+        }
+    }
+
+    @Test
+    fun `a provider error is retryable over HTTP exactly when it is transient`() {
+        for ((name, failure) in failures()) {
+            if (failure !is ProviderException) continue
+            assertEquals(transientProvider(failure), kaitHttpError(failure).second.error.retryable, name)
+        }
+    }
+
+    @Test
+    fun `no failure of a turn start is retryable over HTTP`() {
+        for ((name, failure) in failures()) {
+            assertFalse(turnHttpError(failure, afterWrite = false, onStart = true).second.error.retryable, name)
+        }
+    }
+}

@@ -215,3 +215,4 @@ class dev.ryvn.kait.ToolCancelPointsTest = cancellation
 class dev.ryvn.kait.ToolDuplicateHandlerTest = hook authority
 class dev.ryvn.kait.store.jdbc.SqliteRecordedWriteCutsTest = version conflict
 class dev.ryvn.kait.store.jdbc.PostgresRecordedWriteCutsTest = version conflict
+class dev.ryvn.kait.ktor.FailurePolicyParityTest = provider failure
