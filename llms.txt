@@ -381,6 +381,7 @@ roadmap.
 - examples/evaluate-then-grow — Labs DAGent evaluate-then-grow concept reproduction, plain Kotlin, fixed-plan baseline tool-call counts
 - examples/plan-and-execute — plain-Kotlin plan-and-execute: typed plan via structured output, executor with an allow-gated writeTool, bounded replan, one withBudget
 - examples/react-chat — local demo only (no login, not for deployment): ReAct chat API + frontend: streaming answer, visible steps, run snapshot, human approval before a write tool
+- examples/approval-ktor-postgres — demo only (fixed principal, no auth): kaitTurns routes, a read tool and a requireApproval write tool, JdbcExecutionStore on SQLite or PostgreSQL, pause, restart, approve, resume
 - benchmarks/README.md — overhead benchmark methodology
 - AGENTS.md — guidance for coding agents working in this repo
 - llms-full.txt — extended machine-readable reference

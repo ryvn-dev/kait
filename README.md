@@ -1025,6 +1025,11 @@ a real model; without it they say so and fall back to a fake one.
   store in `kait-store-jdbc`, which is not published yet.
 - [`ktor-two-tenant`](examples/ktor-two-tenant) — one agent served to
   two tenants over Ktor, with a test kit for the tenant boundary.
+- [`approval-ktor-postgres`](examples/approval-ktor-postgres) — a Ktor
+  service whose agent pauses for a person before a booking, on the
+  experimental turn routes and the JDBC execution store (SQLite or
+  PostgreSQL), resumed after a restart; a fixed demo principal, no
+  authentication of its own.
 
 ```bash
 ./gradlew :examples:ktor-chat:run

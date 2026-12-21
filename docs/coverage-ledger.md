@@ -19,12 +19,12 @@ test file, so the ledger never claims coverage the tree does not have.
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 125 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 86 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 90 |
 
 Sections B, C and D share `kait-core/src/test` (807 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 62 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1635 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1639 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -352,7 +352,13 @@ behaviour coverage, not scenario closure.
   scripted steps compare by value.
 - J: README and production examples compile and run verbatim; a
   third-party strategy and a toy runtime build against `kait-api`
-  alone in preflight.
+  alone in preflight. The approval service example pauses a turn in
+  one process and approves and resumes it in another over the same
+  SQLite file with one booking, books nothing on a rejection whose
+  message reaches the model, and answers a resume before the decision
+  with the same pending approval (`ApprovalServiceTest`); the same
+  restart scenario over PostgreSQL (`PostgresApprovalServiceTest`)
+  runs only with `KAIT_TEST_POSTGRES_URL`.
 
 ## Known gaps
 
@@ -401,4 +407,7 @@ becomes a fix; the test flips when the behaviour changes.
   `preflight` ends with a line giving how many were skipped and that
   `requirePostgresSuite` is required before a release. The Central
   upload runs them first (`requirePostgresSuite`, step 7) and stops
-  when any was skipped.
+  when any was skipped. The PostgreSQL test of
+  `examples/approval-ktor-postgres` is excluded by its build, not
+  skipped, without that variable, and `requirePostgresSuite` does not
+  read it: only `kait-store-jdbc`'s PostgreSQL suite gates a release.

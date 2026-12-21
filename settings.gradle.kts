@@ -28,6 +28,7 @@ include(":examples:evaluate-then-grow")
 include(":examples:doc-snippets")
 include(":examples:durable-approval")
 include(":examples:ktor-two-tenant")
+include(":examples:approval-ktor-postgres")
 
 include(":proofs:koog-bridge")
 include(":proofs:koog-host")

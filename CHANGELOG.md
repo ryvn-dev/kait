@@ -115,6 +115,13 @@ pre-release: the API may change in any 0.x version.
   `step_running`, `unknown_outcome`). `kaitHttpError` now maps
   KAIT-E139, a decision for an approval the run does not have, to 404
   `approval_not_found` instead of 500 `configuration_error`.
+- Example `examples/approval-ktor-postgres`: a Ktor service with one
+  read tool and one write tool that needs approval, served by
+  `kaitTurns` over `JdbcExecutionStore` (SQLite by default,
+  PostgreSQL with a `jdbc:postgresql:` URL), with a restart between
+  pause and resume. It uses a fixed demo principal and authenticates
+  no one. Its PostgreSQL test runs only with `KAIT_TEST_POSTGRES_URL`
+  and is left out of the build, not skipped, without it.
 
 ### Fixed
 
