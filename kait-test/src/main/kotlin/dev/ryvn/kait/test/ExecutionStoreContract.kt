@@ -42,6 +42,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Base64
 
 /**
  * JUnit 5 contract every [ExecutionStore] must pass; extend it, implement [createStore], and declare JUnit Jupiter
@@ -666,6 +667,48 @@ public abstract class ExecutionStoreContract {
         assertEquals(ExecutionConflictReason.RunFinished, finished.reason)
         assertEquals(ApprovalState.Pending, store.loadApproval("run-2", "ap-1")!!.state)
         assertNull(store.loadApproval("run-2", "ap-1")!!.editedArguments)
+    }
+
+    @Test
+    public fun `each approval gets a reference of its own that names it and reveals nothing about it`(): Unit = runBlocking {
+        var version = store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
+        version = store.requestApproval(RUN, "ap-2", binding, inTenMinutes(), version)
+
+        val first = store.approvalReference(RUN, "ap-1")
+        val second = store.approvalReference(RUN, "ap-2")
+
+        if (first == null) {
+            assertNull(second, "a store that issues references issues one for every approval")
+            assertNull(store.approvalByReference("any"))
+            return@runBlocking
+        }
+        val other = second ?: fail("a store that issues references issues one for every approval")
+        assertTrue(first != other, "two approvals share the reference $first")
+        for (reference in listOf(first, other)) {
+            assertTrue(reference.length in 32..128 && reference.all { it.isLetterOrDigit() || it == '-' || it == '_' }, reference)
+            val decoded = runCatching { String(Base64.getUrlDecoder().decode(reference), Charsets.UTF_8) }.getOrDefault("")
+            for (secret in listOf(RUN, "ap-1", "ap-2", book.id, binding.toolName, binding.principal, binding.tenant, binding.argumentsHash)) {
+                assertFalse(secret in reference || secret in decoded, "reference $reference reveals $secret")
+            }
+        }
+        assertEquals(store.loadApproval(RUN, "ap-1"), store.approvalByReference(first))
+        assertEquals(store.loadApproval(RUN, "ap-2"), store.approvalByReference(other))
+    }
+
+    @Test
+    public fun `a reference names its approval on every instance and after a decision, and an unknown one names none`(): Unit = runBlocking {
+        store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
+        val reference = store.approvalReference(RUN, "ap-1") ?: return@runBlocking
+
+        store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "manager-bob")
+
+        assertEquals(reference, second.approvalReference(RUN, "ap-1"))
+        assertEquals(store.loadApproval(RUN, "ap-1"), second.approvalByReference(reference))
+        assertEquals(ApprovalState.Approved, store.approvalByReference(reference)!!.state)
+        assertNull(store.approvalReference(RUN, "ap-9"))
+        assertNull(store.approvalReference("run-9", "ap-1"))
+        assertNull(store.approvalByReference(reference.dropLast(1) + if (reference.last() == 'A') "B" else "A"))
+        assertNull(store.approvalByReference(""))
     }
 
     @Test

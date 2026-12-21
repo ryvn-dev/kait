@@ -39,8 +39,19 @@ Everything listed here is experimental (`@ExperimentalKaitApi`).
   gets `RunFinished`. Kait starts no thread for it: the application
   calls it from its scheduler.
 
+- `ExecutionStore.approvalReference` and `approvalByReference`: the
+  in-memory and JDBC stores issue each approval a random reference,
+  32 bytes base64url, that names it and reveals nothing about it;
+  `PendingApproval.reference` carries it and
+  `Agent.approvalByReference` resolves it. The defaults issue none.
+
 ### Changed
 
+- kait-ktor: the `approvalRef` of the `kaitTurns` routes is the
+  store's opaque reference in place of the base64 run id and approval
+  id, so it no longer reveals the owner's principal, tenant or run id.
+  References of the earlier form are not found (404); a store that
+  issues none answers `"approvalRef": null`.
 - kait-store-jdbc: the execution tables are schema version 4. The
   approvals table has five new columns, `reference`,
   `edited_arguments`, `tenant`, `principal` and `expires_at`, with an

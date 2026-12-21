@@ -16,15 +16,15 @@ test file, so the ledger never claims coverage the tree does not have.
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 147 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 158 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 143 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 144 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 95 |
 
-Sections B, C and D share `kait-core/src/test` (866 tests)
+Sections B, C and D share `kait-core/src/test` (869 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 67 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1731 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1737 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -289,8 +289,12 @@ behaviour coverage, not scenario closure.
   (`SqliteTurnResumeTest`, `PostgresTurnResumeTest`), and the
   interface's default `listApprovals` lists what the in-memory store
   lists (`DefaultApprovalListingTest`), which every store lists by
-  expiry, paged and filtered, an expired one read as expired
-  (`ExecutionStoreContract`); a pause reaches no `afterAgent`
+  expiry, paged and filtered, an expired one read as expired, and
+  every store that issues references gives each approval its own,
+  revealing nothing and resolved on every instance
+  (`ExecutionStoreContract`); every view of a pending approval carries
+  the store's reference, the agent resolves it, and another store's or
+  an evicted run's resolves to nothing (`TurnApprovalReferenceTest`); a pause reaches no `afterAgent`
   (`TurnHooksTest`); limits, usage and provider attempts count the
   whole turn (`TurnLimitsTest`); damaged or older state, an unknown
   approval and a missing store are coded refusals (`TurnErrorsTest`);
@@ -398,8 +402,11 @@ behaviour coverage, not scenario closure.
   with `tenantOf` the same principal id in two tenants never reaches
   the other's turn, and an `approvalRef` that leaked to another tenant
   is the missing-reference 404 there on both approver routes, for a
-  principal the rule would accept, with the approval left pending
-  (`TurnApproverRoutesTest`).
+  principal the rule would accept, with the approval left pending;
+  the `approvalRef` is the store's reference, which reveals no run id,
+  step, tool, principal, tenant, approval id or arguments, another
+  store's is 404, and a decision through one approval's reference for
+  another is 400 (`TurnApproverRoutesTest`).
 - H: a server's `readOnlyHint` never makes a tool read-only;
   undeclared imported tools are write-gated and deny by default;
   nested schemas survive import and export; a tool removed on the

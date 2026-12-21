@@ -369,14 +369,21 @@ id's in another tenant, answers 404 `not_found` with the same body as
 a turn that does not exist.
 
 The person who decides need not be the owner. Each pending approval
-carries an `approvalRef`, which names the turn's store run id and that
-approval's id; the application hands it to whoever should decide, such
-as a manager, who calls the `/approvals` routes with it. The approval
-id is random, so a caller cannot reach a turn by guessing an owner and
-a run id. The reference is not opaque: the run id in it is only
-base64-encoded, so whoever holds it can read the owner's principal,
-tenant and client run id; hand it only to someone who may know them.
-A decision posted with it decides exactly the approval it names: a
+carries an `approvalRef`, the reference the execution store issued for
+it when it was requested (`PendingApproval.reference`,
+`ExecutionStore.approvalReference`), as other runtimes hand out a task
+token: 32 random bytes, base64url-encoded, that the store maps to the
+approval and that reveal nothing about it, its run, its tool, its
+arguments or its owner. The application hands it to whoever should
+decide, such as a manager, who calls the `/approvals` routes with it;
+the route resolves it through `agent.approvalByReference`, and a
+reference the store did not issue, one of another store, and one whose
+turn belongs to another tenant all get the same 404, before the
+approver rule is asked. A store that issues no reference (the
+interface's default) gives `"approvalRef": null`, and its turns cannot
+be decided on the approver routes. The JDBC store keeps the reference
+in the approvals table, under a unique index; the in-memory store
+forgets it with the evicted run. A decision posted with it decides exactly the approval it names: a
 body that names another approval of the turn is 400 `bad_request`
 and nothing is recorded. On those routes the tool's `approvers` rule is the only
 check: a principal it refuses gets the same 404 as for a reference

@@ -252,8 +252,8 @@ class TurnApproverRoutesTest {
         val id = client.call("/approvals/$ref", "manager-bob", get = true).json()
             .getValue("approvals").jsonArray.single().jsonObject.text("approvalId")
         val encoder = Base64.getUrlEncoder().withoutPadding()
-        val missingRun = encoder.encodeToString(runIdFor("clerk-ann", "pay-9").toByteArray()) + "." + id
-        val wrongApproval = ref.substringBeforeLast('.') + ".00000000-0000-0000-0000-000000000000"
+        val oldShape = encoder.encodeToString(runIdFor("clerk-ann", "pay-1").toByteArray()) + "." + id
+        val unknown = encoder.encodeToString(ByteArray(32) { 7 })
         val decision = """{"approvalId":"$id","decision":"approve"}"""
 
         val refused = listOf(
@@ -261,9 +261,10 @@ class TurnApproverRoutesTest {
             client.call("/approvals/$ref/decisions", "mallory", decision),
         )
         val missing = listOf(
-            client.call("/approvals/$missingRun", "manager-bob", get = true),
-            client.call("/approvals/$missingRun/decisions", "manager-bob", decision),
-            client.call("/approvals/$wrongApproval", "manager-bob", get = true),
+            client.call("/approvals/$oldShape", "manager-bob", get = true),
+            client.call("/approvals/$oldShape/decisions", "manager-bob", decision),
+            client.call("/approvals/$unknown", "manager-bob", get = true),
+            client.call("/approvals/$unknown/decisions", "manager-bob", decision),
             client.call("/approvals/not-a-reference", "manager-bob", get = true),
         )
 
@@ -276,6 +277,48 @@ class TurnApproverRoutesTest {
         assertEquals(1, (refused + missing).map { it.bodyAsText() }.distinct().size)
         assertEquals(ApprovalState.Pending, desk.store.loadRun(runIdFor("clerk-ann", "pay-1"))!!.approvals.single().state)
         assertEquals(HttpStatusCode.Unauthorized, client.call("/approvals/$ref", null, get = true).status)
+    }
+
+    @Test
+    fun `the approvalRef is the store's opaque reference, which reveals nothing, and another store's or run's is refused`() = testApplication {
+        val desk = PayoutDesk(invoices = listOf("inv-7", "inv-8"))
+        val elsewhere = PayoutDesk()
+        payoutApp(desk, tenants = true)
+        val started = client.call("/turns/pay-1", "clerk-ann", """{"message":"Pay both invoices."}""", tenant = "acme").json()
+        val (first, second) = started.getValue("approvals").jsonArray.map { it.jsonObject }
+        val ref = first.text("approvalRef")
+        val runId = turnRunIdFor("clerk-ann", "pay-1", tenant = "acme")
+        val decoded = runCatching { String(Base64.getUrlDecoder().decode(ref), Charsets.UTF_8) }.getOrDefault("")
+        val stored = desk.store.loadRun(runId)!!.approvals.first { it.approvalId == first.text("approvalId") }
+        val otherRef = elsewhere.store.let { store ->
+            val run = store.saveRun("x", dev.ryvn.kait.RunStatus.Waiting, JsonObject(emptyMap()), dev.ryvn.kait.RunSnapshot.NO_VERSION)
+            store.requestApproval("x", "ap", stored.binding.withRunId("x"), stored.expiresAt, run)
+            store.approvalReference("x", "ap")!!
+        }
+
+        val secrets = listOf(
+            runId, "pay-1", "clerk-ann", "acme", first.text("approvalId"), stored.binding.step.id, "pay_invoice", "inv-7",
+            stored.binding.argumentsHash,
+        )
+        secrets.forEach { assertFalse(it in ref || it in decoded, "approvalRef $ref reveals $it") }
+        assertEquals(desk.store.approvalReference(runId, first.text("approvalId")), ref)
+        assertTrue(ref != second.text("approvalRef"))
+        val listed = client.call("/approvals/$ref", "manager-bob", tenant = "acme", get = true)
+        assertEquals(HttpStatusCode.OK, listed.status, listed.bodyAsText())
+        assertEquals(HttpStatusCode.NotFound, client.call("/approvals/$otherRef", "manager-bob", tenant = "acme", get = true).status)
+        val crossed = client.call(
+            "/approvals/${second.text("approvalRef")}/decisions", "manager-bob", tenant = "acme",
+            body = """{"approvalId":"${first.text("approvalId")}","decision":"approve"}""",
+        )
+        assertEquals(HttpStatusCode.BadRequest, crossed.status)
+        val approved = client.call(
+            "/approvals/$ref/decisions", "manager-bob", tenant = "acme",
+            body = """{"approvalId":"${first.text("approvalId")}","decision":"approve"}""",
+        )
+        assertEquals(HttpStatusCode.OK, approved.status, approved.bodyAsText())
+        val states = desk.store.loadRun(runId)!!.approvals.associate { it.approvalId to it.state }
+        assertEquals(ApprovalState.Approved, states[first.text("approvalId")])
+        assertEquals(ApprovalState.Pending, states[second.text("approvalId")])
     }
 
     @Test

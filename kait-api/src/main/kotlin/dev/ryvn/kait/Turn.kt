@@ -78,7 +78,7 @@ public sealed class Turn : TurnEvent {
  * an agent runtime creates it.
  */
 @ExperimentalKaitApi
-public class PendingApproval internal constructor(
+public class PendingApproval private constructor(
     /** The approval's id, for [ApprovalDecision.approve] and [ApprovalDecision.reject]. */
     public val approvalId: String,
     /** Id of the model's tool call it is for. */
@@ -91,41 +91,59 @@ public class PendingApproval internal constructor(
     public val binding: ApprovalBinding,
     /** Instant, on the execution store's time, from which the approval can neither be decided nor used. */
     public val expiresAt: Instant,
+    /**
+     * Experimental: the reference the execution store issued for this approval, which names it and reveals nothing
+     * else, for the person who should decide; null when the store issues none. See [ExecutionStore.approvalReference].
+     */
+    public val reference: String?,
 ) {
+    internal constructor(
+        approvalId: String,
+        toolCallId: String,
+        toolName: String,
+        arguments: JsonObject,
+        binding: ApprovalBinding,
+        expiresAt: Instant,
+    ) : this(approvalId, toolCallId, toolName, arguments, binding, expiresAt, null)
+
     /** Returns a copy with [approvalId] replaced. */
     public fun withApprovalId(approvalId: String): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
 
     /** Returns a copy with [toolCallId] replaced. */
     public fun withToolCallId(toolCallId: String): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
 
     /** Returns a copy with [toolName] replaced. */
     public fun withToolName(toolName: String): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
 
     /** Returns a copy with [arguments] replaced. */
     public fun withArguments(arguments: JsonObject): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
 
     /** Returns a copy with [binding] replaced. */
     public fun withBinding(binding: ApprovalBinding): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
 
     /** Returns a copy with [expiresAt] replaced. */
     public fun withExpiresAt(expiresAt: Instant): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
+
+    /** Experimental: returns a copy with [reference] replaced. */
+    public fun withReference(reference: String?): PendingApproval =
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
 
     override fun equals(other: Any?): Boolean =
         other is PendingApproval && approvalId == other.approvalId && toolCallId == other.toolCallId &&
             toolName == other.toolName && arguments == other.arguments && binding == other.binding &&
-            expiresAt == other.expiresAt
+            expiresAt == other.expiresAt && reference == other.reference
 
-    override fun hashCode(): Int = listOf(approvalId, toolCallId, toolName, arguments, binding, expiresAt).hashCode()
+    override fun hashCode(): Int = listOf(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference).hashCode()
 
     override fun toString(): String =
         "PendingApproval(approvalId=$approvalId, toolCallId=$toolCallId, toolName=$toolName, arguments=$arguments, " +
-            "binding=$binding, expiresAt=$expiresAt)"
+            "binding=$binding, expiresAt=$expiresAt, reference=$reference)"
 }
 
 /**

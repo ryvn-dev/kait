@@ -151,6 +151,22 @@ public interface ExecutionStore {
     public suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord?
 
     /**
+     * Experimental: the reference this store issued for approval [approvalId] of [runId] when it was requested, a
+     * random token that names the approval and reveals nothing about it, its run or who requested it, as a task token
+     * does; null for an approval the store does not have, and for every approval of a store that issues none, which
+     * is the default. The application hands it to the person who should decide; [approvalByReference] resolves it.
+     */
+    @ExperimentalKaitApi
+    public suspend fun approvalReference(runId: String, approvalId: String): String? = null
+
+    /**
+     * Experimental: the approval [reference] names, as [loadApproval] reads it; null for a reference this store did not
+     * issue, or whose run it no longer keeps. The default returns null.
+     */
+    @ExperimentalKaitApi
+    public suspend fun approvalByReference(reference: String): ApprovalRecord? = null
+
+    /**
      * Experimental: at most [limit] approvals of runs that are not finished, in every state, ordered by expiry (to the
      * millisecond), run id and approval id, after [after] when given: pass the last record of a page to get the next.
      * Each filter given narrows the list: the approvals of run [runId], those whose binding names [tenant] or

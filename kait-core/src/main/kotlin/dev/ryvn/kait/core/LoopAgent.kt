@@ -1441,6 +1441,12 @@ internal class LoopAgent<C>(
     }
 
     @ExperimentalKaitApi
+    override suspend fun approvalByReference(reference: String): ApprovalRecord? {
+        val store = executionStore ?: throw noTurnStore("approvalByReference")
+        return store.approvalByReference(reference)
+    }
+
+    @ExperimentalKaitApi
     override suspend fun decideAsApprover(runId: String, vararg decisions: ApprovalDecision): List<PendingApproval> {
         require(decisions.isNotEmpty()) { "decideAsApprover needs at least one decision." }
         val approver = decisions.first().decidedBy
@@ -1524,6 +1530,7 @@ internal class LoopAgent<C>(
                 return@mapNotNull null
             }
             pendingApproval(approval.approvalId, call.id, call.name, call.arguments, approval.binding, approval.expiresAt)
+                .withReference(store.approvalReference(runId, approval.approvalId))
         }
     }
 
@@ -1767,7 +1774,7 @@ internal class LoopAgent<C>(
                             pending += pendingApproval(
                                 probed.approval.approvalId, call.id, call.name, call.arguments, probed.approval.binding,
                                 probed.approval.expiresAt,
-                            )
+                            ).withReference(turn.durable.store.approvalReference(turn.durable.runId, probed.approval.approvalId))
                         }
                         is LoopApproval.Ready -> bindings[index] = probed.binding
                         is LoopApproval.Done -> {

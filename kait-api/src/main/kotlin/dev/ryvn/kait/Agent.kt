@@ -539,6 +539,17 @@ public abstract class Agent<C> {
         throw turnsNotSupported("decideAsApprover")
 
     /**
+     * Experimental: the approval [reference] names, the reference [PendingApproval.reference] carries, read from this
+     * agent's execution store; null for a reference the store did not issue or no longer keeps. It checks no approver
+     * rule: an application resolves the reference, checks that the caller may reach the run it names, then passes the
+     * run id and approval id to [pendingApprovalsFor] or [decideAsApprover], which ask the rule. The default
+     * implementation throws KAIT-E219.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun approvalByReference(reference: String): ApprovalRecord? =
+        throw turnsNotSupported("approvalByReference")
+
+    /**
      * Experimental, for agent runtimes: null when [arguments] decode as [tool]'s input, as its handler would decode
      * them, and why not otherwise; null for a tool that has no typed input. A runtime checks an approver's changed
      * arguments with it before it records them.
@@ -696,6 +707,10 @@ public class SimpleAgent internal constructor(
     @ExperimentalKaitApi
     override suspend fun decideAsApprover(runId: String, vararg decisions: ApprovalDecision): List<PendingApproval> =
         delegate.decideAsApprover(runId, *decisions)
+
+    /** Experimental: the approval a reference names; see [Agent.approvalByReference]. */
+    @ExperimentalKaitApi
+    override suspend fun approvalByReference(reference: String): ApprovalRecord? = delegate.approvalByReference(reference)
 
     /** Experimental: runs one turn that can pause for a person; see [Agent.start]. */
     @ExperimentalKaitApi

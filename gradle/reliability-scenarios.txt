@@ -90,6 +90,7 @@ class dev.ryvn.kait.TurnApprovalTest = approval/guardrail/budget
 class dev.ryvn.kait.TurnApprovalEditTest = approval/guardrail/budget
 class dev.ryvn.kait.ExpiredTurnSweepTest = approval/guardrail/budget
 class dev.ryvn.kait.DefaultApprovalListingTest = approval/guardrail/budget
+class dev.ryvn.kait.TurnApprovalReferenceTest = approval/guardrail/budget
 class dev.ryvn.kait.TurnChangedAgentTest = approval/guardrail/budget
 class dev.ryvn.kait.TurnStepBindingsTest = approval/guardrail/budget
 class dev.ryvn.kait.TurnDecisionsTest = approval/guardrail/budget

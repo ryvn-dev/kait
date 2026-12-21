@@ -200,6 +200,41 @@ turn finished here gives the person no answer: a later `resume` gets
 `RunFinished`. The listing is ordered and paged by the store; a store
 that does not override `listApprovals` reads every unfinished run.
 
+### An approval reference names one approval and reveals nothing
+
+**Guarantee.** The reference the in-memory and JDBC stores issue for
+an approval is 32 random bytes from a secure source, base64url, that
+the store maps to that one approval: it contains no run id, step, tool
+name, principal, tenant, approval id or arguments. On the `kaitTurns`
+approver routes a reference the store did not issue, another store's,
+and one whose turn belongs to another tenant answer the same 404
+before the approver rule is asked, and a decision posted with it
+decides only the approval it names.
+
+**Enforcement boundary.** `kait-core`,
+[`InMemoryExecutionStore.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt):
+`newReference()`, `approvalReference()`, `approvalByReference()`.
+`kait-store-jdbc`,
+[`JdbcExecutionStore.kt`](../kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
+`newReference()`, `requestApproval()` and `migrateSchema()`, which
+write it under a unique index, and `approvalByReference()`.
+`kait-ktor`,
+[`KaitTurnRoutes.kt`](../kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt):
+`approvalOf()`, which resolves it and checks the tenant.
+
+**Verification boundary.** `ExecutionStoreContract` (in-memory, SQLite
+and PostgreSQL), `TurnApprovalReferenceTest`,
+`TurnApproverRoutesTest`, `JdbcExecutionStoreContract` (references
+filled by the migration).
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** Who holds the reference: it is a handle,
+not a permission, and the approver rule decides what its holder may
+see and decide. A store that does not override `approvalReference`
+issues none, and its turns cannot be decided on the approver routes.
+The reference does not expire on its own; the approval it names does.
+
 ### No two operations share an operation id
 
 **Guarantee.** Two different tool operations (calls of different runs,
@@ -629,10 +664,13 @@ Kait relies on these and does not check them.
   asked (`TurnApproverRoutesTest`). Through `decideAsApprover` called
   directly, the approver rule is the only check, so a rule of your own
   must refuse other tenants.
-- **An `approvalRef` is not a secret about the owner.** It carries the
-  turn's store run id, only base64-encoded, so whoever holds it can
-  read the owner's principal, tenant and client run id. Hand it only
-  to people who may know them.
+- **An `approvalRef` is a handle, not a permission.** It is the
+  store's random reference for one approval and reveals nothing about
+  the turn, but whoever holds it can ask for that approval: the
+  approver rule and the tenant check are what refuse them, so hand it
+  only to people who should decide, over a channel the application
+  trusts (`TurnApproverRoutesTest`, `TurnApprovalReferenceTest`,
+  `ExecutionStoreContract`).
 
 ## Seven defects found in 0.1.0-alpha.1 and what changed
 

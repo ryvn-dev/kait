@@ -44,7 +44,9 @@ public class InMemoryExecutionStore(
         var decidedBy: String? = null,
         var decidedAt: Instant? = null,
         var editedArguments: JsonObject? = null,
-    )
+    ) {
+        val reference: String = newReference()
+    }
 
     private class MemoryRun(var snapshot: RunSnapshot) {
         val steps = LinkedHashMap<StepKey, StepRecord>()
@@ -54,6 +56,9 @@ public class InMemoryExecutionStore(
     private enum class StepChange { Start, Complete, Fail }
 
     private val runs = LinkedHashMap<String, MemoryRun>(16, 0.75f, true)
+
+    /** Run id and approval id of each approval's reference; guarded by [runs]. */
+    private val references = HashMap<String, Pair<String, String>>()
 
     /** The last version this store handed out, to any run; guarded by [runs]. */
     private var lastVersion = RunSnapshot.NO_VERSION
@@ -138,7 +143,9 @@ public class InMemoryExecutionStore(
                 "Run '$runId' already has maxApprovalsPerRun ($maxApprovalsPerRun) approvals. Raise maxApprovalsPerRun."
             }
             val next = ++lastVersion
-            run.approvals[approvalId] = StoredApproval(approvalId, binding, expiresAt, ApprovalState.Pending)
+            val approval = StoredApproval(approvalId, binding, expiresAt, ApprovalState.Pending)
+            run.approvals[approvalId] = approval
+            references[approval.reference] = runId to approvalId
             run.snapshot = run.snapshot.withVersion(next)
             return next
         }
@@ -182,6 +189,15 @@ public class InMemoryExecutionStore(
 
     override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? = synchronized(runs) {
         runs[runId]?.approvals?.get(approvalId)?.toRecord(clock.instant())
+    }
+
+    override suspend fun approvalReference(runId: String, approvalId: String): String? = synchronized(runs) {
+        runs[runId]?.approvals?.get(approvalId)?.reference
+    }
+
+    override suspend fun approvalByReference(reference: String): ApprovalRecord? = synchronized(runs) {
+        val (runId, approvalId) = references[reference] ?: return null
+        runs[runId]?.approvals?.get(approvalId)?.takeIf { it.reference == reference }?.toRecord(clock.instant())
     }
 
     override suspend fun listApprovals(
@@ -275,12 +291,24 @@ public class InMemoryExecutionStore(
             "InMemoryExecutionStore holds maxRuns ($maxRuns) unfinished runs and never drops one. Finish runs or raise maxRuns."
         }
         runs.remove(finished.key)
+        finished.value.approvals.values.forEach { references.remove(it.reference) }
     }
 
     private fun requireRecordedVersion(expectedVersion: Long) {
         require(expectedVersion > RunSnapshot.NO_VERSION) {
             "expectedVersion must be a version returned by saveRun or a later change (1 or greater); got $expectedVersion. " +
                 "Save the run first."
+        }
+    }
+
+    private companion object {
+        val random = java.security.SecureRandom()
+
+        /** A new approval reference: 32 random bytes, base64url without padding, naming nothing about the approval. */
+        fun newReference(): String {
+            val bytes = ByteArray(32)
+            random.nextBytes(bytes)
+            return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         }
     }
 

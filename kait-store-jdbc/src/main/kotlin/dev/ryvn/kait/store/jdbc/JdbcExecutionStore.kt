@@ -220,6 +220,9 @@ public class JdbcExecutionStore(
     private val selectMarkerForMigrationSql =
         "SELECT version FROM $marker WHERE name = '$SCHEMA_COMPONENT'" + if (dialect == JdbcDialect.PostgreSql) " FOR UPDATE" else ""
     private val selectApprovalPayloadsSql = "SELECT run_id, approval_id, payload FROM $approvals"
+    private val selectReferenceSql = "SELECT reference FROM $approvals WHERE run_id = ? AND approval_id = ?"
+    private val selectApprovalByReferenceSql =
+        "SELECT approval_id, state, payload, decided_by, decided_at, edited_arguments, run_id FROM $approvals WHERE reference = ?"
     private val fillApprovalSql =
         "UPDATE $approvals SET reference = ?, tenant = ?, principal = ?, expires_at = ? WHERE run_id = ? AND approval_id = ?"
     private val moveMarkerSql =
@@ -447,6 +450,23 @@ public class JdbcExecutionStore(
             transactions.run { connection ->
                 val now = timeOn(connection)
                 connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()?.toRecord(now)
+            }
+        }
+    }
+
+    override suspend fun approvalReference(runId: String, approvalId: String): String? {
+        return withContext(dispatcher) {
+            transactions.run { connection -> connection.query(selectReferenceSql, runId, approvalId) { it.getString(1) }.singleOrNull() }
+        }
+    }
+
+    override suspend fun approvalByReference(reference: String): ApprovalRecord? {
+        if (reference.isEmpty()) return null
+        return withContext(dispatcher) {
+            transactions.run { connection ->
+                val now = timeOn(connection)
+                connection.query(selectApprovalByReferenceSql, reference) { row -> approvalOf(row.getString(7), row).toRecord(now) }
+                    .singleOrNull()
             }
         }
     }
