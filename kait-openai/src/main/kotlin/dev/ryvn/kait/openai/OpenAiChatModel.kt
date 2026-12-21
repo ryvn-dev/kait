@@ -58,8 +58,12 @@ public enum class OpenAiApi {
 }
 
 /**
- * OpenAI-compatible model at [baseUrl] (API root; the endpoint path is appended); a null or blank [apiKey] sends no
- * Authorization header, and throws KaitConfigurationException (KAIT-E225) for OpenAI's own host, `api.openai.com`,
+ * Connects an agent to an OpenAI model, or to a server that speaks the same API, such as Ollama: pass the result as
+ * `model` in `createAgent { }`. Defaults: [baseUrl] `https://api.openai.com/v1`, the API root to which Kait appends
+ * the endpoint path; [api] [OpenAiApi.ChatCompletions]; no [reasoningEffort]; [structuredOutputStrict] true; no
+ * [extraBody]; and an HTTP client Kait creates, with no request timeout of its own.
+ *
+ * A null or blank [apiKey] sends no Authorization header, and throws KaitConfigurationException (KAIT-E225) for OpenAI's own host, `api.openai.com`,
  * which needs a key. With a key, a plain `http` [baseUrl] to a host other than this machine throws
  * KaitConfigurationException (KAIT-E224), since the key would go unencrypted. [configureClient] applies only when
  * [httpClient] is null. Each top-level [extraBody] field
