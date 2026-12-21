@@ -97,12 +97,18 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    / "not yet on Maven Central" lines in README.md, `llms.txt`,
    `llms-full.txt`, `AGENTS.md`, `DESIGN.md` and `docs/` must go, among
    them the ones that say `kait-store-jdbc` is not yet on Maven
-   Central. Some of them wrap across two lines, so search for the
-   shorter phrase and read every line it prints:
+   Central, and so must every line that calls what this release ships
+   unreleased ("not released yet", "the next release publishes it",
+   "fixed for the next release"), in those files and in the examples'
+   READMEs. Some of them wrap across two lines, so search for the
+   shorter phrases and read every line it prints:
 
    ```
-   git grep -n -i "not yet" -- README.md llms.txt llms-full.txt AGENTS.md DESIGN.md docs
+   git grep -n -i -E "not yet|not released|next release|unreleased" -- README.md llms.txt llms-full.txt AGENTS.md DESIGN.md docs examples
    ```
+
+   A line about something still to come ("Not yet: ...") stays; a line
+   about what this release ships is reworded to the release version.
 
    Commit.
 3. Run the gates on that commit before it reaches `main`, in this
