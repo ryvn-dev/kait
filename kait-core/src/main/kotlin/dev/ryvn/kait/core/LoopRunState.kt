@@ -1,0 +1,83 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.TokenPricing
+import dev.ryvn.kait.Usage
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * A run's token counts in Long, so budgets compare past [Int.MAX_VALUE]; [usage] is the public view, each count
+ * saturating at [Int.MAX_VALUE].
+ */
+internal class TokenTotals(val input: Long = 0, val output: Long = 0) {
+    val total: Long get() = input + output
+
+    val usage: Usage get() = Usage(saturated(input), saturated(output))
+
+    operator fun plus(usage: Usage): TokenTotals = TokenTotals(input + usage.inputTokens, output + usage.outputTokens)
+
+    operator fun plus(other: TokenTotals): TokenTotals = TokenTotals(input + other.input, output + other.output)
+
+    /** These totals, raised to [usage] where a hook reported more. */
+    fun atLeast(usage: Usage): TokenTotals =
+        TokenTotals(maxOf(input, usage.inputTokens.toLong()), maxOf(output, usage.outputTokens.toLong()))
+
+    fun cost(pricing: TokenPricing): Double =
+        (input * pricing.inputPerMillionTokens + output * pricing.outputPerMillionTokens) / 1_000_000
+
+    private fun saturated(count: Long): Int = count.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+}
+
+@OptIn(ExperimentalKaitApi::class)
+internal class LoopRun(
+    runId: String,
+    private val modelCalls: RunModelCalls? = null,
+    val providerAttempts: AtomicInteger = AtomicInteger(0),
+    val tokens: AtomicReference<TokenTotals> = AtomicReference(TokenTotals()),
+) : KaitRun(runId) {
+    @ExperimentalKaitApi
+    override suspend fun callModel(request: ModelRequest): ModelResponse =
+        (modelCalls ?: throw RunModelCalls.outsideRun(runId)).call(request, runId)
+
+    override fun providerAttemptCount(): Int = providerAttempts.get()
+}
+
+internal class RunModelCalls(
+    private val metered: suspend (ModelRequest) -> Pair<ModelResponse, Usage>,
+) {
+    private val pending = AtomicReference(TokenTotals())
+
+    @Volatile
+    private var open = true
+
+    suspend fun call(request: ModelRequest, runId: String): ModelResponse {
+        if (!open) throw outsideRun(runId)
+        val (response, usage) = metered(request)
+        pending.updateAndGet { it + usage }
+        return response
+    }
+
+    fun drain(): TokenTotals = pending.getAndSet(TokenTotals())
+
+    fun close() {
+        open = false
+    }
+
+    companion object {
+        fun outsideRun(runId: String): KaitConfigurationException = KaitConfigurationException(
+            "KAIT-E125",
+            "KaitRun.callModel was called outside run '$runId', after the run ended, so " +
+                "its usage, budget, and provider attempts could not be counted and the " +
+                "model was not called. Call it while the run is active: from a hook, " +
+                "wrapModelCall, wrapToolCall, or a tool, not from a coroutine that " +
+                "outlives the run.",
+        )
+    }
+}
