@@ -23,6 +23,17 @@ TLC is not a build dependency.
 - Approvals (Pending, Approved, Denied, Expired, Used), bound to the
   operation, the arguments hash and the approver rule, expiring on
   the store's clock, which only moves forward.
+- Approval with changed arguments. The approver of an editable call
+  may approve it with other arguments; the approval keeps the
+  requested ones and records the approved ones. A process that reads
+  the approval runs the call with the approved arguments, and the gate
+  is asked about them again. One argument value is never proposed by
+  the model and is refused by the gate for the editable write, so
+  only an approver's change can name it.
+- The expiry sweep: one versioned write that finishes the run while
+  an operation waits for a person, none is Executing, and every
+  approval expired at least a grace period ago. A finished run is
+  never resumed and its approvals are never decided.
 - A versioned store with compare-and-set. The version number is
   modelled as "has anything been written since this process read":
   that gives the same compare-and-set outcomes.
@@ -51,12 +62,15 @@ The order of one call: gate, then the approval if the tool needs a
 person, then middleware, then one versioned write that records
 Executing, uses up the approval and records the owner and its lease
 end, then the handler call by the owner, then the recorded outcome. A
-resumed call asks the gate and checks the approval again.
+resumed call asks the gate and checks the approval again; after an
+approval with changed arguments, it does so for the changed ones.
 
 Not modelled: the Kotlin implementation; retries inside Executing;
 durable steps; events and streaming; paths that do not go through
 the managed gate; a gate that changes its answer while a run waits;
-more than one approval per operation; clocks that disagree. The owner
+more than one approval per operation; clocks that disagree; the
+listing of approvals; the sweep's further condition that no process
+holds the run, which only narrows when it may run. The owner
 is recorded as the process; a process that restarts after a crash
 holds no lease, since its memory is lost. The full list of
 idealisations is at the top of the model.
@@ -68,6 +82,8 @@ idealisations is at the top of the model.
 | Operations | 3: a write that needs approval, a write that needs none, a read |
 | Arguments | 2 hashes per call; the gate refuses one of them for the plain write |
 | Approvals | at most 1 per operation; 2 approvers, the rule accepts 1 |
+| Edits | the approver of the write that needs approval may change its arguments to any of 3 hashes; the model never proposes the third, and the gate refuses it for that write |
+| Sweep | may finish the run 1 tick after its last approval expired |
 | Processes | 2 |
 | Clock | 0 to 2; an approval lives 1 tick, the owner's lease 1 tick |
 | Crashes | at most 1, at any step (2 in `ToolOperationLarge.cfg`) |
@@ -112,6 +128,8 @@ land".
 | P7 | A stored result is handed back only to the same call with the same arguments. |
 | P8 | No handler effect lands after the operation was recorded Unknown. |
 | P9 | No call gets an answer before the gate ran for it: a handler call, a middleware answer and a recorded Substituted, Failed or Confirmed come only from a process whose attempt passed the gate for that call and those arguments. |
+| P10 | An approval never authorises arguments other than the ones it recorded: a call that needs a person runs only with the arguments its approver approved, the requested ones or, for an editable call only, the ones the approver changed them to; and the requested arguments stay recorded. |
+| P11 | The expiry sweep finishes a run only while no operation is Executing and every approval expired at least the grace period before, and after it no operation or approval changes and no handler is called. |
 | Table | Every state change is an edge of the design's transition table. |
 
 A stored result read on resume does not pass the gate again; P7 binds
@@ -123,24 +141,30 @@ run.
 TLC 1.8.0 with 6 workers; the full record is
 `evidence/tool-operation.json`.
 
-- **Base model:** no violation of P1 to P9, the table or the type
-  invariant. 23,459,365 distinct states, depth 36, about 5.5 minutes.
-  At the larger bounds: no violation, 223,560,329 distinct states,
-  depth 38, about 75 minutes. TLC estimates the chance that two
+- **Base model:** no violation of P1 to P11, the table or the type
+  invariant. 46,649,487 distinct states, depth 36, about 13 minutes
+  (with another build running beside it). At the larger bounds:
+  no violation, 460,410,797 distinct states, depth 38, 4 hours 13
+  minutes with `TLC_HEAP=6g` (the machine paused for part of it). TLC estimates the chance that two
   distinct states shared a fingerprint, so that some states went
-  unchecked, at 5.8E-5 for the base run and 0.0013 for the larger one
-  (from the actual fingerprints).
+  unchecked, at 6.8E-5 for the base run and 0.0095 for the larger
+  one (from the actual fingerprints). Before approval with changed
+  arguments and the sweep were added, the base run had 23,459,365
+  distinct states and the larger one 223,560,329.
 - **Reachability:** TLC finds a behaviour to each of the twelve
   states, to the happy path (a write that needs a person is approved,
   runs once and is Confirmed) and to the hazard of P8 (the operation
   is recorded Unknown while its owner's handler call is still in
-  flight), so the properties do not pass just because nothing
+  flight), to a call whose approver changed its arguments that runs
+  once with them and is Confirmed (12 states), to a changed call the
+  gate refuses (7 states) and to the sweep finishing the run (7
+  states), so the properties do not pass just because nothing
   happens.
 - **Findings:** both reproduced; each drops one assumption and TLC
   reports a violation of P8.
-- **Mutants:** 17 of 17 caught, each by its own target property; the
-  control run of M03b finds no violation of P2 (33,291,369 distinct
-  states, about 7 minutes).
+- **Mutants:** 23 of 23 caught, each by its own target property; the
+  control run of M03b finds no violation of P2 (66,211,891 distinct
+  states, about 15 minutes).
 
 | Mutant | Defect | Caught by |
 |---|---|---|
@@ -161,6 +185,12 @@ TLC 1.8.0 with 6 workers; the full record is
 | M13 | a process that is not the owner calls the handler | P1 |
 | M14 | another process records Unknown while the owner's lease is live | P8 |
 | M15 | the owner calls the handler after its lease ended | P1 |
+| M16 | check an approval with changed arguments against the requested ones and run those | P10 |
+| M17 | ask the gate about the requested arguments, not the changed ones | P1 |
+| M18 | sweep as soon as the approvals expired, without the grace period | P11 |
+| M19 | let an approver change the arguments of a call whose tool does not allow it | P10 |
+| M20 | sweep a run while an operation is Executing | P11 |
+| M21 | resume a run the sweep finished, and decide its approvals | P11 |
 
 ### M03: using an approval twice
 
@@ -241,21 +271,23 @@ already wrong when cancelling does not stop the effect.
 
 Needs Docker and curl. From the repository root:
 
-    verification/run.sh            # everything, about 90 minutes; writes evidence/tool-operation.json
-    verification/run.sh base       # the model against every property, about 6 minutes
-    verification/run.sh large      # the same at the larger bounds, about 75 minutes
-    verification/run.sh reach      # each state, the happy path and the hazard of P8 are reachable
+    verification/run.sh            # everything, about 4 to 5 hours; writes evidence/tool-operation.json
+    verification/run.sh base       # the model against every property, about 13 minutes
+    verification/run.sh large      # the same at the larger bounds, about 4 hours with TLC_HEAP=6g
+    verification/run.sh reach      # each state and each witness (happy path, hazard of P8, edit, sweep) is reachable
     verification/run.sh findings   # each finding still reproduces
     verification/run.sh mutants    # every mutant is caught by its target; control runs find nothing
     verification/run.sh evidence   # rewrite the evidence file from the last run's logs
 
 TLC runs with 6 worker threads, the most `run.sh` allows
-(`TLC_WORKERS` may lower it). `run.sh` downloads `tla2tools.jar` from
+(`TLC_WORKERS` may lower it). `TLC_HEAP=6g` gives TLC a 6 GB heap,
+half of it for fingerprints, so that the larger run spills less to
+disk; the evidence file records the heap of each run. `run.sh` downloads `tla2tools.jar` from
 the TLA+ v1.8.0 release into `tools/` (not committed) and checks its
 SHA-256,
 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7`.
 It prints PASS only if the base model has no violation at both bounds,
-every state, the happy path and the hazard of P8 are reached, both
+every state and every witness above is reached, both
 findings reproduce, every mutant is caught by its target and the
 control run finds no violation. After the jar is in place, the base
 check alone is:
