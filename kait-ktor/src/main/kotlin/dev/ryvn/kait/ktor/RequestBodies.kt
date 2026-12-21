@@ -10,6 +10,9 @@ import io.ktor.server.request.receiveChannel
 import io.ktor.utils.io.readRemaining
 import kotlinx.io.Buffer
 import kotlinx.io.readString
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 internal const val DEFAULT_MAX_REQUEST_BYTES: Long = 1024L * 1024
 
@@ -65,5 +68,25 @@ internal suspend fun requireJsonBody(call: ApplicationCall): Boolean {
             retryable = false,
         ),
     )
+    return false
+}
+
+/** The deepest nesting of objects and arrays the turn routes take in a decision's arguments (KAIT-E142). */
+internal const val MAX_ARGUMENT_DEPTH: Int = 64
+
+/** True when objects and arrays in [this] nest deeper than [max]; walked without recursion, so any depth is safe. */
+internal fun JsonElement.nestsDeeperThan(max: Int): Boolean {
+    val pending = ArrayDeque<Pair<JsonElement, Int>>()
+    pending.addLast(this to 1)
+    while (pending.isNotEmpty()) {
+        val (element, depth) = pending.removeLast()
+        val children: Collection<JsonElement> = when (element) {
+            is JsonObject -> element.values
+            is JsonArray -> element
+            else -> continue
+        }
+        if (depth > max) return true
+        for (child in children) pending.addLast(child to depth + 1)
+    }
     return false
 }

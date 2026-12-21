@@ -231,6 +231,13 @@ and in the entries under Changed marked stable API behaviour.
   message `ApprovalDecision.reject` takes; it also refuses a message
   with a control character, a line break included, and the
   `kaitTurns` decision routes answer such a message 400.
+- Tool-call argument limits: the OpenAI adapter refuses arguments over
+  1048576 characters or nested deeper than 64 levels before parsing
+  them, as the call's `argumentsError` with the new code `KAIT-E142`,
+  so the tool does not run and the model reads why; such arguments
+  could overflow the stack when hashed for an approval or encoded
+  again. The `kaitTurns` decision routes answer 400 with `KAIT-E142`
+  for approval arguments nested deeper than 64 levels.
 - `conversationIdFor(principalId, conversationId, tenant)` and
   `runIdFor(principalId, runId, tenant)` in `kait-ktor`: the ids the
   built-in routes use when the plugin's `tenantOf` resolves `tenant`.

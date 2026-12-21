@@ -270,6 +270,21 @@ class TurnRoutesTest {
     }
 
     @Test
+    fun `decision arguments nested deeper than 64 levels are a bad request with KAIT-E142 and record nothing`() = testApplication {
+        val desk = TurnDesk()
+        turnApp(desk)
+        val id = client.startPaused()
+        val deep = "{\"a\":".repeat(65) + "1" + "}".repeat(65)
+
+        val refused = client.send("/turns/trip-1/decisions", "alice", """{"approvalId":"$id","decision":"approve","arguments":$deep}""")
+
+        assertEquals(HttpStatusCode.BadRequest, refused.status, refused.bodyAsText())
+        assertEquals("KAIT-E142", refused.json().getValue("error").jsonObject.text("code"))
+        val pending = client.get("/turns/trip-1/approvals") { header("X-User", "alice") }.json()
+        assertEquals(id, pending.getValue("approvals").jsonArray.single().jsonObject.text("approvalId"))
+    }
+
+    @Test
     fun `a rejection message over 1000 characters or with a control character is a bad request and records nothing`() = testApplication {
         val desk = TurnDesk()
         turnApp(desk)

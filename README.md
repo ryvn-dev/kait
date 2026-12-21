@@ -383,7 +383,9 @@ Tool errors are fed back to the model instead of failing the request
 (set `throwOnToolError = true` to change that). That includes
 malformed tool-argument JSON from the provider: the tool is never
 executed with invented input; the model receives an error result and
-can call again with valid arguments. The model reads a
+can call again with valid arguments. The OpenAI adapter treats
+arguments over 1048576 characters, or nested deeper than 64 levels,
+the same way (`KAIT-E142`). The model reads a
 `ToolException`'s own message, and an argument decoding error, as
 written; for any other exception it reads only that the tool failed,
 with `KAIT-E104`, never the exception's message, which can carry hosts,

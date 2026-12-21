@@ -761,6 +761,7 @@ public class OpenAiChatModel(
                     "for tool '$name'",
             )
         }
+        argumentsOverLimit(rawArguments)?.let { return ToolCall(id, name, buildJsonObject { }, argumentsError = it) }
         val parsed = runCatching { json.parseToJsonElement(rawArguments) }.getOrNull()
         val arguments = parsed as? JsonObject
         return if (arguments != null) {

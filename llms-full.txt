@@ -799,7 +799,9 @@ CancellationException always propagates. Provider error messages name the
 endpoint; a configured API key echoed by the provider is redacted.
 Malformed or blank tool-argument JSON never executes
 the tool with invented input: ToolCall.argumentsError is set and
-the model receives tool-error feedback to correct itself. Plain
+the model receives tool-error feedback to correct itself. The OpenAI
+adapter refuses the same way arguments over 1048576 characters or
+nested deeper than 64 levels (KAIT-E142), before parsing them. Plain
 invoke returns truncated text with result.finishReason=Length;
 check it before treating text as complete.
 

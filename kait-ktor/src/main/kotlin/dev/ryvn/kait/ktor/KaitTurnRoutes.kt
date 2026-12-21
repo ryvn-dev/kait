@@ -461,6 +461,19 @@ private suspend fun readDecision(call: ApplicationCall, decider: String, maxByte
     if (arguments != null && arguments !is JsonObject && arguments !is JsonNull) {
         return bad("Field \"arguments\" must be a JSON object, the call's arguments as the approver changed them.")
     }
+    if (arguments is JsonObject && arguments.nestsDeeperThan(MAX_ARGUMENT_DEPTH)) {
+        call.respondError(
+            HttpStatusCode.BadRequest,
+            errorResponse(
+                "bad_request",
+                "Field \"arguments\" must nest objects and arrays at most $MAX_ARGUMENT_DEPTH levels deep, and nothing " +
+                    "was recorded.",
+                retryable = false,
+                code = "KAIT-E142",
+            ),
+        )
+        return null
+    }
     return when (text("decision")) {
         "approve" -> if (arguments is JsonObject) {
             ApprovalDecision.approve(approvalId, by = decider, arguments = arguments)
