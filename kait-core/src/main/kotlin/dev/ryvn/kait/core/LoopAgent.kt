@@ -143,6 +143,7 @@ internal class LoopAgent<C>(
     private val timeout: Duration? = spec.timeout
     private val temperature: Double? = spec.temperature
     private val throwOnToolError: Boolean = spec.throwOnToolError
+    private val toolFailures: ToolFailureMode = if (throwOnToolError) ToolFailureMode.Throw else ToolFailureMode.Return
     private val toolErrorText: (String, Throwable) -> String = spec.toolErrorText
     private val onToolError: ((String, Throwable) -> Unit)? = spec.onToolError
 
@@ -368,26 +369,20 @@ internal class LoopAgent<C>(
                 val inStep = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state === durable }
                 val operationId = OperationId.ToolCall(id, callStep, index, inStep?.step).encoded
                 operationIds.claim(operationId, call)
-                executeTool(
-                    call,
-                    context,
-                    emit = emit,
-                    visibleTools = offered[callStep] ?: toolsByName.keys,
-                    operationId = operationId,
-                    throwErrors = false,
-                    fromTruncatedReply = cutOff[callStep]?.contains(call.id) == true,
-                    recordInterrupted = true,
-                    refuseUndeclaredWrite = durable != null && inStep == null,
-                )
+                val visible = offered[callStep] ?: toolsByName.keys
+                val reply = if (cutOff[callStep]?.contains(call.id) == true) ToolCallReply.Truncated else ToolCallReply.Complete
+                val place = when {
+                    durable == null -> ToolPortPlace.Volatile
+                    inStep == null -> ToolPortPlace.StoredOutsideStep
+                    else -> ToolPortPlace.StoredInStep
+                }
+                executeTool(ToolInvocation.port(call, context, operationId, place, reply, visible, emit))
             },
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,
             durable = durable,
             approvalCalls = ApprovalCalls(approvalLease(timeout)) { call, beforeRun ->
-                executeTool(
-                    call, context, emit = null, visibleTools = toolsByName.keys,
-                    operationId = call.id, throwErrors = false, beforeRun = beforeRun,
-                )
+                executeTool(ToolInvocation.approvedPort(call, context, toolsByName.keys, beforeRun))
             },
             hooks = hooks,
         )
@@ -1757,7 +1752,9 @@ internal class LoopAgent<C>(
                 if (index in results) continue
                 val tool = toolsByName[call.name]?.takeUnless { runsPlain(call) }
                 when {
-                    tool == null -> results[index] = executeTool(call, context, emit, visible, operationIdFor(turn.durable.runId, step, index))
+                    tool == null -> results[index] = executeTool(
+                        ToolInvocation.loop(call, context, operationIdFor(turn.durable.runId, step, index), toolFailures, visible, emit),
+                    )
                     tool.approval != null -> when (
                         val probed = approvalCall(turn, tool, call, context, visible, step, index, null, bindings[index], settling = true)
                     ) {
@@ -1794,7 +1791,7 @@ internal class LoopAgent<C>(
             val runId = turn.durable.runId
             val tool = toolsByName[call.name]
             ordered += when {
-                runsPlain(call) -> executeTool(call, context, emit, visible, operationIdFor(runId, step, index))
+                runsPlain(call) -> executeTool(ToolInvocation.loop(call, context, operationIdFor(runId, step, index), toolFailures, visible, emit))
                 tool!!.approval != null -> when (
                     val done = approvalCall(turn, tool, call, context, visible, step, index, emit, bindings[index], settling = false)
                 ) {
@@ -1807,7 +1804,11 @@ internal class LoopAgent<C>(
                         throw IllegalStateException("A recorded write runs without the approval gate.")
                     }
                     val recorded = calls.recordedWrite(turn.durable, call, StepKey(turnStepId(step, index), 0), null) { atHandler ->
-                        executeTool(call, context, emit, visible, operationIdFor(runId, step, index), onHandler = atHandler)
+                        executeTool(
+                            ToolInvocation.loop(
+                                call, context, operationIdFor(runId, step, index), toolFailures, visible, emit, ToolDispatch.Recorded(atHandler),
+                            ),
+                        )
                     }
                     recorded.withToolCallId(call.id)
                 }
@@ -1859,7 +1860,7 @@ internal class LoopAgent<C>(
         val declared = tool.approval ?: throw IllegalStateException("Only a tool that needs a person makes an approval call.")
         // Refused by the tool's own check: the gate answers it, and no approval is asked for.
         val requested = bindingOf(runId, tool, call, context, step, index)
-            ?: return LoopApproval.Done(executeTool(call, context, emit, visible, operationId))
+            ?: return LoopApproval.Done(executeTool(ToolInvocation.loop(call, context, operationId, toolFailures, visible, emit)))
         // An approver who changed the arguments approved that call instead: it runs, and is gated, with them.
         val edit = turn.durable.store.loadRun(runId)?.approvals
             ?.lastOrNull { it.binding.step == requested.step }
@@ -1869,10 +1870,10 @@ internal class LoopAgent<C>(
             requested
         } else {
             bindingOf(runId, tool, runs, context, step, index)
-                ?: return LoopApproval.Done(executeTool(runs, context, emit, visible, operationId, edit = edit))
+                ?: return LoopApproval.Done(executeTool(ToolInvocation.loop(runs, context, operationId, toolFailures, visible, emit, edit = edit)))
         }
         val calls = ApprovalCalls(declared.lease ?: approvalLease(timeout)) { gatedCall, beforeRun ->
-            executeTool(gatedCall, context, emit, visible, operationId, beforeRun = beforeRun, edit = edit)
+            executeTool(ToolInvocation.loop(gatedCall, context, operationId, toolFailures, visible, emit, ToolDispatch.Approval(beforeRun), edit))
         }
         return try {
             calls.inLoop(
@@ -1900,7 +1901,7 @@ internal class LoopAgent<C>(
         fun operationId(index: Int): String = operationIdFor(runId, step, index)
         if (calls.size == 1) {
             return listOf(
-                executeTool(calls.single(), context, emit, visibleTools, operationId(0)),
+                executeTool(ToolInvocation.loop(calls.single(), context, operationId(0), toolFailures, visibleTools, emit)),
             )
         }
         val emitMutex = Mutex()
@@ -1935,9 +1936,7 @@ internal class LoopAgent<C>(
             val group = calls.subList(index, end)
             results += if (group.size == 1) {
                 listOf(
-                    executeTool(
-                        group.single(), context, guardedEmit, visibleTools, operationId(index),
-                    ),
+                    executeTool(ToolInvocation.loop(group.single(), context, operationId(index), toolFailures, visibleTools, guardedEmit)),
                 )
             } else {
                 coroutineScope {
@@ -1945,8 +1944,7 @@ internal class LoopAgent<C>(
                         async {
                             semaphore.withPermit {
                                 executeTool(
-                                    call, context, guardedEmit, visibleTools,
-                                    operationId(index + offset),
+                                    ToolInvocation.loop(call, context, operationId(index + offset), toolFailures, visibleTools, guardedEmit),
                                 )
                             }
                         }
@@ -1958,20 +1956,19 @@ internal class LoopAgent<C>(
         return results
     }
 
-    private suspend fun executeTool(
-        call: ToolCall,
-        context: C,
-        emit: (suspend (AgentEvent) -> Unit)?,
-        visibleTools: Set<String>? = null,
-        operationId: String = "",
-        throwErrors: Boolean = throwOnToolError,
-        beforeRun: (suspend (ToolCallRequest) -> ApprovalStep)? = null,
-        edit: ApprovalRecord? = null,
-        recordInterrupted: Boolean = false,
-        refuseUndeclaredWrite: Boolean = false,
-        fromTruncatedReply: Boolean = false,
-        onHandler: (suspend (ToolCallRequest) -> LeaseDeadline)? = null,
-    ): ToolResult {
+    private suspend fun executeTool(invocation: ToolInvocation<C>): ToolResult {
+        val call = invocation.call
+        val context = invocation.context
+        val emit = invocation.emit
+        val visibleTools = invocation.visible
+        val operationId = invocation.operationId
+        val throwErrors = invocation.throwsErrors
+        val beforeRun = invocation.beforeRun
+        val edit = invocation.edit
+        val recordInterrupted = invocation.recordsInterruptedWrite
+        val refuseUndeclaredWrite = invocation.refusesUndeclaredWrite
+        val fromTruncatedReply = invocation.fromTruncatedReply
+        val onHandler = invocation.onHandler
         if (call.argumentsError != null) {
             return toolError(
                 call,
