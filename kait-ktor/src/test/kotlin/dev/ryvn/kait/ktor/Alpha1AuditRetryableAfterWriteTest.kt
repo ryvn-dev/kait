@@ -4,8 +4,8 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RateLimitException
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -51,7 +51,7 @@ class Alpha1AuditRetryableAfterWriteTest {
                         writeTool<PublishPost>(
                             "publish", "Publish a post",
                             allow = { _, _ -> ToolDecision.Allow },
-                            idempotencyKey = RepeatIsNewWrite,
+                            repeat = WriteRepeat.NewWrite,
                         ) { input, _, key ->
                             publishes += key
                             "published ${input.post}"

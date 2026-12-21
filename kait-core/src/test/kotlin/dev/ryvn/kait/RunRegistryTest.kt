@@ -114,7 +114,7 @@ class RunRegistryTest {
                 "create_booking",
                 "Create a booking",
                 allow = { _, _ -> ToolDecision.Allow },
-                idempotencyKey = RepeatIsNewWrite,
+                repeat = WriteRepeat.NewWrite,
             ) { input, _, key ->
                 executions.incrementAndGet()
                 operationKeys += key

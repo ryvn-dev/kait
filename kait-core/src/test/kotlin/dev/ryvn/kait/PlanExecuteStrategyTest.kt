@@ -43,7 +43,7 @@ class PlanExecuteStrategyTest {
                     if (caller.canOrder) ToolDecision.Allow
                     else ToolDecision.Deny("caller may not order")
                 },
-                idempotencyKey = RepeatIsNewWrite,
+                repeat = WriteRepeat.NewWrite,
             ) { input, _, _ -> executed += input.item; "ordered ${input.item}" }
         }
         if (maxTokens != null) {
@@ -138,7 +138,7 @@ class PlanExecuteStrategyTest {
                     "create_order",
                     "Create an order",
                     allow = { _, _ -> ToolDecision.Allow },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ ->
                     started.complete(Unit)
                     delay(10_000)

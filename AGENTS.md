@@ -259,10 +259,10 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   ToolDecision.Allow | ToolDecision.Deny(reason) }, idempotencyKey =
   { input, context -> key }) { input, context, key -> ... }`; `allow`
   is required and may suspend, and so is `idempotencyKey`: a key
-  derived from the call, or `RepeatIsNewWrite` only where a repeated
-  call is harmless. The handler always receives the key; pass it to
+  derived from the call, or the overload with
+  `repeat = WriteRepeat.NewWrite` only where a repeated call is harmless. The handler always receives the key; pass it to
   the system the tool writes to. In a
-  store-backed run scope, a `RepeatIsNewWrite` write outside
+  store-backed run scope, a `WriteRepeat.NewWrite` write outside
   `durableStep` is refused before it runs (KAIT-E218). Read-only tools use
   `readTool<Input>(...)`; there is no bare `tool`. Agent-wide rules
   use `restrictTools(name) { request, context -> ToolDecision }`.

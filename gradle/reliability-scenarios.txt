@@ -200,4 +200,5 @@ class dev.ryvn.kait.RejectionTextTest = approval/guardrail/budget
 class dev.ryvn.kait.openai.ToolArgumentLimitsTest = matched only
 class dev.ryvn.kait.openai.BaseUrlTransportTest = matched only
 class dev.ryvn.kait.openai.MissingApiKeyTest = matched only
+class dev.ryvn.kait.WriteRepeatTest = matched only
 class dev.ryvn.kait.SelfApprovalTest = approval/guardrail/budget

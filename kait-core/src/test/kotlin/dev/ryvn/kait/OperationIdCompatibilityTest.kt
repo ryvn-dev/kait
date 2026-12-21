@@ -38,7 +38,7 @@ class OperationIdCompatibilityTest {
             writeTool<EarlierPublishInput>(
                 "publish", "Publish a post",
                 allow = { _, _ -> ToolDecision.Allow },
-                idempotencyKey = RepeatIsNewWrite,
+                repeat = WriteRepeat.NewWrite,
             ) { input, _, key ->
                 keys += key
                 "published ${input.post}"

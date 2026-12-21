@@ -6,7 +6,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.StepKey
 
 /**
- * The identity of one tool operation and its [encoded] form, the operation id and, under RepeatIsNewWrite, the write's
+ * The identity of one tool operation and its [encoded] form, the operation id and, under WriteRepeat.NewWrite, the write's
  * idempotency key. Fields are joined by ':', a step id is followed by '@' and its version, and every text part has
  * '%', ':' and '@' percent-encoded, so no part contains a separator and two identities never share an encoding. A part
  * without those characters is written as it is, as in 0.1.0-alpha.1.

@@ -10,11 +10,11 @@ import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelPort
 import dev.ryvn.kait.ModelPortRequest
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolPort
 import dev.ryvn.kait.Usage
+import dev.ryvn.kait.WriteRepeat
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,7 +52,7 @@ class StrategyOverKoogTest {
         val book = bookTool()
         val tools = koogToolPort(Unit, runId = "run-1") {
             read(weather)
-            write(book, allow = { _, _ -> ToolDecision.Deny("booking is closed") }, idempotencyKey = RepeatIsNewWrite)
+            write(book, allow = { _, _ -> ToolDecision.Deny("booking is closed") }, repeat = WriteRepeat.NewWrite)
         }
         val executor = ScriptedPromptExecutor(
             reply(

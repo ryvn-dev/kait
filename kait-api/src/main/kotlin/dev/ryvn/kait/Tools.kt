@@ -18,7 +18,7 @@ public sealed interface ToolRetryPolicy {
 
     /**
      * Retry failures up to [maxAttempts] with linear backoff, reusing the call's idempotency key on every attempt.
-     * A write tool needs a key function for this policy, not [RepeatIsNewWrite] (KAIT-E209). Denials, configuration errors,
+     * A write tool needs a key function for this policy, not [WriteRepeat.NewWrite] (KAIT-E209). Denials, configuration errors,
      * argument errors, an [UnknownToolOutcomeException] the handler throws, cancellation and fatal JVM errors
      * are never retried. A write whose last attempt failed with anything but a [ToolException], or whose earlier
      * attempt did, ends [ToolCallOutcome.Unknown] (KAIT-E123): a [ToolException] says only that its own attempt did
@@ -108,17 +108,17 @@ internal fun derivedOutcome(isError: Boolean): ToolCallOutcome =
     if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed
 
 /**
- * The explicit opt-out for a write tool's required `idempotencyKey`: no key is derived from the call, so a repeated
- * call reaches the other system as a new write. Kait keys each call itself: by its operation id in a run
- * (`runId:step:index`, a new run id for every `invoke` and `stream`, so a client retry of a turn writes again;
- * `runId:<step id>@<version>:step:index` inside a durable step), by a new random key through [ManagedTool]. Pass it
- * as `idempotencyKey = RepeatIsNewWrite`; it is a marker, and calling it throws IllegalStateException.
+ * What a repeated call of a write tool with no `idempotencyKey` function is, passed as `repeat` to the `writeTool` and
+ * `externalTool` overloads that take it in place of the key function.
  */
-public val RepeatIsNewWrite: (Any?, Any?) -> String = { _, _ ->
-    throw IllegalStateException(
-        "RepeatIsNewWrite is a marker, not a key function: pass idempotencyKey = RepeatIsNewWrite itself, or " +
-            "return a key derived from the call from your own idempotencyKey function.",
-    )
+public sealed interface WriteRepeat {
+    /**
+     * The explicit opt-out for a write tool's key function: no key is derived from the call, so a repeated call
+     * reaches the other system as a new write. Kait keys each call itself: by its operation id in a run
+     * (`runId:step:index`, a new run id for every `invoke` and `stream`, so a client retry of a turn writes again;
+     * `runId:<step id>@<version>:step:index` inside a durable step), by a new random key through [ManagedTool].
+     */
+    public data object NewWrite : WriteRepeat
 }
 
 /** A registered tool: schema, write flag, retry policy, and gated handler. */
@@ -280,7 +280,7 @@ public sealed interface ToolAdmission {
     public class Admitted internal constructor(
         /** Tool call arguments as a JSON object. */
         public val arguments: JsonObject,
-        /** Idempotency key derived by the tool's key function, or null under [RepeatIsNewWrite] or a read with none. */
+        /** Idempotency key derived by the tool's key function, or null under [WriteRepeat.NewWrite] or a read with none. */
         public val declaredIdempotencyKey: String?,
         private val run: suspend (String) -> String,
     ) : ToolAdmission {
@@ -320,7 +320,7 @@ public sealed interface ToolAdmission {
         private val context: Any?,
         /** Tool call arguments as a JSON object. */
         public val arguments: JsonObject,
-        /** Idempotency key derived by the tool's key function, or null under [RepeatIsNewWrite]. */
+        /** Idempotency key derived by the tool's key function, or null under [WriteRepeat.NewWrite]. */
         public val declaredIdempotencyKey: String?,
         private val inputs: ApprovalInputs,
     ) : ToolAdmission {
@@ -367,7 +367,7 @@ public sealed interface ToolAdmission {
  * AG-UI); adapters need no core internals. Calling it runs the tool's own
  * allow check and declared idempotency key through [Tool.admit], not an
  * agent's restrictTools rules, middleware, budget or timeout. A write
- * declared with [RepeatIsNewWrite] gets a new random key on every call, so a
+ * declared with [WriteRepeat.NewWrite] gets a new random key on every call, so a
  * retried external write is not deduplicated; give it a key function instead.
  * It does not expose the tool's retry policy or [ToolSpec]: [call] runs the
  * handler once and never retries, and the adapter publishes [name],
@@ -390,7 +390,7 @@ public class ManagedTool<C> internal constructor(
 
     /**
      * Runs the gate, then the handler once. The handler gets the key the tool's key function derived; a write
-     * declared with [RepeatIsNewWrite] gets `external:<name>:<random UUID>`, new on every call, because an
+     * declared with [WriteRepeat.NewWrite] gets `external:<name>:<random UUID>`, new on every call, because an
      * external call has no run, step or index to derive an operation id from. Two calls never share that key, so
      * a caller's retry is a second write: give a write that may be retried a key function.
      */
@@ -413,7 +413,7 @@ public class ToolCallRequest private constructor(
     public val tool: Tool,
     /** Id of the run making this call, a child scope's own id inside one; empty outside a run. */
     public val runId: String,
-    /** Idempotency key derived by the tool's key function, or null under [RepeatIsNewWrite] or a read with none. */
+    /** Idempotency key derived by the tool's key function, or null under [WriteRepeat.NewWrite] or a read with none. */
     public val declaredIdempotencyKey: String?,
     /**
      * Kait-assigned operation identity `runId:step:index`, stable on replay; `runId:<step id>@<version>:step:index`
@@ -548,9 +548,9 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Registers a write tool; [allow] is required and denials never execute, and [idempotencyKey] is required: a
-     * function deriving a stable key from the input and context, or [RepeatIsNewWrite]. The handler always receives
-     * the input, the run context, and the call's idempotency key, to pass on to the system it writes to: the derived
-     * key, the same on every [ToolRetryPolicy.Transient] attempt, or under [RepeatIsNewWrite] the operation id.
+     * function deriving a stable key from the input and context, or, with the overload that takes `repeat`,
+     * [WriteRepeat.NewWrite]. The handler always receives the input, the run context, and the call's idempotency key,
+     * to pass on to the system it writes to: the derived key, the same on every [ToolRetryPolicy.Transient] attempt.
      * There is no handler shape without the key; write `{ input, context, _ -> }` only where the other system
      * cannot take one.
      */
@@ -567,6 +567,25 @@ public class ToolsBuilder<C> public constructor() {
         registerWriteTool(
             name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel, handler,
         )
+    }
+
+    /**
+     * Registers a write tool with no idempotency key derived from the call: [repeat] is [WriteRepeat.NewWrite], so a
+     * repeated call reaches the other system as a new write. Otherwise as the [writeTool] with an `idempotencyKey`;
+     * the handler receives the call's operation id as its key, and a [ToolRetryPolicy.Transient] [retry] throws
+     * [KaitConfigurationException] (KAIT-E209), since a retry could repeat the write.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    public inline fun <reified Input> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        repeat: WriteRepeat,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        noinline handler: suspend (Input, C, String) -> String,
+    ) {
+        registerRepeatWriteTool(name, description, serializer<Input>(), allow, repeat, retry, parallel, handler)
     }
 
     /**
@@ -590,6 +609,27 @@ public class ToolsBuilder<C> public constructor() {
     ) {
         registerApprovalWriteTool(
             name, description, serializer<Input>(), allow, idempotencyKey, approval, retry, parallel, handler,
+        )
+    }
+
+    /**
+     * Experimental: the [writeTool] with an approval, for a write with no idempotency key derived from the call:
+     * [repeat] is [WriteRepeat.NewWrite], as in the [writeTool] that takes `repeat`.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @ExperimentalKaitApi
+    public inline fun <reified Input> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        repeat: WriteRepeat,
+        approval: ToolApproval<Input, C>,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        noinline handler: suspend (Input, C, String) -> String,
+    ) {
+        registerApprovalRepeatWriteTool(
+            name, description, serializer<Input>(), allow, repeat, approval, retry, parallel, handler,
         )
     }
 
@@ -707,12 +747,44 @@ public class ToolsBuilder<C> public constructor() {
         registerWrite(name, description, serializer, allow, idempotencyKey, approval, retry, parallel, handler)
     }
 
+    /** Not for direct use: the public inline [writeTool] overload that takes `repeat` calls it, so it stays in the binary interface. */
+    @PublishedApi
+    internal fun <Input> registerRepeatWriteTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: suspend (Input, C) -> ToolDecision,
+        @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        handler: suspend (Input, C, String) -> String,
+    ) {
+        registerWrite(name, description, serializer, allow, null, null, retry, parallel, handler)
+    }
+
+    /** Not for direct use: the public inline [writeTool] overload with `repeat` and an approval calls it, so it stays in the binary interface. */
+    @PublishedApi
+    @ExperimentalKaitApi
+    internal fun <Input> registerApprovalRepeatWriteTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: suspend (Input, C) -> ToolDecision,
+        @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
+        approval: ToolApproval<Input, C>,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        handler: suspend (Input, C, String) -> String,
+    ) {
+        registerWrite(name, description, serializer, allow, null, approval, retry, parallel, handler)
+    }
+
     private fun <Input> registerWrite(
         name: String,
         description: String,
         serializer: KSerializer<Input>,
         allow: suspend (Input, C) -> ToolDecision,
-        idempotencyKey: (Input, C) -> String,
+        idempotencyKey: ((Input, C) -> String)?,
         approval: ToolApproval<Input, C>?,
         retry: ToolRetryPolicy,
         parallel: Boolean,
@@ -720,7 +792,7 @@ public class ToolsBuilder<C> public constructor() {
     ) {
         checkToolName(name)
         requireUniqueName(name)
-        val keyOf = idempotencyKey.takeIf { it !== RepeatIsNewWrite }
+        val keyOf = idempotencyKey
         if (retry is ToolRetryPolicy.Transient && keyOf == null) throw retryRepeatsWrite(name, "input")
         val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
         register(
@@ -777,8 +849,8 @@ public class ToolsBuilder<C> public constructor() {
     /**
      * Experimental: registers an external tool from a JSON [parameters] schema.
      * External metadata is not authorization: [writes] defaults to true and a
-     * write requires [allow] and an [idempotencyKey] (a key function or
-     * [RepeatIsNewWrite]), else KAIT-E211; declare `writes = false` only from
+     * write requires [allow] and an [idempotencyKey] function, or the overload
+     * that takes `repeat`, else KAIT-E211; declare `writes = false` only from
      * trusted code.
      */
     @ExperimentalKaitApi
@@ -795,12 +867,7 @@ public class ToolsBuilder<C> public constructor() {
     ) {
         checkToolName(name)
         requireUniqueName(name)
-        val schemaType = (parameters["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-        require(schemaType == "object") {
-            "External tool '$name' parameters must be a JSON schema object with " +
-                "\"type\": \"object\"; pass the operation input schema, not a " +
-                "scalar schema."
-        }
+        requireObjectSchema(name, parameters)
         if (writes && allow == null) {
             throw KaitConfigurationException(
                 "KAIT-E211",
@@ -815,11 +882,57 @@ public class ToolsBuilder<C> public constructor() {
                 "KAIT-E211",
                 "External write tool '$name' needs an idempotency key choice. Pass " +
                     "idempotencyKey = { arguments, context -> ... } returning a stable key derived " +
-                    "from the call, or idempotencyKey = RepeatIsNewWrite to accept that a repeated " +
+                    "from the call, or repeat = WriteRepeat.NewWrite to accept that a repeated " +
                     "call is a new write.",
             )
         }
-        val keyOf = idempotencyKey?.takeIf { it !== RepeatIsNewWrite }
+        registerExternal(name, description, parameters, writes, allow, idempotencyKey, retry, parallel, handler)
+    }
+
+    /**
+     * Experimental: registers an external write tool from a JSON [parameters] schema with no idempotency key derived
+     * from the call: [repeat] is [WriteRepeat.NewWrite], so a repeated call reaches the other system as a new write.
+     * Otherwise as the [externalTool] with an `idempotencyKey`; a [ToolRetryPolicy.Transient] [retry] throws
+     * KAIT-E209.
+     */
+    @ExperimentalKaitApi
+    public fun externalTool(
+        name: String,
+        description: String,
+        parameters: JsonObject,
+        allow: suspend (JsonObject, C) -> ToolDecision,
+        @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        handler: suspend (JsonObject, C, String) -> String,
+    ) {
+        checkToolName(name)
+        requireUniqueName(name)
+        requireObjectSchema(name, parameters)
+        registerExternal(name, description, parameters, true, allow, null, retry, parallel, handler)
+    }
+
+    private fun requireObjectSchema(name: String, parameters: JsonObject) {
+        val schemaType = (parameters["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        require(schemaType == "object") {
+            "External tool '$name' parameters must be a JSON schema object with " +
+                "\"type\": \"object\"; pass the operation input schema, not a " +
+                "scalar schema."
+        }
+    }
+
+    private fun registerExternal(
+        name: String,
+        description: String,
+        parameters: JsonObject,
+        writes: Boolean,
+        allow: (suspend (JsonObject, C) -> ToolDecision)?,
+        idempotencyKey: ((JsonObject, C) -> String)?,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        handler: suspend (JsonObject, C, String) -> String,
+    ) {
+        val keyOf = idempotencyKey
         if (writes && retry is ToolRetryPolicy.Transient && keyOf == null) throw retryRepeatsWrite(name, "arguments")
         register(
             Tool(
@@ -907,7 +1020,7 @@ internal fun approvalNeeded(toolName: String, path: String): KaitConfigurationEx
 internal fun retryRepeatsWrite(name: String, input: String): KaitConfigurationException =
     KaitConfigurationException(
         "KAIT-E209",
-        "Write tool '$name' declares tool retry with idempotencyKey = RepeatIsNewWrite, so a retry could " +
+        "Write tool '$name' declares tool retry with repeat = WriteRepeat.NewWrite, so a retry could " +
             "duplicate the write. Pass idempotencyKey = { $input, context -> ... } returning a stable key " +
             "derived from the call, or use ToolRetryPolicy.Never.",
     )

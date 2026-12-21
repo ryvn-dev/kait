@@ -6,9 +6,9 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.MaxStepsExceededException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -52,7 +52,7 @@ class RetryableAfterWriteTest {
                         writeTool<Post>(
                             "publish", "Publish a post",
                             allow = { _, _ -> ToolDecision.Allow },
-                            idempotencyKey = RepeatIsNewWrite,
+                            repeat = WriteRepeat.NewWrite,
                         ) { input, _, _ -> "published ${input.post}" }
                         readTool<Post>("preview", "Preview a post") { input, _ -> "preview of ${input.post}" }
                     }

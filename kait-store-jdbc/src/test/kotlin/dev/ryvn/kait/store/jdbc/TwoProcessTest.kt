@@ -82,7 +82,7 @@ abstract class TwoProcessTest {
     }
 
     @Test
-    fun `two processes calling a RepeatIsNewWrite write tool in a store-backed run scope are both refused before it runs`() {
+    fun `two processes calling a NewWrite write tool in a store-backed run scope are both refused before it runs`() {
         race(TwoProcessMode.Tool).forEach { (runId, effects, outcomes) ->
             assertEquals(emptyList<String>(), effects, "effects of $runId")
             assertEquals(listOf("KAIT-E218", "KAIT-E218"), outcomes, "outcomes of $runId")

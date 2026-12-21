@@ -31,7 +31,7 @@ class ApproverRuleTest {
                 "create_booking",
                 "Book a hotel",
                 allow = { _, _ -> ToolDecision.Allow },
-                idempotencyKey = RepeatIsNewWrite,
+                repeat = WriteRepeat.NewWrite,
             ) { request, _, key ->
                 bookings += key
                 "booked ${request.hotel}"

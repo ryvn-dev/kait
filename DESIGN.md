@@ -343,7 +343,7 @@ every other artifact has its own subpackage
   | KAIT-E141 | Request body over the Ktor plugin's `maxRequestBytes`, by its Content-Length or while it is read, or a chat `message` over `maxMessageChars`; answered 413 `payload_too_large` by the built-in routes, nothing run (kait-ktor, experimental; no exception carries it) |
   | KAIT-E142 | Tool-call arguments over 1048576 characters or nesting objects and arrays deeper than 64 levels: the OpenAI adapter refuses them before parsing as the call's `argumentsError`, so the tool does not run and the model reads why; the `kaitTurns` decision routes answer 400 `bad_request` for such approval arguments and record nothing (kait-openai, kait-ktor, experimental; no exception carries it) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
-  | KAIT-E209 | Write tool declares tool retry with `idempotencyKey = RepeatIsNewWrite` |
+  | KAIT-E209 | Write tool declares tool retry with `repeat = WriteRepeat.NewWrite` |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost. Also `callAfterApproval` or `durableStep` in a run scope without an execution store (experimental) |
   | KAIT-E211 | External side-effecting tool registered without allow or without an idempotency key choice (`KaitConfigurationException`) |
   | KAIT-E212 | Content part the provider cannot send; refused instead of dropped (`KaitConfigurationException`) |
@@ -352,7 +352,7 @@ every other artifact has its own subpackage
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
   | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, or a `requireApproval` `expiresIn` or `lease` that is not positive and finite; nothing built (`KaitConfigurationException`) |
   | KAIT-E217 | `createSchema()` of a JDBC store found a table without the columns this version reads and writes, or a schema marker with another version; nothing created (`KaitConfigurationException`, kait-store-jdbc, experimental) |
-  | KAIT-E218 | Write tool declared with `idempotencyKey = RepeatIsNewWrite` called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, pass a key function or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
+  | KAIT-E218 | Write tool declared with `repeat = WriteRepeat.NewWrite` called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, pass a key function or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
   | KAIT-E219 | `start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them; nothing run (`KaitConfigurationException`, experimental) |
   | KAIT-E220 | `start`, `resume`, `streamTurn` or `streamResume` of an agent without an execution store; nothing run, set `executionStore` (`KaitConfigurationException`, experimental) |
   | KAIT-E221 | `resume` under another agent setup than the turn paused under: a paused call's tool missing or declared otherwise (schema, write flag, approval), or a decision for a tool not declared with `requireApproval`; nothing recorded or run, resume with the agent that started the turn (`KaitConfigurationException`, experimental) |
@@ -392,7 +392,7 @@ every other artifact has its own subpackage
   (E109, E110, E115, E116, E203-E206) are never reused. Every tool
   states its effect in its registration name: `readTool<...>` or
   `writeTool<...>` with a required `allow` check and a required
-  `idempotencyKey` (a key function or `RepeatIsNewWrite`); there is no bare
+  `idempotencyKey` (a key function or `repeat = WriteRepeat.NewWrite`); there is no bare
   `tool`. Agent-wide rules use `restrictTools(name) { ... }`.
   `agent.manifest()` / `agent.manifestJson()` (experimental,
   opt-in) expose the schemaVersion 1 agent manifest (per tool `writes`, `parallel`, `allow`,
@@ -707,7 +707,7 @@ processes
 `durableStep` and `callAfterApproval` refuse to re-run recorded
 work. Core does not dedupe execution itself. Every write tool
 chooses its key: a function deriving it from the call, or
-`RepeatIsNewWrite`, which says a repeated call is a new write;
+`repeat = WriteRepeat.NewWrite`, which says a repeated call is a new write;
 leaving it out does not compile (`writeTool`) or fails registration
 (`externalTool`, KAIT-E211). The exact idempotency
 guarantee: a write tool's derived key is computed once at the
@@ -721,12 +721,12 @@ downstream system that dedupes. The key is
 stable across a rerun of the same logical call exactly when the
 declared function is deterministic for that call (derive it from
 input/context identity, never from randomness or time). Under
-`RepeatIsNewWrite` the key is the operation id `runId:step:index`: it
+`WriteRepeat.NewWrite` the key is the operation id `runId:step:index`: it
 names one call position within one run, so a run resumed under the
 same run id repeats it, a new run id changes it, so it dedupes
 nothing across runs, and a run id reused for different work gives
 two different writes one key. A resumed store-backed run scope is
-such a reuse, so its tool port refuses a `RepeatIsNewWrite` write
+such a reuse, so its tool port refuses a `WriteRepeat.NewWrite` write
 outside `durableStep` (KAIT-E218). Inside `durableStep` the
 operation id is `runId:<step id>@<version>:step:index`, so another
 step or a new version never shares it; the step's record, not that
@@ -856,14 +856,14 @@ the same call as a cold `Flow<ModelChunk>`, and its default calls
 stream still answers. `ToolPort.call(call, step, index)` takes
 its identity from the caller: the result answers `call.id`, and the
 operation id `runId:step:index` (`runId:<step id>@<version>:step:index`
-inside a durable step; the write's key under `RepeatIsNewWrite`)
+inside a durable step; the write's key under `WriteRepeat.NewWrite`)
 repeats when the run is replayed; ports mint no ids.
 Nothing records a port call, so a replayed run scope runs it again
 under that key.
 Within one run scope an operation id names one call: repeating the
 same tool with the same arguments reuses it, and using it for another
 tool or other arguments fails with KAIT-E215 before anything runs. That
-check is in memory, so with an execution store a `RepeatIsNewWrite`
+check is in memory, so with an execution store a `WriteRepeat.NewWrite`
 write is refused outside `durableStep` (KAIT-E218): a resumed
 run could name another write at the same step and index. The
 scope's tool port returns denials, failures and unknown outcomes as

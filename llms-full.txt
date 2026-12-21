@@ -153,7 +153,7 @@ suspend fun main() {
 - Whether a tool call may run is decided in the core gate, never by
   middleware: `writeTool<Input>(name, description, allow = { input,
   context -> ToolDecision.Allow | ToolDecision.Deny(reason) },
-  idempotencyKey = { input, context -> key } | RepeatIsNewWrite) {
+  idempotencyKey = { input, context -> key } | repeat = WriteRepeat.NewWrite) {
   input, context, key -> }` (both are required; the handler always
   gets the key; allow may suspend, e.g. to
   ask a person inside the run timeout), and agent-wide
@@ -188,9 +188,9 @@ suspend fun main() {
   ... }`), computed once at the gate, is the
   `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
   the handler `{ input, context, key -> ... }`; a blank key fails the
-  call with KAIT-E118. `idempotencyKey = RepeatIsNewWrite` says a
+  call with KAIT-E118. `repeat = WriteRepeat.NewWrite` says a
   repeated call is a new write. Core does not dedupe; under
-  `RepeatIsNewWrite` the key is the
+  `WriteRepeat.NewWrite` the key is the
   operation id `runId:step:index` (model step and position in it,
   from 0; `runId:<step id>@<version>:step:index` inside the
   experimental `durableStep`; `%`, `:` and `@` in an id are written
@@ -198,18 +198,18 @@ suspend fun main() {
   `stream` mint a new run id on every call, so a client retry gets a
   new key; a run id reused for another turn
   (the experimental `stream(..., runId)`) gives two different writes one key. An
-  experimental store-backed run scope refuses a `RepeatIsNewWrite` write outside
+  experimental store-backed run scope refuses a `WriteRepeat.NewWrite` write outside
   `durableStep` (KAIT-E218). Derive the
   key from the business intent. See docs/production.md, "When a write
   can run twice".
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
   `readTool`/`writeTool` retries a failed call with the same key and a
   linear backoff (`initialBackoff * n`, no jitter); a write tool with
-  retry under `RepeatIsNewWrite` fails registration
+  retry under `WriteRepeat.NewWrite` fails registration
   (KAIT-E209). A keyed write is retried on any non-fatal failure; when
   its last attempt failed with anything but `ToolException`, or any
   attempt before it did, it ends Unknown (KAIT-E123): a
-  `ToolException` speaks only for its own attempt. A `RepeatIsNewWrite` write runs once, and a
+  `ToolException` speaks only for its own attempt. A `WriteRepeat.NewWrite` write runs once, and a
   failure other than `ToolException` is Unknown. Denials,
   configuration errors, argument decode errors, cancellation and fatal
   JVM errors are never retried.
@@ -453,7 +453,7 @@ the tool boundary, not on model output.
 There is no approval middleware. A check on one write tool is its
 required allow: writeTool<Input>(name, description, allow = { input,
 context -> ToolDecision.Allow | ToolDecision.Deny(reason) },
-idempotencyKey = { input, context -> key } | RepeatIsNewWrite) { input,
+idempotencyKey = { input, context -> key } | repeat = WriteRepeat.NewWrite) { input,
 context, key -> }. A rule for every tool is restrictTools(name) { request,
 context -> ToolDecision } on the agent builder. Both run in the core
 gate before the wrapToolCall chain: allow first, then restrictions in
@@ -705,12 +705,12 @@ Only durable steps and approval calls are recorded: after a restart a
 plain tools.call runs again with the same key, model calls run and are
 billed again, and the budget starts from zero; a store-backed scope's
 tool port refuses a write tool declared with idempotencyKey =
-RepeatIsNewWrite outside durableStep (KAIT-E218), because a resumed
+WriteRepeat.NewWrite outside durableStep (KAIT-E218), because a resumed
 run could give a different write the old runId:step:index key: pass a
 key function or call it inside durableStep, where a call's operation
 id is runId:<step id>@<version>:step:index, so no other step or
 version shares its key, and the step record, not the key, keeps a
-completed step from running again; a RepeatIsNewWrite write in a
+completed step from running again; a WriteRepeat.NewWrite write in a
 nested invoke or stream inside the step is keyed by the nested run's
 random id, which no record keeps (only the step's KAIT-E123 names it),
 so give writes that may run inside a step a key function; a recorded
@@ -782,7 +782,7 @@ diagnostic `code` (KAIT-E1xx runtime, KAIT-E2xx
 configuration/registration, KAIT-E3xx provider; table in
 DESIGN.md). Write tools: writeTool<Input>(name, description, allow = { ... },
 idempotencyKey = { ... }) takes the allow check and the idempotency key
-choice (a key function or RepeatIsNewWrite) as required parameters; denials are
+choice (a key function or repeat = WriteRepeat.NewWrite) as required parameters; denials are
 ToolDeniedException (KAIT-E114, RunOutcome.Rejected) and never
 execute. The experimental agent.manifestJson() returns the schemaVersion 1 agent
 manifest (kind kait.agent-manifest; per tool writes/allow/

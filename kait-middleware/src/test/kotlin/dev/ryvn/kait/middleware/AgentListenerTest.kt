@@ -8,13 +8,13 @@ import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
+import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.toolCallLimitMiddleware
@@ -142,7 +142,7 @@ class AgentListenerTest {
             tools {
                 readTool<CityInput>("lookup", "Lookup") { "pong" }
                 readTool<CityInput>("broken", "Broken") { error("down") }
-                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> error("connection lost") }
+                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ -> error("connection lost") }
             }
             middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }
@@ -168,8 +168,8 @@ class AgentListenerTest {
                 FakeStep.reply("Done."),
             )
             tools {
-                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> "booked" }
-                writeTool<CityInput>("pay", "Pay", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> error("connection lost") }
+                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ -> "booked" }
+                writeTool<CityInput>("pay", "Pay", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ -> error("connection lost") }
             }
             middleware {
                 use(listenerMiddleware(recorder, timeSource = testTimeSource))
@@ -191,7 +191,7 @@ class AgentListenerTest {
             model = FakeModel.ofSteps(FakeStep.ToolCallStep(name = "book", arguments = city, id = "call_1"))
             throwOnToolError = true
             tools {
-                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> error("connection lost") }
+                writeTool<CityInput>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ -> error("connection lost") }
             }
             middleware { use(listenerMiddleware(recorder, timeSource = testTimeSource)) }
         }

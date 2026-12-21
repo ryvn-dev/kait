@@ -20,7 +20,7 @@ class SelfApprovalTest {
     private val agent: Agent<String> = createAgent<String> {
         model = FakeModel.ofSteps()
         tools {
-            writeTool<BookingRequest>("create_booking", "Book a hotel", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { request, _, key ->
+            writeTool<BookingRequest>("create_booking", "Book a hotel", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { request, _, key ->
                 bookings += key
                 "booked ${request.hotel}"
             }

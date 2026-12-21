@@ -53,7 +53,7 @@ class CurrentBehaviourCharacterizationTest {
                     "charge",
                     "Charge",
                     allow = { _, _ -> ToolDecision.Allow },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ ->
                     executions++
                     "charged"
@@ -88,7 +88,7 @@ class CurrentBehaviourCharacterizationTest {
         var bookings = 0
         val deskTools = ToolsBuilder<Desk>().apply {
             readTool<CharacterizationInput>("whoami", "Who am I") { _, desk -> desk.name }
-            writeTool<CharacterizationInput>("book_desk", "Book a desk", allow = { _, desk -> ToolDecision.Allow.also { desk.name } }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
+            writeTool<CharacterizationInput>("book_desk", "Book a desk", allow = { _, desk -> ToolDecision.Allow.also { desk.name } }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
                 bookings++
                 "booked"
             }
@@ -115,7 +115,7 @@ class CurrentBehaviourCharacterizationTest {
         model = FakeModel.ofSteps(*steps)
         maxRetries = 0
         tools {
-            writeTool<CharacterizationInput>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, key ->
+            writeTool<CharacterizationInput>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, key ->
                 keys += key
                 "booked"
             }
@@ -139,7 +139,7 @@ class CurrentBehaviourCharacterizationTest {
     }
 
     @Test
-    fun `current behaviour - a retried invoke gets a new run id and so a new RepeatIsNewWrite key`() = runTest {
+    fun `current behaviour - a retried invoke gets a new run id and so a new NewWrite key`() = runTest {
         val keys = mutableListOf<String>()
         val agent = bookingAgent(
             keys,

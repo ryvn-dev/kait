@@ -3,11 +3,11 @@ package dev.ryvn.kait.middleware
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.GuardrailTripwireException
 import dev.ryvn.kait.Message
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
+import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
@@ -146,7 +146,7 @@ class RejectedTurnHistoryTest {
             checkpointer = store
             throwOnToolError = true
             tools {
-                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Deny("needs approval") }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
+                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Deny("needs approval") }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
                     executions++
                     "booked"
                 }
@@ -175,11 +175,11 @@ class RejectedTurnHistoryTest {
             checkpointer = store
             throwOnToolError = true
             tools {
-                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
+                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
                     executed += "book"
                     "booked"
                 }
-                writeTool<CreateOrder>("charge", "Charge", allow = { _, _ -> ToolDecision.Deny("needs approval") }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
+                writeTool<CreateOrder>("charge", "Charge", allow = { _, _ -> ToolDecision.Deny("needs approval") }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
                     executed += "charge"
                     "charged"
                 }
@@ -208,7 +208,7 @@ class RejectedTurnHistoryTest {
             this.model = model
             checkpointer = store
             tools {
-                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> "booked" }
+                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ -> "booked" }
             }
             middleware {
                 use(
@@ -257,7 +257,7 @@ class RejectedTurnHistoryTest {
             this.model = model
             checkpointer = store
             tools {
-                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Deny("needs approval") }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> "booked" }
+                writeTool<CreateOrder>("book", "Book", allow = { _, _ -> ToolDecision.Deny("needs approval") }, repeat = WriteRepeat.NewWrite) { _, _, _ -> "booked" }
             }
         }
         agent.invoke("book it", conversationId = "t1")

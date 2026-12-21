@@ -33,7 +33,7 @@ class ManagedStrategyOperationsTest {
                 writeTool<StrategyWriteInput>(
                     "write", "write",
                     allow = { _, _ -> ToolDecision.Deny("no") },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ ->
                     executions++
                     "done"

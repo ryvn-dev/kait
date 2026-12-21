@@ -37,20 +37,28 @@ private fun transfer(to: String, amount: Int): JsonObject = buildJsonObject {
 }
 
 class ResumedOperationIdTest {
-    private fun processAgent(bank: DedupingBank, idempotencyKey: (Transfer, Unit) -> String = RepeatIsNewWrite) =
+    private fun processAgent(bank: DedupingBank, idempotencyKey: ((Transfer, Unit) -> String)? = null) =
         createAgent {
             model = FakeModel.scripted()
             tools {
                 readTool<Transfer>("quote", "Quote a transfer") { input -> "fee for ${input.amount}" }
-                writeTool<Transfer>(
-                    "transfer", "Send money",
-                    allow = { _, _ -> ToolDecision.Allow },
-                    idempotencyKey = idempotencyKey,
-                ) { input, _, key -> bank.transfer(input, key) }
+                if (idempotencyKey == null) {
+                    writeTool<Transfer>(
+                        "transfer", "Send money",
+                        allow = { _, _ -> ToolDecision.Allow },
+                        repeat = WriteRepeat.NewWrite,
+                    ) { input, _, key -> bank.transfer(input, key) }
+                } else {
+                    writeTool<Transfer>(
+                        "transfer", "Send money",
+                        allow = { _, _ -> ToolDecision.Allow },
+                        idempotencyKey = idempotencyKey,
+                    ) { input, _, key -> bank.transfer(input, key) }
+                }
             }
         }
 
-    @Test fun `a store backed scope refuses a RepeatIsNewWrite write outside durableStep before it runs`() = runTest {
+    @Test fun `a store backed scope refuses a NewWrite write outside durableStep before it runs`() = runTest {
         val bank = DedupingBank()
         val store = InMemoryExecutionStore()
         val first = assertFailsWith<KaitConfigurationException> {
@@ -66,7 +74,7 @@ class ResumedOperationIdTest {
         for (refused in listOf(first, resumed)) {
             assertEquals("KAIT-E218", refused.code)
             val message = refused.message.orEmpty()
-            assertTrue("declares idempotencyKey = RepeatIsNewWrite" in message, message)
+            assertTrue("declares repeat = WriteRepeat.NewWrite" in message, message)
             assertTrue("pass idempotencyKey = { input, context -> ... }" in message, message)
             assertTrue("or call the write inside durableStep" in message, message)
             assertTrue("'transfer'" in message && "'run-42:0:0'" in message, message)
@@ -90,7 +98,7 @@ class ResumedOperationIdTest {
         assertEquals(listOf(Transfer("alice", 100), Transfer("bob", 250)), bank.executed)
     }
 
-    @Test fun `a RepeatIsNewWrite write inside durableStep and a read outside it still run in a store backed scope`() = runTest {
+    @Test fun `a NewWrite write inside durableStep and a read outside it still run in a store backed scope`() = runTest {
         val bank = DedupingBank()
         val store = InMemoryExecutionStore()
         val receipt = processAgent(bank).runScope(store, "run-42") {
@@ -118,7 +126,7 @@ class ResumedOperationIdTest {
         assertEquals(emptyList<Transfer>(), bank.executed)
     }
 
-    @Test fun `a scope without a store keeps running a RepeatIsNewWrite write under its operation id`() = runTest {
+    @Test fun `a scope without a store keeps running a NewWrite write under its operation id`() = runTest {
         val bank = DedupingBank()
         var scopeRunId = ""
         val receipt = processAgent(bank).runScope {

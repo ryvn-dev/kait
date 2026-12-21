@@ -5,13 +5,13 @@ import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ContentPart
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.UnknownContentPart
+import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.contentPartFromJson
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.toJson
 import dev.ryvn.kait.BudgetExceededException
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.ModelResponse
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Usage
@@ -126,7 +126,7 @@ class ThirdPartyExtensionTest {
                         if (desk.canPublish) ToolDecision.Allow
                         else ToolDecision.Deny("not allowed")
                     },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { arguments, _, _ ->
                     forwarded += arguments
                     "created"

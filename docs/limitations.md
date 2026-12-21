@@ -215,13 +215,13 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `clock`, each process reads its own host's clock, and processes on
   different hosts disagree by their clock skew: an approval expires,
   and a lease ends, that much earlier or later in one of them.
-- A store-backed run scope refuses a `RepeatIsNewWrite` write
+- A store-backed run scope refuses a `WriteRepeat.NewWrite` write
   through its tool port outside `durableStep` (KAIT-E218), because a
   resumed run could give a different write the old write's
   `runId:step:index` key. A key function's key is passed on
   unchanged, so one not derived from the write's arguments can name
   two writes (`ResumedOperationIdTest`).
-- A `RepeatIsNewWrite` write in a nested run inside `durableStep`
+- A `WriteRepeat.NewWrite` write in a nested run inside `durableStep`
   (an `agent.invoke`, say) is keyed `<nested run id>:<step>:<index>`
   with a random run id that no record keeps; when it ends Unknown,
   only the step's KAIT-E123 names the key, so a crash before you

@@ -96,7 +96,7 @@ class OperationIdEncodingTest {
                 "charge", "Charge",
                 parameters = buildJsonObject { put("type", "object") },
                 allow = { _, _ -> ToolDecision.Allow },
-                idempotencyKey = RepeatIsNewWrite,
+                repeat = WriteRepeat.NewWrite,
             ) { _, _, key ->
                 keys += key
                 "charged"

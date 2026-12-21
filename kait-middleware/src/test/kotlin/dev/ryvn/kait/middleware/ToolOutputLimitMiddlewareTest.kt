@@ -4,12 +4,12 @@ import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.Usage
+import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -312,7 +312,7 @@ class ToolOutputLimitMiddlewareTest {
                     writeTool<CityInput>(
                         "pay", "Pay",
                         allow = { _, _ -> ToolDecision.Allow },
-                        idempotencyKey = RepeatIsNewWrite,
+                        repeat = WriteRepeat.NewWrite,
                     ) { _, _, key ->
                         keys += key
                         "paid; receipt " + "x".repeat(500)

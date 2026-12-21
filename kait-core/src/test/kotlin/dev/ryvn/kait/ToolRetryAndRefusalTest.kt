@@ -170,12 +170,12 @@ class ToolRetryAndRefusalTest {
     }
 
     @Test
-    fun `write retry with RepeatIsNewWrite fails registration with E209`() {
+    fun `write retry with repeat NewWrite fails registration with E209`() {
         val error = assertFailsWith<KaitConfigurationException> {
             createAgent {
                 model = FakeModel.scripted("x")
                 tools {
-                    writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2), idempotencyKey = RepeatIsNewWrite) { _, _, _ -> "created" }
+                    writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, retry = ToolRetryPolicy.Transient(maxAttempts = 2), repeat = WriteRepeat.NewWrite) { _, _, _ -> "created" }
                 }
             }
         }
@@ -339,7 +339,7 @@ class ToolRetryAndRefusalTest {
     }
 
     @Test
-    fun `a RepeatIsNewWrite write runs once and ends unknown`() = runTest {
+    fun `a NewWrite write runs once and ends unknown`() = runTest {
         var runs = 0
         val agent = createAgent {
             model = FakeModel.ofSteps(
@@ -347,7 +347,7 @@ class ToolRetryAndRefusalTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
+                writeTool<IdempotentOrder>("purchase_create", "Create", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
                     runs++
                     throw java.io.IOException("connection reset")
                 }

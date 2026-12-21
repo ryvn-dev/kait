@@ -262,6 +262,18 @@ behaviour.
   without a key.
   Before: `openAi(model = "gpt-6-luna", apiKey = null)` returns a model that sends no key
   After: `openAi(model = "gpt-6-luna", apiKey = null)` throws KAIT-E225
+- (breaking) The `RepeatIsNewWrite` marker is gone (stable API). A
+  write tool with no key derived from the call takes
+  `repeat = WriteRepeat.NewWrite` in place of the `idempotencyKey`
+  function: `writeTool`, the experimental `writeTool` with an approval
+  and `externalTool` each have an overload that takes `repeat`, and
+  `WriteRepeat` is a sealed interface whose one value is `NewWrite`.
+  The overloads with an `idempotencyKey` function are unchanged, there
+  is no default, and the behaviour under `NewWrite` is the one under
+  the marker: the key is the operation id, and a transient retry still
+  fails registration with KAIT-E209.
+  Before: `writeTool<Cancel>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { ... }`
+  After: `writeTool<Cancel>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { ... }`
 - (breaking) `Agent.invoke`, `invoke<T>`, `invokeStructured<T>` and
   `stream` take the per-run `context` before the optional
   `conversationId` (stable API), and the experimental
@@ -439,7 +451,7 @@ behaviour.
   such a hook.
 - Two different tool operations no longer share an operation id, and
   so no longer share the idempotency key of a write declared with
-  `RepeatIsNewWrite` or the call id and key of `callAfterApproval`
+  `WriteRepeat.NewWrite` or the call id and key of `callAfterApproval`
   (stable API). The parts were joined with `:` and `@` as they were:
   run `a:b` with approval step `c` and run `a` with step `b:c` both
   got `a:b:c@1`, and a write in durable step `z` of run `x:y` and one
@@ -511,7 +523,7 @@ behaviour.
 - The built-in JSON and SSE routes no longer mark a failure
   `retryable: true` after a write tool's handler ran in the request
   (stable API), so a client that repeats only retryable requests no
-  longer repeats that write; a rate limit after a `RepeatIsNewWrite`
+  longer repeats that write; a rate limit after a `WriteRepeat.NewWrite`
   write ran the write again under a new key. Such a failure keeps its
   status, type and code, says in its message that a write already
   ran, and has `retryable: false`. A failure before any write, or

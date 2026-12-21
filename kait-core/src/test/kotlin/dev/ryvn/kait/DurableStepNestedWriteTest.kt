@@ -293,7 +293,7 @@ class DurableStepNestedWriteTest {
     }
 
     @Test
-    fun `a nested RepeatIsNewWrite write runs under the nested run's id, which the step record does not keep`() = runTest {
+    fun `a nested NewWrite write runs under the nested run's id, which the step record does not keep`() = runTest {
         val keys = CopyOnWriteArrayList<String>()
         val agent = createAgent {
             model = chargeThenReply()
@@ -302,7 +302,7 @@ class DurableStepNestedWriteTest {
                 writeTool<NestedCharge>(
                     "charge", "Charge an account",
                     allow = { _, _ -> ToolDecision.Allow },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, key ->
                     keys += key
                     throw IOException("read timed out after the provider committed the charge")

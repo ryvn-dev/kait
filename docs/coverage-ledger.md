@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 95 |
 
-Sections B, C and D share `kait-core/src/test` (890 tests)
+Sections B, C and D share `kait-core/src/test` (894 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 69 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1804 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1808 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -54,8 +54,8 @@ behaviour coverage, not scenario closure.
   unstamped; a second tool with a registered name fails with KAIT-E216
   on every registration path; an external write with no idempotency
   key choice fails with KAIT-E211 and one retried under
-  `RepeatIsNewWrite` with KAIT-E209, and `RepeatIsNewWrite` called as
-  a key function throws before the handler runs.
+  `repeat = WriteRepeat.NewWrite` with KAIT-E209, and a write declared
+  with `WriteRepeat.NewWrite` derives no key at admission.
 - B: the loop bounds steps, provider attempts, retries and timeouts,
   and only the bound that created a timeout reports it as KAIT-E103:
   an inner or a caller's `withTimeout` passes through unchanged
@@ -117,7 +117,7 @@ behaviour coverage, not scenario closure.
   a run scope's tool port refuses a tool the run did not offer, returns
   error results whatever `throwOnToolError` says, rejects an operation
   id reused for another call (KAIT-E215), with an execution store
-  refuses a `RepeatIsNewWrite` write outside `durableStep` before it
+  refuses a `WriteRepeat.NewWrite` write outside `durableStep` before it
   runs, in one process and from two JVMs (KAIT-E218), keys a call
   inside `durableStep` by the step's id and version, and is capped by
   `budgetMiddleware`. A keyed write retries with its key and ends
@@ -162,7 +162,7 @@ behaviour coverage, not scenario closure.
   last attempt threw `ToolException` after one that may have landed,
   which ends Unknown, never Failed (`UnknownWriteOutcomeTest`), while
   a nested `ToolException` write lets the step complete, a nested
-  `RepeatIsNewWrite` write is keyed by the nested run's id, which the
+  `WriteRepeat.NewWrite` write is keyed by the nested run's id, which the
   step record does not keep, and a Completed or Failed step makes no
   nested model call on resume (`DurableStepNestedWriteTest`); a recorded result durableStep cannot read fails with
   KAIT-E132 without running the step, while a hand-recorded failure

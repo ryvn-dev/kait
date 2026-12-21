@@ -52,7 +52,7 @@ class ToolGateTest {
                         decided += input.city
                         ToolDecision.Allow
                     },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { input, _, _ ->
                     runs++
                     "deleted-${input.city}"
@@ -76,7 +76,7 @@ class ToolGateTest {
                     "delete",
                     "Delete",
                     allow = { _, _ -> ToolDecision.Deny("user said no") },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ ->
                     runs++
                     "deleted"
@@ -107,7 +107,7 @@ class ToolGateTest {
                         decisions++
                         ToolDecision.Deny("never")
                     },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ -> "deleted" }
             }
         }
@@ -133,7 +133,7 @@ class ToolGateTest {
                         seen += "${input.city}:${context.userId}"
                         ToolDecision.Allow
                     },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ -> "deleted" }
             }
         }
@@ -153,7 +153,7 @@ class ToolGateTest {
                     "delete",
                     "Delete",
                     allow = { _, _ -> ToolDecision.Deny("user said no") },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ ->
                     runs++
                     "deleted"
@@ -179,7 +179,7 @@ class ToolGateTest {
             this.model = model
             restrictTools("audit") { _, _ -> throw failure }
             tools {
-                writeTool<CityInput>("delete", "Delete", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
+                writeTool<CityInput>("delete", "Delete", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
                     runs++
                     "deleted"
                 }
@@ -223,7 +223,7 @@ class ToolGateTest {
                         delay(10_000)
                         ToolDecision.Allow
                     },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ ->
                     runs++
                     "deleted"
@@ -273,7 +273,7 @@ class ToolGateTest {
                         if (context.userId == "admin") ToolDecision.Allow
                         else ToolDecision.Deny("${context.userId} may not delete")
                     },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ ->
                     runs++
                     "deleted"
@@ -308,7 +308,7 @@ class ToolGateTest {
             this.model = model
             tools {
                 readTool<CityInput>("lookup", "Lookup") { _, _ -> "pong" }
-                writeTool<CityInput>("delete", "Delete", allow = { _, _ -> ToolDecision.Deny("no") }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
+                writeTool<CityInput>("delete", "Delete", allow = { _, _ -> ToolDecision.Deny("no") }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
                     deletes++
                     "deleted"
                 }
@@ -334,7 +334,7 @@ class ToolGateTest {
                     "delete",
                     "Delete",
                     allow = { _, _ -> ToolDecision.Deny("user said no") },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ -> "deleted" }
             }
         }
@@ -364,7 +364,7 @@ class ToolGateTest {
                     "delete",
                     "Delete",
                     allow = { _, _ -> ToolDecision.Deny("user said no") },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ ->
                     runs++
                     "deleted"
@@ -407,7 +407,7 @@ class ToolGateTest {
                         calls += "allow"
                         if (canDelete) ToolDecision.Allow else ToolDecision.Deny("no")
                     },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ ->
                     calls += "execute"
                     "deleted"
@@ -461,7 +461,7 @@ class ToolGateTest {
                 writeTool<CityInput>(
                     "delete", "Delete",
                     allow = { _, _ -> ToolDecision.Deny("nobody may delete") },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ -> executions++; "deleted" }
             }.build()
         }

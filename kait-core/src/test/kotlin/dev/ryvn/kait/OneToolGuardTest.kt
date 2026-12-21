@@ -33,7 +33,7 @@ class OneToolGuardTest {
                 "cancel_order",
                 "Cancel an order",
                 allow = allow,
-                idempotencyKey = RepeatIsNewWrite,
+                repeat = WriteRepeat.NewWrite,
             ) { _, _, _ -> executed += "write"; "cancelled" }
         }
         if (restrict != null) restrictTools("first", restrict)
@@ -76,7 +76,7 @@ class OneToolGuardTest {
                 FakeStep.reply("done"),
             )
             tools {
-                writeTool<GuardInput>("cancel_order", "Cancel an order", allow = { _, _ -> throw failure }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
+                writeTool<GuardInput>("cancel_order", "Cancel an order", allow = { _, _ -> throw failure }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
                     "cancelled"
                 }
                 readTool<GuardInput>("get_sales", "Read sales", allow = { _, _ -> throw failure }) { _, _ -> "sales" }

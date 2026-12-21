@@ -36,7 +36,7 @@ class ReflectionStrategyTest {
                             if (caller.canPublish) ToolDecision.Allow
                             else ToolDecision.Deny("caller may not publish")
                         },
-                        idempotencyKey = RepeatIsNewWrite,
+                        repeat = WriteRepeat.NewWrite,
                     ) { input, _, _ -> published += input.item; "published ${input.item}" }
                 }
             }
@@ -116,7 +116,7 @@ class ReflectionStrategyTest {
                     "publish",
                     "Publish the draft",
                     allow = { _, _ -> ToolDecision.Allow },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ ->
                     started.complete(Unit)
                     delay(10_000)

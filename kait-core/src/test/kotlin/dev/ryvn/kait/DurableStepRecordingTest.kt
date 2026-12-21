@@ -85,7 +85,7 @@ class DurableStepRecordingTest {
             )
             throwOnToolError = true
             tools {
-                writeTool<PayInput>("pay", "Pay an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
+                writeTool<PayInput>("pay", "Pay an order", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
                     throw IOException("connection reset after the charge was sent")
                 }
             }
@@ -254,7 +254,7 @@ class DurableStepRecordingTest {
         val agent = createAgent {
             model = FakeModel.scripted("x")
             tools {
-                writeTool<PayInput>("pay", "Pay an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ ->
+                writeTool<PayInput>("pay", "Pay an order", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
                     charges++
                     throw IOException("connection reset after the charge was sent")
                 }

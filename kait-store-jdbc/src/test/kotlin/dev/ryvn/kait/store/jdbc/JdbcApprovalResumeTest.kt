@@ -13,13 +13,13 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelPortRequest
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
@@ -377,7 +377,7 @@ private class Desk {
                 allow = { _, principal ->
                     if (permissive || mayBook[principal] == true) ToolDecision.Allow else ToolDecision.Deny("booking authority revoked")
                 },
-                idempotencyKey = RepeatIsNewWrite,
+                repeat = WriteRepeat.NewWrite,
             ) { request, _, key ->
                 hold?.await()
                 bookings.incrementAndGet()

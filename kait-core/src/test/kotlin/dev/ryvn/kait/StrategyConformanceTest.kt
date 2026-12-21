@@ -148,7 +148,7 @@ abstract class StrategyConformanceTest {
                     gateChecks += "allow:create_order"
                     if (caller.canOrder) ToolDecision.Allow else ToolDecision.Deny("caller may not order")
                 },
-                idempotencyKey = RepeatIsNewWrite,
+                repeat = WriteRepeat.NewWrite,
             ) { input, _, _ ->
                 val result = execute(input)
                 executed += input.item

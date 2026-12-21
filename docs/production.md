@@ -169,7 +169,7 @@ Lower-level types a reusable middleware may meet:
   `wrapToolCall` receives. `operationId` is Kait-assigned
   (`runId:step:index`, with `%`, `:` and `@` in the run id written
   `%25`, `%3A` and `%40`) and is the `idempotencyKey` when the tool is
-  declared with `RepeatIsNewWrite`. It is the same on a later attempt only when the
+  declared with `WriteRepeat.NewWrite`. It is the same on a later attempt only when the
   run id is: in an experimental run scope opened with your run id, or
   an experimental `stream(..., runId)` given one. `invoke` and `stream` without a run id mint a new run id
   on every call, so there it changes on every retry (see
@@ -512,7 +512,7 @@ stored, and continued later; the experimental turns of `start` and
 the experimental durable step (docs/durable-steps.md) is the
 resumable boundary. Side-effecting
 tools can dedupe retried runs on a key derived from the call
-(`ToolCallRequest.idempotencyKey`); under `RepeatIsNewWrite` the key is the
+(`ToolCallRequest.idempotencyKey`); under `WriteRepeat.NewWrite` the key is the
 operation id, which changes with every `invoke` or `stream` call and
 repeats whenever a run id is reused (see
 [When a write can run twice](#when-a-write-can-run-twice)).
@@ -552,7 +552,7 @@ val retryingAgent = createAgent {
 - Every attempt sends the same idempotency key, the one the tool
   derives, so the other system can tell a retry from a new write.
   A write tool with a retry policy needs a key function: registering
-  one with `idempotencyKey = RepeatIsNewWrite` fails with
+  one with `repeat = WriteRepeat.NewWrite` fails with
   `KaitConfigurationException` KAIT-E209, because any attempt may have
   taken effect.
 - A handler exception is retried, including a `ToolException`, which
@@ -677,7 +677,7 @@ make the effect happen once.
 
 Every write tool chooses its key. `idempotencyKey = { input, context
 -> ... }` derives it from the call, so it depends only on what you
-derive it from. `idempotencyKey = RepeatIsNewWrite` says a repeated
+derive it from. `repeat = WriteRepeat.NewWrite` says a repeated
 call is a new write, and Kait keys the call itself: by the operation
 id, `<run id>:<step>:<index>`, the run id, the model step (from 0) and
 the call's place in that step (from 0), or
@@ -685,9 +685,9 @@ the call's place in that step (from 0), or
 experimental run scope inside `durableStep`. A tool called outside a
 run through an experimental `ManagedTool` from `buildManaged` (as
 kait-mcp's export does) under
-`RepeatIsNewWrite` gets `external:<name>:<random UUID>`, new on every
+`WriteRepeat.NewWrite` gets `external:<name>:<random UUID>`, new on every
 call. Tools imported with kait-mcp's `mcpTools` are registered with
-`RepeatIsNewWrite`: an imported write sends a SHA-256 of the
+`WriteRepeat.NewWrite`: an imported write sends a SHA-256 of the
 key Kait hands it, in a run the operation id, as `sha256:<hex>` in the
 `tools/call` request's `_meta` under `dev.ryvn.kait/idempotencyKey`
 (`McpPeerTest`), so the run id, which can name the user and tenant,
@@ -697,7 +697,7 @@ repeated call from a new one only if it reads that key.
 
 A write tool runs more than once in these cases:
 
-| Case | What runs again | `RepeatIsNewWrite` key on the repeat | Key function's key on the repeat |
+| Case | What runs again | `WriteRepeat.NewWrite` key on the repeat | Key function's key on the repeat |
 |---|---|---|---|
 | The write ends `Unknown` (it timed out, or threw something other than `ToolException`), and the model calls the tool again | the handler, at a later model step | new: the step changed, `<run>:0:0` then `<run>:1:0` | the same, when derived from the same input |
 | The tool has `retry = ToolRetryPolicy.Transient(...)` | the handler, up to `maxAttempts` times within one call (`UnknownWriteOutcomeTest`) | none: a write tool with a retry policy needs a key function (KAIT-E209) | the same on every attempt |
@@ -722,7 +722,7 @@ business intent (an order id, a confirmed request id), not from the
 run.
 
 When the key collides, two different writes share one key. The
-`RepeatIsNewWrite` key repeats whenever a run id is reused: two different turns
+`WriteRepeat.NewWrite` key repeats whenever a run id is reused: two different turns
 streamed with the experimental `stream(message, context, runId, conversationId)` under
 one run id give their first writes the same key, `<run id>:0:0`, and a
 system that drops repeated keys then drops the second, legitimate
@@ -733,13 +733,13 @@ operation ids.
 
 A resumed experimental run scope can name a different write at a step and index an
 earlier process already used, because the strategy, or the model
-behind it, decides again. Under `RepeatIsNewWrite` the new write gets
+behind it, decides again. Under `WriteRepeat.NewWrite` the new write gets
 the old write's `<run id>:<step>:<index>`, a system that drops
 repeated keys answers it with the old write's result, and the run
 reports success for a write that never happened. Within one process
 Kait refuses that reuse (KAIT-E215), but it keeps nothing about it in
 the store. So a run scope opened with an execution store refuses a
-`RepeatIsNewWrite` write tool, called through its tool port outside
+`WriteRepeat.NewWrite` write tool, called through its tool port outside
 `durableStep`, before the tool runs: `KaitConfigurationException`
 KAIT-E218. Pass a key function or call the write inside
 `durableStep`. Inside `durableStep` the operation id is

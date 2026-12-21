@@ -571,18 +571,18 @@ resume. The declared idempotency key is computed at the gate,
 replaces the default key on `ToolCallRequest.idempotencyKey`, and
 is always handed to the handler as its third parameter, so your repository
 can deduplicate retries of the same logical write. Under
-`idempotencyKey = RepeatIsNewWrite` the key is the operation id
+`repeat = WriteRepeat.NewWrite` the key is the operation id
 `runId:step:index`: the run id, the model step (from 0) and the
 call's position in that step (from 0); `%`, `:` and `@` in the run
 id are written `%25`, `%3A` and `%40`, so two runs never share a
 key. Core does
 not dedupe execution itself. Each `invoke` and `stream` mints a new
-run id, so under `RepeatIsNewWrite` a retried turn gets a new key
+run id, so under `WriteRepeat.NewWrite` a retried turn gets a new key
 and the write happens again; reusing one run id makes those keys
 collide across different writes. Stability comes
 from your declared key being deterministic for the same logical call.
 One write is refused outright: in a store-backed run scope
-(experimental), a `RepeatIsNewWrite` write called outside the
+(experimental), a `WriteRepeat.NewWrite` write called outside the
 experimental `durableStep` is refused before it runs (`KAIT-E218`), because a resumed scope could hand a
 different write an earlier write's key. Declare a key on the write
 tool, or call it inside `durableStep` ([details](docs/production.md#when-a-write-can-run-twice)).
@@ -1318,7 +1318,7 @@ key; read calls send none. Export works the other way:
 `server.kaitTools(context) { readTool(...); writeTool(...) }`
 registers the same gated tools on an MCP `Server`, and a denied
 write returns an MCP error result without executing. An exported
-write declared with `RepeatIsNewWrite` gets a new key on every
+write declared with `WriteRepeat.NewWrite` gets a new key on every
 MCP call, so declare a derived key when clients may retry.
 Transport setup, OAuth, and tenant scoping stay with your application
 and the SDK; `kait-mcp` is experimental and unpublished for the alpha:

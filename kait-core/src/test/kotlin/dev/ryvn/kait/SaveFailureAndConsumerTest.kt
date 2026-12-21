@@ -62,7 +62,7 @@ class SaveFailureAndConsumerTest {
                 writeTool<CityInput>(
                     "book", "Book",
                     allow = { _, _ -> ToolDecision.Allow },
-                    idempotencyKey = RepeatIsNewWrite,
+                    repeat = WriteRepeat.NewWrite,
                 ) { _, _, _ -> toolRuns++; "ok" }
             }
         }

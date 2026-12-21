@@ -176,7 +176,7 @@ contention; no block runs in between. See
 scope that opened it. Its own `runId` is a new random id that labels
 its model and tool calls; it is not the store run id. Its tool calls
 keep the root scope's operation ids, `<store run id>:<step>:<index>`,
-which are also the keys of `RepeatIsNewWrite` writes, so two child
+which are also the keys of `WriteRepeat.NewWrite` writes, so two child
 scopes that name the same step and index repeat one call under one key.
 
 ## Tool calls inside a step
@@ -184,7 +184,7 @@ scopes that name the same step and index repeat one call under one key.
 A call through the scope's `tools` port inside `durableStep` gets the
 operation id `<store run id>:<step id>@<version>:<step>:<index>`, so
 no other step, and no other version of this step, shares it. A write
-tool declared with `idempotencyKey = RepeatIsNewWrite` gets that
+tool declared with `repeat = WriteRepeat.NewWrite` gets that
 operation id as its key, which is why it may run only in here in a
 store-backed scope (outside a step it is refused with KAIT-E218); a
 tool with a key function gets the key it derives.
@@ -198,7 +198,7 @@ step rerun under a new version runs its write again under a new key
 
 A write in a nested run inside the block (`agent.invoke`, `stream`,
 a run scope without a store) is keyed by that run, not by the step.
-Under `RepeatIsNewWrite` its key is `<nested run id>:<step>:<index>`,
+Under `WriteRepeat.NewWrite` its key is `<nested run id>:<step>:<index>`,
 with a new random run id per run. It is not refused with KAIT-E218,
 because no other run can name that key, but nothing records it
 either: when the write ends Unknown, the step's KAIT-E123 names the
@@ -381,7 +381,7 @@ the new code does not run for that run.
     up to the budget in each process;
   - model calls run again and are billed again;
   - a plain `tools.call(...)` runs again, and two processes running
-    one scope both run it; a `RepeatIsNewWrite` write is refused
+    one scope both run it; a `WriteRepeat.NewWrite` write is refused
     there outside a durable step (KAIT-E218), since its key
     `<run id>:<step>:<index>` could name a different write after a
     restart, so it runs again only under the key its key function

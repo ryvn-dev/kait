@@ -3083,7 +3083,7 @@ internal class DurableStepElement(
 private fun undeclaredWriteKey(toolName: String, operationId: String): KaitConfigurationException =
     KaitConfigurationException(
         "KAIT-E218",
-        "Write tool '$toolName' declares idempotencyKey = RepeatIsNewWrite and was called through the tool port " +
+        "Write tool '$toolName' declares repeat = WriteRepeat.NewWrite and was called through the tool port " +
             "of a run scope with an execution store, outside durableStep, so it was not executed: its key would be " +
             "the operation id '$operationId', and a resumed run can name a different write at that step and index, " +
             "which a system that deduplicates on the key would answer with the earlier write's result. To fix it, " +

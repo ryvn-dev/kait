@@ -3,12 +3,12 @@ package dev.ryvn.kait.mcp
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolsBuilder
+import dev.ryvn.kait.WriteRepeat
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest
@@ -99,7 +99,7 @@ private class ClientToolCaller(private val client: Client) : McpToolCaller {
  * offer; [readOnly] names are not validated, remote errors surface as
  * [ToolException] (KAIT-E104), denials as [ToolDeniedException]
  * (KAIT-E114), and the client and [allow] may be called concurrently.
- * Imported writes are registered with [RepeatIsNewWrite]: a write call sends
+ * Imported writes are registered with [WriteRepeat.NewWrite]: a write call sends
  * `sha256:` and the hex SHA-256 of its operation id as its Kait idempotency
  * key, in the `tools/call` request's `_meta` under
  * `dev.ryvn.kait/idempotencyKey`, a Kait convention, not part of MCP. The
@@ -139,17 +139,9 @@ internal suspend fun <C> mcpTools(
     val builder = ToolsBuilder<C>()
     for (remote in selected) importing(remote.name) {
         val writes = remote.name !in readOnly
-        @OptIn(ExperimentalKaitApi::class)
-        builder.externalTool(
-            name = remote.name,
-            description = remote.description ?: remote.title ?: remote.name,
-            parameters = remote.inputSchema.toJsonSchema(),
-            writes = writes,
-            allow = if (!writes) null else { arguments, context ->
-                allow(remote.name, arguments, context)
-            },
-            idempotencyKey = if (writes) RepeatIsNewWrite else null,
-        ) { arguments, _, key ->
+        val description = remote.description ?: remote.title ?: remote.name
+        val parameters = remote.inputSchema.toJsonSchema()
+        val call: suspend (JsonObject, C, String) -> String = { arguments, _, key ->
             val result = caller.callTool(remote.name, arguments, idempotencyKey = if (writes) sentKey(key) else null)
             val text = result.content.filterIsInstance<TextContent>()
                 .joinToString("\n") { it.text }
@@ -161,6 +153,19 @@ internal suspend fun <C> mcpTools(
                 )
             }
             text
+        }
+        @OptIn(ExperimentalKaitApi::class)
+        if (writes) {
+            builder.externalTool(
+                name = remote.name,
+                description = description,
+                parameters = parameters,
+                allow = { arguments, context -> allow(remote.name, arguments, context) },
+                repeat = WriteRepeat.NewWrite,
+                handler = call,
+            )
+        } else {
+            builder.externalTool(remote.name, description, parameters, writes = false, handler = call)
         }
     }
     return builder.build()
@@ -187,7 +192,7 @@ private inline fun importing(name: String, register: () -> Unit) {
  * Exports Kait tools defined with the usual [ToolsBuilder] DSL on this MCP
  * [Server], so external MCP clients can call them. Write tools keep their
  * required allow check: a denied call returns an MCP error result and the
- * handler never runs; a write declared with [RepeatIsNewWrite] gets a new
+ * handler never runs; a write declared with [WriteRepeat.NewWrite] gets a new
  * key on every call. One fixed [context], supplied by your server code
  * and never by the remote caller, serves every client and every concurrent
  * call: it does not identify the client, so allow checks cannot tell

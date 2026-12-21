@@ -40,7 +40,7 @@ class RunScopePortBoundsTest {
         this.model = model
         maxProviderAttempts = attempts
         tools {
-            writeTool<BoundsOrder>("create_order", "Create an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { input, _, _ ->
+            writeTool<BoundsOrder>("create_order", "Create an order", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { input, _, _ ->
                 executions.incrementAndGet()
                 "created ${input.id}"
             }

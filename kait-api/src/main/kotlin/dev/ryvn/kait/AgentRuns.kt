@@ -56,7 +56,7 @@ public suspend fun <C, T> Agent<C>.runScope(
 /**
  * Experimental: run scope backed by [executionStore] under the stable
  * [runId], so [KaitRunScope.durableStep] can resume across processes; [events] as in the overload above.
- * Its tool port refuses a write tool declared with [RepeatIsNewWrite] when called outside a durable step
+ * Its tool port refuses a write tool declared with [WriteRepeat.NewWrite] when called outside a durable step
  * (KAIT-E218), since a resumed run could reuse its `runId:step:index` key for a different write.
  */
 @ExperimentalKaitApi

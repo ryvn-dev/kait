@@ -107,7 +107,7 @@ class ModelPortStreamTest {
             this.model = model
             tools {
                 readTool<StreamToolInput>("lookup", "lookup") { "found" }
-                writeTool<StreamToolInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { _, _, _ -> "charged" }
+                writeTool<StreamToolInput>("charge", "charge", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ -> "charged" }
             }
             middleware {
                 wrapModelCall { request, handler ->

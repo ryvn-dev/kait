@@ -4,8 +4,8 @@ import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.budgetMiddleware
 import dev.ryvn.kait.core.createAgent
@@ -61,7 +61,7 @@ fun orderAgent(chatModel: ChatModel, orders: OrderStore): Agent<Caller> = create
             allow = { _, caller ->
                 if (caller.isAdmin) ToolDecision.Allow else ToolDecision.Deny("only admins can cancel orders")
             },
-            idempotencyKey = RepeatIsNewWrite,
+            repeat = WriteRepeat.NewWrite,
         ) { input, _, _ -> orders.ensureCancelled(input.orderId) }
     }
     middleware {

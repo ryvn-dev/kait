@@ -5,10 +5,10 @@ package dev.ryvn.kait.store.jdbc
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
@@ -99,13 +99,13 @@ internal fun twoProcessSource(dialect: JdbcDialect, sqliteFile: String): DataSou
 
 /**
  * An agent whose write tools record an effect under the idempotency key Kait passes them: `book` is declared with
- * RepeatIsNewWrite, `book_keyed` derives `booking:<room>`.
+ * WriteRepeat.NewWrite, `book_keyed` derives `booking:<room>`.
  */
 internal fun bookingAgent(onBook: (room: String, key: String) -> Unit): SimpleAgent = createAgent {
     model = FakeModel(emptyList())
     maxRetries = 0
     tools {
-        writeTool<Booking>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { booking: Booking, _: Unit, key: String ->
+        writeTool<Booking>("book", "Book a room", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { booking: Booking, _: Unit, key: String ->
             onBook(booking.room, key)
             "booked"
         }

@@ -242,7 +242,7 @@ The reference does not expire on its own; the approval it names does.
 **Guarantee.** Two different tool operations (calls of different runs,
 steps or indexes, approval steps, or calls without an operation id)
 never get the same operation id, and so never share the idempotency
-key a `RepeatIsNewWrite` write derives from it.
+key a `WriteRepeat.NewWrite` write derives from it.
 
 **Enforcement boundary.** `kait-core`,
 [`OperationId.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt):
@@ -729,7 +729,7 @@ rule: one counter per store, never reused.
 
 ### HTTP said retryable after a write ran
 
-**Failing case.** A `RepeatIsNewWrite` write ran, then the model call
+**Failing case.** A `WriteRepeat.NewWrite` write ran, then the model call
 hit a rate limit; the route answered `retryable: true`, so a client
 that repeats only retryable requests published the post twice.
 

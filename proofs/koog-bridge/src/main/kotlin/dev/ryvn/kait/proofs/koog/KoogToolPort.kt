@@ -11,7 +11,6 @@ import dev.ryvn.kait.ExecutionGuarantees
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.InterruptedWriteRecorder
 import dev.ryvn.kait.KaitConfigurationException
-import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCall
@@ -24,6 +23,7 @@ import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.UnknownToolOutcomeException
+import dev.ryvn.kait.WriteRepeat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -166,25 +166,35 @@ public class KoogToolsBuilder<C> internal constructor(private val serializer: JS
 
     /**
      * Registers a Koog [tool] that writes: [allow] is required, and so is [idempotencyKey], a function naming the
-     * logical write or [RepeatIsNewWrite].
+     * logical write; the overload that takes `repeat` registers one with no key derived from the call.
      */
     public fun <A, R> write(
         tool: ToolBase<A, R>,
         allow: suspend (A, C) -> ToolDecision,
         idempotencyKey: (A, C) -> String,
     ) {
-        val keyOf: (JsonObject, C) -> String = if (idempotencyKey === RepeatIsNewWrite) {
-            RepeatIsNewWrite
-        } else {
-            { arguments, context -> idempotencyKey(decode(tool, arguments), context) }
-        }
         kaitTools.externalTool(
             name = tool.name,
             description = tool.descriptor.description,
             parameters = KoogSchemas.toJsonSchema(tool.descriptor),
             writes = true,
             allow = gate(tool, allow),
-            idempotencyKey = keyOf,
+            idempotencyKey = { arguments, context -> idempotencyKey(decode(tool, arguments), context) },
+        ) { arguments, _, key -> run(tool, arguments, key) }
+    }
+
+    /** Registers a Koog [tool] that writes with no key derived from the call: [repeat] is [WriteRepeat.NewWrite]. */
+    public fun <A, R> write(
+        tool: ToolBase<A, R>,
+        allow: suspend (A, C) -> ToolDecision,
+        repeat: WriteRepeat,
+    ) {
+        kaitTools.externalTool(
+            name = tool.name,
+            description = tool.descriptor.description,
+            parameters = KoogSchemas.toJsonSchema(tool.descriptor),
+            allow = gate(tool, allow),
+            repeat = repeat,
         ) { arguments, _, key -> run(tool, arguments, key) }
     }
 
