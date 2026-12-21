@@ -10,7 +10,7 @@
     <name>Kait release rehearsal with Apache Maven</name>
 
     <properties>
-        <kait.version>0.1.0-alpha.1</kait.version>
+        <kait.version>0.2.0-alpha.1</kait.version>
         <kait.repository>file://${project.basedir}/../../build/preflight-repo</kait.repository>
         <kotlin.version>2.5.0</kotlin.version>
         <kotlin.compiler.jvmTarget>17</kotlin.compiler.jvmTarget>

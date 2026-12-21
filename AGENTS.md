@@ -84,8 +84,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   alpha, not in the default artifact.
 - `kait-store-jdbc`: experimental JDBC conversation and execution
   stores, SQLite/PostgreSQL, published with the other modules from
-  the next release (not yet on Maven Central: 0.1.0-alpha.1 does not
-  include it), not in the default artifact. JDBC drivers stay the
+  0.2.0-alpha.1, not in the default artifact. JDBC drivers stay the
   application's dependency, never transitive.
 - `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/kotlin-floor`, `preflight/maven-consumer`, `preflight/maven-project`, `gradle/release-guard`: not published.
 
@@ -278,5 +277,5 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   jittered backoff; maxSteps 8 rounds). The default provider HTTP
   client has no engine request timeout, so the invoke timeout
   governs. Override in the builder only with a reason.
-- Honest limits to tell users: alpha API (0.1.0-alpha.1 on Maven Central), no RAG/multi-agent/
+- Honest limits to tell users: alpha API (0.2.0-alpha.1 on Maven Central), no RAG/multi-agent/
   human-in-the-loop pause and resume in `invoke`/`stream` (asking a person inside `allow` is bounded by the run timeout; the experimental `start`/`resume` pause a turn for a write tool declared with `requireApproval`, and a store-backed run scope can wait with the experimental `callAfterApproval`), no structured-output HTTP endpoint.

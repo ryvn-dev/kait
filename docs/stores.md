@@ -25,16 +25,14 @@ no JDBC driver: add the one you run (`org.xerial:sqlite-jdbc` or
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
-    implementation("io.github.ryvn-dev:kait-store-jdbc:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait-store-jdbc:0.2.0-alpha.1")
     runtimeOnly("org.postgresql:postgresql:42.7.15") // or org.xerial:sqlite-jdbc
 }
 ```
 
-The module is not yet on Maven Central: 0.1.0-alpha.1 does not
-include it, and it is first published with the next release, under
-that release's version. Until then, build it from this repository
-(`./gradlew :kait-store-jdbc:publishToMavenLocal`).
+The module is on Maven Central from 0.2.0-alpha.1, with the same
+version as the other modules.
 
 ## Use it with an agent
 

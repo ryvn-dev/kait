@@ -33,7 +33,7 @@
 > is @Serializable on your own data classes. Core depends only on
 > kotlinx-coroutines and kotlinx-serialization.
 >
-> Status: alpha (December 2026). 0.1.0-alpha.1 is on Maven
+> Status: alpha (December 2026). 0.2.0-alpha.1 is on Maven
 > Central; API may change before 1.0. Independent project, not
 > affiliated with LangChain.
 
@@ -62,8 +62,8 @@
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
-    testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.1")
 }
 ```
 
@@ -117,7 +117,7 @@ suspend fun main() {
   MCP server. Official MCP Kotlin SDK underneath; transport/OAuth are
   the application's.
 - `kait-test`: `FakeModel` scripted model for offline tests.
-- `kait-store-jdbc` (experimental, opt-in, not in default artifact; not yet on Maven Central: 0.1.0-alpha.1 does not include it and the next release publishes it, so do not generate a `kait-store-jdbc` dependency on 0.1.0-alpha.1; the JDBC driver is the application's own dependency): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run; `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` stores runs, durable steps and approvals behind the experimental `ExecutionStore` port. Call `createSchema()` on either store at start-up: it refuses tables of another shape with KAIT-E217.
+- `kait-store-jdbc` (experimental, opt-in, not in default artifact; on Maven Central from 0.2.0-alpha.1, so do not generate a `kait-store-jdbc` dependency on 0.1.0-alpha.1; the JDBC driver is the application's own dependency): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run; `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` stores runs, durable steps and approvals behind the experimental `ExecutionStore` port. Call `createSchema()` on either store at start-up: it refuses tables of another shape with KAIT-E217.
 - `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
   conversation history. Package `dev.ryvn.kait.ktor`.
 
@@ -281,7 +281,7 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 - docs/approval-in-the-loop.md — experimental turns that pause for a person: requireApproval, start/resume/streamTurn, Turn.AwaitingApproval, approve/reject, what is stored and enforced where
 - docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
 - docs/guarantees.md — each guarantee (tool gate, approval, operation ids, resume, unknown outcomes, leases, replay binding, retryable after write, store versions, timeouts, reask order): enforcement boundary, test classes, evidence level (Tested, Trusted, Unverified), what it leaves out; trusted boundaries; the seven defects fixed since 0.1.0-alpha.1
-- CHANGELOG.md — what the first release adds, by module, and its known limitations
+- CHANGELOG.md — what each release adds, by module, and its known limitations
 - DESIGN.md — positioning, principles, milestones
 - examples/live-test — real-endpoint smoke test
 - examples/ktor-chat — Ktor chat endpoint with a tool and per-user history

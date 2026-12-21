@@ -21,8 +21,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `InMemoryCheckpointer`, and the experimental
   `ConversationStoreCheckpointer` with its `InMemoryConversationStore`
   in `kait-core`. The JDBC conversation store in `kait-store-jdbc` is
-  experimental and not yet on Maven Central (0.1.0-alpha.1 does not
-  include it).
+  experimental and on Maven Central from 0.2.0-alpha.1.
 - `InMemoryCheckpointer` evicts the least recently used conversation
   past `maxConversations` (default 1000), with its history. A run that
   loaded a conversation that is then evicted or cleared fails its save
@@ -356,8 +355,8 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 
 ## Storage
 
-`kait-store-jdbc` is experimental and not yet on Maven Central
-(0.1.0-alpha.1 does not include it; the next release publishes it). It stores
+`kait-store-jdbc` is experimental and on Maven Central from
+0.2.0-alpha.1. It stores
 conversation history (`JdbcConversationStore`) and execution state:
 runs, durable steps and approvals (`JdbcExecutionStore`). It does not
 manage your domain state, run schema migrations (`createSchema()`
