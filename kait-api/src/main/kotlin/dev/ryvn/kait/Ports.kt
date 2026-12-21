@@ -331,7 +331,7 @@ private class UnmanagedToolPort(
             if (tool.writes) {
                 unknown(id, UnknownToolOutcomeException(tool.name, key, cause = e))
             } else {
-                ToolResult(id, "Error: ${e.message ?: e::class.simpleName}", isError = true)
+                ToolResult(id, defaultToolErrorText(tool.name, e), isError = true)
             }
         }
     }

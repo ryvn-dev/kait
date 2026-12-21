@@ -165,7 +165,7 @@ class RunScopeTest {
             assertEquals(ToolCallOutcome.Rejected, tools.call(ToolCall("l1", "locked", args), step = 0, index = 0).outcome)
             val failed = tools.call(ToolCall("r1", "lookup", args), step = 0, index = 1)
             assertEquals(ToolCallOutcome.Failed, failed.outcome)
-            assertTrue(failed.isError && "lookup down" in failed.text, failed.text)
+            assertTrue(failed.isError && "Tool 'lookup' failed" in failed.text && "lookup down" !in failed.text, failed.text)
             assertEquals(ToolCallOutcome.Unknown, tools.call(ToolCall("c1", "charge", args), step = 0, index = 2).outcome)
         }
     }

@@ -142,6 +142,7 @@ internal class LoopAgent<C>(
     private val timeout: Duration? = spec.timeout
     private val temperature: Double? = spec.temperature
     private val throwOnToolError: Boolean = spec.throwOnToolError
+    private val toolErrorText: (String, Throwable) -> String = spec.toolErrorText
     private val structuredRepairAttempts: Int = spec.structuredRepairAttempts
     private val maxReasks: Int = spec.maxReasks
     private val streamOnlyAcceptedText: Boolean = spec.streamOnlyAcceptedText
@@ -2134,7 +2135,8 @@ internal class LoopAgent<C>(
                     throw if (e is ToolException) e
                     else ToolException(call.name, "Tool '${call.name}' failed: ${e.message}", e)
                 }
-                ToolResult(call.id, "Error: ${e.message ?: e::class.simpleName}", isError = true)
+                logWithheldToolFailure(gate.runId, call.name, e)
+                ToolResult(call.id, toolErrorText(call.name, e), isError = true)
             }
             executed.set(produced.outcome)
             produced

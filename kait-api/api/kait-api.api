@@ -50,6 +50,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun getTemperature ()Ljava/lang/Double;
 	public final fun getThrowOnToolError ()Z
 	public final fun getTimeout-FghU774 ()Lkotlin/time/Duration;
+	public final fun getToolErrorText ()Lkotlin/jvm/functions/Function2;
 	public final fun middleware (Lkotlin/jvm/functions/Function1;)V
 	public final fun restrictTools (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
 	public final fun setCheckpointer (Ldev/ryvn/kait/Checkpointer;)V
@@ -69,6 +70,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun setTemperature (Ljava/lang/Double;)V
 	public final fun setThrowOnToolError (Z)V
 	public final fun setTimeout-BwNAW2A (Lkotlin/time/Duration;)V
+	public final fun setToolErrorText (Lkotlin/jvm/functions/Function2;)V
 	public final fun systemPrompt (Lkotlin/jvm/functions/Function3;)V
 	public final fun tools (Lkotlin/jvm/functions/Function1;)V
 }
@@ -245,6 +247,7 @@ public final class dev/ryvn/kait/AgentSpec {
 	public final fun getTemperature ()Ljava/lang/Double;
 	public final fun getThrowOnToolError ()Z
 	public final fun getTimeout-FghU774 ()Lkotlin/time/Duration;
+	public final fun getToolErrorText ()Lkotlin/jvm/functions/Function2;
 	public final fun getTools ()Ljava/util/List;
 	public final fun manifest (Ljava/util/List;)Lkotlinx/serialization/json/JsonObject;
 	public static synthetic fun manifest$default (Ldev/ryvn/kait/AgentSpec;Ljava/util/List;ILjava/lang/Object;)Lkotlinx/serialization/json/JsonObject;

@@ -3,6 +3,7 @@ package dev.ryvn.kait.examples.testing
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.test.FakeModel
@@ -15,7 +16,7 @@ import kotlinx.serialization.json.put
 data class StockQuery(val sku: String)
 
 class Inventory(private val units: Map<String, Int>) {
-    fun unitsInStock(sku: String): Int = units[sku] ?: throw IllegalArgumentException("Unknown SKU $sku")
+    fun unitsInStock(sku: String): Int? = units[sku]
 }
 
 fun stockAgent(chatModel: ChatModel, inventory: Inventory): SimpleAgent = createAgent {
@@ -23,7 +24,8 @@ fun stockAgent(chatModel: ChatModel, inventory: Inventory): SimpleAgent = create
     systemPrompt = "You answer warehouse stock questions. Always use check_stock; never guess numbers."
     tools {
         readTool<StockQuery>("check_stock", "Units in stock for a SKU") { input ->
-            "${inventory.unitsInStock(input.sku)} units of ${input.sku} in stock"
+            val units = inventory.unitsInStock(input.sku) ?: throw ToolException("check_stock", "Unknown SKU ${input.sku}")
+            "$units units of ${input.sku} in stock"
         }
     }
 }

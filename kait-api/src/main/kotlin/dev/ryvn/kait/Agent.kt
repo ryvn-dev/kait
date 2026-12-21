@@ -73,6 +73,15 @@ public class AgentBuilder<C> internal constructor() {
     /** When true a tool failure throws instead of returning error feedback; default false. */
     public var throwOnToolError: Boolean = false
 
+    /**
+     * Experimental: the text the model reads for a tool call that failed, from the tool's name and the failure; null,
+     * the default, gives a [ToolException]'s own message, written for the model or naming the arguments' problem, and
+     * for any other failure a fixed text with the tool's name and KAIT-E104, never the exception's message. Denials,
+     * unknown outcomes and timeouts keep their own texts. Return text that is safe to send to the model provider.
+     */
+    @ExperimentalKaitApi
+    public var toolErrorText: ((toolName: String, error: Throwable) -> String)? = null
+
     /** Repair turns allowed for invalid structured output; default 1. */
     public var structuredRepairAttempts: Int = 1
 
@@ -177,6 +186,7 @@ public class AgentBuilder<C> internal constructor() {
             maxProviderAttempts = maxProviderAttempts,
             temperature = temperature,
             throwOnToolError = throwOnToolError,
+            toolErrorText = toolErrorText ?: ::defaultToolErrorText,
             structuredRepairAttempts = structuredRepairAttempts,
             maxReasks = maxReasks,
             streamOnlyAcceptedText = streamOnlyAcceptedText,
@@ -227,6 +237,9 @@ public class AgentSpec<C> internal constructor(
     public val temperature: Double?,
     /** When true a tool failure throws instead of returning error feedback. */
     public val throwOnToolError: Boolean,
+    /** Experimental: the text the model reads for a tool call that failed; see [AgentBuilder.toolErrorText]. */
+    @ExperimentalKaitApi
+    public val toolErrorText: (toolName: String, error: Throwable) -> String,
     /** Repair turns allowed for invalid structured output. */
     public val structuredRepairAttempts: Int,
     /** Experimental: maximum [ModelTurn.reask] rejections per run. */

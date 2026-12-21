@@ -1,6 +1,7 @@
 package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
@@ -152,7 +153,7 @@ class McpSchemaAndRemovalTest {
         val result = agent.invoke("go")
         assertEquals("recovered", result.text)
         val toolMessage = result.messages.lastOrNull {
-            it.toString().contains("unknown tool")
+            it is Message.ToolOutput && it.isError && it.text.contains("Tool 'vanished' failed")
         }
         assertTrue(toolMessage != null, "failure not surfaced to model: ${result.messages}")
     }

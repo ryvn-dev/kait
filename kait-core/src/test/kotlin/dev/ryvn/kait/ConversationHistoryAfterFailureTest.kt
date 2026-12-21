@@ -72,7 +72,7 @@ class ConversationHistoryAfterFailureTest {
         assertEquals(4, saved.size)
         val output = saved.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(output.isError)
-        assertEquals("Error: boom", output.text)
+        assertEquals("Error: KAIT-E104: Tool 'explode' failed; the details are kept from the model. Try another way, or tell the user it failed.", output.text)
         assertProtocolValid(saved)
         assertEquals("next answer", agent.invoke("again", conversationId = "c1").text)
         assertProtocolValid(model.requests.last().messages)

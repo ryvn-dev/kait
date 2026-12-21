@@ -49,3 +49,13 @@ internal fun logToolRetriesExhausted(runId: String?, tool: String, error: Throwa
         .setCause(error)
         .log("A tool call failed on every attempt")
 }
+
+internal fun logWithheldToolFailure(runId: String, tool: String, error: Throwable) {
+    if (error is KaitException) return
+    toolLog.atWarn()
+        .addKeyValue("runId", runId.ifEmpty { null })
+        .addKeyValue("tool", tool)
+        .addKeyValue("code", "KAIT-E104")
+        .setCause(error)
+        .log("A tool call failed; the model was told only that it failed")
+}

@@ -37,7 +37,7 @@ class ThrowOnToolErrorOutcomesTest {
         assertEquals("Recovered.", result.text)
         val toolResult = result.messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(toolResult.isError)
-        assertTrue(toolResult.text.contains("boom"))
+        assertTrue(toolResult.text.contains("Tool 'explode' failed"), toolResult.text)
         assertEquals("explode", toolResult.toolName)
         assertEquals(2, model.requests.size)
     }

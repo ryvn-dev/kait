@@ -331,7 +331,8 @@ class McpPeerTest {
         assertEquals("done", agent.invoke("go").text)
         val toolText = model.requests.last().messages
             .filterIsInstance<Message.ToolOutput>().joinToString("\n") { it.text }
-        assertTrue(toolText.contains("unknown tool"), toolText)
+        assertTrue(toolText.contains("Tool 'search' failed") && toolText.contains("KAIT-E104"), toolText)
+        assertTrue(!toolText.contains("unknown tool"), toolText)
     }
 
     @Test

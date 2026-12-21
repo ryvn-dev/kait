@@ -178,11 +178,11 @@ class ToolOutputLimitMiddlewareTest {
         val model = lookupThenReply()
         val agent = createAgent {
             this.model = model
-            tools { readTool<CityInput>("lookup", "Lookup") { error("boom") } }
+            tools { readTool<CityInput>("lookup", "Lookup") { throw ToolException("lookup", "boom") } }
             middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ErrorResult)) }
         }
         agent.invoke("go")
-        assertEquals(Message.ToolOutput("call_1", "Error: boom", isError = true, toolName = "lookup"), lastToolResult(model))
+        assertEquals(Message.ToolOutput("call_1", "Error: KAIT-E104: boom", isError = true, toolName = "lookup"), lastToolResult(model))
     }
 
     @Test
@@ -191,12 +191,12 @@ class ToolOutputLimitMiddlewareTest {
             val model = lookupThenReply()
             val agent = createAgent {
                 this.model = model
-                tools { readTool<CityInput>("lookup", "Lookup") { error("e".repeat(30)) } }
+                tools { readTool<CityInput>("lookup", "Lookup") { throw ToolException("lookup", "e".repeat(30)) } }
                 middleware { use(toolOutputLimitMiddleware(10, onOverflow = mode)) }
             }
             agent.invoke("go")
             assertEquals(
-                Message.ToolOutput("call_1", truncated("Error: eee", 37), isError = true, toolName = "lookup"),
+                Message.ToolOutput("call_1", truncated("Error: KAI", 48), isError = true, toolName = "lookup"),
                 lastToolResult(model),
             )
         }

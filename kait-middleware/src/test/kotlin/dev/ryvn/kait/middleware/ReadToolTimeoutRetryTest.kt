@@ -2,6 +2,7 @@ package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolRetryPolicy
@@ -150,7 +151,7 @@ class ReadToolTimeoutRetryTest {
                     retry = ToolRetryPolicy.Transient(maxAttempts = 2, initialBackoff = 100.milliseconds),
                 ) {
                     attempts++
-                    throw IllegalStateException("upstream down")
+                    throw ToolException("lookup", "upstream down")
                 }
             }
             middleware { use(toolTimeoutMiddleware(1.seconds)) }

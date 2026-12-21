@@ -171,8 +171,10 @@ public class Tool internal constructor(
             idempotencyKeyOf?.invoke(arguments, context)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (e: ToolException) {
+            return ToolAdmission.Denied(e)
         } catch (e: Exception) {
-            return ToolAdmission.Denied(ToolException(name, e.message ?: "Invalid tool arguments.", e))
+            return ToolAdmission.Denied(ToolException(name, withheldToolFailure(name, "could not derive its idempotency key"), e))
         }
         if (declaredKey != null && declaredKey.isBlank()) {
             return ToolAdmission.Denied(
@@ -193,7 +195,7 @@ public class Tool internal constructor(
         } catch (e: ToolException) {
             return ToolAdmission.Denied(e)
         } catch (e: Exception) {
-            return ToolAdmission.Denied(ToolException(name, "Could not derive the approval binding: ${e.message}", e))
+            return ToolAdmission.Denied(ToolException(name, withheldToolFailure(name, "could not derive the approval binding of this call"), e))
         }
         return ToolAdmission.NeedsApproval(this, context, arguments, declaredKey, inputs)
     }
@@ -929,6 +931,18 @@ internal val toolJson: Json = Json {
 /** Denial for an allow check that threw: the model sees a fixed reason; [failure] stays on the cause for listeners. */
 internal fun allowCheckFailed(name: String, failure: Exception, closed: String): ToolDeniedException =
     ToolDeniedException(name, "allow check failed; $closed", restriction = null, cause = failure)
+
+/**
+ * The text a model reads for a failed tool call by default: a [ToolException]'s own message, which its author wrote
+ * for the model or which says what was wrong with the arguments, and for any other failure a fixed text with the
+ * tool's name and KAIT-E104, never the exception's message, which can carry hosts, SQL or keys.
+ */
+internal fun defaultToolErrorText(toolName: String, error: Throwable): String =
+    if (error is ToolException) "Error: ${error.message}" else "Error: KAIT-E104: ${withheldToolFailure(toolName, "failed")}"
+
+/** A tool failure's model text that says [what] happened to tool [toolName] and withholds the exception's message. */
+internal fun withheldToolFailure(toolName: String, what: String): String =
+    "Tool '$toolName' $what; the details are kept from the model. Try another way, or tell the user it failed."
 
 internal fun <Input> decodeToolInput(
     name: String,

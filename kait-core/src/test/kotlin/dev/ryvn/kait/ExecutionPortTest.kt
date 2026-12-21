@@ -298,7 +298,7 @@ class ExecutionPortTest {
         val write = port.call(ToolCall("call_c", "cancel", order), step = 0, index = 1)
 
         assertEquals(ToolCallOutcome.Failed, read.outcome)
-        assertTrue("index offline" in read.text, read.text)
+        assertTrue("Tool 'lookup' failed" in read.text && "index offline" !in read.text, read.text)
         assertEquals(ToolCallOutcome.Failed, write.outcome)
         assertTrue("already shipped" in write.text, write.text)
     }

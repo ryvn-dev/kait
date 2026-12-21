@@ -153,7 +153,7 @@ class ParityToolCallingTest {
         val outputs = result.messages.filterIsInstance<Message.ToolOutput>()
         assertEquals(listOf("c1", "c2"), outputs.map { it.toolCallId })
         assertTrue(outputs[0].isError)
-        assertTrue("lookup service down" in outputs[0].text, outputs[0].text)
+        assertEquals("Error: KAIT-E104: Tool 'lookup' failed; the details are kept from the model. Try another way, or tell the user it failed.", outputs[0].text)
         assertFalse(outputs[1].isError)
         assertEquals("found good", outputs[1].text)
     }

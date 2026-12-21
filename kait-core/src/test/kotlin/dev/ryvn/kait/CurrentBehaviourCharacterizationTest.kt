@@ -105,7 +105,7 @@ class CurrentBehaviourCharacterizationTest {
         assertEquals("done", agent.invoke("go", context = "tenant-1").text)
         val outputs = model.requests.last().messages.filterIsInstance<Message.ToolOutput>()
         val read = outputs.first()
-        assertTrue(read.isError && "cannot be cast" in read.text, read.text)
+        assertTrue(read.isError && "Tool 'whoami' failed" in read.text, read.text)
         val write = outputs.last()
         assertTrue(write.isError && "allow check failed" in write.text, write.text)
         assertEquals(0, bookings)

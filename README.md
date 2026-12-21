@@ -383,7 +383,13 @@ Tool errors are fed back to the model instead of failing the request
 (set `throwOnToolError = true` to change that). That includes
 malformed tool-argument JSON from the provider: the tool is never
 executed with invented input; the model receives an error result and
-can call again with valid arguments.
+can call again with valid arguments. The model reads a
+`ToolException`'s own message, and an argument decoding error, as
+written; for any other exception it reads only that the tool failed,
+with `KAIT-E104`, never the exception's message, which can carry hosts,
+SQL or keys (the exception is logged at WARN instead). Set the
+experimental `toolErrorText = { toolName, error -> ... }` to write
+that text yourself.
 
 If the provider truncates output (`finishReason = Length`), plain
 `invoke` returns the partial text with `result.finishReason ==

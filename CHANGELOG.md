@@ -207,8 +207,9 @@ and in the entries under Changed marked stable API behaviour.
   every failure they answer with a 500, with its cause, the run id
   when known and the KAIT code. WARN: a model call or a tool call that
   failed on every retry attempt, a store transaction the database
-  aborted because of another transaction, and the first failure of a
-  listener given no `onListenerError`. DEBUG: each retry. No line
+  aborted because of another transaction, a tool failure the model
+  is not shown, and the first failure of a listener given no
+  `onListenerError`. DEBUG: each retry. No line
   carries message text, tool arguments or results, headers or keys.
 - Request limits on the built-in Ktor routes: `maxRequestBytes`
   (default 1 MiB) and `maxMessageChars` (default 100000) in
@@ -216,9 +217,22 @@ and in the entries under Changed marked stable API behaviour.
   while it is read, or a chat `message` over the second is answered
   413 `payload_too_large` with the new code `KAIT-E141`, and nothing
   runs.
+- `toolErrorText` on the agent builder (and `AgentSpec.toolErrorText`):
+  the text the model reads for a tool call that failed, from the
+  tool's name and the failure.
 
 ### Changed
 
+- The model no longer reads the message of an exception a tool threw
+  (stable API behaviour). For any failure but a `ToolException` it
+  reads `Error: KAIT-E104: Tool '<name>' failed; the details are kept
+  from the model. ...`; the exception is logged at WARN. A
+  `ToolException`'s message, written for the model, and an argument
+  decoding error still reach it as before. The same holds on the
+  unmanaged tool port, and for an exception from a write tool's
+  idempotency key function or a `requireApproval` binding function,
+  which used to reach the model too. Set `toolErrorText` to choose
+  the text.
 - The built-in Ktor POST routes (`kaitAgent`, and the experimental
   `kaitRuns` and `kaitTurns`) answer 415 `unsupported_media_type`, and
   run nothing, unless the request's Content-Type is `application/json`,
