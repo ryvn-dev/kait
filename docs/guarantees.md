@@ -39,8 +39,9 @@ and the test that pins each fix.
 
 **Guarantee.** A tool's handler runs only for a call that its own
 `allow` check admitted and every `restrictTools` restriction allowed,
-and only once, from inside that call's `wrapToolCall` chain; a denied,
-hidden, truncated or malformed call never runs.
+once per admission, from inside that call's `wrapToolCall` chain (a
+retry is admitted again first); a denied, hidden, truncated or
+malformed call never runs.
 
 **Enforcement boundary.** `kait-core`,
 [`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
