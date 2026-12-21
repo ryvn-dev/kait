@@ -1,8 +1,11 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.AgentResult
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.SimpleAgent
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationPlugin
@@ -44,6 +47,15 @@ public class KaitConfig {
     /** Resolves the authenticated principal id per request; return null or blank when unauthenticated (401 unless [allowAnonymous]), and a throwing resolver fails the request with 500. */
     public var principalId: (suspend (ApplicationCall) -> String?)? = null
 
+    /**
+     * Experimental: resolves the authenticated tenant per request for the [kaitTurns] routes, next to [principalId]: a
+     * turn's owner and run id are keyed by the tenant and the principal together. Null, the default, gives every turn
+     * the fixed tenant `kait-ktor`; with a resolver, a null or blank tenant is 401 and a throwing resolver is 500. The
+     * chat and run routes do not read it.
+     */
+    @ExperimentalKaitApi
+    public var tenantOf: (suspend (ApplicationCall) -> String?)? = null
+
     /** Interval between SSE heartbeat comments; defaults to 15 seconds, null disables them, and a non-positive value fails at install. */
     public var heartbeatInterval: Duration? = 15.seconds
 
@@ -66,6 +78,7 @@ public class KaitConfig {
 internal class KaitRuntime(
     val handler: AgentHandler?,
     val principalId: (suspend (ApplicationCall) -> String?)?,
+    val tenantOf: (suspend (ApplicationCall) -> String?)?,
     val heartbeatInterval: Duration?,
     val allowAnonymous: Boolean,
     val exposeToolPayloads: Boolean,
@@ -89,6 +102,7 @@ public val Kait: ApplicationPlugin<KaitConfig> = createApplicationPlugin(
         KaitRuntime(
             handler = config.handler,
             principalId = config.principalId,
+            tenantOf = config.tenantOf,
             heartbeatInterval = heartbeat,
             allowAnonymous = config.allowAnonymous,
             exposeToolPayloads = config.exposeToolPayloads,

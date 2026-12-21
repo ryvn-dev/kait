@@ -34,12 +34,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.Base64
 
-/** The tenant of every owner the turn routes build: they key a turn by the principal alone, as conversations and runs. */
+/** The tenant of every owner the turn routes build without the plugin's `tenantOf`. */
 private const val TURN_ROUTES_TENANT = "kait-ktor"
 
 /**
- * Experimental: registers the routes of turns that can pause for a person, inside your authenticate block:
+ * Experimental: registers the routes of turns that can pause for a person, inside your authenticate block. For the
+ * turn's owner:
  * - `POST [path]/{runId}` starts turn `runId` with a chat request body (`{"message":"...","conversationId":"..."}`) and
  *   answers the turn as JSON; `POST [path]/{runId}/stream` answers it as SSE, the run's events then one `turn` event.
  * - `GET [path]/{runId}/approvals` lists the approvals the paused turn still waits for, each with its call's arguments.
@@ -47,20 +49,28 @@ private const val TURN_ROUTES_TENANT = "kait-ktor"
  *   "decision":"approve"}` or `{"approvalId":"...","decision":"reject","message":"..."}`.
  * - `POST [path]/{runId}/resume` continues the turn and answers it as JSON; `POST [path]/{runId}/resume/stream` as SSE.
  *
- * The turn's owner ([turnOwnerFor]) and the decider of every decision are the principal the plugin's `principalId`
- * resolves for the request, never a field of its body; a request without one is 401, also when `allowAnonymous` is
- * set. Run ids are namespaced under the principal as [runIdFor] does, and the agent checks the owner again, so
- * another principal's turn answers 404 exactly as one that does not exist. Only the owner reaches a turn through
- * these routes, so the arguments of its pending approvals go to the owner only, and the owner is the decider: the
- * tool's approver rule decides whether the owner may decide (a refused decider is 403). Failures map as
- * docs/ktor-errors.md lists. [context] is resolved per start and resume request. Registration throws
- * IllegalArgumentException when the plugin or its principal resolver is missing or [path] is invalid.
+ * For an approver, any authenticated principal, addressed by the `approvalRef` each pending approval carries, which
+ * the application hands to the person who should decide:
+ * - `GET [approvalsPath]/{approvalRef}` lists the turn's pending approvals the tool's approver rule accepts the
+ *   principal for, with their arguments.
+ * - `POST [approvalsPath]/{approvalRef}/decisions` records one decision, with the same body as the owner's.
+ *
+ * The owner ([turnOwnerFor], with the tenant of the plugin's `tenantOf`) and the decider of every decision are the
+ * principal the plugin's `principalId` resolves for the request, never a field of its body; a request without one is
+ * 401, also when `allowAnonymous` is set. Owner run ids are namespaced under the tenant and principal
+ * ([turnRunIdFor]), and the agent checks the owner again, so another principal's turn answers 404 exactly as one that
+ * does not exist. On the approver routes the approver rule is the only check: a principal it refuses gets the same
+ * 404 as for a missing run or a reference that names none, and never sees arguments. Whether the owner may decide is
+ * the rule's answer too (a refused owner is 403 on the owner's route). Failures map as docs/ktor-errors.md lists.
+ * [context] is resolved per start and resume request. Registration throws IllegalArgumentException when the plugin or
+ * its principal resolver is missing, or [path] or [approvalsPath] is invalid or the two are the same.
  */
 @ExperimentalKaitApi
 public fun <C> Route.kaitTurns(
     agent: Agent<C>,
     context: suspend (ApplicationCall) -> C,
     path: String = "/turns",
+    approvalsPath: String = "/approvals",
 ) {
     val runtime = kaitRuntime("kaitTurns")
     require(runtime.principalId != null) {
@@ -70,6 +80,11 @@ public fun <C> Route.kaitTurns(
             "authenticate { ... }."
     }
     val base = normalizePath(path, "kaitTurns", "/turns")
+    val approvalsBase = normalizePath(approvalsPath, "kaitTurns", "/approvals")
+    require(base != approvalsBase) {
+        "kaitTurns path and approvalsPath must differ, so a run id never reads as an approval reference: pass " +
+            "path = \"/turns\" and approvalsPath = \"/approvals\"."
+    }
     val turns = TurnRoutes(agent, context, runtime)
     post("$base/{runId}") { turns.start(call, stream = false) }
     post("$base/{runId}/stream") { turns.start(call, stream = true) }
@@ -77,22 +92,59 @@ public fun <C> Route.kaitTurns(
     post("$base/{runId}/decisions") { turns.decide(call) }
     post("$base/{runId}/resume") { turns.resume(call, stream = false) }
     post("$base/{runId}/resume/stream") { turns.resume(call, stream = true) }
+    get("$approvalsBase/{approvalRef}") { turns.approverList(call) }
+    post("$approvalsBase/{approvalRef}/decisions") { turns.approverDecide(call) }
 }
 
 /**
- * Experimental: the owner the turn routes start and resume turns of the authenticated [principalId] for, for your own
- * route over the same turns, with [runIdFor] for the run id; throws IllegalArgumentException for a blank [principalId].
+ * Experimental: the owner the turn routes start and resume turns of the authenticated [principalId] in [tenant] for,
+ * for your own route over the same turns, with [turnRunIdFor] for the run id. [tenant] is what the plugin's `tenantOf`
+ * resolves, `kait-ktor` without it. Throws IllegalArgumentException for a blank argument.
  */
 @ExperimentalKaitApi
-public fun turnOwnerFor(principalId: String): TurnOwner {
+public fun turnOwnerFor(principalId: String, tenant: String = TURN_ROUTES_TENANT): TurnOwner {
     require(principalId.isNotBlank()) {
         "turnOwnerFor principalId must not be blank: pass the authenticated principal id, not an empty or missing identity."
     }
-    return TurnOwner(principalId, TURN_ROUTES_TENANT)
+    require(tenant.isNotBlank()) { "turnOwnerFor tenant must not be blank: pass the tenant tenantOf resolves." }
+    return TurnOwner(principalId, tenant)
 }
 
-/** Who a turn request is for: the client's [clientRunId], the store's [runId] under the principal, and the owner. */
+/**
+ * Experimental: the execution store's run id the turn routes use for [runId] of [principalId] in [tenant]: without the
+ * plugin's `tenantOf` (tenant `kait-ktor`) the same as [runIdFor], otherwise also namespaced under the tenant, so the
+ * same principal id in two tenants never shares a turn. Throws IllegalArgumentException for a blank argument.
+ */
+@ExperimentalKaitApi
+public fun turnRunIdFor(principalId: String, runId: String, tenant: String = TURN_ROUTES_TENANT): String {
+    require(tenant.isNotBlank()) { "turnRunIdFor tenant must not be blank: pass the tenant tenantOf resolves." }
+    val scoped = runIdFor(principalId, runId)
+    return if (tenant == TURN_ROUTES_TENANT) scoped else "kait:t${tenant.length}:$tenant:$scoped"
+}
+
+/** Who a turn request is for: the client's [clientRunId], the store's [runId] under the owner, and the owner. */
 private class TurnCaller(val clientRunId: String, val runId: String, val owner: TurnOwner, val caller: Caller)
+
+/**
+ * The reference an approver addresses a turn by: the store's run id and one of its approval ids, which only those
+ * the turn's answers reach know, so a caller cannot find a turn by guessing its owner and run id.
+ */
+private fun approvalRef(runId: String, approvalId: String): String =
+    Base64.getUrlEncoder().withoutPadding().encodeToString(runId.toByteArray(Charsets.UTF_8)) + "." + approvalId
+
+/** The run id and approval id of [ref], or null for one that names none. */
+private fun parseApprovalRef(ref: String?): Pair<String, String>? {
+    if (ref == null || ref.length > 2048) return null
+    val runPart = ref.substringBeforeLast('.', "")
+    val approvalId = ref.substringAfterLast('.', "")
+    if (runPart.isEmpty() || approvalId.isBlank() || approvalId.any { it.isISOControl() }) return null
+    val runId = try {
+        String(Base64.getUrlDecoder().decode(runPart), Charsets.UTF_8)
+    } catch (e: IllegalArgumentException) {
+        return null
+    }
+    return if (runId.isBlank() || runId.any { it.isISOControl() }) null else runId to approvalId
+}
 
 private class TurnRoutes<C>(
     private val agent: Agent<C>,
@@ -108,9 +160,9 @@ private class TurnRoutes<C>(
         val turnContext = contextOf(call) ?: return
         if (stream) {
             val flow = agent.streamTurn(request.request.message, request.conversationId, turnContext, turn.runId, turn.owner)
-            call.respondTurnSse(turn.clientRunId, flow)
+            call.respondTurnSse(turn.clientRunId, turn.runId, flow)
         } else {
-            respondTurn(call, turn.clientRunId) {
+            respondTurn(call, turn.clientRunId, turn.runId) {
                 agent.start(request.request.message, request.conversationId, turnContext, turn.runId, turn.owner)
             }
         }
@@ -126,7 +178,36 @@ private class TurnRoutes<C>(
             val (status, error) = turnHttpError(e, afterWrite = false)
             return call.respondError(status, error)
         }
-        call.respondApprovals(turn.clientRunId, pending)
+        call.respondApprovals(turn.clientRunId, turn.runId, pending)
+    }
+
+    suspend fun approverList(call: ApplicationCall) {
+        val approver = principalOf(call) ?: return
+        val (runId, approvalId) = parseApprovalRef(call.parameters["approvalRef"]) ?: return call.respondNotFound()
+        val pending = try {
+            agent.pendingApprovalsFor(runId, approvalId, approver)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val (status, error) = approverHttpError(e)
+            return call.respondError(status, error)
+        }
+        call.respondApprovals(null, runId, pending)
+    }
+
+    suspend fun approverDecide(call: ApplicationCall) {
+        val approver = principalOf(call) ?: return
+        val (runId, _) = parseApprovalRef(call.parameters["approvalRef"]) ?: return call.respondNotFound()
+        val decision = readDecision(call, approver) ?: return
+        val pending = try {
+            agent.decideAsApprover(runId, decision)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val (status, error) = approverHttpError(e)
+            return call.respondError(status, error)
+        }
+        call.respondApprovals(null, runId, pending)
     }
 
     suspend fun decide(call: ApplicationCall) {
@@ -140,21 +221,21 @@ private class TurnRoutes<C>(
             val (status, error) = turnHttpError(e, afterWrite = false)
             return call.respondError(status, error)
         }
-        call.respondApprovals(turn.clientRunId, pending)
+        call.respondApprovals(turn.clientRunId, turn.runId, pending)
     }
 
     suspend fun resume(call: ApplicationCall, stream: Boolean) {
         val turn = turnCaller(call) ?: return
         val turnContext = contextOf(call) ?: return
         if (stream) {
-            call.respondTurnSse(turn.clientRunId, agent.streamResume(turn.runId, turnContext, turn.owner))
+            call.respondTurnSse(turn.clientRunId, turn.runId, agent.streamResume(turn.runId, turnContext, turn.owner))
         } else {
-            respondTurn(call, turn.clientRunId) { agent.resume(turn.runId, turnContext, turn.owner) }
+            respondTurn(call, turn.clientRunId, turn.runId) { agent.resume(turn.runId, turnContext, turn.owner) }
         }
     }
 
-    /** The request's principal and run, or null after answering 401 without a principal or 400 for an invalid run id. */
-    private suspend fun turnCaller(call: ApplicationCall): TurnCaller? {
+    /** The request's authenticated principal, or null after answering 401 without one (anonymous included) or 500. */
+    private suspend fun callerOf(call: ApplicationCall): Caller? {
         val caller = when (val identified = identify(call, runtime)) {
             is Rejected -> {
                 call.respondError(identified.status, identified.error)
@@ -163,18 +244,48 @@ private class TurnRoutes<C>(
             is Caller -> identified
         }
         if (caller.anonymous) {
-            call.respondError(
-                HttpStatusCode.Unauthorized,
-                errorResponse("unauthorized", "Authentication is required.", retryable = false),
-            )
+            call.respondError(HttpStatusCode.Unauthorized, unauthorized())
             return null
         }
+        return caller
+    }
+
+    private suspend fun principalOf(call: ApplicationCall): String? = callerOf(call)?.principal
+
+    /** The tenant of the request: `kait-ktor` without `tenantOf`; null after answering 401 for none, 500 for a throw. */
+    private suspend fun tenantOf(call: ApplicationCall): String? {
+        val resolve = runtime.tenantOf ?: return TURN_ROUTES_TENANT
+        val tenant = try {
+            resolve(call)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            call.respondError(HttpStatusCode.InternalServerError, internalError())
+            return null
+        }
+        if (tenant.isNullOrBlank()) {
+            call.respondError(HttpStatusCode.Unauthorized, unauthorized())
+            return null
+        }
+        if (tenant.length > 256) {
+            call.respondError(HttpStatusCode.InternalServerError, internalError())
+            return null
+        }
+        return tenant
+    }
+
+    /** The request's owner and run, or null after answering 401 without a principal or tenant, 400 for an invalid run id. */
+    private suspend fun turnCaller(call: ApplicationCall): TurnCaller? {
+        val caller = callerOf(call) ?: return null
+        val tenant = tenantOf(call) ?: return null
         val runId = call.parameters["runId"]
         if (!isValidRunId(runId)) {
             call.respondError(HttpStatusCode.BadRequest, invalidRunId())
             return null
         }
-        return TurnCaller(runId, runIdFor(caller.principal, runId), turnOwnerFor(caller.principal), caller)
+        return TurnCaller(
+            runId, turnRunIdFor(caller.principal, runId, tenant), turnOwnerFor(caller.principal, tenant), caller,
+        )
     }
 
     private suspend fun contextOf(call: ApplicationCall): C? = try {
@@ -186,7 +297,7 @@ private class TurnRoutes<C>(
         null
     }
 
-    private suspend fun respondTurn(call: ApplicationCall, clientRunId: String, run: suspend () -> Turn) {
+    private suspend fun respondTurn(call: ApplicationCall, clientRunId: String, runId: String, run: suspend () -> Turn) {
         val writes = WritesInRequest()
         val turn = try {
             withContext(writes.recorder) { run() }
@@ -196,10 +307,10 @@ private class TurnRoutes<C>(
             val (status, error) = turnHttpError(e, afterWrite = writes.called)
             return call.respondError(status, error)
         }
-        call.respondText(turnJson(clientRunId, turn).toString(), ContentType.Application.Json, HttpStatusCode.OK)
+        call.respondText(turnJson(clientRunId, runId, turn).toString(), ContentType.Application.Json, HttpStatusCode.OK)
     }
 
-    private suspend fun ApplicationCall.respondTurnSse(clientRunId: String, flow: Flow<TurnEvent>) {
+    private suspend fun ApplicationCall.respondTurnSse(clientRunId: String, runId: String, flow: Flow<TurnEvent>) {
         response.header(HttpHeaders.CacheControl, "no-cache")
         response.header("X-Accel-Buffering", "no")
         respondBytesWriter(ContentType.Text.EventStream, HttpStatusCode.OK) {
@@ -210,7 +321,7 @@ private class TurnRoutes<C>(
                 { item ->
                     when (item) {
                         is TurnEvent.Progress -> item.event.toSse(runtime.exposeToolPayloads, eventIds = false)
-                        is Turn -> sseEvent("turn", turnJson(clientRunId, item).toString())
+                        is Turn -> sseEvent("turn", turnJson(clientRunId, runId, item).toString())
                     }
                 },
             ) { chunk ->
@@ -221,18 +332,35 @@ private class TurnRoutes<C>(
     }
 }
 
-private suspend fun ApplicationCall.respondApprovals(clientRunId: String, approvals: List<PendingApproval>) {
+private fun unauthorized(): KaitErrorResponse = errorResponse("unauthorized", "Authentication is required.", retryable = false)
+
+/** The not-found answer of the turn routes, the same for a missing turn, another's turn and a refused approver. */
+private suspend fun ApplicationCall.respondNotFound() {
+    val (status, error) = turnHttpError(ExecutionConflictException("", ExecutionConflictReason.RunNotFound), afterWrite = false)
+    respondError(status, error)
+}
+
+/** [turnHttpError] for the approver routes, where a refused decider is answered as a turn that does not exist. */
+private fun approverHttpError(error: Throwable): Pair<HttpStatusCode, KaitErrorResponse> =
+    if (error is ExecutionConflictException && error.reason == ExecutionConflictReason.ApproverRefused) {
+        turnHttpError(ExecutionConflictException(error.runId, ExecutionConflictReason.RunNotFound), afterWrite = false)
+    } else {
+        turnHttpError(error, afterWrite = false)
+    }
+
+/** The approvals of run [runId]; the owner's answer names the client's [clientRunId], an approver's names no run. */
+private suspend fun ApplicationCall.respondApprovals(clientRunId: String?, runId: String, approvals: List<PendingApproval>) {
     respondText(
         buildJsonObject {
-            put("runId", clientRunId)
-            put("approvals", approvalsJson(approvals))
+            clientRunId?.let { put("runId", it) }
+            put("approvals", approvalsJson(runId, approvals))
         }.toString(),
         ContentType.Application.Json,
         HttpStatusCode.OK,
     )
 }
 
-private fun turnJson(clientRunId: String, turn: Turn): JsonObject = when (turn) {
+private fun turnJson(clientRunId: String, runId: String, turn: Turn): JsonObject = when (turn) {
     is Turn.Completed -> buildJsonObject {
         put("runId", clientRunId)
         put("status", "completed")
@@ -243,11 +371,11 @@ private fun turnJson(clientRunId: String, turn: Turn): JsonObject = when (turn) 
     is Turn.AwaitingApproval -> buildJsonObject {
         put("runId", clientRunId)
         put("status", "awaiting_approval")
-        put("approvals", approvalsJson(turn.approvals))
+        put("approvals", approvalsJson(runId, turn.approvals))
     }
 }
 
-private fun approvalsJson(approvals: List<PendingApproval>): JsonArray = buildJsonArray {
+private fun approvalsJson(runId: String, approvals: List<PendingApproval>): JsonArray = buildJsonArray {
     for (approval in approvals) {
         add(
             buildJsonObject {
@@ -256,6 +384,7 @@ private fun approvalsJson(approvals: List<PendingApproval>): JsonArray = buildJs
                 put("toolName", approval.toolName)
                 put("arguments", approval.arguments)
                 put("expiresAt", approval.expiresAt.toString())
+                put("approvalRef", approvalRef(runId, approval.approvalId))
             },
         )
     }
@@ -305,7 +434,7 @@ private class TurnConflict(val status: HttpStatusCode, val type: String, val mes
 private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when (reason) {
     ExecutionConflictReason.RunNotFound -> TurnConflict(
         HttpStatusCode.NotFound, "not_found",
-        "No turn with this id is visible to you. Start it with POST first.", retryable = false,
+        "No turn with this id is visible to you.", retryable = false,
     )
     ExecutionConflictReason.ApproverRefused -> TurnConflict(
         HttpStatusCode.Forbidden, "approver_refused",

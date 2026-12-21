@@ -1,0 +1,271 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.ktor
+
+import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ApprovalState
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.Usage
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.server.application.install
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+@Serializable
+private data class Payout(val invoice: String, val amount: Int)
+
+private class Clerk(val user: String, val tenant: String)
+
+/** A payout agent whose write needs a manager: the requester may not approve their own payout. */
+private class PayoutDesk {
+    val payouts = CopyOnWriteArrayList<String>()
+    val store = InMemoryExecutionStore()
+    val agent: Agent<Clerk> = createAgent<Clerk> {
+        model = FakeModel { request ->
+            val output = request.messages.filterIsInstance<Message.ToolOutput>().lastOrNull()
+            if (output == null) {
+                ModelResponse(
+                    Message.Assistant(
+                        "",
+                        listOf(ToolCall("call_1", "pay_invoice", buildJsonObject { put("invoice", "inv-7"); put("amount", 420) })),
+                    ),
+                    Usage(1, 1),
+                    FinishReason.ToolCalls,
+                )
+            } else {
+                ModelResponse(Message.Assistant("Result: ${output.text}"), Usage(1, 1), FinishReason.Stop)
+            }
+        }
+        executionStore = store
+        tools {
+            writeTool<Payout>(
+                "pay_invoice",
+                "Pay an invoice",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { payout, clerk -> "payout:${clerk.tenant}:${payout.invoice}" },
+                approval = requireApproval(
+                    principal = { _, clerk -> clerk.user },
+                    tenant = { _, clerk -> clerk.tenant },
+                    domainVersion = { _, _ -> "invoices@1" },
+                    approvers = { approval, by -> by.startsWith("manager-") && by != approval.binding.principal },
+                    expiresIn = 30.minutes,
+                ),
+            ) { payout, _, _ ->
+                payouts += payout.invoice
+                "paid ${payout.invoice}"
+            }
+        }
+    }
+}
+
+private fun ApplicationTestBuilder.payoutApp(desk: PayoutDesk, tenants: Boolean = false) {
+    application {
+        install(Kait) {
+            principalId = { call -> call.request.headers["X-User"] }
+            if (tenants) tenantOf = { call -> call.request.headers["X-Tenant"] }
+            heartbeatInterval = null
+        }
+        routing {
+            kaitTurns(desk.agent, context = { call ->
+                Clerk(call.request.headers["X-User"] ?: "nobody", call.request.headers["X-Tenant"] ?: "kait-ktor")
+            })
+        }
+    }
+}
+
+private suspend fun HttpClient.call(
+    path: String,
+    user: String?,
+    body: String? = null,
+    tenant: String? = null,
+    get: Boolean = false,
+): HttpResponse {
+    val setup: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {
+        user?.let { header("X-User", it) }
+        tenant?.let { header("X-Tenant", it) }
+        if (body != null) {
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+    }
+    return if (get) get(path, setup) else post(path, setup)
+}
+
+private suspend fun HttpResponse.json(): JsonObject = Json.parseToJsonElement(bodyAsText()).jsonObject
+
+private fun JsonObject.text(key: String): String = getValue(key).jsonPrimitive.content
+
+private fun JsonObject.errorType(): String = getValue("error").jsonObject.text("type")
+
+/** The requester starts a payout; returns the reference the application hands to an approver. */
+private suspend fun HttpClient.requestPayout(user: String = "clerk-ann", tenant: String? = null, runId: String = "pay-1"): String {
+    val started = call("/turns/$runId", user, """{"message":"Pay invoice inv-7."}""", tenant)
+    assertEquals(HttpStatusCode.OK, started.status, started.bodyAsText())
+    val pending = started.json().getValue("approvals").jsonArray.single().jsonObject
+    return pending.text("approvalRef")
+}
+
+class TurnApproverRoutesTest {
+    @Test
+    fun `the requester starts, a manager the rule accepts lists and approves, the requester resumes and the write runs once`() = testApplication {
+        val desk = PayoutDesk()
+        payoutApp(desk)
+        val ref = client.requestPayout()
+
+        val listed = client.call("/approvals/$ref", "manager-bob", get = true)
+        assertEquals(HttpStatusCode.OK, listed.status, listed.bodyAsText())
+        val pending = listed.json().getValue("approvals").jsonArray.single().jsonObject
+        assertEquals("pay_invoice", pending.text("toolName"))
+        assertEquals(buildJsonObject { put("invoice", "inv-7"); put("amount", 420) }, pending.getValue("arguments"))
+
+        val approved = client.call("/approvals/$ref/decisions", "manager-bob", """{"approvalId":"${pending.text("approvalId")}","decision":"approve"}""")
+        assertEquals(HttpStatusCode.OK, approved.status, approved.bodyAsText())
+        assertEquals(0, approved.json().getValue("approvals").jsonArray.size)
+        assertEquals(emptyList(), desk.payouts)
+
+        val done = client.call("/turns/pay-1/resume", "clerk-ann").json()
+        assertEquals("completed", done.text("status"))
+        assertEquals("Result: paid inv-7", done.text("text"))
+        assertEquals(listOf("inv-7"), desk.payouts)
+        assertEquals(HttpStatusCode.Conflict, client.call("/turns/pay-1/resume", "clerk-ann").status)
+        assertEquals(listOf("inv-7"), desk.payouts)
+    }
+
+    @Test
+    fun `the requester may not approve under a rule that requires someone else, on either route, and the approval stays pending`() = testApplication {
+        val desk = PayoutDesk()
+        payoutApp(desk)
+        val ref = client.requestPayout()
+        val id = client.call("/turns/pay-1/approvals", "clerk-ann", get = true).json()
+            .getValue("approvals").jsonArray.single().jsonObject.text("approvalId")
+
+        val own = client.call("/turns/pay-1/decisions", "clerk-ann", """{"approvalId":"$id","decision":"approve"}""")
+        val asApprover = client.call("/approvals/$ref/decisions", "clerk-ann", """{"approvalId":"$id","decision":"approve"}""")
+
+        assertEquals(HttpStatusCode.Forbidden, own.status)
+        assertEquals("approver_refused", own.json().errorType())
+        assertEquals(HttpStatusCode.NotFound, asApprover.status)
+        assertEquals(ApprovalState.Pending, desk.store.loadRun(runIdFor("clerk-ann", "pay-1"))!!.approvals.single().state)
+        assertEquals("awaiting_approval", client.call("/turns/pay-1/resume", "clerk-ann").json().text("status"))
+        assertEquals(emptyList(), desk.payouts)
+    }
+
+    @Test
+    fun `an outsider gets the same not-found as for a missing run on both approver routes, and no arguments`() = testApplication {
+        val desk = PayoutDesk()
+        payoutApp(desk)
+        val ref = client.requestPayout()
+        val id = client.call("/approvals/$ref", "manager-bob", get = true).json()
+            .getValue("approvals").jsonArray.single().jsonObject.text("approvalId")
+        val encoder = Base64.getUrlEncoder().withoutPadding()
+        val missingRun = encoder.encodeToString(runIdFor("clerk-ann", "pay-9").toByteArray()) + "." + id
+        val wrongApproval = ref.substringBeforeLast('.') + ".00000000-0000-0000-0000-000000000000"
+        val decision = """{"approvalId":"$id","decision":"approve"}"""
+
+        val refused = listOf(
+            client.call("/approvals/$ref", "mallory", get = true),
+            client.call("/approvals/$ref/decisions", "mallory", decision),
+        )
+        val missing = listOf(
+            client.call("/approvals/$missingRun", "manager-bob", get = true),
+            client.call("/approvals/$missingRun/decisions", "manager-bob", decision),
+            client.call("/approvals/$wrongApproval", "manager-bob", get = true),
+            client.call("/approvals/not-a-reference", "manager-bob", get = true),
+        )
+
+        for (response in refused + missing) {
+            assertEquals(HttpStatusCode.NotFound, response.status)
+            val body = response.bodyAsText()
+            assertEquals("not_found", Json.parseToJsonElement(body).jsonObject.errorType())
+            assertFalse("inv-7" in body, body)
+        }
+        assertEquals(1, (refused + missing).map { it.bodyAsText() }.distinct().size)
+        assertEquals(ApprovalState.Pending, desk.store.loadRun(runIdFor("clerk-ann", "pay-1"))!!.approvals.single().state)
+        assertEquals(HttpStatusCode.Unauthorized, client.call("/approvals/$ref", null, get = true).status)
+    }
+
+    @Test
+    fun `an approver's same decision twice counts once and a contrary one is a conflict`() = testApplication {
+        val desk = PayoutDesk()
+        payoutApp(desk)
+        val ref = client.requestPayout()
+        val id = client.call("/approvals/$ref", "manager-bob", get = true).json()
+            .getValue("approvals").jsonArray.single().jsonObject.text("approvalId")
+
+        val first = client.call("/approvals/$ref/decisions", "manager-bob", """{"approvalId":"$id","decision":"approve"}""")
+        val again = client.call("/approvals/$ref/decisions", "manager-bob", """{"approvalId":"$id","decision":"approve"}""")
+        val contrary = client.call("/approvals/$ref/decisions", "manager-eve", """{"approvalId":"$id","decision":"reject","message":"No"}""")
+
+        assertEquals(HttpStatusCode.OK, first.status)
+        assertEquals(HttpStatusCode.OK, again.status)
+        assertEquals(HttpStatusCode.Conflict, contrary.status)
+        assertEquals("approval_decided", contrary.json().errorType())
+        assertEquals("manager-bob", desk.store.loadRun(runIdFor("clerk-ann", "pay-1"))!!.approvals.single().decidedBy)
+        client.call("/turns/pay-1/resume", "clerk-ann")
+        assertEquals(listOf("inv-7"), desk.payouts)
+    }
+
+    @Test
+    fun `with tenantOf two tenants with the same principal id never reach each other's turn`() = testApplication {
+        val desk = PayoutDesk()
+        payoutApp(desk, tenants = true)
+        client.requestPayout(user = "ann", tenant = "acme")
+
+        val foreign = listOf(
+            client.call("/turns/pay-1/approvals", "ann", tenant = "globex", get = true),
+            client.call("/turns/pay-1/decisions", "ann", """{"approvalId":"x","decision":"approve"}""", tenant = "globex"),
+            client.call("/turns/pay-1/resume", "ann", tenant = "globex"),
+        )
+        for (response in foreign) {
+            assertEquals(HttpStatusCode.NotFound, response.status)
+            assertEquals("not_found", response.json().errorType())
+        }
+        val own = client.call("/turns/pay-1", "ann", """{"message":"Pay invoice inv-7."}""", tenant = "globex")
+        assertEquals(HttpStatusCode.OK, own.status, own.bodyAsText())
+        assertEquals("awaiting_approval", own.json().text("status"))
+
+        val acme = desk.store.loadRun(turnRunIdFor("ann", "pay-1", tenant = "acme"))
+        val globex = desk.store.loadRun(turnRunIdFor("ann", "pay-1", tenant = "globex"))
+        assertNotNull(acme)
+        assertNotNull(globex)
+        assertEquals(1, desk.agent.pendingApprovals(turnRunIdFor("ann", "pay-1", tenant = "acme"), turnOwnerFor("ann", tenant = "acme")).size)
+        assertEquals("acme", acme.approvals.single().binding.tenant)
+        assertEquals("globex", globex.approvals.single().binding.tenant)
+        assertTrue(turnRunIdFor("ann", "pay-1", tenant = "acme") != turnRunIdFor("ann", "pay-1", tenant = "globex"))
+        assertEquals(HttpStatusCode.Unauthorized, client.call("/turns/pay-2", "ann", """{"message":"Pay."}""").status)
+    }
+}

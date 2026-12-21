@@ -110,7 +110,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `externalTool`/`addAll`), the conversation/execution stores and
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
-  `runIdFor`/`kaitTurns`/`turnOwnerFor`), and the MCP adapter. Do not add new
+  `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), and the MCP adapter. Do not add new
   public API without explicit visibility and return types.
 - A public type that may gain fields is a plain class, not a data
   class: value `equals`, `hashCode` and `toString`, a constructor with

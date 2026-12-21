@@ -226,43 +226,57 @@ recorded.
 ## Over HTTP with kait-ktor
 
 The experimental `kaitTurns(agent, context = { call -> ... }, path =
-"/turns")` registers, inside your `authenticate { }` block:
+"/turns", approvalsPath = "/approvals")` registers, inside your
+`authenticate { }` block:
 
-| Route | Does |
-|---|---|
-| `POST /turns/{runId}` | `start` with a chat body `{"message", "conversationId"?}`; answers the turn as JSON |
-| `POST /turns/{runId}/stream` | `streamTurn`; the run's SSE events, then one `turn` event |
-| `GET /turns/{runId}/approvals` | `pendingApprovals`: the approvals still waiting, with arguments |
-| `POST /turns/{runId}/decisions` | `decide` with `{"approvalId", "decision": "approve"}` or `{"approvalId", "decision": "reject", "message"}`; runs nothing |
-| `POST /turns/{runId}/resume` | `resume`; answers the turn as JSON |
-| `POST /turns/{runId}/resume/stream` | `streamResume`; SSE as above |
+| Route | Who may call it | Does |
+|---|---|---|
+| `POST /turns/{runId}` | any principal; it becomes the owner | `start` with a chat body `{"message", "conversationId"?}`; answers the turn as JSON |
+| `POST /turns/{runId}/stream` | as above | `streamTurn`; the run's SSE events, then one `turn` event |
+| `GET /turns/{runId}/approvals` | the owner | `pendingApprovals`: the approvals still waiting, with arguments |
+| `POST /turns/{runId}/decisions` | the owner, if the approver rule accepts them | `decide` with `{"approvalId", "decision": "approve"}` or `{"approvalId", "decision": "reject", "message"}`; runs nothing |
+| `POST /turns/{runId}/resume` | the owner | `resume`; answers the turn as JSON |
+| `POST /turns/{runId}/resume/stream` | the owner | `streamResume`; SSE as above |
+| `GET /approvals/{approvalRef}` | any principal the approver rule accepts | `pendingApprovalsFor`: the waiting approvals the rule accepts that principal for, with arguments |
+| `POST /approvals/{approvalRef}/decisions` | as above | `decideAsApprover`, same body as the owner's; runs nothing |
 
 A turn answers `{"runId", "status": "awaiting_approval", "approvals":
-[{"approvalId", "toolCallId", "toolName", "arguments", "expiresAt"}]}`
-or `{"runId", "status": "completed", "text", "finishReason",
-"usage"}`.
+[{"approvalId", "toolCallId", "toolName", "arguments", "expiresAt",
+"approvalRef"}]}` or `{"runId", "status": "completed", "text",
+"finishReason", "usage"}`.
 
-Identity comes only from the plugin's `principalId`, never from the
-request body: the turn's owner is `turnOwnerFor(principal)` and the
-decider of every decision is the principal itself (a `by` field in the
-body is ignored). A request without a principal is 401, also when
-`allowAnonymous` is set. The run id is namespaced under the principal
-as `runIdFor(principal, runId)` does, and the agent checks the owner
-again, so another principal's turn answers 404 `not_found` with the
-same body as a turn that does not exist.
+Identity comes only from the plugin's `principalId`, and the tenant
+from its experimental `tenantOf`, never from the request body: the
+owner is `turnOwnerFor(principal, tenant)` and the decider of every
+decision is the principal itself (a `by` field in the body is
+ignored). Without `tenantOf` every turn has the tenant `kait-ktor`;
+with it, a request whose tenant resolves to nothing is 401. A request
+without a principal is 401, also when `allowAnonymous` is set. The run
+id is namespaced under the tenant and principal as
+`turnRunIdFor(principal, runId, tenant)` does, and the agent checks
+the owner again, so another principal's turn, or the same principal
+id's in another tenant, answers 404 `not_found` with the same body as
+a turn that does not exist.
 
-So only the owner reaches a turn through these routes, and the
-arguments of its pending approvals are returned to the owner only.
-The owner is also the decider: the tool's `approvers` rule decides
-whether the owner may approve its own call (a rule such as `{ approval,
-by -> by == approval.binding.principal }` lets the user confirm what
-the agent proposes), and a decider it refuses gets 403
-`approver_refused` with nothing recorded. An approver who is not the
-owner, such as a manager, has no route here: write your own, authorise
-it as your application does, and call `agent.pendingApprovals` and
-`agent.decide` with `runIdFor` and `turnOwnerFor` of the turn's owner.
-Failures map as [Ktor errors](ktor-errors.md#turn-routes) lists;
-`examples/approval-ktor-postgres` is a runnable service.
+The person who decides need not be the owner. Each pending approval
+carries an `approvalRef`, which names the turn's store run id and that
+approval's id; the application hands it to whoever should decide, such
+as a manager, who calls the `/approvals` routes with it. The approval
+id is random, so a caller cannot reach a turn by guessing an owner and
+a run id. On those routes the tool's `approvers` rule is the only
+check: a principal it refuses gets the same 404 as for a reference
+that names no turn and never sees arguments, and a principal it
+accepts sees the pending approvals it may decide, with arguments.
+Without a rule, anyone holding the reference may see and decide. The
+owner keeps the listing and the resume; whether the owner may decide
+is the rule's answer too, and an owner it refuses gets 403
+`approver_refused` on the owner's route. The rule receives the
+principal only, not its tenant: a rule that must keep tenants apart
+compares the approval's `binding.tenant` with what it knows of the
+decider, for example a tenant-qualified principal id. Failures map as
+[Ktor errors](ktor-errors.md#turn-routes) lists;
+`examples/approval-ktor-postgres` is a runnable service with a
+requester and an approver.
 
 ## What is stored
 
@@ -393,8 +407,6 @@ finished in the execution store after `afterAgent` returned, as
 - The model reads a rejection as the call's result, which names who
   denied it (`by`) before the rejection's message: use ids for `by`
   that may reach the model provider.
-- The `kait-ktor` turn routes serve the turn's owner only; a route for
-  an approver who is not the owner is the application's own.
 - Not yet: a flag in the agent manifest for the tools that need
   a person; a nested agent (an agent called from a tool) pausing the
   turn that called it, whose own `invoke` refuses such a tool with

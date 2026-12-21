@@ -1189,7 +1189,7 @@ hash types, the in-memory and JDBC store implementations,
 `ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the run
 registry (`RunRegistry` and its conflict, gap, and cancellation
 exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
-`kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`); and the MCP adapter
+`kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); and the MCP adapter
 (`mcpTools`, `Server.kaitTools`).
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.

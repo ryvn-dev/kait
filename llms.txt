@@ -309,10 +309,14 @@ Experimental `kaitTurns(agent, context = { call -> ctx })` serves turns
 that pause for a person: `POST /turns/{runId}` (+ `/stream`), `GET
 /turns/{runId}/approvals`, `POST /turns/{runId}/decisions` (`{"approvalId",
 "decision":"approve"|"reject","message"}`), `POST /turns/{runId}/resume`
-(+ `/stream`). Owner (`turnOwnerFor(principal)`) and decider come from
-`principalId` only, never the body; no principal -> 401 even with
-allowAnonymous; another principal's turn -> 404 like a missing one;
-arguments go to the owner only. See docs/approval-in-the-loop.md.
+(+ `/stream`) for the owner; `GET /approvals/{approvalRef}` and `POST
+/approvals/{approvalRef}/decisions` for an approver, addressed by the
+`approvalRef` each pending approval carries, with the tool's approver
+rule as the only check (refused -> the same 404 as a missing turn, no
+arguments). Owner (`turnOwnerFor(principal, tenant)`) and decider come
+from `principalId` and experimental `tenantOf` only, never the body;
+no principal -> 401 even with allowAnonymous; another principal's or
+tenant's turn -> 404 like a missing one. See docs/approval-in-the-loop.md.
 Experimental opt-in (`@OptIn(ExperimentalKaitApi::class)`, may change
 before 1.0): the runtime seam (AgentSpec/AgentRuntime/KaitRuntime,
 subclassing Agent), maxReasks/streamOnlyAcceptedText/clock, reask,
@@ -326,7 +330,7 @@ ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
 ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), the
 conversation/execution stores and their types and implementations,
 the run registry, the Ktor helpers (conversationIdFor/writeAgentSse/
-kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor), and the MCP adapter. Library modules
+kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor/turnRunIdFor/tenantOf), and the MCP adapter. Library modules
 compile with explicitApi(); everything else is the stable surface.
 
 ## Roadmap status

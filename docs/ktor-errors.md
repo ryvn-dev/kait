@@ -99,8 +99,14 @@ write's result once recorded, or `unknown_outcome` once the lease
 ended. After a write ran in the same request, it is not retryable
 either, as every row above. The turn routes answer 401
 `unauthorized` without a principal, even when `allowAnonymous` is
-set, and 400 `bad_request` for an invalid run id, chat request or
-decision body.
+set, or, with the plugin's `tenantOf`, without a tenant, and 400
+`bad_request` for an invalid run id, chat request or decision body.
+
+On the approver routes (`/approvals/{approvalRef}`), `ApproverRefused`
+answers as `RunNotFound` does, 404 `not_found` with the same body, and
+so does a reference that names no turn or no approval of it: a
+principal the approver rule refuses cannot tell a turn it may not see
+from one that does not exist. Every other row applies as above.
 
 ## Run routes
 

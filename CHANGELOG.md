@@ -106,21 +106,26 @@ pre-release: the API may change in any 0.x version.
   only check, the turn is addressed by its run id and one of its
   approval ids, and a missing run, a missing approval and a refused
   decider are the same `RunNotFound`, with nothing recorded.
-- Experimental `kaitTurns(agent, context, path = "/turns")` in
-  `kait-ktor`: `POST /turns/{runId}` and `/turns/{runId}/stream` start
-  a turn, `GET /turns/{runId}/approvals` lists its pending approvals,
-  `POST /turns/{runId}/decisions` records one decision, and `POST
+- Experimental `kaitTurns(agent, context, path = "/turns",
+  approvalsPath = "/approvals")` in `kait-ktor`. For the owner: `POST
+  /turns/{runId}` and `/turns/{runId}/stream` start a turn, `GET
+  /turns/{runId}/approvals` lists its pending approvals, `POST
+  /turns/{runId}/decisions` records one decision, and `POST
   /turns/{runId}/resume` and `/turns/{runId}/resume/stream` continue
-  it. The owner, `turnOwnerFor(principal)`, and the decider come only
-  from the plugin's `principalId`; a request without one is 401 even
-  with `allowAnonymous`. Run ids are namespaced under the principal,
-  so another principal's turn is 404 with the same body as a missing
-  one, and approval arguments are returned to the owner only.
-  Conflicts map by reason (404 `not_found`, 403 `approver_refused`,
-  409 `run_finished`, `approval_expired`, `approval_decided`,
-  `step_running`, `unknown_outcome`). `kaitHttpError` now maps
-  KAIT-E139, a decision for an approval the run does not have, to 404
-  `approval_not_found` instead of 500 `configuration_error`.
+  it. For an approver, any authenticated principal: `GET
+  /approvals/{approvalRef}` and `POST /approvals/{approvalRef}/decisions`,
+  addressed by the `approvalRef` each pending approval carries; a
+  principal the approver rule refuses gets the same 404 as for a
+  missing turn and never sees arguments. The owner,
+  `turnOwnerFor(principal, tenant)`, and every decider come only from
+  the plugin's `principalId` and the new experimental `tenantOf`
+  (default: the fixed tenant `kait-ktor`); a request without them is
+  401 even with `allowAnonymous`. Owner run ids are namespaced under
+  tenant and principal (`turnRunIdFor`), so another principal's or
+  tenant's turn is 404 with the same body as a missing one. Conflicts
+  map by reason (404 `not_found`, 403 `approver_refused` on the
+  owner's route, 409 `run_finished`, `approval_expired`,
+  `approval_decided`, `step_running`, `unknown_outcome`).
 - Example `examples/approval-ktor-postgres`: a Ktor service with one
   read tool and one write tool that needs approval, served by
   `kaitTurns` over `JdbcExecutionStore` (SQLite by default,
@@ -244,6 +249,10 @@ pre-release: the API may change in any 0.x version.
   `ApprovalExpired` and the tool does not run.
 
 ### Changed
+
+- Experimental `kaitHttpError` maps KAIT-E139, a decision for an
+  approval the run does not have, to 404 `approval_not_found` instead
+  of 500 `configuration_error`.
 
 - Experimental `Tool.admit` no longer admits a tool declared with
   `requireApproval`: it returns the new `ToolAdmission.NeedsApproval`,

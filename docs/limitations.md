@@ -158,10 +158,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   the step calls a tool that needs a person, every read of the step
   runs before any of its writes; there is no structured-output form of
   `start`. A rejection's result, which the model reads, names who
-  denied the call (`by`). The experimental `kaitTurns` routes serve a
-  turn to its owner only, who is also the decider: an approver other
-  than the owner needs the application's own route over
-  `pendingApprovals` and `decide` (`TurnRoutesTest`). Not yet: a
+  denied the call (`by`). On the experimental `kaitTurns` approver
+  routes the approver rule is the only check, and it receives the
+  decider's principal without its tenant: with `tenantOf`, a rule that
+  must keep tenants apart has to tell them apart from the principal id
+  and the approval's `binding.tenant` (`TurnApproverRoutesTest`). Not yet: a
   manifest flag for tools that need a person, a nested agent pausing
   the turn that called it, and resuming a turn whose call failed to
   completion. An approval
