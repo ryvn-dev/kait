@@ -58,7 +58,9 @@ public enum class OpenAiApi {
 
 /**
  * OpenAI-compatible model at [baseUrl] (API root; the endpoint path is appended); a null or blank [apiKey] sends no
- * Authorization header, and [configureClient] applies only when [httpClient] is null. Each top-level [extraBody] field
+ * Authorization header, and with a key a plain `http` [baseUrl] to a host other than this machine throws
+ * KaitConfigurationException (KAIT-E224), since the key would go unencrypted. [configureClient] applies only when
+ * [httpClient] is null. Each top-level [extraBody] field
  * replaces the whole field Kait sets by default, never merging into it: `temperature`, `tool_choice`,
  * `reasoning_effort` or `reasoning`, `store`, and on a stream `stream_options`, whose `include_usage` is how streamed
  * usage reaches budgets. `model`, `stream` and `messages` or `input` are always Kait's; `instructions`, `tools` and the
@@ -93,8 +95,9 @@ public fun openAi(
  * OpenAI [ChatModel] that [openAi] returns, for OpenAI and OpenAI-compatible endpoints; Kotlin names spell the
  * provider `OpenAi`. [api] is which OpenAI HTTP API it speaks, and [providerKind] is always `openai`. The other
  * settings (key, model name, base URL, reasoning effort, strictness, extra body) are constructor arguments, not
- * properties, so the API key can never be read back from the instance. One instance may serve concurrent calls; call
- * [close] once in-flight calls finish.
+ * properties, so the API key can never be read back from the instance. As [openAi], it refuses an API key over plain
+ * `http` to another host (KAIT-E224). One instance may serve concurrent calls; call [close] once in-flight calls
+ * finish.
  */
 public class OpenAiChatModel(
     private val apiKey: String?,
@@ -108,6 +111,10 @@ public class OpenAiChatModel(
     httpClient: HttpClient? = null,
     configureClient: HttpClientConfig<*>.() -> Unit = {},
 ) : ChatModel {
+
+    init {
+        requireKeySentOverTls(apiKey, baseUrl)
+    }
 
     /** Provider kind reported in the agent manifest; always `openai`. */
     override val providerKind: String = "openai"

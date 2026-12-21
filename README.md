@@ -316,6 +316,9 @@ tell). Responses requests send `store = false` by default; Kait owns
 the history. `baseUrl` is the API root including its version path,
 such as `http://localhost:11434/v1` for Ollama (default
 `https://api.openai.com/v1`); Kait appends `/chat/completions` or `/responses`.
+With an `apiKey`, plain `http` is accepted only to this machine
+(`localhost` or a loopback address); elsewhere use `https`
+(`KAIT-E224`).
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin

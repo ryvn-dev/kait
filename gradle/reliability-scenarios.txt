@@ -198,3 +198,4 @@ class dev.ryvn.kait.ktor.TenantScopingTest = matched only
 class dev.ryvn.kait.ktor.ErrorCorrelationTest = matched only
 class dev.ryvn.kait.RejectionTextTest = matched only
 class dev.ryvn.kait.openai.ToolArgumentLimitsTest = matched only
+class dev.ryvn.kait.openai.BaseUrlTransportTest = matched only

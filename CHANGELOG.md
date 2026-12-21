@@ -244,6 +244,12 @@ and in the entries under Changed marked stable API behaviour.
 
 ### Changed
 
+- `openAi(...)` and `OpenAiChatModel` with an `apiKey` refuse a plain
+  `http` `baseUrl` to a host other than this machine with
+  `KaitConfigurationException` `KAIT-E224` at construction (stable API
+  behaviour), since the key would be sent unencrypted. `localhost` and
+  loopback addresses stay accepted, and so does any `http` URL
+  without a key.
 - The Ktor plugin's `tenantOf` now applies to every built-in route:
   with it set, `kaitAgent`, `kaitRuns` and `kaitTurns` namespace each
   conversation id and run id under the tenant and the principal, so
