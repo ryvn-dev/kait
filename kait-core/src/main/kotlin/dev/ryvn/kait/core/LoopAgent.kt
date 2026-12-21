@@ -659,7 +659,7 @@ internal class LoopAgent<C>(
             countModelCalls()
             val totals = tokens.get()
             return TurnCheckpoint.Tools(
-                conversationId, loadedVersion, messages.toList(),
+                conversationId, conversationId?.let { historyMode(checkpointer) }, loadedVersion, messages.toList(),
                 discarded.map { gone -> messages.indexOfFirst { it === gone } }.filter { it >= 0 },
                 historySize, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(), calls, visible,
                 results, calls.map { declarationOf(toolsByName[it.name]) }, bindings,
@@ -987,13 +987,19 @@ internal class LoopAgent<C>(
                 try {
                     val store = versionedStore
                     if (store != null) {
-                        store.save(conversationId, committedResult.messages, loadedVersion!!)
+                        val expected = loadedVersion ?: throw changedSetup(
+                            run?.runId ?: "",
+                            "its conversation '$conversationId' has no loaded version for its compare-and-set checkpointer",
+                        )
+                        store.save(conversationId, committedResult.messages, expected)
                     } else {
                         checkpointer.save(conversationId, committedResult.messages)
                     }
                 } catch (e: CancellationException) {
                     commitFailure = e
                 } catch (e: ConversationVersionConflictException) {
+                    commitFailure = e
+                } catch (e: KaitConfigurationException) {
                     commitFailure = e
                 } catch (e: Exception) {
                     commitFailure = CheckpointException(
@@ -1317,6 +1323,7 @@ internal class LoopAgent<C>(
         durable.version = stored.run.version
         val checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
         requireSameTools(runId, checkpoint)
+        requireSameHistory(runId, checkpoint)
         requireSettledBindings(runId, checkpoint, context, stored)
         val rejections = decide(store, runId, decisions.toList())
         val turn = TurnSession(durable, checkpoint, rejections)
@@ -1418,6 +1425,28 @@ internal class LoopAgent<C>(
                 )
             }
         }
+    }
+
+    /**
+     * KAIT-E221 unless this agent saves the paused turn's conversation as the agent that paused it did, and, under
+     * compare-and-set, ConversationVersionConflictException (KAIT-E124) when the conversation moved on since the turn
+     * loaded it: the turn could not save its history, so nothing is recorded and no tool runs.
+     */
+    private suspend fun requireSameHistory(runId: String, checkpoint: TurnCheckpoint) {
+        val conversationId = (checkpoint as? TurnCheckpoint.Tools)?.conversationId ?: return
+        val mode = historyMode(checkpointer)
+        if (mode != checkpoint.conversationMode) {
+            throw changedSetup(
+                runId,
+                "its conversation '$conversationId' was loaded with a ${checkpoint.conversationMode ?: "missing"} " +
+                    "checkpointer, and this agent's checkpointer is ${mode ?: "missing"}",
+            )
+        }
+        val versioned = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store ?: return
+        val expected = checkpoint.conversationVersion
+            ?: throw changedSetup(runId, "its conversation '$conversationId' was kept without the version a compare-and-set checkpointer needs")
+        val actual = versioned.load(conversationId).version
+        if (actual != expected) throw ConversationVersionConflictException(conversationId, expected, actual)
     }
 
     /**

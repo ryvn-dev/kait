@@ -3,6 +3,8 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.CheckpointVersioning
+import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
@@ -46,6 +48,8 @@ internal sealed interface TurnCheckpoint {
 
     class Tools(
         val conversationId: String?,
+        /** [historyMode] of the checkpointer the turn loaded its history with; null without a conversation. */
+        val conversationMode: String?,
         val conversationVersion: Long?,
         val messages: List<Message>,
         val discarded: List<Int>,
@@ -86,6 +90,7 @@ internal sealed interface TurnCheckpoint {
                 is Tools -> {
                     put("phase", "tools")
                     put("conversationId", checkpoint.conversationId)
+                    put("conversationMode", checkpoint.conversationMode)
                     put("conversationVersion", checkpoint.conversationVersion)
                     put("messages", Json.encodeToJsonElement(messageList, checkpoint.messages))
                     put("discarded", buildJsonArray { checkpoint.discarded.forEach { add(JsonPrimitive(it)) } })
@@ -144,6 +149,7 @@ internal sealed interface TurnCheckpoint {
                 "started" -> Started(text("message") ?: "", text("conversationId"))
                 "tools" -> Tools(
                     conversationId = text("conversationId"),
+                    conversationMode = text("conversationMode"),
                     conversationVersion = (fields["conversationVersion"] as? JsonPrimitive)?.longOrNull,
                     messages = Json.decodeFromJsonElement(messageList, fields.getValue("messages")),
                     discarded = fields["discarded"]?.jsonArray.orEmpty().map { (it as JsonPrimitive).intOrNull ?: -1 },
@@ -242,6 +248,16 @@ internal fun declarationOf(tool: Tool?): String? = tool?.let {
             put("needsPerson", it.approval != null)
         },
     )
+}
+
+/**
+ * How [checkpointer] saves a conversation: `compareAndSet` against the version a turn loaded, `lastWriterWins`, or
+ * null without a checkpointer. A turn resumes only under the mode it loaded its history with.
+ */
+internal fun historyMode(checkpointer: Checkpointer?): String? = when (checkpointer?.versioning) {
+    null -> null
+    is CheckpointVersioning.CompareAndSet -> "compareAndSet"
+    CheckpointVersioning.LastWriterWins -> "lastWriterWins"
 }
 
 /** KAIT-E221: the agent resuming run [runId] is not set up as the one that paused it, as [what] says; nothing ran. */

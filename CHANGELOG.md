@@ -45,8 +45,12 @@ pre-release: the API may change in any 0.x version.
   step never pauses again once a write of it ran. `resume` checks all
   its decisions before it records any, and recording them never
   writes the run's state, so a refused decider changes nothing and a
-  process running the turn's writes is not disturbed. See
-  docs/approval-in-the-loop.md.
+  process running the turn's writes is not disturbed. A turn with a
+  conversation resumes only under the kind of checkpointer it started
+  with (KAIT-E221) and, under compare-and-set, only while the
+  conversation is at the version it loaded: otherwise `resume` throws
+  `ConversationVersionConflictException` (KAIT-E124) before any tool
+  runs. See docs/approval-in-the-loop.md.
 - Experimental approver rules: `ExecutionStore.decideApproval(...,
   approvers)` asks the application's rule, a function of the pending
   approval and the decider's principal, before it decides, and a
