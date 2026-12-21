@@ -71,8 +71,8 @@ public class ChatResponse internal constructor(
             "eventId=$eventId, sequence=$sequence, schemaVersion=$schemaVersion)"
 }
 
-@Serializable
 /** Structured error detail inside [KaitErrorResponse]. */
+@Serializable
 public class KaitError internal constructor(
     /** Machine-readable error category, e.g. `rate_limited` or `unauthorized`. */
     public val type: String,
@@ -120,8 +120,8 @@ public class KaitErrorResponse internal constructor(
     override fun toString(): String = "KaitErrorResponse(error=$error)"
 }
 
-@Serializable
 /** Payload of the SSE `token` event: one streamed text chunk. */
+@Serializable
 public class ChatTokenEvent internal constructor(
     /** Streamed text chunk to append to the answer so far. */
     public val text: String,
@@ -149,8 +149,8 @@ public class ChatTokenEvent internal constructor(
             "sequence=$sequence, schemaVersion=$schemaVersion)"
 }
 
-@Serializable
 /** Payload of the SSE `tool_started` event. */
+@Serializable
 public class ChatToolStartedEvent internal constructor(
     /** Provider-assigned id of the tool call. */
     public val id: String,
@@ -184,8 +184,8 @@ public class ChatToolStartedEvent internal constructor(
             "eventId=$eventId, sequence=$sequence, schemaVersion=$schemaVersion)"
 }
 
-@Serializable
 /** Payload of the SSE `tool_finished` event. */
+@Serializable
 public class ChatToolFinishedEvent internal constructor(
     /** Provider-assigned id of the tool call. */
     public val id: String,

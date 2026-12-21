@@ -57,8 +57,8 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
-@OptIn(ExperimentalKaitApi::class)
 /** Runs a scope's block between the agent's beforeAgent and afterAgent hooks; a child scope runs its own. */
+@OptIn(ExperimentalKaitApi::class)
 internal interface ScopeHooks {
     suspend fun <T> run(block: suspend () -> T): T
 }
@@ -433,7 +433,6 @@ internal class DurableRunState(
         return stored
     }
 }
-
 
 /** Remembers which call each operation id of one run scope named, so one id never covers two different calls. */
 internal class OperationIds {
