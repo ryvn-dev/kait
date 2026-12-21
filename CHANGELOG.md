@@ -100,6 +100,12 @@ pre-release: the API may change in any 0.x version.
   process, and that record moves the run's version. Both answer a
   missing run and another owner's run with the same `RunNotFound`.
   A custom `Agent` that does not implement them throws KAIT-E219.
+- Experimental `Agent.pendingApprovalsFor(runId, approvalId,
+  approver)` and `Agent.decideAsApprover(runId, decisions)`, for a
+  person who is not the turn's owner: the tool's approver rule is the
+  only check, the turn is addressed by its run id and one of its
+  approval ids, and a missing run, a missing approval and a refused
+  decider are the same `RunNotFound`, with nothing recorded.
 - Experimental `kaitTurns(agent, context, path = "/turns")` in
   `kait-ktor`: `POST /turns/{runId}` and `/turns/{runId}/stream` start
   a turn, `GET /turns/{runId}/approvals` lists its pending approvals,

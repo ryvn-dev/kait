@@ -1422,25 +1422,82 @@ internal class LoopAgent<C>(
 
     @ExperimentalKaitApi
     override suspend fun decide(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): List<PendingApproval> {
-        val (store, stored) = ownedRun(runId, owner, "decide")
-        decide(store, runId, decisions.toList())
+        val (store, _) = ownedRun(runId, owner, "decide")
+        return stillPending(runId, store, recordDecisions(store, runId, decisions.toList()))
+    }
+
+    @ExperimentalKaitApi
+    override suspend fun pendingApprovalsFor(runId: String, approvalId: String, approver: String): List<PendingApproval> {
+        val (store, stored) = visibleRun(runId, listOf(approvalId), approver, "pendingApprovalsFor")
+        return stillPending(runId, store, stored).filter { accepted(stored, it.approvalId, approver) }
+    }
+
+    @ExperimentalKaitApi
+    override suspend fun decideAsApprover(runId: String, vararg decisions: ApprovalDecision): List<PendingApproval> {
+        require(decisions.isNotEmpty()) { "decideAsApprover needs at least one decision." }
+        val approver = decisions.first().decidedBy
+        require(decisions.all { it.decidedBy == approver }) {
+            "decideAsApprover records the decisions of one decider; pass the decisions of each decider in its own call."
+        }
+        val (store, _) = visibleRun(runId, decisions.map { it.approvalId }, approver, "decideAsApprover")
+        val after = recordDecisions(store, runId, decisions.toList())
+        return stillPending(runId, store, after).filter { accepted(after, it.approvalId, approver) }
+    }
+
+    /**
+     * The turn [runId] as an approver who is not its owner may see it: only when each of [approvalIds] is an approval of
+     * the run that its tool's approver rule accepts [approver] for. A missing run, a missing approval and a refusal are
+     * the same `RunNotFound`, before anything else is read, so a caller the rule refuses learns nothing; a finished run
+     * is `RunFinished` after that check.
+     */
+    private suspend fun visibleRun(
+        runId: String,
+        approvalIds: List<String>,
+        approver: String,
+        call: String,
+    ): Pair<ExecutionStore, StoredRun> {
+        require(runId.isNotBlank()) { "$call needs the run id of the turn the approval belongs to." }
+        require(approver.isNotBlank()) { "$call needs the principal of the person deciding, such as their user id." }
+        val store = executionStore ?: throw noTurnStore(call)
+        val stored = store.loadRun(runId)
+        if (stored == null || TurnCheckpoint.ownerOf(stored.run.state) == null ||
+            approvalIds.isEmpty() || !approvalIds.all { accepted(stored, it, approver) }
+        ) {
+            throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+        }
+        if (stored.run.status == RunStatus.Finished) {
+            throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, actualVersion = stored.run.version)
+        }
+        return store to stored
+    }
+
+    /** True when [approvalId] is an approval of [stored] whose tool's approver rule accepts [approver]. */
+    private suspend fun accepted(stored: StoredRun, approvalId: String, approver: String): Boolean {
+        val approval = stored.approvals.firstOrNull { it.approvalId == approvalId } ?: return false
+        val rule = toolsByName[approval.binding.toolName]?.approval ?: return false
+        return rule.accepts(approval, approver)
+    }
+
+    /**
+     * Records [decisions] for run [runId] with [decide]'s checks, then records each rejection's denial at once, and
+     * returns the run as stored after.
+     */
+    private suspend fun recordDecisions(store: ExecutionStore, runId: String, decisions: List<ApprovalDecision>): StoredRun {
+        decide(store, runId, decisions)
         // A rejection's message lives only in the memory of the call that got it, so its result is recorded now, as
         // the resumed turn would record it: a later resume, in any process, reads it back and runs nothing for it.
-        var version = stored.run.version
         for (decision in decisions) {
             if (decision.approved) continue
             val approval = store.loadApproval(runId, decision.approvalId) ?: continue
             if (approval.state != ApprovalState.Denied || approval.decidedBy != decision.decidedBy) continue
             val current = store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
             if (current.stepRecord(approval.binding.step) != null) continue
-            version = current.run.version
-            version = store.failStep(
+            store.failStep(
                 runId, approval.binding.step,
-                rejectedPayload(denialText(approval.approvalId, decision.decidedBy, decision.message)), version,
+                rejectedPayload(denialText(approval.approvalId, decision.decidedBy, decision.message)), current.run.version,
             )
         }
-        val after = store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
-        return stillPending(runId, store, after)
+        return store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
     }
 
     /**

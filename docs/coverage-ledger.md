@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 90 |
 
-Sections B, C and D share `kait-core/src/test` (807 tests)
+Sections B, C and D share `kait-core/src/test` (812 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 62 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1639 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1644 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -236,7 +236,13 @@ behaviour coverage, not scenario closure.
   fresh agent instance's `resume` gives it to the model, refuses a
   decider the rule refuses with nothing recorded, and both answer
   another owner's run and a missing one with `RunNotFound` and a
-  finished one with `RunFinished` (`TurnDecisionTest`); `streamTurn`
+  finished one with `RunFinished` (`TurnDecisionTest`); an approver
+  the rule accepts lists a pending approval with its arguments and
+  decides it without being the owner, the owner's resume then runs the
+  write once, a refused principal, a missing run and an unknown
+  approval id are the same `RunNotFound` with nothing recorded, the
+  same decision twice counts once and a contrary one is
+  `ApprovalDecided` (`TurnApproverTest`); `streamTurn`
   ends with the same turn, `invoke` and `stream` refuse such a step
   with KAIT-E135 before any of its tools runs, and `Tool.admit`,
   `ManagedTool.call` and `asUnmanagedPort` never run such a tool:

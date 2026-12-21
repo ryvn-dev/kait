@@ -4,6 +4,7 @@ public abstract class dev/ryvn/kait/Agent {
 	protected final fun awaitingApproval (Ljava/lang/String;Ljava/util/List;)Ldev/ryvn/kait/Turn$AwaitingApproval;
 	protected final fun completedTurn (Ldev/ryvn/kait/AgentResult;)Ldev/ryvn/kait/Turn$Completed;
 	public fun decide (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun decideAsApprover (Ljava/lang/String;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -12,6 +13,7 @@ public abstract class dev/ryvn/kait/Agent {
 	public final fun manifestJson ()Ljava/lang/String;
 	protected final fun pendingApproval (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;)Ldev/ryvn/kait/PendingApproval;
 	public fun pendingApprovals (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun pendingApprovalsFor (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun resume (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1022,6 +1024,7 @@ public final class dev/ryvn/kait/RunStatus : java/lang/Enum {
 
 public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
 	public fun decide (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun decideAsApprover (Ljava/lang/String;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public synthetic fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun invoke (Ljava/lang/String;Ljava/lang/String;Lkotlin/Unit;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1030,6 +1033,7 @@ public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
 	public fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Lkotlin/Unit;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun manifest ()Lkotlinx/serialization/json/JsonObject;
 	public fun pendingApprovals (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun pendingApprovalsFor (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun resume (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public synthetic fun resume (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun resume (Ljava/lang/String;Lkotlin/Unit;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

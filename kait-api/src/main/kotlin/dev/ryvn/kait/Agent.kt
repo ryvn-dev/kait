@@ -515,6 +515,30 @@ public abstract class Agent<C> {
         throw turnsNotSupported("decide")
 
     /**
+     * Experimental: the pending approvals of the paused turn [runId] that the tool's approver rule accepts [approver]
+     * for, each with the call's arguments, for a person who is not the turn's owner. The turn is addressed by its run
+     * id and [approvalId], one of its approvals, so a caller who knows neither cannot find it. The approver rule is
+     * the only check: a run the store does not have, an approval id it does not have, and an [approver] the rule
+     * accepts for none of that run's approvals throw ExecutionConflictException with reason `RunNotFound`, the same
+     * for all three; a finished run such an approver may see throws `RunFinished`. Without a rule anyone may see it,
+     * as anyone may decide. It writes nothing. The default implementation throws KAIT-E219.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun pendingApprovalsFor(runId: String, approvalId: String, approver: String): List<PendingApproval> =
+        throw turnsNotSupported("pendingApprovalsFor")
+
+    /**
+     * Experimental: records [decisions] for the paused turn [runId] as [decide] does, for a person who is not the
+     * turn's owner: all of them by one decider, each checked by the tool's approver rule. A run the store does not
+     * have, an approval it does not have, and a decider the rule refuses for any of them throw
+     * ExecutionConflictException with reason `RunNotFound`, the same for all three, and nothing is recorded. Returns
+     * the approvals still pending that the rule accepts the decider for. The default implementation throws KAIT-E219.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun decideAsApprover(runId: String, vararg decisions: ApprovalDecision): List<PendingApproval> =
+        throw turnsNotSupported("decideAsApprover")
+
+    /**
      * Experimental, for a runtime only: what [admission] admits under [approval] at [now], the execution store's time.
      * [ToolAdmission.Admitted] when the approval is approved, for this call's tool, arguments, principal, tenant and
      * domain version, unexpired, and decided by someone the tool's approver rule accepts; otherwise
@@ -647,6 +671,16 @@ public class SimpleAgent internal constructor(
     @ExperimentalKaitApi
     override suspend fun decide(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): List<PendingApproval> =
         delegate.decide(runId, owner, *decisions)
+
+    /** Experimental: an approver's view of a paused turn's approvals; see [Agent.pendingApprovalsFor]. */
+    @ExperimentalKaitApi
+    override suspend fun pendingApprovalsFor(runId: String, approvalId: String, approver: String): List<PendingApproval> =
+        delegate.pendingApprovalsFor(runId, approvalId, approver)
+
+    /** Experimental: records an approver's decisions for a paused turn; see [Agent.decideAsApprover]. */
+    @ExperimentalKaitApi
+    override suspend fun decideAsApprover(runId: String, vararg decisions: ApprovalDecision): List<PendingApproval> =
+        delegate.decideAsApprover(runId, *decisions)
 
     /** Experimental: runs one turn that can pause for a person; see [Agent.start]. */
     @ExperimentalKaitApi

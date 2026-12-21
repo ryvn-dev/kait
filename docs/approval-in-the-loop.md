@@ -215,6 +215,14 @@ does, use the experimental pair:
 Both answer a run the store does not have and one of another owner
 with the same `RunNotFound`, and a finished run with `RunFinished`.
 
+For a person who is not the owner, such as a manager,
+`agent.pendingApprovalsFor(runId, approvalId, approver)` and
+`agent.decideAsApprover(runId, decisions)` do the same with the tool's
+`approvers` rule as the only check. The turn is addressed by its run
+id and one of its approval ids; a missing run, a missing approval and
+a decider the rule refuses are the same `RunNotFound`, and nothing is
+recorded.
+
 ## Over HTTP with kait-ktor
 
 The experimental `kaitTurns(agent, context = { call -> ... }, path =
@@ -339,7 +347,7 @@ call's decisions is recorded. None of them runs anything.
 | Rule | Where |
 |---|---|
 | An approval is used, and the call recorded as executing with the owner and lease, only where the tool's handler is called, after every `wrapToolCall` middleware | the innermost tool handler |
-| The approver rule | at `decideApproval` (through `resume` or `decide`) and again where the handler is called |
+| The approver rule | at `decideApproval` (through `resume`, `decide` or `decideAsApprover`), as the only check of `pendingApprovalsFor` and `decideAsApprover`, and again where the handler is called |
 | Expiry | on the execution store's time, at the decision and where the handler is called |
 | A recorded result is returned only under a matching binding | where a call's step record is read |
 | A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after | where a call's step record is read; never retried automatically |
