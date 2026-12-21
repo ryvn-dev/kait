@@ -68,14 +68,12 @@ import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
-import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolPort
 import dev.ryvn.kait.ToolRestriction
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.TurnOwner
-import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
@@ -94,7 +92,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -160,6 +157,7 @@ internal class LoopAgent<C>(
     private val modelCallTimeout: Duration? = spec.modelCallTimeout
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
+    private val toolGate = ToolGate(restrictions) { admission, approval, now -> admitApproved(admission, approval, now) }
     private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
     private val threadLocks = ThreadLocks()
     private val executionStore: ExecutionStore? = spec.executionStore
@@ -2253,158 +2251,14 @@ internal class LoopAgent<C>(
         else -> returned
     }
 
-    /**
-     * Runs [admitted], retrying under [ToolRetryPolicy.Transient] with a linear backoff of `initialBackoff * attempt`
-     * and no jitter. Every attempt reuses the gate's idempotency key. A write retries only when its tool declares a
-     * key; without one it runs once. Denials, configuration errors, argument errors, an [UnknownToolOutcomeException]
-     * the handler throws itself, cancellation and fatal JVM errors are never retried. A write that ends in anything
-     * other than a [ToolException] is [UnknownToolOutcomeException] (KAIT-E123): it started, so it may have taken
-     * effect. An admission runs once, so each retry is admitted again by [readmit], the tool's allow check, and then
-     * checked by [restrict], the agent's tool restrictions: a retry either denies is not run, and ends the call with
-     * that denial, or Unknown for a write whose earlier attempt may have landed.
-     */
-    private suspend fun executeWithRetry(
-        request: ToolCallRequest,
-        admitted: ToolAdmission.Admitted,
-        readmit: suspend () -> ToolAdmission,
-        restrict: suspend () -> ToolDeniedException?,
-        exhausted: () -> Unit,
-    ): String {
-        val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
-            ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
-        var attempt = 0
-        var mayHaveLanded = false
-        var current = admitted
-        while (true) {
-            attempt++
-            try {
-                return current.execute(request.idempotencyKey)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: UnknownToolOutcomeException) {
-                throw e
-            } catch (e: ToolDeniedException) {
-                throw e
-            } catch (e: KaitConfigurationException) {
-                throw e
-            } catch (e: Throwable) {
-                if (isFatal(e)) throw e
-                val argumentError = e is ToolException && e.cause is IllegalArgumentException
-                if (policy == null || argumentError || attempt >= policy.maxAttempts) {
-                    if (policy != null && !argumentError) {
-                        logToolRetriesExhausted(request.runId, request.name, e, attempt)
-                        exhausted()
-                    }
-                    // A ToolException says only that its own attempt did nothing; an earlier attempt may have landed.
-                    if (!request.tool.writes || (e is ToolException && !mayHaveLanded)) throw e
-                    throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
-                }
-                if (e !is ToolException) mayHaveLanded = true
-                val wait = policy.initialBackoff * attempt
-                logToolRetry(request.runId, request.name, e, attempt, wait)
-                delay(wait)
-                fun refused(error: KaitException): Nothing {
-                    if (request.tool.writes && mayHaveLanded) {
-                        throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = error)
-                    }
-                    throw error
-                }
-                current = when (val again = readmit()) {
-                    is ToolAdmission.Admitted -> restrict()?.let { refused(it) } ?: again
-                    is ToolAdmission.Denied -> refused(again.error)
-                    is ToolAdmission.NeedsApproval -> throw approvalNeededError(request.name, "a retry")
-                }
-            }
-        }
-    }
+    private suspend fun enforcePolicyGate(request: ToolCallRequest, tool: Tool, context: C): GateOutcome =
+        toolGate.enforcePolicyGate(request, tool, context)
 
-    /**
-     * Runs [handler], the handler of a call this process started under [lease], until the lease ends: a handler that
-     * suspends is cancelled then, retries included. From the lease end on another process may report the call unknown,
-     * so whatever a handler still running then returns or throws, a handler that swallowed its cancellation or blocked
-     * without suspending included, the call's outcome is unknown. Without a lease it runs unbounded.
-     */
-    private suspend fun withinLease(lease: LeaseDeadline?, request: ToolCallRequest, handler: suspend () -> String): String {
-        if (lease == null) return handler()
-        val caller = currentCoroutineContext()
-        val cut = java.util.concurrent.atomic.AtomicBoolean(false)
-        fun ended(): Boolean = cut.get() || lease.ends.hasPassedNow()
-        val returned = try {
-            withTimeoutOrNull(lease.left) {
-                try {
-                    handler()
-                } finally {
-                    if (!isActive && caller.isActive) cut.set(true)
-                }
-            }
-        } catch (e: Throwable) {
-            if (isFatal(e) || (e is CancellationException && !caller.isActive) || !ended()) throw e
-            throw leaseEnded(lease, request, e)
-        }
-        if (returned == null || ended()) throw leaseEnded(lease, request, null)
-        return returned
-    }
+    private suspend fun restrictionDenial(gated: ToolCallRequest, context: C): ToolDeniedException? =
+        toolGate.restrictionDenial(gated, context)
 
-    private fun leaseEnded(lease: LeaseDeadline, request: ToolCallRequest, cause: Throwable?): UnknownToolOutcomeException =
-        UnknownToolOutcomeException(
-            request.name,
-            request.idempotencyKey,
-            "Tool '${request.name}' was still running when its lease ended at ${lease.until}, so its outcome is unknown " +
-                "for intent '${request.idempotencyKey}', whatever it returned or threw after that: it may still land if " +
-                "the tool kept acting after cancellation. Do not retry under a new identity; query or reconcile intent " +
-                "'${request.idempotencyKey}' first. Give a tool that can run longer a longer lease (requireApproval(lease " +
-                "= ...) or callAfterApproval(lease = ...)), or a longer run timeout for a write that needs no person.",
-            cause,
-        )
-
-    /** [admission], or for a tool that needs a person what the approval [held] admits at the store's time; KAIT-E135 without one. */
-    private suspend fun admitWith(admission: ToolAdmission, held: HeldApproval?, toolName: String): ToolAdmission = when (admission) {
-        is ToolAdmission.NeedsApproval -> {
-            val given = held ?: throw approvalNeededError(toolName, "this call")
-            val now = given.now()
-            val approval = given.approval
-            if (!now.isBefore(approval.expiresAt)) {
-                throw ExecutionConflictException(
-                    approval.binding.runId, ExecutionConflictReason.ApprovalExpired, step = approval.binding.step,
-                    approvalId = approval.approvalId,
-                )
-            }
-            admitApproved(admission, approval, now)
-        }
-        else -> admission
-    }
-
-    private suspend fun enforcePolicyGate(
-        request: ToolCallRequest,
-        tool: Tool,
-        context: C,
-    ): GateOutcome {
-        val admitted = tool.admit(request.arguments, context)
-        val declaredKey = when (admitted) {
-            is ToolAdmission.Denied -> return GateDenial(admitted.error)
-            is ToolAdmission.Admitted -> admitted.declaredIdempotencyKey
-            is ToolAdmission.NeedsApproval -> admitted.declaredIdempotencyKey
-        }
-        val gated = request.withDeclaredIdempotencyKey(declaredKey)
-        restrictionDenial(gated, context)?.let { return GateDenial(it) }
-        return GateApproval(gated, admitted)
-    }
-
-    /** The denial of the first of the agent's tool restrictions that denies [gated], or null when all allow it; one that throws denies. */
-    private suspend fun restrictionDenial(gated: ToolCallRequest, context: C): ToolDeniedException? {
-        for (restriction in restrictions) {
-            val decision = try {
-                restriction.restrict(gated, context)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val reason = "restriction '${restriction.name}' failed; restrictions fail closed"
-                return ToolDeniedException(gated.name, reason, restriction.name, e)
-            }
-            if (decision is ToolDecision.Deny) return ToolDeniedException(gated.name, decision.reason, restriction.name)
-        }
-        return null
-    }
+    private suspend fun admitWith(admission: ToolAdmission, held: HeldApproval?, toolName: String): ToolAdmission =
+        toolGate.admitWith(admission, held, toolName)
 
     private suspend fun finishTool(
         call: ToolCall,
@@ -2444,34 +2298,6 @@ internal class LoopAgent<C>(
  * the collector's emit returned, and its handler waits for it: a write the collector never saw start never starts.
  */
 private class StreamDelivery(val event: AgentEvent, val taken: CompletableDeferred<Unit>?)
-
-private sealed interface GateOutcome
-
-/** The gate let [request] through; [admission] is the tool's own, Admitted or, for a tool that needs a person, NeedsApproval. */
-private class GateApproval(
-    val request: ToolCallRequest,
-    val admission: ToolAdmission,
-) : GateOutcome
-
-/** KAIT-E135: tool [toolName] needs a person's approval and [path] cannot pause for one, so it did not run. */
-internal fun approvalNeededError(toolName: String, path: String): KaitConfigurationException =
-    KaitConfigurationException(
-        "KAIT-E135",
-        "Tool '$toolName' needs a person's approval (declared with requireApproval), and $path cannot pause for " +
-            "one, so it did not run. Run the turn with agent.start(message, context, runId, conversationId, owner), " +
-            "which returns Turn.AwaitingApproval when it pauses, and continue it with agent.resume(runId, context, " +
-            "owner, decisions), owner = TurnOwner(principal, tenant) from the authenticated session; in a run scope, " +
-            "call the tool with callAfterApproval.",
-    )
-
-private class GateDenial(
-    val exception: KaitException,
-    val text: String = if (exception is ToolDeniedException) {
-        "Error: tool call denied: ${exception.reason}"
-    } else {
-        "Error: ${exception.message}"
-    },
-) : GateOutcome
 
 private class StructuredValidation(
     val error: String,

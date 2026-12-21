@@ -47,9 +47,12 @@ denied, hidden, truncated or malformed call never runs.
 [`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
 `executeTool()` refuses a call the request did not offer or that came
 from a truncated reply, and a handler called before the gate, twice or
-after the call finished (KAIT-E120); `enforcePolicyGate()` runs the
-tool's admission and then each restriction through
-`restrictionDenial()`, and a restriction that throws denies the call;
+after the call finished (KAIT-E120);
+[`ToolGate.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt):
+`enforcePolicyGate()` runs the tool's admission and then each
+restriction through `restrictionDenial()`, and a restriction that
+throws denies the call;
+[`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `executeWithRetry()` admits each retry again and runs
 `restrictionDenial()` again before it. `kait-api`,
 [`Tools.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt):
@@ -75,7 +78,7 @@ declared with `requireApproval` (KAIT-E135), and `invoke` and `stream`
 refuse the whole model step before any of its tools runs.
 
 **Enforcement boundary.** `kait-core`,
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+[`ToolGate.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt):
 `approvalNeededError()` and `admitWith()`, which admits a
 `NeedsApproval` only with an approval the runtime loaded from its
 execution store. `kait-api`,
@@ -315,7 +318,7 @@ it.
 failure is unknown, and `transition()` has no move out of `Unknown`.
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `startedConflict()` answers a started step with no end.
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+[`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `executeWithRetry()` stops at an unknown outcome the handler reports.
 
 **Verification boundary.** `UnknownWriteOutcomeTest`,
@@ -404,13 +407,14 @@ call `Unknown` whatever it then returns or throws, never `Completed`,
 never `Failed` and never retried.
 
 **Enforcement boundary.** `kait-core`,
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+[`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `withinLease()` bounds the handler by the lease read when the call
 started and, after the handler returned or threw, answers unknown when
 the lease end has passed on this process's monotonic time or the
 lease's deadline cut the handler off;
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `leaseFrom()` marks that end before it reads the store's time; and
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
 `approvalLease()` gives the default lease (the run timeout plus 30
 seconds, 10 minutes and 30 seconds without one).
 

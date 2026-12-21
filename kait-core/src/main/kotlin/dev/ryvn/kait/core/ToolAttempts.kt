@@ -1,0 +1,139 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.ToolAdmission
+import dev.ryvn.kait.ToolCallRequest
+import dev.ryvn.kait.ToolDeniedException
+import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.ToolRetryPolicy
+import dev.ryvn.kait.UnknownToolOutcomeException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * The attempts of one logical tool call: at most [limit], which is 1 unless the call may retry under a
+ * [ToolRetryPolicy.Transient], and then its `maxAttempts`. Only the attempts are counted here: a retry is not another
+ * provider attempt, another call for a tool call limit or another start event.
+ */
+internal class ToolAttempts(val limit: Int) {
+    var started: Int = 0
+        private set
+
+    /** Counts the attempt about to run and returns its number, the first being 1. */
+    fun enter(): Int = ++started
+
+    /** True while fewer than [limit] attempts have started. */
+    fun remaining(): Boolean = started < limit
+}
+
+/**
+ * Runs [admitted], retrying under [ToolRetryPolicy.Transient] with a linear backoff of `initialBackoff * attempt`
+ * and no jitter. Every attempt reuses the gate's idempotency key. A write retries only when its tool declares a
+ * key; without one it runs once. Denials, configuration errors, argument errors, an [UnknownToolOutcomeException]
+ * the handler throws itself, cancellation and fatal JVM errors are never retried. A write that ends in anything
+ * other than a [ToolException] is [UnknownToolOutcomeException] (KAIT-E123): it started, so it may have taken
+ * effect. An admission runs once, so each retry is admitted again by [readmit], the tool's allow check, and then
+ * checked by [restrict], the agent's tool restrictions: a retry either denies is not run, and ends the call with
+ * that denial, or Unknown for a write whose earlier attempt may have landed.
+ */
+internal suspend fun executeWithRetry(
+    request: ToolCallRequest,
+    admitted: ToolAdmission.Admitted,
+    readmit: suspend () -> ToolAdmission,
+    restrict: suspend () -> ToolDeniedException?,
+    exhausted: () -> Unit,
+): String {
+    val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
+        ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
+    val attempts = ToolAttempts(policy?.maxAttempts ?: 1)
+    var mayHaveLanded = false
+    var current = admitted
+    while (true) {
+        val attempt = attempts.enter()
+        try {
+            return current.execute(request.idempotencyKey)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: UnknownToolOutcomeException) {
+            throw e
+        } catch (e: ToolDeniedException) {
+            throw e
+        } catch (e: KaitConfigurationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (isFatal(e)) throw e
+            val argumentError = e is ToolException && e.cause is IllegalArgumentException
+            if (policy == null || argumentError || !attempts.remaining()) {
+                if (policy != null && !argumentError) {
+                    logToolRetriesExhausted(request.runId, request.name, e, attempt)
+                    exhausted()
+                }
+                // A ToolException says only that its own attempt did nothing; an earlier attempt may have landed.
+                if (!request.tool.writes || (e is ToolException && !mayHaveLanded)) throw e
+                throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
+            }
+            if (e !is ToolException) mayHaveLanded = true
+            val wait = policy.initialBackoff * attempt
+            logToolRetry(request.runId, request.name, e, attempt, wait)
+            delay(wait)
+            fun refused(error: KaitException): Nothing {
+                if (request.tool.writes && mayHaveLanded) {
+                    throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = error)
+                }
+                throw error
+            }
+            current = when (val again = readmit()) {
+                is ToolAdmission.Admitted -> restrict()?.let { refused(it) } ?: again
+                is ToolAdmission.Denied -> refused(again.error)
+                is ToolAdmission.NeedsApproval -> throw approvalNeededError(request.name, "a retry")
+            }
+        }
+    }
+}
+
+/**
+ * Runs [handler], the handler of a call this process started under [lease], until the lease ends: a handler that
+ * suspends is cancelled then, retries included. From the lease end on another process may report the call unknown,
+ * so whatever a handler still running then returns or throws, a handler that swallowed its cancellation or blocked
+ * without suspending included, the call's outcome is unknown. Without a lease it runs unbounded.
+ */
+internal suspend fun withinLease(lease: LeaseDeadline?, request: ToolCallRequest, handler: suspend () -> String): String {
+    if (lease == null) return handler()
+    val caller = currentCoroutineContext()
+    val cut = AtomicBoolean(false)
+    fun ended(): Boolean = cut.get() || lease.ends.hasPassedNow()
+    val returned = try {
+        withTimeoutOrNull(lease.left) {
+            try {
+                handler()
+            } finally {
+                if (!isActive && caller.isActive) cut.set(true)
+            }
+        }
+    } catch (e: Throwable) {
+        if (isFatal(e) || (e is CancellationException && !caller.isActive) || !ended()) throw e
+        throw leaseEnded(lease, request, e)
+    }
+    if (returned == null || ended()) throw leaseEnded(lease, request, null)
+    return returned
+}
+
+private fun leaseEnded(lease: LeaseDeadline, request: ToolCallRequest, cause: Throwable?): UnknownToolOutcomeException =
+    UnknownToolOutcomeException(
+        request.name,
+        request.idempotencyKey,
+        "Tool '${request.name}' was still running when its lease ended at ${lease.until}, so its outcome is unknown " +
+            "for intent '${request.idempotencyKey}', whatever it returned or threw after that: it may still land if " +
+            "the tool kept acting after cancellation. Do not retry under a new identity; query or reconcile intent " +
+            "'${request.idempotencyKey}' first. Give a tool that can run longer a longer lease (requireApproval(lease " +
+            "= ...) or callAfterApproval(lease = ...)), or a longer run timeout for a write that needs no person.",
+        cause,
+    )
