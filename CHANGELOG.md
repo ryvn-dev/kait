@@ -6,258 +6,164 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+Everything listed here is experimental (`@ExperimentalKaitApi`) unless
+it says otherwise. The stable surface of 0.1.0-alpha.1 is unchanged,
+apart from the fixes below.
+
 ### Added
 
-- Experimental approval in the agent loop. A write tool declared with
-  the new `writeTool(..., approval = requireApproval(principal, tenant,
+- Approval in the agent loop. A write tool declared with the new
+  `writeTool(..., approval = requireApproval(principal, tenant,
   domainVersion, approvers, expiresIn, lease))` runs only after a
   person approved exactly that call. `Agent.start(message,
-  conversationId, context, runId)` runs a turn and returns
+  conversationId, context, runId, owner)` runs a turn and returns
   `Turn.Completed` with the result `invoke` would return, or
   `Turn.AwaitingApproval` with every approval the model step waits
   for: the step's reads ran, none of its writes did. `Agent.resume(runId,
-  context, decisions)` records `ApprovalDecision.approve(approvalId,
+  context, owner, decisions)` records `ApprovalDecision.approve(approvalId,
   by)` or `ApprovalDecision.reject(approvalId, by, message)` through
-  the execution store's
-  `decideApproval`, checked by the tool's approver rule, then runs the
-  step's writes in call order, each approved one started once (its
-  attempts follow the tool's retry policy), after every read of the
-  step ran; a rejection's message reaches the model as that call's
-  result, after the name of who denied it, an expired approval is never used, and
-  the turn goes on. `Agent.streamTurn` and `Agent.streamResume` are the
-  streaming forms and end with the same two cases; only the runtime
-  creates a `Turn`, `TurnEvent.Progress` or `PendingApproval`, and an
-  approval that expires before its call runs reads `Rejected` on the
-  stream and in the history alike. The turn's history, the step's calls and the
-  results it already has are kept in the run's state, and every write
-  of the turn is a step record, so a fresh agent over the same store
-  resumes it and a write whose start was recorded is never run again
-  (`StepRunning` while its owner's lease is live, `StepOutcomeUnknown`
-  after it). New `AgentBuilder.executionStore` (required for such a
-  tool, KAIT-E216 otherwise), `Turn`, `TurnEvent`, `PendingApproval`,
-  `ApprovalDecision`, `ToolApproval` and `Tool.approval`. `invoke` and
-  `stream` refuse a step that calls such a tool with the new KAIT-E135
-  before any of its tools runs, and so do a run scope's tool port,
-  `ManagedTool.call` and `asUnmanagedPort`; `start`, `resume` and
-  `streamTurn` of an `Agent` subclass that does not override them throw
-  the new KAIT-E219. `resume` under an agent whose paused call's tool
-  is missing or declared otherwise, or with a decision for a tool it
-  does not declare with `requireApproval`, throws the new KAIT-E221
-  before it records anything, so a paused call never runs as a plain
-  write. The bindings of a step's calls are kept with the paused turn
-  and derived again before any write: one that changed while the turn
-  waited refuses the step (`ApprovalBindingMismatch`), and one that
-  changed after an earlier write of the step refuses that call, so a
-  step never pauses again once a write of it ran. `resume` checks all
-  its decisions before it records any, and recording them never
-  writes the run's state, so a refused decider changes nothing and a
-  process running the turn's writes is not disturbed. A turn with a
-  conversation resumes only under the kind of checkpointer it started
-  with (KAIT-E221) and, under compare-and-set, only while the
-  conversation is at the version it loaded: otherwise `resume` throws
-  `ConversationVersionConflictException` (KAIT-E124) before any tool
-  runs. A turn belongs to its owner: `start` of an agent with such a
-  tool takes `owner = TurnOwner(principal, tenant)` (the new KAIT-E222
-  without one), and `resume`, which now takes the owner after the
-  context, continues the run only for the same owner; another owner
-  and an unknown run both get `ExecutionConflictException` with the
-  new reason `RunNotFound`. Kait authenticates no one: the owner and a
-  decision's `by` must come from the application's authenticated
-  session. A pause is not an end for middleware: `beforeAgent` runs
-  once when the turn starts and `afterAgent` once when it completes or
-  fails, and the turn is marked finished after `afterAgent` returned.
-  Steps, usage, provider attempts and the built-in model and tool call
-  limits count the whole turn across a pause. New codes: KAIT-E220
-  for a turn call of an agent without an execution store (it was
-  KAIT-E210), KAIT-E137 for resuming a run no turn started, KAIT-E138
-  for turn state that cannot be read (damaged or of another format;
-  this release's turns write format 2), KAIT-E139 for a decision for
-  an approval the run does not have; a `requireApproval` `expiresIn`
-  or `lease` that is not positive and finite is KAIT-E216. A turn that
-  completes or fails for good drops its history and arguments from
-  the run's state; a paused or abandoned one keeps them in plain JSON
-  until the application deletes it.
-  See docs/approval-in-the-loop.md.
-- Experimental approver rules: `ExecutionStore.decideApproval(...,
-  approvers)` asks the application's rule, a function of the pending
-  approval and the decider's principal, before it decides, and a
-  decider the rule refuses gets KAIT-E126 with the new reason
-  `ApproverRefused` while the approval stays pending.
-  `KaitRunScope.callAfterApproval(..., approvers)` asks the same rule
-  where the approval is read and where the tool's handler is called;
-  an approval decided by someone the rule refuses is not used and a
-  new one is requested. A denial stays final whoever decided it.
-  Without a rule anyone may decide, as before.
-
-- Experimental `Agent.pendingApprovals(runId, owner)` and
-  `Agent.decide(runId, owner, decisions)`, so deciding and resuming a
-  paused turn can be two requests. `pendingApprovals` returns the
-  approvals the turn still waits for, with each call's arguments,
-  and writes nothing. `decide` records decisions with the checks of
-  `resume`, runs nothing and returns the approvals still pending; a
-  rejection also records the call's denial with its message at once,
-  so the message reaches the model on a later `resume` in any
-  process, and that record moves the run's version. Both answer a
-  missing run and another owner's run with the same `RunNotFound`.
-  A custom `Agent` that does not implement them throws KAIT-E219.
-- Experimental `Agent.pendingApprovalsFor(runId, approvalId,
-  approver)` and `Agent.decideAsApprover(runId, decisions)`, for a
-  person who is not the turn's owner: the tool's approver rule is the
-  only check, the turn is addressed by its run id and one of its
-  approval ids, and a missing run, a missing approval and a refused
-  decider are the same `RunNotFound`, with nothing recorded.
-- Experimental `kaitTurns(agent, context, path = "/turns",
-  approvalsPath = "/approvals")` in `kait-ktor`. For the owner: `POST
-  /turns/{runId}` and `/turns/{runId}/stream` start a turn, `GET
+  the execution store's `decideApproval`, checked by the tool's
+  approver rule, then runs the step's writes in call order, each
+  approved one started once (its attempts follow the tool's retry
+  policy), after every read of the step ran. A rejection's message
+  reaches the model as that call's result, after the name of who
+  denied it; an expired approval is never used, and the turn goes on.
+  `Agent.streamTurn` and `Agent.streamResume` are the streaming forms
+  and end with the same two cases; only the runtime creates a `Turn`,
+  `TurnEvent.Progress` or `PendingApproval`, and an approval that
+  expires before its call runs reads `Rejected` on the stream and in
+  the history alike. New `AgentBuilder.executionStore`, `Turn`,
+  `TurnEvent`, `TurnOwner`, `PendingApproval`, `ApprovalDecision`,
+  `ToolApproval` and `Tool.approval`. See
+  docs/approval-in-the-loop.md.
+  - The turn's history, the step's calls and the results it already
+    has are kept in the run's state (turn format 2), and every write
+    of the turn is a step record, so a fresh agent over the same store
+    resumes it and a write whose start was recorded is never run again
+    (`StepRunning` while its owner's lease is live,
+    `StepOutcomeUnknown` after it).
+  - The bindings of a step's calls are kept with the paused turn and
+    derived again before any write: one that changed while the turn
+    waited refuses the step (`ApprovalBindingMismatch`), and one that
+    changed after an earlier write of the step refuses that call, so a
+    step never pauses again once a write of it ran.
+  - `resume` checks all its decisions before it records any, and
+    recording them never writes the run's state, so a refused decider
+    changes nothing and a process running the turn's writes is not
+    disturbed.
+  - A turn with a conversation resumes only under the kind of
+    checkpointer it started with (KAIT-E221) and, under
+    compare-and-set, only while the conversation is at the version it
+    loaded: otherwise `resume` throws
+    `ConversationVersionConflictException` (KAIT-E124) before any tool
+    runs.
+  - A turn belongs to its owner: `start` of an agent with such a tool
+    takes `owner = TurnOwner(principal, tenant)`, and `resume`
+    continues the run only for the same owner; another owner and an
+    unknown run both get `ExecutionConflictException` with reason
+    `RunNotFound`. Kait authenticates no one: the owner and a
+    decision's `by` must come from the application's authenticated
+    session.
+  - A pause is not an end for middleware: `beforeAgent` runs once when
+    the turn starts and `afterAgent` once when it completes or fails,
+    and the turn is marked finished after `afterAgent` returned.
+    Steps, usage, provider attempts and the built-in model and tool
+    call limits count the whole turn across a pause.
+  - `invoke` and `stream` refuse a step that calls such a tool before
+    any of its tools runs, and so do a run scope's tool port,
+    `ManagedTool.call` and `asUnmanagedPort` (KAIT-E135).
+  - A turn that completes or fails for good drops its history and
+    arguments from the run's state; a paused or abandoned one keeps
+    them in plain JSON until the application deletes it.
+- Approver rules: `ExecutionStore.decideApproval(..., approvers)` asks
+  the application's rule, a function of the pending approval and the
+  decider's principal, before it decides, and a decider the rule
+  refuses gets KAIT-E126 with reason `ApproverRefused` while the
+  approval stays pending. `KaitRunScope.callAfterApproval(...,
+  approvers)` asks the same rule where the approval is read and where
+  the tool's handler is called; an approval decided by someone the
+  rule refuses is not used and a new one is requested. A denial stays
+  final whoever decided it. Without a rule anyone may decide, as
+  before.
+- `Agent.pendingApprovals(runId, owner)` and `Agent.decide(runId,
+  owner, decisions)`, so deciding and resuming a paused turn can be
+  two requests. `pendingApprovals` returns the approvals the turn
+  still waits for, with each call's arguments, and writes nothing.
+  `decide` records decisions with the checks of `resume`, runs nothing
+  and returns the approvals still pending; a rejection also records
+  the call's denial with its message at once, so the message reaches
+  the model on a later `resume` in any process, and that record moves
+  the run's version. Both answer a missing run and another owner's run
+  with the same `RunNotFound`.
+- `Agent.pendingApprovalsFor(runId, approvalId, approver)` and
+  `Agent.decideAsApprover(runId, decisions)`, for a person who is not
+  the turn's owner: the tool's approver rule is the only check, the
+  turn is addressed by its run id and one of its approval ids, and a
+  missing run, a missing approval and a refused decider are the same
+  `RunNotFound`, with nothing recorded.
+- `kaitTurns(agent, context, path = "/turns", approvalsPath =
+  "/approvals")` in `kait-ktor`. For the owner: `POST /turns/{runId}`
+  and `/turns/{runId}/stream` start a turn, `GET
   /turns/{runId}/approvals` lists its pending approvals, `POST
   /turns/{runId}/decisions` records one decision, and `POST
   /turns/{runId}/resume` and `/turns/{runId}/resume/stream` continue
   it. For an approver, any authenticated principal: `GET
-  /approvals/{approvalRef}` and `POST /approvals/{approvalRef}/decisions`,
-  addressed by the `approvalRef` each pending approval carries; a
-  principal the approver rule refuses gets the same 404 as for a
-  missing turn and never sees arguments, and so does a decider whose
-  tenant differs from the turn's, before the rule is asked:
-  cross-tenant approval is not supported. The owner,
-  `turnOwnerFor(principal, tenant)`, and every decider come only from
-  the plugin's `principalId` and the new experimental `tenantOf`
-  (default: the fixed tenant `kait-ktor`); a request without them is
-  401 even with `allowAnonymous`. Owner run ids are namespaced under
-  tenant and principal (`turnRunIdFor`), so another principal's or
-  tenant's turn is 404 with the same body as a missing one. Conflicts
-  map by reason (404 `not_found`, 403 `approver_refused` on the
-  owner's route, 409 `run_finished`, `approval_expired`,
-  `approval_decided`, `step_running`, `unknown_outcome`).
+  /approvals/{approvalRef}` and `POST
+  /approvals/{approvalRef}/decisions`, addressed by the `approvalRef`
+  each pending approval carries; a principal the approver rule
+  refuses gets the same 404 as for a missing turn and never sees
+  arguments, and so does a decider whose tenant differs from the
+  turn's, before the rule is asked: cross-tenant approval is not
+  supported. The owner, `turnOwnerFor(principal, tenant)`, and every
+  decider come only from the plugin's `principalId` and the new
+  `tenantOf` (default: the fixed tenant `kait-ktor`); a request
+  without them is 401 even with `allowAnonymous`. Owner run ids are
+  namespaced under tenant and principal (`turnRunIdFor`), so another
+  principal's or tenant's turn is 404 with the same body as a missing
+  one. Conflicts map by reason (404 `not_found`, 403
+  `approver_refused` on the owner's route, 409 `run_finished`,
+  `approval_expired`, `approval_decided`, `step_running`,
+  `unknown_outcome`), and `kaitHttpError` maps KAIT-E139 to 404
+  `approval_not_found`.
+- `kait-store-jdbc` is published with the other modules from this
+  release on, still experimental and outside the default `kait`
+  artifact. Its POM names no JDBC driver: add `org.xerial:sqlite-jdbc`
+  or `org.postgresql:postgresql` yourself. The release checks hold it
+  to `kait-api` and the core dependency budget
+  (`checkStoreJdbcBudget`) and check that a consumer of its POM gets
+  no driver.
 - Example `examples/approval-ktor-postgres`: a Ktor service with one
   read tool and one write tool that needs approval, served by
   `kaitTurns` over `JdbcExecutionStore` (SQLite by default,
   PostgreSQL with a `jdbc:postgresql:` URL), with a restart between
   pause and resume, a requester who starts and resumes the turn and an
   approver who decides it. It takes its two demo principals from a
-  header and authenticates no one. Its PostgreSQL test runs only with `KAIT_TEST_POSTGRES_URL`
-  and is left out of the build, not skipped, without it.
-
-### Fixed
-
-- A rejected answer and its `reask` feedback no longer move after newer
-  tool evidence in what the model is sent. When a `beforeModel` hook
-  returned copies of the messages instead of the list it got, the
-  runtime appended the rejected answer and the feedback at the end, so
-  a later request read question, tool call, tool result, rejected
-  answer, feedback. They now go back where they were given, before
-  every message that came after them, as without such a hook.
-- Two different tool operations no longer share an operation id, and
-  so no longer share the idempotency key of a write declared with
-  `RepeatIsNewWrite` or the call id and key of `callAfterApproval`.
-  The parts were joined with `:` and `@` as they were: run `a:b` with
-  approval step `c` and run `a` with step `b:c` both got `a:b:c@1`,
-  and a write in durable step `z` of run `x:y` and one in step `y:z`
-  of run `x` both got `x:y:z@1:1:0`, so a system that deduplicates on
-  Kait's key could answer the second write with the first one's
-  result. Every run id, step id and call id in an operation id now has
-  `%`, `:` and `@` written as `%25`, `%3A` and `%40` (`a%3Ab:c@1` and
-  `a:b%3Ac@1`). The same applies to the `runId:callId` fallback of
-  `ToolCallRequest.idempotencyKey` and to the key of the experimental
-  `asUnmanagedPort`. What a downstream system that deduplicates on
-  Kait's key sees: ids without those three characters, such as the
-  random run ids `invoke`, `stream` and `runScope` mint, give exactly
-  the keys 0.1.0-alpha.1 gave; a key built from an id that contains
-  one of them changes, so a write retried across the upgrade under
-  such an id (a `stream(..., runId)` turn retried, a plain run scope
-  or `asUnmanagedPort` call replayed under the same run id) reaches
-  that system as a new write. Give such a write a key function, or let
-  runs in flight finish before upgrading. Records written by
-  0.1.0-alpha.1 stay readable: steps are found by step id and version,
-  a recorded `durableStep` or `callAfterApproval` still never runs
-  again, and a recorded intent keeps the `idempotencyKey` it was
-  written with, so reconcile a step left started by that key.
-
-- Experimental `InMemoryConversationStore` no longer reuses a version
-  after it evicts a conversation. It now shares the version rule of
-  `InMemoryCheckpointer`: one counter per store, never reused, so a
-  writer holding a version of an evicted conversation fails with
-  KAIT-E124 when the conversation is created again instead of
-  overwriting it.
-- Experimental `KaitRunScope.withDeadline` reports KAIT-E103 only when
-  its own timeout expires. A timeout inside the block that expires
-  first now throws its own `TimeoutCancellationException` unchanged
-  instead of KAIT-E103 naming the outer deadline.
-- A caller's `withTimeout` around `invoke` or `stream` no longer
-  reaches afterAgent hooks as `RunEnd.Failed` with KAIT-E103 for the
-  run's `timeout`; the run ends `Cancelled`, and the caller's
-  exception is thrown as before. The error result of a tool whose own
-  `withTimeout` expired no longer tells the model to raise the tool
-  timeout.
-- The built-in JSON and SSE routes no longer mark a failure
-  `retryable: true` after a write tool's handler ran in the request,
-  so a client that repeats only retryable requests no longer repeats
-  that write; a rate limit after a `RepeatIsNewWrite` write ran the
-  write again under a new key. Such a failure keeps its status, type
-  and code, says in its message that a write already ran, and has
-  `retryable: false`. A failure before any write, or after only read
-  tools, is unchanged. The runtime tells the new experimental
-  `WriteCallRecorder` coroutine-context element each time a write's
-  handler is about to run, and the routes install one; your own route
-  gets the same rule with the new experimental
-  `kaitHttpError(error, afterWrite)`.
-- Experimental `callAfterApproval` no longer lets a second process
-  report an approval step's outcome unknown while the first may still
-  be about to run its tool. The one store write that starts the step
-  and uses the approval now also records an owner and a lease end
-  (`owner`, `leaseUntil`, on the store's time) in the step's intent.
-  Only the owner calls the handler, and only while the lease is live;
-  another process that resumes the run meanwhile gets KAIT-E126 with
-  the new reason `StepRunning` instead of `StepOutcomeUnknown`, and
-  the unknown outcome only after the lease ended. The lease defaults
-  to the agent's run timeout plus 30 seconds (10 minutes and 30
-  seconds without a run timeout) and is set per call with the new
-  `lease` parameter of `callAfterApproval(..., approvers, lease)`.
-  The runtime enforces the lease, not the store. The lease is also the
-  handler's deadline: the owner runs the handler under a deadline at
-  the lease end, read on the store's time when the call starts, and a
-  handler still running then, retries included, is cancelled and the
-  call's outcome is unknown, never retried automatically and never
-  `Failed`; the step stays started, so every later resumer reports it
-  `StepOutcomeUnknown`, never `StepRunning`. The same holds for every
-  write of a turn of `start` and `resume`. A `toolTimeoutMiddleware`
-  shorter than the lease still ends the call first, with its own
-  outcome. Kait cannot stop what a tool started outside the process:
-  a tool whose remote side keeps acting after cancellation can still
-  take effect after the outcome was reported unknown, so for such a
-  tool unknown means "may still land"; make cancellation stop the
-  effect, or reconcile by the idempotency key. No schema change:
-  steps started by 0.1.0-alpha.1 carry no lease and are unknown at
-  once, as before.
-- Experimental `callAfterApproval` no longer hands a recorded step's
-  result to a caller with another binding. A step it started names its
-  approval, and its record is returned only to a call with that
-  approval's principal, tenant, domain version and arguments; any
-  other call gets KAIT-E126 with the new reason
-  `ApprovalBindingMismatch` (outcome `Rejected`), no result, and the
-  tool does not run. The check comes before a started step's unknown
-  outcome is reported. Records written by 0.1.0-alpha.1 name their
-  approval the same way and are checked the same way; a record whose
-  approval the run does not hold is checked by the tool and arguments
-  hash in its intent, and a record without an approval id (a denial,
-  or one written by hand) is still read by every call of the step.
-- Experimental `callAfterApproval` uses its approval where the tool's
-  handler is called, after every `wrapToolCall` middleware, instead of
-  before the middleware ran. A middleware that answers without calling
-  the handler no longer has its answer recorded as the step's result,
-  and a middleware that throws before the handler no longer leaves the
-  step started with an unknown outcome: in both cases no step is
-  started, the run stays waiting, and the next call can still run the
-  tool under the same approval. The approval's expiry is checked again
-  at that point; one that expired while middleware ran throws KAIT-E126
-  `ApprovalExpired` and the tool does not run.
+  header and authenticates no one. Its PostgreSQL test runs only with
+  `KAIT_TEST_POSTGRES_URL` and is left out of the build, not skipped,
+  without it.
+- Docs: docs/guarantees.md lists each guarantee with the code that
+  enforces it, the tests that exercise it, its evidence level and what
+  it leaves out; docs/tool-operation-states.md shows the states of a
+  tool call from the runtime's transition table, which every tool call
+  now moves through.
+- New error codes, all `KaitConfigurationException`: KAIT-E134 (an
+  admission executed twice), KAIT-E135 (a tool that needs a person
+  reached from a call that cannot pause), KAIT-E137 (resuming a run no
+  turn started), KAIT-E138 (turn state this version cannot read),
+  KAIT-E139 (a decision for an approval the run does not have),
+  KAIT-E219 (a turn call of an `Agent` subclass that does not
+  implement it), KAIT-E220 (a turn call of an agent without an
+  execution store), KAIT-E221 (resuming under another agent setup than
+  the turn paused under), KAIT-E222 (`start` without an owner).
+  KAIT-E216 also covers a tool declared with `requireApproval` and no
+  `executionStore`, and an `expiresIn` or `lease` that is not positive
+  and finite. New KAIT-E126 reasons on `ExecutionConflictReason`:
+  `ApproverRefused`, `ApprovalBindingMismatch`, `StepRunning`,
+  `RunNotFound`.
 
 ### Changed
 
-- Experimental `kaitHttpError` maps KAIT-E139, a decision for an
-  approval the run does not have, to 404 `approval_not_found` instead
-  of 500 `configuration_error`.
-
-- Experimental `Tool.admit` no longer admits a tool declared with
+- `Tool.admit` no longer admits a tool declared with
   `requireApproval`: it returns the new `ToolAdmission.NeedsApproval`,
   which has no public way to run the tool. Only an agent runtime
   admits it, through the protected `Agent.admitApproved`, under an
@@ -265,43 +171,169 @@ pre-release: the API may change in any 0.x version.
   start recorded there before the handler runs; holding a `Tool` and
   an `ApprovalRecord` is not enough. A `when` over `ToolAdmission`
   needs the new case.
-- Experimental `ToolAdmission.Admitted.execute` runs the handler
-  once: a second call throws `KaitConfigurationException` KAIT-E134
-  and does not run it, so authority admitted once can no longer run
-  again after it was revoked. To retry, call `Tool.admit` again and
-  execute the new admission with the same key. The runtime does so
-  for a tool's transient retry policy, so a tool's allow check now
-  runs again before every retry attempt; a retry it denies is not run,
-  and the call ends `Rejected` with that denial, or `Unknown` for a
-  write whose earlier attempt may have landed. Every attempt keeps
-  the gate's idempotency key.
+- `ToolAdmission.Admitted.execute` runs the handler once: a second
+  call throws KAIT-E134 and does not run it, so authority admitted
+  once can no longer run again after it was revoked. To retry, call
+  `Tool.admit` again and execute the new admission with the same key.
+  The runtime does so for a tool's transient retry policy, so a tool's
+  allow check now runs again before every retry attempt; a retry it
+  denies is not run, and the call ends `Rejected` with that denial, or
+  `Unknown` for a write whose earlier attempt may have landed. Every
+  attempt keeps the gate's idempotency key.
 - An approval's expiry is checked at one time, the execution store's
-  clock, both when it is decided and when `callAfterApproval` uses
-  it. Experimental `ExecutionStore` gains `now()`, the store's time,
-  which a store of your own must implement (return the clock it
-  checks expiry with); the built-in stores return their `clock`.
-  Experimental `JdbcExecutionStore` without a `clock` now reads its
-  time from the database instead of the host clock: PostgreSQL's
+  clock, both when it is decided and when it is used.
+  `ExecutionStore` gains `now()`, the store's time, a new abstract
+  member that a store of your own must implement to compile (return
+  the clock it checks expiry with); the built-in stores return their
+  `clock`. `JdbcExecutionStore` without a `clock` now reads its time
+  from the database instead of the host clock: PostgreSQL's
   `CURRENT_TIMESTAMP`, so processes on several hosts over one server
-  agree on expiry, approval leases and `startedAt`; on SQLite the
-  time is that of the host running the process. Its `clock`
-  parameter is now nullable, default null; pass a clock to keep the
-  host's or a test's time.
-  `now()` is a new abstract member of the experimental port, so a
-  custom `ExecutionStore` implementation must add it to compile. The
-  experimental agent builder `clock` and `AgentSpec.clock` are
+  agree on expiry, approval leases and `startedAt`; on SQLite the time
+  is that of the host running the process. Its `clock` parameter is
+  now nullable, default null; pass a clock to keep the host's or a
+  test's time. The agent builder `clock` and `AgentSpec.clock` are
   deprecated and no longer read: give the store the clock instead. A
   test that set the agent clock apart from the store's now sees the
   store's.
-
-- Experimental `ConversationStoreCheckpointer` called directly, outside
-  a run, checks versions per calling coroutine instead of sharing one
+- `ConversationStoreCheckpointer` called directly, outside a run,
+  checks versions per calling coroutine instead of sharing one
   remembered version per conversation: two coroutines that loaded the
   same version can no longer both save (the second gets KAIT-E124),
   and a save from a coroutine other than the one that loaded expects
   no stored conversation. Load and save across coroutines through
   `store` with the version you hold. Saves made by the agent are
   unchanged.
+- Signatures that changed or were added on existing experimental
+  types, in one place:
+  - `ToolAdmission` has a third case, `NeedsApproval`;
+    `ToolAdmission.Admitted.execute` is single-use.
+  - `ExecutionStore.now()` is new and abstract;
+    `ExecutionStore.decideApproval(runId, approvalId, approved,
+    decidedBy, approvers)` is a new overload.
+  - `KaitRunScope.callAfterApproval(..., expiresAt, approvers, lease)`
+    is a new overload with both parameters optional.
+  - `JdbcExecutionStore(dataSource, dialect, tablePrefix, clock,
+    dispatcher)`: `clock` is now `Clock?`, default null.
+  - `Agent` gains open `start`, `resume`, `streamTurn`,
+    `streamResume`, `pendingApprovals`, `decide`, `pendingApprovalsFor`
+    and `decideAsApprover`, and protected `admitApproved`; a subclass
+    that does not override them throws KAIT-E219.
+  - `AgentBuilder.clock` and `AgentSpec.clock` are deprecated.
+  - `kaitHttpError(error, afterWrite)` and `WriteCallRecorder` are new
+    (see Fixed).
+
+### Fixed
+
+- A rejected answer and its `reask` feedback no longer move after
+  newer tool evidence in what the model is sent (stable API). When a
+  `beforeModel` hook returned copies of the messages instead of the
+  list it got, the runtime appended the rejected answer and the
+  feedback at the end, so a later request read question, tool call,
+  tool result, rejected answer, feedback. They now go back where they
+  were given, before every message that came after them, as without
+  such a hook.
+- Two different tool operations no longer share an operation id, and
+  so no longer share the idempotency key of a write declared with
+  `RepeatIsNewWrite` or the call id and key of `callAfterApproval`
+  (stable API). The parts were joined with `:` and `@` as they were:
+  run `a:b` with approval step `c` and run `a` with step `b:c` both
+  got `a:b:c@1`, and a write in durable step `z` of run `x:y` and one
+  in step `y:z` of run `x` both got `x:y:z@1:1:0`, so a system that
+  deduplicates on Kait's key could answer the second write with the
+  first one's result. Every run id, step id and call id in an
+  operation id now has `%`, `:` and `@` written as `%25`, `%3A` and
+  `%40` (`a%3Ab:c@1` and `a:b%3Ac@1`). The same applies to the
+  `runId:callId` fallback of `ToolCallRequest.idempotencyKey` and to
+  the key of `asUnmanagedPort`. What a downstream system that
+  deduplicates on Kait's key sees: ids without those three
+  characters, such as the random run ids `invoke`, `stream` and
+  `runScope` mint, give exactly the keys 0.1.0-alpha.1 gave; a key
+  built from an id that contains one of them changes, so a write
+  retried across the upgrade under such an id (a `stream(..., runId)`
+  turn retried, a plain run scope or `asUnmanagedPort` call replayed
+  under the same run id) reaches that system as a new write. Give
+  such a write a key function, or let runs in flight finish before
+  upgrading. Records written by 0.1.0-alpha.1 stay readable: steps are
+  found by step id and version, a recorded `durableStep` or
+  `callAfterApproval` still never runs again, and a recorded intent
+  keeps the `idempotencyKey` it was written with, so reconcile a step
+  left started by that key.
+- `InMemoryConversationStore` no longer reuses a version after it
+  evicts a conversation. It now shares the version rule of
+  `InMemoryCheckpointer`: one counter per store, never reused, so a
+  writer holding a version of an evicted conversation fails with
+  KAIT-E124 when the conversation is created again instead of
+  overwriting it.
+- `KaitRunScope.withDeadline` reports KAIT-E103 only when its own
+  timeout expires. A timeout inside the block that expires first now
+  throws its own `TimeoutCancellationException` unchanged instead of
+  KAIT-E103 naming the outer deadline.
+- A caller's `withTimeout` around `invoke` or `stream` no longer
+  reaches afterAgent hooks as `RunEnd.Failed` with KAIT-E103 for the
+  run's `timeout` (stable API); the run ends `Cancelled`, and the
+  caller's exception is thrown as before. The error result of a tool
+  whose own `withTimeout` expired no longer tells the model to raise
+  the tool timeout.
+- The built-in JSON and SSE routes no longer mark a failure
+  `retryable: true` after a write tool's handler ran in the request
+  (stable API), so a client that repeats only retryable requests no
+  longer repeats that write; a rate limit after a `RepeatIsNewWrite`
+  write ran the write again under a new key. Such a failure keeps its
+  status, type and code, says in its message that a write already
+  ran, and has `retryable: false`. A failure before any write, or
+  after only read tools, is unchanged. The runtime tells the new
+  `WriteCallRecorder` coroutine-context element each time a write's
+  handler is about to run, and the routes install one; your own route
+  gets the same rule with the new `kaitHttpError(error, afterWrite)`.
+- `callAfterApproval` no longer lets a second process report an
+  approval step's outcome unknown while the first may still be about
+  to run its tool. The one store write that starts the step and uses
+  the approval now also records an owner and a lease end (`owner`,
+  `leaseUntil`, on the store's time) in the step's intent. Only the
+  owner calls the handler, and only while the lease is live; another
+  process that resumes the run meanwhile gets KAIT-E126 with reason
+  `StepRunning` instead of `StepOutcomeUnknown`, and the unknown
+  outcome only after the lease ended. The lease defaults to the
+  agent's run timeout plus 30 seconds (10 minutes and 30 seconds
+  without a run timeout) and is set per call with the new `lease`
+  parameter. The runtime enforces the lease, not the store. The lease
+  is also the handler's deadline: the owner runs the handler under a
+  deadline at the lease end, read on the store's time when the call
+  starts, and a handler still running then, retries included, is
+  cancelled and the call's outcome is unknown, never retried
+  automatically and never `Failed`; the step stays started, so every
+  later resumer reports it `StepOutcomeUnknown`, never `StepRunning`.
+  The same holds for every write of a turn of `start` and `resume`. A
+  `toolTimeoutMiddleware` shorter than the lease still ends the call
+  first, with its own outcome. Kait cannot stop what a tool started
+  outside the process: a tool whose remote side keeps acting after
+  cancellation can still take effect after the outcome was reported
+  unknown, so for such a tool unknown means "may still land"; make
+  cancellation stop the effect, or reconcile by the idempotency key.
+  No schema change: steps started by 0.1.0-alpha.1 carry no lease and
+  are unknown at once, as before.
+- `callAfterApproval` no longer hands a recorded step's result to a
+  caller with another binding. A step it started names its approval,
+  and its record is returned only to a call with that approval's
+  principal, tenant, domain version and arguments; any other call
+  gets KAIT-E126 with reason `ApprovalBindingMismatch` (outcome
+  `Rejected`), no result, and the tool does not run. The check comes
+  before a started step's unknown outcome is reported. Records written
+  by 0.1.0-alpha.1 name their approval the same way and are checked
+  the same way; a record whose approval the run does not hold is
+  checked by the tool and arguments hash in its intent, and a record
+  without an approval id (a denial, or one written by hand) is still
+  read by every call of the step.
+- `callAfterApproval` uses its approval where the tool's handler is
+  called, after every `wrapToolCall` middleware, instead of before the
+  middleware ran. A middleware that answers without calling the
+  handler no longer has its answer recorded as the step's result, and
+  a middleware that throws before the handler no longer leaves the
+  step started with an unknown outcome: in both cases no step is
+  started, the run stays waiting, and the next call can still run the
+  tool under the same approval. The approval's expiry is checked again
+  at that point; one that expired while middleware ran throws
+  KAIT-E126 `ApprovalExpired` and the tool does not run.
 
 ## [0.1.0-alpha.1] - 2026-12-21
 
