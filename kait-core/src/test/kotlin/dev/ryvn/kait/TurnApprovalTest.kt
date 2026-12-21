@@ -7,6 +7,8 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -59,6 +61,7 @@ internal class TurnDesk {
         lease: Duration? = null,
         checkpointer: Checkpointer? = null,
         booking: BookingTool = BookingTool.NeedsPerson,
+        noteNeedsPerson: Boolean = false,
         use: List<AgentMiddleware<Customer>> = emptyList(),
     ): Agent<Customer> = createAgent<Customer> {
         this.model = model
@@ -102,14 +105,33 @@ internal class TurnDesk {
                 )
                 BookingTool.Missing -> Unit
             }
-            writeTool<TurnNote>(
-                "add_note",
-                "Note something on the booking",
-                allow = { _, _ -> ToolDecision.Allow },
-                idempotencyKey = RepeatIsNewWrite,
-            ) { note, _, _ ->
+            val addNote: suspend (TurnNote, Customer, String) -> String = { note, _, _ ->
                 ops += "note ${note.text}"
                 "noted"
+            }
+            if (noteNeedsPerson) {
+                writeTool<TurnNote>(
+                    "add_note",
+                    "Note something on the booking",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { note, customer -> "note:${customer.principal}:${note.text}" },
+                    approval = requireApproval(
+                        principal = { _, customer -> customer.principal },
+                        tenant = { _, _ -> "acme" },
+                        domainVersion = { note, _ -> "note@${note.text}" },
+                        approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+                        expiresIn = 30.minutes,
+                    ),
+                    handler = addNote,
+                )
+            } else {
+                writeTool<TurnNote>(
+                    "add_note",
+                    "Note something on the booking",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { note, customer -> "note:${customer.principal}:${note.text}" },
+                    handler = addNote,
+                )
             }
         }
     }
@@ -445,6 +467,53 @@ class TurnApprovalTest {
         val completed = desk.agent(TurnScript().model(), store).streamTurn("Hello", context = alice, runId = "r2", owner = aliceOwner).toList()
         assertEquals("done", assertIs<Turn.Completed>(completed.last()).result.text)
         assertTrue(completed.dropLast(1).all { it is TurnEvent.Progress })
+    }
+
+    @Test
+    fun `duplicate call ids in one step are separate approvals decided by position`() = runBlocking {
+        val script = TurnScript(calls(book("c1", hotel = "hotel-1"), book("c1", hotel = "hotel-2")))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book both", context = alice, runId = "r1", owner = aliceOwner))
+
+        assertEquals(listOf("c1", "c1"), paused.approvals.map { it.toolCallId })
+        assertEquals(
+            listOf(bookingArguments("hotel-1", 200), bookingArguments("hotel-2", 200)),
+            paused.approvals.map { it.arguments },
+        )
+        assertEquals(2, paused.approvals.map { it.approvalId }.toSet().size)
+        assertEquals(emptyList(), desk.ops)
+
+        val done = assertIs<Turn.Completed>(
+            desk.agent(script.model(), store).resume(
+                "r1", alice, aliceOwner,
+                ApprovalDecision.approve(paused.approvals[0].approvalId, by = "manager-bob"),
+                ApprovalDecision.reject(paused.approvals[1].approvalId, by = "manager-bob", message = "One is enough"),
+            ),
+        )
+
+        assertEquals("done", done.result.text)
+        assertEquals(listOf("book hotel-1"), desk.ops)
+    }
+
+    @Test
+    fun `a streamed reply that pauses on its last chunk ends with the awaiting turn`() = runBlocking {
+        val model = object : ChatModel {
+            override suspend fun complete(request: ModelRequest): ModelResponse = ModelResponse(Message.Assistant("done"))
+
+            override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+                emit(ModelChunk(textDelta = "Booking "))
+                emit(ModelChunk(textDelta = "now"))
+                emit(ModelChunk(toolCalls = listOf(book("c1")), finishReason = FinishReason.ToolCalls))
+            }
+        }
+
+        val items = desk.agent(model, store).streamTurn("Book it", context = alice, runId = "r1", owner = aliceOwner).toList()
+
+        val paused = assertIs<Turn.AwaitingApproval>(items.last())
+        assertEquals("c1", paused.approvals.single().toolCallId)
+        val events = items.dropLast(1).map { assertIs<TurnEvent.Progress>(it).event }
+        assertEquals(listOf("Booking ", "now"), events.filterIsInstance<AgentEvent.Token>().map { it.text })
+        assertTrue(events.none { it is AgentEvent.Completed })
+        assertEquals(emptyList(), desk.ops)
     }
 
     @Test

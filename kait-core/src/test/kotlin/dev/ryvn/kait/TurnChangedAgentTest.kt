@@ -47,6 +47,25 @@ class TurnChangedAgentTest {
     }
 
     @Test
+    fun `a declaration tightened between pause and resume refuses the resume and runs nothing`() = runBlocking {
+        val script = TurnScript(calls(book("c1"), note("c2", "late arrival")))
+        val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner))
+        val id = paused.approvals.single().approvalId
+        store.decideApproval("r1", id, approved = true, decidedBy = "manager-bob")
+
+        val tightened = assertFailsWith<KaitConfigurationException> {
+            desk.agent(script.model(), store, noteNeedsPerson = true).resume("r1", alice, aliceOwner)
+        }
+
+        assertEquals("KAIT-E221", tightened.code)
+        assertEquals(emptyList(), desk.ops)
+
+        val done = assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, aliceOwner))
+        assertEquals("done", done.result.text)
+        assertEquals(listOf("book hotel-1", "note late arrival"), desk.ops)
+    }
+
+    @Test
     fun `a decision for a tool the resuming agent does not declare is refused and recorded nowhere`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
         val id = pausedBooking(script)
