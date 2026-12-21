@@ -10,7 +10,7 @@ import dev.ryvn.kait.openai.openAi
 
 // region guardrails
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     systemPrompt = "You are a helpful assistant."
 
     middleware {

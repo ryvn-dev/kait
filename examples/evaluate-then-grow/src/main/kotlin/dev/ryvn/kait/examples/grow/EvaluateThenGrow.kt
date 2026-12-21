@@ -118,8 +118,8 @@ suspend fun main() {
     val apiKey = System.getenv("OPENAI_API_KEY")
     val model: ChatModel = if (!apiKey.isNullOrBlank()) {
         openAi(
-            apiKey = apiKey,
             model = System.getenv("OPENAI_MODEL")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna",
+            apiKey = apiKey,
             reasoningEffort = "none",
         )
     } else {

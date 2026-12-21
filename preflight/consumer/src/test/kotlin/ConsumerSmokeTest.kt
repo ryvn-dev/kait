@@ -109,7 +109,7 @@ class ConsumerSmokeTest {
         val model = OpenAiChatModel(apiKey = "test-key", model = "gpt-test")
         assertEquals("openai", model.providerKind)
         model.close()
-        val fromFactory: OpenAiChatModel = openAi(apiKey = "test-key", model = "gpt-test")
+        val fromFactory: OpenAiChatModel = openAi(model = "gpt-test", apiKey = "test-key")
         fromFactory.close()
     }
 }

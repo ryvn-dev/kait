@@ -45,8 +45,8 @@ fun main() = runBlocking {
     }
 
     val model = openAi(
-        apiKey = apiKey,
         model = modelId,
+        apiKey = apiKey,
         baseUrl = baseUrl,
         api = api,
         reasoningEffort = "none", // gpt-6-luna requires this for function calling

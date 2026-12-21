@@ -6,7 +6,7 @@ import kotlin.time.Duration.Companion.seconds
 
 // region time-limits
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     timeout = 60.seconds
     modelCallTimeout = 20.seconds
 }

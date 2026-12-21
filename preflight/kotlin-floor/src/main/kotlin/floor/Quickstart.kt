@@ -27,7 +27,7 @@ suspend fun main(args: Array<String>) {
         "This consumer was compiled with metadata $ownMetadata, not by Kotlin $compiler; check -PconsumerKotlin and kotlin-consumer-floor."
     }
 
-    openAi(apiKey = "test-key", model = "gpt-test")
+    openAi(model = "gpt-test", apiKey = "test-key")
     val agent = createAgent {
         model = FakeModel.ofSteps(
             FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Oslo") }),

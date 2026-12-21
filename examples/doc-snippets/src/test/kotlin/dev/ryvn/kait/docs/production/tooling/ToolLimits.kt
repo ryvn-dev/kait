@@ -28,7 +28,7 @@ private val payments = object {
 
 // region tool-limits
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     tools {
         readTool<OrderQuery>("search_orders", "Search a customer's orders") { input, _ ->
             orders.search(input.customerId)

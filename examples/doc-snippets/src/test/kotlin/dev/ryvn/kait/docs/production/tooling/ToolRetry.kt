@@ -23,7 +23,7 @@ private val cards = object {
 
 // region tool-retry
 val retryingAgent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     tools {
         readTool<StockQuery>(
             "check_stock",

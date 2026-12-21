@@ -32,7 +32,7 @@ class MetricsListener : AgentListener<Unit> {
 }
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     middleware { use(listenerMiddleware(MetricsListener())) }
 }
 // endregion

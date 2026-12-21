@@ -53,7 +53,7 @@ suspend lambdas:
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/hooks/Hooks.kt#hooks -->
 ```kotlin
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     systemPrompt = "You are a helpful assistant."
     tools { /* ... */ }
 
@@ -317,7 +317,7 @@ you assemble the modules yourself. Their exceptions, `GuardrailTripwireException
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/guardrails/Guardrails.kt#guardrails -->
 ```kotlin
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     systemPrompt = "You are a helpful assistant."
 
     middleware {
@@ -432,7 +432,7 @@ and `budgetMiddleware`'s pre-call check never see it.
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolLimits.kt#tool-limits -->
 ```kotlin
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     tools {
         readTool<OrderQuery>("search_orders", "Search a customer's orders") { input, _ ->
             orders.search(input.customerId)
@@ -527,7 +527,7 @@ jitter). Without it a tool runs once (`ToolRetryPolicy.Never`).
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolRetry.kt#tool-retry -->
 ```kotlin
 val retryingAgent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     tools {
         readTool<StockQuery>(
             "check_stock",
@@ -590,7 +590,7 @@ class MetricsListener : AgentListener<Unit> {
 }
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     middleware { use(listenerMiddleware(MetricsListener())) }
 }
 ```
@@ -639,10 +639,10 @@ keys:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/summary/Summarization.kt#summarizer -->
 ```kotlin
-val summarizer = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+val summarizer = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     checkpointer = InMemoryCheckpointer()
     middleware {
         use(summarizationMiddleware(summarizer, triggerTokens = 60_000))

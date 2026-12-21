@@ -76,7 +76,7 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     systemPrompt = "You are a helpful assistant."
 }
 
@@ -308,7 +308,7 @@ unsupported types fail fast at registration with a clear error).
 data class WeatherInput(val city: String)
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     tools {
         readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
             weatherService.current(input.city)
@@ -567,7 +567,7 @@ KaitConfigurationException KAIT-E125 and the model is not called.
 data class RequestContext(val userId: String, val tenantId: String)
 
 val agent = createAgent<RequestContext> {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     checkpointer = InMemoryCheckpointer()
     tools {
         readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
@@ -830,7 +830,7 @@ and callAfterApproval (docs/stores.md).
 ```kotlin
 install(Kait) {
     agent = createAgent {
-        model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+        model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
         systemPrompt = "You are a helpful assistant."
         checkpointer = InMemoryCheckpointer()
     }
@@ -937,7 +937,7 @@ for stateful fakes; requests are recorded for assertions.
 
 ### Provider escape hatches
 
-openAi(apiKey, model, baseUrl, api, reasoningEffort,
+openAi(model, apiKey, baseUrl, api, reasoningEffort,
 structuredOutputStrict, extraBody, httpClient, configureClient).
 baseUrl is the API root including its version path (default
 https://api.openai.com/v1; http://localhost:11434/v1 for Ollama);

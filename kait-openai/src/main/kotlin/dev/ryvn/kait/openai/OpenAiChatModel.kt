@@ -70,8 +70,8 @@ public enum class OpenAiApi {
  * client it created.
  */
 public fun openAi(
-    apiKey: String? = null,
     model: String,
+    apiKey: String? = null,
     baseUrl: String = "https://api.openai.com/v1",
     api: OpenAiApi = OpenAiApi.ChatCompletions,
     reasoningEffort: String? = null,

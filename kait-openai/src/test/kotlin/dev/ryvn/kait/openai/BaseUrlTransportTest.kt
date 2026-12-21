@@ -25,7 +25,7 @@ class BaseUrlTransportTest {
             assertFalse(key in refused.message.orEmpty(), refused.message)
             assertTrue("https" in refused.message.orEmpty(), refused.message)
         }
-        assertFailsWith<KaitConfigurationException> { openAi(apiKey = key, model = "m", baseUrl = "http://api.example.com/v1", httpClient = client) }
+        assertFailsWith<KaitConfigurationException> { openAi(model = "m", apiKey = key, baseUrl = "http://api.example.com/v1", httpClient = client) }
     }
 
     @Test

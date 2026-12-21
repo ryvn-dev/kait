@@ -190,7 +190,7 @@ capabilities at three depths — not three runtimes:
    data class BookingCaller(val confirmed: ConfirmedOffer?)
 
    val bookingAgent = createAgent<BookingCaller> {
-       model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+       model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
        tools {
            readTool<SearchHotels>("search_hotels", "Search hotels by city and dates") { input ->
                hotels.search(input)
@@ -340,8 +340,8 @@ import dev.ryvn.kait.openai.openAi
 
 val agent = createAgent {
     model = openAi(
-        apiKey = System.getenv("OPENAI_API_KEY"),
         model = "gpt-6-luna",
+        apiKey = System.getenv("OPENAI_API_KEY"),
     )
     systemPrompt = "You are a helpful assistant."
 }
@@ -475,7 +475,7 @@ an OpenAI 429 for an exhausted quota (`insufficient_quota`) is a
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/timelimits/TimeLimits.kt#time-limits -->
 ```kotlin
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     timeout = 60.seconds
     modelCallTimeout = 20.seconds
 }
@@ -495,7 +495,7 @@ hand:
 data class WeatherInput(val city: String)
 
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     systemPrompt = "You are a helpful assistant."
 
     tools {
@@ -537,7 +537,7 @@ class Orders {
 val orders = Orders()
 
 val agent = createAgent<Caller> {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     tools {
         writeTool<CreateOrder>(
             "purchase_create", "Create a purchase order",
@@ -727,7 +727,7 @@ Pass a `conversationId` and a checkpointer, and history persists across calls:
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/memory/Memory.kt#memory-agent+memory-invoke -->
 ```kotlin
 val agent = createAgent {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     checkpointer = InMemoryCheckpointer()
 }
 
@@ -759,7 +759,7 @@ request state in tools and hooks:
 data class RequestContext(val userId: String, val tenantId: String)
 
 val agent = createAgent<RequestContext> {
-    model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
     checkpointer = InMemoryCheckpointer()
     tools {
         readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
@@ -828,7 +828,7 @@ fun Application.module() {
     // install(Authentication) { ... } — your existing auth, unchanged
     install(Kait) {
         agent = createAgent {
-            model = openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")
+            model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
             systemPrompt = "You are a helpful assistant."
             checkpointer = InMemoryCheckpointer()
         }

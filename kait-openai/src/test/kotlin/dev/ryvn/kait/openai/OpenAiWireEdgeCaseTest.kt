@@ -420,7 +420,7 @@ class OpenAiWireEdgeCaseTest {
 
     @Test
     fun `default CIO client has no engine request timeout`() {
-        val model: OpenAiChatModel = openAi(apiKey = "k", model = "m")
+        val model: OpenAiChatModel = openAi(model = "m", apiKey = "k")
         val clientField = OpenAiChatModel::class.java.getDeclaredField("client")
         clientField.isAccessible = true
         val client = clientField.get(model) as HttpClient
@@ -441,13 +441,13 @@ class OpenAiWireEdgeCaseTest {
                 "Java loopback HTTP is intercepted in this environment",
             )
             val completionModel = openAi(
-                apiKey = "k",
                 model = "m",
+                apiKey = "k",
                 baseUrl = "http://127.0.0.1:${completionServer.address.port}/v1",
             ) as OpenAiChatModel
             val streamModel = openAi(
-                apiKey = "k",
                 model = "m",
+                apiKey = "k",
                 baseUrl = "http://127.0.0.1:${streamServer.address.port}/v1",
             ) as OpenAiChatModel
             val completion = async { completionModel.complete(request(completionModel)) }

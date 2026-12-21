@@ -8,8 +8,10 @@ pre-release: the API may change in any 0.x version.
 
 Everything listed here is experimental (`@ExperimentalKaitApi`) unless
 it says otherwise. The stable surface of 0.1.0-alpha.1 keeps its
-signatures; its behaviour changes in the fixes marked stable API below
-and in the entries under Changed marked stable API behaviour.
+signatures except in the entries under Changed marked (breaking), each
+with a call before and after; its behaviour changes in the fixes marked
+stable API below and in the entries under Changed marked stable API
+behaviour.
 
 ### Added
 
@@ -244,6 +246,12 @@ and in the entries under Changed marked stable API behaviour.
 
 ### Changed
 
+- (breaking) `openAi(...)` takes the required `model` first and the
+  optional `apiKey` after it (stable API). A call that names both
+  arguments compiles as before; a positional call with the key first
+  now compiles with the two swapped, so name them.
+  Before: `openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")`
+  After: `openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))`
 - `callAfterApproval` without an approver rule no longer uses an
   approval that the principal the call is for approved: it requests a
   new pending approval, as for a decider a rule refuses, so nobody
