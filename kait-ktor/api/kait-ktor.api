@@ -169,6 +169,7 @@ public final class dev/ryvn/kait/ktor/KaitError {
 	public final fun getCode ()Ljava/lang/String;
 	public final fun getMessage ()Ljava/lang/String;
 	public final fun getRetryable ()Z
+	public final fun getRunId ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

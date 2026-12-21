@@ -1,6 +1,11 @@
+@file:OptIn(ExperimentalSerializationApi::class, ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.ktor
 
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Usage
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -77,17 +82,27 @@ public class KaitError internal constructor(
     public val retryable: Boolean,
     /** Stable KAIT error code when the failure has one, else null. */
     public val code: String? = null,
+    /**
+     * Experimental: the run the failure happened in, named as the route's other answers name it, so a client can match
+     * the failure with that run's events and the server's logs; absent from the JSON when null: a failure before any
+     * run exists, a 404, a start refused at capacity, and a chat `POST`, which learns its run's id only from an answer.
+     */
+    @ExperimentalKaitApi
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    public val runId: String? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         other is KaitError &&
             type == other.type &&
             message == other.message &&
             retryable == other.retryable &&
-            code == other.code
+            code == other.code &&
+            runId == other.runId
 
-    override fun hashCode(): Int = listOf(type, message, retryable, code).hashCode()
+    override fun hashCode(): Int = listOf(type, message, retryable, code, runId).hashCode()
 
-    override fun toString(): String = "KaitError(type=$type, message=$message, retryable=$retryable, code=$code)"
+    override fun toString(): String =
+        "KaitError(type=$type, message=$message, retryable=$retryable, code=$code, runId=$runId)"
 }
 
 /** Structured error body: `{"error":{"type":...,"message":...,"retryable":...}}`. */

@@ -169,7 +169,7 @@ private class TurnRoutes<C>(
             throw e
         } catch (e: Exception) {
             val (status, error) = turnHttpError(e, afterWrite = false)
-            return call.respondFailure(e, status, error, turn.runId)
+            return call.respondFailure(e, status, error, turn.runId, turn.clientRunId)
         }
         call.respondApprovals(turn.clientRunId, pending, runtime.exposeToolPayloads)
     }
@@ -225,7 +225,7 @@ private class TurnRoutes<C>(
             throw e
         } catch (e: Exception) {
             val (status, error) = turnHttpError(e, afterWrite = false)
-            return call.respondFailure(e, status, error, turn.runId)
+            return call.respondFailure(e, status, error, turn.runId, turn.clientRunId)
         }
         call.respondApprovals(turn.clientRunId, pending, runtime.exposeToolPayloads)
     }
@@ -320,7 +320,7 @@ private class TurnRoutes<C>(
             throw e
         } catch (e: Exception) {
             val (status, error) = turnHttpError(e, afterWrite = writes.called, onStart = onStart)
-            return call.respondFailure(e, status, error, runId)
+            return call.respondFailure(e, status, error, runId, clientRunId)
         }
         call.respondText(
             turnJson(clientRunId, turn, runtime.exposeToolPayloads).toString(), ContentType.Application.Json, HttpStatusCode.OK,
@@ -352,6 +352,7 @@ private class TurnRoutes<C>(
                     flush()
                 },
                 runId,
+                errorRunId = clientRunId,
             )
         }
     }

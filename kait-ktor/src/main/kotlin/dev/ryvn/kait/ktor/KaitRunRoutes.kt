@@ -94,7 +94,7 @@ private suspend fun <C> handleStart(
         runs.start(prepared.request.message, prepared.conversationId, runContext, scopedRunId)
     } catch (e: KaitException) {
         val (status, error) = e.toHttpError()
-        return call.respondFailure(e, status, error, scopedRunId)
+        return call.respondFailure(e, status, error, scopedRunId, clientRunId = runId)
     }
     call.respondText(
         buildJsonObject {
@@ -145,7 +145,7 @@ private suspend fun handleObserve(
             retryable = false,
         ),
     )
-    call.respondAgentSse(runtime, flow, eventIds = true)
+    call.respondAgentSse(runtime, flow, eventIds = true, runId = runId)
 }
 
 private fun fromSequence(call: ApplicationCall): Long? {

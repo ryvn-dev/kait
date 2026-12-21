@@ -49,10 +49,18 @@ rate limit is `KAIT-E302`; an HTTP 429 that `openAi(...)` reads as an
 exhausted quota (`insufficient_quota`) is `KAIT-E301` with status 429,
 not retryable, because sending it again fails the same way.
 
-The routes send no `Retry-After` header, including for `KAIT-E302`:
-the provider's delay (`RateLimitException.retryAfter`) may be
-unknown, and when it is known the server's own retry has already
-used it, so clients use their own backoff.
+A 429 carries a `Retry-After` header with the provider's delay
+(`RateLimitException.retryAfter`) rounded up to whole seconds, and
+none when the provider gave none; then clients use their own backoff.
+A 503 carries `Retry-After: 1`, since a held run frees capacity when it
+finishes. The SSE `error` event, sent in a 200 response, has no header.
+
+Once a run exists, the error body also names it in the experimental
+`runId` field, as the route's other answers name it: the run id from
+the path on the run and turn routes, and on `/chat/stream` the run of
+the last event sent. It is absent before any run exists, on a 404, on
+a start refused at capacity (KAIT-E131), and on a chat `POST`, whose
+run id the route learns only from a successful answer.
 
 The Retryable column is for a request in which no write tool's
 handler was called. Once one was, the built-in JSON and SSE routes

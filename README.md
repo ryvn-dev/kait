@@ -907,7 +907,9 @@ experimental run routes add `execution_conflict`, `run_conflict` and
 `run_cancelled` (409), `event_gap` (410), `not_found` (404) and
 `run_capacity` (503, retryable). The full table, with which types are
 retryable, is in [docs/ktor-errors.md](docs/ktor-errors.md); once a
-write tool ran in the request, no failure is marked retryable. On the stream route every run failure,
+write tool ran in the request, no failure is marked retryable. A 429
+carries `Retry-After` when the provider gave a delay and a 503 always
+does; once a run exists, the body names it in `runId`. On the stream route every run failure,
 also one before any model call, arrives as the same body in the
 terminal `error` event of a `200` response, instead of `completed`. A
 request body over 1 MiB or a `message` over 100000 characters is

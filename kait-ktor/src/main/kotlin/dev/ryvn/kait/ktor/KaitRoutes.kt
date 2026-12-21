@@ -359,11 +359,17 @@ private suspend fun handleStream(
     }
 }
 
-internal suspend fun ApplicationCall.respondAgentSse(runtime: KaitRuntime, flow: Flow<AgentEvent>, eventIds: Boolean) {
+/** Answers [flow] as SSE; a terminal `error` event names [runId], or without one the run of the last event written. */
+internal suspend fun ApplicationCall.respondAgentSse(
+    runtime: KaitRuntime,
+    flow: Flow<AgentEvent>,
+    eventIds: Boolean,
+    runId: String? = null,
+) {
     response.header(HttpHeaders.CacheControl, "no-cache")
     response.header("X-Accel-Buffering", "no")
     respondBytesWriter(ContentType.Text.EventStream, HttpStatusCode.OK) {
-        writeSse(flow, runtime.heartbeatInterval, runtime.exposeToolPayloads, eventIds) { chunk ->
+        writeSse(flow, runtime.heartbeatInterval, runtime.exposeToolPayloads, eventIds, runId) { chunk ->
             writeStringUtf8(chunk)
             flush()
         }
@@ -378,7 +384,7 @@ public suspend fun writeAgentSse(
     exposeToolPayloads: Boolean = false,
     write: suspend (String) -> Unit,
 ) {
-    writeSse(flow, heartbeatInterval, exposeToolPayloads, eventIds = false, write)
+    writeSse(flow, heartbeatInterval, exposeToolPayloads, eventIds = false, write = write)
 }
 
 internal suspend fun writeSse(
@@ -386,6 +392,7 @@ internal suspend fun writeSse(
     heartbeatInterval: Duration?,
     exposeToolPayloads: Boolean,
     eventIds: Boolean,
+    errorRunId: String? = null,
     write: suspend (String) -> Unit,
 ) {
     writeSseOf(
@@ -395,13 +402,15 @@ internal suspend fun writeSse(
         { it.runId },
         { it.toSse(exposeToolPayloads, eventIds) },
         write,
+        errorRunId = errorRunId,
     )
 }
 
 /**
  * Writes [flow] as SSE, each item as [render] makes it, with heartbeats and a terminal `error` event, whose body
  * [errorOf] makes from the failure and whether a write ran, when the flow fails; the failure is logged by
- * [logServerFault] with the run id [runIdOf] read from the last item written, or [runId] before any.
+ * [logServerFault] with the run id [runIdOf] read from the last item written, or [runId] before any, and the body names
+ * [errorRunId], or without one that same run id.
  */
 internal suspend fun <T> writeSseOf(
     flow: Flow<T>,
@@ -411,6 +420,7 @@ internal suspend fun <T> writeSseOf(
     render: (T) -> String,
     write: suspend (String) -> Unit,
     runId: String? = null,
+    errorRunId: String? = null,
 ) {
     val mutex = Mutex()
     suspend fun writeLocked(chunk: String) = mutex.withLock { write(chunk) }
@@ -439,7 +449,7 @@ internal suspend fun <T> writeSseOf(
             if (isWriteFailure(e)) throw e
             val (status, body) = errorOf(e, writes.called)
             logServerFault(e, status, body, lastRunId)
-            writeLocked(sseEvent("error", kaitJson.encodeToString(body)))
+            writeLocked(sseEvent("error", kaitJson.encodeToString(body.inRun(errorRunId ?: lastRunId))))
         } finally {
             heartbeat?.cancel()
         }

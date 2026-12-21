@@ -220,6 +220,13 @@ and in the entries under Changed marked stable API behaviour.
 - `toolErrorText` on the agent builder (and `AgentSpec.toolErrorText`):
   the text the model reads for a tool call that failed, from the
   tool's name and the failure.
+- `KaitError.runId`: the built-in Ktor routes name the run a failure
+  happened in, once there is one, in the error body's `runId`, the run
+  id from the path on the run and turn routes and the run of the last
+  event sent on `/chat/stream`. The field is left out when there is no
+  run, so a body without one is unchanged. A 429 answer carries
+  `Retry-After` with the provider's delay rounded up to whole seconds
+  when it gave one, and a 503 carries `Retry-After: 1`.
 - `conversationIdFor(principalId, conversationId, tenant)` and
   `runIdFor(principalId, runId, tenant)` in `kait-ktor`: the ids the
   built-in routes use when the plugin's `tenantOf` resolves `tenant`.
