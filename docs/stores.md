@@ -18,10 +18,23 @@ instead of silently erasing the first one's turn.
 | One machine: local tools, small apps | `JdbcConversationStore(dataSource, JdbcDialect.Sqlite)` in kait-store-jdbc |
 | Several application instances | `JdbcConversationStore(dataSource, JdbcDialect.PostgreSql)` in kait-store-jdbc |
 
-kait-store-jdbc talks to `javax.sql.DataSource` only. Add the driver
-yourself (`org.xerial:sqlite-jdbc` or `org.postgresql:postgresql`),
-and the connection pool you already use. The module is not part of
-the published alpha artifacts yet.
+kait-store-jdbc talks to `javax.sql.DataSource` only. Its POM names
+no JDBC driver: add the one you run (`org.xerial:sqlite-jdbc` or
+`org.postgresql:postgresql`) and the connection pool you already use.
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait-store-jdbc:0.1.0-alpha.1")
+    runtimeOnly("org.postgresql:postgresql:42.7.15") // or org.xerial:sqlite-jdbc
+}
+```
+
+The module is not yet on Maven Central: 0.1.0-alpha.1 does not
+include it, and it is first published with the next release, under
+that release's version. Until then, build it from this repository
+(`./gradlew :kait-store-jdbc:publishToMavenLocal`).
 
 ## Use it with an agent
 
@@ -177,8 +190,10 @@ fails with an error that names the format; it is never guessed.
 
 Experimental. `durableStep` and `callAfterApproval` on a run scope
 opened with `runScope(executionStore, runId, context)` write to it
-(see [docs/durable-steps.md](durable-steps.md)); the built-in loop
-does not. An execution store records a run in flight so that another process can
+(see [docs/durable-steps.md](durable-steps.md)), and so do the
+turns of `start` and `resume` in the built-in loop (see
+[docs/approval-in-the-loop.md](approval-in-the-loop.md)); `invoke`
+and `stream` do not. An execution store records a run in flight so that another process can
 resume it: the run's own state, the intent and outcome of each
 external step, and pending approvals. Through `durableStep` and
 `callAfterApproval` it never re-runs a completed step, and it never

@@ -248,11 +248,14 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 
 Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 `kait` / `kait-api` / `kait-core` / `kait-middleware` / `kait-openai` /
-`kait-ktor` / `kait-test` (`gradle/modules.txt` is the checked list;
-`kait-mcp` and `kait-store-jdbc` stay experimental and unpublished for
-the alpha). Package: `dev.ryvn.kait` for kait-api, `dev.ryvn.kait.core`
-for the runtime; every other artifact has its own subpackage
-(`dev.ryvn.kait.middleware`, `.openai`, `.ktor`, `.test`), so no two jars share a package.
+`kait-ktor` / `kait-test` / `kait-store-jdbc` (`gradle/modules.txt` is
+the checked list; `kait-store-jdbc` is experimental and not yet on
+Maven Central, since 0.1.0-alpha.1 does not include it, and `kait-mcp`
+stays experimental and unpublished for the alpha). Package:
+`dev.ryvn.kait` for kait-api, `dev.ryvn.kait.core` for the runtime;
+every other artifact has its own subpackage
+(`dev.ryvn.kait.middleware`, `.openai`, `.ktor`, `.test`,
+`.store.jdbc`), so no two jars share a package.
 
 ### In scope
 
@@ -452,11 +455,11 @@ for the runtime; every other artifact has its own subpackage
 
 ### Out of scope (later versions)
 
-- Already in the repository, experimental and unpublished or opt-in:
-  approval pause and resume in a run scope (`callAfterApproval`),
-  durable steps, SQLite and PostgreSQL stores for conversations and
-  execution state (kait-store-jdbc), and an MCP tool bridge
-  (kait-mcp).
+- Already in the repository, experimental and opt-in: approval
+  pause and resume in a run scope (`callAfterApproval`), durable
+  steps, SQLite and PostgreSQL stores for conversations and execution
+  state (kait-store-jdbc, not yet on Maven Central), and an MCP tool
+  bridge (kait-mcp, unpublished).
 - v0.2: Anthropic and Gemini providers; pause and resume in the
   built-in loop; PII-redaction middleware.
 - v0.3: minimal RAG — embeddings, chunking, vector store interface
@@ -485,8 +488,9 @@ for the runtime; every other artifact has its own subpackage
    integration/provider modules. The core talks about messages, tools, and
    state only.
 6. **Dependency budget.** Core: coroutines + kotlinx.serialization;
-   kait-middleware: kait-api only. Adding a dependency requires a
-   reason recorded in this document.
+   kait-middleware and kait-store-jdbc: kait-api only (the JDBC
+   driver is the application's dependency, never the store's).
+   Adding a dependency requires a reason recorded in this document.
 
 ### Core types (sketch)
 
@@ -577,7 +581,7 @@ kait/
 ├── kait-ktor/
 ├── kait-test/
 ├── kait-mcp/          experimental, unpublished
-├── kait-store-jdbc/   experimental, unpublished
+├── kait-store-jdbc/   experimental, published from the next release
 ├── examples/          thirteen example projects
 ├── proofs/
 │   └── koog-bridge/   unpublished proof over Koog primitives

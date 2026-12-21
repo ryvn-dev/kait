@@ -389,4 +389,5 @@ the new code does not run for that run.
     [When a write can run twice](production.md#when-a-write-can-run-twice)).
 - The in-memory execution store loses everything on restart. Use
   the JDBC store for anything that must actually survive one; it is
-  experimental and unpublished for the alpha.
+  experimental and not yet on Maven Central (0.1.0-alpha.1 does not
+  include it).

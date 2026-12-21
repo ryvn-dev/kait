@@ -100,9 +100,12 @@ runtime (package `dev.ryvn.kait.core`) and brings `kait-api` in.
 Providers, middleware, stores, Ktor routes and the test kit depend
 on `kait-api` alone in their main code, so depending on `kait-api`
 alone is enough to write a provider, middleware, store or runtime.
-`kait-mcp` and `kait-store-jdbc` are experimental and unpublished:
-they exist only as source in this repository, and everything in
-them may change or be removed.
+`kait-mcp` is experimental and unpublished: it exists only as
+source in this repository, and everything in it may change or be
+removed. `kait-store-jdbc` is experimental and published with the
+other modules from the next release (not yet on Maven Central:
+0.1.0-alpha.1 does not include it); everything in it may change in a
+minor release, and its POM names no JDBC driver.
 
 ## Stable and experimental API
 
@@ -131,10 +134,11 @@ shows `@ExperimentalKaitApi` on each experimental declaration.
   fails when the public API differs from the dump, so an API change
   cannot be released without an explicit dump update in its own commit
   (see RELEASING.md).
-- `checkCoreBudget` (for `kait-api` and `kait-core`) and
-  `checkMiddlewareBudget` hold the size of the `kait-api` and
-  `kait-core` surfaces and the dependency budgets of `kait-api`,
-  `kait-core` and `kait-middleware`. `checkApiOnly` fails when the
+- `checkCoreBudget` (for `kait-api` and `kait-core`),
+  `checkMiddlewareBudget` and `checkStoreJdbcBudget` hold the size of
+  the `kait-api` and `kait-core` surfaces and the dependency budgets
+  of `kait-api`, `kait-core`, `kait-middleware` and `kait-store-jdbc`
+  (which brings no JDBC driver: the application adds its own). `checkApiOnly` fails when the
   main code of a provider, middleware, store, Ktor or test-kit
   module depends on `kait-core` instead of `kait-api`, and
   `preflight/api-consumer` builds a toy runtime against the
