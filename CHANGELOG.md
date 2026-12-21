@@ -62,6 +62,12 @@ Everything listed here is experimental (`@ExperimentalKaitApi`).
   it adds the columns, fills them for the approvals already stored and
   records version 4 in one transaction, keeping every row. Tables of
   version 1 or 2 are still refused, with no migration.
+- `verification/`: the model of the tool operation design covers
+  approval with changed arguments and the expiry sweep, with two new
+  properties (an approval never authorises arguments other than the
+  ones it recorded; the sweep finishes only runs whose approvals
+  expired past the grace period and nothing moves after it) and six
+  new mutants. It still models the design, not the Kotlin code.
 
 Everything listed here is experimental (`@ExperimentalKaitApi`) unless
 it says otherwise. The stable surface of 0.1.0-alpha.1 keeps its

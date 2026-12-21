@@ -1377,8 +1377,9 @@ guarantees, and the tests behind it, is in
 
 Checked in, as a model of the design: the tool call state machine,
 with the properties that an unauthorised write never reaches its
-handler, an approval never authorises a different call or the same
-call twice, a confirmed write is not run again on resume, and an
+handler, an approval never authorises a different call, arguments
+other than the ones its approver approved, or the same call twice,
+the expiry sweep finishes only runs whose approvals expired, a confirmed write is not run again on resume, and an
 unknown outcome is never retried automatically. See
 [verification/](verification/README.md) for bounds and assumptions.
 Next, not shipped: tying those results to the Kotlin code by
