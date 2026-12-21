@@ -29,6 +29,10 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // StoresDocExampleTest reads docs/stores.md, so a change to it reruns the test.
+    inputs.file(rootProject.layout.projectDirectory.file("docs/stores.md"))
+        .withPropertyName("storesPage")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.property(
         "postgresContractEnabled",
         providers.environmentVariable("KAIT_TEST_POSTGRES_URL").map { it.isNotBlank() }.orElse(false),

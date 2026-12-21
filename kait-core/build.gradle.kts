@@ -26,8 +26,12 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    // GuaranteesPageTest and ToolOperationTransitionTest read these pages, so a docs change reruns them.
+    // GuaranteesPageTest and ToolOperationTransitionTest read these pages, and TurnNamesTest the kait-api ABI dump,
+    // so a change to either reruns them.
     inputs.dir(rootProject.layout.projectDirectory.dir("docs"))
         .withPropertyName("docs")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.layout.projectDirectory.file("kait-api/api/kait-api.api"))
+        .withPropertyName("kaitApiDump")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }

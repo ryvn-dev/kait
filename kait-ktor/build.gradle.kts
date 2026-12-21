@@ -29,4 +29,8 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // KtorErrorTableTest reads docs/ktor-errors.md, so a change to it reruns the test.
+    inputs.file(rootProject.layout.projectDirectory.file("docs/ktor-errors.md"))
+        .withPropertyName("ktorErrorsPage")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
