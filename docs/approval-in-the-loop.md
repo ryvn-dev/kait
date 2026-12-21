@@ -237,7 +237,7 @@ The experimental `kaitTurns(agent, context = { call -> ... }, path =
 | `POST /turns/{runId}/decisions` | the owner, if the approver rule accepts them | `decide` with `{"approvalId", "decision": "approve"}` or `{"approvalId", "decision": "reject", "message"}`; runs nothing |
 | `POST /turns/{runId}/resume` | the owner | `resume`; answers the turn as JSON |
 | `POST /turns/{runId}/resume/stream` | the owner | `streamResume`; SSE as above |
-| `GET /approvals/{approvalRef}` | any principal the approver rule accepts | `pendingApprovalsFor`: the waiting approvals the rule accepts that principal for, with arguments |
+| `GET /approvals/{approvalRef}` | any principal of the turn's tenant the approver rule accepts | `pendingApprovalsFor`: the waiting approvals the rule accepts that principal for, with arguments |
 | `POST /approvals/{approvalRef}/decisions` | as above | `decideAsApprover`, same body as the owner's; runs nothing |
 
 A turn answers `{"runId", "status": "awaiting_approval", "approvals":
@@ -270,10 +270,12 @@ accepts sees the pending approvals it may decide, with arguments.
 Without a rule, anyone holding the reference may see and decide. The
 owner keeps the listing and the resume; whether the owner may decide
 is the rule's answer too, and an owner it refuses gets 403
-`approver_refused` on the owner's route. The rule receives the
-principal only, not its tenant: a rule that must keep tenants apart
-compares the approval's `binding.tenant` with what it knows of the
-decider, for example a tenant-qualified principal id. Failures map as
+`approver_refused` on the owner's route. Cross-tenant approval is not
+supported: with `tenantOf`, a decider whose tenant differs from the
+turn's gets the same 404 as for a missing reference on both approver
+routes, before the rule is asked, and never sees arguments; the
+owner's routes never reach another tenant's turn at all. There is no
+option to open this in this release. Failures map as
 [Ktor errors](ktor-errors.md#turn-routes) lists;
 `examples/approval-ktor-postgres` is a runnable service with a
 requester and an approver.
@@ -362,6 +364,7 @@ call's decisions is recorded. None of them runs anything.
 |---|---|
 | An approval is used, and the call recorded as executing with the owner and lease, only where the tool's handler is called, after every `wrapToolCall` middleware | the innermost tool handler |
 | The approver rule | at `decideApproval` (through `resume`, `decide` or `decideAsApprover`), as the only check of `pendingApprovalsFor` and `decideAsApprover`, and again where the handler is called |
+| No decision across tenants on the `kaitTurns` routes: a decider of another tenant gets the 404 of a missing reference | the approver routes, from the tenant in the reference's run id, before the agent or the rule is asked; the owner's routes, by the tenant in the run id |
 | Expiry | on the execution store's time, at the decision and where the handler is called |
 | A recorded result is returned only under a matching binding | where a call's step record is read |
 | A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after | where a call's step record is read; never retried automatically |

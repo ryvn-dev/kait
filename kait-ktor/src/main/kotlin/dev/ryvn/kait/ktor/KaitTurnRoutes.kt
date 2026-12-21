@@ -59,9 +59,11 @@ private const val TURN_ROUTES_TENANT = "kait-ktor"
  * principal the plugin's `principalId` resolves for the request, never a field of its body; a request without one is
  * 401, also when `allowAnonymous` is set. Owner run ids are namespaced under the tenant and principal
  * ([turnRunIdFor]), and the agent checks the owner again, so another principal's turn answers 404 exactly as one that
- * does not exist. On the approver routes the approver rule is the only check: a principal it refuses gets the same
- * 404 as for a missing run or a reference that names none, and never sees arguments. Whether the owner may decide is
- * the rule's answer too (a refused owner is 403 on the owner's route). Failures map as docs/ktor-errors.md lists.
+ * does not exist. On the approver routes the approver rule decides who may see and decide: a principal it refuses gets
+ * the same 404 as for a missing run or a reference that names none, and never sees arguments. Cross-tenant approval is
+ * not supported: a decider whose `tenantOf` tenant differs from the turn's gets that 404 before the rule is asked. Whether
+ * the owner may decide is the rule's answer too (a refused owner is 403 on the owner's route). Failures map as
+ * docs/ktor-errors.md lists.
  * [context] is resolved per start and resume request. Registration throws IllegalArgumentException when the plugin or
  * its principal resolver is missing, or [path] or [approvalsPath] is invalid or the two are the same.
  */
@@ -132,6 +134,20 @@ private class TurnCaller(val clientRunId: String, val runId: String, val owner: 
 private fun approvalRef(runId: String, approvalId: String): String =
     Base64.getUrlEncoder().withoutPadding().encodeToString(runId.toByteArray(Charsets.UTF_8)) + "." + approvalId
 
+/**
+ * The tenant of a run id [turnRunIdFor] made: the one in its `kait:t<length>:` prefix, or `kait-ktor` without one;
+ * null for a run id it cannot have made. The approver routes compare it with the decider's tenant before anything is
+ * read, so a reference that leaked to another tenant answers there as one that names no turn.
+ */
+private fun tenantOfRunId(runId: String): String? {
+    if (!runId.startsWith("kait:t")) return TURN_ROUTES_TENANT
+    val rest = runId.removePrefix("kait:t")
+    val length = rest.substringBefore(':', "").toIntOrNull() ?: return null
+    val named = rest.substringAfter(':', "")
+    if (length <= 0 || named.length <= length || named[length] != ':') return null
+    return named.substring(0, length)
+}
+
 /** The run id and approval id of [ref], or null for one that names none. */
 private fun parseApprovalRef(ref: String?): Pair<String, String>? {
     if (ref == null || ref.length > 2048) return null
@@ -183,7 +199,9 @@ private class TurnRoutes<C>(
 
     suspend fun approverList(call: ApplicationCall) {
         val approver = principalOf(call) ?: return
+        val tenant = tenantOf(call) ?: return
         val (runId, approvalId) = parseApprovalRef(call.parameters["approvalRef"]) ?: return call.respondNotFound()
+        if (tenantOfRunId(runId) != tenant) return call.respondNotFound()
         val pending = try {
             agent.pendingApprovalsFor(runId, approvalId, approver)
         } catch (e: CancellationException) {
@@ -197,7 +215,9 @@ private class TurnRoutes<C>(
 
     suspend fun approverDecide(call: ApplicationCall) {
         val approver = principalOf(call) ?: return
+        val tenant = tenantOf(call) ?: return
         val (runId, _) = parseApprovalRef(call.parameters["approvalRef"]) ?: return call.respondNotFound()
+        if (tenantOfRunId(runId) != tenant) return call.respondNotFound()
         val decision = readDecision(call, approver) ?: return
         val pending = try {
             agent.decideAsApprover(runId, decision)

@@ -106,7 +106,9 @@ On the approver routes (`/approvals/{approvalRef}`), `ApproverRefused`
 answers as `RunNotFound` does, 404 `not_found` with the same body, and
 so does a reference that names no turn or no approval of it: a
 principal the approver rule refuses cannot tell a turn it may not see
-from one that does not exist. Every other row applies as above.
+from one that does not exist. With the plugin's `tenantOf`, a decider
+whose tenant differs from the turn's gets that same 404 before the
+rule is asked. Every other row applies as above.
 
 ## Run routes
 

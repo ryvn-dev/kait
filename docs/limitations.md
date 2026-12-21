@@ -158,11 +158,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   the step calls a tool that needs a person, every read of the step
   runs before any of its writes; there is no structured-output form of
   `start`. A rejection's result, which the model reads, names who
-  denied the call (`by`). On the experimental `kaitTurns` approver
-  routes the approver rule is the only check, and it receives the
-  decider's principal without its tenant: with `tenantOf`, a rule that
-  must keep tenants apart has to tell them apart from the principal id
-  and the approval's `binding.tenant` (`TurnApproverRoutesTest`). Not yet: a
+  denied the call (`by`). Cross-tenant approval is not supported: on
+  the experimental `kaitTurns` routes a decider whose `tenantOf`
+  tenant differs from the turn's gets 404 before the approver rule is
+  asked, and nothing opens it (`TurnApproverRoutesTest`). Not yet: a
   manifest flag for tools that need a person, a nested agent pausing
   the turn that called it, and resuming a turn whose call failed to
   completion. An approval

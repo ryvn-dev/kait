@@ -240,6 +240,35 @@ class TurnApproverRoutesTest {
     }
 
     @Test
+    fun `an approvalRef that leaked to another tenant is not found there, before the approver rule is asked`() = testApplication {
+        val desk = PayoutDesk()
+        payoutApp(desk, tenants = true)
+        val ref = client.requestPayout(user = "ann", tenant = "acme")
+        val id = client.call("/turns/pay-1/approvals", "ann", tenant = "acme", get = true).json()
+            .getValue("approvals").jsonArray.single().jsonObject.text("approvalId")
+        val decision = """{"approvalId":"$id","decision":"approve"}"""
+        val missing = client.call("/approvals/not-a-reference", "manager-bob", tenant = "acme", get = true).bodyAsText()
+
+        // manager-bob of globex is a principal the rule would accept: only the tenant keeps him out.
+        val crossed = listOf(
+            client.call("/approvals/$ref", "manager-bob", tenant = "globex", get = true),
+            client.call("/approvals/$ref/decisions", "manager-bob", decision, tenant = "globex"),
+            client.call("/turns/pay-1/decisions", "ann", decision, tenant = "globex"),
+        )
+
+        for (response in crossed) {
+            assertEquals(HttpStatusCode.NotFound, response.status)
+            val body = response.bodyAsText()
+            assertEquals(missing, body)
+            assertFalse("inv-7" in body, body)
+        }
+        val run = desk.store.loadRun(turnRunIdFor("ann", "pay-1", tenant = "acme"))!!
+        assertEquals(ApprovalState.Pending, run.approvals.single().state)
+        assertEquals(HttpStatusCode.OK, client.call("/approvals/$ref", "manager-bob", tenant = "acme", get = true).status)
+        assertEquals(emptyList(), desk.payouts)
+    }
+
+    @Test
     fun `with tenantOf two tenants with the same principal id never reach each other's turn`() = testApplication {
         val desk = PayoutDesk()
         payoutApp(desk, tenants = true)

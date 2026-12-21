@@ -311,9 +311,10 @@ that pause for a person: `POST /turns/{runId}` (+ `/stream`), `GET
 "decision":"approve"|"reject","message"}`), `POST /turns/{runId}/resume`
 (+ `/stream`) for the owner; `GET /approvals/{approvalRef}` and `POST
 /approvals/{approvalRef}/decisions` for an approver, addressed by the
-`approvalRef` each pending approval carries, with the tool's approver
-rule as the only check (refused -> the same 404 as a missing turn, no
-arguments). Owner (`turnOwnerFor(principal, tenant)`) and decider come
+`approvalRef` each pending approval carries: a decider of another
+tenant gets the same 404 as a missing turn before the tool's approver
+rule is asked (no cross-tenant approval), and so does a principal the
+rule refuses, no arguments. Owner (`turnOwnerFor(principal, tenant)`) and decider come
 from `principalId` and experimental `tenantOf` only, never the body;
 no principal -> 401 even with allowAnonymous; another principal's or
 tenant's turn -> 404 like a missing one. See docs/approval-in-the-loop.md.

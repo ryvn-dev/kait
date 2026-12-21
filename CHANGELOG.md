@@ -116,7 +116,9 @@ pre-release: the API may change in any 0.x version.
   /approvals/{approvalRef}` and `POST /approvals/{approvalRef}/decisions`,
   addressed by the `approvalRef` each pending approval carries; a
   principal the approver rule refuses gets the same 404 as for a
-  missing turn and never sees arguments. The owner,
+  missing turn and never sees arguments, and so does a decider whose
+  tenant differs from the turn's, before the rule is asked:
+  cross-tenant approval is not supported. The owner,
   `turnOwnerFor(principal, tenant)`, and every decider come only from
   the plugin's `principalId` and the new experimental `tenantOf`
   (default: the fixed tenant `kait-ktor`); a request without them is
