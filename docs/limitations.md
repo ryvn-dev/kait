@@ -33,12 +33,14 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   evicts and numbers versions the same way, so a writer holding a
   version of an evicted conversation conflicts when it is created
   again (`ConversationStoreContract`, `CheckpointerContractTest`).
-- `JdbcConversationStore` starts a conversation at version 1. A row
-  deleted with SQL and created again reuses its old versions, so a
-  writer that loaded it before the delete overwrites the new one
-  instead of conflicting (recorded as current behaviour in
-  `JdbcConversationStoreContract`). Delete only conversations that no
-  run or caller still holds.
+- `JdbcConversationStore` keeps each conversation id's last version in
+  its high-water table, also after the conversation's row is deleted
+  with SQL, with no expiry, so conversation ids stay in the database;
+  use opaque ids when they say something about a person. Tables of
+  schema version 1 move with `migrateSchema()` only with every writer
+  stopped, and versions loaded from them before the move can match
+  again unless their callers load again
+  ([stores](stores.md#moving-version-1-tables)).
 - `ConversationStoreCheckpointer` called directly, outside a run,
   treats the calling coroutine as the writer: two coroutines that
   loaded the same version cannot both save, and a save from a

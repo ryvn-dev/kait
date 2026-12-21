@@ -578,11 +578,46 @@ one counter per store in `put()`, used by `compareAndSet()`.
 
 **Evidence level.** Tested.
 
-**Outside the guarantee.** The JDBC conversation and execution stores
-(see [Trusted boundaries](#trusted-boundaries)). `InMemoryExecutionStore`
+**Outside the guarantee.** The JDBC conversation store has its own
+entry below; the JDBC execution store does not keep run versions after
+a SQL delete (see [Trusted boundaries](#trusted-boundaries)). `InMemoryExecutionStore`
 also takes run versions from one counter of the whole store, so a run
 created again after its finished run was evicted gets none of the
 evicted run's versions (`EvictedRunResumeTest`).
+
+### JDBC conversation versions survive SQL deletion
+
+**Guarantee.** `JdbcConversationStore` never hands out a version twice
+for one conversation id, also after the conversation's row is deleted
+with SQL: a conversation created again continues from its last version,
+so a writer holding a version from before the delete gets KAIT-E124
+instead of overwriting the new conversation, and a save that fails or
+is cut before its commit leaves no version behind.
+
+**Enforcement boundary.** `kait-store-jdbc`,
+[`JdbcConversationStore.kt`](../kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcConversationStore.kt):
+`allocate()` takes the conversation's row in the high-water table
+(`FOR UPDATE` on PostgreSQL, the write lock on SQLite), compares the
+stored version and raises the row in the transaction of `save()`;
+`createSchema()` and `migrateSchema()` refuse tables without it.
+
+**Verification boundary.** `SqliteConversationVersionsTest` and
+`PostgresConversationVersionsTest`: a delete and a new creation, two
+creators after a delete, a delete committed inside a save and after
+it, a cut before every statement and the commit, the move from
+version 1 tables with a cut before each write, refused tables,
+cancellation and contention. `PostgresConversationStoreContractTest`,
+`PostgresRepeatableReadConversationStoreContractTest` and
+`PostgresSerializableConversationStoreContractTest` run the store
+contract on the same save at three isolation levels.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** Changes to the high-water table outside the
+store (rows deleted or lowered, the conversation table restored without
+it), conversation rows inserted with SQL, and versions loaded from
+version 1 tables before `migrateSchema()` (see
+[Moving version 1 tables](stores.md#moving-version-1-tables)).
 
 ### Direct checkpointer writers cannot overwrite each other
 
@@ -651,12 +686,13 @@ Kait relies on these and does not check them.
   one server agree on expiry and leases; on SQLite it reads the clock
   of the host running the process, so approval expiry and leases there
   are only as right as that clock.
-- **The JDBC conversation store reuses versions after a SQL delete.**
-  `JdbcConversationStore` numbers a conversation from 1 again when its
-  row was deleted with SQL and the conversation is saved again, so a
-  writer holding an old version can overwrite the new one
-  (`SqliteConversationStoreContractTest` pins this as current
-  behaviour). Delete conversations only when no writer holds them.
+- **The JDBC conversation store trusts its high-water table.**
+  `JdbcConversationStore` keeps conversation versions after a SQL
+  delete through `<tableName>_hwm`. Deleting or lowering its rows,
+  restoring the conversation table without it, or inserting
+  conversation rows with SQL can bring an old version back; a row that
+  no longer matches its conversation is refused with KAIT-E227, but
+  one lowered together with its conversation is not noticed.
 - **The JDBC execution store reuses run versions after a SQL delete.**
   `JdbcExecutionStore` numbers a run from 1 again when its rows were
   deleted with SQL and the run is saved again. A scope that already
