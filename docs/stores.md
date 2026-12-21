@@ -71,14 +71,18 @@ version yourself: `store.load(id)` returns it, and
 
 ## Schema
 
-One table and a schema marker, `<tableName>_schema`. The default
-table name is `kait_conversations`; pass `tableName` for another name
-or a schema-qualified one. Call `createSchema()` at start-up. In one
-transaction it runs `CREATE TABLE IF NOT EXISTS` for both tables,
-checks them, and adds the marker row. To manage the tables with your
-own migration tool, take the statements from `store.schema`, and
-still call `createSchema()`: it creates nothing that exists. See
-[Schema checks](#schema-checks) for what it refuses.
+Three tables: the conversations; a high-water table,
+`<tableName>_hwm`, that keeps the last version the store gave each
+conversation id; and a schema marker, `<tableName>_schema`. The
+default table name is `kait_conversations`; pass `tableName` for
+another name or a schema-qualified one. On PostgreSQL its last part can
+have at most 56 characters, so that the marker's name fits PostgreSQL's
+63 bytes. Call `createSchema()` at start-up. On a new database it
+creates the three tables and the marker row in one transaction; on one
+that has them it creates nothing and checks them. To manage the tables
+with your own migration tool, take the statements from `store.schema`,
+and still call `createSchema()`. See [Schema checks](#schema-checks)
+for what it refuses.
 
 SQLite:
 
@@ -90,12 +94,17 @@ CREATE TABLE IF NOT EXISTS kait_conversations (
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS kait_conversations_hwm (
+    conversation_id TEXT NOT NULL PRIMARY KEY,
+    high INTEGER NOT NULL CHECK (high >= 0)
+);
+
 CREATE TABLE IF NOT EXISTS kait_conversations_schema (
     name TEXT NOT NULL PRIMARY KEY,
     version INTEGER NOT NULL
 );
 
-INSERT INTO kait_conversations_schema (name, version) VALUES ('conversation', 1) ON CONFLICT (name) DO NOTHING;
+INSERT INTO kait_conversations_schema (name, version) VALUES ('conversation', 2) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -108,18 +117,97 @@ CREATE TABLE IF NOT EXISTS kait_conversations (
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS kait_conversations_hwm (
+    conversation_id TEXT NOT NULL PRIMARY KEY,
+    high BIGINT NOT NULL CHECK (high >= 0)
+);
+
 CREATE TABLE IF NOT EXISTS kait_conversations_schema (
     name TEXT NOT NULL PRIMARY KEY,
     version INTEGER NOT NULL
 );
 
-INSERT INTO kait_conversations_schema (name, version) VALUES ('conversation', 1) ON CONFLICT (name) DO NOTHING;
+INSERT INTO kait_conversations_schema (name, version) VALUES ('conversation', 2) ON CONFLICT (name) DO NOTHING;
 ```
 
 `payload` is JSON, `{"format":1,"messages":[...]}`, with each
 message tagged by `type`: `system`, `user`, `assistant`,
 `tool_result`. Loading a row in a format this version cannot read
 fails with an error that names the format; it is never guessed.
+
+The high-water table keeps every conversation id the store has saved,
+also after its conversation row is deleted, with no expiry: that row is
+what keeps a deleted conversation's versions from coming back (see
+[Conflicts](#conflicts)). If your conversation ids say something about
+a person, such as an email address, use opaque ids instead, for example
+a random UUID that your own table maps to the user.
+
+### Moving version 1 tables
+
+Tables written before the high-water table are schema version 1, and
+`createSchema()` refuses them with KAIT-E217, which names
+`JdbcConversationStore.migrateSchema()`. Version 1 kept nothing of
+deleted conversations, so a conversation deleted and created again
+before the move can be at a version a caller loaded from its earlier
+rows, and no migration can tell. Before the move:
+
+1. Stop every writer of the old version, and drain the versions
+   callers still hold: open requests, paused turns, anything that will
+   save against a version it loaded before the move. If you cannot
+   drain them, find an upper bound for the versions of each conversation
+   id that was deleted and created again (from an audit log, say), and
+   raise its rows to it right after the move, with the writers still
+   stopped (below). If you have neither, do not move: start new tables
+   under another `tableName` instead.
+2. Call `migrateSchema()` once, from one process. In one transaction it
+   locks the tables, creates the high-water table, copies each stored
+   version into it, checks that every conversation arrived with its
+   version, and moves the marker to 2. Payloads, timestamps and
+   versions stay as they were. Any failure rolls the transaction back
+   and leaves version 1. On tables already at version 2 it only checks
+   them, so calling it again changes nothing.
+3. Start the new version. There is no rolling upgrade: a version 1
+   writer still running writes conversations without high-water rows.
+
+It runs these statements, with its checks between them. SQLite (the
+first statement takes the database's write lock):
+
+```sql
+UPDATE kait_conversations_schema SET version = version WHERE name = 'conversation';
+
+CREATE TABLE kait_conversations_hwm (
+    conversation_id TEXT NOT NULL PRIMARY KEY,
+    high INTEGER NOT NULL CHECK (high >= 0)
+);
+
+INSERT INTO kait_conversations_hwm (conversation_id, high) SELECT conversation_id, version FROM kait_conversations;
+
+UPDATE kait_conversations_schema SET version = 2 WHERE name = 'conversation' AND version = 1;
+```
+
+PostgreSQL:
+
+```sql
+LOCK TABLE kait_conversations, kait_conversations_schema IN ACCESS EXCLUSIVE MODE;
+
+CREATE TABLE kait_conversations_hwm (
+    conversation_id TEXT NOT NULL PRIMARY KEY,
+    high BIGINT NOT NULL CHECK (high >= 0)
+);
+
+INSERT INTO kait_conversations_hwm (conversation_id, high) SELECT conversation_id, version FROM kait_conversations;
+
+UPDATE kait_conversations_schema SET version = 2 WHERE name = 'conversation' AND version = 1;
+```
+
+To raise a conversation id to an audited bound, here 9, with the
+writers still stopped: `UPDATE kait_conversations SET version = 9 WHERE
+conversation_id = 'desk' AND version < 9`, then the same for its
+high-water row, or `INSERT INTO kait_conversations_hwm (conversation_id,
+high) VALUES ('desk', 9)` when the conversation is not stored. Every
+version a caller held for it then conflicts. To go back to version 1,
+stop the writers, restore a backup of all three tables taken together,
+and have callers load again.
 
 ## Conflicts
 
@@ -129,17 +217,32 @@ fails with an error that names the format; it is never guessed.
 - `InMemoryConversationStore` takes versions from one counter per
   store and never hands one out twice, also after eviction: a writer
   holding a version of an evicted conversation conflicts when the
-  conversation is created again. `JdbcConversationStore` starts each
-  conversation at version 1, so a row deleted with SQL and created
-  again reuses its versions; see "What Kait does not do".
+  conversation is created again. `JdbcConversationStore` never hands
+  out a version twice for one conversation id either: each save writes
+  one more than the id's row in the high-water table, which outlives
+  the conversation's row. A conversation saved at versions 1 and 2,
+  deleted with SQL and created again is at version 3, and a writer
+  holding 1 or 2 conflicts. A save that fails or is cut before its
+  commit leaves both tables as they were.
 - `save(conversationId, messages, expectedVersion)` writes only when
-  the stored version equals `expectedVersion`. In SQL that is a
-  single `UPDATE ... WHERE version = ?`, or
-  `INSERT ... ON CONFLICT DO NOTHING` for a new conversation, in its
-  own transaction.
+  the stored version equals `expectedVersion`. In SQL that is one
+  transaction: `INSERT ... ON CONFLICT DO NOTHING` of the id's
+  high-water row at 0 and, on PostgreSQL, `SELECT ... FOR UPDATE` of
+  it, which makes every other save of that id wait until this one
+  ends (on SQLite the insert takes the database's write lock); a read
+  of the stored version, compared with `expectedVersion`; an `UPDATE`
+  of the high-water row to one more; and `UPDATE ... WHERE version =
+  ?`, or `INSERT ... ON CONFLICT DO NOTHING` for a new conversation,
+  of the conversation row. A row deleted with SQL after the read
+  leaves the last statement nothing to change, and the save conflicts
+  at version 0.
 - Otherwise nothing is written and the save throws
   `ConversationVersionConflictException` (KAIT-E124), carrying
   `expectedVersion` and `actualVersion`.
+- A high-water row that does not match its conversation (negative,
+  below or above the stored version, as only an edit outside the store
+  leaves it) or that has reached the largest version throws
+  `KaitConfigurationException` KAIT-E227, and nothing is saved.
 - Kait never retries, merges, or re-runs a turn whose save
   conflicted: its tools may already have run. Load the conversation
   again and decide.
@@ -148,7 +251,7 @@ fails with an error that names the format; it is never guessed.
   serializable (SQLState `40001`, or `40P01` for a deadlock), and
   SQLite when another connection keeps the database locked past the
   busy timeout (`SQLITE_BUSY`, `SQLITE_LOCKED`). The store then rolls
-  back and runs its own `INSERT` or `UPDATE` again, at most three
+  back and runs its own statements again, at most three
   tries in all; no Kait or application code runs in between. A try
   after the winner committed fails the version check, so the loser
   gets the same `ConversationVersionConflictException` as under read
@@ -157,8 +260,11 @@ fails with an error that names the format; it is never guessed.
   under read committed, repeatable read and serializable
   (`PostgresConversationStoreContractTest`,
   `PostgresRepeatableReadConversationStoreContractTest`,
-  `PostgresSerializableConversationStoreContractTest`), and a held
-  SQLite lock is tested in `SqliteLockContentionTest`.
+  `PostgresSerializableConversationStoreContractTest`), a held
+  SQLite lock is tested in `SqliteLockContentionTest`, and deletes,
+  cuts, cancellation and contention around the high-water row in
+  `SqliteConversationVersionsTest` and
+  `PostgresConversationVersionsTest`.
 - Through an agent, the conflict surfaces as the typed
   `ConversationVersionConflictException` (KAIT-E124) itself, not
   wrapped as an uncertain checkpoint failure: nothing was saved,
@@ -175,12 +281,14 @@ fails with an error that names the format; it is never guessed.
   tables; conversation history is not the source of business truth.
 - Migrations. Kait gives you the DDL, not a migration framework.
   `createSchema()` refuses tables of another shape instead of changing
-  them.
+  them; `migrateSchema()` moves only the schema version before this
+  one.
 - Pools, retention, deletion. Bring your own `DataSource`; delete or
-  expire rows with SQL. Delete only conversations that no run or
-  caller still holds: a conversation created again after its row was
-  deleted starts at version 1, so a writer that loaded the deleted one
-  can overwrite it instead of conflicting.
+  expire conversation rows with SQL. Delete from the conversation
+  table only: the high-water row keeps the conversation's last version
+  so that a conversation created again continues from it, and deleting
+  or lowering it lets an old version match again. The high-water
+  table has no expiry and keeps every conversation id.
 - Execution state in the conversation store. It holds messages
   only; runs in flight, step outcomes and pending approvals belong
   in the execution store below; the experimental `durableStep`
@@ -706,12 +814,13 @@ INSERT INTO kait_schema (name, version) VALUES ('execution', 4) ON CONFLICT (nam
 
 ## Schema checks
 
-Both stores write their marker row, `('conversation', 1)` or
-`('execution', 4)`, once. Within the same transaction, after
-`CREATE TABLE IF NOT EXISTS`, `createSchema()` checks two things:
+Both stores write their marker row, `('conversation', 2)` or
+`('execution', 4)`, once. Within the same transaction `createSchema()`
+checks three things:
 
-- The marker row says this release's schema version: 1 for the
-  conversation table, 4 for the execution tables. Execution version 2
+- The marker row says this release's schema version: 2 for the
+  conversation tables, 4 for the execution tables. Conversation
+  version 2 adds the high-water table. Execution version 2
   is the first whose durable step intents carry a `boundTo` hash
   ([docs/durable-steps.md](durable-steps.md#binding-a-step-to-its-input));
   version 3 adds `run_version` to the approvals table, the run version
@@ -719,18 +828,30 @@ Both stores write their marker row, `('conversation', 1)` or
   `callAfterApproval` reads them; version 4 adds the approval columns
   `reference`, `edited_arguments`, `tenant`, `principal` and
   `expires_at`, with an index on the reference and one on the expiry.
-  Tables from an earlier alpha say 1, 2 or 3 and are refused.
+  Conversation tables that say 1 and execution tables that say 1, 2
+  or 3 are refused. The conversation store creates its tables only
+  when there is no marker row, and then refuses a conversation table
+  that is already there: the versions of conversations deleted from
+  it are unknown. With a marker row it creates nothing, so a missing
+  high-water table is refused, not made again empty.
 - Every table has the columns this version reads and writes. It
   selects them with `WHERE 1 = 0`, so a table made by another version
   or by hand, for example a runs table without `updated_at`, fails
   here and not on the first write.
+- The two conversation tables have `conversation_id` as their key. An
+  `INSERT ... SELECT ... WHERE 1 = 0 ON CONFLICT (conversation_id) DO
+  NOTHING` writes no row and fails without it.
 
-Either failure throws `KaitConfigurationException` KAIT-E217, which
-names the table and the expected columns or version, and the
-transaction rolls back, so nothing is created. The check covers
-column names only, not their types, keys or indexes.
+Any failure throws `KaitConfigurationException` KAIT-E217, which
+names the table and the expected columns, key or version, and the
+transaction rolls back, so nothing is created. Beyond the conversation
+keys, the check covers column names only, not their types, other keys
+or indexes.
 
-Version 3 tables, written before this change, have a migration:
+Conversation tables of version 1 have a migration,
+`JdbcConversationStore.migrateSchema()`; see
+[Moving version 1 tables](#moving-version-1-tables). Execution tables
+of version 3, written before this change, have one too:
 `JdbcExecutionStore.migrateSchema()`, which the KAIT-E217 for them
 names. Call it once, from one process, before `createSchema()`. In
 one transaction it adds the five columns, fills them for the
@@ -740,8 +861,9 @@ indexes and moves the marker to 4; every run, step and approval stays
 as it was. Tables already at version 4 are left alone, so calling it
 again does nothing. It runs Kotlin, not only SQL, because each
 reference comes from a secure random source: a migration tool that
-manages your other tables cannot run it from `store.schema`. Tables of
-version 1 or 2 have no migration: change them yourself, or pass
-another `tableName` or `tablePrefix` to start new ones. Tested in
-`JdbcExecutionStoreContract` and `JdbcConversationStoreContract`, on
-SQLite and on PostgreSQL.
+manages your other tables cannot run it from `store.schema`. Execution
+tables of version 1 or 2 have no migration: change them yourself, or
+pass another `tableName` or `tablePrefix` to start new ones. Tested in
+`JdbcExecutionStoreContract`, `JdbcConversationStoreContract`,
+`SqliteConversationVersionsTest` and `PostgresConversationVersionsTest`,
+on SQLite and on PostgreSQL.

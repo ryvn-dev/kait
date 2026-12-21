@@ -30,6 +30,11 @@ internal object PostgresTestDatabase {
         }
     }
 
+    fun execute(sql: String) {
+        if (databaseUrl == null) return
+        dataSource().connection.use { connection -> connection.createStatement().use { it.execute(sql) } }
+    }
+
     fun sessionIsolation(source: DataSource): String =
         source.connection.use { connection ->
             connection.createStatement().use { statement ->

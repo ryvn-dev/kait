@@ -21,8 +21,11 @@ private val log = LoggerFactory.getLogger(JdbcTransactions::class.java)
  */
 internal const val EXECUTION_SCHEMA_VERSION: Int = 4
 
-/** Version of the conversation table written to the schema marker table by this release. */
-internal const val CONVERSATION_SCHEMA_VERSION: Int = 1
+/**
+ * Version of the conversation tables written to the schema marker table by this release. 2: a high-water table keeps
+ * each conversation's last version, also after its row is deleted. Version 1 tables are migrated by `migrateSchema`.
+ */
+internal const val CONVERSATION_SCHEMA_VERSION: Int = 2
 
 /**
  * Runs store transactions on [dataSource]. A transaction that the database aborts because of another transaction
@@ -136,7 +139,22 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
         if (recorded != version.toLong()) throw markerRefused(markerTable, recorded, version, tables, migrations)
     }
 
-    private fun recordedVersion(connection: Connection, markerTable: String, component: String): Long? =
+    /** Whether [table] exists, asked under a savepoint so that a missing table leaves the transaction usable. */
+    fun tableExists(connection: Connection, table: String): Boolean {
+        val savepoint = connection.setSavepoint()
+        try {
+            connection.createStatement().use { it.executeQuery("SELECT 1 FROM $table WHERE 1 = 0").close() }
+        } catch (failure: SQLException) {
+            if (isContention(failure)) throw failure
+            connection.rollback(savepoint)
+            return false
+        }
+        connection.releaseSavepoint(savepoint)
+        return true
+    }
+
+    /** The version [markerTable] records for [component], or null when it has no row for it. */
+    fun recordedVersion(connection: Connection, markerTable: String, component: String): Long? =
         connection.prepareStatement("SELECT version FROM $markerTable WHERE name = ?").use { statement ->
             statement.setString(1, component)
             statement.executeQuery().use { row -> if (row.next()) row.getLong(1) else null }

@@ -23,8 +23,8 @@ test file, so the ledger never claims coverage the tree does not have.
 
 Sections B, C and D share `kait-core/src/test` (926 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 75 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1876 `@Test`
+adds 83 tests, of which the PostgreSQL ones only run when
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1884 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -143,6 +143,14 @@ behaviour coverage, not scenario closure.
   writer conflicts after its conversation was evicted and created
   again, through the store and through both checkpointers
   (`ConversationStoreContract`, `CheckpointerContractTest`);
+  `JdbcConversationStore` keeps each conversation id's last version in
+  its high-water table, so a stale writer conflicts after the row was
+  deleted with SQL and created again, two creators after a delete get
+  one version, a cut before any statement or the commit leaves both
+  tables as they were, `migrateSchema()` moves version 1 tables or
+  leaves them whole, and tables it cannot trust are refused with
+  KAIT-E217 or KAIT-E227, on SQLite and on PostgreSQL
+  (`SqliteConversationVersionsTest`, `PostgresConversationVersionsTest`);
   two coroutines that call `ConversationStoreCheckpointer` directly
   after loading one version cannot both save
   (`ConversationStoreCheckpointerTest`); a durable step is bound to its
@@ -451,12 +459,12 @@ becomes a fix; the test flips when the behaviour changes.
   approval bindings carry the tenant, but nothing namespaces history,
   run ids or idempotency keys automatically. See the tenant note in
   [production.md](production.md).
-- JDBC conversation versions after a delete: a row deleted with SQL
-  and created again starts at version 1 again, so a writer that loaded
-  it before the delete overwrites it. The in-memory store refuses that
-  writer after an eviction (`InMemoryConversationStoreContractTest`);
-  for the JDBC stores the reuse is recorded as current behaviour
-  (`JdbcConversationStoreContract`).
+- JDBC conversation versions after a delete are kept only while the
+  high-water table is changed by the store alone: rows of it deleted or
+  lowered by hand, or a conversation table restored without it, are not
+  tested, and versions loaded from version 1 tables before
+  `migrateSchema()` can match again (see
+  [stores](stores.md#moving-version-1-tables)).
 - Disabled acceptance tests: managed child runs, the only one left.
   See [acceptance-scenarios.md](acceptance-scenarios.md).
 - Repeated writes: the suite records that a write runs again under a

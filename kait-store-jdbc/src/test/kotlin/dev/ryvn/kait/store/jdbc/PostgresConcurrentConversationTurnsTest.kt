@@ -25,7 +25,7 @@ class PostgresConcurrentConversationTurnsTest : ConcurrentConversationTurns() {
         if (databaseUrl.isNullOrBlank()) return
         newDataSource().connection.use { connection ->
             connection.createStatement().use { statement ->
-                listOf(tableName, "${tableName}_schema").forEach { statement.execute("DROP TABLE IF EXISTS $it") }
+                listOf(tableName, "${tableName}_hwm", "${tableName}_schema").forEach { statement.execute("DROP TABLE IF EXISTS $it") }
             }
         }
     }

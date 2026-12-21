@@ -20,6 +20,7 @@ class PostgresRecordedWriteCutsTest : JdbcRecordedWriteCutsTest() {
         PostgresTestDatabase.dropTables(
             *listOf("runs", "steps", "approvals", "schema").map { tablePrefix + it }.toTypedArray(),
             conversationTable,
+            conversationTable + "_hwm",
             conversationTable + "_schema",
         )
     }

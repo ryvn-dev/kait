@@ -54,7 +54,7 @@ class StoresDocExampleTest {
     }
 
     @Test
-    fun `stores doc shows the exact schema of both dialects`() {
+    fun `stores doc shows the exact schema and conversation migration of both dialects`() {
         val dataSource = SQLiteDataSource()
         val documented = Regex("```sql\n(.*?)\n```", RegexOption.DOT_MATCHES_ALL).findAll(doc).map { it.groupValues[1] }.toList()
 
@@ -62,6 +62,8 @@ class StoresDocExampleTest {
             listOf(
                 JdbcConversationStore(dataSource, JdbcDialect.Sqlite).schema.joinToString(";\n\n", postfix = ";"),
                 JdbcConversationStore(dataSource, JdbcDialect.PostgreSql).schema.joinToString(";\n\n", postfix = ";"),
+                JdbcConversationStore(dataSource, JdbcDialect.Sqlite).migrationFromVersion1.joinToString(";\n\n", postfix = ";"),
+                JdbcConversationStore(dataSource, JdbcDialect.PostgreSql).migrationFromVersion1.joinToString(";\n\n", postfix = ";"),
                 JdbcExecutionStore(dataSource, JdbcDialect.Sqlite).schema.joinToString(";\n\n", postfix = ";"),
                 JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql).schema.joinToString(";\n\n", postfix = ";"),
             ),
