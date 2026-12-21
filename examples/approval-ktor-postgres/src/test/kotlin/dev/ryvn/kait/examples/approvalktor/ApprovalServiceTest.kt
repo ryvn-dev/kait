@@ -1,5 +1,6 @@
 package dev.ryvn.kait.examples.approvalktor
 
+import io.ktor.client.request.post
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -26,10 +27,19 @@ class ApprovalServiceTest {
     }
 
     @Test
+    fun `a request without one of the demo principals is refused`() {
+        serve(database) {
+            assertEquals(HttpStatusCode.Unauthorized, post("/turns/trip-4").status)
+        }
+    }
+
+    @Test
     fun `a rejection books nothing and its message reaches the model`() {
         serve(database) {
-            val id = startPaused("trip-2")
-            val rejected = decide("trip-2", """{"approvalId":"$id","decision":"reject","message":"Too expensive, try hotel-2"}""")
+            val paused = startPaused("trip-2")
+            val rejected = decide(
+                paused.approvalRef, """{"approvalId":"${paused.approvalId}","decision":"reject","message":"Too expensive, try hotel-2"}""",
+            )
             assertEquals(HttpStatusCode.OK, rejected.status)
             val turn = resume("trip-2").json()
             assertEquals("completed", turn.text("status"))
@@ -41,10 +51,10 @@ class ApprovalServiceTest {
     @Test
     fun `a resume before the decision answers the same pending approval and books nothing`() {
         serve(database) {
-            val id = startPaused("trip-3")
+            val paused = startPaused("trip-3")
             val turn = resume("trip-3").json()
             assertEquals("awaiting_approval", turn.text("status"))
-            assertEquals(id, turn.getValue("approvals").jsonArray.single().jsonObject.text("approvalId"))
+            assertEquals(paused.approvalId, turn.getValue("approvals").jsonArray.single().jsonObject.text("approvalId"))
         }
         assertEquals(0, database.bookings())
     }

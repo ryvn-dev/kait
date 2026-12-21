@@ -33,12 +33,22 @@ import org.sqlite.SQLiteDataSource
 import javax.sql.DataSource
 import kotlin.time.Duration.Companion.minutes
 
+/** The demo principal who asks for a booking and owns the turn. */
+const val DEMO_REQUESTER: String = "requester"
+
+/** The demo principal who approves bookings; the approver rule accepts only this one, never the requester. */
+const val DEMO_APPROVER: String = "approver"
+
+/** The header a demo request names its principal in. */
+const val DEMO_USER_HEADER: String = "X-Demo-User"
+
 /**
- * The one principal every request of this demo runs as. The service authenticates no one: a real service resolves the
- * principal from its own authentication (`principalId = { call -> call.principal<UserIdPrincipal>()?.name }` inside
- * `authenticate { }`), and that principal becomes the turn's owner and the decider.
+ * The principal of a demo request: one of the two demo principals named in [DEMO_USER_HEADER], or null (401). This
+ * authenticates no one: anyone who can reach the port may send either name. A real service resolves the principal
+ * from its own authentication (`principalId = { call -> call.principal<UserIdPrincipal>()?.name }` inside
+ * `authenticate { }`).
  */
-const val DEMO_PRINCIPAL: String = "demo-user"
+fun demoPrincipal(header: String?): String? = header?.takeIf { it == DEMO_REQUESTER || it == DEMO_APPROVER }
 
 @Serializable
 data class RoomSearch(val city: String)
@@ -90,7 +100,7 @@ class Rooms(private val dataSource: DataSource, private val table: String = "dem
         withContext(Dispatchers.IO) { dataSource.connection.use(block) }
 }
 
-/** One read tool and one write tool that needs a person; the owner confirms the booking the agent proposes. */
+/** One read tool and one write tool that needs a person; the approver, not the requester, decides the booking. */
 fun bookingAgent(model: ChatModel, store: ExecutionStore, rooms: Rooms): Agent<Guest> = createAgent<Guest> {
     this.model = model
     executionStore = store
@@ -105,7 +115,7 @@ fun bookingAgent(model: ChatModel, store: ExecutionStore, rooms: Rooms): Agent<G
                 principal = { _, guest -> guest.user },
                 tenant = { _, _ -> "demo" },
                 domainVersion = { _, _ -> "rooms@1" },
-                approvers = { approval, by -> by == approval.binding.principal },
+                approvers = { approval, by -> by == DEMO_APPROVER && by != approval.binding.principal },
                 expiresIn = 30.minutes,
             ),
         ) { booking, _, key -> rooms.book(booking, key) }
@@ -128,14 +138,14 @@ fun demoModel(): ChatModel = FakeModel { request ->
 private fun calls(call: ToolCall): ModelResponse =
     ModelResponse(Message.Assistant("", listOf(call)), finishReason = FinishReason.ToolCalls)
 
-/** The service: the turn routes under `/turns`, every request as [DEMO_PRINCIPAL]. */
+/** The service: the owner's turn routes under `/turns` and the approver's under `/approvals`. */
 fun Application.approvalService(agent: Agent<Guest>) {
     install(Kait) {
-        // Demo only: a fixed principal, no authentication. Never deploy this.
-        principalId = { DEMO_PRINCIPAL }
+        // Demo only: the principal is whichever demo name the request sends, with no authentication. Never deploy this.
+        principalId = { call -> demoPrincipal(call.request.headers[DEMO_USER_HEADER]) }
     }
     routing {
-        kaitTurns(agent, context = { Guest(DEMO_PRINCIPAL) })
+        kaitTurns(agent, context = { call -> Guest(demoPrincipal(call.request.headers[DEMO_USER_HEADER]) ?: "nobody") })
     }
 }
 

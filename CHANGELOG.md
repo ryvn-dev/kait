@@ -130,8 +130,9 @@ pre-release: the API may change in any 0.x version.
   read tool and one write tool that needs approval, served by
   `kaitTurns` over `JdbcExecutionStore` (SQLite by default,
   PostgreSQL with a `jdbc:postgresql:` URL), with a restart between
-  pause and resume. It uses a fixed demo principal and authenticates
-  no one. Its PostgreSQL test runs only with `KAIT_TEST_POSTGRES_URL`
+  pause and resume, a requester who starts and resumes the turn and an
+  approver who decides it. It takes its two demo principals from a
+  header and authenticates no one. Its PostgreSQL test runs only with `KAIT_TEST_POSTGRES_URL`
   and is left out of the build, not skipped, without it.
 
 ### Fixed

@@ -1028,8 +1028,8 @@ a real model; without it they say so and fall back to a fake one.
 - [`approval-ktor-postgres`](examples/approval-ktor-postgres) — a Ktor
   service whose agent pauses for a person before a booking, on the
   experimental turn routes and the JDBC execution store (SQLite or
-  PostgreSQL), resumed after a restart; a fixed demo principal, no
-  authentication of its own.
+  PostgreSQL), decided by a second person and resumed after a restart;
+  two demo principals, no authentication of its own.
 
 ```bash
 ./gradlew :examples:ktor-chat:run

@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.store.jdbc.JdbcExecutionStore
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -63,25 +64,43 @@ internal fun serve(database: ServiceDatabase, calls: suspend HttpClient.() -> Un
 }
 
 internal suspend fun HttpClient.start(runId: String): HttpResponse = post("/turns/$runId") {
+    header(DEMO_USER_HEADER, DEMO_REQUESTER)
     contentType(ContentType.Application.Json)
     setBody("""{"message":"Book a room in Lisbon for two nights."}""")
 }
 
-internal suspend fun HttpClient.decide(runId: String, body: String): HttpResponse = post("/turns/$runId/decisions") {
+/** The requester deciding their own booking on the owner's route. */
+internal suspend fun HttpClient.decideOwn(runId: String, body: String): HttpResponse = post("/turns/$runId/decisions") {
+    header(DEMO_USER_HEADER, DEMO_REQUESTER)
     contentType(ContentType.Application.Json)
     setBody(body)
 }
 
-internal suspend fun HttpClient.resume(runId: String): HttpResponse = post("/turns/$runId/resume")
+/** [user] deciding on the approver's route, addressed by [approvalRef]. */
+internal suspend fun HttpClient.decide(approvalRef: String, body: String, user: String = DEMO_APPROVER): HttpResponse =
+    post("/approvals/$approvalRef/decisions") {
+        header(DEMO_USER_HEADER, user)
+        contentType(ContentType.Application.Json)
+        setBody(body)
+    }
 
-internal suspend fun HttpClient.approvals(runId: String): HttpResponse = get("/turns/$runId/approvals")
+internal suspend fun HttpClient.resume(runId: String): HttpResponse = post("/turns/$runId/resume") {
+    header(DEMO_USER_HEADER, DEMO_REQUESTER)
+}
+
+/** [user] listing on the approver's route, addressed by [approvalRef]. */
+internal suspend fun HttpClient.approvals(approvalRef: String, user: String = DEMO_APPROVER): HttpResponse =
+    get("/approvals/$approvalRef") { header(DEMO_USER_HEADER, user) }
 
 internal suspend fun HttpResponse.json(): JsonObject = Json.parseToJsonElement(bodyAsText()).jsonObject
 
 internal fun JsonObject.text(key: String): String = getValue(key).jsonPrimitive.content
 
-/** Starts turn [runId] and returns the id of the one approval it pauses for, after checking what it asks. */
-internal suspend fun HttpClient.startPaused(runId: String): String {
+/** The one approval a turn paused for: its id, and the reference the requester hands to the approver. */
+internal class Paused(val approvalId: String, val approvalRef: String)
+
+/** Starts turn [runId] as the requester and returns the one approval it pauses for, after checking what it asks. */
+internal suspend fun HttpClient.startPaused(runId: String): Paused {
     val started = start(runId)
     assertEquals(HttpStatusCode.OK, started.status, started.bodyAsText())
     val turn = started.json()
@@ -89,22 +108,26 @@ internal suspend fun HttpClient.startPaused(runId: String): String {
     val pending = turn.getValue("approvals").jsonArray.single().jsonObject
     assertEquals("book_room", pending.text("toolName"))
     assertEquals(buildJsonObject { put("hotelId", "hotel-1"); put("nights", 2) }, pending.getValue("arguments"))
-    return pending.text("approvalId")
+    return Paused(pending.text("approvalId"), pending.text("approvalRef"))
 }
 
 /**
- * The README's scenario: the first process starts the turn, which pauses before the booking, and stops; a second
- * process over the same database lists, approves and resumes it, and the booking is made once.
+ * The README's scenario: the requester starts the turn in a first process, which pauses before the booking, and
+ * stops; in a second process over the same database the requester may not approve their own booking, the approver
+ * lists and approves it by its reference, and the requester resumes it: the booking is made once.
  */
 internal fun pauseRestartApproveResume(database: ServiceDatabase) {
-    var approvalId = ""
-    serve(database) { approvalId = startPaused("trip-1") }
+    lateinit var paused: Paused
+    serve(database) { paused = startPaused("trip-1") }
     assertEquals(0, database.bookings())
 
     serve(database) {
-        val listed = approvals("trip-1").json().getValue("approvals").jsonArray
-        assertEquals(approvalId, listed.single().jsonObject.text("approvalId"))
-        val decided = decide("trip-1", """{"approvalId":"$approvalId","decision":"approve"}""")
+        val approve = """{"approvalId":"${paused.approvalId}","decision":"approve"}"""
+        assertEquals(HttpStatusCode.Forbidden, decideOwn("trip-1", approve).status)
+        assertEquals(HttpStatusCode.NotFound, decide(paused.approvalRef, approve, user = DEMO_REQUESTER).status)
+        val listed = approvals(paused.approvalRef).json().getValue("approvals").jsonArray
+        assertEquals(paused.approvalId, listed.single().jsonObject.text("approvalId"))
+        val decided = decide(paused.approvalRef, approve)
         assertEquals(HttpStatusCode.OK, decided.status, decided.bodyAsText())
         val done = resume("trip-1")
         val turn = done.json()
