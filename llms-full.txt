@@ -942,7 +942,9 @@ openAi(model, apiKey, baseUrl, api, reasoningEffort,
 structuredOutputStrict, extraBody, httpClient, configureClient).
 baseUrl is the API root including its version path (default
 https://api.openai.com/v1; http://localhost:11434/v1 for Ollama);
-Kait appends /chat/completions or /responses. reasoningEffort =
+Kait appends /chat/completions or /responses. A null or blank apiKey
+for api.openai.com throws KAIT-E225 when the model is built; other
+servers may need no key. reasoningEffort =
 "none" is required
 for tool calling on some reasoning models (for example
 gpt-6-luna). Each top-level extraBody field replaces the whole

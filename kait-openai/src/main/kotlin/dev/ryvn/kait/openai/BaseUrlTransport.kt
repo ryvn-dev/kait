@@ -24,6 +24,25 @@ internal fun requireKeySentOverTls(apiKey: String?, baseUrl: String) {
     )
 }
 
+/**
+ * Throws [KaitConfigurationException] (KAIT-E225) when [apiKey] is null or blank and [baseUrl] is OpenAI's API host,
+ * `api.openai.com`, which needs a key. Any other host, such as a local server or a gateway, may need none; a URL that
+ * does not parse is left to the HTTP client.
+ */
+internal fun requireKeyForOpenAi(apiKey: String?, baseUrl: String) {
+    if (!apiKey.isNullOrBlank()) return
+    val host = runCatching { URI(baseUrl.trim()).host }.getOrNull() ?: return
+    if (!host.equals(OPENAI_API_HOST, ignoreCase = true)) return
+    throw KaitConfigurationException(
+        "KAIT-E225",
+        "openAi has no apiKey for $OPENAI_API_HOST, which needs one, so nothing was sent. Set OPENAI_API_KEY when " +
+            "you pass apiKey = System.getenv(\"OPENAI_API_KEY\"), or pass the key as apiKey. A server that needs no " +
+            "key, such as Ollama or vLLM, takes its own baseUrl.",
+    )
+}
+
+private const val OPENAI_API_HOST = "api.openai.com"
+
 private fun isLoopback(host: String): Boolean {
     if (host.equals("localhost", ignoreCase = true)) return true
     val literal = host.removePrefix("[").removeSuffix("]")

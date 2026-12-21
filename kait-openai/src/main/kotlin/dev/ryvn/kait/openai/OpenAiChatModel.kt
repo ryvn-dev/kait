@@ -58,7 +58,8 @@ public enum class OpenAiApi {
 
 /**
  * OpenAI-compatible model at [baseUrl] (API root; the endpoint path is appended); a null or blank [apiKey] sends no
- * Authorization header, and with a key a plain `http` [baseUrl] to a host other than this machine throws
+ * Authorization header, and throws KaitConfigurationException (KAIT-E225) for OpenAI's own host, `api.openai.com`,
+ * which needs a key. With a key, a plain `http` [baseUrl] to a host other than this machine throws
  * KaitConfigurationException (KAIT-E224), since the key would go unencrypted. [configureClient] applies only when
  * [httpClient] is null. Each top-level [extraBody] field
  * replaces the whole field Kait sets by default, never merging into it: `temperature`, `tool_choice`,
@@ -95,8 +96,8 @@ public fun openAi(
  * OpenAI [ChatModel] that [openAi] returns, for OpenAI and OpenAI-compatible endpoints; Kotlin names spell the
  * provider `OpenAi`. [api] is which OpenAI HTTP API it speaks, and [providerKind] is always `openai`. The other
  * settings (key, model name, base URL, reasoning effort, strictness, extra body) are constructor arguments, not
- * properties, so the API key can never be read back from the instance. As [openAi], it refuses an API key over plain
- * `http` to another host (KAIT-E224). One instance may serve concurrent calls; call [close] once in-flight calls
+ * properties, so the API key can never be read back from the instance. As [openAi], it refuses a missing key for
+ * `api.openai.com` (KAIT-E225) and an API key over plain `http` to another host (KAIT-E224). One instance may serve concurrent calls; call [close] once in-flight calls
  * finish.
  */
 public class OpenAiChatModel(
@@ -113,6 +114,7 @@ public class OpenAiChatModel(
 ) : ChatModel {
 
     init {
+        requireKeyForOpenAi(apiKey, baseUrl)
         requireKeySentOverTls(apiKey, baseUrl)
     }
 

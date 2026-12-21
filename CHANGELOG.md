@@ -252,6 +252,16 @@ behaviour.
   now compiles with the two swapped, so name them.
   Before: `openAi(System.getenv("OPENAI_API_KEY"), "gpt-6-luna")`
   After: `openAi("gpt-6-luna", System.getenv("OPENAI_API_KEY"))`
+- (breaking) `openAi(...)` and `OpenAiChatModel` throw
+  `KaitConfigurationException` KAIT-E225 at construction when `apiKey`
+  is null or blank and `baseUrl` is OpenAI's own host,
+  `api.openai.com`, instead of building a model that sends its
+  requests there without an Authorization header (stable API
+  behaviour). The message names `OPENAI_API_KEY` and `apiKey`. Any
+  other `baseUrl`, such as a local server or a gateway, still works
+  without a key.
+  Before: `openAi(model = "gpt-6-luna", apiKey = null)` returns a model that sends no key
+  After: `openAi(model = "gpt-6-luna", apiKey = null)` throws KAIT-E225
 - (breaking) `Agent.invoke`, `invoke<T>`, `invokeStructured<T>` and
   `stream` take the per-run `context` before the optional
   `conversationId` (stable API), and the experimental

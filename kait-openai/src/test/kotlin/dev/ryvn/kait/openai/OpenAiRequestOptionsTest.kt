@@ -74,7 +74,7 @@ class OpenAiRequestOptionsTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = null,
+            apiKey = "test-key",
             model = "m",
             api = api,
             structuredOutputStrict = strict,
@@ -102,7 +102,7 @@ class OpenAiRequestOptionsTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = null,
+            apiKey = "test-key",
             model = "m",
             httpClient = HttpClient(engine) { expectSuccess = false },
         )

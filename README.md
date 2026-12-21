@@ -318,7 +318,9 @@ such as `http://localhost:11434/v1` for Ollama (default
 `https://api.openai.com/v1`); Kait appends `/chat/completions` or `/responses`.
 With an `apiKey`, plain `http` is accepted only to this machine
 (`localhost` or a loopback address); elsewhere use `https`
-(`KAIT-E224`).
+(`KAIT-E224`). Without an `apiKey`, a `baseUrl` on `api.openai.com`,
+the default, is refused when the model is built (`KAIT-E225`); other
+servers may need no key.
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin

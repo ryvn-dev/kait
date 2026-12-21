@@ -359,6 +359,7 @@ every other artifact has its own subpackage
   | KAIT-E222 | `start` or `streamTurn` without an owner, of an agent with a tool declared with `requireApproval`; nothing run, pass `owner = TurnOwner(principal, tenant)` from the authenticated session (`KaitConfigurationException`, experimental) |
   | KAIT-E223 | An execution store that does not record an approval with changed arguments (the default `approveWithArguments`); nothing decided (`KaitConfigurationException`, experimental) |
   | KAIT-E224 | `openAi(...)` or `OpenAiChatModel` with an `apiKey` and a plain `http` `baseUrl` to a host other than this machine (`localhost` or a loopback address), which would send the key unencrypted; thrown at construction, nothing sent (`KaitConfigurationException`) |
+  | KAIT-E225 | `openAi(...)` or `OpenAiChatModel` with a null or blank `apiKey` for OpenAI's own host, `api.openai.com`, which needs a key; thrown at construction, nothing sent. Other base URLs need no key (`KaitConfigurationException`) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

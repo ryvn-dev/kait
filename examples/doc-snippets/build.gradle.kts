@@ -28,4 +28,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // The documented agents read their key from the environment and openAi refuses a missing one (KAIT-E225);
+    // the tests only build them, so a placeholder stands in for it and no request is sent.
+    environment("OPENAI_API_KEY", "placeholder-not-a-key")
 }
