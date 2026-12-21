@@ -51,7 +51,8 @@ export OPENAI_API_KEY=sk-...
 ./gradlew run
 ```
 
-It prints one answer from the model, for example (the wording changes from run to run):
+It prints one answer from the model, for example (the wording changes from run to run; until your project adds an
+SLF4J logging backend, three `SLF4J(W)` warning lines come first):
 
 ```text
 Coroutines let a function pause while it waits, so asynchronous code reads like ordinary sequential code.
@@ -75,8 +76,7 @@ to do about it, is in [docs/errors.md](docs/errors.md). A model on your own mach
 
 ## Give it a tool
 
-A tool is a function the model can ask for. Its arguments are a `@Serializable` data class. Replace `Main.kt`
-with:
+A tool is a function the model can ask for, with a `@Serializable` data class for its arguments. Replace `Main.kt`:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/firsttool/FirstTool.kt -->
 ```kotlin
