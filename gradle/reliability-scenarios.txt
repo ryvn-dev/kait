@@ -91,6 +91,7 @@ class dev.ryvn.kait.TurnConversationTest = version conflict
 class dev.ryvn.kait.TurnNamesTest = approval/guardrail/budget
 class dev.ryvn.kait.TurnOwnerTest = approval/guardrail/budget
 class dev.ryvn.kait.TurnHooksTest = approval/guardrail/budget
+class dev.ryvn.kait.TurnLimitsTest = approval/guardrail/budget
 class dev.ryvn.kait.store.jdbc.SqliteTurnResumeTest = approval/guardrail/budget
 class dev.ryvn.kait.store.jdbc.PostgresTurnResumeTest = approval/guardrail/budget
 class dev.ryvn.kait.ktor.CompletionAfterCommitTest = save failure

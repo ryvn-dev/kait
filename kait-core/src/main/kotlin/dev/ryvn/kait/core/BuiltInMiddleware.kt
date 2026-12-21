@@ -129,7 +129,8 @@ public class ModelCallLimitMiddleware<C>(
     /** Most model calls allowed per run, the first included; must be positive. */
     public val maxModelCalls: Int,
 ) : AgentMiddleware<C> {
-    private val counterName = "kait.modelCallLimit#" + limitInstances.incrementAndGet()
+    /** This instance's per-run counter; a paused turn keeps its count by the middleware's position instead. */
+    internal val counterName = "kait.modelCallLimit#" + limitInstances.incrementAndGet()
     private val unscopedCount = AtomicInteger(0)
 
     init {
@@ -159,7 +160,8 @@ public class ToolCallLimitMiddleware<C>(
     /** Most tool calls allowed per run, the first included; must be positive. */
     public val maxToolCalls: Int,
 ) : AgentMiddleware<C> {
-    private val counterName = "kait.toolCallLimit#" + limitInstances.incrementAndGet()
+    /** This instance's per-run counter; a paused turn keeps its count by the middleware's position instead. */
+    internal val counterName = "kait.toolCallLimit#" + limitInstances.incrementAndGet()
     private val unscopedCount = AtomicInteger(0)
 
     init {

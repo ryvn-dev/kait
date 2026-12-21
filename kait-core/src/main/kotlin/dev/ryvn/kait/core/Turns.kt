@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.CheckpointVersioning
 import dev.ryvn.kait.Checkpointer
@@ -67,6 +68,10 @@ internal sealed interface TurnCheckpoint {
         val declarations: List<String?> = emptyList(),
         /** The binding of each call that needs a person, by call index, as settled when the step paused. */
         val bindings: Map<Int, ApprovalBinding> = emptyMap(),
+        /** Provider attempts of the turn so far, so a resumed turn goes on counting from them. */
+        val providerAttempts: Int = 0,
+        /** The counts of the agent's limit middleware so far, by [limitCounters] key. */
+        val limitCounts: Map<String, Int> = emptyMap(),
     ) : TurnCheckpoint
 
     /**
@@ -133,6 +138,8 @@ internal sealed interface TurnCheckpoint {
                             for ((index, binding) in checkpoint.bindings.toSortedMap()) put(index.toString(), encodeBinding(binding))
                         },
                     )
+                    put("providerAttempts", checkpoint.providerAttempts)
+                    put("limitCounts", buildJsonObject { for ((key, count) in checkpoint.limitCounts.toSortedMap()) put(key, count) })
                 }
             }
         }
@@ -174,6 +181,10 @@ internal sealed interface TurnCheckpoint {
                     declarations = fields["declarations"]?.jsonArray.orEmpty().map { (it as? JsonPrimitive)?.contentOrNull },
                     bindings = (fields["bindings"] as? JsonObject).orEmpty().entries.associate { (index, value) ->
                         index.toInt() to decodeBinding(value.jsonObject)
+                    },
+                    providerAttempts = int("providerAttempts"),
+                    limitCounts = (fields["limitCounts"] as? JsonObject).orEmpty().mapValues { (_, value) ->
+                        (value as JsonPrimitive).int
                     },
                 )
                 else -> throw IllegalArgumentException(
@@ -252,6 +263,19 @@ internal class TurnSession(
         }
     }
 }
+
+/**
+ * The per-run counter of each built-in limit middleware in [middleware], by a key that names its position, so a turn
+ * resumed by another agent instance, whose middleware were numbered otherwise, counts on from the same numbers.
+ */
+internal fun limitCounters(middleware: List<AgentMiddleware<*>>): Map<String, String> =
+    middleware.withIndex().mapNotNull { (index, mw) ->
+        when (mw) {
+            is ModelCallLimitMiddleware<*> -> "modelCalls@$index" to mw.counterName
+            is ToolCallLimitMiddleware<*> -> "toolCalls@$index" to mw.counterName
+            else -> null
+        }
+    }.toMap()
 
 /** The step id of tool call [index] of model step [step] of a turn: where its approval and its write are recorded. */
 internal fun turnStepId(step: Int, index: Int): String = "tool-call:$step:$index"

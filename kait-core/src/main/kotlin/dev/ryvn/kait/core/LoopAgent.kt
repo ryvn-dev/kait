@@ -650,6 +650,7 @@ internal class LoopAgent<C>(
         var versionedStore: ConversationStore? = null
         var paused = false
         val resumed = session?.restored as? TurnCheckpoint.Tools
+        val loopRun = currentCoroutineContext()[KaitRun] as? LoopRun
 
         /** The turn's checkpoint at a step whose [calls] are known, with the [results] the calls already have. */
         fun toolsCheckpoint(
@@ -660,11 +661,14 @@ internal class LoopAgent<C>(
         ): TurnCheckpoint {
             countModelCalls()
             val totals = tokens.get()
+            val run = loopRun
             return TurnCheckpoint.Tools(
                 conversationId, conversationId?.let { historyMode(checkpointer) }, loadedVersion, messages.toList(),
                 discarded.map { gone -> messages.indexOfFirst { it === gone } }.filter { it >= 0 },
                 historySize, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(), calls, visible,
                 results, calls.map { declarationOf(toolsByName[it.name]) }, bindings,
+                providerAttempts = run?.providerAttemptCount() ?: 0,
+                limitCounts = limitCounters(middleware).mapValues { (_, name) -> run?.counter(name)?.get() ?: 0 },
             )
         }
 
@@ -703,6 +707,9 @@ internal class LoopAgent<C>(
                 reasksUsed = resumed.reasksUsed
                 completedToolCalls += resumed.completedToolCalls
                 tokens.set(TokenTotals(resumed.inputTokens, resumed.outputTokens))
+                // Limits count the whole turn: the counts before the pause go on, whichever process resumes it.
+                loopRun?.providerAttempts?.set(resumed.providerAttempts)
+                for ((key, name) in limitCounters(middleware)) loopRun?.counter(name)?.set(resumed.limitCounts[key] ?: 0)
                 discarded += resumed.discarded.mapNotNull { messages.getOrNull(it) }
                 loadedVersion = resumed.conversationVersion
                 versionedStore = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store

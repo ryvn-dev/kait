@@ -64,6 +64,8 @@ pre-release: the API may change in any 0.x version.
   session. A pause is not an end for middleware: `beforeAgent` runs
   once when the turn starts and `afterAgent` once when it completes or
   fails, and the turn is marked finished after `afterAgent` returned.
+  Steps, usage, provider attempts and the built-in model and tool call
+  limits count the whole turn across a pause.
   See docs/approval-in-the-loop.md.
 - Experimental approver rules: `ExecutionStore.decideApproval(...,
   approvers)` asks the application's rule, a function of the pending

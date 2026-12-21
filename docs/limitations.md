@@ -149,7 +149,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   saved twice. `beforeAgent` runs when the turn starts and
   `afterAgent` when it completes or fails, possibly in another
   process: middleware state kept in memory between them is lost
-  across a pause (`TurnHooksTest`).
+  across a pause (`TurnHooksTest`). A turn keeps its step count,
+  usage, provider attempts and the counts of the built-in model and
+  tool call limits across a pause; other `KaitRun.counter(name)`
+  counters start from zero on a resume (`TurnLimitsTest`).
 - A recorded approval result is returned only under its own binding,
   but a recorded denial is returned to every call of the step,
   whatever its principal, tenant or arguments: the denial's text names

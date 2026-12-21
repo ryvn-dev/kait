@@ -182,7 +182,14 @@ turn's checkpoint, format 1:
   that step (including a rejected answer and its `reask` feedback, which
   stay out of saved history), the step's calls, the results of the
   calls that already have one (the reads, the denied calls), the step
-  number, usage and the conversation version it was loaded at;
+  number, usage, provider attempts, the count of each
+  `modelCallLimitMiddleware` and `toolCallLimitMiddleware` (by its
+  position in the agent's middleware) and the conversation version it
+  was loaded at. A resumed turn counts on from them, so the step limit,
+  usage, provider attempts and those two limits apply to the whole
+  turn, not to each call of `start` and `resume`. Other counters a
+  middleware keeps with `KaitRun.counter(name)` start from zero on a
+  resume.
 
 Each call's approval is an approval record of the run, and each write
 of the turn is a step record, `tool-call:<step>:<index>` version 0,
