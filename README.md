@@ -100,7 +100,8 @@ Jump straight to the part you need. No scavenger hunt, no 47 open tabs.
 
 **Start:** [Why Kait?](#why-kait) · [Three levels](#three-levels-one-capability-set) ·
 [Quickstart](#quickstart) · [Examples](#examples)
-**Build:** [Tools](#tools) · [Structured output](#structured-output) ·
+**Build:** [Tools](#tools) · [Human approval](#human-approval-experimental) ·
+[Structured output](#structured-output) ·
 [Conversation memory](#conversation-memory) ·
 [Typed per-request context](#typed-per-request-context) ·
 [Ktor integration](#ktor-integration) · [MCP tools](#mcp-tools-experimental)
@@ -572,49 +573,46 @@ presence and restriction names,
 middleware, provider kind, and limits — so coding agents and
 tooling can inspect what an agent may do without reading its code.
 
-### A write that waits for a person (experimental)
+## Human approval (experimental)
 
-Declare a write tool with `approval = requireApproval(...)` and run the
-turn with `start`: when the model calls it, the turn pauses with
-`Turn.AwaitingApproval`, and `resume` continues it after the decision,
-in this process or another one with the same execution store.
+A write tool can wait for a person. Declare it with
+`approval = requireApproval(principal, tenant, domainVersion, approvers, expiresIn)`,
+give the agent an `executionStore`, and run the turn with `start`
+instead of `invoke`. When the model calls the tool, the step's reads
+run, none of its writes does, and `start` returns
+`Turn.AwaitingApproval`. Record the decision with `decide`, then go on
+with `resume`, in this process or another one over the same store:
 
-<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnApproval.kt#turn-approval -->
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnShape.kt#turn-shape -->
 ```kotlin
-val agent = createAgent<Staff> {
-    model = chatModel
-    executionStore = InMemoryExecutionStore() // a JdbcExecutionStore to resume in another process
-    tools {
-        writeTool<HotelBooking>(
-            "book_hotel",
-            "Books the hotel.",
-            allow = { _, _ -> ToolDecision.Allow },
-            idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}" },
-            approval = requireApproval(
-                principal = { _, staff -> staff.user },
-                tenant = { _, _ -> "acme" },
-                domainVersion = { _, _ -> "rate-card@7" },
-                approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
-                expiresIn = 30.minutes,
-            ),
-        ) { booking, _, key -> "booked ${booking.hotel} for ${booking.nights} nights ($key)" }
-    }
-}
-
-// Kait authenticates no one: the owner and `by` come from your authenticated session, never a request body.
-val owner = TurnOwner(principal = staff.user, tenant = "acme")
+val owner = TurnOwner(principal = staff.user, tenant = "acme") // from your authenticated session
 var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42", owner = owner)
 if (turn is Turn.AwaitingApproval) {
-    // Show turn.approvals to a manager; later, in any process with the same store:
-    val approval = turn.approvals.single()
-    turn = agent.resume("order-42", staff, owner, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
+    // A manager sees turn.approvals and decides, in this request or a later one:
+    agent.decide("order-42", owner, ApprovalDecision.approve(turn.approvals.single().approvalId, by = "manager-ann"))
+    // The turn goes on in this process or another one with the same execution store:
+    turn = agent.resume("order-42", staff, owner)
 }
 val answer = (turn as Turn.Completed).result.text
 ```
 
-`invoke` and `stream` refuse such a step with `KAIT-E135` before any
-of its tools runs. What pauses, what is stored and what is enforced
-where: [approval in the loop](docs/approval-in-the-loop.md).
+An approval lets one call run once: that run, step, tool and
+arguments, for that principal, tenant and domain version, before its
+expiry, decided by someone the `approvers` rule accepts. A write whose
+start was recorded is never run again on resume. `invoke` and `stream`
+refuse such a step with `KAIT-E135` before any of its tools runs. Kait
+authenticates no one: the owner and a decision's `by` must come from
+your authenticated session.
+
+The full declaration, what pauses, what is stored and what is enforced
+where: [approval in the loop](docs/approval-in-the-loop.md). Each
+guarantee with the tests behind it: [Guarantees](docs/guarantees.md).
+Over HTTP, `kaitTurns` in `kait-ktor` serves start, decide and resume
+routes for the owner and an approver;
+[`examples/approval-ktor-postgres`](examples/approval-ktor-postgres)
+is a Ktor service on the JDBC execution store (SQLite or PostgreSQL)
+that pauses a booking, survives a restart, lets a second person
+approve it and resumes.
 
 ## Structured output
 
