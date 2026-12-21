@@ -54,9 +54,9 @@ internal class ApprovalStep(
  */
 internal class LeaseDeadline(val until: Instant, val left: Duration, val ends: TimeMark)
 
-/** What the model reads for a call whose approval [approvalId] was denied by [by], with the rejection's [message]. */
-internal fun denialText(approvalId: String, by: String?, message: String?): String =
-    "Error: tool call denied: approval '$approvalId' was denied by $by" + (message?.let { ": $it" } ?: "")
+/** What the model reads for a call whose approval [approvalId] was denied, with the rejection's [message] and not who denied it. */
+internal fun denialText(approvalId: String, message: String?): String =
+    "Error: tool call denied: approval '$approvalId' was denied" + (message?.let { ": $it" } ?: "")
 
 /** A step's failure record in Kait's own shape for a call refused with [text], which a resumed run reads as Rejected. */
 internal fun rejectedPayload(text: String): JsonObject = buildJsonObject {
@@ -70,16 +70,16 @@ internal class HeldApproval(val approval: ApprovalRecord, val now: suspend () ->
 
 /**
  * What the model reads before the result of a call that ran with the arguments [approval]'s decider gave in place of
- * the model's, so it does not take the result for its own call's or make that call again.
+ * the model's, so it does not take the result for its own call's or make that call again; it does not name the decider.
  */
 internal fun editNotice(approval: ApprovalRecord): String =
-    "Note: ${approval.decidedBy} changed this call's arguments before approving it, so the tool ran with " +
+    "Note: an approver changed this call's arguments before approving it, so the tool ran with " +
         "${approval.editedArguments} instead of the arguments in your call. This was intended; do not repeat your " +
         "original call.\n\n"
 
 /** What the model reads before the refusal of a call whose arguments [approval]'s decider changed. */
 internal fun editRefusedNotice(approval: ApprovalRecord): String =
-    "Note: ${approval.decidedBy} changed this call's arguments to ${approval.editedArguments} before approving it, " +
+    "Note: an approver changed this call's arguments to ${approval.editedArguments} before approving it, " +
         "and the call with them was refused, so nothing ran.\n\n"
 
 /** What the model reads, and the stream sends, for a call whose approval [approvalId] expired before the call ran. */
@@ -362,7 +362,7 @@ internal class ApprovalCalls(
             )
             edit != null && binding != edit.approvedBinding -> refuse(
                 state, stored, step, callId,
-                "Error: tool call denied: the arguments ${edit.decidedBy} gave in approval '${edit.approvalId}' make " +
+                "Error: tool call denied: the arguments an approver gave in approval '${edit.approvalId}' make " +
                     "the call act for another principal, tenant or domain version than the one approved, so it did " +
                     "not run. Ask for it again if it is still wanted.",
             )
@@ -472,7 +472,7 @@ internal class ApprovalCalls(
         message: String?,
     ): Decision {
         withStatus(state, stored, RunStatus.Running)
-        val text = denialText(approval.approvalId, approval.decidedBy, message)
+        val text = denialText(approval.approvalId, message)
         state.version = state.store.failStep(state.runId, step, rejectedPayload(text), state.version)
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,

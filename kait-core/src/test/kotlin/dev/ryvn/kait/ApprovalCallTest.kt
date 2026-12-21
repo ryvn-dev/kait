@@ -76,7 +76,7 @@ class ApprovalCallTest {
 
         assertIs<ApprovalCall.Done>(denied)
         assertEquals(ToolCallOutcome.Rejected, denied.result.outcome)
-        assertTrue("denied by manager-bob" in denied.result.text, denied.result.text)
+        assertTrue(denied.result.text.endsWith("was denied") && "manager-bob" !in denied.result.text, denied.result.text)
         assertIs<ApprovalCall.Done>(again)
         assertEquals(denied.result.text, again.result.text)
         assertIs<StepRecord.Failed>(store.loadRun(RUN)!!.stepRecord(BOOK))
@@ -324,7 +324,7 @@ class ApprovalCallTest {
         val done = assertIs<ApprovalCall.Done>(afterChange)
         assertEquals(ToolCallOutcome.Rejected, done.result.outcome)
         assertEquals(recorded.result.text, done.result.text)
-        assertTrue("denied by manager-bob" in done.result.text, done.result.text)
+        assertTrue(done.result.text.endsWith("was denied") && "manager-bob" !in done.result.text, done.result.text)
         assertEquals(listOf(pending.approvalId), store.loadRun(RUN)!!.approvals.map { it.approvalId })
         assertEquals(0, desk.bookings.get())
     }

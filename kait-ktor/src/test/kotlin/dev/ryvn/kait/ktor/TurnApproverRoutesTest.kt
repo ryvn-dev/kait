@@ -169,7 +169,7 @@ class TurnApproverRoutesTest {
         assertEquals("arguments_rejected", invalid.json().errorType())
         assertEquals(HttpStatusCode.OK, approved.status, approved.bodyAsText())
         assertEquals("completed", done.text("status"))
-        assertTrue(done.text("text").startsWith("Result: Note: manager-bob changed this call's arguments"), done.text("text"))
+        assertTrue(done.text("text").startsWith("Result: Note: an approver changed this call's arguments"), done.text("text"))
         assertTrue(done.text("text").endsWith("paid inv-7"), done.text("text"))
         assertEquals(listOf(400), desk.amounts)
         val approval = desk.store.loadRun(runIdFor("clerk-ann", "pay-1"))!!.approvals.single()

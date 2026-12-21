@@ -311,6 +311,7 @@ public final class dev/ryvn/kait/ApprovalCall$Waiting : dev/ryvn/kait/ApprovalCa
 
 public final class dev/ryvn/kait/ApprovalDecision {
 	public static final field Companion Ldev/ryvn/kait/ApprovalDecision$Companion;
+	public static final field MAX_MESSAGE_LENGTH I
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApprovalId ()Ljava/lang/String;
 	public final fun getApproved ()Z

@@ -47,7 +47,7 @@ class TurnApprovalEditTest {
         assertEquals(listOf("book hotel-2"), desk.ops)
         assertEquals(listOf("book:alice:hotel-2:200"), desk.keys)
         val text = toolOutput(script).text
-        assertTrue(text.startsWith("Note: manager-bob changed this call's arguments before approving it"), text)
+        assertTrue(text.startsWith("Note: an approver changed this call's arguments before approving it"), text)
         assertTrue(text.contains(changed.toString()) && text.endsWith("booked hotel-2 for 200"), text)
         val call = script.requests.last().messages.filterIsInstance<Message.Assistant>().single().toolCalls.single()
         assertEquals(requested, call.arguments, "the model's own call stays in the history as it made it")
@@ -75,7 +75,7 @@ class TurnApprovalEditTest {
         assertIs<Turn.Completed>(done)
         assertTrue(checks > 3, "$checks")
         assertEquals(listOf("book hotel-2"), desk.ops)
-        assertTrue(toolOutput(script).text.startsWith("Note: manager-bob changed"), toolOutput(script).text)
+        assertTrue(toolOutput(script).text.startsWith("Note: an approver changed"), toolOutput(script).text)
     }
 
     @Test
@@ -99,7 +99,7 @@ class TurnApprovalEditTest {
             assertIs<Turn.Completed>(done)
             assertEquals(emptyList(), desk.ops, denies)
             val text = toolOutput(script).text
-            assertTrue(text.startsWith("Note: manager-bob changed this call's arguments to $changed"), text)
+            assertTrue(text.startsWith("Note: an approver changed this call's arguments to $changed"), text)
             assertTrue(text.contains("Error: tool call denied: hotel-2 is closed"), text)
         }
     }
@@ -186,7 +186,7 @@ class TurnApprovalEditTest {
         assertEquals(changed, progress.filterIsInstance<AgentEvent.ToolStarted>().single().arguments)
         val finished = progress.filterIsInstance<AgentEvent.ToolFinished>().single()
         assertEquals(toolOutput(script).text, finished.result)
-        assertTrue(finished.result.startsWith("Note: manager-bob changed"), finished.result)
+        assertTrue(finished.result.startsWith("Note: an approver changed"), finished.result)
         assertIs<Turn.Completed>(events.last())
     }
 

@@ -1509,7 +1509,7 @@ internal class LoopAgent<C>(
             if (current.stepRecord(approval.binding.step) != null) continue
             store.failStep(
                 runId, approval.binding.step,
-                rejectedPayload(denialText(approval.approvalId, decision.decidedBy, decision.message)), current.run.version,
+                rejectedPayload(denialText(approval.approvalId, decision.message)), current.run.version,
             )
         }
         return store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)

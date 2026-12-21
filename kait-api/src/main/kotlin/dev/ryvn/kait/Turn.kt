@@ -160,7 +160,7 @@ public class ApprovalDecision internal constructor(
     public val approved: Boolean,
     /** Principal of the person deciding; the tool's approver rule must accept it. */
     public val decidedBy: String,
-    /** For a rejection, what the model is told as the call's result; null for an approval. */
+    /** For a rejection, what the model is told as the call's result, without [decidedBy]; null for an approval. */
     public val message: String?,
     /** For an approval with changed arguments, the arguments the call runs with instead of the model's; null otherwise. */
     public val arguments: JsonObject? = null,
@@ -177,6 +177,10 @@ public class ApprovalDecision internal constructor(
 
     /** Experimental: makes the decisions [Agent.resume] records. */
     public companion object {
+        /** Experimental: the longest rejection [message] [reject] takes, in characters. */
+        @ExperimentalKaitApi
+        public const val MAX_MESSAGE_LENGTH: Int = 1000
+
         /**
          * Experimental: approves [approvalId] as [by], for [Agent.resume]. The approval then allows its one call one
          * start, while it has not expired, and only if the tool's approver rule accepts [by]; the attempts of that
@@ -190,8 +194,8 @@ public class ApprovalDecision internal constructor(
 
         /**
          * Experimental: approves [approvalId] as [by] with [arguments] in place of the model's, for [Agent.resume]: the
-         * call runs with [arguments], under an approval of exactly them, and the model reads with its result that [by]
-         * changed them. Only a tool declared with `requireApproval(..., editable = true)` takes it, and [arguments]
+         * call runs with [arguments], under an approval of exactly them, and the model reads with its result that an
+         * approver changed them, never who. Only a tool declared with `requireApproval(..., editable = true)` takes it, and [arguments]
          * must decode as the tool's input; otherwise KaitConfigurationException KAIT-E140 and nothing is recorded.
          * Arguments equal to the requested ones are a plain approval. A blank id or principal throws
          * IllegalArgumentException.
@@ -204,14 +208,19 @@ public class ApprovalDecision internal constructor(
 
         /**
          * Experimental: rejects [approvalId] as [by], for [Agent.resume]. The call never runs; the model reads, as the
-         * call's result, that [by] denied it, followed by [message], and the turn goes on. A blank id, principal or
-         * message throws IllegalArgumentException.
+         * call's result, that the approval was denied, followed by [message], never [by], and the turn goes on. A blank
+         * id or principal, and a message that is blank, longer than [MAX_MESSAGE_LENGTH] characters or holds a control
+         * character, a line break included, throw IllegalArgumentException.
          */
         @ExperimentalKaitApi
         public fun reject(approvalId: String, by: String, message: String): ApprovalDecision {
             requireDecider(approvalId, by)
             require(message.isNotBlank()) {
                 "reject needs a message the model can act on, such as \"Too expensive; look for a cheaper hotel.\""
+            }
+            require(message.length <= MAX_MESSAGE_LENGTH && message.none { it.isISOControl() }) {
+                "reject takes a message of at most $MAX_MESSAGE_LENGTH characters on one line, with no control " +
+                    "characters, since the model reads it as the call's result; got ${message.length} characters."
             }
             return ApprovalDecision(approvalId, approved = false, decidedBy = by, message = message)
         }

@@ -86,7 +86,7 @@ class TurnDecisionTest {
         assertEquals(emptyList(), desk.ops)
         val told = script.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(told.isError)
-        assertTrue("denied by manager-bob: Too expensive" in told.text, told.text)
+        assertTrue("was denied: Too expensive" in told.text && "manager-bob" !in told.text, told.text)
         assertEquals(told.text, done.result.messages.filterIsInstance<Message.ToolOutput>().single().text)
         assertEquals(ApprovalState.Denied, store.loadApproval("r1", id)!!.state)
     }

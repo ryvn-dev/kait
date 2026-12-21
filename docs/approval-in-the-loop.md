@@ -244,8 +244,8 @@ editable unless it says so.
   step: a later step that calls the tool again, even under the same
   call id, asks a fresh approval for its own arguments.
 - The model's own call stays in the history as it made it, and the
-  call's result begins with a note that names who changed the
-  arguments and the arguments that ran, and asks the model not to
+  call's result begins with a note that an approver changed the
+  arguments, without naming who, and the arguments that ran, and asks the model not to
   repeat its call. The note is part of the recorded result, so a
   resume reads the same text. `ToolStarted` carries the arguments
   that ran.
@@ -440,8 +440,7 @@ While a turn is paused, its run's state holds the turn's history (the
 user's message included), the step's calls with their arguments, the
 results the step already has and the owner, as plain JSON in the
 execution store. The step records hold each write's result text, or
-its failure or denial text, which names who denied it and carries the
-rejection's message; the approval records hold each binding, with the
+its failure or denial text, which carries the rejection's message; the approval records hold each binding, with the
 arguments as a hash, and who decided. Kait encrypts none of it.
 
 When the turn completes or fails for good, its run is marked
@@ -538,9 +537,12 @@ finished in the execution store after `afterAgent` returned, as
 - A turn runs a step's tool calls sequentially, reads before writes
   when the step calls a tool that needs a person; `maxParallelTools`
   and parallel writes apply to `invoke` and `stream` only.
-- The model reads a rejection as the call's result, which names who
-  denied it (`by`) before the rejection's message: use ids for `by`
-  that may reach the model provider.
+- The model reads a rejection as the call's result: that the approval
+  was denied, then the rejection's message, never who denied it (`by`).
+  `ApprovalDecision.reject` takes a message of at most 1000 characters
+  (`MAX_MESSAGE_LENGTH`) with no control characters, line breaks
+  included; the `kaitTurns` decision routes answer 400 for any other
+  and record nothing.
 - Not yet: a flag in the agent manifest for the tools that need
   a person; a nested agent (an agent called from a tool) pausing the
   turn that called it, whose own `invoke` refuses such a tool with

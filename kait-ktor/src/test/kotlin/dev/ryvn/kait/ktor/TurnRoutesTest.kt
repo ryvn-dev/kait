@@ -265,8 +265,25 @@ class TurnRoutesTest {
         val done = client.send("/turns/trip-1/resume", "alice").json()
 
         assertEquals("completed", done.text("status"))
-        assertTrue("denied by alice: Too expensive" in done.text("text"), done.text("text"))
+        assertTrue("was denied: Too expensive" in done.text("text"), done.text("text"))
         assertEquals(emptyList(), desk.bookings)
+    }
+
+    @Test
+    fun `a rejection message over 1000 characters or with a control character is a bad request and records nothing`() = testApplication {
+        val desk = TurnDesk()
+        turnApp(desk)
+        val id = client.startPaused()
+
+        for (message in listOf("x".repeat(1001), "Too\\nexpensive", "Too\\u0007expensive")) {
+            val refused = client.send(
+                "/turns/trip-1/decisions", "alice", """{"approvalId":"$id","decision":"reject","message":"$message"}""",
+            )
+            assertEquals(HttpStatusCode.BadRequest, refused.status, refused.bodyAsText())
+            assertEquals("bad_request", refused.json().errorType())
+        }
+        val pending = client.get("/turns/trip-1/approvals") { header("X-User", "alice") }.json()
+        assertEquals(id, pending.getValue("approvals").jsonArray.single().jsonObject.text("approvalId"))
     }
 
     @Test

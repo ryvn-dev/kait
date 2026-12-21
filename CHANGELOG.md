@@ -31,7 +31,7 @@ and in the entries under Changed marked stable API behaviour.
   approver rule, then runs the step's writes in call order, each
   approved one started once (its attempts follow the tool's retry
   policy), after every read of the step ran. A rejection's message
-  reaches the model as that call's result, after the name of who
+  reaches the model as that call's result, without the name of who
   denied it; an expired approval is never used, and the turn goes on.
   `Agent.streamTurn` and `Agent.streamResume` are the streaming forms
   and end with the same two cases; only the runtime creates a `Turn`,
@@ -227,6 +227,10 @@ and in the entries under Changed marked stable API behaviour.
   run, so a body without one is unchanged. A 429 answer carries
   `Retry-After` with the provider's delay rounded up to whole seconds
   when it gave one, and a 503 carries `Retry-After: 1`.
+- `ApprovalDecision.MAX_MESSAGE_LENGTH` (1000): the longest rejection
+  message `ApprovalDecision.reject` takes; it also refuses a message
+  with a control character, a line break included, and the
+  `kaitTurns` decision routes answer such a message 400.
 - `conversationIdFor(principalId, conversationId, tenant)` and
   `runIdFor(principalId, runId, tenant)` in `kait-ktor`: the ids the
   built-in routes use when the plugin's `tenantOf` resolves `tenant`.

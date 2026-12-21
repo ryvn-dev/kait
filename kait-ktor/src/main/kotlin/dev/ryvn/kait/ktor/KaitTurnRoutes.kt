@@ -470,6 +470,12 @@ private suspend fun readDecision(call: ApplicationCall, decider: String, maxByte
         "reject" -> {
             val message = text("message")
             if (message.isNullOrBlank()) return bad("Field \"message\" must say why, for a rejection.")
+            if (message.length > ApprovalDecision.MAX_MESSAGE_LENGTH || message.any { it.isISOControl() }) {
+                return bad(
+                    "Field \"message\" must be at most ${ApprovalDecision.MAX_MESSAGE_LENGTH} characters on one line, " +
+                        "with no control characters; nothing was recorded.",
+                )
+            }
             ApprovalDecision.reject(approvalId, by = decider, message = message)
         }
         else -> bad("Field \"decision\" must be \"approve\" or \"reject\".")

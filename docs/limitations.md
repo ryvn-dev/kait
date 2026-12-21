@@ -160,8 +160,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   runs a step's tool calls sequentially, never in parallel, and when
   the step calls a tool that needs a person, every read of the step
   runs before any of its writes; there is no structured-output form of
-  `start`. A rejection's result, which the model reads, names who
-  denied the call (`by`). Cross-tenant approval is not supported: on
+  `start`. A rejection's result, which the model reads, carries the
+  rejection's message, at most 1000 characters on one line, and never
+  names who denied the call. Cross-tenant approval is not supported: on
   the experimental `kaitTurns` routes a decider whose `tenantOf`
   tenant differs from the turn's gets 404 before the approver rule is
   asked, and nothing opens it (`TurnApproverRoutesTest`). Not yet: a
@@ -197,7 +198,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 - A recorded approval result is returned only under its own binding,
   but a recorded denial is returned to every call of the step,
   whatever its principal, tenant or arguments: the denial's text names
-  the approval and who denied it (`ApprovalCallTest`,
+  the approval, not who denied it (`ApprovalCallTest`,
   `ApprovalReplayBindingTest`).
 - Without an approver rule, `decideApproval` lets anyone who can
   call it decide an approval, the principal that requested the call
