@@ -489,7 +489,8 @@ call's decisions is recorded. None of them runs anything.
 |---|---|
 | An approval is used, and the call recorded as executing with the owner and lease, only where the tool's handler is called, after every `wrapToolCall` middleware | the innermost tool handler |
 | The approver rule | at `decideApproval` (through `resume`, `decide` or `decideAsApprover`), as the only check of `pendingApprovalsFor` and `decideAsApprover`, and again where the handler is called |
-| No decision across tenants on the `kaitTurns` routes: a decider of another tenant gets the 404 of a missing reference | the approver routes, from the tenant in the reference's run id, before the agent or the rule is asked; the owner's routes, by the tenant in the run id |
+| No decision across tenants on the `kaitTurns` routes: a decider of another tenant gets the 404 of a missing reference | the approver routes, from the tenant in the run id of the approval the store resolved the reference to, before the rule is asked; the owner's routes, by the tenant in the run id |
+| An `approvalRef` reveals nothing and names one approval: an unknown reference, another store's and one of the old form are the same 404 | the execution store, which issues 32 random bytes per approval and maps them back (`approvalReference`, `approvalByReference`); the approver routes, which resolve it before anything else |
 | Expiry | on the execution store's time, at the decision and where the handler is called |
 | A turn finished by `finishExpiredTurns` had no approval that could still let a call run, no resume holding it and no call with an unknown outcome | `finishExpiredTurns`, from `listApprovals` and `loadRun`, then one compare-and-set on the run's version |
 | A recorded result is returned only under a matching binding | where a call's step record is read |
