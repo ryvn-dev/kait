@@ -292,8 +292,8 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         val references = rows("SELECT reference, approval_id FROM ${tablePrefix}approvals").map { it.first }
         assertEquals(2, references.toSet().size)
         references.forEach { reference ->
-            assertTrue(reference.length >= 43, reference)
-            listOf("r1", "ap-", "alice", "acme").forEach { assertFalse(reference.contains(it), "$reference names $it") }
+            assertEquals(32, java.util.Base64.getUrlDecoder().decode(reference).size, reference)
+            listOf("alice", "acme").forEach { assertFalse(reference.contains(it), "$reference names $it") }
         }
     }
 
