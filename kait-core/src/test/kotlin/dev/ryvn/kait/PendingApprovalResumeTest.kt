@@ -30,7 +30,7 @@ class PendingApprovalResumeTest {
         val restartedModel = FakeModel.ofSteps()
         val restarted = desk.agent(restartedModel, clock)
         val found = store.listResumableRuns(limit = 10)
-        store.decideApproval(RUN, waiting.approval.approvalId, approved = true, decidedBy = "alice")
+        store.decideApproval(RUN, waiting.approval.approvalId, approved = true, decidedBy = "manager-bob")
         val resumed = restarted.runScope(store, RUN, Traveller("alice", "bearer-2")) { bookHotel(alice, quote) }
         val again = restarted.runScope(store, RUN, Traveller("alice", "bearer-3")) { bookHotel(alice, quote) }
 

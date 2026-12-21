@@ -101,7 +101,8 @@ public interface ExecutionStore {
     /**
      * Approves or denies a pending, unexpired approval of a run that is not finished, once, and returns it; null when
      * the run has no such approval. An approval of a finished run conflicts with [ExecutionConflictReason.RunFinished].
-     * Anyone may decide; the overload with an approver rule refuses deciders the application does not accept.
+     * Anyone may decide, the requester included, though `callAfterApproval` without a rule does not use an approval the
+     * requester approved; the overload with an approver rule refuses deciders the application does not accept.
      */
     public suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord?
 

@@ -200,11 +200,14 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   whatever its principal, tenant or arguments: the denial's text names
   the approval, not who denied it (`ApprovalCallTest`,
   `ApprovalReplayBindingTest`).
-- Without an approver rule, `decideApproval` lets anyone who can
-  call it decide an approval, the principal that requested the call
-  included. Pass the same rule to `decideApproval(..., approvers)` and
-  `callAfterApproval(..., approvers)` to refuse self-approval or
-  deciders outside the tenant (`ApproverRuleTest`).
+- Without an approver rule, `decideApproval` records the decision of
+  anyone who can call it, the principal that requested the call
+  included; `callAfterApproval` without a rule then uses an approval
+  from anyone but that principal, and requests a new one in place of
+  the requester's own (`SelfApprovalTest`). Pass the same rule to
+  `decideApproval(..., approvers)` and `callAfterApproval(...,
+  approvers)` to refuse deciders outside the tenant or without the
+  role (`ApproverRuleTest`).
 - Approval expiry and approval leases are checked at the store's
   time, `ExecutionStore.now()`. A `JdbcExecutionStore` without a
   `clock` reads it from the database, so on PostgreSQL every process

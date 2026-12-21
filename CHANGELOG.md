@@ -244,6 +244,11 @@ and in the entries under Changed marked stable API behaviour.
 
 ### Changed
 
+- `callAfterApproval` without an approver rule no longer uses an
+  approval that the principal the call is for approved: it requests a
+  new pending approval, as for a decider a rule refuses, so nobody
+  approves their own call by default. The requester may still deny.
+  Pass `approvers = { _, _ -> true }` to let the requester approve.
 - An imported MCP write (`mcpTools`) sends `sha256:` and the hex
   SHA-256 of its operation id as `dev.ryvn.kait/idempotencyKey`, no
   longer the operation id itself, which carries the run id and with

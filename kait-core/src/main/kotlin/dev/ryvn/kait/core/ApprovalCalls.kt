@@ -459,9 +459,14 @@ internal class ApprovalCalls(
         return LeaseDeadline(leaseUntil, left, read + left)
     }
 
-    /** True without a rule; otherwise the rule's answer for whoever decided [approval]. */
-    private suspend fun accepts(approvers: ApproverRule?, approval: ApprovalRecord): Boolean =
-        approvers == null || approval.decidedBy?.let { approvers(approval, it) } == true
+    /**
+     * The rule's answer for whoever decided [approval]; without a rule, true for anyone but the principal the call is
+     * for, so nobody approves their own call by default.
+     */
+    private suspend fun accepts(approvers: ApproverRule?, approval: ApprovalRecord): Boolean {
+        val decider = approval.decidedBy
+        return if (approvers == null) decider != approval.binding.principal else decider != null && approvers(approval, decider)
+    }
 
     private suspend fun deny(
         state: DurableRunState,

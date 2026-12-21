@@ -121,7 +121,9 @@ compare-and-set on the run's version.
 
 **Outside the guarantee.** Who the approver is: the decider's name
 comes from the application, and without an `approvers` rule anyone
-who can call `decide` or `resume` for the run decides. A step the model calls again with the same
+who can call `decide` or `resume` for the run decides, except that a
+run scope's `callAfterApproval` does not use an approval the
+requesting principal gave. A step the model calls again with the same
 arguments under a new call is a new operation and needs its own
 approval. A tool's own transient retries of the one approved call run
 under that approval with the same key.

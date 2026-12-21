@@ -435,8 +435,11 @@ approval and the decider's principal. Pass it to
 which refuses a decider the rule does not accept with
 `ExecutionConflictException` (`ApproverRefused`) and leaves the
 approval pending, and to `callAfterApproval(..., approvers)`, which
-asks it again before it uses the approval. Without a rule anyone may
-decide, the requester included:
+asks it again before it uses the approval. Without a rule
+`decideApproval` records anyone's decision, and `callAfterApproval`
+uses an approval from anyone but the principal the call is for; a rule
+that accepts everyone lets the requester approve too. A rule that also
+checks the role:
 
 <!-- illustrative: a rule's shape; `directory` stands for the application's own role lookup (ApproverRuleTest runs a rule like it). -->
 ```kotlin

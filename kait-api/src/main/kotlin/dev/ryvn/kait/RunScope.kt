@@ -158,7 +158,9 @@ public abstract class KaitRunScope<C> {
      *   declares its own, and its result is recorded. A middleware that answers without calling the handler, or throws
      *   before it, starts no step: its answer is returned and not recorded, and the approval stays usable.
      * Expiry is always checked at the store's time, [ExecutionStore.now]; the agent builder's clock is not read. This
-     * call lets anyone decide the approval; the overload with an approver rule restricts who may.
+     * call uses an approval decided by anyone but [principal]: an approval the requester approved is not used, and a new
+     * pending approval is requested, as for a decider a rule refuses; the requester may still deny. The overload with an
+     * approver rule decides who may instead, and a rule that accepts everyone lets the requester approve too.
      * A recorded step returns its stored result without the tool or the gate running again, only to a call with the
      * binding of the approval the step names; any other call throws [ExecutionConflictException]
      * ([ExecutionConflictReason.ApprovalBindingMismatch]) and gets no result. A recorded denial names no approval and
@@ -194,7 +196,8 @@ public abstract class KaitRunScope<C> {
      * whoever decided it, the same rule `ExecutionStore.decideApproval` takes. The rule is asked where the approval is
      * read and again where the tool's handler is called. An approval approved by a decider the rule refuses is not used:
      * a new pending approval is requested and [ApprovalCall.Waiting] returns it. A denial is final whoever decided it.
-     * A null [approvers] lets anyone decide, as the call without it does.
+     * A null [approvers], as the call without it, lets anyone but [principal] approve; pass `{ _, _ -> true }` to let
+     * the requester approve their own call.
      *
      * [lease] is the length of the lease the step start records: the one store write that starts the step and uses
      * the approval also records an owner and a lease end, [lease] after [ExecutionStore.now]. Only that process calls

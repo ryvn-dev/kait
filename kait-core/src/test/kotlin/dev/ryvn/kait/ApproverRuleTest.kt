@@ -95,9 +95,11 @@ class ApproverRuleTest {
     }
 
     @Test
-    fun `without a rule anyone may decide, the requester included`() = runTest {
+    fun `without a rule anyone but the requester may approve`() = runTest {
         val pending = assertIs<ApprovalCall.Waiting>(book(approvers = null)).approval
         store.decideApproval(RUN, pending.approvalId, approved = true, decidedBy = "alice")
+        val again = assertIs<ApprovalCall.Waiting>(book(approvers = null)).approval
+        store.decideApproval(RUN, again.approvalId, approved = true, decidedBy = "bob")
 
         assertEquals(ToolCallOutcome.Completed, assertIs<ApprovalCall.Done>(book(approvers = null)).result.outcome)
         assertEquals(1, bookings.size)
