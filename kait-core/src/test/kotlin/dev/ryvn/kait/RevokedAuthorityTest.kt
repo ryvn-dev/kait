@@ -57,8 +57,8 @@ class RevokedAuthorityTest {
             }
         }
 
-        agent.invoke("Refund o-1.", "c1", Staff("alice", canRefund = true))
-        agent.invoke("Refund o-2.", "c1", Staff("alice", canRefund = false))
+        agent.invoke("Refund o-1.", Staff("alice", canRefund = true), "c1")
+        agent.invoke("Refund o-2.", Staff("alice", canRefund = false), "c1")
 
         assertEquals(listOf("o-1"), refunds.toList())
     }

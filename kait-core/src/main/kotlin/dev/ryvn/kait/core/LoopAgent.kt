@@ -160,17 +160,17 @@ internal class LoopAgent<C>(
 
     override suspend fun invoke(
         message: String,
-        conversationId: String?,
         context: C,
+        conversationId: String?,
     ): AgentResult =
         run(message, conversationId, context, structured = null, emit = null)
 
     @ExperimentalKaitApi
     override suspend fun <T> invokeStructuredOutput(
         message: String,
-        conversationId: String?,
         context: C,
         output: StructuredOutput<T>,
+        conversationId: String?,
     ): StructuredResult<T> {
         var decoded: T? = null
         var decodeError: Throwable? = null
@@ -217,16 +217,16 @@ internal class LoopAgent<C>(
 
     override fun stream(
         message: String,
-        conversationId: String?,
         context: C,
+        conversationId: String?,
     ): Flow<AgentEvent> = streamRun(message, conversationId, context, newRunId = { java.util.UUID.randomUUID().toString() })
 
     @ExperimentalKaitApi
     override fun stream(
         message: String,
-        conversationId: String?,
         context: C,
         runId: String,
+        conversationId: String?,
     ): Flow<AgentEvent> {
         require(runId.isNotBlank()) {
             "stream needs a non-blank runId: pass a stable id for the run, such as one derived from the request's intent."
@@ -1337,7 +1337,7 @@ internal class LoopAgent<C>(
     }
 
     @ExperimentalKaitApi
-    override suspend fun start(message: String, conversationId: String?, context: C, runId: String, owner: TurnOwner?): Turn {
+    override suspend fun start(message: String, context: C, runId: String, conversationId: String?, owner: TurnOwner?): Turn {
         val turn = startTurn(message, conversationId, runId, owner, "start")
         return turnOf(turn, run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
     }
@@ -1345,9 +1345,9 @@ internal class LoopAgent<C>(
     @ExperimentalKaitApi
     override fun streamTurn(
         message: String,
-        conversationId: String?,
         context: C,
         runId: String,
+        conversationId: String?,
         owner: TurnOwner?,
     ): Flow<TurnEvent> = flow {
         val turn = startTurn(message, conversationId, runId, owner, "streamTurn")
@@ -2460,7 +2460,7 @@ internal fun approvalNeededError(toolName: String, path: String): KaitConfigurat
     KaitConfigurationException(
         "KAIT-E135",
         "Tool '$toolName' needs a person's approval (declared with requireApproval), and $path cannot pause for " +
-            "one, so it did not run. Run the turn with agent.start(message, conversationId, context, runId, owner), " +
+            "one, so it did not run. Run the turn with agent.start(message, context, runId, conversationId, owner), " +
             "which returns Turn.AwaitingApproval when it pauses, and continue it with agent.resume(runId, context, " +
             "owner, decisions), owner = TurnOwner(principal, tenant) from the authenticated session; in a run scope, " +
             "call the tool with callAfterApproval.",

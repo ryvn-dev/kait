@@ -55,18 +55,18 @@ private suspend fun Flow<AgentEvent>.observed(): Observed {
 private class StreamOnlyAgent(private val inner: Agent<Unit>) : Agent<Unit>() {
     override fun manifest(): JsonObject = inner.manifest()
 
-    override suspend fun invoke(message: String, conversationId: String?, context: Unit): AgentResult =
-        inner.invoke(message, conversationId, context)
+    override suspend fun invoke(message: String, context: Unit, conversationId: String?): AgentResult =
+        inner.invoke(message, context, conversationId)
 
     override suspend fun <T> invokeStructuredOutput(
         message: String,
-        conversationId: String?,
         context: Unit,
         output: StructuredOutput<T>,
-    ): StructuredResult<T> = inner.invokeStructuredOutput(message, conversationId, context, output)
+        conversationId: String?,
+    ): StructuredResult<T> = inner.invokeStructuredOutput(message, context, output, conversationId)
 
-    override fun stream(message: String, conversationId: String?, context: Unit): Flow<AgentEvent> =
-        inner.stream(message, conversationId, context)
+    override fun stream(message: String, context: Unit, conversationId: String?): Flow<AgentEvent> =
+        inner.stream(message, context, conversationId)
 
     override suspend fun <T> runScope(
         context: Unit,
@@ -129,7 +129,7 @@ class RunRegistryTest {
         val toolGate = CompletableDeferred<Unit>()
         val runs = RunRegistry(bookingAgent(model, toolGate), backgroundScope)
 
-        assertTrue(runs.start("Book hotel-1.", null, intent, "intent-1"))
+        assertTrue(runs.start("Book hotel-1.", intent, "intent-1"))
         val first = async { runs.observe("intent-1")!!.toList() }
         val second = async { runs.observe("intent-1")!!.toList() }
         toolEntered.await()
@@ -155,7 +155,7 @@ class RunRegistryTest {
         val runs = RunRegistry(bookingAgent(model), backgroundScope)
         val agent = bookingAgent(FakeModel.scripted("unused"))
 
-        withBudget(maxTokens = 2) { assertTrue(runs.start("Book hotel-1.", null, intent, "intent-1")) }
+        withBudget(maxTokens = 2) { assertTrue(runs.start("Book hotel-1.", intent, "intent-1")) }
         val observed = runs.observe("intent-1")!!.observed()
 
         val spent = assertIs<BudgetExceededException>(observed.failure)
@@ -164,7 +164,7 @@ class RunRegistryTest {
         assertEquals(1, executions.get())
 
         val laterInvoke = withBudget(maxTokens = 2) {
-            runs.start("Book hotel-2.", null, RegistryIntent("intent-2"), "intent-2")
+            runs.start("Book hotel-2.", RegistryIntent("intent-2"), "intent-2")
             runs.observe("intent-2")!!.observed()
             runCatching { agent.invoke("Anything else?", context = intent) }
         }
@@ -179,8 +179,8 @@ class RunRegistryTest {
         val runs = RunRegistry(bookingAgent(model, toolGate), backgroundScope)
 
         withBudget(maxTokens = 4) {
-            assertTrue(runs.start("Book hotel-1.", null, intent, "intent-1"))
-            assertTrue(runs.start("Book hotel-2.", null, RegistryIntent("intent-2"), "intent-2"))
+            assertTrue(runs.start("Book hotel-1.", intent, "intent-1"))
+            assertTrue(runs.start("Book hotel-2.", RegistryIntent("intent-2"), "intent-2"))
         }
         toolEntered.await()
         repeat(10) { if (executions.get() < 2) runCurrent() }
@@ -201,7 +201,7 @@ class RunRegistryTest {
         val runs = RunRegistry(bookingAgent(bookingModel()), backgroundScope)
 
         bookingAgent(FakeModel.scripted("unused")).runScope(intent) {
-            runs.start("Book hotel-1.", null, intent, "intent-1")
+            runs.start("Book hotel-1.", intent, "intent-1")
         }
         val observed = runs.observe("intent-1")!!.observed()
 
@@ -214,7 +214,7 @@ class RunRegistryTest {
     fun `a run completes with nobody observing`() = runTest {
         val runs = RunRegistry(bookingAgent(bookingModel()), backgroundScope)
 
-        runs.start("Book hotel-1.", null, intent, "intent-1")
+        runs.start("Book hotel-1.", intent, "intent-1")
         runCurrent()
 
         assertEquals(1, executions.get())
@@ -226,7 +226,7 @@ class RunRegistryTest {
     fun `a late observer replays from the sequence it asks for and then gets live events`() = runTest {
         val toolGate = CompletableDeferred<Unit>()
         val runs = RunRegistry(bookingAgent(bookingModel(), toolGate), backgroundScope)
-        runs.start("Book hotel-1.", null, intent, "intent-1")
+        runs.start("Book hotel-1.", intent, "intent-1")
         val everything = async { runs.observe("intent-1")!!.toList() }
         toolEntered.await()
         runCurrent()
@@ -247,7 +247,7 @@ class RunRegistryTest {
     fun `the terminal event arrives exactly once for early, mid-run and late observers`() = runTest {
         val toolGate = CompletableDeferred<Unit>()
         val runs = RunRegistry(bookingAgent(bookingModel(), toolGate), backgroundScope)
-        runs.start("Book hotel-1.", null, intent, "intent-1")
+        runs.start("Book hotel-1.", intent, "intent-1")
         val early = async { runs.observe("intent-1")!!.toList() }
         toolEntered.await()
         runCurrent()
@@ -267,7 +267,7 @@ class RunRegistryTest {
     fun `an observer that stops or is cancelled does not cancel the run`() = runTest {
         val toolGate = CompletableDeferred<Unit>()
         val runs = RunRegistry(bookingAgent(bookingModel(), toolGate), backgroundScope)
-        runs.start("Book hotel-1.", null, intent, "intent-1")
+        runs.start("Book hotel-1.", intent, "intent-1")
         val watcher = launch { runs.observe("intent-1")!!.toList() }
         toolEntered.await()
         runCurrent()
@@ -286,15 +286,15 @@ class RunRegistryTest {
         val model = bookingModel()
         val runs = RunRegistry(bookingAgent(model), backgroundScope)
 
-        assertTrue(runs.start("Book hotel-1.", null, intent, "intent-1"))
-        assertFalse(runs.start("Book hotel-1.", null, RegistryIntent("other"), "intent-1"))
+        assertTrue(runs.start("Book hotel-1.", intent, "intent-1"))
+        assertFalse(runs.start("Book hotel-1.", RegistryIntent("other"), "intent-1"))
         runCurrent()
-        assertFalse(runs.start("Book hotel-1.", null, intent, "intent-1"))
+        assertFalse(runs.start("Book hotel-1.", intent, "intent-1"))
         val otherMessage = assertFailsWith<RunStartConflictException> {
-            runs.start("Book hotel-2.", null, intent, "intent-1")
+            runs.start("Book hotel-2.", intent, "intent-1")
         }
         val otherConversation = assertFailsWith<RunStartConflictException> {
-            runs.start("Book hotel-1.", "trip-2", intent, "intent-1")
+            runs.start("Book hotel-1.", intent, "intent-1", "trip-2")
         }
 
         assertEquals("KAIT-E129", otherMessage.code)
@@ -302,14 +302,14 @@ class RunRegistryTest {
         assertEquals("intent-1", otherConversation.runId)
         assertEquals(2, model.requests.size)
         assertEquals(1, executions.get())
-        assertFailsWith<IllegalArgumentException> { runs.start("Book hotel-1.", null, intent, " ") }
+        assertFailsWith<IllegalArgumentException> { runs.start("Book hotel-1.", intent, " ") }
     }
 
     @Test
     fun `a late observer past the buffer gets a gap error naming the first missing sequence`() = runTest {
         val model = FakeModel.ofSteps(FakeStep.replyChunks("a", "b", "c", "d", "e", "f"))
         val runs = RunRegistry(createAgent<Unit> { this.model = model }, backgroundScope, maxEventsPerRun = 3)
-        runs.start("Spell it.", null, Unit, "chunks")
+        runs.start("Spell it.", Unit, "chunks")
         runCurrent()
 
         val fromStart = runs.observe("chunks")!!.observed()
@@ -336,7 +336,7 @@ class RunRegistryTest {
             FakeStep.replyChunks("one", " two", " three", " four", " five"),
         )
         val runs = RunRegistry(bookingAgent(model, toolGate), backgroundScope, maxEventsPerRun = 2)
-        runs.start("Book hotel-1.", null, intent, "intent-1")
+        runs.start("Book hotel-1.", intent, "intent-1")
         val received = mutableListOf<AgentEvent>()
         val slow = async {
             assertFailsWith<RunEventGapException> {
@@ -369,7 +369,7 @@ class RunRegistryTest {
             FakeStep.error(ProviderException(503, "model down")),
         )
         val runs = RunRegistry(bookingAgent(model), backgroundScope)
-        runs.start("Book hotel-1.", null, intent, "intent-1")
+        runs.start("Book hotel-1.", intent, "intent-1")
 
         val first = async { runs.observe("intent-1")!!.observed() }
         val second = async { runs.observe("intent-1")!!.observed() }
@@ -388,7 +388,7 @@ class RunRegistryTest {
     @Test
     fun `cancel through the registry ends the run and every observer gets the cancellation`() = runTest {
         val runs = RunRegistry(bookingAgent(bookingModel(), CompletableDeferred()), backgroundScope)
-        runs.start("Book hotel-1.", null, intent, "intent-1")
+        runs.start("Book hotel-1.", intent, "intent-1")
         val watcher = async { runs.observe("intent-1")!!.observed() }
         toolEntered.await()
         runCurrent()
@@ -405,7 +405,7 @@ class RunRegistryTest {
         assertTrue(late.events.none { it is AgentEvent.Completed })
         assertFalse(runs.cancel("intent-1"))
         assertFalse(runs.cancel("unknown"))
-        assertFalse(runs.start("Book hotel-1.", null, intent, "intent-1"))
+        assertFalse(runs.start("Book hotel-1.", intent, "intent-1"))
         assertEquals(1, executions.get())
     }
 
@@ -413,7 +413,7 @@ class RunRegistryTest {
     fun `a finished run is forgotten after its retention and its id then starts a new run`() = runTest {
         val model = bookingModel()
         val runs = RunRegistry(bookingAgent(model), backgroundScope, retention = 1.minutes)
-        runs.start("Book hotel-1.", null, intent, "intent-1")
+        runs.start("Book hotel-1.", intent, "intent-1")
         runCurrent()
 
         advanceTimeBy(59.seconds)
@@ -421,7 +421,7 @@ class RunRegistryTest {
         advanceTimeBy(2.seconds)
         assertNull(runs.observe("intent-1"))
 
-        assertTrue(runs.start("Book hotel-1.", null, intent, "intent-1"))
+        assertTrue(runs.start("Book hotel-1.", intent, "intent-1"))
         runCurrent()
         assertEquals(4, model.requests.size)
         assertEquals(2, executions.get())
@@ -436,20 +436,20 @@ class RunRegistryTest {
             ModelResponse(Message.Assistant("done $text"), Usage(1, 1), FinishReason.Stop)
         }
         val runs = RunRegistry(createAgent<Unit> { this.model = model }, backgroundScope, maxRuns = 2)
-        runs.start("quick", null, Unit, "a")
+        runs.start("quick", Unit, "a")
         runCurrent()
-        runs.start("hold", null, Unit, "b")
-        runs.start("hold", null, Unit, "c")
+        runs.start("hold", Unit, "b")
+        runs.start("hold", Unit, "c")
         runCurrent()
 
         assertNull(runs.observe("a"))
-        val refused = assertFailsWith<RunCapacityException> { runs.start("quick", null, Unit, "d") }
+        val refused = assertFailsWith<RunCapacityException> { runs.start("quick", Unit, "d") }
         assertEquals("KAIT-E131", refused.code)
         assertTrue("maxRuns" in refused.message!!, refused.message)
 
         hold.complete(Unit)
         runCurrent()
-        assertTrue(runs.start("quick", null, Unit, "d"))
+        assertTrue(runs.start("quick", Unit, "d"))
         assertEquals(1, listOf("b", "c").count { runs.observe(it) == null })
     }
 
@@ -457,14 +457,14 @@ class RunRegistryTest {
     fun `a runtime that only implements the plain stream still gets events named by the run id`() = runTest {
         val agent = StreamOnlyAgent(createAgent<Unit> { model = FakeModel.scripted("hello there") })
 
-        val events = agent.stream("Hi", null, Unit, "run-7").toList()
+        val events = agent.stream("Hi", Unit, "run-7", null).toList()
 
         assertEquals((0L until events.size).toList(), events.map { it.sequence })
         assertTrue(events.all { it.runId == "run-7" && it.eventId == "run-7:${it.sequence}" }, events.toString())
         assertIs<AgentEvent.Completed>(events.last())
-        assertFailsWith<IllegalArgumentException> { agent.stream("Hi", null, Unit, " ") }
+        assertFailsWith<IllegalArgumentException> { agent.stream("Hi", Unit, " ", null) }
         assertFailsWith<IllegalArgumentException> {
-            createAgent<Unit> { model = FakeModel.scripted("x") }.stream("Hi", null, Unit, "")
+            createAgent<Unit> { model = FakeModel.scripted("x") }.stream("Hi", Unit, "", null)
         }
     }
 }

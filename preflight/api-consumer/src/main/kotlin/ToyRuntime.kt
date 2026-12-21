@@ -80,7 +80,7 @@ object ToyRuntime : AgentRuntime {
 private class ToyAgent<C>(private val spec: AgentSpec<C>) : Agent<C>() {
     override fun manifest(): JsonObject = spec.manifest()
 
-    override suspend fun invoke(message: String, conversationId: String?, context: C): AgentResult {
+    override suspend fun invoke(message: String, context: C, conversationId: String?): AgentResult {
         noHistory(conversationId)
         val runId = UUID.randomUUID().toString()
         val result = run(message, context, runId)
@@ -92,7 +92,7 @@ private class ToyAgent<C>(private val spec: AgentSpec<C>) : Agent<C>() {
         ).withRunId(runId)
     }
 
-    override fun stream(message: String, conversationId: String?, context: C): Flow<AgentEvent> = flow {
+    override fun stream(message: String, context: C, conversationId: String?): Flow<AgentEvent> = flow {
         noHistory(conversationId)
         val runId = UUID.randomUUID().toString()
         val stamper = AgentEventStamper(runId)
@@ -102,9 +102,9 @@ private class ToyAgent<C>(private val spec: AgentSpec<C>) : Agent<C>() {
 
     override suspend fun <T> invokeStructuredOutput(
         message: String,
-        conversationId: String?,
         context: C,
         output: StructuredOutput<T>,
+        conversationId: String?,
     ): StructuredResult<T> = unsupported("structured output")
 
     override suspend fun <T> runScope(

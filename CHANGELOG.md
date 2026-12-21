@@ -23,7 +23,7 @@ behaviour.
   `writeTool(..., approval = requireApproval(principal, tenant,
   domainVersion, approvers, expiresIn, lease))` runs only after a
   person approved exactly that call. `Agent.start(message,
-  conversationId, context, runId, owner)` runs a turn and returns
+  context, runId, conversationId, owner)` runs a turn and returns
   `Turn.Completed` with the result `invoke` would return, or
   `Turn.AwaitingApproval` with every approval the model step waits
   for: the step's reads ran, none of its writes did. `Agent.resume(runId,
@@ -252,6 +252,22 @@ behaviour.
   now compiles with the two swapped, so name them.
   Before: `openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")`
   After: `openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))`
+- (breaking) `Agent.invoke`, `invoke<T>`, `invokeStructured<T>` and
+  `stream` take the per-run `context` before the optional
+  `conversationId` (stable API), and the experimental
+  `invokeStructuredOutput`, `stream(..., runId)`, `start`, `streamTurn`
+  and `RunRegistry.start` follow one order: message, context, the
+  required run id or output, then `conversationId` and `owner`;
+  `SimpleAgent.start` and `streamTurn` take `runId` before
+  `conversationId`. A call that names `context` compiles as before; a
+  positional call with the conversation id second no longer compiles,
+  except on an `Agent<String>`, where it compiles with the two swapped.
+  A subclass of `Agent` overrides the new order. The experimental
+  `stream(message, context, runId, conversationId)` has no default for
+  `conversationId`, so a call with three arguments is always the
+  stable `stream`.
+  Before: `agent.invoke(message, conversationId, context)`
+  After: `agent.invoke(message, context, conversationId)`
 - `callAfterApproval` without an approver rule no longer uses an
   approval that the principal the call is for approved: it requests a
   new pending approval, as for a decider a rule refuses, so nobody

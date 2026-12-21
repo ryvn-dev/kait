@@ -39,7 +39,7 @@ val agent = createAgent<RequestContext> {
 suspend fun handle(message: String, sessionId: String, userId: String, tenantId: String): String {
     // region context-invoke
     // In a Ktor handler, per request:
-    val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
+    val result = agent.invoke(message, RequestContext(userId, tenantId), conversationId = sessionId)
     // endregion
     return result.text
 }

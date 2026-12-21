@@ -94,15 +94,15 @@ class EventEnvelopeTest {
     /** A runtime that emits the same unstamped event instances on every run, as a custom runtime may. */
     private class ReusingAgent(private val events: List<AgentEvent>) : Agent<Unit>() {
         override fun manifest(): JsonObject = JsonObject(emptyMap())
-        override suspend fun invoke(message: String, conversationId: String?, context: Unit): AgentResult =
+        override suspend fun invoke(message: String, context: Unit, conversationId: String?): AgentResult =
             error("not used")
         override suspend fun <T> invokeStructuredOutput(
             message: String,
-            conversationId: String?,
             context: Unit,
             output: StructuredOutput<T>,
+            conversationId: String?,
         ): StructuredResult<T> = error("not used")
-        override fun stream(message: String, conversationId: String?, context: Unit): Flow<AgentEvent> =
+        override fun stream(message: String, context: Unit, conversationId: String?): Flow<AgentEvent> =
             events.asFlow()
         override suspend fun <T> runScope(
             context: Unit,
@@ -122,8 +122,8 @@ class EventEnvelopeTest {
     fun `the default stream with a run id numbers unstamped events and leaves the originals alone`() = runTest {
         val shared = listOf(AgentEvent.Token("a"), AgentEvent.Token("b"), AgentEvent.Completed("ab", Usage(1, 1), FinishReason.Stop))
         val agent = ReusingAgent(shared)
-        val first = agent.stream("hi", null, Unit, "run-a").toList()
-        val second = agent.stream("hi", null, Unit, "run-b").toList()
+        val first = agent.stream("hi", Unit, "run-a", null).toList()
+        val second = agent.stream("hi", Unit, "run-b", null).toList()
         assertEquals(listOf(0L, 1L, 2L), first.map { it.sequence })
         assertEquals(listOf("run-a:0", "run-a:1", "run-a:2"), first.map { it.eventId })
         assertEquals(listOf("run-b:0", "run-b:1", "run-b:2"), second.map { it.eventId })

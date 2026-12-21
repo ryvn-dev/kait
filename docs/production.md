@@ -265,9 +265,10 @@ Things that surprise:
   model gets an error result and continues (`ToolDeniedException` with
   `throwOnToolError = true`).
 - On `Agent<C>` the second positional `invoke` and `stream` argument is
-  always the conversation id and the context has no default, so a turn
-  without history names it: `invoke(message, context = ctx)`. With
-  `C = String`, `invoke(message, "conv-1")` does not compile.
+  always the context, which has no default, and the third the
+  conversation id: `invoke(message, ctx, conversationId)`. With
+  `C = String`, `invoke(message, "conv-1")` passes `"conv-1"` as the
+  context, so name the conversation id there.
 - A route you write yourself must namespace the client's
   `conversationId` under the authenticated principal, with a key no
   other principal can produce, as `kaitAgent` does, and pass null for
@@ -722,7 +723,7 @@ run.
 
 When the key collides, two different writes share one key. The
 `RepeatIsNewWrite` key repeats whenever a run id is reused: two different turns
-streamed with the experimental `stream(message, conversationId, context, runId)` under
+streamed with the experimental `stream(message, context, runId, conversationId)` under
 one run id give their first writes the same key, `<run id>:0:0`, and a
 system that drops repeated keys then drops the second, legitimate
 write or returns the first one's result. Pass a new run id for each

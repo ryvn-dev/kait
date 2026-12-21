@@ -775,7 +775,7 @@ val agent = createAgent<RequestContext> {
 }
 
 // In a Ktor handler, per request:
-val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
+val result = agent.invoke(message, RequestContext(userId, tenantId), conversationId = sessionId)
 ```
 
 Context is passed per call, reaches every tool and hook, and is never

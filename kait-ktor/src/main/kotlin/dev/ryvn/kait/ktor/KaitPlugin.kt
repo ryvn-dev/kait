@@ -28,8 +28,8 @@ internal fun SimpleAgent.toHandler(): AgentHandler = AgentHandler(
 internal fun <C> Agent<C>.toHandler(
     context: suspend (ApplicationCall) -> C,
 ): AgentHandler = AgentHandler(
-    invoke = { call, message, conversationId -> invoke(message, conversationId, context(call)) },
-    stream = { call, message, conversationId -> stream(message, conversationId, context(call)) },
+    invoke = { call, message, conversationId -> invoke(message, context(call), conversationId) },
+    stream = { call, message, conversationId -> stream(message, context(call), conversationId) },
 )
 
 /** Configuration for `install(Kait) { ... }`, the block's receiver; values are captured at install, so configure it only inside the install block. Build it there, not with its constructor. */

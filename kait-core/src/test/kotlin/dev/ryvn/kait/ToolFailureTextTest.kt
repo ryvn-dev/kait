@@ -120,7 +120,7 @@ class ToolFailureTextTest {
             }
         }
 
-        agent.start("order it", null, Unit, "run-1", TurnOwner("alice", "acme"))
+        agent.start("order it", Unit, "run-1", null, TurnOwner("alice", "acme"))
 
         assertWithheld(model.toolOutput())
     }

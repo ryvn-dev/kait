@@ -133,8 +133,8 @@ class CurrentBehaviourCharacterizationTest {
             FakeStep.toolCall("book", buildJsonObject { put("value", "room 12") }),
             FakeStep.reply("ok"),
         )
-        agent.stream("book room 11", null, Unit, "order-42").toList()
-        agent.stream("book room 12", null, Unit, "order-42").toList()
+        agent.stream("book room 11", Unit, "order-42", null).toList()
+        agent.stream("book room 12", Unit, "order-42", null).toList()
         assertEquals(listOf("order-42:0:0", "order-42:0:0"), keys)
     }
 

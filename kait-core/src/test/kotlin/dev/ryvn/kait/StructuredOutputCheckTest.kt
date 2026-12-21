@@ -139,7 +139,7 @@ class StructuredOutputCheckTest {
         val agent = createAgent {
             model = FakeModel.scripted("""{"amount": -1, "currency": "EUR"}""", """{"amount": 5, "currency": "EUR"}""")
         }
-        val result = agent.invokeStructuredOutput("quote", null, Unit, output)
+        val result = agent.invokeStructuredOutput("quote", Unit, output)
         assertEquals(Quote(5, "EUR"), result.value)
     }
 }

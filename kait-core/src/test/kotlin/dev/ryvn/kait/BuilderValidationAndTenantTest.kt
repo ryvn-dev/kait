@@ -122,8 +122,8 @@ class BuilderValidationAndTenantTest {
             checkpointer = InMemoryCheckpointer()
         }
 
-        agent.invoke("secret of tenant a", "chat", TenantProbeContext("tenant-a", "u1"))
-        agent.invoke("hello from tenant b", "chat", TenantProbeContext("tenant-b", "u2"))
+        agent.invoke("secret of tenant a", TenantProbeContext("tenant-a", "u1"), "chat")
+        agent.invoke("hello from tenant b", TenantProbeContext("tenant-b", "u2"), "chat")
 
         val secondRequest = model.requests[1].messages.filterIsInstance<Message.User>().map { it.text }
         assertEquals(listOf("secret of tenant a", "hello from tenant b"), secondRequest)
@@ -137,8 +137,8 @@ class BuilderValidationAndTenantTest {
             checkpointer = InMemoryCheckpointer()
         }
 
-        agent.invoke("secret of tenant a", "tenant-a:chat", TenantProbeContext("tenant-a", "u1"))
-        agent.invoke("hello from tenant b", "tenant-b:chat", TenantProbeContext("tenant-b", "u2"))
+        agent.invoke("secret of tenant a", TenantProbeContext("tenant-a", "u1"), "tenant-a:chat")
+        agent.invoke("hello from tenant b", TenantProbeContext("tenant-b", "u2"), "tenant-b:chat")
 
         val secondRequest = model.requests[1].messages.filterIsInstance<Message.User>().map { it.text }
         assertEquals(listOf("hello from tenant b"), secondRequest)

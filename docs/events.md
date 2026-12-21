@@ -137,7 +137,7 @@ Experimental. `RunRegistry` runs each turn once under a run id you
 choose and lets any number of observers watch it by that id.
 Observing never runs anything.
 
-- `start(message, conversationId, context, runId)` starts the run in
+- `start(message, context, runId, conversationId)` starts the run in
   the registry's scope and returns true. The same id with the same
   message and conversation id attaches and returns false. A
   different request under that id throws `RunStartConflictException`

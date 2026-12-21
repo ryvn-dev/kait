@@ -121,7 +121,7 @@ suspend fun main() {
   checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; maxRetries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
-  the per-run context; `agent.invoke(message, conversationId, context)`.
+  the per-run context; `agent.invoke(message, context, conversationId)`.
 - `agent.invoke(message, conversationId?)` returns `AgentResult` (`text`,
   `messages`, `usage`, `finishReason`, `runId`, `providerAttempts`);
   `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
@@ -276,8 +276,9 @@ suspend fun main() {
   `maxReasks` = 2, `AnswerRejectedException` KAIT-E121; on a
   stream without the property, KAIT-E122); a wrapping
   middleware must forward `tools`; on `Agent<C>` the
-  second positional `invoke` argument is the conversation id and
-  context has no default: `invoke(message, context = ctx)`.
+  second positional `invoke` argument is the context, which has no
+  default, and the third the conversation id:
+  `invoke(message, ctx, conversationId)`.
 
 ## Ktor integration
 

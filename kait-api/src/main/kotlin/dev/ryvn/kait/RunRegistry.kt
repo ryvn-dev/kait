@@ -70,7 +70,7 @@ public class RunRegistry<C>(
      * would be. It inherits nothing else from the caller: it is its own run, with its own id, deadline and provider
      * attempt count, and not part of a caller's run scope or durable step.
      */
-    public suspend fun start(message: String, conversationId: String?, context: C, runId: String): Boolean {
+    public suspend fun start(message: String, context: C, runId: String, conversationId: String? = null): Boolean {
         require(runId.isNotBlank()) {
             "RunRegistry.start needs a non-blank runId: derive it from the request's intent, such as a booking id."
         }
@@ -88,7 +88,7 @@ public class RunRegistry<C>(
             }
             RegisteredRun(runId, ++generations, message, conversationId, maxEventsPerRun).also { run ->
                 run.job = runScope.launch(budget + run.writes, start = CoroutineStart.LAZY) {
-                    run.record { agent.stream(message, conversationId, context, runId) }
+                    run.record { agent.stream(message, context, runId, conversationId) }
                 }
                 runs[runId] = run
             }

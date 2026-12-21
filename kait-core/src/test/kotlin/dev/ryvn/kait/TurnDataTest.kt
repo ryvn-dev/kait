@@ -57,9 +57,9 @@ class TurnDataTest {
         val history = InMemoryCheckpointer()
         val script = TurnScript(calls(book("c1")))
         val id = assertIs<Turn.AwaitingApproval>(
-            desk.agent(script.model(), store, checkpointer = history).start("Book it", "t1", alice, "r1", aliceOwner),
+            desk.agent(script.model(), store, checkpointer = history).start("Book it", alice, "r1", "t1", aliceOwner),
         ).approvals.single().approvalId
-        desk.agent(TurnScript().model(), store, checkpointer = history).invoke("Another question", "t1", alice)
+        desk.agent(TurnScript().model(), store, checkpointer = history).invoke("Another question", alice, "t1")
 
         assertFails {
             desk.agent(script.model(), store, checkpointer = history)

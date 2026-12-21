@@ -633,7 +633,7 @@ class ReadmeExamplesTest {
         val sessionId = "session-1"
         val userId = "user-1"
         val tenantId = "tenant-1"
-        val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
+        val result = agent.invoke(message, RequestContext(userId, tenantId), conversationId = sessionId)
         assertEquals("Found it.", result.text)
         val toolResult = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertEquals("account a-1 in tenant-1", toolResult.text)

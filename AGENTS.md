@@ -180,7 +180,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
 - One agent instance is shareable across requests. Per-request data
   (user, tenant, request id) goes through typed context:
   `createAgent<RequestContext> { ... }` and
-  `agent.invoke(message, conversationId, context)`. Never close over
+  `agent.invoke(message, context, conversationId)`. Never close over
   request state in tools or hooks.
 - Conversation history: pass a `conversationId` only with a `Checkpointer` (otherwise KAIT-E210 before any model call)
   (`InMemoryCheckpointer` for v0.1, bounded by `maxMessages` and

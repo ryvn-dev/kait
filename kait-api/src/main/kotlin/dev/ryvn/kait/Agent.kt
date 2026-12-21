@@ -310,14 +310,13 @@ public abstract class Agent<C> {
             manifest(),
         )
     /**
-     * Runs one turn in [conversationId] (null, the default, keeps no history) with per-run [context] and returns the
-     * final result; failures throw [KaitException] subtypes. The context has no default, so a call without history
-     * names it: `invoke(message, context = ctx)`.
+     * Runs one turn with per-run [context] in [conversationId] (null, the default, keeps no history) and returns the
+     * final result, as `invoke(message, ctx)`; failures throw [KaitException] subtypes.
      */
     public abstract suspend fun invoke(
         message: String,
-        conversationId: String? = null,
         context: C,
+        conversationId: String? = null,
     ): AgentResult
 
     @OptIn(ExperimentalSerializationApi::class)
@@ -330,8 +329,8 @@ public abstract class Agent<C> {
      */
     public suspend inline fun <reified T> invoke(
         message: String,
-        conversationId: String? = null,
         context: C,
+        conversationId: String? = null,
         noinline validator: (T) -> String? = { null },
     ): T = invokeStructuredValue(message, conversationId, context, serializer<T>(), validator).value
 
@@ -339,8 +338,8 @@ public abstract class Agent<C> {
     /** Runs one turn in [conversationId] (null, the default, keeps no history) and returns the parsed value with usage and run id. */
     public suspend inline fun <reified T> invokeStructured(
         message: String,
-        conversationId: String? = null,
         context: C,
+        conversationId: String? = null,
         noinline validator: (T) -> String? = { null },
     ): StructuredResult<T> =
         invokeStructuredValue(message, conversationId, context, serializer<T>(), validator)
@@ -358,52 +357,53 @@ public abstract class Agent<C> {
         serializer: KSerializer<T>,
         validator: (T) -> String?,
     ): StructuredResult<T> =
-        invokeStructuredOutput(message, conversationId, context, StructuredOutput(serializer, validator))
+        invokeStructuredOutput(message, context, StructuredOutput(serializer, validator), conversationId)
 
     /** Experimental: runs one turn whose final reply must pass [output]; returns the value with usage and run id. */
     @ExperimentalKaitApi
     public abstract suspend fun <T> invokeStructuredOutput(
         message: String,
-        conversationId: String?,
         context: C,
         output: StructuredOutput<T>,
+        conversationId: String? = null,
     ): StructuredResult<T>
 
     /**
-     * Streams one run in [conversationId] (null, the default, keeps no history) as [AgentEvent]s: tokens and tool events
-     * from every model call, ending with [AgentEvent.Completed], or a thrown [KaitException] subtype. The flow is cold;
-     * each collection starts a run. As with [invoke], a call without history names the context: `stream(message,
-     * context = ctx)`. Cancelling the collection cancels the run and delivers no further event, so a tool call still
-     * running has an [AgentEvent.ToolStarted] without its [AgentEvent.ToolFinished]: treat such a write as `Unknown`.
+     * Streams one run with per-run [context] in [conversationId] (null, the default, keeps no history) as [AgentEvent]s:
+     * tokens and tool events from every model call, ending with [AgentEvent.Completed], or a thrown [KaitException]
+     * subtype. The flow is cold; each collection starts a run. Cancelling the collection cancels the run and delivers no
+     * further event, so a tool call still running has an [AgentEvent.ToolStarted] without its [AgentEvent.ToolFinished]:
+     * treat such a write as `Unknown`.
      * A write tool's handler starts only after the coroutine collecting this flow took its [AgentEvent.ToolStarted]
      * (its emit returned), so a write the collector got no `ToolStarted` for never started; read tools are not waited
      * for, and an operator that buffers before your code (`buffer`, `flowOn`) is the collector this wait sees.
      */
     public abstract fun stream(
         message: String,
-        conversationId: String? = null,
         context: C,
+        conversationId: String? = null,
     ): Flow<AgentEvent>
 
     /**
      * Experimental: streams one run under the caller's [runId]; collect it once, since collecting again starts another
-     * run with the same id. The default renames only the events of [stream], stamping a copy of each with [runId] and
+     * run with the same id. [conversationId] has no default here, so a call with three arguments is always the
+     * stable [stream]. The default renames only the events of [stream], stamping a copy of each with [runId] and
      * a sequence counted from 0 in emission order; a runtime overrides it so that its run scope, tools and listeners
      * see [runId] too, as the built-in runtime does.
      */
     @ExperimentalKaitApi
     public open fun stream(
         message: String,
-        conversationId: String?,
         context: C,
         runId: String,
+        conversationId: String?,
     ): Flow<AgentEvent> {
         require(runId.isNotBlank()) {
             "stream needs a non-blank runId: pass a stable id for the run, such as one derived from the request's intent."
         }
         return flow {
             var sequence = 0L
-            stream(message, conversationId, context).collect { emit(it.stamped(runId, sequence++)) }
+            stream(message, context, conversationId).collect { emit(it.stamped(runId, sequence++)) }
         }
     }
 
@@ -453,9 +453,9 @@ public abstract class Agent<C> {
     @ExperimentalKaitApi
     public open suspend fun start(
         message: String,
-        conversationId: String? = null,
         context: C,
         runId: String,
+        conversationId: String? = null,
         owner: TurnOwner? = null,
     ): Turn = throw turnsNotSupported("start")
 
@@ -487,9 +487,9 @@ public abstract class Agent<C> {
     @ExperimentalKaitApi
     public open fun streamTurn(
         message: String,
-        conversationId: String? = null,
         context: C,
         runId: String,
+        conversationId: String? = null,
         owner: TurnOwner? = null,
     ): Flow<TurnEvent> = flow { throw turnsNotSupported("streamTurn") }
 
@@ -629,34 +629,34 @@ public class SimpleAgent internal constructor(
     /** Runs one turn; see [Agent.invoke]. */
     override suspend fun invoke(
         message: String,
-        conversationId: String?,
         context: Unit,
-    ): AgentResult = delegate.invoke(message, conversationId, context)
+        conversationId: String?,
+    ): AgentResult = delegate.invoke(message, context, conversationId)
 
     /** Experimental: runs one turn whose reply must pass [output]; see [Agent.invokeStructuredOutput]. */
     @ExperimentalKaitApi
     override suspend fun <T> invokeStructuredOutput(
         message: String,
-        conversationId: String?,
         context: Unit,
         output: StructuredOutput<T>,
-    ): StructuredResult<T> = delegate.invokeStructuredOutput(message, conversationId, context, output)
+        conversationId: String?,
+    ): StructuredResult<T> = delegate.invokeStructuredOutput(message, context, output, conversationId)
 
     /** Streams one run; see [Agent.stream]. */
     override fun stream(
         message: String,
-        conversationId: String?,
         context: Unit,
-    ): Flow<AgentEvent> = delegate.stream(message, conversationId, context)
+        conversationId: String?,
+    ): Flow<AgentEvent> = delegate.stream(message, context, conversationId)
 
     /** Experimental: streams one run under the caller's [runId]; see [Agent.stream]. */
     @ExperimentalKaitApi
     override fun stream(
         message: String,
-        conversationId: String?,
         context: Unit,
         runId: String,
-    ): Flow<AgentEvent> = delegate.stream(message, conversationId, context, runId)
+        conversationId: String?,
+    ): Flow<AgentEvent> = delegate.stream(message, context, runId, conversationId)
 
     /** Experimental: plain Kotlin over managed operations; see [Agent.runScope]. */
     @ExperimentalKaitApi
@@ -678,8 +678,8 @@ public class SimpleAgent internal constructor(
 
     /** Experimental: runs one turn that can pause for a person; see [Agent.start]. */
     @ExperimentalKaitApi
-    override suspend fun start(message: String, conversationId: String?, context: Unit, runId: String, owner: TurnOwner?): Turn =
-        delegate.start(message, conversationId, context, runId, owner)
+    override suspend fun start(message: String, context: Unit, runId: String, conversationId: String?, owner: TurnOwner?): Turn =
+        delegate.start(message, context, runId, conversationId, owner)
 
     /** Experimental: continues a paused turn; see [Agent.resume]. */
     @ExperimentalKaitApi
@@ -690,11 +690,11 @@ public class SimpleAgent internal constructor(
     @ExperimentalKaitApi
     override fun streamTurn(
         message: String,
-        conversationId: String?,
         context: Unit,
         runId: String,
+        conversationId: String?,
         owner: TurnOwner?,
-    ): Flow<TurnEvent> = delegate.streamTurn(message, conversationId, context, runId, owner)
+    ): Flow<TurnEvent> = delegate.streamTurn(message, context, runId, conversationId, owner)
 
     /** Experimental: the streaming form of [resume]; see [Agent.streamResume]. */
     @ExperimentalKaitApi
@@ -727,8 +727,8 @@ public class SimpleAgent internal constructor(
 
     /** Experimental: runs one turn that can pause for a person; see [Agent.start]. */
     @ExperimentalKaitApi
-    public suspend fun start(message: String, conversationId: String? = null, runId: String, owner: TurnOwner? = null): Turn =
-        start(message, conversationId, Unit, runId, owner)
+    public suspend fun start(message: String, runId: String, conversationId: String? = null, owner: TurnOwner? = null): Turn =
+        start(message, Unit, runId, conversationId, owner)
 
     /** Experimental: continues a paused turn after recording [decisions]; see [Agent.resume]. */
     @ExperimentalKaitApi
@@ -737,8 +737,8 @@ public class SimpleAgent internal constructor(
 
     /** Experimental: the streaming form of [start]; see [Agent.streamTurn]. */
     @ExperimentalKaitApi
-    public fun streamTurn(message: String, conversationId: String? = null, runId: String, owner: TurnOwner? = null): Flow<TurnEvent> =
-        streamTurn(message, conversationId, Unit, runId, owner)
+    public fun streamTurn(message: String, runId: String, conversationId: String? = null, owner: TurnOwner? = null): Flow<TurnEvent> =
+        streamTurn(message, Unit, runId, conversationId, owner)
 
     /** Experimental: the streaming form of [resume]; see [Agent.streamResume]. */
     @ExperimentalKaitApi
@@ -747,7 +747,7 @@ public class SimpleAgent internal constructor(
 
     /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
-        invoke(message, conversationId, Unit)
+        invoke(message, Unit, conversationId)
 
     @JvmName("invokeStructuredValueSimple")
     /**
@@ -759,7 +759,7 @@ public class SimpleAgent internal constructor(
         message: String,
         conversationId: String? = null,
         noinline validator: (T) -> String? = { null },
-    ): T = invoke<T>(message, conversationId, Unit, validator)
+    ): T = invoke<T>(message, Unit, conversationId, validator)
 
     @JvmName("invokeStructuredResultSimple")
     /** Runs one turn and returns the parsed value with usage and run id. */
@@ -767,14 +767,14 @@ public class SimpleAgent internal constructor(
         message: String,
         conversationId: String? = null,
         noinline validator: (T) -> String? = { null },
-    ): StructuredResult<T> = invokeStructured<T>(message, conversationId, Unit, validator)
+    ): StructuredResult<T> = invokeStructured<T>(message, Unit, conversationId, validator)
 
     /**
      * Streams one run as [AgentEvent]s: tokens and tool events from every model call, ending with
      * [AgentEvent.Completed], or a thrown [KaitException] subtype. The flow is cold; each collection starts a run.
      */
     public fun stream(message: String, conversationId: String? = null): Flow<AgentEvent> =
-        stream(message, conversationId, Unit)
+        stream(message, Unit, conversationId)
 
     /** Experimental: plain Kotlin over managed operations; see [Agent.runScope]. */
     @ExperimentalKaitApi

@@ -127,7 +127,7 @@ suspend fun main() {
   checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; maxRetries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
-  the per-run context; `agent.invoke(message, conversationId, context)`.
+  the per-run context; `agent.invoke(message, context, conversationId)`.
 - `agent.invoke(message, conversationId?)` returns `AgentResult` (`text`,
   `messages`, `usage`, `finishReason`, `runId`, `providerAttempts`);
   `agent.invoke<T>(message, conversationId?, validator)` returns `T`
@@ -376,8 +376,9 @@ owns the outcome: middleware may change the text, but Unknown stays
 Unknown and a write keeps the outcome it ran with (error flag
 following it) in ToolFinished, durable steps, approval calls and the
 result; only a read's error flag and outcome may change. On
-Agent<C>, the second positional invoke argument is the conversation
-id and context has no default: invoke(message, context = ctx).
+Agent<C>, the second positional invoke argument is the context, which
+has no default, and the third the conversation id:
+invoke(message, ctx, conversationId).
 
 ### Production middleware
 
@@ -463,7 +464,7 @@ suspend to ask a person; the wait counts against the invoke timeout.
 To pause for a person instead, declare the write tool with the
 experimental approval = requireApproval(principal, tenant,
 domainVersion, approvers, expiresIn, lease) and run the turn with
-agent.start(message, conversationId, context, runId, owner =
+agent.start(message, context, runId, conversationId, owner =
 TurnOwner(principal, tenant)) (owner required, KAIT-E222, and taken
 from the authenticated session: Kait authenticates no one): it returns
 Turn.Completed, or Turn.AwaitingApproval with every approval the step
@@ -576,7 +577,7 @@ val agent = createAgent<RequestContext> {
     }
 }
 
-val result = agent.invoke(message, conversationId = sessionId, context = RequestContext(userId, tenantId))
+val result = agent.invoke(message, RequestContext(userId, tenantId), conversationId = sessionId)
 ```
 
 One shared agent instance; context per call; never persisted.

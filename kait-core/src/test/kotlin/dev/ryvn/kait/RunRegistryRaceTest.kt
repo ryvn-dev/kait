@@ -41,7 +41,7 @@ class RunRegistryRaceTest {
         val gate = CompletableDeferred<Unit>()
         val runs = RunRegistry(textAgent(gate, calls), backgroundScope)
 
-        val starts = (1..32).map { async { runs.start("hello", null, Unit, "race-1") } }.awaitAll()
+        val starts = (1..32).map { async { runs.start("hello", Unit, "race-1") } }.awaitAll()
         runCurrent()
         gate.complete(Unit)
         val events = runs.observe("race-1")!!.toList()
@@ -57,7 +57,7 @@ class RunRegistryRaceTest {
         repeat(20) { round ->
             val gate = CompletableDeferred<Unit>()
             val runs = RunRegistry(textAgent(gate), backgroundScope)
-            runs.start("hello", null, Unit, "race-$round")
+            runs.start("hello", Unit, "race-$round")
             runCurrent()
             val canceller = async { runs.cancel("race-$round") }
             gate.complete(Unit)
@@ -76,7 +76,7 @@ class RunRegistryRaceTest {
     fun `an observer joining exactly at the terminal event sees it once`() = runTest {
         val gate = CompletableDeferred<Unit>()
         val runs = RunRegistry(textAgent(gate), backgroundScope)
-        runs.start("hello", null, Unit, "terminal-1")
+        runs.start("hello", Unit, "terminal-1")
         runCurrent()
         gate.complete(Unit)
         runCurrent()
@@ -91,7 +91,7 @@ class RunRegistryRaceTest {
     @Test
     fun `a slow observer of a fast run gets every kept event in order`() = runTest {
         val runs = RunRegistry(textAgent(), backgroundScope, maxEventsPerRun = 64)
-        runs.start("hello", null, Unit, "fast-1")
+        runs.start("hello", Unit, "fast-1")
         val seen = mutableListOf<AgentEvent>()
         val slow = launch {
             runs.observe("fast-1")!!.collect { event ->
@@ -108,13 +108,13 @@ class RunRegistryRaceTest {
     fun `retention expiry forgets the run and the same id starts fresh`() = runTest {
         val calls = AtomicInteger()
         val runs = RunRegistry(textAgent(calls = calls), backgroundScope, retention = 10.seconds)
-        assertTrue(runs.start("hello", null, Unit, "again-1"))
+        assertTrue(runs.start("hello", Unit, "again-1"))
         runCurrent()
-        assertFalse(runs.start("hello", null, Unit, "again-1"))
+        assertFalse(runs.start("hello", Unit, "again-1"))
         advanceTimeBy(11.seconds)
         runCurrent()
         assertEquals(null, runs.observe("again-1"))
-        assertTrue(runs.start("hello", null, Unit, "again-1"))
+        assertTrue(runs.start("hello", Unit, "again-1"))
         runCurrent()
         assertEquals(2, calls.get())
     }
@@ -123,14 +123,14 @@ class RunRegistryRaceTest {
     fun `maxRuns refuses when every held run is unfinished`() = runTest {
         val gate = CompletableDeferred<Unit>()
         val runs = RunRegistry(textAgent(gate), backgroundScope, maxRuns = 2)
-        assertTrue(runs.start("hello", null, Unit, "a"))
-        assertTrue(runs.start("hello", null, Unit, "b"))
-        val refused = assertFailsWith<RunCapacityException> { runs.start("hello", null, Unit, "c") }
+        assertTrue(runs.start("hello", Unit, "a"))
+        assertTrue(runs.start("hello", Unit, "b"))
+        val refused = assertFailsWith<RunCapacityException> { runs.start("hello", Unit, "c") }
         assertEquals("KAIT-E131", refused.code)
         assertEquals("c", refused.runId)
         assertEquals(2, refused.maxRuns)
         gate.complete(Unit)
         runCurrent()
-        assertTrue(runs.start("hello", null, Unit, "c"))
+        assertTrue(runs.start("hello", Unit, "c"))
     }
 }

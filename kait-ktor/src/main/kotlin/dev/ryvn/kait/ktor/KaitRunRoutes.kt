@@ -91,7 +91,7 @@ private suspend fun <C> handleStart(
     }
     val scopedRunId = prepared.caller.scoped(runId)
     val started = try {
-        runs.start(prepared.request.message, prepared.conversationId, runContext, scopedRunId)
+        runs.start(prepared.request.message, runContext, scopedRunId, prepared.conversationId)
     } catch (e: KaitException) {
         val (status, error) = e.toHttpError()
         return call.respondFailure(e, status, error, scopedRunId, clientRunId = runId)

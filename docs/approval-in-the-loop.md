@@ -102,7 +102,7 @@ or run.
 
 ## What pauses
 
-`agent.start(message, conversationId, context, runId, owner)` runs the
+`agent.start(message, context, runId, conversationId, owner)` runs the
 turn as `invoke` does and returns `Turn.Completed` with the result
 `invoke` would return. A turn runs a step's tool calls sequentially,
 never in parallel. When a model step calls a tool that needs a person,
@@ -141,7 +141,7 @@ If an approval is pending, `start` returns `Turn.AwaitingApproval`
 with the run id and every pending approval of the step, in call order:
 its id, tool call id, tool name, arguments, binding and expiry.
 
-`streamTurn(message, conversationId, context, runId, owner)` is the
+`streamTurn(message, context, runId, conversationId, owner)` is the
 streaming form: the run's events as `TurnEvent.Progress`, then the
 `Turn`, the last item, instead of `AgentEvent.Completed`. As in
 `stream`, a write's handler starts only after the collector took its

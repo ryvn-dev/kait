@@ -152,11 +152,11 @@ private class TurnRoutes<C>(
         }
         val turnContext = contextOf(call) ?: return
         if (stream) {
-            val flow = agent.streamTurn(request.request.message, request.conversationId, turnContext, turn.runId, turn.owner)
+            val flow = agent.streamTurn(request.request.message, turnContext, turn.runId, request.conversationId, turn.owner)
             call.respondTurnSse(turn.clientRunId, turn.runId, flow, onStart = true)
         } else {
             respondTurn(call, turn.clientRunId, turn.runId, onStart = true) {
-                agent.start(request.request.message, request.conversationId, turnContext, turn.runId, turn.owner)
+                agent.start(request.request.message, turnContext, turn.runId, request.conversationId, turn.owner)
             }
         }
     }
