@@ -29,6 +29,8 @@ import kotlinx.serialization.json.put
 import java.time.Instant
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlin.time.toKotlinDuration
@@ -53,6 +55,15 @@ internal class ApprovalStep(
  * a handler that is still running at [ends] never ends the call completed or failed.
  */
 internal class LeaseDeadline(val until: Instant, val left: Duration, val ends: TimeMark)
+
+/**
+ * The lease an approval call's start records when the caller gives none: the run timeout, which bounds the tool,
+ * plus a margin for the store writes around it; an agent without a run timeout gets [DEFAULT_APPROVAL_LEASE].
+ */
+internal fun approvalLease(runTimeout: Duration?): Duration = (runTimeout ?: DEFAULT_APPROVAL_LEASE) + APPROVAL_LEASE_MARGIN
+
+internal val DEFAULT_APPROVAL_LEASE: Duration = 10.minutes
+internal val APPROVAL_LEASE_MARGIN: Duration = 30.seconds
 
 /** What the model reads for a call whose approval [approvalId] was denied, with the rejection's [message] and not who denied it. */
 internal fun denialText(approvalId: String, message: String?): String =

@@ -415,7 +415,7 @@ the lease end has passed on this process's monotonic time or the
 lease's deadline cut the handler off;
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `leaseFrom()` marks that end before it reads the store's time; and
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+[`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `approvalLease()` gives the default lease (the run timeout plus 30
 seconds, 10 minutes and 30 seconds without one).
 

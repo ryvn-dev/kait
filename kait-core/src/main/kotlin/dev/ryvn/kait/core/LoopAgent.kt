@@ -86,8 +86,6 @@ import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 internal class LoopAgent<C>(
     private val spec: AgentSpec<C>,
@@ -1741,15 +1739,6 @@ private class ThreadLocks {
     }
 }
 
-
-/**
- * The lease an approval call's start records when the caller gives none: the run timeout, which bounds the tool,
- * plus a margin for the store writes around it; an agent without a run timeout gets [DEFAULT_APPROVAL_LEASE].
- */
-internal fun approvalLease(runTimeout: Duration?): Duration = (runTimeout ?: DEFAULT_APPROVAL_LEASE) + APPROVAL_LEASE_MARGIN
-
-internal val DEFAULT_APPROVAL_LEASE: Duration = 10.minutes
-internal val APPROVAL_LEASE_MARGIN: Duration = 30.seconds
 
 /**
  * A run's token counts in Long, so budgets compare past [Int.MAX_VALUE]; [usage] is the public view, each count
