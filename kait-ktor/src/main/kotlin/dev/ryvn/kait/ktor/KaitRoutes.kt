@@ -566,8 +566,7 @@ private fun kaitErrorByCode(
     )
     "KAIT-E301" -> HttpStatusCode.BadGateway to errorResponse(
         "provider_error", "The model provider request failed. Retry later.",
-        retryable = (error as? ProviderException)?.statusCode
-            .let { it == null || it >= 500 },
+        retryable = error !is ProviderException || transientProvider(error),
         code = code,
     )
     "KAIT-E103" -> HttpStatusCode.GatewayTimeout to errorResponse(

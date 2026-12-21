@@ -8,7 +8,6 @@ import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
-import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolResult
@@ -90,12 +89,7 @@ public class RetryMiddleware<C>(
         throw lastError!!
     }
 
-    private fun isRetryable(e: Exception): Boolean = when (e) {
-        is KaitTimeoutException -> e.perModelCall
-        is RateLimitException -> true
-        is ProviderException -> e.statusCode.let { it == null || it >= 500 }
-        else -> false
-    }
+    private fun isRetryable(e: Exception): Boolean = if (e is KaitTimeoutException) e.perModelCall else transientProvider(e)
 
     private fun backoff(e: Exception, attempt: Int): Duration {
         val retryAfter = (e as? RateLimitException)?.retryAfter

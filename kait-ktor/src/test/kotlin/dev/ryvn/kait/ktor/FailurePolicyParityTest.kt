@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -82,8 +83,17 @@ class FailurePolicyParityTest {
     @Test
     fun `the routes keep a turn for exactly the failures the runtime keeps it for`() = runTest {
         for ((name, failure) in failures()) {
+            if (failure is CancellationException) continue
             assertEquals(runtimeKeepsTurn(failure), keepsTurn(failure), name)
         }
+    }
+
+    @Test
+    fun `a cancellation keeps the turn in the runtime and is never mapped by the routes`() = runTest {
+        val cancelled = CancellationException("cut")
+
+        assertTrue(runtimeKeepsTurn(cancelled))
+        assertFalse(keepsTurn(cancelled))
     }
 
     @Test

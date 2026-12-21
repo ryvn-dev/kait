@@ -47,8 +47,6 @@ import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ModelTurn
 import dev.ryvn.kait.PendingApproval
-import dev.ryvn.kait.ProviderException
-import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.RunBudget
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.RunOutcome
@@ -1060,7 +1058,7 @@ internal class LoopAgent<C>(
         // after them, and its history and arguments leave the run's state; one that can still be resumed or
         // reconciled keeps them.
         val ended = failure ?: commitFailure ?: afterFailure
-        if (session != null && (ended == null || endsTurn(ended))) {
+        if (session != null && (ended == null || !keepsTurn(ended))) {
             try {
                 session.finish()
             } catch (e: Throwable) {
@@ -1110,21 +1108,6 @@ internal class LoopAgent<C>(
             .withProviderAttempts(run?.providerAttemptCount() ?: 0)
         return finalResult
     }
-
-    /**
-     * True when a turn that failed with [error] is over for good. Not for a cancellation or timeout, a refused store
-     * change (KAIT-E126, such as a step another process runs or one whose outcome is unknown), a write whose outcome is
-     * unknown (KAIT-E123) or a conversation that moved on (KAIT-E124): the run keeps its state for a resume, a
-     * reconciler or the application.
-     */
-    private fun endsTurn(error: Throwable): Boolean =
-        error !is CancellationException && error !is KaitTimeoutException && error !is ExecutionConflictException &&
-            error !is UnknownToolOutcomeException && error !is ConversationVersionConflictException &&
-            !isTransientProviderFailure(error)
-
-    /** A provider failure that can pass, a rate limit or one with no status or a 5xx: the turn keeps its state for a resume. */
-    private fun isTransientProviderFailure(error: Throwable): Boolean =
-        error is RateLimitException || (error is ProviderException && error.statusCode.let { it == null || it >= 500 })
 
     /**
      * Runs every afterAgent hook in reverse registration order, under NonCancellable and bounded by cleanupTimeout, as

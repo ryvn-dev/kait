@@ -4,13 +4,16 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.approvalByReference
 import dev.ryvn.kait.decide
@@ -534,6 +537,14 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
     )
     else -> null
 }
+
+/**
+ * Whether the turn that failed with [error] kept its state, so a resume goes on from it; any other failure finished
+ * the turn, as the agent runtime decides. A cancellation never gets here: the routes rethrow it before mapping.
+ */
+internal fun keepsTurn(error: Throwable): Boolean =
+    error is KaitTimeoutException || error is ExecutionConflictException || error is UnknownToolOutcomeException ||
+        error is ConversationVersionConflictException || transientProvider(error)
 
 /**
  * The turn routes' answer to [error]: [kaitHttpError] with an [ExecutionConflictException] mapped by its reason, marked

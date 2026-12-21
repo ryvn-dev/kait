@@ -19,7 +19,8 @@ internal fun transientProvider(error: Throwable): Boolean =
  * True when a turn that failed with [error] keeps its state for a resume, a reconciler or the application: a
  * cancellation or timeout, a refused store change (KAIT-E126), a write whose outcome is unknown (KAIT-E123), a
  * conversation that moved on (KAIT-E124) or a [transientProvider] failure. Any other failure finishes the turn.
- * kait-ktor keeps a copy for its error bodies; its FailurePolicyParityTest runs both over the same failures.
+ * kait-ktor keeps a copy for its error bodies, without the cancellation its routes rethrow first; its
+ * FailurePolicyParityTest runs both over the same failures.
  */
 internal fun keepsTurn(error: Throwable): Boolean =
     error is CancellationException || error is KaitTimeoutException || error is ExecutionConflictException ||
