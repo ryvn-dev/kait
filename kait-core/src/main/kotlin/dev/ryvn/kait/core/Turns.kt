@@ -39,12 +39,9 @@ import kotlinx.serialization.json.put
  * until the next one, with the step's history, calls and the results of the calls that already have one.
  */
 internal sealed interface TurnCheckpoint {
-    val rejections: Map<String, Rejection>
-
     class Started(
         val message: String,
         val conversationId: String?,
-        override val rejections: Map<String, Rejection> = emptyMap(),
     ) : TurnCheckpoint
 
     class Tools(
@@ -61,14 +58,16 @@ internal sealed interface TurnCheckpoint {
         val calls: List<ToolCall>,
         val visibleTools: Set<String>?,
         val results: Map<Int, ToolResult>,
-        override val rejections: Map<String, Rejection> = emptyMap(),
         /** For each call, [declarationOf] its tool when the step's calls became known; a resume needs the same. */
         val declarations: List<String?> = emptyList(),
         /** The binding of each call that needs a person, by call index, as settled when the step paused. */
         val bindings: Map<Int, ApprovalBinding> = emptyMap(),
     ) : TurnCheckpoint
 
-    /** A rejection's [message] as [by] gave it; the model reads it only when the approval was denied by [by]. */
+    /**
+     * A rejection's [message] as [by] gave it to resume; the model reads it only when the approval was denied by [by].
+     * It is never kept in the run's state: the denial recorded for the call carries it.
+     */
     class Rejection(val by: String, val message: String)
 
     companion object {
@@ -78,14 +77,6 @@ internal sealed interface TurnCheckpoint {
 
         fun encode(checkpoint: TurnCheckpoint): JsonObject = buildJsonObject {
             put("kaitTurn", FORMAT)
-            put(
-                "rejections",
-                buildJsonObject {
-                    for ((id, rejection) in checkpoint.rejections) {
-                        put(id, buildJsonObject { put("by", rejection.by); put("message", rejection.message) })
-                    }
-                },
-            )
             when (checkpoint) {
                 is Started -> {
                     put("phase", "started")
@@ -149,15 +140,8 @@ internal sealed interface TurnCheckpoint {
             fun text(key: String): String? = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
             fun int(key: String): Int = (fields[key] as? JsonPrimitive)?.intOrNull ?: 0
             fun long(key: String): Long = (fields[key] as? JsonPrimitive)?.longOrNull ?: 0L
-            val rejections = (fields["rejections"] as? JsonObject).orEmpty().mapValues { (_, value) ->
-                val entry = value.jsonObject
-                Rejection(
-                    (entry["by"] as JsonPrimitive).content,
-                    (entry["message"] as JsonPrimitive).content,
-                )
-            }
             return when (text("phase")) {
-                "started" -> Started(text("message") ?: "", text("conversationId"), rejections)
+                "started" -> Started(text("message") ?: "", text("conversationId"))
                 "tools" -> Tools(
                     conversationId = text("conversationId"),
                     conversationVersion = (fields["conversationVersion"] as? JsonPrimitive)?.longOrNull,
@@ -179,7 +163,6 @@ internal sealed interface TurnCheckpoint {
                         index.toInt() to ToolResult("", (result["text"] as? JsonPrimitive)?.contentOrNull ?: "", isError)
                             .let { if (outcome != null) it.withOutcome(outcome) else it }
                     },
-                    rejections = rejections,
                     declarations = fields["declarations"]?.jsonArray.orEmpty().map { (it as? JsonPrimitive)?.contentOrNull },
                     bindings = (fields["bindings"] as? JsonObject).orEmpty().entries.associate { (index, value) ->
                         index.toInt() to decodeBinding(value.jsonObject)
@@ -209,19 +192,6 @@ internal sealed interface TurnCheckpoint {
                 text("toolName"), text("argumentsHash"), text("principal"), text("tenant"), text("domainVersion"),
             )
         }
-
-        fun withRejection(checkpoint: TurnCheckpoint, approvalId: String, rejection: Rejection): TurnCheckpoint {
-            val rejections = checkpoint.rejections + (approvalId to rejection)
-            return when (checkpoint) {
-                is Started -> Started(checkpoint.message, checkpoint.conversationId, rejections)
-                is Tools -> Tools(
-                    checkpoint.conversationId, checkpoint.conversationVersion, checkpoint.messages, checkpoint.discarded,
-                    checkpoint.historySize, checkpoint.step, checkpoint.reasksUsed, checkpoint.inputTokens,
-                    checkpoint.outputTokens, checkpoint.completedToolCalls, checkpoint.calls, checkpoint.visibleTools,
-                    checkpoint.results, rejections, checkpoint.declarations, checkpoint.bindings,
-                )
-            }
-        }
     }
 }
 
@@ -232,11 +202,10 @@ internal sealed interface TurnCheckpoint {
 internal class TurnSession(
     val durable: DurableRunState,
     val restored: TurnCheckpoint?,
+    val rejections: Map<String, TurnCheckpoint.Rejection> = emptyMap(),
 ) {
     @Volatile
     var paused: List<PendingApproval>? = null
-
-    val rejections: Map<String, TurnCheckpoint.Rejection> get() = restored?.rejections.orEmpty()
 
     /** Saves [checkpoint] as the run's state with [status], at the version this call holds. */
     suspend fun save(checkpoint: TurnCheckpoint, status: RunStatus) {

@@ -110,13 +110,24 @@ the execution store's `decideApproval`, then continues the turn:
 
 - `approve(approvalId, by)` approves; `reject(approvalId, by, message)`
   rejects, and `message` reaches the model as that call's result.
-- A decision is checked against the tool's `approvers` rule in the
-  store; a decider it refuses gets `ExecutionConflictException`
-  (KAIT-E126) with reason `ApproverRefused` and the approval stays
-  pending. Deciding an approval that was decided before fails with
-  `ApprovalDecided`, unless it is the same decision by the same
-  person, which counts as already applied; deciding after expiry fails
-  with `ApprovalExpired`.
+- The decisions of one call are checked together before any is
+  recorded: against the tool's `approvers` rule (a decider it refuses
+  gets `ExecutionConflictException`, KAIT-E126, with reason
+  `ApproverRefused`), against expiry (`ApprovalExpired`) and against
+  an earlier decision (`ApprovalDecided`, unless it is the same
+  decision by the same person, which counts as already applied). When
+  one is refused, none is recorded and the approvals stay as they
+  were. Then each is recorded through the store's `decideApproval`,
+  which checks the rule again. If another decider records a decision
+  between the check and the record, `resume` throws that conflict and
+  the decisions before it stay recorded; call `resume` again with the
+  rest.
+- Recording a decision never writes the run's state or moves its
+  version, so a process running the turn's writes at that moment is
+  not disturbed. A rejection's message is kept in memory by the
+  `resume` call that got it and reaches the model through the call's
+  recorded denial; if that call stops before the denial is recorded,
+  a later `resume` gives the model the denial without the message.
 - While an approval of the paused step is still pending, nothing runs
   and `resume` returns `Turn.AwaitingApproval` again with the ones
   still pending.
@@ -146,8 +157,6 @@ turn's checkpoint, format 1:
   stay out of saved history), the step's calls, the results of the
   calls that already have one (the reads, the denied calls), the step
   number, usage and the conversation version it was loaded at;
-- the message of each rejection given through `resume`, with who gave
-  it.
 
 Each call's approval is an approval record of the run, and each write
 of the turn is a step record, `tool-call:<step>:<index>` version 0,

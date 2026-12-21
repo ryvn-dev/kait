@@ -662,7 +662,7 @@ internal class LoopAgent<C>(
                 conversationId, loadedVersion, messages.toList(),
                 discarded.map { gone -> messages.indexOfFirst { it === gone } }.filter { it >= 0 },
                 historySize, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(), calls, visible,
-                results, session?.rejections.orEmpty(), calls.map { declarationOf(toolsByName[it.name]) }, bindings,
+                results, calls.map { declarationOf(toolsByName[it.name]) }, bindings,
             )
         }
 
@@ -1315,11 +1315,35 @@ internal class LoopAgent<C>(
         }
         val durable = DurableRunState(store, runId)
         durable.version = stored.run.version
-        var checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
+        val checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
         requireSameTools(runId, checkpoint)
         requireSettledBindings(runId, checkpoint, context, stored)
-        for (decision in decisions) {
-            val approval = stored.approvalRecord(decision.approvalId) ?: throw IllegalArgumentException(
+        val rejections = decide(store, runId, decisions.toList())
+        val turn = TurnSession(durable, checkpoint, rejections)
+        val (message, conversationId) = when (checkpoint) {
+            is TurnCheckpoint.Started -> checkpoint.message to checkpoint.conversationId
+            is TurnCheckpoint.Tools -> "" to checkpoint.conversationId
+        }
+        return turnOf(turn, run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+    }
+
+    /**
+     * Records [decisions] for run [runId] after checking them all: an approval the run does not have, a tool this agent
+     * does not declare with requireApproval, a decider the tool's rule refuses, an expired approval or one decided
+     * otherwise before refuses them all, and nothing is recorded. The same decision recorded before counts as applied.
+     * A store refusal while recording them, when another decider or the clock got there first, leaves the ones before it
+     * recorded and throws. Decisions never change the run's state or version. Returns the rejection messages, by approval.
+     */
+    private suspend fun decide(
+        store: ExecutionStore,
+        runId: String,
+        decisions: List<ApprovalDecision>,
+    ): Map<String, TurnCheckpoint.Rejection> {
+        fun same(recorded: ApprovalRecord?, decision: ApprovalDecision): Boolean =
+            recorded != null && recorded.decidedBy == decision.decidedBy &&
+                recorded.state == if (decision.approved) ApprovalState.Approved else ApprovalState.Denied
+        val rules = decisions.map { decision ->
+            val approval = store.loadApproval(runId, decision.approvalId) ?: throw IllegalArgumentException(
                 "Run '$runId' has no approval '${decision.approvalId}', so no decision was recorded. Decide the " +
                     "approvals listed in Turn.AwaitingApproval.approvals of this run.",
             )
@@ -1328,32 +1352,30 @@ internal class LoopAgent<C>(
                 "approval '${decision.approvalId}' is for tool '${approval.binding.toolName}', which this agent does " +
                     "not declare with requireApproval",
             )
-            val message = decision.message
-            if (message != null && checkpoint.rejections[decision.approvalId]?.message != message) {
-                checkpoint = TurnCheckpoint.withRejection(
-                    checkpoint, decision.approvalId, TurnCheckpoint.Rejection(decision.decidedBy, message),
-                )
-                durable.version = store.saveRun(runId, stored.run.status, TurnCheckpoint.encode(checkpoint), durable.version)
+            val refused = when {
+                same(approval, decision) -> null
+                approval.state == ApprovalState.Expired -> ExecutionConflictReason.ApprovalExpired
+                approval.state != ApprovalState.Pending -> ExecutionConflictReason.ApprovalDecided
+                !declared.accepts(approval, decision.decidedBy) -> ExecutionConflictReason.ApproverRefused
+                else -> null
             }
+            if (refused != null) throw ExecutionConflictException(runId, refused, approvalId = decision.approvalId)
+            declared
+        }
+        for ((decision, declared) in decisions.zip(rules)) {
             try {
                 store.decideApproval(runId, decision.approvalId, decision.approved, decision.decidedBy) { pending, by ->
                     declared.accepts(pending, by)
                 }
             } catch (e: ExecutionConflictException) {
-                // The same decision recorded before, by a resume that did not finish, is already applied.
-                val recorded = store.loadApproval(runId, decision.approvalId)
-                val same = e.reason == ExecutionConflictReason.ApprovalDecided && recorded != null &&
-                    recorded.decidedBy == decision.decidedBy &&
-                    recorded.state == if (decision.approved) ApprovalState.Approved else ApprovalState.Denied
-                if (!same) throw e
+                if (e.reason != ExecutionConflictReason.ApprovalDecided || !same(store.loadApproval(runId, decision.approvalId), decision)) {
+                    throw e
+                }
             }
         }
-        val turn = TurnSession(durable, checkpoint)
-        val (message, conversationId) = when (checkpoint) {
-            is TurnCheckpoint.Started -> checkpoint.message to checkpoint.conversationId
-            is TurnCheckpoint.Tools -> "" to checkpoint.conversationId
-        }
-        return turnOf(turn, run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+        return decisions.mapNotNull { decision ->
+            decision.message?.let { decision.approvalId to TurnCheckpoint.Rejection(decision.decidedBy, it) }
+        }.toMap()
     }
 
     /** Creates run [runId] in the execution store for a new turn; a run id used before is a store conflict. */

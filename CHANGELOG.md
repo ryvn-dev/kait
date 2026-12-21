@@ -42,7 +42,10 @@ pre-release: the API may change in any 0.x version.
   and derived again before any write: one that changed while the turn
   waited refuses the step (`ApprovalBindingMismatch`), and one that
   changed after an earlier write of the step refuses that call, so a
-  step never pauses again once a write of it ran. See
+  step never pauses again once a write of it ran. `resume` checks all
+  its decisions before it records any, and recording them never
+  writes the run's state, so a refused decider changes nothing and a
+  process running the turn's writes is not disturbed. See
   docs/approval-in-the-loop.md.
 - Experimental approver rules: `ExecutionStore.decideApproval(...,
   approvers)` asks the application's rule, a function of the pending
