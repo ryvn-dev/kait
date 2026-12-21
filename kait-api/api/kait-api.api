@@ -1,5 +1,6 @@
 public abstract class dev/ryvn/kait/Agent {
 	public fun <init> ()V
+	protected final fun admitApproved (Ldev/ryvn/kait/ToolAdmission$NeedsApproval;Ldev/ryvn/kait/ApprovalRecord;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1238,7 +1239,6 @@ public final class dev/ryvn/kait/ToolAdmission$Denied : dev/ryvn/kait/ToolAdmiss
 }
 
 public final class dev/ryvn/kait/ToolAdmission$NeedsApproval : dev/ryvn/kait/ToolAdmission {
-	public final fun admit (Ldev/ryvn/kait/ApprovalRecord;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getApproval ()Ldev/ryvn/kait/ToolApproval;
 	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getDeclaredIdempotencyKey ()Ljava/lang/String;

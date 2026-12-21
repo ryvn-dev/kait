@@ -9,6 +9,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import java.time.Clock
+import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -470,6 +471,21 @@ public abstract class Agent<C> {
         context: C,
         runId: String,
     ): Flow<TurnEvent> = flow { throw turnsNotSupported("streamTurn") }
+
+    /**
+     * Experimental, for a runtime only: what [admission] admits under [approval] at [now], the execution store's time.
+     * [ToolAdmission.Admitted] when the approval is approved, for this call's tool, arguments, principal, tenant and
+     * domain version, unexpired, and decided by someone the tool's approver rule accepts; otherwise
+     * [ToolAdmission.Denied]. It checks neither the run and step the approval names nor that it is used once: the
+     * runtime loads [approval] from its execution store and records the call's start there, in one versioned write,
+     * before it runs the admission.
+     */
+    @ExperimentalKaitApi
+    protected suspend fun admitApproved(
+        admission: ToolAdmission.NeedsApproval,
+        approval: ApprovalRecord,
+        now: Instant,
+    ): ToolAdmission = admission.admitWith(approval, now)
 }
 
 /** Agent without typed context, for the common case. */

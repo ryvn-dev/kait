@@ -129,9 +129,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `PostgresApprovalResumeTest`).
 - The experimental `Tool.admit` route runs a tool's own allow check
   and key only, not `restrictTools` or middleware. A tool declared
-  with `requireApproval` is never admitted there without its approval:
-  `admit` returns `ToolAdmission.NeedsApproval`, which admits only
-  with an approved, unexpired record of exactly that call. A write
+  with `requireApproval` is never admitted there: `admit` returns
+  `ToolAdmission.NeedsApproval`, which has no public way to run the
+  tool; only an agent runtime admits it, through the protected
+  `Agent.admitApproved`, under an approval from its execution store. A write
   tool declared without `requireApproval` is still admitted at once,
   so code holding such a `Tool` can run a write that
   `callAfterApproval` would have held (`TurnApprovalTest`).

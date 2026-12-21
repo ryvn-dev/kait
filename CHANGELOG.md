@@ -152,9 +152,12 @@ pre-release: the API may change in any 0.x version.
 
 - Experimental `Tool.admit` no longer admits a tool declared with
   `requireApproval`: it returns the new `ToolAdmission.NeedsApproval`,
-  which admits only with an approved, unexpired record of exactly that
-  call, decided by someone the tool's approver rule accepts. A `when`
-  over `ToolAdmission` needs the new case.
+  which has no public way to run the tool. Only an agent runtime
+  admits it, through the protected `Agent.admitApproved`, under an
+  approval it loaded from its execution store and with the call's
+  start recorded there before the handler runs; holding a `Tool` and
+  an `ApprovalRecord` is not enough. A `when` over `ToolAdmission`
+  needs the new case.
 - Experimental `ToolAdmission.Admitted.execute` runs the handler
   once: a second call throws `KaitConfigurationException` KAIT-E134
   and does not run it, so authority admitted once can no longer run

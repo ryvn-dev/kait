@@ -1932,6 +1932,15 @@ internal class LoopAgent<C>(
         }
     }
 
+    /** [admission], or for a tool that needs a person what the approval [held] admits at the store's time; KAIT-E135 without one. */
+    private suspend fun admitWith(admission: ToolAdmission, held: HeldApproval?, toolName: String): ToolAdmission = when (admission) {
+        is ToolAdmission.NeedsApproval -> {
+            val given = held ?: throw approvalNeededError(toolName, "this call")
+            admitApproved(admission, given.approval, given.now())
+        }
+        else -> admission
+    }
+
     private suspend fun enforcePolicyGate(
         request: ToolCallRequest,
         tool: Tool,
@@ -2006,15 +2015,6 @@ private class GateApproval(
     val request: ToolCallRequest,
     val admission: ToolAdmission,
 ) : GateOutcome
-
-/** [admission], or for a tool that needs a person what the approval [held] admits at the store's time; KAIT-E135 without one. */
-private suspend fun admitWith(admission: ToolAdmission, held: HeldApproval?, toolName: String): ToolAdmission = when (admission) {
-    is ToolAdmission.NeedsApproval -> {
-        val given = held ?: throw approvalNeededError(toolName, "this call")
-        admission.admit(given.approval, given.now())
-    }
-    else -> admission
-}
 
 /** KAIT-E135: tool [toolName] needs a person's approval and [path] cannot pause for one, so it did not run. */
 internal fun approvalNeededError(toolName: String, path: String): KaitConfigurationException =

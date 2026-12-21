@@ -224,8 +224,9 @@ behaviour coverage, not scenario closure.
   (`SqliteTurnResumeTest`, `PostgresTurnResumeTest`); `streamTurn`
   ends with the same turn, `invoke` and `stream` refuse such a step
   with KAIT-E135 before any of its tools runs, and `Tool.admit`,
-  `ManagedTool.call` and `asUnmanagedPort` never run such a tool
-  without an approval of exactly the call (`TurnApprovalTest`). The JDBC stores pass their contracts on PostgreSQL under
+  `ManagedTool.call` and `asUnmanagedPort` never run such a tool:
+  only a runtime admits it, through a protected `Agent` member
+  (`TurnApprovalTest`). The JDBC stores pass their contracts on PostgreSQL under
   read committed, repeatable read and serializable, where a database
   abort for contention becomes the same version conflict, and on
   SQLite with a held lock; the JDBC store refuses to decide an

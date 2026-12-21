@@ -157,7 +157,7 @@ only when the turn completes, as `invoke` saves it.
 | A recorded result is returned only under a matching binding | where a call's step record is read |
 | A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after | where a call's step record is read; never retried automatically |
 | Of two resumers, at most one starts a call | the store's version check on the step start |
-| A tool that needs a person is admitted only with an approval of exactly that call | `Tool.admit` returns `ToolAdmission.NeedsApproval`, which admits only with an approved, unexpired record of its binding decided by someone its rule accepts |
+| A tool that needs a person runs only under an approval of exactly that call | `Tool.admit` returns `ToolAdmission.NeedsApproval`, which has no public way to run the tool; the runtime admits it through the protected `Agent.admitApproved`, under an approval it loaded from its execution store, and records the call's start in the same store before the handler runs |
 
 Every call's state moves through the runtime's transition table
 ([tool call states](tool-operation-states.md)); a paused call is

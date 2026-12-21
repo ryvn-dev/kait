@@ -291,8 +291,9 @@ public sealed interface ToolAdmission {
 
     /**
      * The call passed the allow check and key derivation, but its tool runs only after a person approved exactly this
-     * call, so nothing can run it yet: [admit] with that approval returns the [Admitted] that can. A runtime requests the
-     * approval with an [ApprovalBinding] of [principal], [tenant] and [domainVersion].
+     * call, and nothing public can run it: only an agent runtime, given an approval it loaded from its execution store,
+     * admits it, and records the call's start there before the handler runs. A runtime requests the approval with an
+     * [ApprovalBinding] of [principal], [tenant] and [domainVersion].
      */
     public class NeedsApproval internal constructor(
         private val tool: Tool,
@@ -321,7 +322,7 @@ public sealed interface ToolAdmission {
          * rule accepts. Otherwise [Denied] with a [ToolDeniedException] saying which, and nothing runs. The run and tool
          * call the approval names are the runtime's to check, and so is using one approval for one operation only.
          */
-        public suspend fun admit(approval: ApprovalRecord, now: Instant): ToolAdmission {
+        internal suspend fun admitWith(approval: ApprovalRecord, now: Instant): ToolAdmission {
             val binding = approval.binding
             val refusal = when {
                 approval.state != ApprovalState.Approved -> "approval '${approval.approvalId}' is ${approval.state}, not approved"

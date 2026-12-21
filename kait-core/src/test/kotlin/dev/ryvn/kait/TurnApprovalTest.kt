@@ -30,6 +30,9 @@ internal data class TurnNote(val text: String)
 
 internal class Customer(val principal: String)
 
+/** How an agent of [TurnDesk] declares its booking tool: needing a person, as a plain write, or not at all. */
+internal enum class BookingTool { NeedsPerson, Plain, Missing }
+
 /** What the turn tests' tools did, in order, and a hold a booking waits on so racing resumers overlap. */
 internal class TurnDesk {
     val ops = CopyOnWriteArrayList<String>()
@@ -38,33 +41,63 @@ internal class TurnDesk {
     @Volatile
     var hold: CompletableDeferred<Unit>? = null
 
+    /** Appended to every booking's domain version: a catalog change makes earlier approvals stale. */
+    @Volatile
+    var catalog: String = ""
+
+    /** When true, every booking changes [catalog], as a write that moves the business data on. */
+    @Volatile
+    var bookingChangesCatalog: Boolean = false
+
     /** A new agent over [store], as a new process would build it. */
-    fun agent(model: ChatModel, store: ExecutionStore?, lease: Duration? = null): Agent<Customer> = createAgent<Customer> {
+    fun agent(
+        model: ChatModel,
+        store: ExecutionStore?,
+        lease: Duration? = null,
+        checkpointer: Checkpointer? = null,
+        booking: BookingTool = BookingTool.NeedsPerson,
+        use: List<AgentMiddleware<Customer>> = emptyList(),
+    ): Agent<Customer> = createAgent<Customer> {
         this.model = model
         executionStore = store
+        this.checkpointer = checkpointer
+        middleware { use.forEach { use(it) } }
         tools {
             readTool<HotelSearch>("search_hotels", "Find hotels in a city") { _ ->
                 ops += "search"
                 "hotel-1"
             }
-            writeTool<BookingRequest>(
-                "create_booking",
-                "Book a hotel at the quoted price",
-                allow = { _, _ -> ToolDecision.Allow },
-                idempotencyKey = { request, customer -> "book:${customer.principal}:${request.hotel}:${request.price}" },
-                approval = requireApproval(
-                    principal = { _, customer -> customer.principal },
-                    tenant = { _, _ -> "acme" },
-                    domainVersion = { request, _ -> "quote@${request.price}" },
-                    approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
-                    expiresIn = 30.minutes,
-                    lease = lease,
-                ),
-            ) { request, _, key ->
+            val book: suspend (BookingRequest, Customer, String) -> String = { request, _, key ->
                 hold?.await()
                 ops += "book ${request.hotel}"
                 keys += key
+                if (bookingChangesCatalog) catalog = "#${ops.size}"
                 "booked ${request.hotel} for ${request.price}"
+            }
+            when (booking) {
+                BookingTool.NeedsPerson -> writeTool<BookingRequest>(
+                    "create_booking",
+                    "Book a hotel at the quoted price",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { request, customer -> "book:${customer.principal}:${request.hotel}:${request.price}" },
+                    approval = requireApproval(
+                        principal = { _, customer -> customer.principal },
+                        tenant = { _, _ -> "acme" },
+                        domainVersion = { request, _ -> "quote@${request.price}$catalog" },
+                        approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+                        expiresIn = 30.minutes,
+                        lease = lease,
+                    ),
+                    handler = book,
+                )
+                BookingTool.Plain -> writeTool<BookingRequest>(
+                    "create_booking",
+                    "Book a hotel at the quoted price",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { request, customer -> "book:${customer.principal}:${request.hotel}:${request.price}" },
+                    handler = book,
+                )
+                BookingTool.Missing -> Unit
             }
             writeTool<TurnNote>(
                 "add_note",
@@ -365,36 +398,30 @@ class TurnApprovalTest {
     }
 
     @Test
-    fun `the admit route never admits a tool that needs a person without its approval`() = runBlocking {
+    fun `no public route admits a tool that needs a person, whatever approval record the caller holds`() = runBlocking {
         val tool = bookingTools().build().single()
         val arguments = bookingArguments("hotel-1", 200)
         val needs = assertIs<ToolAdmission.NeedsApproval>(tool.admit(arguments, alice))
         assertEquals("alice", needs.principal)
         assertEquals("acme", needs.tenant)
         assertEquals("quote@200", needs.domainVersion)
-        val binding = ApprovalBinding("r1", StepKey("s", 0), "create_booking", canonicalArgumentsHash(arguments), "alice", "acme", "quote@200")
-        val approved = ApprovalRecord("ap", binding, at("10:30"), ApprovalState.Approved, "manager-bob", at("10:01"))
 
-        listOf(
-            approved.withState(ApprovalState.Pending),
-            approved.withBinding(binding.withArgumentsHash(canonicalArgumentsHash(bookingArguments("hotel-1", 300)))),
-            approved.withBinding(binding.withPrincipal("mallory")),
-            approved.withBinding(binding.withDomainVersion("quote@100")),
-            approved.withDecidedBy("intern"),
-        ).forEach { assertIs<ToolAdmission.Denied>(needs.admit(it, at("10:05")), "must refuse $it") }
-        assertIs<ToolAdmission.Denied>(needs.admit(approved, at("10:30")))
-        assertEquals(emptyList(), desk.ops)
-
-        val admitted = assertIs<ToolAdmission.Admitted>(needs.admit(approved, at("10:05")))
-        assertEquals("booked hotel-1 for 200", admitted.execute("key-1"))
+        // Kotlin's internal members are public in bytecode under a name with '$'; Kotlin code cannot call them.
+        val takesRecord = { method: java.lang.reflect.Method ->
+            '$' !in method.name && method.parameterTypes.any { it == ApprovalRecord::class.java }
+        }
+        assertEquals(emptyList(), ToolAdmission.NeedsApproval::class.java.methods.filter(takesRecord).map { it.name })
+        val runtimeOnly = Agent::class.java.declaredMethods.filter(takesRecord)
+        assertTrue(runtimeOnly.isNotEmpty(), "the runtime's approval admission must exist on Agent")
+        runtimeOnly.forEach { assertTrue(java.lang.reflect.Modifier.isProtected(it.modifiers), "${it.name} must be protected") }
 
         val managedTool = bookingTools().buildManaged().single()
         val managed = assertFailsWith<KaitConfigurationException> { managedTool.call(arguments, alice) }
         assertEquals("KAIT-E135", managed.code)
         val port = listOf(tool).asUnmanagedPort(alice, "r2").call(book("c1"), step = 0, index = 0)
         assertEquals(ToolCallOutcome.Rejected, port.outcome)
-        assertTrue("KAIT-E135" in port.text || "start" in port.text, port.text)
-        assertEquals(listOf("book hotel-1"), desk.ops)
+        assertTrue("KAIT-E135" in port.text, port.text)
+        assertEquals(emptyList(), desk.ops)
     }
 
     @Test
