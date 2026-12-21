@@ -665,10 +665,11 @@ internal class LoopAgent<C>(
                         step,
                         usage(),
                     )
+                    val newerThan = discarded.map { it to visibleAfter(messages, discarded, it) }
                     adopt(mw.beforeModel(before, context), before)
-                    for (discardedMessage in discarded) {
+                    for ((discardedMessage, newer) in newerThan) {
                         if (messages.none { it === discardedMessage }) {
-                            messages.add(discardedMessage)
+                            messages.add(positionBefore(messages, discarded, newer), discardedMessage)
                         }
                     }
                 }
@@ -2199,6 +2200,27 @@ private fun unansweredUserMessage(): KaitConfigurationException = KaitConfigurat
         "it would never be answered. Call reask(feedback) " +
         "inside afterModel to ask the model again.",
 )
+
+/** How many messages of [messages] that are not [discarded] come after [message]; none when it is not there. */
+private fun visibleAfter(messages: List<Message>, discarded: List<Message>, message: Message): Int {
+    val at = messages.indexOfFirst { it === message }
+    if (at < 0) return 0
+    return (at + 1 until messages.size).count { index -> discarded.none { it === messages[index] } }
+}
+
+/**
+ * Where a rejected answer or its feedback goes back into [messages] after beforeModel replaced them: before the
+ * [newer] messages that are not [discarded] and came after it, so it never follows evidence newer than itself.
+ */
+private fun positionBefore(messages: List<Message>, discarded: List<Message>, newer: Int): Int {
+    var position = messages.size
+    var seen = 0
+    while (position > 0 && seen < newer) {
+        position--
+        if (discarded.none { it === messages[position] }) seen++
+    }
+    return position
+}
 
 /** The outputs recorded for the tool calls of a rejected answer, which never run. */
 private fun notExecuted(toolCalls: List<ToolCall>): List<Message.ToolOutput> = toolCalls.map { call ->

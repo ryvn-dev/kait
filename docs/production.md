@@ -218,7 +218,12 @@ To reject an answer and ask the model again, call `reask` inside
 conversation: it is not returned or saved, and its tool calls never
 run. Each re-ask costs a step and counts in usage; after
 `maxReasks` (default 2) rejections the run fails with
-`AnswerRejectedException` (`KAIT-E121`).
+`AnswerRejectedException` (`KAIT-E121`). Until the run ends, the
+model still sees the rejected answer and the feedback where they
+were given: before every message that came after them, such as a
+later tool call and its result, also when a `beforeModel` hook
+replaces the messages with copies (`beforeModel` itself does not see
+them).
 
 <!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#reask -->
 ```kotlin

@@ -21,6 +21,13 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- A rejected answer and its `reask` feedback no longer move after newer
+  tool evidence in what the model is sent. When a `beforeModel` hook
+  returned copies of the messages instead of the list it got, the
+  runtime appended the rejected answer and the feedback at the end, so
+  a later request read question, tool call, tool result, rejected
+  answer, feedback. They now go back where they were given, before
+  every message that came after them, as without such a hook.
 - Two different tool operations no longer share an operation id, and
   so no longer share the idempotency key of a write declared with
   `RepeatIsNewWrite` or the call id and key of `callAfterApproval`.
