@@ -69,6 +69,21 @@ public class KaitConfig {
      */
     public var exposeToolPayloads: Boolean = false
 
+    /**
+     * Experimental: the most bytes the built-in routes read of a request body; defaults to 1 MiB (1048576). A body over
+     * it, by its Content-Length or while it is read, is answered 413 `payload_too_large` (KAIT-E141) and nothing runs.
+     * A value below 1 fails at install.
+     */
+    @ExperimentalKaitApi
+    public var maxRequestBytes: Long = DEFAULT_MAX_REQUEST_BYTES
+
+    /**
+     * Experimental: the most characters the `message` of a chat request may have; defaults to 100000. A longer one is
+     * answered 413 `payload_too_large` (KAIT-E141) and nothing runs. A value below 1 fails at install.
+     */
+    @ExperimentalKaitApi
+    public var maxMessageChars: Int = DEFAULT_MAX_MESSAGE_CHARS
+
     /** Serves a typed-context [agent], resolving its context from each request with [context]; replaces any plain [agent]. [context] runs per request; its exceptions become a 500 error response and cancellation propagates. */
     public fun <C> agentWithContext(
         agent: Agent<C>,
@@ -86,11 +101,13 @@ internal class KaitRuntime(
     val heartbeatInterval: Duration?,
     val allowAnonymous: Boolean,
     val exposeToolPayloads: Boolean,
+    val maxRequestBytes: Long,
+    val maxMessageChars: Int,
 )
 
 internal val KaitRuntimeKey = AttributeKey<KaitRuntime>("KaitRuntime")
 
-/** Ktor plugin holding the agent, principal resolver, and SSE settings for [kaitAgent] and [kaitRuns] routes; install throws IllegalArgumentException when heartbeatInterval is non-positive. */
+/** Ktor plugin holding the agent, principal resolver, and SSE settings for [kaitAgent] and [kaitRuns] routes; install throws IllegalArgumentException when heartbeatInterval is non-positive or a request limit is below 1. */
 public val Kait: ApplicationPlugin<KaitConfig> = createApplicationPlugin(
     name = "Kait",
     createConfiguration = ::KaitConfig,
@@ -101,6 +118,12 @@ public val Kait: ApplicationPlugin<KaitConfig> = createApplicationPlugin(
         "heartbeatInterval must be positive or null to disable heartbeats; " +
             "pass heartbeatInterval = 15.seconds or heartbeatInterval = null."
     }
+    require(config.maxRequestBytes >= 1) {
+        "maxRequestBytes must be at least 1, but was ${config.maxRequestBytes}; pass a limit such as 1048576 (1 MiB)."
+    }
+    require(config.maxMessageChars >= 1) {
+        "maxMessageChars must be at least 1, but was ${config.maxMessageChars}; pass a limit such as 100000."
+    }
     application.attributes.put(
         KaitRuntimeKey,
         KaitRuntime(
@@ -110,6 +133,8 @@ public val Kait: ApplicationPlugin<KaitConfig> = createApplicationPlugin(
             heartbeatInterval = heartbeat,
             allowAnonymous = config.allowAnonymous,
             exposeToolPayloads = config.exposeToolPayloads,
+            maxRequestBytes = config.maxRequestBytes,
+            maxMessageChars = config.maxMessageChars,
         ),
     )
 }

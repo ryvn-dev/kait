@@ -17,7 +17,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
-import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondText
@@ -167,13 +166,14 @@ internal suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepa
         is Rejected -> return identified
         is Caller -> identified
     }
-    return prepareChat(call, caller)
+    return prepareChat(call, caller, runtime)
 }
 
-/** Reads and checks the chat request body of [call] for [caller], who was identified already. */
-internal suspend fun prepareChat(call: ApplicationCall, caller: Caller): Prepared {
+/** Reads and checks the chat request body of [call] for [caller], who was identified already, within [runtime]'s limits. */
+internal suspend fun prepareChat(call: ApplicationCall, caller: Caller, runtime: KaitRuntime): Prepared {
     val body = try {
-        call.receiveText()
+        receiveBoundedText(call, runtime.maxRequestBytes)
+            ?: return rejected(HttpStatusCode.PayloadTooLarge, bodyTooLarge(runtime.maxRequestBytes))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -202,6 +202,9 @@ internal suspend fun prepareChat(call: ApplicationCall, caller: Caller): Prepare
             HttpStatusCode.BadRequest,
             errorResponse("bad_request", "Request body must be JSON such as $chatRequestExample.", retryable = false),
         )
+    }
+    if (request.message.length > runtime.maxMessageChars) {
+        return rejected(HttpStatusCode.PayloadTooLarge, messageTooLong(runtime.maxMessageChars))
     }
     if (request.message.isBlank()) {
         return rejected(

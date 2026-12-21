@@ -9,8 +9,8 @@ body in its terminal `error` event. The event body has no status
 field: use its `type`, `retryable` and `code`, which match the table
 below. Only a request the route rejects before the run starts gets
 the JSON body with its status: 400 for a body that is not a valid
-chat request, 401 without a principal, 500 when the principal
-resolver fails. Cancellation and client disconnect produce no error
+chat request, 401 without a principal, 413 for a body or message over
+the plugin's limits, 500 when the principal resolver fails. Cancellation and client disconnect produce no error
 body or event. `KtorErrorTableTest` checks every row of this table
 against the experimental `kaitHttpError`.
 
@@ -159,7 +159,11 @@ internal detail.
 
 Request-level failures before a run starts: missing authentication
 returns HTTP 401 `unauthorized` (unless anonymous access is
-allowed); a body that is not a JSON object, a missing or non-string
+allowed); a body over the plugin's `maxRequestBytes` (1 MiB by
+default), by its Content-Length or once that many bytes were read,
+or a `message` over `maxMessageChars` (100000 characters by default)
+returns HTTP 413 `payload_too_large` with code `KAIT-E141`, on every
+route that reads a body, decisions included; a body that is not a JSON object, a missing or non-string
 `message`, a `conversationId` that is neither a string nor null, a
 blank message, or an invalid conversation id (over 128 characters or
 containing control characters) returns HTTP 400 `bad_request`. The

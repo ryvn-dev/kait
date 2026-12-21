@@ -899,9 +899,12 @@ experimental run routes add `execution_conflict`, `run_conflict` and
 retryable, is in [docs/ktor-errors.md](docs/ktor-errors.md); once a
 write tool ran in the request, no failure is marked retryable. On the stream route every run failure,
 also one before any model call, arrives as the same body in the
-terminal `error` event of a `200` response, instead of `completed`. Request-size and
-rate limits stay with your application (Ktor plugins or your
-gateway), as do CORS and TLS.
+terminal `error` event of a `200` response, instead of `completed`. A
+request body over 1 MiB or a `message` over 100000 characters is
+refused with `413` `payload_too_large` (`KAIT-E141`) before anything
+runs; set `maxRequestBytes` and `maxMessageChars` in `install(Kait)`
+to change them (experimental). Rate limits stay with your application
+(Ktor plugins or your gateway), as do CORS and TLS.
 
 ### Typed context and multiple agents
 

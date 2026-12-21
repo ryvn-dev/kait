@@ -149,12 +149,16 @@ public final class dev/ryvn/kait/ktor/KaitConfig {
 	public final fun getAllowAnonymous ()Z
 	public final fun getExposeToolPayloads ()Z
 	public final fun getHeartbeatInterval-FghU774 ()Lkotlin/time/Duration;
+	public final fun getMaxMessageChars ()I
+	public final fun getMaxRequestBytes ()J
 	public final fun getPrincipalId ()Lkotlin/jvm/functions/Function2;
 	public final fun getTenantOf ()Lkotlin/jvm/functions/Function2;
 	public final fun setAgent (Ldev/ryvn/kait/SimpleAgent;)V
 	public final fun setAllowAnonymous (Z)V
 	public final fun setExposeToolPayloads (Z)V
 	public final fun setHeartbeatInterval-BwNAW2A (Lkotlin/time/Duration;)V
+	public final fun setMaxMessageChars (I)V
+	public final fun setMaxRequestBytes (J)V
 	public final fun setPrincipalId (Lkotlin/jvm/functions/Function2;)V
 	public final fun setTenantOf (Lkotlin/jvm/functions/Function2;)V
 }

@@ -151,10 +151,10 @@ class ChatBodyErrorJsonTest {
     }
 
     @Test
-    fun `oversized valid body is accepted because request size limits stay with the application`() = app {
+    fun `an oversized valid body is refused with 413 by the default limits`() = app {
         val huge = "x".repeat(1_000_000)
         val response = post("""{"message":"$huge"}""")
-        assertEquals(HttpStatusCode.OK, response.status)
-        assertTrue(response.bodyAsText().contains("hello"))
+        assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
+        assertTrue("\"code\":\"KAIT-E141\"" in response.bodyAsText())
     }
 }

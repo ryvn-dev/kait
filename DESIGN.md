@@ -340,6 +340,7 @@ every other artifact has its own subpackage
   | KAIT-E138 | `resume` or `streamResume` of a turn whose state this version cannot read: damaged, or written in another format; nothing recorded or run, the run cannot be resumed (`KaitConfigurationException`, experimental) |
   | KAIT-E139 | A decision passed to `resume` or `streamResume` for an approval the run does not have; none of the call's decisions recorded, nothing run (`KaitConfigurationException`, experimental) |
   | KAIT-E140 | An approval with changed arguments for a tool not declared `editable`, or arguments that do not decode as the tool's input; none of the call's decisions recorded, nothing run (`KaitConfigurationException`, experimental) |
+  | KAIT-E141 | Request body over the Ktor plugin's `maxRequestBytes`, by its Content-Length or while it is read, or a chat `message` over `maxMessageChars`; answered 413 `payload_too_large` by the built-in routes, nothing run (kait-ktor, experimental; no exception carries it) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry with `idempotencyKey = RepeatIsNewWrite` |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost. Also `callAfterApproval` or `durableStep` in a run scope without an execution store (experimental) |

@@ -21,7 +21,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
-import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondText
@@ -162,7 +161,7 @@ private class TurnRoutes<C>(
 ) {
     suspend fun start(call: ApplicationCall, stream: Boolean) {
         val turn = turnCaller(call) ?: return
-        val request = when (val prepared = prepareChat(call, turn.caller)) {
+        val request = when (val prepared = prepareChat(call, turn.caller, runtime)) {
             is Rejected -> return call.respondError(prepared.status, prepared.error)
             is Prepared.Ready -> prepared
         }
@@ -209,7 +208,7 @@ private class TurnRoutes<C>(
         val approver = principalOf(call) ?: return
         val tenant = tenantOf(call) ?: return
         val (runId, approvalId) = approvalOf(call, tenant) ?: return
-        val decision = readDecision(call, approver) ?: return
+        val decision = readDecision(call, approver, runtime.maxRequestBytes) ?: return
         if (decision.approvalId != approvalId) {
             return call.respondError(
                 HttpStatusCode.BadRequest,
@@ -234,7 +233,7 @@ private class TurnRoutes<C>(
 
     suspend fun decide(call: ApplicationCall) {
         val turn = turnCaller(call) ?: return
-        val decision = readDecision(call, turn.caller.principal) ?: return
+        val decision = readDecision(call, turn.caller.principal, runtime.maxRequestBytes) ?: return
         val pending = try {
             agent.decide(turn.runId, turn.owner, decision)
         } catch (e: CancellationException) {
@@ -467,14 +466,20 @@ private fun approvalsJson(approvals: List<PendingApproval>, arguments: Boolean):
 private const val decisionExample =
     "{\"approvalId\":\"...\",\"decision\":\"approve\"} or {\"approvalId\":\"...\",\"decision\":\"reject\",\"message\":\"...\"}"
 
-/** The decision of [call]'s body by [decider], or null after answering 400; fields other than these are ignored. */
-private suspend fun readDecision(call: ApplicationCall, decider: String): ApprovalDecision? {
+/**
+ * The decision of [call]'s body by [decider], or null after answering 400, or 413 for a body over [maxBytes]; fields
+ * other than these are ignored.
+ */
+private suspend fun readDecision(call: ApplicationCall, decider: String, maxBytes: Long): ApprovalDecision? {
     suspend fun bad(problem: String): ApprovalDecision? {
         call.respondError(HttpStatusCode.BadRequest, errorResponse("bad_request", "$problem Send JSON such as $decisionExample.", retryable = false))
         return null
     }
     val body = try {
-        call.receiveText()
+        receiveBoundedText(call, maxBytes) ?: run {
+            call.respondError(HttpStatusCode.PayloadTooLarge, bodyTooLarge(maxBytes))
+            return null
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

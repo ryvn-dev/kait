@@ -211,6 +211,12 @@ agent's tool restrictions run again before every retry.
   aborted because of another transaction, and the first failure of a
   listener given no `onListenerError`. DEBUG: each retry. No line
   carries message text, tool arguments or results, headers or keys.
+- Request limits on the built-in Ktor routes: `maxRequestBytes`
+  (default 1 MiB) and `maxMessageChars` (default 100000) in
+  `install(Kait)`. A body over the first, by its Content-Length or
+  while it is read, or a chat `message` over the second is answered
+  413 `payload_too_large` with the new code `KAIT-E141`, and nothing
+  runs.
 
 ### Changed
 
