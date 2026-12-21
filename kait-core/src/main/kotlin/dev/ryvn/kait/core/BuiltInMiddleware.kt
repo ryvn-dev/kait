@@ -75,9 +75,16 @@ public class RetryMiddleware<C>(
                 throw e
             } catch (e: Exception) {
                 val emitted = currentCoroutineContext()[StreamEmission]?.emitted?.get() == true
-                if (emitted || !isRetryable(e) || attempt == maxRetries) throw e
+                if (emitted || !isRetryable(e)) throw e
+                val runId = currentCoroutineContext()[KaitRun]?.runId
+                if (attempt == maxRetries) {
+                    if (maxRetries > 0) logModelRetriesExhausted(runId, e, maxRetries + 1)
+                    throw e
+                }
                 lastError = e
-                delay(backoff(e, attempt))
+                val wait = backoff(e, attempt)
+                logModelRetry(runId, e, attempt + 1, wait)
+                delay(wait)
             }
         }
         throw lastError!!

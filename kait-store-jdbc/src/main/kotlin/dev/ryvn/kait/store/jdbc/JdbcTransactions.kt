@@ -2,12 +2,15 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import org.slf4j.LoggerFactory
 import java.sql.Connection
 import java.sql.SQLException
 import javax.sql.DataSource
 
 /** Tries a store transaction gets in all when the database aborts it because of another transaction. */
 internal const val CONTENTION_ATTEMPTS: Int = 3
+
+private val log = LoggerFactory.getLogger(JdbcTransactions::class.java)
 
 /**
  * Version of the execution tables written to the schema marker table by this release. 2: a durable step's intent
@@ -52,6 +55,7 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
                 return once(consistentRead, block)
             } catch (failure: SQLException) {
                 if (!isContention(failure)) throw failure
+                logContention(failure, attempt)
                 if (attempt == CONTENTION_ATTEMPTS) {
                     if (contended != null) contended(failure)
                     throw failure
@@ -59,6 +63,16 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
                 attempt++
             }
         }
+    }
+
+    private fun logContention(failure: SQLException, attempt: Int) {
+        log.atWarn()
+            .addKeyValue("dialect", dialect)
+            .addKeyValue("sqlState", failure.sqlState)
+            .addKeyValue("attempt", attempt)
+            .addKeyValue("exhausted", attempt == CONTENTION_ATTEMPTS)
+            .setCause(failure)
+            .log("The database aborted a store transaction because of another transaction")
     }
 
     /** Runs [read] on a connection of its own in auto-commit mode; null when it fails, with the failure added to [failure]. */

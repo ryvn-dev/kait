@@ -143,6 +143,7 @@ internal suspend fun identify(call: ApplicationCall, runtime: KaitRuntime): Iden
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        logServerFault(e, HttpStatusCode.InternalServerError, internalError(), runId = null)
         return rejected(HttpStatusCode.InternalServerError, internalError())
     }
     val anonymous = principalId.isNullOrBlank() && runtime.allowAnonymous
@@ -155,6 +156,7 @@ internal suspend fun identify(call: ApplicationCall, runtime: KaitRuntime): Iden
         )
     }
     if (principal.length > 256) {
+        logServerFault("the principal resolver returned an id longer than 256 characters", internalError())
         return rejected(HttpStatusCode.InternalServerError, internalError())
     }
     return Caller(principal, anonymous)
@@ -285,7 +287,7 @@ private suspend fun handleInvoke(
                 throw e
             } catch (e: Exception) {
                 val (status, error) = kaitHttpError(e, afterWrite = writes.called)
-                call.respondError(status, error)
+                call.respondFailure(e, status, error)
             }
         }
     }
@@ -312,7 +314,7 @@ private suspend fun handleStream(
                 throw e
             } catch (e: Exception) {
                 val (status, error) = e.toHttpError()
-                call.respondError(status, error)
+                call.respondFailure(e, status, error)
                 return
             }
             call.respondAgentSse(runtime, flow, eventIds = false)
@@ -349,19 +351,29 @@ internal suspend fun writeSse(
     eventIds: Boolean,
     write: suspend (String) -> Unit,
 ) {
-    writeSseOf(flow, heartbeatInterval, { error, afterWrite -> kaitHttpError(error, afterWrite).second }, { it.toSse(exposeToolPayloads, eventIds) }, write)
+    writeSseOf(
+        flow,
+        heartbeatInterval,
+        { error, afterWrite -> kaitHttpError(error, afterWrite) },
+        { it.runId },
+        { it.toSse(exposeToolPayloads, eventIds) },
+        write,
+    )
 }
 
 /**
  * Writes [flow] as SSE, each item as [render] makes it, with heartbeats and a terminal `error` event, whose body
- * [errorOf] makes from the failure and whether a write ran, when the flow fails.
+ * [errorOf] makes from the failure and whether a write ran, when the flow fails; the failure is logged by
+ * [logServerFault] with the run id [runIdOf] read from the last item written, or [runId] before any.
  */
 internal suspend fun <T> writeSseOf(
     flow: Flow<T>,
     heartbeatInterval: Duration?,
-    errorOf: (Exception, Boolean) -> KaitErrorResponse,
+    errorOf: (Exception, Boolean) -> Pair<HttpStatusCode, KaitErrorResponse>,
+    runIdOf: (T) -> String?,
     render: (T) -> String,
     write: suspend (String) -> Unit,
+    runId: String? = null,
 ) {
     val mutex = Mutex()
     suspend fun writeLocked(chunk: String) = mutex.withLock { write(chunk) }
@@ -376,15 +388,21 @@ internal suspend fun <T> writeSseOf(
             }
         }
         val writes = WritesInRequest()
+        var lastRunId = runId
         try {
             withContext(writes.recorder) {
-                flow.collect { item -> writeLocked(render(item)) }
+                flow.collect { item ->
+                    lastRunId = runIdOf(item)?.ifEmpty { null } ?: lastRunId
+                    writeLocked(render(item))
+                }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (isWriteFailure(e)) throw e
-            writeLocked(sseEvent("error", kaitJson.encodeToString(errorOf(e, writes.called))))
+            val (status, body) = errorOf(e, writes.called)
+            logServerFault(e, status, body, lastRunId)
+            writeLocked(sseEvent("error", kaitJson.encodeToString(body)))
         } finally {
             heartbeat?.cancel()
         }

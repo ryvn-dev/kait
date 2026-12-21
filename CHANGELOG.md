@@ -203,6 +203,14 @@ agent's tool restrictions run again before every retry.
   32 bytes base64url, that names it and reveals nothing about it;
   `PendingApproval.reference` carries it and
   `Agent.approvalByReference` resolves it. The defaults issue none.
+- Logging through the SLF4J API (`org.slf4j:slf4j-api`, no binding;
+  the application picks one). The built-in Ktor routes log at ERROR
+  every failure they answer with a 500, with its cause, the run id
+  when known and the KAIT code. WARN: a model call or a tool call that
+  failed on every retry attempt, a store transaction the database
+  aborted because of another transaction, and the first failure of a
+  listener given no `onListenerError`. DEBUG: each retry. No line
+  carries message text, tool arguments or results, headers or keys.
 
 ### Changed
 

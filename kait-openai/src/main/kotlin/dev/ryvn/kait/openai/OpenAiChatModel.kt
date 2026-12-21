@@ -45,6 +45,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.slf4j.LoggerFactory
 import kotlin.time.Duration.Companion.seconds
 
 /** Which OpenAI HTTP API an [OpenAiChatModel] speaks. Chat Completions suits OpenAI-compatible endpoints. */
@@ -139,6 +140,11 @@ public class OpenAiChatModel(
             return completeOnce(request)
         } catch (e: ProviderException) {
             if (!shouldFallbackToPromptSchema(request, e)) throw e
+            log.atDebug()
+                .addKeyValue("status", e.statusCode)
+                .addKeyValue("api", api)
+                .addKeyValue("model", model)
+                .log("Retrying a structured output request without the native response schema")
             return completeOnce(
                 request.withResponseSchema(null, null),
             )
@@ -1199,3 +1205,5 @@ private val DETERMINISTIC_ERROR_TYPES = setOf(
     "invalid_request_error", "authentication_error", "permission_error", "not_found_error", "insufficient_quota",
     "invalid_prompt",
 )
+
+private val log = LoggerFactory.getLogger(OpenAiChatModel::class.java)

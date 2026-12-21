@@ -144,11 +144,17 @@ project(":kait-api") {
     declarationBudget(coreDependencyBudget, "the Kotlin stdlib, kotlinx-coroutines-core and kotlinx-serialization (core, json)")
 }
 
+// The modules built on kait-api log through the SLF4J API alone; the application picks the binding (DESIGN.md, Dependency budget).
+val loggingFacade = "org.slf4j:slf4j-api"
+
 project(":kait-core") {
-    declarationBudget(coreDependencyBudget + "project :kait-api", "kait-api, the Kotlin stdlib, kotlinx-coroutines-core and kotlinx-serialization (core, json)")
+    declarationBudget(
+        coreDependencyBudget + "project :kait-api" + loggingFacade,
+        "kait-api, the Kotlin stdlib, kotlinx-coroutines-core, kotlinx-serialization (core, json) and the SLF4J API",
+    )
 }
 
-val middlewareDependencyBudget = coreDependencyBudget + "project :kait-api"
+val middlewareDependencyBudget = coreDependencyBudget + "project :kait-api" + loggingFacade
 
 fun Project.runtimeDependencyBudget(taskName: String, allowed: Set<String>, rule: String, advice: String) {
     val moduleName = name
@@ -157,7 +163,7 @@ fun Project.runtimeDependencyBudget(taskName: String, allowed: Set<String>, rule
 
         val check = tasks.register(taskName) {
             group = "verification"
-            description = "Fails when $moduleName gains a runtime dependency other than kait-api and the core dependency budget."
+            description = "Fails when $moduleName gains a runtime dependency other than kait-api, the core dependency budget and the SLF4J API."
             inputs.property("runtimeArtifacts", runtimeArtifacts.map { artifacts -> artifacts.map { describe(it).second }.sorted() })
             inputs.property("budget", allowed.sorted())
             doLast {
@@ -184,7 +190,7 @@ project(":kait-middleware") {
     runtimeDependencyBudget(
         "checkMiddlewareBudget",
         middlewareDependencyBudget,
-        "kait-middleware may depend only on kait-api and the core dependency budget.",
+        "kait-middleware may depend only on kait-api, the core dependency budget and the SLF4J API.",
         "Write the middleware against kait-api's public API only, or move the code that needs these artifacts into its own module.",
     )
 }
@@ -194,7 +200,7 @@ project(":kait-store-jdbc") {
     runtimeDependencyBudget(
         "checkStoreJdbcBudget",
         middlewareDependencyBudget,
-        "kait-store-jdbc may depend only on kait-api and the core dependency budget; javax.sql comes from the JDK.",
+        "kait-store-jdbc may depend only on kait-api, the core dependency budget and the SLF4J API; javax.sql comes from the JDK.",
         "Keep JDBC drivers such as org.xerial:sqlite-jdbc and org.postgresql:postgresql in testImplementation; the application adds the one it runs.",
     )
 }

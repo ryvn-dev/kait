@@ -2294,12 +2294,15 @@ internal class LoopAgent<C>(
                 if (isFatal(e)) throw e
                 val argumentError = e is ToolException && e.cause is IllegalArgumentException
                 if (policy == null || argumentError || attempt >= policy.maxAttempts) {
+                    if (policy != null && !argumentError) logToolRetriesExhausted(request.runId, request.name, e, attempt)
                     // A ToolException says only that its own attempt did nothing; an earlier attempt may have landed.
                     if (!request.tool.writes || (e is ToolException && !mayHaveLanded)) throw e
                     throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
                 }
                 if (e !is ToolException) mayHaveLanded = true
-                delay(policy.initialBackoff * attempt)
+                val wait = policy.initialBackoff * attempt
+                logToolRetry(request.runId, request.name, e, attempt, wait)
+                delay(wait)
                 fun refused(error: KaitException): Nothing {
                     if (request.tool.writes && mayHaveLanded) {
                         throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = error)

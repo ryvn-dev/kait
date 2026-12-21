@@ -76,13 +76,14 @@ private suspend fun <C> handleStart(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        return call.respondError(HttpStatusCode.InternalServerError, internalError())
+        return call.respondFailure(e, HttpStatusCode.InternalServerError, internalError())
     }
+    val scopedRunId = prepared.caller.scoped(runId)
     val started = try {
-        runs.start(prepared.request.message, prepared.conversationId, runContext, prepared.caller.scoped(runId))
+        runs.start(prepared.request.message, prepared.conversationId, runContext, scopedRunId)
     } catch (e: KaitException) {
         val (status, error) = e.toHttpError()
-        return call.respondError(status, error)
+        return call.respondFailure(e, status, error, scopedRunId)
     }
     call.respondText(
         buildJsonObject {

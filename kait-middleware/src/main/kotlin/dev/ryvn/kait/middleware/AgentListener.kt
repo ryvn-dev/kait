@@ -19,6 +19,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
@@ -137,11 +139,15 @@ public class RunSummary internal constructor(
 /** What [listenerMiddleware] does when a listener callback throws: `Continue` swallows it (after `onListenerError`), `Throw` propagates it. */
 public enum class ListenerFailureBehavior { Continue, Throw }
 
-/** Reports run, model-call, and tool-call events to [listener]; listener failures default to `Continue` and are reported to [onListenerError]. */
+/**
+ * Reports run, model-call, and tool-call events to [listener]; listener failures default to `Continue` and are reported
+ * to [onListenerError]. Without one, the first failure of this listener is logged at WARN through SLF4J (logger
+ * `dev.ryvn.kait.middleware.ListenerMiddleware`, with the run id and listener class) and later ones are not.
+ */
 public fun <C> listenerMiddleware(
     listener: AgentListener<C>,
     onListenerFailure: ListenerFailureBehavior = ListenerFailureBehavior.Continue,
-    onListenerError: (Throwable) -> Unit = {},
+    onListenerError: (Throwable) -> Unit = WarnOnFirstListenerFailure,
     timeSource: TimeSource = TimeSource.Monotonic,
 ): AgentMiddleware<C> = ListenerMiddleware(listener, timeSource, onListenerFailure, onListenerError)
 
@@ -151,6 +157,7 @@ internal class ListenerMiddleware<C>(
     private val onListenerFailure: ListenerFailureBehavior,
     private val onListenerError: (Throwable) -> Unit,
 ) : AgentMiddleware<C> {
+    private val warned = AtomicBoolean(false)
 
     override suspend fun beforeAgent(state: AgentState, context: C): AgentState {
         deliver { listener.onRunStart(context) }
@@ -243,9 +250,19 @@ internal class ListenerMiddleware<C>(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            onListenerError(e)
+            report(e)
             if (onListenerFailure == ListenerFailureBehavior.Throw) throw e
         }
+    }
+
+    private suspend fun report(failure: Exception) {
+        if (onListenerError !== WarnOnFirstListenerFailure) return onListenerError(failure)
+        if (!warned.compareAndSet(false, true)) return
+        log.atWarn()
+            .addKeyValue("runId", runId())
+            .addKeyValue("listener", listener::class.java.name)
+            .setCause(failure)
+            .log("A run listener failed; later failures of this listener are not logged")
     }
 
     private suspend fun deliverAfterFailure(failure: Throwable, deliver: suspend () -> Unit) {
@@ -255,9 +272,15 @@ internal class ListenerMiddleware<C>(
             } catch (e: Exception) {
                 if (e !== failure) {
                     failure.addSuppressed(e)
-                    onListenerError(e)
+                    report(e)
                 }
             }
         }
     }
 }
+
+internal object WarnOnFirstListenerFailure : (Throwable) -> Unit {
+    override fun invoke(failure: Throwable) = Unit
+}
+
+private val log = LoggerFactory.getLogger(ListenerMiddleware::class.java)

@@ -57,7 +57,7 @@ Kait's differentiation is not feature count alone, and it is not
 smallness alone. Rich, composable features lower coding-agent error
 (a missing capability gets reinvented inconsistently), while a small
 stable core keeps the contract learnable: the core depends only on
-coroutines and kotlinx.serialization; every provider and integration
+coroutines, kotlinx.serialization and the SLF4J API; every provider and integration
 is a separate module; the whole agent loop is a coroutine loop you can
 read in one sitting, not a compiled graph. Three levels over one
 capability set — ready-to-use components, composable recipes, Kotlin
@@ -490,10 +490,16 @@ every other artifact has its own subpackage
 5. **The core knows no framework.** Ktor, Spring, and HTTP itself live in
    integration/provider modules. The core talks about messages, tools, and
    state only.
-6. **Dependency budget.** Core: coroutines + kotlinx.serialization;
-   kait-middleware and kait-store-jdbc: kait-api only (the JDBC
-   driver is the application's dependency, never the store's).
-   Adding a dependency requires a reason recorded in this document.
+6. **Dependency budget.** Core: coroutines + kotlinx.serialization +
+   the SLF4J API; kait-middleware and kait-store-jdbc: kait-api and
+   the SLF4J API only (the JDBC driver is the application's
+   dependency, never the store's). Adding a dependency requires a
+   reason recorded in this document. The SLF4J API
+   (`org.slf4j:slf4j-api`, runtime scope, no binding) is there so
+   kait-core, kait-middleware, kait-store-jdbc, kait-openai and
+   kait-ktor write failures, contention and retries to the
+   application's own logging, which picks the binding; kait-api stays
+   without it.
 
 ### Core types (sketch)
 

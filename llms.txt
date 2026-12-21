@@ -31,7 +31,7 @@
 > kotlinx-serialization-json 1.11.0 on a Koog 1.4.0 app. The only
 > annotation you write
 > is @Serializable on your own data classes. Core depends only on
-> kotlinx-coroutines and kotlinx-serialization.
+> kotlinx-coroutines, kotlinx-serialization and the SLF4J API.
 >
 > Status: alpha (December 2026). 0.1.0-alpha.1 is on Maven
 > Central; API may change before 1.0. Independent project, not

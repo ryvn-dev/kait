@@ -18,6 +18,7 @@ java {
 dependencies {
     api(project(":kait-api"))
     api(libs.kotlinx.serialization.json)
+    implementation(libs.slf4j.api)
 
     testImplementation(project(":kait-core"))
     testImplementation(project(":kait-test"))
@@ -26,6 +27,10 @@ dependencies {
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.postgresql)
 }
+
+// The tests read what the module logs through a capturing SLF4J provider; the published module binds none.
+kotlin.sourceSets.named("test") { kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/kotlin")) }
+sourceSets.named("test") { resources.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/resources")) }
 
 tasks.test {
     useJUnitPlatform()

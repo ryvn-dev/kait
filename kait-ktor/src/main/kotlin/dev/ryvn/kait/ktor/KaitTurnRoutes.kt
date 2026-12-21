@@ -169,9 +169,9 @@ private class TurnRoutes<C>(
         val turnContext = contextOf(call) ?: return
         if (stream) {
             val flow = agent.streamTurn(request.request.message, request.conversationId, turnContext, turn.runId, turn.owner)
-            call.respondTurnSse(turn.clientRunId, flow, onStart = true)
+            call.respondTurnSse(turn.clientRunId, turn.runId, flow, onStart = true)
         } else {
-            respondTurn(call, turn.clientRunId, onStart = true) {
+            respondTurn(call, turn.clientRunId, turn.runId, onStart = true) {
                 agent.start(request.request.message, request.conversationId, turnContext, turn.runId, turn.owner)
             }
         }
@@ -185,7 +185,7 @@ private class TurnRoutes<C>(
             throw e
         } catch (e: Exception) {
             val (status, error) = turnHttpError(e, afterWrite = false)
-            return call.respondError(status, error)
+            return call.respondFailure(e, status, error, turn.runId)
         }
         call.respondApprovals(turn.clientRunId, pending, runtime.exposeToolPayloads)
     }
@@ -200,7 +200,7 @@ private class TurnRoutes<C>(
             throw e
         } catch (e: Exception) {
             val (status, error) = approverHttpError(e)
-            return call.respondError(status, error)
+            return call.respondFailure(e, status, error, runId)
         }
         call.respondApprovals(null, pending, arguments = true)
     }
@@ -227,7 +227,7 @@ private class TurnRoutes<C>(
             throw e
         } catch (e: Exception) {
             val (status, error) = approverHttpError(e)
-            return call.respondError(status, error)
+            return call.respondFailure(e, status, error, runId)
         }
         call.respondApprovals(null, pending, arguments = true)
     }
@@ -241,7 +241,7 @@ private class TurnRoutes<C>(
             throw e
         } catch (e: Exception) {
             val (status, error) = turnHttpError(e, afterWrite = false)
-            return call.respondError(status, error)
+            return call.respondFailure(e, status, error, turn.runId)
         }
         call.respondApprovals(turn.clientRunId, pending, runtime.exposeToolPayloads)
     }
@@ -250,9 +250,9 @@ private class TurnRoutes<C>(
         val turn = turnCaller(call) ?: return
         val turnContext = contextOf(call) ?: return
         if (stream) {
-            call.respondTurnSse(turn.clientRunId, agent.streamResume(turn.runId, turnContext, turn.owner))
+            call.respondTurnSse(turn.clientRunId, turn.runId, agent.streamResume(turn.runId, turnContext, turn.owner))
         } else {
-            respondTurn(call, turn.clientRunId) { agent.resume(turn.runId, turnContext, turn.owner) }
+            respondTurn(call, turn.clientRunId, turn.runId) { agent.resume(turn.runId, turnContext, turn.owner) }
         }
     }
 
@@ -291,7 +291,7 @@ private class TurnRoutes<C>(
             throw e
         } catch (e: Exception) {
             val (status, error) = approverHttpError(e)
-            call.respondError(status, error)
+            call.respondFailure(e, status, error)
             return null
         }
         if (approval == null || tenantOfRunId(approval.binding.runId) != tenant) {
@@ -309,7 +309,7 @@ private class TurnRoutes<C>(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            call.respondError(HttpStatusCode.InternalServerError, internalError())
+            call.respondFailure(e, HttpStatusCode.InternalServerError, internalError())
             return null
         }
         if (tenant.isNullOrBlank()) {
@@ -317,6 +317,7 @@ private class TurnRoutes<C>(
             return null
         }
         if (tenant.length > 256) {
+            logServerFault("the tenant resolver returned a tenant longer than 256 characters", internalError())
             call.respondError(HttpStatusCode.InternalServerError, internalError())
             return null
         }
@@ -342,13 +343,14 @@ private class TurnRoutes<C>(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        call.respondError(HttpStatusCode.InternalServerError, internalError())
+        call.respondFailure(e, HttpStatusCode.InternalServerError, internalError())
         null
     }
 
     private suspend fun respondTurn(
         call: ApplicationCall,
         clientRunId: String,
+        runId: String,
         onStart: Boolean = false,
         run: suspend () -> Turn,
     ) {
@@ -359,7 +361,7 @@ private class TurnRoutes<C>(
             throw e
         } catch (e: Exception) {
             val (status, error) = turnHttpError(e, afterWrite = writes.called, onStart = onStart)
-            return call.respondError(status, error)
+            return call.respondFailure(e, status, error, runId)
         }
         call.respondText(
             turnJson(clientRunId, turn, runtime.exposeToolPayloads).toString(), ContentType.Application.Json, HttpStatusCode.OK,
@@ -368,6 +370,7 @@ private class TurnRoutes<C>(
 
     private suspend fun ApplicationCall.respondTurnSse(
         clientRunId: String,
+        runId: String,
         flow: Flow<TurnEvent>,
         onStart: Boolean = false,
     ) {
@@ -377,17 +380,20 @@ private class TurnRoutes<C>(
             writeSseOf(
                 flow,
                 runtime.heartbeatInterval,
-                { error, afterWrite -> turnHttpError(error, afterWrite, onStart).second },
+                { error, afterWrite -> turnHttpError(error, afterWrite, onStart) },
+                { null },
                 { item ->
                     when (item) {
                         is TurnEvent.Progress -> item.event.toSse(runtime.exposeToolPayloads, eventIds = false)
                         is Turn -> sseEvent("turn", turnJson(clientRunId, item, runtime.exposeToolPayloads).toString())
                     }
                 },
-            ) { chunk ->
-                writeStringUtf8(chunk)
-                flush()
-            }
+                { chunk ->
+                    writeStringUtf8(chunk)
+                    flush()
+                },
+                runId,
+            )
         }
     }
 }

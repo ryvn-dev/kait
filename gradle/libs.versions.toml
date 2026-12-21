@@ -4,6 +4,7 @@ kotlin-consumer-floor = "2.2.0"
 coroutines = "1.11.0"
 serialization = "1.11.0"
 ktor = "3.6.3"
+slf4j = "2.0.20"
 mcp-kotlin-sdk = "0.16.0"
 sqlite-jdbc = "3.55.0.0"
 postgresql = "42.7.15"
@@ -17,6 +18,7 @@ junit-platform = "1.10.1"
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5", version.ref = "kotlin" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit-jupiter" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit-jupiter" }

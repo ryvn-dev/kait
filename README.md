@@ -132,8 +132,8 @@ backend without adopting a whole new programming model:
 - **Kotlin-native.** `suspend` hooks (one async form, not sync/async
   twins), `Flow` streaming, immutable state, `@Serializable` data
   classes for tool inputs and structured outputs.
-- **Lightweight.** The core depends only on coroutines and
-  kotlinx.serialization. Providers and integrations are separate
+- **Lightweight.** The core depends only on coroutines,
+  kotlinx.serialization and the SLF4J API. Providers and integrations are separate
   modules — you only pull in what you use.
 - **Ktor-first integration; framework independence is experimental.**
   Install the `kait-ktor` plugin for ready-made JSON and SSE agent

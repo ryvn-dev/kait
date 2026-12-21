@@ -91,8 +91,10 @@ list, README.md, llms.txt or llms-full.txt drift from it.
 
 ## Module boundaries
 
-- `kait-core` depends only on kotlinx-coroutines and
-  kotlinx-serialization. No provider types, no HTTP, no reflection.
+- `kait-core` depends only on kotlinx-coroutines,
+  kotlinx-serialization and the SLF4J API (no binding; never log
+  message text, tool arguments or results, headers or keys). No
+  provider types, no HTTP, no reflection.
   Keep it native-image friendly. It keeps only the agent loop and
   its invariants (retry, call limits, budget, write-tool checks
   and restrictions, experimental manifest, errors). Library modules
@@ -125,8 +127,8 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `gradle/data-classes.txt`.
 - `kait-middleware` holds middleware that can be written against
   kait-api's public API (guardrails, tool timeout and output limit,
-  listener, summarization). It depends only on `kait-api`, with no
-  friend module; exceptions stay in `kait-api` because
+  listener, summarization). It depends only on `kait-api` and the
+  SLF4J API, with no friend module; exceptions stay in `kait-api` because
   `KaitException` is sealed. Package `dev.ryvn.kait.middleware`, never
   `dev.ryvn.kait`: two jars that share a package fail on the Java module path.
 - Every published jar pins `Automatic-Module-Name`: `kait` is

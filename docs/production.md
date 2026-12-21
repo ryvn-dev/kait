@@ -617,6 +617,21 @@ cancellation: a model call it cuts off is recorded as failed, with
 the `TimeoutCancellationException` as its error, and `onRunEnd` and
 `afterAgent` see `RunEnd.Failed` with a `KaitTimeoutException`.
 
+Kait also logs through the SLF4J API, with no binding of its own, so
+the lines go wherever the application's logging sends them. Each line
+names the run id when it is known and the KAIT code when there is
+one, and never message text, tool arguments or results, headers or
+keys:
+
+| Level | Logger | When |
+|---|---|---|
+| ERROR | `dev.ryvn.kait.ktor.KaitRoutes` | A built-in route answers a failure with a 500; the cause is attached |
+| WARN | `dev.ryvn.kait.core.RetryMiddleware` | A model call failed on every retry attempt |
+| WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
+| WARN | `dev.ryvn.kait.store.jdbc.JdbcTransactions` | The database aborted a store transaction because of another one, each time |
+| WARN | `dev.ryvn.kait.middleware.ListenerMiddleware` | The first failure of a listener given no `onListenerError` |
+| DEBUG | the retry loggers above, `dev.ryvn.kait.openai.OpenAiChatModel` | Each retry, with its attempt and wait |
+
 ### Long conversations
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/summary/Summarization.kt#summarizer -->
