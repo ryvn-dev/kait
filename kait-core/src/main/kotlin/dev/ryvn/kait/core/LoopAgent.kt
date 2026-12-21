@@ -2017,7 +2017,11 @@ internal class LoopAgent<C>(
                 ToolResult(
                     call.id,
                     withinLease(lease, gate) {
-                        executeWithRetry(gate, admitted) { admitWith(tool.admit(admitted.arguments, context), heldAt, call.name) }
+                        executeWithRetry(
+                            gate, admitted,
+                            readmit = { admitWith(tool.admit(admitted.arguments, context), heldAt, call.name) },
+                            restrict = { restrictionDenial(gate, context) },
+                        )
                     },
                 )
             } catch (e: CancellationException) {
@@ -2194,23 +2198,20 @@ internal class LoopAgent<C>(
     }
 
     /**
-     * Runs the admitted handler, retrying under [ToolRetryPolicy.Transient] with a linear backoff of
-     * `initialBackoff * attempt` and no jitter. Every attempt reuses the same idempotency key. A write
-     * retries only when its tool declares a key; without one it runs once. Denials, configuration
-     * errors, argument errors, an [UnknownToolOutcomeException] the handler throws itself, cancellation
-     * and fatal JVM errors are never retried. A write that ends in anything other than a [ToolException]
-     * is [UnknownToolOutcomeException] (KAIT-E123): it started, so it may have taken effect.
-     */
-    /**
-     * Runs [admitted] and, under the tool's transient retry policy, retries it. An admission runs once, so each retry
-     * is admitted again by [readmit], which runs the tool's allow check again: a retry it denies is not run, and ends
-     * the call with that denial, or Unknown for a write whose earlier attempt may have landed. Every attempt gets the
-     * gate's idempotency key.
+     * Runs [admitted], retrying under [ToolRetryPolicy.Transient] with a linear backoff of `initialBackoff * attempt`
+     * and no jitter. Every attempt reuses the gate's idempotency key. A write retries only when its tool declares a
+     * key; without one it runs once. Denials, configuration errors, argument errors, an [UnknownToolOutcomeException]
+     * the handler throws itself, cancellation and fatal JVM errors are never retried. A write that ends in anything
+     * other than a [ToolException] is [UnknownToolOutcomeException] (KAIT-E123): it started, so it may have taken
+     * effect. An admission runs once, so each retry is admitted again by [readmit], the tool's allow check, and then
+     * checked by [restrict], the agent's tool restrictions: a retry either denies is not run, and ends the call with
+     * that denial, or Unknown for a write whose earlier attempt may have landed.
      */
     private suspend fun executeWithRetry(
         request: ToolCallRequest,
         admitted: ToolAdmission.Admitted,
         readmit: suspend () -> ToolAdmission,
+        restrict: suspend () -> ToolDeniedException?,
     ): String {
         val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
             ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
@@ -2239,14 +2240,15 @@ internal class LoopAgent<C>(
                 }
                 if (e !is ToolException) mayHaveLanded = true
                 delay(policy.initialBackoff * attempt)
-                current = when (val again = readmit()) {
-                    is ToolAdmission.Admitted -> again
-                    is ToolAdmission.Denied -> {
-                        if (request.tool.writes && mayHaveLanded) {
-                            throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = again.error)
-                        }
-                        throw again.error
+                fun refused(error: KaitException): Nothing {
+                    if (request.tool.writes && mayHaveLanded) {
+                        throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = error)
                     }
+                    throw error
+                }
+                current = when (val again = readmit()) {
+                    is ToolAdmission.Admitted -> restrict()?.let { refused(it) } ?: again
+                    is ToolAdmission.Denied -> refused(again.error)
                     is ToolAdmission.NeedsApproval -> throw approvalNeededError(request.name, "a retry")
                 }
             }
@@ -2321,6 +2323,12 @@ internal class LoopAgent<C>(
             is ToolAdmission.NeedsApproval -> admitted.declaredIdempotencyKey
         }
         val gated = request.withDeclaredIdempotencyKey(declaredKey)
+        restrictionDenial(gated, context)?.let { return GateDenial(it) }
+        return GateApproval(gated, admitted)
+    }
+
+    /** The denial of the first of the agent's tool restrictions that denies [gated], or null when all allow it; one that throws denies. */
+    private suspend fun restrictionDenial(gated: ToolCallRequest, context: C): ToolDeniedException? {
         for (restriction in restrictions) {
             val decision = try {
                 restriction.restrict(gated, context)
@@ -2328,13 +2336,11 @@ internal class LoopAgent<C>(
                 throw e
             } catch (e: Exception) {
                 val reason = "restriction '${restriction.name}' failed; restrictions fail closed"
-                return GateDenial(ToolDeniedException(gated.name, reason, restriction.name, e))
+                return ToolDeniedException(gated.name, reason, restriction.name, e)
             }
-            if (decision is ToolDecision.Deny) {
-                return GateDenial(ToolDeniedException(gated.name, decision.reason, restriction.name))
-            }
+            if (decision is ToolDecision.Deny) return ToolDeniedException(gated.name, decision.reason, restriction.name)
         }
-        return GateApproval(gated, admitted)
+        return null
     }
 
     private suspend fun finishTool(

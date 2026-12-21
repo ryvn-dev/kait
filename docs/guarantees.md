@@ -40,16 +40,18 @@ and the test that pins each fix.
 **Guarantee.** A tool's handler runs only for a call that its own
 `allow` check admitted and every `restrictTools` restriction allowed,
 once per admission, from inside that call's `wrapToolCall` chain (a
-retry is admitted again first); a denied, hidden, truncated or
-malformed call never runs.
+retry is admitted again and passes every restriction again first); a
+denied, hidden, truncated or malformed call never runs.
 
 **Enforcement boundary.** `kait-core`,
 [`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
 `executeTool()` refuses a call the request did not offer or that came
 from a truncated reply, and a handler called before the gate, twice or
 after the call finished (KAIT-E120); `enforcePolicyGate()` runs the
-tool's admission and then each restriction, and a restriction that
-throws denies the call. `kait-api`,
+tool's admission and then each restriction through
+`restrictionDenial()`, and a restriction that throws denies the call;
+`executeWithRetry()` admits each retry again and runs
+`restrictionDenial()` again before it. `kait-api`,
 [`Tools.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt):
 `admit()` answers `Denied`, `Admitted` or `NeedsApproval`, and
 `execute()` of an admission runs the handler once (KAIT-E134).

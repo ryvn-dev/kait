@@ -72,6 +72,66 @@ class SingleUseAdmissionTest {
     }
 
     @Test
+    fun `a retry runs restrictTools again and stops once a restriction denies`() = runTest {
+        var restricted = 0
+        var attempts = 0
+        val agent = createAgent<String> {
+            model = FakeModel.ofSteps(FakeStep.toolCall("lookup", arguments), FakeStep.reply("done"))
+            restrictTools("office-hours") { _, _ ->
+                restricted++
+                if (restricted < 3) ToolDecision.Allow else ToolDecision.Deny("office closed")
+            }
+            tools {
+                readTool<AdmittedTransfer>(
+                    "lookup", "Lookup",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    retry = ToolRetryPolicy.Transient(maxAttempts = 5),
+                ) { _, _ ->
+                    attempts++
+                    throw IllegalStateException("flaky")
+                }
+            }
+        }
+
+        val finished = agent.stream("x", context = "alice").toList().filterIsInstance<AgentEvent.ToolFinished>().single()
+
+        assertEquals(3, restricted)
+        assertEquals(2, attempts)
+        assertEquals(ToolCallOutcome.Rejected, finished.outcome)
+        assertTrue("office closed" in finished.result, finished.result)
+    }
+
+    @Test
+    fun `a retried write whose restriction then denies ends unknown, not rejected`() = runTest {
+        var restricted = 0
+        val keys = mutableListOf<String>()
+        val agent = createAgent<String> {
+            model = FakeModel.ofSteps(FakeStep.toolCall("transfer", arguments), FakeStep.reply("done"))
+            restrictTools("office-hours") { _, _ ->
+                restricted++
+                if (restricted < 2) ToolDecision.Allow else ToolDecision.Deny("office closed")
+            }
+            tools {
+                writeTool<AdmittedTransfer>(
+                    "transfer", "Transfer",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { input, _ -> "transfer:${input.requestId}" },
+                    retry = ToolRetryPolicy.Transient(maxAttempts = 5),
+                ) { _, _, key ->
+                    keys += key
+                    throw IllegalStateException("connection reset")
+                }
+            }
+        }
+
+        val finished = agent.stream("x", context = "alice").toList().filterIsInstance<AgentEvent.ToolFinished>().single()
+
+        assertEquals(2, restricted)
+        assertEquals(listOf("transfer:r1"), keys)
+        assertEquals(ToolCallOutcome.Unknown, finished.outcome)
+    }
+
+    @Test
     fun `a retried write keeps its gate key on every attempt`() = runTest {
         val keys = mutableListOf<String>()
         var allowed = 0

@@ -277,7 +277,8 @@ public sealed interface ToolAdmission {
         /**
          * Runs the handler with [idempotencyKey], once: a second call throws [KaitConfigurationException] KAIT-E134
          * and does not run it, so authority admitted once cannot run again after it was revoked. To retry, call
-         * [Tool.admit] again, which runs the allow check again, and execute the new admission with the same key.
+         * [Tool.admit] again, which runs the allow check again, and execute the new admission with the same key; the
+         * agent runtime also runs its tool restrictions again before each retry.
          */
         public suspend fun execute(idempotencyKey: String): String {
             require(idempotencyKey.isNotBlank()) {

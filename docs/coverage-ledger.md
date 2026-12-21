@@ -92,8 +92,10 @@ behaviour coverage, not scenario closure.
   sequence, and no terminal event; nested runs send it nothing.
 - C: denials never execute; malformed tool arguments never execute;
   a tool admission runs its handler once and a second execute fails
-  with KAIT-E134, and a retry is admitted again, so an allow check
-  that denies stops the retries (`SingleUseAdmissionTest`,
+  with KAIT-E134, and a retry is admitted again and restricted again,
+  so an allow check or a restriction that denies stops the retries,
+  and a write whose earlier attempt may have landed then ends unknown
+  (`SingleUseAdmissionTest`,
   `ToolAdmissionTest`);
   writes run serially unless declared parallel; a started write whose
   outcome is unknown is reported as unknown, never as rolled back;
