@@ -12,6 +12,10 @@ apart from the fixes below.
 
 ### Added
 
+- `verification/`: a TLA+ model of the design of one tool operation
+  (approval, owner lease, resume), checked with TLC within stated
+  bounds, with mutants and a run script. It models the design, not
+  the Kotlin code; no build depends on it.
 - Approval in the agent loop. A write tool declared with the new
   `writeTool(..., approval = requireApproval(principal, tenant,
   domainVersion, approvers, expiresIn, lease))` runs only after a

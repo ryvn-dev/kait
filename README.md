@@ -17,9 +17,13 @@ Kotlin; the execution model is Kait's problem, not yours.
 
 ### What verification-native means
 
-It does not mean Kait is formally verified. Nothing in this
-repository has been model-checked or proven yet; on the day something
-is, this page will name the property, the method and the limits.
+It does not mean Kait is formally verified. Nothing here is proven,
+and the Kotlin code is not checked against a model. What exists is
+narrower: a TLA+ model of the design of one tool operation, checked
+with TLC within stated bounds. [verification/](verification/README.md)
+names the properties, the bounds, the assumptions and how to rerun
+it. No trace of the implementation has been replayed into that model
+yet, so for the code the verification boundary is still tests.
 
 It means verifiability is a design condition, not an add-on:
 
@@ -95,8 +99,9 @@ so far (see Why Kait?).
 > in the main agent loop (`start`, `decide`, `resume`: the turn
 > pauses, is saved in an execution store and resumes after a
 > restart), Ktor routes for it, and the JDBC store as a published
-> module. Model-checked execution contracts are still planned; none
-> is in this repository. See [Human approval](#human-approval-experimental),
+> module. A model of the tool operation design is checked in
+> [verification/](verification/README.md); it is not yet tied to the
+> code. See [Human approval](#human-approval-experimental),
 > [Guarantees](docs/guarantees.md) and [Roadmap](#roadmap).
 >
 > Kait is an independent project, not affiliated with LangChain.
@@ -1370,14 +1375,14 @@ transition table for every tool call
 guarantees, and the tests behind it, is in
 [Guarantees](docs/guarantees.md).
 
-Next, not shipped: the first model-checked contracts for the tool
-call state machine: an unauthorised write never reaches its handler,
-an approval never authorises a different call or the same call
-twice, a confirmed write is not run again on resume, and an unknown
-outcome is never retried automatically. None is in this repository
-yet. Each result will be published with its bounds, its tool and
-what it does not cover, and tied to the Kotlin code by conformance
-tests.
+Checked in, as a model of the design: the tool call state machine,
+with the properties that an unauthorised write never reaches its
+handler, an approval never authorises a different call or the same
+call twice, a confirmed write is not run again on resume, and an
+unknown outcome is never retried automatically. See
+[verification/](verification/README.md) for bounds and assumptions.
+Next, not shipped: tying those results to the Kotlin code by
+conformance tests that replay traces of the runtime into the model.
 
 Also being measured: Time to First
 Correct Agent — a booking-agent benchmark in five stages (mock
