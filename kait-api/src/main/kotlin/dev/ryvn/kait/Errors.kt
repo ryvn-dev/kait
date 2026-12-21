@@ -224,7 +224,9 @@ public class AnswerRejectedException(
  * runs (schema root, tool retry under `RepeatIsNewWrite`, history without a checkpointer, external write without
  * allow or an idempotency key choice, unsendable content part, tool name, retry settings, agent builder settings),
  * KAIT-E215 for a run scope operation id reused for a different call, KAIT-E218 for a write declared with
- * `RepeatIsNewWrite` called outside a durable step through the tool port of a run scope with an execution store, KAIT-E132 for a durable step whose recorded result cannot be read or whose result cannot be
+ * `RepeatIsNewWrite` called outside a durable step through the tool port of a run scope with an execution store,
+ * KAIT-E135 for a tool that needs a person's approval reached by a call that cannot pause, KAIT-E219 for turns on a
+ * runtime that does not run them, KAIT-E132 for a durable step whose recorded result cannot be read or whose result cannot be
  * encoded, and KAIT-E133 for a durable step whose record is bound to other input than the call's `boundTo`. See the
  * error table in DESIGN.md.
  */

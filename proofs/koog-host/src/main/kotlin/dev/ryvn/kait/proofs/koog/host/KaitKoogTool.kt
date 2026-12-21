@@ -14,6 +14,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
+import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.proofs.koog.KoogSchemas
 import kotlinx.coroutines.CancellationException
@@ -34,6 +35,8 @@ public class KaitKoogTool<C>(
         )
         val admitted = when (val admission = tool.admit(args.toKotlinxJsonObject(), contextOf(agent))) {
             is ToolAdmission.Denied -> throw admission.error
+            is ToolAdmission.NeedsApproval ->
+                throw ToolDeniedException(tool.name, "it needs a person's approval, which a Koog agent cannot ask for")
             is ToolAdmission.Admitted -> admission
         }
         val key = admitted.declaredIdempotencyKey ?: "${agent.runId}:${tool.name}:${UUID.randomUUID()}"

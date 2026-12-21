@@ -93,6 +93,8 @@ public class KoogToolPort internal constructor(
         ).withOutcome(ToolCallOutcome.Rejected)
         val admitted = when (val admission = tool.admit(call.arguments, context)) {
             is ToolAdmission.Denied -> return rejected(id, admission.error)
+            is ToolAdmission.NeedsApproval ->
+                return rejected(id, ToolDeniedException(tool.name, "it needs a person's approval, which this port cannot ask for"))
             is ToolAdmission.Admitted -> admission
         }
         val operationId = "$runId:$step:$index"

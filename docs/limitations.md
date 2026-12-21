@@ -8,11 +8,13 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 ## Scope
 
 - There is no retrieval (RAG) and no multi-agent coordination.
-- In the built-in loop (`invoke`, `stream`), tool approval is a
-  synchronous decision inside the run: the loop cannot pause for a
-  human, be persisted, and resume later. Only a run scope you write
-  can, with the experimental `callAfterApproval` (see "Runs and
-  durability").
+- In `invoke` and `stream`, tool approval is a synchronous decision
+  inside the run: they cannot pause for a human, and refuse a step
+  that calls a tool declared with `requireApproval` (KAIT-E135). The
+  experimental `start` and `resume` pause such a turn, keep it in the
+  execution store and resume it later ([approval in the
+  loop](approval-in-the-loop.md)); a run scope you write can with the
+  experimental `callAfterApproval` (see "Runs and durability").
 - `kait-ktor` has no structured-output HTTP endpoint. Write your own
   route with `agent.invoke<T>()` (the README shows one).
 - The published artifacts ship two checkpointers: the stable
@@ -68,8 +70,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 
 - Durable runs are experimental and limited to a run scope you write:
   `durableStep` and `callAfterApproval` on `runScope(executionStore,
-  runId, context)`. The built-in loop (`invoke`, `stream`) does
-  not pause for approval or resume after a restart.
+  runId, context)`, and the turns of the experimental `start` and
+  `resume`. `invoke` and `stream` do not pause for approval or resume
+  after a restart.
 - A durable step is bound to the `boundTo` its caller passes; a
   record bound to other input, or to none, is refused with KAIT-E133.
   This alpha has no migration from an earlier one: its step records
@@ -124,12 +127,26 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   step left started is an unknown outcome at once, as before
   (`ApprovalLeaseTest`, `SqliteApprovalResumeTest`,
   `PostgresApprovalResumeTest`).
-- The experimental `Tool.admit` route reaches a tool's handler
-  without any approval check: it runs the tool's own allow check and
-  key only, not `restrictTools`, middleware or a person's approval,
-  so code holding a `Tool` can run a write that `callAfterApproval`
-  would have held for approval. Refusing such tools in `admit` waits
-  for a tool-level approval declaration.
+- The experimental `Tool.admit` route runs a tool's own allow check
+  and key only, not `restrictTools` or middleware. A tool declared
+  with `requireApproval` is never admitted there without its approval:
+  `admit` returns `ToolAdmission.NeedsApproval`, which admits only
+  with an approved, unexpired record of exactly that call. A write
+  tool declared without `requireApproval` is still admitted at once,
+  so code holding such a `Tool` can run a write that
+  `callAfterApproval` would have held (`TurnApprovalTest`).
+- A turn that pauses for a person (experimental `start`, `resume`,
+  `streamTurn`; see [approval in the loop](approval-in-the-loop.md))
+  runs a step's tool calls one at a time; there is no streaming form
+  of `resume` and no structured-output form of `start`. An approval
+  authorises its one call once: there is no "always allow" decision,
+  and the approver cannot edit the arguments. A turn is marked
+  finished in the execution store after its conversation is saved;
+  when that last write fails, the call throws and a later `resume`
+  runs the last step's model call again, so with a last-writer-wins
+  checkpointer the answer can be saved twice. `beforeAgent` and
+  `afterAgent` run once per call of `start` and `resume`, not once per
+  turn.
 - A recorded approval result is returned only under its own binding,
   but a recorded denial is returned to every call of the step,
   whatever its principal, tenant or arguments: the denial's text names

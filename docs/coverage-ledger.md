@@ -19,12 +19,12 @@ test file, so the ledger never claims coverage the tree does not have.
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 113 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 85 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 86 |
 
-Sections B, C and D share `kait-core/src/test` (746 tests)
+Sections B, C and D share `kait-core/src/test` (764 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 62 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1559 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1579 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -208,7 +208,24 @@ behaviour coverage, not scenario closure.
   its time from the database and one with a clock from the clock
   (`JdbcExecutionStoreContract`); a scope creates a missing
   run with the state `{}` and its durable steps never change the
-  state (`DurableStepTest`). The JDBC stores pass their contracts on PostgreSQL under
+  state (`DurableStepTest`). A turn of the experimental `start` pauses
+  before a write that needs a person, with every pending approval of
+  the step listed in call order, the step's reads run and none of its
+  writes; `resume` runs each approved write once in call order, gives a
+  rejection's message to the model as the call's result, never uses an
+  approval that expired or one decided by someone the approver rule
+  refuses, asks a fresh approval for changed arguments under the same
+  call id, lets one of two resumers start the write and gives the other
+  `StepRunning`, and after a process stopped with the write's start
+  recorded answers `StepRunning` while the lease is live and
+  `StepOutcomeUnknown` after it, never running the write again; a fresh
+  agent instance resumes it over the same in-memory store
+  (`TurnApprovalTest`) and over a fresh JDBC store on the same database
+  (`SqliteTurnResumeTest`, `PostgresTurnResumeTest`); `streamTurn`
+  ends with the same turn, `invoke` and `stream` refuse such a step
+  with KAIT-E135 before any of its tools runs, and `Tool.admit`,
+  `ManagedTool.call` and `asUnmanagedPort` never run such a tool
+  without an approval of exactly the call (`TurnApprovalTest`). The JDBC stores pass their contracts on PostgreSQL under
   read committed, repeatable read and serializable, where a database
   abort for contention becomes the same version conflict, and on
   SQLite with a held lock; the JDBC store refuses to decide an

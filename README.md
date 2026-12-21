@@ -524,6 +524,48 @@ presence and restriction names,
 middleware, provider kind, and limits — so coding agents and
 tooling can inspect what an agent may do without reading its code.
 
+### A write that waits for a person (experimental)
+
+Declare a write tool with `approval = requireApproval(...)` and run the
+turn with `start`: when the model calls it, the turn pauses with
+`Turn.AwaitingApproval`, and `resume` continues it after the decision,
+in this process or another one with the same execution store.
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnApproval.kt#turn-approval -->
+```kotlin
+val agent = createAgent<Staff> {
+    model = chatModel
+    executionStore = InMemoryExecutionStore() // a JdbcExecutionStore to resume in another process
+    tools {
+        writeTool<HotelBooking>(
+            "book_hotel",
+            "Books the hotel.",
+            allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}" },
+            approval = requireApproval(
+                principal = { _, staff -> staff.user },
+                tenant = { _, _ -> "acme" },
+                domainVersion = { _, _ -> "rate-card@7" },
+                approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+                expiresIn = 30.minutes,
+            ),
+        ) { booking, _, key -> "booked ${booking.hotel} for ${booking.nights} nights ($key)" }
+    }
+}
+
+var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42")
+if (turn is Turn.AwaitingApproval) {
+    // Show turn.approvals to a manager; later, in any process with the same store:
+    val approval = turn.approvals.single()
+    turn = agent.resume("order-42", staff, approve(approval.approvalId, by = "manager-ann"))
+}
+val answer = (turn as Turn.Completed).result.text
+```
+
+`invoke` and `stream` refuse such a step with `KAIT-E135` before any
+of its tools runs. What pauses, what is stored and what is enforced
+where: [approval in the loop](docs/approval-in-the-loop.md).
+
 ## Structured output
 
 Ask for your data class back, validated:

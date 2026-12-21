@@ -104,6 +104,8 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   event envelopes, the ports and gated tools (`ModelPort`/`ToolPort`/
   `ExecutionGuarantees`/`asUnmanagedPort`/`ToolRestriction`/
   `Tool.admit`/`ToolAdmission`/`ManagedTool`/`buildManaged`/
+  `requireApproval`/`ToolApproval`/`Agent.start`/`resume`/`streamTurn`/
+  `Turn`/`TurnEvent`/`PendingApproval`/`approve`/`reject`/
   `externalTool`/`addAll`), the conversation/execution stores and
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
@@ -273,4 +275,4 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   client has no engine request timeout, so the invoke timeout
   governs. Override in the builder only with a reason.
 - Honest limits to tell users: alpha API (0.1.0-alpha.1 on Maven Central), no RAG/multi-agent/
-  human-in-the-loop pause and resume in the agent loop in v0.1 (asking a person inside `allow` is bounded by the run timeout; a store-backed run scope can wait with the experimental `callAfterApproval`), no structured-output HTTP endpoint.
+  human-in-the-loop pause and resume in `invoke`/`stream` (asking a person inside `allow` is bounded by the run timeout; the experimental `start`/`resume` pause a turn for a write tool declared with `requireApproval`, and a store-backed run scope can wait with the experimental `callAfterApproval`), no structured-output HTTP endpoint.

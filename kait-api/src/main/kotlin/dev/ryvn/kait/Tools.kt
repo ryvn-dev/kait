@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -5,6 +7,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
+import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -136,15 +139,23 @@ public class Tool internal constructor(
     public val parallel: Boolean = false,
     internal val guard: (suspend (JsonObject, Any?) -> KaitException?)? = null,
     internal val idempotencyKeyOf: ((JsonObject, Any?) -> String)? = null,
+    internal val approvalInputs: ((JsonObject, Any?) -> ApprovalInputs)? = null,
+    private val declaredApproval: Any? = null,
     internal val execute: suspend (JsonObject, Any?, String) -> String,
 ) {
     /** Model-facing spec derived from name, description, and parameters. */
     public val spec: ToolSpec = ToolSpec(name, description, parameters)
 
+    /** Experimental: the person's approval every call of this tool needs before it runs, or null for a tool that needs none. */
+    @ExperimentalKaitApi
+    public val approval: ToolApproval<*, *>? get() = declaredApproval as ToolApproval<*, *>?
+
     /**
      * Experimental: the tool's own allow check and declared idempotency key, as the loop gate runs them; only
      * [ToolAdmission.Admitted] can run the handler. The agent's restrictTools rules are not part of it, and a key
-     * the tool does not declare is left to the caller.
+     * the tool does not declare is left to the caller. A tool declared with an [approval] is never admitted here:
+     * once its checks pass it returns [ToolAdmission.NeedsApproval], which runs nothing until it is given an approval
+     * that permits exactly this call.
      */
     @ExperimentalKaitApi
     public suspend fun admit(arguments: JsonObject, context: Any?): ToolAdmission {
@@ -173,7 +184,67 @@ public class Tool internal constructor(
                 ),
             )
         }
-        return ToolAdmission.Admitted(arguments, declaredKey) { key -> execute(arguments, context, key) }
+        val inputsOf = approvalInputs ?: return ToolAdmission.Admitted(arguments, declaredKey) { key -> execute(arguments, context, key) }
+        val inputs = try {
+            inputsOf(arguments, context)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: ToolException) {
+            return ToolAdmission.Denied(e)
+        } catch (e: Exception) {
+            return ToolAdmission.Denied(ToolException(name, "Could not derive the approval binding: ${e.message}", e))
+        }
+        return ToolAdmission.NeedsApproval(this, context, arguments, declaredKey, inputs)
+    }
+}
+
+/** The principal, tenant and domain version a tool's approval binds one call to, derived from its input and context. */
+internal class ApprovalInputs(val principal: String, val tenant: String, val domainVersion: String)
+
+/**
+ * Experimental: how a write tool's calls are approved by a person, declared with `requireApproval(...)` and passed to
+ * `writeTool(..., approval = ...)`. Every call of such a tool runs only after an approval of exactly that call: the
+ * same run, tool call, tool, arguments, principal, tenant and domain version. Only Kait creates it.
+ */
+@ExperimentalKaitApi
+public class ToolApproval<Input, C> internal constructor(
+    /** How long a requested approval can be decided and used, from the execution store's time when it is requested. */
+    public val expiresIn: Duration,
+    /**
+     * The lease the call's start records: only the process that started the call runs its handler, and only while the
+     * lease is live. Null takes the agent's run timeout plus 30 seconds, or 10 minutes and 30 seconds without one.
+     */
+    public val lease: Duration?,
+    internal val principalOf: (Input, C) -> String,
+    internal val tenantOf: (Input, C) -> String,
+    internal val domainVersionOf: (Input, C) -> String,
+    private val approvers: suspend (ApprovalRecord, String) -> Boolean,
+) {
+    /** True when the tool's approver rule accepts [decidedBy] as the one who decides [approval]. */
+    public suspend fun accepts(approval: ApprovalRecord, decidedBy: String): Boolean = approvers(approval, decidedBy)
+
+    /** Returns a copy with [expiresIn] replaced; it must be positive. */
+    public fun withExpiresIn(expiresIn: Duration): ToolApproval<Input, C> =
+        ToolApproval(positiveExpiry(expiresIn), lease, principalOf, tenantOf, domainVersionOf, approvers)
+
+    /** Returns a copy with [lease] replaced; it must be positive or null. */
+    public fun withLease(lease: Duration?): ToolApproval<Input, C> =
+        ToolApproval(expiresIn, positiveLease(lease), principalOf, tenantOf, domainVersionOf, approvers)
+
+    override fun toString(): String = "ToolApproval(expiresIn=$expiresIn, lease=$lease)"
+}
+
+internal fun positiveExpiry(expiresIn: Duration): Duration = expiresIn.also {
+    require(it.isPositive()) {
+        "requireApproval got expiresIn $it, which is not positive, so the tool was not declared. Pass how long a " +
+            "person may take to decide and the decision stays valid, such as 30.minutes."
+    }
+}
+
+internal fun positiveLease(lease: Duration?): Duration? = lease.also {
+    require(it == null || it.isPositive()) {
+        "requireApproval got lease $it, which is not positive, so the tool was not declared. Pass a lease longer " +
+            "than the tool can run, or none to take the agent's run timeout plus a margin."
     }
 }
 
@@ -217,6 +288,57 @@ public sealed interface ToolAdmission {
             return run(idempotencyKey)
         }
     }
+
+    /**
+     * The call passed the allow check and key derivation, but its tool runs only after a person approved exactly this
+     * call, so nothing can run it yet: [admit] with that approval returns the [Admitted] that can. A runtime requests the
+     * approval with an [ApprovalBinding] of [principal], [tenant] and [domainVersion].
+     */
+    public class NeedsApproval internal constructor(
+        private val tool: Tool,
+        private val context: Any?,
+        /** Tool call arguments as a JSON object. */
+        public val arguments: JsonObject,
+        /** Idempotency key derived by the tool's key function, or null under [RepeatIsNewWrite]. */
+        public val declaredIdempotencyKey: String?,
+        private val inputs: ApprovalInputs,
+    ) : ToolAdmission {
+        /** Principal the call acts for, from the tool's approval declaration. */
+        public val principal: String get() = inputs.principal
+
+        /** Tenant the call acts in, from the tool's approval declaration. */
+        public val tenant: String get() = inputs.tenant
+
+        /** Version of the business object the call is about, from the tool's approval declaration. */
+        public val domainVersion: String get() = inputs.domainVersion
+
+        /** The tool's approval declaration: expiry, lease and approver rule. */
+        public val approval: ToolApproval<*, *> get() = tool.approval!!
+
+        /**
+         * [Admitted] when [approval] permits exactly this call at [now], the execution store's time: approved, for this
+         * tool, arguments, principal, tenant and domain version, not expired, and decided by someone the tool's approver
+         * rule accepts. Otherwise [Denied] with a [ToolDeniedException] saying which, and nothing runs. The run and tool
+         * call the approval names are the runtime's to check, and so is using one approval for one operation only.
+         */
+        public suspend fun admit(approval: ApprovalRecord, now: Instant): ToolAdmission {
+            val binding = approval.binding
+            val refusal = when {
+                approval.state != ApprovalState.Approved -> "approval '${approval.approvalId}' is ${approval.state}, not approved"
+                binding.toolName != tool.name || binding.argumentsHash != canonicalArgumentsHash(arguments) ||
+                    binding.principal != principal || binding.tenant != tenant || binding.domainVersion != domainVersion ->
+                    "approval '${approval.approvalId}' was given for another call (tool, arguments, principal, tenant " +
+                        "or domain version)"
+                !now.isBefore(approval.expiresAt) -> "approval '${approval.approvalId}' expired at ${approval.expiresAt}"
+                approval.decidedBy?.let { this.approval.accepts(approval, it) } != true ->
+                    "approval '${approval.approvalId}' was decided by '${approval.decidedBy}', whom the tool's approver " +
+                        "rule does not accept"
+                else -> null
+            }
+            if (refusal != null) return Denied(ToolDeniedException(tool.name, refusal))
+            return Admitted(arguments, declaredIdempotencyKey) { key -> tool.execute(arguments, context, key) }
+        }
+    }
 }
 
 /**
@@ -254,6 +376,7 @@ public class ManagedTool<C> internal constructor(
     public suspend fun call(arguments: JsonObject, context: C): String =
         when (val admission = tool.admit(arguments, context)) {
             is ToolAdmission.Denied -> throw admission.error
+            is ToolAdmission.NeedsApproval -> throw approvalNeeded(tool.name, "a ManagedTool call")
             is ToolAdmission.Admitted ->
                 admission.execute(
                     admission.declaredIdempotencyKey ?: "external:${tool.name}:${java.util.UUID.randomUUID()}",
@@ -362,11 +485,11 @@ public class ToolsBuilder<C> public constructor() {
     public fun buildManaged(): List<ManagedTool<C>> =
         tools.map { ManagedTool(it) }
 
-    @OptIn(ExperimentalSerializationApi::class)
     /**
      * Registers a read-only tool with schema derived from [Input]; the handler receives the input and the run context.
      * An optional [allow] check gates each call like a write's, and [retry] sets the retry policy.
      */
+    @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
@@ -377,8 +500,8 @@ public class ToolsBuilder<C> public constructor() {
         registerReadTool(name, description, serializer<Input>(), allow, retry, handler)
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     /** Registers a read-only tool with schema derived from [Input]; the handler receives only the input, with no allow check or retry. */
+    @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
@@ -389,8 +512,8 @@ public class ToolsBuilder<C> public constructor() {
         }
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     /** Registers a read-only tool with schema derived from [Input] and a [retry] policy; the handler receives only the input. */
+    @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
@@ -402,7 +525,6 @@ public class ToolsBuilder<C> public constructor() {
         }
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     /**
      * Registers a write tool; [allow] is required and denials never execute, and [idempotencyKey] is required: a
      * function deriving a stable key from the input and context, or [RepeatIsNewWrite]. The handler always receives
@@ -411,6 +533,7 @@ public class ToolsBuilder<C> public constructor() {
      * There is no handler shape without the key; write `{ input, context, _ -> }` only where the other system
      * cannot take one.
      */
+    @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> writeTool(
         name: String,
         description: String,
@@ -424,6 +547,52 @@ public class ToolsBuilder<C> public constructor() {
             name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel, handler,
         )
     }
+
+    /**
+     * Experimental: registers a write tool that runs only after a person approved exactly the call, as [approval]
+     * declares (see [requireApproval]); otherwise as the [writeTool] without it. An agent with such a tool needs an
+     * execution store (`executionStore` in `createAgent { }`), and only `start`, `resume` and `streamTurn` run it:
+     * `invoke` and `stream` fail with KAIT-E135 before any tool of the step runs, and so does a run scope's tool port,
+     * where `callAfterApproval` calls it. [allow] runs before the approval is requested and again before the call runs.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @ExperimentalKaitApi
+    public inline fun <reified Input> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        noinline idempotencyKey: (Input, C) -> String,
+        approval: ToolApproval<Input, C>,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        noinline handler: suspend (Input, C, String) -> String,
+    ) {
+        registerApprovalWriteTool(
+            name, description, serializer<Input>(), allow, idempotencyKey, approval, retry, parallel, handler,
+        )
+    }
+
+    /**
+     * Experimental: declares how a write tool's calls are approved, for `writeTool(..., approval = ...)`. Each call is
+     * bound to the [principal] it acts for, the [tenant] it acts in and the [domainVersion] of the business object it
+     * is about (a quote, an order revision), all derived from the call's input and the run context, besides its run,
+     * tool call, tool and arguments: an approval of any other binding is never used. [approvers] decides who may
+     * decide: it gets the pending approval, its binding included, and the decider's principal, and is asked when a
+     * decision is recorded through `resume` and again where the tool's handler is called. A requested approval can be
+     * decided and used for [expiresIn] from the execution store's time at the request. [lease] bounds how long the
+     * process that started the call may run it (null: the agent's run timeout plus 30 seconds). A non-positive
+     * [expiresIn] or [lease] throws IllegalArgumentException.
+     */
+    @ExperimentalKaitApi
+    public fun <Input> requireApproval(
+        principal: (Input, C) -> String,
+        tenant: (Input, C) -> String,
+        domainVersion: (Input, C) -> String,
+        approvers: suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean,
+        expiresIn: Duration,
+        lease: Duration? = null,
+    ): ToolApproval<Input, C> =
+        ToolApproval(positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers)
 
     /** Not for direct use: the public inline [readTool] overloads call it, so it stays in the binary interface. */
     @PublishedApi
@@ -476,6 +645,37 @@ public class ToolsBuilder<C> public constructor() {
         parallel: Boolean,
         handler: suspend (Input, C, String) -> String,
     ) {
+        registerWrite(name, description, serializer, allow, idempotencyKey, null, retry, parallel, handler)
+    }
+
+    /** Not for direct use: the public inline [writeTool] overload with an approval calls it, so it stays in the binary interface. */
+    @PublishedApi
+    @ExperimentalKaitApi
+    internal fun <Input> registerApprovalWriteTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: suspend (Input, C) -> ToolDecision,
+        idempotencyKey: (Input, C) -> String,
+        approval: ToolApproval<Input, C>,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        handler: suspend (Input, C, String) -> String,
+    ) {
+        registerWrite(name, description, serializer, allow, idempotencyKey, approval, retry, parallel, handler)
+    }
+
+    private fun <Input> registerWrite(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: suspend (Input, C) -> ToolDecision,
+        idempotencyKey: (Input, C) -> String,
+        approval: ToolApproval<Input, C>?,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        handler: suspend (Input, C, String) -> String,
+    ) {
         checkToolName(name)
         requireUniqueName(name)
         val keyOf = idempotencyKey.takeIf { it !== RepeatIsNewWrite }
@@ -511,6 +711,19 @@ public class ToolsBuilder<C> public constructor() {
                         derive(decodeToolInput(name, serializer, arguments), context as C)
                     }
                 },
+                approvalInputs = approval?.let { declared ->
+                    { arguments, context ->
+                        val input = decodeToolInput(name, serializer, arguments)
+                        @Suppress("UNCHECKED_CAST")
+                        val typed = context as C
+                        ApprovalInputs(
+                            declared.principalOf(input, typed),
+                            declared.tenantOf(input, typed),
+                            declared.domainVersionOf(input, typed),
+                        )
+                    }
+                },
+                declaredApproval = approval,
             ) { arguments, context, key ->
                 @Suppress("UNCHECKED_CAST")
                 handler(decodeToolInput(name, serializer, arguments), context as C, key)
@@ -636,6 +849,16 @@ public class ToolsBuilder<C> public constructor() {
 }
 
 private val toolNamePattern = Regex("^[a-zA-Z0-9_-]{1,64}$")
+
+/** KAIT-E135: tool [toolName] needs a person's approval and [path] cannot pause for one, so it did not run. */
+internal fun approvalNeeded(toolName: String, path: String): KaitConfigurationException =
+    KaitConfigurationException(
+        "KAIT-E135",
+        "Tool '$toolName' needs a person's approval (declared with requireApproval), and $path cannot pause for " +
+            "one, so it did not run. Run the turn with agent.start(message, conversationId, context, runId), which " +
+            "returns Turn.AwaitingApproval when it pauses, and continue it with agent.resume(runId, context, " +
+            "decisions); in a run scope, call the tool with callAfterApproval.",
+    )
 
 internal fun retryRepeatsWrite(name: String, input: String): KaitConfigurationException =
     KaitConfigurationException(

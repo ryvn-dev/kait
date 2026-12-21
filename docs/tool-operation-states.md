@@ -1,7 +1,8 @@
 # Tool call states
 
-Every tool call the runtime manages, from the agent loop, a run scope's
-tool port or `callAfterApproval`, moves through one internal transition
+Every tool call the runtime manages, from the agent loop (`invoke`,
+`stream`, and the experimental `start`, `resume` and `streamTurn`), a
+run scope's tool port or `callAfterApproval`, moves through one internal transition
 table in `kait-core` (`ToolOperation.kt`). The table is not API: tool
 results and `ToolFinished` events keep reporting the stable
 `ToolCallOutcome`. Denied, Rejected and Expired report `Rejected`,
@@ -73,3 +74,16 @@ Failed from Authorized comes after that write: when the lease the
 write recorded has already ended by the time it returns, the call
 throws `StepOutcomeUnknown` without calling the handler, and the
 started step is an unknown outcome for every later call.
+
+In the agent loop, a call to a tool declared with `requireApproval`
+takes the same path in a turn of `start`, `resume` or `streamTurn`: it
+is AwaitingApproval once the gate let it through, and stays there while
+the turn is paused; on resume it is Authorized and runs once, ends
+Rejected when the approval was denied, with the rejection's message as
+its result, ends Expired when the approval expired before it was used,
+and a call whose step was recorded is read back as Confirmed, Failed
+or Rejected. A turn pauses before any write of the step reaches its
+handler, so a paused step has no call in Executing. `invoke` and
+`stream` refuse such a step before any of its calls is Proposed
+(KAIT-E135), and a run scope's tool port ends the call Failed from
+Proposed with the same code.

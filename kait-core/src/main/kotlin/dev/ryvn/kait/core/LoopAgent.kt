@@ -10,8 +10,11 @@ import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.AgentSpec
 import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.AnswerRejectedException
+import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.ApprovalCall
+import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ApprovalRecord
+import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.CheckpointException
 import dev.ryvn.kait.CheckpointVersioning
@@ -42,6 +45,7 @@ import dev.ryvn.kait.ModelRefusalException
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ModelTurn
+import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunBudget
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.RunOutcome
@@ -65,56 +69,58 @@ import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
-import dev.ryvn.kait.WriteCallRecorder
-import dev.ryvn.kait.canonicalArgumentsHash
 import dev.ryvn.kait.ToolPort
 import dev.ryvn.kait.ToolRestriction
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.ToolSpec
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
+import dev.ryvn.kait.WriteCallRecorder
+import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.DisposableHandle
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
-import java.util.concurrent.atomic.AtomicInteger
 
 internal class LoopAgent<C>(
     private val spec: AgentSpec<C>,
@@ -141,6 +147,7 @@ internal class LoopAgent<C>(
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
     private val threadLocks = ThreadLocks()
+    private val executionStore: ExecutionStore? = spec.executionStore
 
     @ExperimentalKaitApi
     override fun manifest(): JsonObject = spec.manifest(middleware)
@@ -206,7 +213,7 @@ internal class LoopAgent<C>(
         message: String,
         conversationId: String?,
         context: C,
-    ): Flow<AgentEvent> = streamRun(message, conversationId, context) { java.util.UUID.randomUUID().toString() }
+    ): Flow<AgentEvent> = streamRun(message, conversationId, context, newRunId = { java.util.UUID.randomUUID().toString() })
 
     @ExperimentalKaitApi
     override fun stream(
@@ -218,7 +225,7 @@ internal class LoopAgent<C>(
         require(runId.isNotBlank()) {
             "stream needs a non-blank runId: pass a stable id for the run, such as one derived from the request's intent."
         }
-        return streamRun(message, conversationId, context) { runId }
+        return streamRun(message, conversationId, context, newRunId = { runId })
     }
 
     private fun streamRun(
@@ -226,6 +233,8 @@ internal class LoopAgent<C>(
         conversationId: String?,
         context: C,
         newRunId: () -> String,
+        turn: TurnSession? = null,
+        onResult: ((AgentResult) -> Unit)? = null,
     ): Flow<AgentEvent> = flow {
         val deadline = currentCoroutineContext()[RunDeadline]
         var held: DisposableHandle? = null
@@ -250,7 +259,9 @@ internal class LoopAgent<C>(
                             },
                             runIdOverride = streamRunId,
                             holdsDeadline = false,
+                            turn = turn,
                         )
+                        onResult?.invoke(result)
                         events.send(
                             StreamDelivery(
                                 stamper.stamp(AgentEvent.Completed(result.text, result.usage, result.finishReason)),
@@ -547,6 +558,7 @@ internal class LoopAgent<C>(
         emit: (suspend (AgentEvent) -> Unit)?,
         runIdOverride: String? = null,
         holdsDeadline: Boolean = true,
+        turn: TurnSession? = null,
     ): AgentResult {
         if (conversationId != null && checkpointer == null) {
             throw KaitConfigurationException(
@@ -562,10 +574,10 @@ internal class LoopAgent<C>(
         val body: suspend () -> AgentResult = {
             if (conversationId != null && checkpointer != null) {
                 threadLocks.withLock(conversationId) {
-                    runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout)
+                    runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, turn)
                 }
             } else {
-                runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout)
+                runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, turn)
             }
         }
         val run = LoopRun(runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls)
@@ -590,6 +602,7 @@ internal class LoopAgent<C>(
         emit: (suspend (AgentEvent) -> Unit)?,
         modelCalls: RunModelCalls,
         runTimeout: RunTimeout?,
+        session: TurnSession? = null,
     ): AgentResult {
         val messages = ArrayList<Message>()
         val tokens = (currentCoroutineContext()[KaitRun] as? LoopRun)?.tokens ?: AtomicReference(TokenTotals())
@@ -633,8 +646,41 @@ internal class LoopAgent<C>(
         var result: AgentResult? = null
         var loadedVersion: Long? = null
         var versionedStore: ConversationStore? = null
+        var paused = false
+        val resumed = session?.restored as? TurnCheckpoint.Tools
+
+        /** The turn's checkpoint at a step whose [calls] are known, with the [results] the calls already have. */
+        fun toolsCheckpoint(calls: List<ToolCall>, visible: Set<String>?, results: Map<Int, ToolResult>): TurnCheckpoint {
+            countModelCalls()
+            val totals = tokens.get()
+            return TurnCheckpoint.Tools(
+                conversationId, loadedVersion, messages.toList(),
+                discarded.map { gone -> messages.indexOfFirst { it === gone } }.filter { it >= 0 },
+                historySize, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(), calls, visible,
+                results, session?.rejections.orEmpty(),
+            )
+        }
+
+        fun appendToolResults(toolCalls: List<ToolCall>, toolResults: List<ToolResult>) {
+            completedToolCalls += toolCalls.zip(toolResults)
+                .filter { (_, result) -> result.outcome != ToolCallOutcome.Rejected }
+                .map { (call, _) -> call.name }
+            for ((call, toolResult) in toolCalls.zip(toolResults)) {
+                messages.add(
+                    Message.ToolOutput(
+                        toolCallId = toolResult.toolCallId,
+                        text = toolResult.text,
+                        isError = toolResult.isError,
+                        toolName = call.name,
+                    ),
+                )
+            }
+        }
+
         try {
-            val history = if (conversationId != null && checkpointer != null) {
+            val history = if (resumed != null) {
+                emptyList()
+            } else if (conversationId != null && checkpointer != null) {
                 when (val versioning = checkpointer.versioning) {
                     is CheckpointVersioning.CompareAndSet -> versioning.store.load(conversationId)
                         .also { loadedVersion = it.version; versionedStore = versioning.store }.messages
@@ -643,15 +689,38 @@ internal class LoopAgent<C>(
             } else {
                 emptyList()
             }
-            messages.addAll(history)
-            historySize = history.size
-            messages.add(Message.User(message))
+            if (resumed != null) {
+                messages.addAll(resumed.messages)
+                historySize = resumed.historySize
+                step = resumed.step
+                reasksUsed = resumed.reasksUsed
+                completedToolCalls += resumed.completedToolCalls
+                tokens.set(TokenTotals(resumed.inputTokens, resumed.outputTokens))
+                discarded += resumed.discarded.mapNotNull { messages.getOrNull(it) }
+                loadedVersion = resumed.conversationVersion
+                versionedStore = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store
+            } else {
+                messages.addAll(history)
+                historySize = history.size
+                messages.add(Message.User(message))
+            }
             for (mw in middleware) {
                 val before = snapshot()
                 adopt(mw.beforeAgent(before, context), before)
             }
+            if (resumed != null) {
+                val toolResults = turnTools(
+                    session!!, resumed.calls, context, emit, resumed.visibleTools, step, resumed.results,
+                ) { results -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results) }
+                if (toolResults == null) {
+                    paused = true
+                } else {
+                    appendToolResults(resumed.calls, toolResults)
+                    step++
+                }
+            }
 
-            while (true) {
+            while (!paused) {
                 if (step >= maxSteps) {
                     countModelCalls()
                     throw MaxStepsExceededException(
@@ -868,23 +937,29 @@ internal class LoopAgent<C>(
                             emit,
                         )
                     }
+                } else if (session != null) {
+                    val visible = visibleTools.get()
+                    session.save(toolsCheckpoint(toolCalls, visible, emptyMap()), RunStatus.Running)
+                    turnTools(session, toolCalls, context, emit, visible, step, emptyMap()) { results ->
+                        toolsCheckpoint(toolCalls, visible, results)
+                    }
                 } else {
+                    // Nothing of a step runs when one of its calls needs a person and this run cannot pause for one.
+                    toolCalls.firstOrNull { toolsByName[it.name]?.approval != null }?.let {
+                        throw approvalNeededError(it.name, "invoke and stream")
+                    }
                     executeTools(toolCalls, context, emit, visibleTools.get(), step)
                 }
-                completedToolCalls += toolCalls.zip(toolResults)
-                    .filter { (_, result) -> result.outcome != ToolCallOutcome.Rejected }
-                    .map { (call, _) -> call.name }
-                for ((call, toolResult) in toolCalls.zip(toolResults)) {
-                    messages.add(
-                        Message.ToolOutput(
-                            toolCallId = toolResult.toolCallId,
-                            text = toolResult.text,
-                            isError = toolResult.isError,
-                            toolName = call.name,
-                        ),
-                    )
+                if (toolResults == null) {
+                    paused = true
+                    break
                 }
+                appendToolResults(toolCalls, toolResults)
                 step++
+            }
+            if (paused) {
+                countModelCalls()
+                result = AgentResult(text = "", messages = messages.toList(), usage = usage(), finishReason = FinishReason.ToolCalls)
             }
         } catch (e: Throwable) {
             failure = e
@@ -903,7 +978,7 @@ internal class LoopAgent<C>(
                 .withUsage(usage())
                 .withRunId(run?.runId ?: "")
                 .withProviderAttempts(run?.providerAttemptCount() ?: 0)
-            if (conversationId != null && checkpointer != null) {
+            if (conversationId != null && checkpointer != null && !paused) {
                 try {
                     val store = versionedStore
                     if (store != null) {
@@ -926,6 +1001,14 @@ internal class LoopAgent<C>(
                         e,
                     )
                 }
+            }
+        }
+        if (session != null && failure == null && commitFailure == null && !paused) {
+            try {
+                session.finish()
+            } catch (e: Throwable) {
+                if (isFatal(e)) throw e
+                commitFailure = e
             }
         }
         val end: RunEnd = when {
@@ -1199,6 +1282,252 @@ internal class LoopAgent<C>(
             .withRefusal(refusal.toString().takeIf { it.isNotEmpty() })
     }
 
+    @ExperimentalKaitApi
+    override suspend fun start(message: String, conversationId: String?, context: C, runId: String): Turn {
+        val turn = startTurn(message, conversationId, runId, "start")
+        return turnOf(turn, run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+    }
+
+    @ExperimentalKaitApi
+    override fun streamTurn(message: String, conversationId: String?, context: C, runId: String): Flow<TurnEvent> = flow {
+        val turn = startTurn(message, conversationId, runId, "streamTurn")
+        var ended: Turn? = null
+        streamRun(message, conversationId, context, { runId }, turn) { result -> ended = turnOf(turn, result) }
+            .collect { event -> if (event !is AgentEvent.Completed) emit(TurnEvent.Progress(event)) }
+        emit(ended ?: throw IllegalStateException("The turn's run ended without a result."))
+    }
+
+    @ExperimentalKaitApi
+    override suspend fun resume(runId: String, context: C, vararg decisions: ApprovalDecision): Turn {
+        require(runId.isNotBlank()) { "resume needs the run id that start returned in Turn.AwaitingApproval.runId." }
+        val store = executionStore ?: throw noTurnStore("resume")
+        val stored = store.loadRun(runId) ?: throw IllegalArgumentException(
+            "No run '$runId' in this agent's execution store, so nothing was resumed. Pass the run id start was " +
+                "given, and build every agent that resumes it with the same execution store.",
+        )
+        if (stored.run.status == RunStatus.Finished) {
+            throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, actualVersion = stored.run.version)
+        }
+        val durable = DurableRunState(store, runId)
+        durable.version = stored.run.version
+        var checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
+        for (decision in decisions) {
+            val approval = stored.approvalRecord(decision.approvalId) ?: throw IllegalArgumentException(
+                "Run '$runId' has no approval '${decision.approvalId}', so no decision was recorded. Decide the " +
+                    "approvals listed in Turn.AwaitingApproval.approvals of this run.",
+            )
+            val declared = toolsByName[approval.binding.toolName]?.approval ?: throw IllegalArgumentException(
+                "Approval '${decision.approvalId}' is for tool '${approval.binding.toolName}', which this agent does " +
+                    "not declare with requireApproval, so no decision was recorded.",
+            )
+            val message = decision.message
+            if (message != null && checkpoint.rejections[decision.approvalId]?.message != message) {
+                checkpoint = TurnCheckpoint.withRejection(
+                    checkpoint, decision.approvalId, TurnCheckpoint.Rejection(decision.decidedBy, message),
+                )
+                durable.version = store.saveRun(runId, stored.run.status, TurnCheckpoint.encode(checkpoint), durable.version)
+            }
+            try {
+                store.decideApproval(runId, decision.approvalId, decision.approved, decision.decidedBy) { pending, by ->
+                    declared.accepts(pending, by)
+                }
+            } catch (e: ExecutionConflictException) {
+                // The same decision recorded before, by a resume that did not finish, is already applied.
+                val recorded = store.loadApproval(runId, decision.approvalId)
+                val same = e.reason == ExecutionConflictReason.ApprovalDecided && recorded != null &&
+                    recorded.decidedBy == decision.decidedBy &&
+                    recorded.state == if (decision.approved) ApprovalState.Approved else ApprovalState.Denied
+                if (!same) throw e
+            }
+        }
+        val turn = TurnSession(durable, checkpoint)
+        val (message, conversationId) = when (checkpoint) {
+            is TurnCheckpoint.Started -> checkpoint.message to checkpoint.conversationId
+            is TurnCheckpoint.Tools -> "" to checkpoint.conversationId
+        }
+        return turnOf(turn, run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+    }
+
+    /** Creates run [runId] in the execution store for a new turn; a run id used before is a store conflict. */
+    private suspend fun startTurn(message: String, conversationId: String?, runId: String, call: String): TurnSession {
+        require(runId.isNotBlank()) {
+            "$call needs a non-blank runId: pass a stable id for the turn, such as one derived from the request, to resume it by."
+        }
+        val store = executionStore ?: throw noTurnStore(call)
+        if (conversationId != null && checkpointer == null) {
+            throw KaitConfigurationException(
+                "KAIT-E210",
+                "conversationId '$conversationId' was passed but no checkpointer is configured, so history would " +
+                    "silently be lost. Set checkpointer = InMemoryCheckpointer() in createAgent { }, or pass " +
+                    "conversationId = null for a stateless run.",
+            )
+        }
+        val durable = DurableRunState(store, runId)
+        durable.version = store.saveRun(
+            runId, RunStatus.Running, TurnCheckpoint.encode(TurnCheckpoint.Started(message, conversationId)),
+            RunSnapshot.NO_VERSION,
+        )
+        return TurnSession(durable, null)
+    }
+
+    private fun turnOf(turn: TurnSession, result: AgentResult): Turn =
+        turn.paused?.let { Turn.AwaitingApproval(turn.durable.runId, it) } ?: Turn.Completed(result)
+
+    private fun noTurnStore(call: String): KaitConfigurationException = KaitConfigurationException(
+        "KAIT-E210",
+        "$call needs an execution store to keep a turn that pauses for a person, but this agent has none, so nothing " +
+            "ran. Set executionStore = InMemoryExecutionStore() in createAgent { } for one process, or a " +
+            "JdbcExecutionStore to resume in another.",
+    )
+
+    /**
+     * Runs the tool calls of one model step of a turn, one at a time in call order, after [known] ones, which already
+     * have a result. When a call needs a person, the step's reads run first and every approval it needs is asked for;
+     * while one is pending no write runs and the turn pauses: [checkpoint] with the results so far is saved, the
+     * pending approvals are put on [turn], and the return is null. Then every approved write runs once, a rejected or
+     * expired one gets its result, and every other write runs recorded, so a resumed turn reads its result back.
+     */
+    private suspend fun turnTools(
+        turn: TurnSession,
+        calls: List<ToolCall>,
+        context: C,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        visible: Set<String>?,
+        step: Int,
+        known: Map<Int, ToolResult>,
+        checkpoint: (Map<Int, ToolResult>) -> TurnCheckpoint,
+    ): List<ToolResult>? {
+        val results = known.mapValues { (index, result) -> result.withToolCallId(calls[index].id) }.toMutableMap()
+        val unannounced = mutableSetOf<Int>()
+        fun runsPlain(call: ToolCall): Boolean {
+            val tool = toolsByName[call.name]
+            return tool == null || call.argumentsError != null || !tool.writes
+        }
+        if (calls.any { runsPlain(it).not() && toolsByName[it.name]?.approval != null }) {
+            val pending = mutableListOf<PendingApproval>()
+            for ((index, call) in calls.withIndex()) {
+                if (index in results) continue
+                val tool = toolsByName[call.name]?.takeUnless { runsPlain(call) }
+                when {
+                    tool == null -> results[index] = executeTool(call, context, emit, visible, operationIdFor(turn.durable.runId, step, index))
+                    tool.approval != null -> when (val probed = approvalCall(turn, tool, call, context, visible, step, index, null, probe = true)) {
+                        is LoopApproval.Waiting -> pending += PendingApproval(
+                            probed.approval.approvalId, call.id, call.name, call.arguments, probed.approval.binding,
+                            probed.approval.expiresAt,
+                        )
+                        LoopApproval.Ready -> Unit
+                        is LoopApproval.Done -> {
+                            results[index] = probed.result.withToolCallId(call.id)
+                            unannounced += index
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            if (pending.isNotEmpty()) {
+                turn.save(checkpoint(results), RunStatus.Waiting)
+                turn.paused = pending
+                return null
+            }
+        }
+        val ordered = ArrayList<ToolResult>(calls.size)
+        for ((index, call) in calls.withIndex()) {
+            val earlier = results[index]
+            if (earlier != null) {
+                if (index in unannounced) announce(call, earlier, emit)
+                ordered += earlier
+                continue
+            }
+            val runId = turn.durable.runId
+            val tool = toolsByName[call.name]
+            ordered += when {
+                runsPlain(call) -> executeTool(call, context, emit, visible, operationIdFor(runId, step, index))
+                tool!!.approval != null -> when (val done = approvalCall(turn, tool, call, context, visible, step, index, emit, probe = false)) {
+                    is LoopApproval.Done -> done.result.withToolCallId(call.id)
+                    is LoopApproval.Waiting -> {
+                        // Asked again while this step ran, as when its binding changed: pause with what has run so far.
+                        results.putAll(ordered.withIndex().associate { it.index to it.value })
+                        turn.save(checkpoint(results), RunStatus.Waiting)
+                        turn.paused = listOf(
+                            PendingApproval(
+                                done.approval.approvalId, call.id, call.name, call.arguments, done.approval.binding,
+                                done.approval.expiresAt,
+                            ),
+                        )
+                        return null
+                    }
+                    LoopApproval.Ready -> throw IllegalStateException("Only a probe leaves an approval call ready.")
+                }
+                else -> {
+                    val calls = ApprovalCalls(approvalLease(timeout)) { _, _ ->
+                        throw IllegalStateException("A recorded write runs without the approval gate.")
+                    }
+                    val recorded = calls.recordedWrite(turn.durable, call, StepKey(turnStepId(step, index), 0), null) { atHandler ->
+                        executeTool(call, context, emit, visible, operationIdFor(runId, step, index), onHandler = atHandler)
+                    }
+                    recorded.withToolCallId(call.id)
+                }
+            }
+        }
+        return ordered
+    }
+
+    /** Sends the start and end of a call whose result was settled without running it in this pass, when streamed. */
+    private suspend fun announce(call: ToolCall, result: ToolResult, emit: (suspend (AgentEvent) -> Unit)?) {
+        if (emit == null) return
+        emit(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
+        emit(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
+    }
+
+    /**
+     * One call of a turn to a tool that needs a person, through the approval runtime: its binding names the turn's run,
+     * the call's step and index, the tool, its arguments and what the tool derives from them. A [probe] runs nothing.
+     */
+    private suspend fun approvalCall(
+        turn: TurnSession,
+        tool: Tool,
+        call: ToolCall,
+        context: C,
+        visible: Set<String>?,
+        step: Int,
+        index: Int,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        probe: Boolean,
+    ): LoopApproval {
+        val runId = turn.durable.runId
+        val operationId = operationIdFor(runId, step, index)
+        val admission = tool.admit(call.arguments, context) as? ToolAdmission.NeedsApproval
+            // Refused by the tool's own check: the gate answers it, and no approval is asked for.
+            ?: return LoopApproval.Done(executeTool(call, context, emit, visible, operationId))
+        val declared = admission.approval
+        val stepKey = StepKey(turnStepId(step, index), 0)
+        val binding = ApprovalBinding(
+            runId, stepKey, tool.name, canonicalArgumentsHash(call.arguments), admission.principal, admission.tenant,
+            admission.domainVersion,
+        )
+        val calls = ApprovalCalls(declared.lease ?: approvalLease(timeout)) { gatedCall, beforeRun ->
+            executeTool(gatedCall, context, emit, visible, operationId, beforeRun = beforeRun)
+        }
+        return try {
+            calls.inLoop(
+                turn.durable, call, stepKey, binding,
+                { turn.durable.store.now().plusMillis(declared.expiresIn.inWholeMilliseconds) },
+                { approval, by -> declared.accepts(approval, by) },
+                declared.lease, probe, turn.rejections,
+            )
+        } catch (e: ExecutionConflictException) {
+            if (e.reason != ExecutionConflictReason.ApprovalExpired) throw e
+            LoopApproval.Done(
+                ToolResult(
+                    call.id,
+                    "Error: tool call denied: approval '${e.approvalId}' expired before the call ran, so it did not " +
+                        "run. Ask again if it is still wanted.",
+                    isError = true,
+                ).withOutcome(ToolCallOutcome.Rejected),
+            )
+        }
+    }
+
     private suspend fun executeTools(
         calls: List<ToolCall>,
         context: C,
@@ -1279,6 +1608,7 @@ internal class LoopAgent<C>(
         recordInterrupted: Boolean = false,
         refuseUndeclaredWrite: Boolean = false,
         fromTruncatedReply: Boolean = false,
+        onHandler: (suspend (ToolCallRequest) -> Unit)? = null,
     ): ToolResult {
         if (call.argumentsError != null) {
             return toolError(
@@ -1318,6 +1648,7 @@ internal class LoopAgent<C>(
 
         var approved: GateApproval? = null
         var atHandler: (suspend () -> Unit)? = null
+        var held: HeldApproval? = null
         val handlerClosed = java.util.concurrent.atomic.AtomicBoolean(false)
         val handlerEntered = java.util.concurrent.atomic.AtomicBoolean(false)
         val executed = java.util.concurrent.atomic.AtomicReference<ToolCallOutcome?>(null)
@@ -1355,13 +1686,22 @@ internal class LoopAgent<C>(
                         "arguments in afterModel, before the gate runs.",
                 )
             }
+            // A tool that needs a person's approval is admitted only with the approval in hand, checked at the store's time.
+            val admitted = when (val given = admitWith(approval.admission, held, call.name)) {
+                is ToolAdmission.Admitted -> given
+                is ToolAdmission.Denied -> throw given.error
+                is ToolAdmission.NeedsApproval -> throw approvalNeededError(call.name, "this call")
+            }
             // An approval call records that it is executing here, after every middleware, so a middleware answer or a
             // throw before this point leaves the approval unused and no step started.
-            atHandler?.invoke()
+            atHandler?.invoke() ?: onHandler?.invoke(gate)
             if (!operation.startHandler()) throw moreThanOnce()
             if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
             val produced = try {
-                ToolResult(call.id, executeWithRetry(gate, approval.admitted) { tool.admit(approval.admitted.arguments, context) })
+                ToolResult(
+                    call.id,
+                    executeWithRetry(gate, admitted) { admitWith(tool.admit(admitted.arguments, context), held, call.name) },
+                )
             } catch (e: CancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
                 if (tool.writes) {
@@ -1447,6 +1787,9 @@ internal class LoopAgent<C>(
                 }
                 is GateApproval -> gate
             }
+            if (approval.admission is ToolAdmission.NeedsApproval && beforeRun == null) {
+                throw approvalNeededError(call.name, "a call that cannot pause, such as a run scope's tool port,")
+            }
             operation.on(if (beforeRun == null) OperationEvent.GateAllowed else OperationEvent.ApprovalNeeded)
             if (refuseUndeclaredWrite && tool.writes && approval.request.declaredIdempotencyKey == null) {
                 throw undeclaredWriteKey(call.name, operationId)
@@ -1456,6 +1799,7 @@ internal class LoopAgent<C>(
                 decided.event?.let(operation::on)
                 decided.result?.let { return finishTool(call, emit, it) }
                 atHandler = decided.atHandler
+                held = decided.held
             }
             approved = approval
             val returned = try {
@@ -1582,6 +1926,7 @@ internal class LoopAgent<C>(
                         }
                         throw again.error
                     }
+                    is ToolAdmission.NeedsApproval -> throw approvalNeededError(request.name, "a retry")
                 }
             }
         }
@@ -1592,11 +1937,13 @@ internal class LoopAgent<C>(
         tool: Tool,
         context: C,
     ): GateOutcome {
-        val admitted = when (val admission = tool.admit(request.arguments, context)) {
-            is ToolAdmission.Denied -> return GateDenial(admission.error)
-            is ToolAdmission.Admitted -> admission
+        val admitted = tool.admit(request.arguments, context)
+        val declaredKey = when (admitted) {
+            is ToolAdmission.Denied -> return GateDenial(admitted.error)
+            is ToolAdmission.Admitted -> admitted.declaredIdempotencyKey
+            is ToolAdmission.NeedsApproval -> admitted.declaredIdempotencyKey
         }
-        val gated = request.withDeclaredIdempotencyKey(admitted.declaredIdempotencyKey)
+        val gated = request.withDeclaredIdempotencyKey(declaredKey)
         for (restriction in restrictions) {
             val decision = try {
                 restriction.restrict(gated, context)
@@ -1654,10 +2001,30 @@ private class StreamDelivery(val event: AgentEvent, val taken: CompletableDeferr
 
 private sealed interface GateOutcome
 
+/** The gate let [request] through; [admission] is the tool's own, Admitted or, for a tool that needs a person, NeedsApproval. */
 private class GateApproval(
     val request: ToolCallRequest,
-    val admitted: ToolAdmission.Admitted,
+    val admission: ToolAdmission,
 ) : GateOutcome
+
+/** [admission], or for a tool that needs a person what the approval [held] admits at the store's time; KAIT-E135 without one. */
+private suspend fun admitWith(admission: ToolAdmission, held: HeldApproval?, toolName: String): ToolAdmission = when (admission) {
+    is ToolAdmission.NeedsApproval -> {
+        val given = held ?: throw approvalNeededError(toolName, "this call")
+        admission.admit(given.approval, given.now())
+    }
+    else -> admission
+}
+
+/** KAIT-E135: tool [toolName] needs a person's approval and [path] cannot pause for one, so it did not run. */
+internal fun approvalNeededError(toolName: String, path: String): KaitConfigurationException =
+    KaitConfigurationException(
+        "KAIT-E135",
+        "Tool '$toolName' needs a person's approval (declared with requireApproval), and $path cannot pause for " +
+            "one, so it did not run. Run the turn with agent.start(message, conversationId, context, runId), which " +
+            "returns Turn.AwaitingApproval when it pauses, and continue it with agent.resume(runId, context, " +
+            "decisions); in a run scope, call the tool with callAfterApproval.",
+    )
 
 private class GateDenial(
     val exception: KaitException,

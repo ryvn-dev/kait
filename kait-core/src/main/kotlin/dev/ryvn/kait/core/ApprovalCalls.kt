@@ -38,7 +38,18 @@ internal class ApprovalStep(
     val event: OperationEvent?,
     val result: ToolResult?,
     val atHandler: (suspend () -> Unit)? = null,
+    val held: HeldApproval? = null,
 )
+
+/** The approval a call runs under and the execution store's clock, for a tool that admits only with its approval in hand. */
+internal class HeldApproval(val approval: ApprovalRecord, val now: suspend () -> Instant)
+
+/** What an approval call of the agent loop came to: it may run now, it waits for a person, or it is over with [result]. */
+internal sealed interface LoopApproval {
+    object Ready : LoopApproval
+    class Waiting(val approval: ApprovalRecord) : LoopApproval
+    class Done(val result: ToolResult) : LoopApproval
+}
 
 /** The application's rule for who may decide an approval: the approval and the decider's principal. */
 internal typealias ApproverRule = suspend (ApprovalRecord, String) -> Boolean
@@ -81,35 +92,150 @@ internal class ApprovalCalls(
         val binding = ApprovalBinding(
             state.runId, step, name, canonicalArgumentsHash(arguments), principal, tenant, domainVersion,
         )
+        return when (
+            val outcome = settle(
+                state, ToolCall(callId, name, arguments), step, binding, { expiresAt }, approvers, lease,
+                probe = false, expireUsed = false, rejections = emptyMap(),
+            )
+        ) {
+            is LoopApproval.Waiting -> ApprovalCall.Waiting(outcome.approval)
+            is LoopApproval.Done -> ApprovalCall.Done(outcome.result)
+            LoopApproval.Ready -> throw IllegalStateException("An approval call that is not a probe always runs.")
+        }
+    }
+
+    /**
+     * One approval call of the agent loop, for model call [call] in step [step], whose results answer [call]'s id. A
+     * [probe] decides only: an approval that permits the call comes back [LoopApproval.Ready] and nothing runs. An
+     * approval of this binding that expired ends the call Expired instead of asking again, and a rejection's
+     * [rejections] message, by approval id, is what the model reads.
+     */
+    suspend fun inLoop(
+        state: DurableRunState,
+        call: ToolCall,
+        step: StepKey,
+        binding: ApprovalBinding,
+        expiresAt: suspend () -> Instant,
+        approvers: ApproverRule,
+        lease: Duration?,
+        probe: Boolean,
+        rejections: Map<String, TurnCheckpoint.Rejection>,
+    ): LoopApproval {
+        val stored = state.mutex.withLock { state.loadOrCreate() }
+        // A rejection message counts only for the decider who gave it.
+        val messages = rejections.filter { (id, rejection) -> stored.approvalRecord(id)?.decidedBy == rejection.by }
+            .mapValues { it.value.message }
+        return settle(state, call, step, binding, expiresAt, approvers, lease, probe, expireUsed = true, messages)
+    }
+
+    /**
+     * A write of a turn that needs no person, recorded as [step] so a resumed turn never runs it twice: a recorded
+     * result is read back for [call]'s id, a start without an end is StepRunning while its owner's lease is live and
+     * StepOutcomeUnknown after it. [run] runs the call and calls its hook where the handler is called, which records
+     * the start with this process as owner and [lease] as bound.
+     */
+    suspend fun recordedWrite(
+        state: DurableRunState,
+        call: ToolCall,
+        step: StepKey,
+        lease: Duration?,
+        run: suspend (atHandler: suspend (ToolCallRequest) -> Unit) -> ToolResult,
+    ): ToolResult {
+        val argumentsHash = canonicalArgumentsHash(call.arguments)
+        state.mutex.withLock {
+            state.loadOrCreate().stepRecord(step)?.let { record ->
+                val intent = record.intent as? JsonObject
+                fun text(key: String) = (intent?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (text("tool").let { it != null && it != call.name } ||
+                    text("argumentsHash").let { it != null && it != argumentsHash }
+                ) {
+                    throw ExecutionConflictException(state.runId, ExecutionConflictReason.ApprovalBindingMismatch, step = step)
+                }
+                return replay(state, record, call.id)
+            }
+        }
+        var started = false
+        val result = run { request ->
+            state.mutex.withLock {
+                val leaseUntil = state.store.now().plusMillis((lease ?: defaultLease).inWholeMilliseconds)
+                state.version = state.store.startStep(
+                    state.runId, step,
+                    buildJsonObject {
+                        put("v", 1)
+                        put("tool", call.name)
+                        put("argumentsHash", argumentsHash)
+                        put("idempotencyKey", request.idempotencyKey)
+                        put("owner", state.owner)
+                        put("leaseUntil", leaseUntil.toString())
+                    },
+                    state.version,
+                )
+                if (!state.store.now().isBefore(leaseUntil)) {
+                    throw ExecutionConflictException(state.runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
+                }
+            }
+            started = true
+        }
+        if (started) state.mutex.withLock { record(state, step, result) }
+        return result
+    }
+
+    private suspend fun settle(
+        state: DurableRunState,
+        call: ToolCall,
+        step: StepKey,
+        binding: ApprovalBinding,
+        expiresAt: suspend () -> Instant,
+        approvers: ApproverRule?,
+        lease: Duration?,
+        probe: Boolean,
+        expireUsed: Boolean,
+        rejections: Map<String, String>,
+    ): LoopApproval {
         state.mutex.withLock {
             val stored = state.loadOrCreate()
             stored.stepRecord(step)?.let {
                 requireBinding(state.runId, stored, it, binding)
-                return ApprovalCall.Done(replay(state, it, callId))
+                return LoopApproval.Done(replay(state, it, call.id))
             }
         }
         var decision: Decision? = null
         var started = false
-        val result = gated(ToolCall(callId, name, arguments)) { request ->
-            val decided = state.mutex.withLock { decide(state, step, callId, binding, request, expiresAt, approvers) }
+        val result = gated(call) { request ->
+            val decided = state.mutex.withLock {
+                decide(state, step, call.id, binding, request, expiresAt, approvers, expireUsed, rejections)
+            }
             decision = decided
             when (decided) {
                 is Decision.Settled -> ApprovalStep(decided.event, decided.result)
                 is Decision.Wait ->
-                    ApprovalStep(null, ToolResult(callId, "Waiting for approval '${decided.approval.approvalId}'.", isError = true))
-                is Decision.Run -> ApprovalStep(OperationEvent.ApprovalGranted, null) {
-                    state.mutex.withLock { start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease) }
-                    started = true
+                    ApprovalStep(null, ToolResult(call.id, "Waiting for approval '${decided.approval.approvalId}'.", isError = true))
+                is Decision.Run -> if (probe) {
+                    ApprovalStep(null, ToolResult(call.id, "Approved; runs when no other write of the step waits.", isError = true))
+                } else {
+                    ApprovalStep(
+                        OperationEvent.ApprovalGranted, null,
+                        atHandler = {
+                            state.mutex.withLock {
+                                start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease)
+                            }
+                            started = true
+                        },
+                        held = HeldApproval(decided.approval) { state.store.now() },
+                    )
                 }
             }
         }
         when (val decided = decision) {
-            is Decision.Wait -> return ApprovalCall.Waiting(decided.approval)
-            // Only a call whose handler was reached used the approval; a middleware answer or a throw before it did not.
-            is Decision.Run -> if (started) state.mutex.withLock { record(state, step, result) }
+            is Decision.Wait -> return LoopApproval.Waiting(decided.approval)
+            is Decision.Run -> {
+                if (probe) return LoopApproval.Ready
+                // Only a call whose handler was reached used the approval; a middleware answer or a throw before it did not.
+                if (started) state.mutex.withLock { record(state, step, result) }
+            }
             else -> Unit
         }
-        return ApprovalCall.Done(result)
+        return LoopApproval.Done(result)
     }
 
     private suspend fun decide(
@@ -118,8 +244,10 @@ internal class ApprovalCalls(
         callId: String,
         binding: ApprovalBinding,
         request: ToolCallRequest,
-        expiresAt: Instant,
+        expiresAtOf: suspend () -> Instant,
         approvers: ApproverRule?,
+        expireUsed: Boolean,
+        rejections: Map<String, String>,
     ): Decision {
         val stored = state.loadOrCreate()
         stored.stepRecord(step)?.let { record ->
@@ -130,11 +258,17 @@ internal class ApprovalCalls(
         val approval = stored.approvals.lastOrNull { it.binding.step == step }
         val now = state.store.now()
         return when {
-            approval != null && approval.state == ApprovalState.Denied -> deny(state, stored, step, callId, approval)
+            approval != null && approval.state == ApprovalState.Denied ->
+                deny(state, stored, step, callId, approval, rejections[approval.approvalId])
             approval != null && approval.permits(binding, now) && accepts(approvers, approval) -> Decision.Run(approval)
             approval != null && approval.state == ApprovalState.Pending && approval.binding == binding &&
                 now.isBefore(approval.expiresAt) -> Decision.Wait(approval)
+            expireUsed && approval != null && approval.binding == binding && !now.isBefore(approval.expiresAt) ->
+                throw ExecutionConflictException(
+                    state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
+                )
             else -> {
+                val expiresAt = expiresAtOf()
                 if (approval != null && approval.binding == binding && !now.isBefore(approval.expiresAt) &&
                     !now.isBefore(expiresAt)
                 ) {
@@ -213,9 +347,11 @@ internal class ApprovalCalls(
         step: StepKey,
         callId: String,
         approval: ApprovalRecord,
+        message: String?,
     ): Decision {
         withStatus(state, stored, RunStatus.Running)
-        val text = "Error: tool call denied: approval '${approval.approvalId}' was denied by ${approval.decidedBy}"
+        val text = "Error: tool call denied: approval '${approval.approvalId}' was denied by ${approval.decidedBy}" +
+            (message?.let { ": $it" } ?: "")
         state.version = state.store.failStep(state.runId, step, outcomeOf(ToolCallOutcome.Rejected, text), state.version)
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,

@@ -332,17 +332,19 @@ for the runtime; every other artifact has its own subpackage
   | KAIT-E132 | Durable step's recorded result is not `{"v":1,"result":...}` or does not decode with the step's serializer; not returned and the step not run again, correct the record (`KaitConfigurationException`, experimental) |
   | KAIT-E133 | Durable step's record is bound to other input than this call's `boundTo`, or has no binding (an earlier alpha's or a hand-written record); the block not run and no recorded result returned, use a new step id, version or run id for new input (`KaitConfigurationException`, experimental) |
   | KAIT-E134 | `ToolAdmission.Admitted.execute` called a second time; the handler not run again, call `Tool.admit` again to retry (`KaitConfigurationException`, experimental) |
+  | KAIT-E135 | A tool declared with `requireApproval` reached by a call that cannot pause for a person: `invoke` or `stream` (before any tool of the step runs), a run scope's tool port, `ManagedTool.call` or `asUnmanagedPort` (its result); not run, use `start` and `resume`, or `callAfterApproval` in a run scope (`KaitConfigurationException`, experimental) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry with `idempotencyKey = RepeatIsNewWrite` |
-  | KAIT-E210 | conversationId passed without a checkpointer; history would be lost |
+  | KAIT-E210 | conversationId passed without a checkpointer; history would be lost. Also `start`, `resume` or `streamTurn` of an agent without an execution store, and `callAfterApproval` or `durableStep` in a run scope without one (experimental) |
   | KAIT-E211 | External side-effecting tool registered without allow or without an idempotency key choice (`KaitConfigurationException`) |
   | KAIT-E212 | Content part the provider cannot send; refused instead of dropped (`KaitConfigurationException`) |
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
   | KAIT-E214 | Retry backoff (`initialBackoff`, `maxBackoff`) zero or negative, or `maxRetries` or `maxRetryAfter` negative; retry middleware not built (`KaitConfigurationException`) |
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
-  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, or two tools with one name (at registration or build); nothing built (`KaitConfigurationException`) |
+  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), or a tool declared with `requireApproval` and no `executionStore`; nothing built (`KaitConfigurationException`) |
   | KAIT-E217 | `createSchema()` of a JDBC store found a table without the columns this version reads and writes, or a schema marker with another version; nothing created (`KaitConfigurationException`, kait-store-jdbc, experimental) |
   | KAIT-E218 | Write tool declared with `idempotencyKey = RepeatIsNewWrite` called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, pass a key function or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
+  | KAIT-E219 | `start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them; nothing run (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

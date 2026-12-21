@@ -1,0 +1,156 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.store.jdbc
+
+import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ApprovalState
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.approve
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.reject
+import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import javax.sql.DataSource
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+/** A paused turn resumed by a fresh agent over a fresh store on the same database, as another process would. */
+abstract class JdbcTurnResumeTest {
+
+    protected abstract val dialect: JdbcDialect
+
+    protected abstract val tablePrefix: String
+
+    /** A new data source over the same database on every call, as a separate process would open. */
+    protected abstract fun newDataSource(): DataSource
+
+    protected open fun prepareStorage() {}
+
+    protected open fun disposeStorage() {}
+
+    private val clock = TurnClock(Instant.parse("2026-01-05T10:00:00Z"))
+    private val booked = CopyOnWriteArrayList<String>()
+    private val next = AtomicInteger()
+    private val script = listOf(
+        ModelResponse(
+            Message.Assistant(
+                "",
+                listOf(
+                    ToolCall("c1", "create_booking", buildJsonObject { put("hotel", "hotel-1"); put("price", 200) }),
+                    ToolCall("c2", "find_hotels", buildJsonObject { put("city", "Lisbon") }),
+                    ToolCall("c3", "create_booking", buildJsonObject { put("hotel", "hotel-2"); put("price", 300) }),
+                ),
+            ),
+            finishReason = FinishReason.ToolCalls,
+        ),
+    )
+
+    @BeforeEach
+    fun createTables(): Unit = runBlocking {
+        prepareStorage()
+        JdbcExecutionStore(newDataSource(), dialect, tablePrefix, clock).createSchema()
+    }
+
+    @AfterEach
+    fun dropTables() {
+        disposeStorage()
+    }
+
+    private fun process(): JdbcExecutionStore = JdbcExecutionStore(newDataSource(), dialect, tablePrefix, clock)
+
+    private fun model(): ChatModel = FakeModel { _ ->
+        script.getOrElse(next.getAndIncrement()) { ModelResponse(Message.Assistant("done")) }
+    }
+
+    private fun agent(store: JdbcExecutionStore): Agent<String> = createAgent<String> {
+        model = model()
+        executionStore = store
+        tools {
+            readTool<TurnSearch>("find_hotels", "Find hotels in a city") { _ -> "hotel-1, hotel-2" }
+            writeTool<TurnBooking>(
+                "create_booking",
+                "Book a hotel at the quoted price",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { request, principal -> "book:$principal:${request.hotel}" },
+                approval = requireApproval(
+                    principal = { _, principal -> principal },
+                    tenant = { _, _ -> "acme" },
+                    domainVersion = { request, _ -> "quote@${request.price}" },
+                    approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+                    expiresIn = 30.minutes,
+                ),
+            ) { request, _, _ ->
+                booked += request.hotel
+                "booked ${request.hotel}"
+            }
+        }
+    }
+
+    @Test
+    fun `a turn paused in one process is decided and finished in another, each write once`(): Unit = runBlocking {
+        val paused = assertIs<Turn.AwaitingApproval>(agent(process()).start("Book both", context = "alice", runId = "turn-1"))
+        assertEquals(listOf("c1", "c3"), paused.approvals.map { it.toolCallId })
+        assertEquals(RunStatus.Waiting, process().loadRun("turn-1")!!.run.status)
+        val (first, second) = paused.approvals.map { it.approvalId }
+
+        val refused = assertFailsWith<ExecutionConflictException> {
+            agent(process()).resume("turn-1", "alice", approve(first, by = "intern"))
+        }
+        assertEquals(ExecutionConflictReason.ApproverRefused, refused.reason)
+        val done = assertIs<Turn.Completed>(
+            agent(process()).resume(
+                "turn-1", "alice", approve(first, by = "manager-bob"), reject(second, by = "manager-bob", message = "One is enough"),
+            ),
+        )
+
+        assertEquals(listOf("hotel-1"), booked)
+        val outputs = done.result.messages.filterIsInstance<Message.ToolOutput>()
+        assertEquals(listOf("c1", "c2", "c3"), outputs.map { it.toolCallId })
+        assertEquals(listOf("booked hotel-1", "hotel-1, hotel-2"), outputs.take(2).map { it.text })
+        assertTrue("One is enough" in outputs[2].text, outputs[2].text)
+        assertEquals(ApprovalState.Denied, process().loadApproval("turn-1", second)!!.state)
+        assertEquals(RunStatus.Finished, process().loadRun("turn-1")!!.run.status)
+        val again = assertFailsWith<ExecutionConflictException> { agent(process()).resume("turn-1", "alice") }
+        assertEquals(ExecutionConflictReason.RunFinished, again.reason)
+        assertEquals(listOf("hotel-1"), booked)
+    }
+}
+
+private class TurnClock(private val now: Instant) : Clock() {
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId?): Clock = this
+
+    override fun instant(): Instant = now
+}
+
+@Serializable
+private data class TurnSearch(val city: String)
+
+@Serializable
+private data class TurnBooking(val hotel: String, val price: Int)

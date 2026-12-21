@@ -51,10 +51,10 @@
 - You need a large integration catalog (vector stores, loaders,
   chains): LangChain4j has far more today.
 - You are deep in Spring: Spring AI fits that stack better.
-- You need graph multi-agent orchestration (a non-goal before 1.0),
-  or a built-in loop that pauses for a person and resumes later
-  (planned). Today only a run scope you write can, with the
-  experimental callAfterApproval.
+- You need graph multi-agent orchestration (a non-goal before 1.0).
+  A built-in loop that pauses for a person and resumes later is
+  experimental: `start`, `resume` and `streamTurn` with a write tool
+  declared `approval = requireApproval(...)`.
 - You need a stable 1.0 API today.
 
 ## Install
@@ -192,8 +192,10 @@ suspend fun main() {
   first Deny stops the call; a throwing check denies. A denied call
   never runs, never reaches `wrapToolCall`, and the model sees
   `Error: tool call denied: <reason>`; with `throwOnToolError = true`
-  it throws `ToolDeniedException` (KAIT-E114). The built-in loop cannot
-  pause and resume; an experimental run scope can, with callAfterApproval.
+  it throws `ToolDeniedException` (KAIT-E114). To pause for a person, use
+  the experimental `writeTool(..., approval = requireApproval(...))` with
+  `agent.start`/`resume` (`invoke` and `stream` refuse such a step with
+  KAIT-E135), or callAfterApproval in a run scope.
   Observers get `onToolRejected(request, error, context)`, or
   `middleware { onToolRejected { request, error -> } }`, for gate
   rejections. Read tools use `readTool<Input>(name, description) {
@@ -356,6 +358,7 @@ roadmap.
 - docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
 - docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
 - docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
+- docs/approval-in-the-loop.md — experimental turns that pause for a person: requireApproval, start/resume/streamTurn, Turn.AwaitingApproval, approve/reject, what is stored and enforced where
 - docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
 - CHANGELOG.md — what the first release adds, by module, and its known limitations
 - DESIGN.md — positioning, principles, milestones

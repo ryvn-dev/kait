@@ -300,6 +300,9 @@ private class UnmanagedToolPort(
                 }
                 return ToolResult(id, text, isError = true).withOutcome(ToolCallOutcome.Rejected)
             }
+            is ToolAdmission.NeedsApproval ->
+                return ToolResult(id, "Error: ${approvalNeeded(tool.name, "an unmanaged tool port").message}", isError = true)
+                    .withOutcome(ToolCallOutcome.Rejected)
             is ToolAdmission.Admitted -> admission
         }
         val key = admitted.declaredIdempotencyKey ?: "${operationIdPart(runId)}:$step:$index"

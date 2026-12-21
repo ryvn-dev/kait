@@ -8,6 +8,33 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- Experimental approval in the agent loop. A write tool declared with
+  the new `writeTool(..., approval = requireApproval(principal, tenant,
+  domainVersion, approvers, expiresIn, lease))` runs only after a
+  person approved exactly that call. `Agent.start(message,
+  conversationId, context, runId)` runs a turn and returns
+  `Turn.Completed` with the result `invoke` would return, or
+  `Turn.AwaitingApproval` with every approval the model step waits
+  for: the step's reads ran, none of its writes did. `Agent.resume(runId,
+  context, decisions)` records `approve(approvalId, by)` or
+  `reject(approvalId, by, message)` through the execution store's
+  `decideApproval`, checked by the tool's approver rule, then runs each
+  approved write once in call order; a rejection's message reaches the
+  model as that call's result, an expired approval is never used, and
+  the turn goes on. `Agent.streamTurn` is the streaming form and ends
+  with the same two cases. The turn's history, the step's calls and the
+  results it already has are kept in the run's state, and every write
+  of the turn is a step record, so a fresh agent over the same store
+  resumes it and a write whose start was recorded is never run again
+  (`StepRunning` while its owner's lease is live, `StepOutcomeUnknown`
+  after it). New `AgentBuilder.executionStore` (required for such a
+  tool, KAIT-E216 otherwise), `Turn`, `TurnEvent`, `PendingApproval`,
+  `ApprovalDecision`, `ToolApproval` and `Tool.approval`. `invoke` and
+  `stream` refuse a step that calls such a tool with the new KAIT-E135
+  before any of its tools runs, and so do a run scope's tool port,
+  `ManagedTool.call` and `asUnmanagedPort`; `start`, `resume` and
+  `streamTurn` of an `Agent` subclass that does not override them throw
+  the new KAIT-E219. See docs/approval-in-the-loop.md.
 - Experimental approver rules: `ExecutionStore.decideApproval(...,
   approvers)` asks the application's rule, a function of the pending
   approval and the decider's principal, before it decides, and a
@@ -123,6 +150,11 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- Experimental `Tool.admit` no longer admits a tool declared with
+  `requireApproval`: it returns the new `ToolAdmission.NeedsApproval`,
+  which admits only with an approved, unexpired record of exactly that
+  call, decided by someone the tool's approver rule accepts. A `when`
+  over `ToolAdmission` needs the new case.
 - Experimental `ToolAdmission.Admitted.execute` runs the handler
   once: a second call throws `KaitConfigurationException` KAIT-E134
   and does not run it, so authority admitted once can no longer run

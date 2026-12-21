@@ -86,6 +86,14 @@ public class AgentBuilder<C> internal constructor() {
     /** Bound on afterAgent cleanup hooks; default 10 seconds, null disables it. */
     public var cleanupTimeout: Duration? = 10.seconds
 
+    /**
+     * Experimental: where [Agent.start] and [Agent.resume] keep a turn that pauses for a person, its approvals and the
+     * record of each write it runs; null by default. An agent with a tool declared with `requireApproval` needs one,
+     * and building it without one throws KAIT-E216.
+     */
+    @ExperimentalKaitApi
+    public var executionStore: ExecutionStore? = null
+
     @ExperimentalKaitApi
     /** Experimental and no longer read: approval expiry is checked at the execution store's time, [ExecutionStore.now]. */
     @Deprecated("Not read: approval expiry is checked at the execution store's time. Give the store the clock instead.")
@@ -144,6 +152,14 @@ public class AgentBuilder<C> internal constructor() {
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
         val duplicates = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         if (duplicates.isNotEmpty()) invalidSetting("Duplicate tool names: ${duplicates.joinToString()}.")
+        val needsPerson = tools.filter { it.approval != null }.map { it.name }
+        if (needsPerson.isNotEmpty() && executionStore == null) {
+            invalidSetting(
+                "tool ${needsPerson.joinToString { "'$it'" }} needs a person's approval but no executionStore is set, so a " +
+                    "paused turn could not be kept. Set executionStore = InMemoryExecutionStore() for one process, or " +
+                    "a JdbcExecutionStore to resume in another.",
+            )
+        }
         return AgentSpec(
             model = model,
             systemPrompt = systemPrompt,
@@ -165,6 +181,7 @@ public class AgentBuilder<C> internal constructor() {
             streamOnlyAcceptedText = streamOnlyAcceptedText,
             cleanupTimeout = cleanupTimeout,
             clock = @Suppress("DEPRECATION") clock,
+            executionStore = executionStore,
         )
     }
 
@@ -220,6 +237,9 @@ public class AgentSpec<C> internal constructor(
     /** Experimental and no longer read: approval expiry is checked at the execution store's time, [ExecutionStore.now]. */
     @Deprecated("Not read: approval expiry is checked at the execution store's time. Give the store the clock instead.")
     public val clock: Clock,
+    /** Experimental: where turns that pause for a person are kept, or null. */
+    @ExperimentalKaitApi
+    public val executionStore: ExecutionStore?,
 ) {
     /** Experimental: versioned manifest; pass the [middleware] the runtime actually runs. */
     @ExperimentalKaitApi
@@ -405,6 +425,51 @@ public abstract class Agent<C> {
         events: (suspend (AgentEvent) -> Unit)? = null,
         block: suspend KaitRunScope<C>.() -> T,
     ): T
+
+    /**
+     * Experimental: runs one turn as [invoke] does, under the stable [runId], and returns [Turn.Completed] with the
+     * result `invoke` would return, or [Turn.AwaitingApproval] when a model step calls a write tool declared with
+     * `requireApproval`. Then that step's reads run, none of its writes runs, and every approval it needs is
+     * requested and listed; [resume] continues the turn, in this process or another one with the same execution
+     * store. Needs the agent's execution store (KAIT-E210 without one); a [runId] already used throws
+     * ExecutionConflictException (KAIT-E126). The default implementation throws KAIT-E219.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun start(
+        message: String,
+        conversationId: String? = null,
+        context: C,
+        runId: String,
+    ): Turn = throw turnsNotSupported("start")
+
+    /**
+     * Experimental: continues the paused turn [runId] after recording [decisions] in the execution store, each final
+     * and checked by the tool's approver rule (ExecutionConflictException otherwise). While an approval of the paused
+     * step is still pending, nothing runs and the turn is [Turn.AwaitingApproval] again. Otherwise each approved write
+     * runs once, in call order, a rejected one returns its rejection message to the model, an expired one its
+     * expiry, and the turn goes on as [start] does. A write whose start was recorded but not its end is never run
+     * again: while its owner's lease is live the call throws ExecutionConflictException with reason `StepRunning`,
+     * after it `StepOutcomeUnknown`. The default implementation throws KAIT-E219.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun resume(
+        runId: String,
+        context: C,
+        vararg decisions: ApprovalDecision,
+    ): Turn = throw turnsNotSupported("resume")
+
+    /**
+     * Experimental: the streaming form of [start]: the run's events as [TurnEvent.Progress], then one [Turn], the last
+     * item, instead of `AgentEvent.Completed`. A write tool's handler starts only after the collector took its
+     * `ToolStarted`, as in [stream]. The default implementation throws KAIT-E219 when collected.
+     */
+    @ExperimentalKaitApi
+    public open fun streamTurn(
+        message: String,
+        conversationId: String? = null,
+        context: C,
+        runId: String,
+    ): Flow<TurnEvent> = flow { throw turnsNotSupported("streamTurn") }
 }
 
 /** Agent without typed context, for the common case. */
@@ -465,6 +530,36 @@ public class SimpleAgent internal constructor(
         events: (suspend (AgentEvent) -> Unit)?,
         block: suspend KaitRunScope<Unit>.() -> T,
     ): T = delegate.runScope(executionStore, runId, context, events, block)
+
+    /** Experimental: runs one turn that can pause for a person; see [Agent.start]. */
+    @ExperimentalKaitApi
+    override suspend fun start(message: String, conversationId: String?, context: Unit, runId: String): Turn =
+        delegate.start(message, conversationId, context, runId)
+
+    /** Experimental: continues a paused turn; see [Agent.resume]. */
+    @ExperimentalKaitApi
+    override suspend fun resume(runId: String, context: Unit, vararg decisions: ApprovalDecision): Turn =
+        delegate.resume(runId, context, *decisions)
+
+    /** Experimental: the streaming form of [start]; see [Agent.streamTurn]. */
+    @ExperimentalKaitApi
+    override fun streamTurn(message: String, conversationId: String?, context: Unit, runId: String): Flow<TurnEvent> =
+        delegate.streamTurn(message, conversationId, context, runId)
+
+    /** Experimental: runs one turn that can pause for a person; see [Agent.start]. */
+    @ExperimentalKaitApi
+    public suspend fun start(message: String, conversationId: String? = null, runId: String): Turn =
+        start(message, conversationId, Unit, runId)
+
+    /** Experimental: continues a paused turn after recording [decisions]; see [Agent.resume]. */
+    @ExperimentalKaitApi
+    public suspend fun resume(runId: String, vararg decisions: ApprovalDecision): Turn =
+        resume(runId, Unit, *decisions)
+
+    /** Experimental: the streaming form of [start]; see [Agent.streamTurn]. */
+    @ExperimentalKaitApi
+    public fun streamTurn(message: String, conversationId: String? = null, runId: String): Flow<TurnEvent> =
+        streamTurn(message, conversationId, Unit, runId)
 
     /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =

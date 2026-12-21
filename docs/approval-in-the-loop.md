@@ -1,0 +1,188 @@
+# Approval in the agent loop (experimental)
+
+A write tool can require a person's approval of each call before it
+runs. The agent loop then pauses the turn, keeps it in the execution
+store, and continues it when the approval is decided, in the same
+process or another one. Everything on this page is experimental
+(`@ExperimentalKaitApi`, opt-in); see
+[API stability](../README.md#api-stability). For approval inside your
+own code, without the agent loop, see `callAfterApproval` in
+[stores](stores.md).
+
+## Declaring a tool that needs a person
+
+Pass `approval = requireApproval(...)` to the `writeTool` overload
+that takes one, and give the agent an `executionStore`:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnApproval.kt#turn-approval -->
+```kotlin
+val agent = createAgent<Staff> {
+    model = chatModel
+    executionStore = InMemoryExecutionStore() // a JdbcExecutionStore to resume in another process
+    tools {
+        writeTool<HotelBooking>(
+            "book_hotel",
+            "Books the hotel.",
+            allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}" },
+            approval = requireApproval(
+                principal = { _, staff -> staff.user },
+                tenant = { _, _ -> "acme" },
+                domainVersion = { _, _ -> "rate-card@7" },
+                approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+                expiresIn = 30.minutes,
+            ),
+        ) { booking, _, key -> "booked ${booking.hotel} for ${booking.nights} nights ($key)" }
+    }
+}
+
+var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42")
+if (turn is Turn.AwaitingApproval) {
+    // Show turn.approvals to a manager; later, in any process with the same store:
+    val approval = turn.approvals.single()
+    turn = agent.resume("order-42", staff, approve(approval.approvalId, by = "manager-ann"))
+}
+val answer = (turn as Turn.Completed).result.text
+```
+
+`requireApproval` takes, from the call's input and the run context:
+`principal`, on whose behalf the call acts; `tenant`; and
+`domainVersion`, the version of the business object the person
+approves (a quote, an order revision). An approval is bound to these
+three and to the run, the model step and index of the call, the tool
+and the canonical hash of its arguments; an approval of any other
+binding is never used. `approvers` decides who may decide: it gets
+the pending approval and the decider's principal. `expiresIn` is how
+long a requested approval can be decided and used, from the execution
+store's time when it is requested. `lease`, optional, bounds how long
+the process that started the call may run it; without it the agent's
+run timeout plus 30 seconds, or 10 minutes and 30 seconds.
+
+Building an agent with such a tool and no `executionStore` throws
+KAIT-E216.
+
+## What pauses
+
+`agent.start(message, conversationId, context, runId)` runs the turn
+as `invoke` does and returns `Turn.Completed` with the result `invoke`
+would return. When a model step calls a tool that needs a person, the
+step's tool calls are handled in call order:
+
+- read tools run;
+- each call that needs a person goes through its `allow` check and
+  `restrictTools`; one they deny gets the denial as its result, as in
+  `invoke`, and no approval is requested;
+- for every other one an approval is requested, or an earlier one of
+  the same binding is found;
+- no write of the step runs while any approval of the step is pending,
+  including writes that need no person.
+
+If an approval is pending, `start` returns `Turn.AwaitingApproval`
+with the run id and every pending approval of the step, in call order:
+its id, tool call id, tool name, arguments, binding and expiry.
+
+`streamTurn(message, conversationId, context, runId)` is the
+streaming form: the run's events as `TurnEvent.Progress`, then the
+`Turn`, the last item, instead of `AgentEvent.Completed`. As in
+`stream`, a write's handler starts only after the collector took its
+`ToolStarted`.
+
+`invoke` and `stream` never pause: a step that calls a tool needing a
+person fails with KAIT-E135, whose message names `start`, before any
+tool of that step runs, and nothing is saved to the conversation. A
+run scope's tool port fails the same way; there, use
+`callAfterApproval`.
+
+## How to decide and resume
+
+`agent.resume(runId, context, decisions)` records each decision through
+the execution store's `decideApproval`, then continues the turn:
+
+- `approve(approvalId, by)` approves; `reject(approvalId, by, message)`
+  rejects, and `message` reaches the model as that call's result.
+- A decision is checked against the tool's `approvers` rule in the
+  store; a decider it refuses gets `ExecutionConflictException`
+  (KAIT-E126) with reason `ApproverRefused` and the approval stays
+  pending. Deciding an approval that was decided before fails with
+  `ApprovalDecided`, unless it is the same decision by the same
+  person, which counts as already applied; deciding after expiry fails
+  with `ApprovalExpired`.
+- While an approval of the paused step is still pending, nothing runs
+  and `resume` returns `Turn.AwaitingApproval` again with the ones
+  still pending.
+- Otherwise each approved write runs once, in call order; a rejected
+  one returns its rejection; one whose approval expired returns that
+  it expired and does not run; writes that need no person run; and the
+  turn goes on with the next model step. Tool results are placed in
+  history in call order.
+- An approval by someone the rule no longer accepts is not used, and a
+  new approval is requested.
+
+`resume` with no decision continues a turn whose approvals were decided
+directly with `ExecutionStore.decideApproval`, or one whose process
+stopped. A run that finished fails with `RunFinished`.
+
+## What is stored
+
+The turn's run is kept in the agent's execution store under the run
+id: `start` creates it (a run id used before fails with
+`ExecutionConflictException`), and the run's opaque state holds the
+turn's checkpoint, format 1:
+
+- before the first step that calls tools, the message and conversation
+  id;
+- from the moment a step's tool calls are known, the history up to
+  that step (including a rejected answer and its `reask` feedback, which
+  stay out of saved history), the step's calls, the results of the
+  calls that already have one (the reads, the denied calls), the step
+  number, usage and the conversation version it was loaded at;
+- the message of each rejection given through `resume`, with who gave
+  it.
+
+Each call's approval is an approval record of the run, and each write
+of the turn is a step record, `tool-call:<step>:<index>` version 0,
+whose intent holds the tool, the arguments hash, the idempotency key,
+the approval id for a call that needed one, the owner process and the
+lease. The run is `Waiting` while paused and `Finished` once the answer
+was returned and the conversation saved. The conversation is saved
+only when the turn completes, as `invoke` saves it.
+
+## What is enforced where
+
+| Rule | Where |
+|---|---|
+| An approval is used, and the call recorded as executing with the owner and lease, only where the tool's handler is called, after every `wrapToolCall` middleware | the innermost tool handler |
+| The approver rule | at `decideApproval` (through `resume`) and again where the handler is called |
+| Expiry | on the execution store's time, at the decision and where the handler is called |
+| A recorded result is returned only under a matching binding | where a call's step record is read |
+| A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after | where a call's step record is read; never retried automatically |
+| Of two resumers, at most one starts a call | the store's version check on the step start |
+| A tool that needs a person is admitted only with an approval of exactly that call | `Tool.admit` returns `ToolAdmission.NeedsApproval`, which admits only with an approved, unexpired record of its binding decided by someone its rule accepts |
+
+Every call's state moves through the runtime's transition table
+([tool call states](tool-operation-states.md)); a paused call is
+`AwaitingApproval`, and a call rejected or expired ends `Rejected` or
+`Expired`.
+
+## Hooks
+
+Each call of `start` and `resume` is one run for the middleware hooks:
+`beforeAgent` runs at its start, on a resume with the history restored,
+and `afterAgent` at its end. A call that pauses ends with
+`RunEnd.Completed` whose result has empty text and
+`finishReason = ToolCalls`; that result is not returned by `start` or
+`resume`, which return `Turn.AwaitingApproval`.
+
+## What is not supported
+
+- An approval authorises one operation once. A decision that applies
+  to later calls ("always allow") is not supported.
+- The approver cannot edit the arguments; to change them, reject with
+  a message, and the model can call the tool again, which needs a new
+  approval.
+- A turn runs a step's tool calls one at a time, in call order;
+  `maxParallelTools` and parallel writes apply to `invoke` and `stream`
+  only.
+- There is no streaming form of `resume`, and no structured-output
+  form of `start`.
+- More in [limitations](limitations.md).
