@@ -461,7 +461,8 @@ every other artifact has its own subpackage
   and PostgreSQL stores for conversations and execution state
   (kait-store-jdbc, not yet on Maven Central), and an MCP tool bridge
   (kait-mcp, unpublished).
-- v0.2: Anthropic and Gemini providers; PII-redaction middleware.
+- Planned, not in 0.2.0-alpha.1: Anthropic and Gemini providers;
+  PII-redaction middleware.
 - v0.3: minimal RAG — embeddings, chunking, vector store interface
   (in-memory and pgvector implementations).
 - Later, if demand shows: Spring Boot starter, KMP targets.
