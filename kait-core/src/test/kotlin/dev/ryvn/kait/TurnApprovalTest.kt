@@ -164,7 +164,7 @@ class TurnApprovalTest {
         assertEquals(RunStatus.Waiting, store.loadRun("r1")!!.run.status)
 
         val done = assertIs<Turn.Completed>(
-            desk.agent(script.model(), store).resume("r1", alice, approve(pending.approvalId, by = "manager-bob")),
+            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(pending.approvalId, by = "manager-bob")),
         )
 
         assertEquals("done", done.result.text)
@@ -187,7 +187,7 @@ class TurnApprovalTest {
 
         val done = assertIs<Turn.Completed>(
             desk.agent(script.model(), store).resume(
-                "r1", alice, reject(paused.approvals.single().approvalId, by = "manager-bob", message = "Too expensive"),
+                "r1", alice, ApprovalDecision.reject(paused.approvals.single().approvalId, by = "manager-bob", message = "Too expensive"),
             ),
         )
 
@@ -207,7 +207,7 @@ class TurnApprovalTest {
         clock.set(at("10:30"))
 
         val late = assertFailsWith<ExecutionConflictException> {
-            desk.agent(script.model(), store).resume("r1", alice, approve(paused.approvals.single().approvalId, by = "manager-bob"))
+            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob"))
         }
         val done = assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice))
 
@@ -238,7 +238,7 @@ class TurnApprovalTest {
         val id = paused.approvals.single().approvalId
 
         val refused = assertFailsWith<ExecutionConflictException> {
-            desk.agent(script.model(), store).resume("r1", alice, approve(id, by = "intern"))
+            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(id, by = "intern"))
         }
         assertEquals(ExecutionConflictReason.ApproverRefused, refused.reason)
         assertEquals(ApprovalState.Pending, store.loadApproval("r1", id)!!.state)
@@ -246,7 +246,7 @@ class TurnApprovalTest {
 
         val stillPaused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).resume("r1", alice))
         assertEquals(listOf(id), stillPaused.approvals.map { it.approvalId })
-        assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, approve(id, by = "manager-bob")))
+        assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(id, by = "manager-bob")))
         assertEquals(listOf("book hotel-1"), desk.ops)
     }
 
@@ -269,7 +269,7 @@ class TurnApprovalTest {
         val first = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
 
         val second = assertIs<Turn.AwaitingApproval>(
-            desk.agent(script.model(), store).resume("r1", alice, approve(first.approvals.single().approvalId, by = "manager-bob")),
+            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(first.approvals.single().approvalId, by = "manager-bob")),
         )
 
         val pending = second.approvals.single()
@@ -277,7 +277,7 @@ class TurnApprovalTest {
         assertEquals("c1", pending.toolCallId)
         assertEquals(bookingArguments("hotel-1", 300), pending.arguments)
         assertEquals(listOf("book hotel-1"), desk.ops)
-        assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, approve(pending.approvalId, by = "manager-bob")))
+        assertIs<Turn.Completed>(desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(pending.approvalId, by = "manager-bob")))
         assertEquals(listOf("book:alice:hotel-1:200", "book:alice:hotel-1:300"), desk.keys)
     }
 
@@ -291,13 +291,13 @@ class TurnApprovalTest {
 
         val (one, four) = paused.approvals.map { it.approvalId }
         val half = assertIs<Turn.AwaitingApproval>(
-            desk.agent(script.model(), store).resume("r1", alice, approve(one, by = "manager-bob")),
+            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(one, by = "manager-bob")),
         )
         assertEquals(listOf(four), half.approvals.map { it.approvalId })
         assertEquals(listOf("search"), desk.ops)
 
         val done = assertIs<Turn.Completed>(
-            desk.agent(script.model(), store).resume("r1", alice, reject(four, by = "manager-bob", message = "One is enough")),
+            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.reject(four, by = "manager-bob", message = "One is enough")),
         )
 
         assertEquals(listOf("search", "book hotel-1", "note late arrival"), desk.ops)
@@ -360,7 +360,7 @@ class TurnApprovalTest {
         val paused = assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1"))
 
         val done = assertIs<Turn.Completed>(
-            desk.agent(script.model(), store).resume("r1", alice, approve(paused.approvals.single().approvalId, by = "manager-bob")),
+            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob")),
         )
 
         assertEquals(listOf("search", "book hotel-1"), desk.ops)
@@ -436,7 +436,7 @@ class TurnApprovalTest {
         assertEquals(listOf("search"), desk.ops)
 
         val done = assertIs<Turn.Completed>(
-            desk.agent(script.model(), store).resume("r1", alice, approve(paused.approvals.single().approvalId, by = "manager-bob")),
+            desk.agent(script.model(), store).resume("r1", alice, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob")),
         )
         assertEquals("done", done.result.text)
         val completed = desk.agent(TurnScript().model(), store).streamTurn("Hello", context = alice, runId = "r2").toList()

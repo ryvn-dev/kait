@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExecutionConflictException
@@ -15,9 +16,7 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
-import dev.ryvn.kait.approve
 import dev.ryvn.kait.core.createAgent
-import dev.ryvn.kait.reject
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
@@ -119,12 +118,12 @@ abstract class JdbcTurnResumeTest {
         val (first, second) = paused.approvals.map { it.approvalId }
 
         val refused = assertFailsWith<ExecutionConflictException> {
-            agent(process()).resume("turn-1", "alice", approve(first, by = "intern"))
+            agent(process()).resume("turn-1", "alice", ApprovalDecision.approve(first, by = "intern"))
         }
         assertEquals(ExecutionConflictReason.ApproverRefused, refused.reason)
         val done = assertIs<Turn.Completed>(
             agent(process()).resume(
-                "turn-1", "alice", approve(first, by = "manager-bob"), reject(second, by = "manager-bob", message = "One is enough"),
+                "turn-1", "alice", ApprovalDecision.approve(first, by = "manager-bob"), ApprovalDecision.reject(second, by = "manager-bob", message = "One is enough"),
             ),
         )
 

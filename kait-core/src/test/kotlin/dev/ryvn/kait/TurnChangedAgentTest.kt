@@ -52,7 +52,7 @@ class TurnChangedAgentTest {
         val id = pausedBooking(script)
 
         val undeclared = assertFailsWith<KaitConfigurationException> {
-            desk.agent(script.model(), store, booking = BookingTool.Plain).resume("r1", alice, approve(id, by = "manager-bob"))
+            desk.agent(script.model(), store, booking = BookingTool.Plain).resume("r1", alice, ApprovalDecision.approve(id, by = "manager-bob"))
         }
 
         assertEquals("KAIT-E221", undeclared.code)

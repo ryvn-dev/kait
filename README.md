@@ -557,7 +557,7 @@ var turn = agent.start("Book the Grand for two nights", context = staff, runId =
 if (turn is Turn.AwaitingApproval) {
     // Show turn.approvals to a manager; later, in any process with the same store:
     val approval = turn.approvals.single()
-    turn = agent.resume("order-42", staff, approve(approval.approvalId, by = "manager-ann"))
+    turn = agent.resume("order-42", staff, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
 }
 val answer = (turn as Turn.Completed).result.text
 ```

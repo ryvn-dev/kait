@@ -6,13 +6,13 @@ import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 
 /**
- * Experimental: what one item of [Agent.streamTurn] is: a [Progress] event of the run, or the [Turn] that ends the
- * flow, the last item.
+ * Experimental: what one item of [Agent.streamTurn] and [Agent.streamResume] is: a [Progress] event of the run, or the
+ * [Turn] that ends the flow, the last item. Only an agent runtime creates them.
  */
 @ExperimentalKaitApi
 public sealed interface TurnEvent {
     /** One event of the run while it goes on: tokens and tool events, as [Agent.stream] sends them, but no `Completed`. */
-    public class Progress(
+    public class Progress internal constructor(
         /** The run's event. */
         public val event: AgentEvent,
     ) : TurnEvent {
@@ -26,7 +26,8 @@ public sealed interface TurnEvent {
 
 /**
  * Experimental: how a call of [Agent.start] or [Agent.resume] ended: the turn [Completed] with the result `invoke` would
- * return, or it is [AwaitingApproval] of a person, with nothing written by the paused step yet.
+ * return, or it is [AwaitingApproval] of a person, with nothing written by the paused step yet. Only an agent runtime
+ * creates them.
  */
 @ExperimentalKaitApi
 public sealed class Turn : TurnEvent {
@@ -34,7 +35,7 @@ public sealed class Turn : TurnEvent {
     public abstract val runId: String
 
     /** The turn ended with [result], which is what `invoke` returns; the history was saved as `invoke` saves it. */
-    public class Completed(
+    public class Completed internal constructor(
         /** The result `invoke` would return. */
         public val result: AgentResult,
     ) : Turn() {
@@ -49,14 +50,20 @@ public sealed class Turn : TurnEvent {
 
     /**
      * The turn paused at a model step whose write tools need a person: [approvals] lists every approval that step
-     * waits for, in call order. Decide each with `resume(runId, approve(...))` or `reject(...)`; the step's reads have
-     * run, and none of its writes has.
+     * waits for, in call order. Decide each with `resume(runId, ..., ApprovalDecision.approve(...))` or
+     * [ApprovalDecision.reject]; the step's reads have run, and none of its writes has.
      */
-    public class AwaitingApproval(
+    public class AwaitingApproval internal constructor(
         override val runId: String,
         /** Every approval the paused step waits for, in the order of the model's tool calls. */
         public val approvals: List<PendingApproval>,
     ) : Turn() {
+        /** Returns a copy with [runId] replaced. */
+        public fun withRunId(runId: String): AwaitingApproval = AwaitingApproval(runId, approvals)
+
+        /** Returns a copy with [approvals] replaced. */
+        public fun withApprovals(approvals: List<PendingApproval>): AwaitingApproval = AwaitingApproval(runId, approvals)
+
         override fun equals(other: Any?): Boolean =
             other is AwaitingApproval && runId == other.runId && approvals == other.approvals
 
@@ -66,10 +73,13 @@ public sealed class Turn : TurnEvent {
     }
 }
 
-/** Experimental: one tool call a paused turn waits for a person to approve or reject; see [Turn.AwaitingApproval]. */
+/**
+ * Experimental: one tool call a paused turn waits for a person to approve or reject; see [Turn.AwaitingApproval]. Only
+ * an agent runtime creates it.
+ */
 @ExperimentalKaitApi
-public class PendingApproval(
-    /** The approval's id, for [approve] and [reject]. */
+public class PendingApproval internal constructor(
+    /** The approval's id, for [ApprovalDecision.approve] and [ApprovalDecision.reject]. */
     public val approvalId: String,
     /** Id of the model's tool call it is for. */
     public val toolCallId: String,
@@ -121,6 +131,8 @@ public class PendingApproval(
 /**
  * Experimental: a person's decision on one approval, made with [approve] or [reject] and passed to [Agent.resume],
  * which records it in the execution store. A decision is final: an approval decided once cannot be decided again.
+ * Kait does not authenticate anyone: [decidedBy] must come from the application's authenticated context, never from a
+ * request body.
  */
 @ExperimentalKaitApi
 public class ApprovalDecision internal constructor(
@@ -141,30 +153,34 @@ public class ApprovalDecision internal constructor(
 
     override fun toString(): String =
         "ApprovalDecision(approvalId=$approvalId, approved=$approved, decidedBy=$decidedBy, message=$message)"
-}
 
-/**
- * Experimental: approves [approvalId] as [by], for [Agent.resume]. The approval then allows its one call once: the
- * call it is bound to, while it has not expired, and only if the tool's approver rule accepts [by]. A blank id or
- * principal throws IllegalArgumentException.
- */
-@ExperimentalKaitApi
-public fun approve(approvalId: String, by: String): ApprovalDecision {
-    requireDecider(approvalId, by)
-    return ApprovalDecision(approvalId, approved = true, decidedBy = by, message = null)
-}
+    /** Experimental: makes the decisions [Agent.resume] records. */
+    public companion object {
+        /**
+         * Experimental: approves [approvalId] as [by], for [Agent.resume]. The approval then allows its one call one
+         * start, while it has not expired, and only if the tool's approver rule accepts [by]; the attempts of that
+         * start follow the tool's retry policy. A blank id or principal throws IllegalArgumentException.
+         */
+        @ExperimentalKaitApi
+        public fun approve(approvalId: String, by: String): ApprovalDecision {
+            requireDecider(approvalId, by)
+            return ApprovalDecision(approvalId, approved = true, decidedBy = by, message = null)
+        }
 
-/**
- * Experimental: rejects [approvalId] as [by], for [Agent.resume]. The call never runs; [message] reaches the model as
- * the call's result, and the turn goes on. A blank id, principal or message throws IllegalArgumentException.
- */
-@ExperimentalKaitApi
-public fun reject(approvalId: String, by: String, message: String): ApprovalDecision {
-    requireDecider(approvalId, by)
-    require(message.isNotBlank()) {
-        "reject needs a message the model can act on, such as \"Too expensive; look for a cheaper hotel.\""
+        /**
+         * Experimental: rejects [approvalId] as [by], for [Agent.resume]. The call never runs; the model reads, as the
+         * call's result, that [by] denied it, followed by [message], and the turn goes on. A blank id, principal or
+         * message throws IllegalArgumentException.
+         */
+        @ExperimentalKaitApi
+        public fun reject(approvalId: String, by: String, message: String): ApprovalDecision {
+            requireDecider(approvalId, by)
+            require(message.isNotBlank()) {
+                "reject needs a message the model can act on, such as \"Too expensive; look for a cheaper hotel.\""
+            }
+            return ApprovalDecision(approvalId, approved = false, decidedBy = by, message = message)
+        }
     }
-    return ApprovalDecision(approvalId, approved = false, decidedBy = by, message = message)
 }
 
 private fun requireDecider(approvalId: String, by: String) {
@@ -177,5 +193,5 @@ internal fun turnsNotSupported(what: String): KaitConfigurationException =
     KaitConfigurationException(
         "KAIT-E219",
         "This agent's runtime does not support $what, so nothing ran. Build the agent with the built-in runtime " +
-            "(createAgent { } from kait-core), or override start, resume and streamTurn in the Agent subclass.",
+            "(createAgent { } from kait-core), or override start, resume, streamTurn and streamResume in the Agent subclass.",
     )

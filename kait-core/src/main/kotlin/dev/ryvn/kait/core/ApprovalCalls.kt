@@ -44,6 +44,11 @@ internal class ApprovalStep(
 /** The approval a call runs under and the execution store's clock, for a tool that admits only with its approval in hand. */
 internal class HeldApproval(val approval: ApprovalRecord, val now: suspend () -> Instant)
 
+/** What the model reads, and the stream sends, for a call whose approval [approvalId] expired before the call ran. */
+internal fun approvalExpiredText(approvalId: String?): String =
+    "Error: tool call denied: approval '$approvalId' expired before the call ran, so it did not run. Ask again if it " +
+        "is still wanted."
+
 /**
  * What an approval call of the agent loop came to: an approval of [Ready.binding] permits it now, it waits for a
  * person, or it is over with [Done.result].

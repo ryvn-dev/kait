@@ -16,13 +16,17 @@ pre-release: the API may change in any 0.x version.
   `Turn.Completed` with the result `invoke` would return, or
   `Turn.AwaitingApproval` with every approval the model step waits
   for: the step's reads ran, none of its writes did. `Agent.resume(runId,
-  context, decisions)` records `approve(approvalId, by)` or
-  `reject(approvalId, by, message)` through the execution store's
+  context, decisions)` records `ApprovalDecision.approve(approvalId,
+  by)` or `ApprovalDecision.reject(approvalId, by, message)` through
+  the execution store's
   `decideApproval`, checked by the tool's approver rule, then runs each
   approved write once in call order; a rejection's message reaches the
   model as that call's result, an expired approval is never used, and
-  the turn goes on. `Agent.streamTurn` is the streaming form and ends
-  with the same two cases. The turn's history, the step's calls and the
+  the turn goes on. `Agent.streamTurn` and `Agent.streamResume` are the
+  streaming forms and end with the same two cases; only the runtime
+  creates a `Turn`, `TurnEvent.Progress` or `PendingApproval`, and an
+  approval that expires before its call runs reads `Rejected` on the
+  stream and in the history alike. The turn's history, the step's calls and the
   results it already has are kept in the run's state, and every write
   of the turn is a step record, so a fresh agent over the same store
   resumes it and a write whose start was recorded is never run again

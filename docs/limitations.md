@@ -138,8 +138,8 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `callAfterApproval` would have held (`TurnApprovalTest`).
 - A turn that pauses for a person (experimental `start`, `resume`,
   `streamTurn`; see [approval in the loop](approval-in-the-loop.md))
-  runs a step's tool calls one at a time; there is no streaming form
-  of `resume` and no structured-output form of `start`. An approval
+  runs a step's tool calls one at a time; there is no
+  structured-output form of `start`. An approval
   authorises its one call once: there is no "always allow" decision,
   and the approver cannot edit the arguments. A turn is marked
   finished in the execution store after its conversation is saved;

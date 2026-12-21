@@ -2,11 +2,11 @@
 
 package dev.ryvn.kait.docs.readme.approval
 
+import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
-import dev.ryvn.kait.approve
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import kotlinx.serialization.Serializable
@@ -43,7 +43,7 @@ suspend fun bookAfterApproval(chatModel: ChatModel, staff: Staff): String {
     if (turn is Turn.AwaitingApproval) {
         // Show turn.approvals to a manager; later, in any process with the same store:
         val approval = turn.approvals.single()
-        turn = agent.resume("order-42", staff, approve(approval.approvalId, by = "manager-ann"))
+        turn = agent.resume("order-42", staff, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
     }
     val answer = (turn as Turn.Completed).result.text
     // endregion

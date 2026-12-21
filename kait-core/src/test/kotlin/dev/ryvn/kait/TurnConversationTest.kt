@@ -26,7 +26,7 @@ class TurnConversationTest {
         desk.agent(TurnScript().model(), store, checkpointer = history).invoke("Another question", "t1", alice)
 
         assertFailsWith<ConversationVersionConflictException> {
-            desk.agent(script.model(), store, checkpointer = history).resume("r1", alice, approve(id, by = "manager-bob"))
+            desk.agent(script.model(), store, checkpointer = history).resume("r1", alice, ApprovalDecision.approve(id, by = "manager-bob"))
         }
 
         assertEquals(emptyList(), desk.ops)
@@ -42,7 +42,7 @@ class TurnConversationTest {
 
         val changed = assertFailsWith<KaitConfigurationException> {
             desk.agent(script.model(), store, checkpointer = LastWriterWinsHistory())
-                .resume("r1", alice, approve(id, by = "manager-bob"))
+                .resume("r1", alice, ApprovalDecision.approve(id, by = "manager-bob"))
         }
 
         assertEquals("KAIT-E221", changed.code)

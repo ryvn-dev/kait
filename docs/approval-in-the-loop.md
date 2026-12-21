@@ -40,7 +40,7 @@ var turn = agent.start("Book the Grand for two nights", context = staff, runId =
 if (turn is Turn.AwaitingApproval) {
     // Show turn.approvals to a manager; later, in any process with the same store:
     val approval = turn.approvals.single()
-    turn = agent.resume("order-42", staff, approve(approval.approvalId, by = "manager-ann"))
+    turn = agent.resume("order-42", staff, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
 }
 val answer = (turn as Turn.Completed).result.text
 ```
@@ -108,8 +108,14 @@ run scope's tool port fails the same way; there, use
 `agent.resume(runId, context, decisions)` records each decision through
 the execution store's `decideApproval`, then continues the turn:
 
-- `approve(approvalId, by)` approves; `reject(approvalId, by, message)`
-  rejects, and `message` reaches the model as that call's result.
+- `ApprovalDecision.approve(approvalId, by)` approves;
+  `ApprovalDecision.reject(approvalId, by, message)` rejects, and the
+  model reads, as that call's result, that `by` denied it, followed by
+  `message`.
+- `agent.streamResume(runId, context, decisions)` is the streaming
+  form: it records the decisions when collected, then sends the
+  resumed run's events as `TurnEvent.Progress` and ends with the
+  `Turn`. Collect it once; collecting it again resumes again.
 - The decisions of one call are checked together before any is
   recorded: against the tool's `approvers` rule (a decider it refuses
   gets `ExecutionConflictException`, KAIT-E126, with reason

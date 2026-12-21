@@ -93,6 +93,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
@@ -1302,16 +1303,45 @@ internal class LoopAgent<C>(
     @ExperimentalKaitApi
     override fun streamTurn(message: String, conversationId: String?, context: C, runId: String): Flow<TurnEvent> = flow {
         val turn = startTurn(message, conversationId, runId, "streamTurn")
+        streamTurnOf(turn, message, conversationId, context)
+    }
+
+    @ExperimentalKaitApi
+    override fun streamResume(runId: String, context: C, vararg decisions: ApprovalDecision): Flow<TurnEvent> = flow {
+        val turn = resumeTurn(runId, context, decisions.toList(), "streamResume")
+        val (message, conversationId) = turn.restoredInput()
+        streamTurnOf(turn, message, conversationId, context)
+    }
+
+    /** Sends [turn]'s run as [TurnEvent.Progress] events, then the [Turn] it came to. */
+    private suspend fun FlowCollector<TurnEvent>.streamTurnOf(turn: TurnSession, message: String, conversationId: String?, context: C) {
         var ended: Turn? = null
-        streamRun(message, conversationId, context, { runId }, turn) { result -> ended = turnOf(turn, result) }
-            .collect { event -> if (event !is AgentEvent.Completed) emit(TurnEvent.Progress(event)) }
+        streamRun(message, conversationId, context, { turn.durable.runId }, turn) { result -> ended = turnOf(turn, result) }
+            .collect { event -> if (event !is AgentEvent.Completed) emit(turnProgress(event)) }
         emit(ended ?: throw IllegalStateException("The turn's run ended without a result."))
     }
 
     @ExperimentalKaitApi
     override suspend fun resume(runId: String, context: C, vararg decisions: ApprovalDecision): Turn {
-        require(runId.isNotBlank()) { "resume needs the run id that start returned in Turn.AwaitingApproval.runId." }
-        val store = executionStore ?: throw noTurnStore("resume")
+        val turn = resumeTurn(runId, context, decisions.toList(), "resume")
+        val (message, conversationId) = turn.restoredInput()
+        return turnOf(turn, run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+    }
+
+    /** The message and conversation the turn of [this] session was started with. */
+    private fun TurnSession.restoredInput(): Pair<String, String?> = when (val checkpoint = restored) {
+        is TurnCheckpoint.Started -> checkpoint.message to checkpoint.conversationId
+        is TurnCheckpoint.Tools -> "" to checkpoint.conversationId
+        null -> throw IllegalStateException("A resumed turn has the checkpoint it was resumed from.")
+    }
+
+    /**
+     * Loads paused run [runId], checks this agent can resume it, records [decisions], and returns its session; nothing
+     * is recorded when a check fails.
+     */
+    private suspend fun resumeTurn(runId: String, context: C, decisions: List<ApprovalDecision>, call: String): TurnSession {
+        require(runId.isNotBlank()) { "$call needs the run id that start returned in Turn.AwaitingApproval.runId." }
+        val store = executionStore ?: throw noTurnStore(call)
         val stored = store.loadRun(runId) ?: throw IllegalArgumentException(
             "No run '$runId' in this agent's execution store, so nothing was resumed. Pass the run id start was " +
                 "given, and build every agent that resumes it with the same execution store.",
@@ -1325,13 +1355,8 @@ internal class LoopAgent<C>(
         requireSameTools(runId, checkpoint)
         requireSameHistory(runId, checkpoint)
         requireSettledBindings(runId, checkpoint, context, stored)
-        val rejections = decide(store, runId, decisions.toList())
-        val turn = TurnSession(durable, checkpoint, rejections)
-        val (message, conversationId) = when (checkpoint) {
-            is TurnCheckpoint.Started -> checkpoint.message to checkpoint.conversationId
-            is TurnCheckpoint.Tools -> "" to checkpoint.conversationId
-        }
-        return turnOf(turn, run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+        val rejections = decide(store, runId, decisions)
+        return TurnSession(durable, checkpoint, rejections)
     }
 
     /**
@@ -1470,7 +1495,7 @@ internal class LoopAgent<C>(
     }
 
     private fun turnOf(turn: TurnSession, result: AgentResult): Turn =
-        turn.paused?.let { Turn.AwaitingApproval(turn.durable.runId, it) } ?: Turn.Completed(result)
+        turn.paused?.let { awaitingApproval(turn.durable.runId, it) } ?: completedTurn(result)
 
     private fun noTurnStore(call: String): KaitConfigurationException = KaitConfigurationException(
         "KAIT-E210",
@@ -1520,7 +1545,7 @@ internal class LoopAgent<C>(
                     ) {
                         is LoopApproval.Waiting -> {
                             bindings[index] = probed.approval.binding
-                            pending += PendingApproval(
+                            pending += pendingApproval(
                                 probed.approval.approvalId, call.id, call.name, call.arguments, probed.approval.binding,
                                 probed.approval.expiresAt,
                             )
@@ -1630,12 +1655,7 @@ internal class LoopAgent<C>(
         } catch (e: ExecutionConflictException) {
             if (e.reason != ExecutionConflictReason.ApprovalExpired) throw e
             LoopApproval.Done(
-                ToolResult(
-                    call.id,
-                    "Error: tool call denied: approval '${e.approvalId}' expired before the call ran, so it did not " +
-                        "run. Ask again if it is still wanted.",
-                    isError = true,
-                ).withOutcome(ToolCallOutcome.Rejected),
+                ToolResult(call.id, approvalExpiredText(e.approvalId), isError = true).withOutcome(ToolCallOutcome.Rejected),
             )
         }
     }
@@ -1798,8 +1818,10 @@ internal class LoopAgent<C>(
                         "arguments in afterModel, before the gate runs.",
                 )
             }
-            // A tool that needs a person's approval is admitted only with the approval in hand, checked at the store's time.
-            val admitted = when (val given = admitWith(approval.admission, held, call.name)) {
+            // A tool that needs a person's approval is admitted only with the approval in hand, checked at the store's
+            // time once; the retries of that one start are admitted at the same instant, so expiry never cuts them off.
+            val heldAt = held?.let { given -> given.now().let { at -> HeldApproval(given.approval) { at } } }
+            val admitted = when (val given = admitWith(approval.admission, heldAt, call.name)) {
                 is ToolAdmission.Admitted -> given
                 is ToolAdmission.Denied -> throw given.error
                 is ToolAdmission.NeedsApproval -> throw approvalNeededError(call.name, "this call")
@@ -1812,7 +1834,7 @@ internal class LoopAgent<C>(
             val produced = try {
                 ToolResult(
                     call.id,
-                    executeWithRetry(gate, admitted) { admitWith(tool.admit(admitted.arguments, context), held, call.name) },
+                    executeWithRetry(gate, admitted) { admitWith(tool.admit(admitted.arguments, context), heldAt, call.name) },
                 )
             } catch (e: CancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
@@ -1924,7 +1946,7 @@ internal class LoopAgent<C>(
         } catch (e: Throwable) {
             val state = operation.state
             val handlerCalled = state == OperationState.Executing
-            val outcome = thrownOutcome(e, tool.writes, executed.get(), handlerCalled)
+            var outcome = thrownOutcome(e, tool.writes, executed.get(), handlerCalled)
             if (!state.terminal) {
                 try {
                     operation.on(thrownEvent(state, e, outcome))
@@ -1932,11 +1954,14 @@ internal class LoopAgent<C>(
                     e.addSuppressed(illegal)
                 }
             }
+            // An approval that expired before the call ran ends it Rejected, with the text its turn records.
+            val expired = operation.state == OperationState.Expired && e is ExecutionConflictException
+            if (expired) outcome = outcomeOf(operation.state) ?: outcome
             withContext(NonCancellable) {
                 emit?.invoke(
                     AgentEvent.ToolFinished(
                         call.id, call.name,
-                        "Error: ${e.message ?: e::class.simpleName}",
+                        if (expired) approvalExpiredText((e as ExecutionConflictException).approvalId) else "Error: ${e.message ?: e::class.simpleName}",
                         isError = true, outcome = outcome,
                     ),
                 )
@@ -2048,7 +2073,15 @@ internal class LoopAgent<C>(
     private suspend fun admitWith(admission: ToolAdmission, held: HeldApproval?, toolName: String): ToolAdmission = when (admission) {
         is ToolAdmission.NeedsApproval -> {
             val given = held ?: throw approvalNeededError(toolName, "this call")
-            admitApproved(admission, given.approval, given.now())
+            val now = given.now()
+            val approval = given.approval
+            if (!now.isBefore(approval.expiresAt)) {
+                throw ExecutionConflictException(
+                    approval.binding.runId, ExecutionConflictReason.ApprovalExpired, step = approval.binding.step,
+                    approvalId = approval.approvalId,
+                )
+            }
+            admitApproved(admission, approval, now)
         }
         else -> admission
     }

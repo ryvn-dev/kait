@@ -463,9 +463,11 @@ domainVersion, approvers, expiresIn, lease) and run the turn with
 agent.start(message, conversationId, context, runId): it returns
 Turn.Completed, or Turn.AwaitingApproval with every approval the step
 waits for (reads of the step ran, no write did); agent.resume(runId,
-context, approve(id, by) or reject(id, by, message)) records the
+context, ApprovalDecision.approve(id, by) or ApprovalDecision.reject(id,
+by, message)) records the
 decisions in the execution store and runs each approved write once,
-in call order, a rejection reaching the model as the call's result.
+in call order, a rejection reaching the model as the call's result;
+agent.streamResume is its streaming form.
 invoke and stream refuse such a step with KAIT-E135 before any of its
 tools runs. See docs/approval-in-the-loop.md.
 

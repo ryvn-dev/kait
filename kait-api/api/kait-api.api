@@ -1,12 +1,15 @@
 public abstract class dev/ryvn/kait/Agent {
 	public fun <init> ()V
 	protected final fun admitApproved (Ldev/ryvn/kait/ToolAdmission$NeedsApproval;Ldev/ryvn/kait/ApprovalRecord;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun awaitingApproval (Ljava/lang/String;Ljava/util/List;)Ldev/ryvn/kait/Turn$AwaitingApproval;
+	protected final fun completedTurn (Ldev/ryvn/kait/AgentResult;)Ldev/ryvn/kait/Turn$Completed;
 	public abstract fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun invokeStructuredValue (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun manifest ()Lkotlinx/serialization/json/JsonObject;
 	public final fun manifestJson ()Ljava/lang/String;
+	protected final fun pendingApproval (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;)Ldev/ryvn/kait/PendingApproval;
 	public fun resume (Ljava/lang/String;Ljava/lang/Object;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -17,8 +20,10 @@ public abstract class dev/ryvn/kait/Agent {
 	public abstract fun stream (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public fun stream (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun stream$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public fun streamResume (Ljava/lang/String;Ljava/lang/Object;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
 	public fun streamTurn (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun streamTurn$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	protected final fun turnProgress (Ldev/ryvn/kait/AgentEvent;)Ldev/ryvn/kait/TurnEvent$Progress;
 }
 
 public final class dev/ryvn/kait/AgentBuilder {
@@ -296,6 +301,7 @@ public final class dev/ryvn/kait/ApprovalCall$Waiting : dev/ryvn/kait/ApprovalCa
 }
 
 public final class dev/ryvn/kait/ApprovalDecision {
+	public static final field Companion Ldev/ryvn/kait/ApprovalDecision$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApprovalId ()Ljava/lang/String;
 	public final fun getApproved ()Z
@@ -303,6 +309,11 @@ public final class dev/ryvn/kait/ApprovalDecision {
 	public final fun getMessage ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/ApprovalDecision$Companion {
+	public final fun approve (Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
+	public final fun reject (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
 }
 
 public final class dev/ryvn/kait/ApprovalRecord {
@@ -852,7 +863,6 @@ public abstract interface class dev/ryvn/kait/ModelTurn {
 }
 
 public final class dev/ryvn/kait/PendingApproval {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApprovalId ()Ljava/lang/String;
 	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
@@ -1036,6 +1046,9 @@ public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
 	public fun stream (Ljava/lang/String;Ljava/lang/String;Lkotlin/Unit;)Lkotlinx/coroutines/flow/Flow;
 	public fun stream (Ljava/lang/String;Ljava/lang/String;Lkotlin/Unit;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun stream$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public synthetic fun streamResume (Ljava/lang/String;Ljava/lang/Object;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
+	public fun streamResume (Ljava/lang/String;Lkotlin/Unit;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
+	public final fun streamResume (Ljava/lang/String;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
 	public synthetic fun streamTurn (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public final fun streamTurn (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public fun streamTurn (Ljava/lang/String;Ljava/lang/String;Lkotlin/Unit;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
@@ -1445,16 +1458,16 @@ public abstract class dev/ryvn/kait/Turn : dev/ryvn/kait/TurnEvent {
 }
 
 public final class dev/ryvn/kait/Turn$AwaitingApproval : dev/ryvn/kait/Turn {
-	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApprovals ()Ljava/util/List;
 	public fun getRunId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withApprovals (Ljava/util/List;)Ldev/ryvn/kait/Turn$AwaitingApproval;
+	public final fun withRunId (Ljava/lang/String;)Ldev/ryvn/kait/Turn$AwaitingApproval;
 }
 
 public final class dev/ryvn/kait/Turn$Completed : dev/ryvn/kait/Turn {
-	public fun <init> (Ldev/ryvn/kait/AgentResult;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getResult ()Ldev/ryvn/kait/AgentResult;
 	public fun getRunId ()Ljava/lang/String;
@@ -1466,16 +1479,10 @@ public abstract interface class dev/ryvn/kait/TurnEvent {
 }
 
 public final class dev/ryvn/kait/TurnEvent$Progress : dev/ryvn/kait/TurnEvent {
-	public fun <init> (Ldev/ryvn/kait/AgentEvent;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEvent ()Ldev/ryvn/kait/AgentEvent;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/ryvn/kait/TurnKt {
-	public static final fun approve (Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
-	public static final fun reject (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
 }
 
 public final class dev/ryvn/kait/UnknownContentPart : dev/ryvn/kait/ContentPart {

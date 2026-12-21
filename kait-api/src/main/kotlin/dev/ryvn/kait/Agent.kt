@@ -473,6 +473,18 @@ public abstract class Agent<C> {
     ): Flow<TurnEvent> = flow { throw turnsNotSupported("streamTurn") }
 
     /**
+     * Experimental: the streaming form of [resume]: records [decisions] as [resume] does when collected, then sends the
+     * resumed run's events as [TurnEvent.Progress] and one [Turn], the last item. Collect it once: collecting it again
+     * resumes again. The default implementation throws KAIT-E219 when collected.
+     */
+    @ExperimentalKaitApi
+    public open fun streamResume(
+        runId: String,
+        context: C,
+        vararg decisions: ApprovalDecision,
+    ): Flow<TurnEvent> = flow { throw turnsNotSupported("streamResume") }
+
+    /**
      * Experimental, for a runtime only: what [admission] admits under [approval] at [now], the execution store's time.
      * [ToolAdmission.Admitted] when the approval is approved, for this call's tool, arguments, principal, tenant and
      * domain version, unexpired, and decided by someone the tool's approver rule accepts; otherwise
@@ -486,6 +498,30 @@ public abstract class Agent<C> {
         approval: ApprovalRecord,
         now: Instant,
     ): ToolAdmission = admission.admitWith(approval, now)
+
+    /** Experimental, for a runtime only: the turn that ended with [result]; see [Turn.Completed]. */
+    @ExperimentalKaitApi
+    protected fun completedTurn(result: AgentResult): Turn.Completed = Turn.Completed(result)
+
+    /** Experimental, for a runtime only: run [runId] paused for [approvals]; see [Turn.AwaitingApproval]. */
+    @ExperimentalKaitApi
+    protected fun awaitingApproval(runId: String, approvals: List<PendingApproval>): Turn.AwaitingApproval =
+        Turn.AwaitingApproval(runId, approvals)
+
+    /** Experimental, for a runtime only: one event of a turn's run; see [TurnEvent.Progress]. */
+    @ExperimentalKaitApi
+    protected fun turnProgress(event: AgentEvent): TurnEvent.Progress = TurnEvent.Progress(event)
+
+    /** Experimental, for a runtime only: an approval a paused turn waits for; see [PendingApproval]. */
+    @ExperimentalKaitApi
+    protected fun pendingApproval(
+        approvalId: String,
+        toolCallId: String,
+        toolName: String,
+        arguments: JsonObject,
+        binding: ApprovalBinding,
+        expiresAt: Instant,
+    ): PendingApproval = PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt)
 }
 
 /** Agent without typed context, for the common case. */
@@ -562,6 +598,11 @@ public class SimpleAgent internal constructor(
     override fun streamTurn(message: String, conversationId: String?, context: Unit, runId: String): Flow<TurnEvent> =
         delegate.streamTurn(message, conversationId, context, runId)
 
+    /** Experimental: the streaming form of [resume]; see [Agent.streamResume]. */
+    @ExperimentalKaitApi
+    override fun streamResume(runId: String, context: Unit, vararg decisions: ApprovalDecision): Flow<TurnEvent> =
+        delegate.streamResume(runId, context, *decisions)
+
     /** Experimental: runs one turn that can pause for a person; see [Agent.start]. */
     @ExperimentalKaitApi
     public suspend fun start(message: String, conversationId: String? = null, runId: String): Turn =
@@ -576,6 +617,11 @@ public class SimpleAgent internal constructor(
     @ExperimentalKaitApi
     public fun streamTurn(message: String, conversationId: String? = null, runId: String): Flow<TurnEvent> =
         streamTurn(message, conversationId, Unit, runId)
+
+    /** Experimental: the streaming form of [resume]; see [Agent.streamResume]. */
+    @ExperimentalKaitApi
+    public fun streamResume(runId: String, vararg decisions: ApprovalDecision): Flow<TurnEvent> =
+        streamResume(runId, Unit, *decisions)
 
     /** Runs one turn and returns the final result; failures throw [KaitException] subtypes. */
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
