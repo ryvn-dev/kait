@@ -233,8 +233,8 @@ Shipped in Q1 foundations slice: write tools
 standardized KAIT-E* error codes, versioned agent manifest
 (agent.manifestJson()).
 Experimental opt-in (@OptIn(ExperimentalKaitApi::class), may change
-before 1.0): the runtime seam (AgentSpec/AgentRuntime/KaitRuntime,
-subclassing Agent), maxReasks/streamOnlyAcceptedText/clock, reask,
+before 1.0): the runtime seam (AgentSpec/AgentRuntime/KaitRuntime/
+AgentCalls, subclassing Agent), maxReasks/streamOnlyAcceptedText/clock, reask,
 subclassing KaitRun, KaitRun.attributes/callModel, manifest,
 invokeStructuredOutput, stream(..., runId), runScope/KaitRunScope
 (childScope/durableStep/callAfterApproval/withDeadline/ApprovalCall),

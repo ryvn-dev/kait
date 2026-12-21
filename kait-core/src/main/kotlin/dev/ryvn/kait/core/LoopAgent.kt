@@ -3,6 +3,7 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.Agent
+import dev.ryvn.kait.AgentCalls
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.AgentEventStamper
 import dev.ryvn.kait.AgentMiddleware
@@ -130,7 +131,9 @@ import kotlin.time.Duration.Companion.seconds
 internal class LoopAgent<C>(
     private val spec: AgentSpec<C>,
     private val middleware: List<AgentMiddleware<C>>,
-) : Agent<C>() {
+) : Agent<C>(), AgentCalls<C> {
+    override val calls: AgentCalls<C> get() = this
+
     private val model: ChatModel = spec.model
     private val systemPrompt: String? = spec.systemPrompt
     private val dynamicSystemPrompt = spec.dynamicSystemPrompt

@@ -15,6 +15,7 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
+import dev.ryvn.kait.runScope
 import dev.ryvn.kait.store.jdbc.JdbcDialect
 import dev.ryvn.kait.store.jdbc.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel

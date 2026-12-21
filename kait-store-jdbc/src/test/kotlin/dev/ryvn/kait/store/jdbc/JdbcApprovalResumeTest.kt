@@ -21,6 +21,7 @@ import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CompletableDeferred

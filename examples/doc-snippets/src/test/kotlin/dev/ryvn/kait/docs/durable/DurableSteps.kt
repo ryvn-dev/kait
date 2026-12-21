@@ -7,6 +7,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.runScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject

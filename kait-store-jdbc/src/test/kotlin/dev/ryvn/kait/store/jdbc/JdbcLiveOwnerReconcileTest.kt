@@ -9,6 +9,7 @@ import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

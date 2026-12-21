@@ -1,6 +1,7 @@
 @file:OptIn(ExperimentalKaitApi::class)
 
 import dev.ryvn.kait.Agent
+import dev.ryvn.kait.AgentCalls
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.AgentEventStamper
 import dev.ryvn.kait.AgentResult
@@ -77,7 +78,9 @@ object ToyRuntime : AgentRuntime {
     }
 }
 
-private class ToyAgent<C>(private val spec: AgentSpec<C>) : Agent<C>() {
+private class ToyAgent<C>(private val spec: AgentSpec<C>) : Agent<C>(), AgentCalls<C> {
+    override val calls: AgentCalls<C> get() = this
+
     override fun manifest(): JsonObject = spec.manifest()
 
     override suspend fun invoke(message: String, context: C, conversationId: String?): AgentResult {

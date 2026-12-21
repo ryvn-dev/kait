@@ -268,5 +268,5 @@ internal fun turnsNotSupported(what: String): KaitConfigurationException =
     KaitConfigurationException(
         "KAIT-E219",
         "This agent's runtime does not support $what, so nothing ran. Build the agent with the built-in runtime " +
-            "(createAgent { } from kait-core), or override start, resume, streamTurn and streamResume in the Agent subclass.",
+            "(createAgent { } from kait-core), or override start, resume, streamTurn and streamResume in its AgentCalls.",
     )

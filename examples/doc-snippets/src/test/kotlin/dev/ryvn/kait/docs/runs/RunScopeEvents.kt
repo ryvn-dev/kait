@@ -7,6 +7,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.runScope
 import kotlinx.coroutines.flow.toList
 
 suspend fun draftWithEvents(agent: SimpleAgent, send: suspend (AgentEvent) -> Unit): String {

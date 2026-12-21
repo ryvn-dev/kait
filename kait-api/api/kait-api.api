@@ -1,36 +1,25 @@
 public abstract class dev/ryvn/kait/Agent {
 	public fun <init> ()V
 	protected final fun admitApproved (Ldev/ryvn/kait/ToolAdmission$NeedsApproval;Ldev/ryvn/kait/ApprovalRecord;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun awaitingApproval (Ljava/lang/String;Ljava/util/List;)Ldev/ryvn/kait/Turn$AwaitingApproval;
 	protected final fun completedTurn (Ldev/ryvn/kait/AgentResult;)Ldev/ryvn/kait/Turn$Completed;
-	public fun decide (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun decideAsApprover (Ljava/lang/String;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected abstract fun getCalls ()Ldev/ryvn/kait/AgentCalls;
 	protected final fun inputError (Ldev/ryvn/kait/Tool;Lkotlinx/serialization/json/JsonObject;)Ljava/lang/String;
 	public abstract fun invoke (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public abstract fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun invokeStructuredOutput$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun invokeStructuredValue (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun manifest ()Lkotlinx/serialization/json/JsonObject;
-	public final fun manifestJson ()Ljava/lang/String;
 	protected final fun pendingApproval (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;)Ldev/ryvn/kait/PendingApproval;
-	public fun pendingApprovals (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun pendingApprovalsFor (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun resume (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun runScope$default (Ldev/ryvn/kait/Agent;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun runScope$default (Ldev/ryvn/kait/Agent;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public fun start (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun start$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun stream (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
-	public fun stream (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun stream$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public fun streamResume (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
-	public fun streamTurn (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;)Lkotlinx/coroutines/flow/Flow;
-	public static synthetic fun streamTurn$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	protected final fun turnProgress (Ldev/ryvn/kait/AgentEvent;)Ldev/ryvn/kait/TurnEvent$Progress;
+}
+
+public final class dev/ryvn/kait/AgentApprovalsKt {
+	public static final fun approvalByReference (Ldev/ryvn/kait/Agent;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun decide (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun decideAsApprover (Ldev/ryvn/kait/Agent;Ljava/lang/String;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun pendingApprovals (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun pendingApprovalsFor (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/AgentBuilder {
@@ -74,6 +63,37 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun setToolErrorText (Lkotlin/jvm/functions/Function2;)V
 	public final fun systemPrompt (Lkotlin/jvm/functions/Function3;)V
 	public final fun tools (Lkotlin/jvm/functions/Function1;)V
+}
+
+public abstract interface class dev/ryvn/kait/AgentCalls {
+	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun decide (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun decideAsApprover (Ljava/lang/String;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun manifest ()Lkotlinx/serialization/json/JsonObject;
+	public fun pendingApprovals (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun pendingApprovalsFor (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun resume (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun start (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun stream (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+	public fun stream (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+	public fun streamResume (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
+	public fun streamTurn (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class dev/ryvn/kait/AgentCalls$DefaultImpls {
+	public static fun approvalByReference (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun decide (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun decideAsApprover (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun pendingApprovals (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun pendingApprovalsFor (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun resume (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun start (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun stream (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+	public static fun streamResume (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
+	public static fun streamTurn (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;)Lkotlinx/coroutines/flow/Flow;
 }
 
 public abstract interface class dev/ryvn/kait/AgentEvent {
@@ -222,6 +242,22 @@ public final class dev/ryvn/kait/AgentResult {
 	public final fun withUsage (Ldev/ryvn/kait/Usage;)Ldev/ryvn/kait/AgentResult;
 }
 
+public final class dev/ryvn/kait/AgentRunsKt {
+	public static final fun invokeStructuredOutput (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun invokeStructuredOutput$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun manifest (Ldev/ryvn/kait/Agent;)Lkotlinx/serialization/json/JsonObject;
+	public static final fun manifestJson (Ldev/ryvn/kait/Agent;)Ljava/lang/String;
+	public static final fun runScope (Ldev/ryvn/kait/Agent;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun runScope (Ldev/ryvn/kait/Agent;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun runScope (Ldev/ryvn/kait/SimpleAgent;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun runScope (Ldev/ryvn/kait/SimpleAgent;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun runScope$default (Ldev/ryvn/kait/Agent;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun runScope$default (Ldev/ryvn/kait/Agent;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun runScope$default (Ldev/ryvn/kait/SimpleAgent;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun runScope$default (Ldev/ryvn/kait/SimpleAgent;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun stream (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+}
+
 public abstract interface class dev/ryvn/kait/AgentRuntime {
 	public abstract fun agent (Ldev/ryvn/kait/AgentSpec;)Ldev/ryvn/kait/Agent;
 	public abstract fun getName ()Ljava/lang/String;
@@ -266,6 +302,21 @@ public final class dev/ryvn/kait/AgentState {
 	public final fun withMessages (Ljava/util/List;)Ldev/ryvn/kait/AgentState;
 	public final fun withStep (I)Ldev/ryvn/kait/AgentState;
 	public final fun withUsage (Ldev/ryvn/kait/Usage;)Ldev/ryvn/kait/AgentState;
+}
+
+public final class dev/ryvn/kait/AgentTurnsKt {
+	public static final fun resume (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun resume (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun start (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun start (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun start$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun start$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun streamResume (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
+	public static final fun streamResume (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
+	public static final fun streamTurn (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;)Lkotlinx/coroutines/flow/Flow;
+	public static final fun streamTurn (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun streamTurn$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun streamTurn$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }
 
 public final class dev/ryvn/kait/AnswerRejectedException : dev/ryvn/kait/KaitException {
@@ -1048,46 +1099,14 @@ public final class dev/ryvn/kait/RunStatus : java/lang/Enum {
 }
 
 public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
-	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun decide (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun decideAsApprover (Ljava/lang/String;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public synthetic fun invoke (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun invoke (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun invoke (Ljava/lang/String;Lkotlin/Unit;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public synthetic fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun invokeStructuredOutput (Ljava/lang/String;Lkotlin/Unit;Ldev/ryvn/kait/StructuredOutput;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun manifest ()Lkotlinx/serialization/json/JsonObject;
-	public fun pendingApprovals (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun pendingApprovalsFor (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun resume (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public synthetic fun resume (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun resume (Ljava/lang/String;Lkotlin/Unit;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public synthetic fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/Unit;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public synthetic fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun runScope (Lkotlin/Unit;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun runScope (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun runScope$default (Ldev/ryvn/kait/SimpleAgent;Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun runScope$default (Ldev/ryvn/kait/SimpleAgent;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public synthetic fun start (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun start (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun start (Ljava/lang/String;Lkotlin/Unit;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun start$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public synthetic fun stream (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
-	public synthetic fun stream (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public final fun stream (Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public fun stream (Ljava/lang/String;Lkotlin/Unit;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
-	public fun stream (Ljava/lang/String;Lkotlin/Unit;Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun stream$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public final fun streamResume (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
-	public synthetic fun streamResume (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
-	public fun streamResume (Ljava/lang/String;Lkotlin/Unit;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;)Lkotlinx/coroutines/flow/Flow;
-	public synthetic fun streamTurn (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;)Lkotlinx/coroutines/flow/Flow;
-	public final fun streamTurn (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;)Lkotlinx/coroutines/flow/Flow;
-	public fun streamTurn (Ljava/lang/String;Lkotlin/Unit;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;)Lkotlinx/coroutines/flow/Flow;
-	public static synthetic fun streamTurn$default (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }
 
 public final class dev/ryvn/kait/StepKey {

@@ -17,6 +17,15 @@ import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
+import dev.ryvn.kait.approvalByReference
+import dev.ryvn.kait.decide
+import dev.ryvn.kait.decideAsApprover
+import dev.ryvn.kait.pendingApprovals
+import dev.ryvn.kait.pendingApprovalsFor
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+import dev.ryvn.kait.streamResume
+import dev.ryvn.kait.streamTurn
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode

@@ -268,6 +268,22 @@ behaviour.
   stable `stream`.
   Before: `agent.invoke(message, conversationId, context)`
   After: `agent.invoke(message, context, conversationId)`
+- (breaking) The experimental members of `Agent` and `SimpleAgent` are
+  extension functions in `dev.ryvn.kait` with the same names and
+  arguments: `manifest`, `manifestJson`, `invokeStructuredOutput`,
+  `stream(..., runId)`, `runScope`, `start`, `resume`, `streamTurn`,
+  `streamResume`, `pendingApprovals`, `decide`, `pendingApprovalsFor`,
+  `decideAsApprover` and `approvalByReference`. The stable `invoke`,
+  `invokeStructured` and `stream` stay members. Code outside that
+  package imports the extensions, as `import dev.ryvn.kait.start`, and
+  a call that spelled the type argument of `runScope` or
+  `invokeStructuredOutput` now spells the context type first. A runtime
+  implements the new experimental `AgentCalls`, which the extensions
+  call, and returns it from the protected `Agent.calls`; its turn and
+  approval calls throw KAIT-E219 unless the runtime overrides them, as
+  before.
+  Before: `class ToyAgent<C> : Agent<C>() { override fun manifest() = ... }`
+  After: `class ToyAgent<C> : Agent<C>(), AgentCalls<C> { override val calls get() = this; override fun manifest() = ... }`
 - `callAfterApproval` without an approver rule no longer uses an
   approval that the principal the call is for approved: it requests a
   new pending approval, as for a decider a rule refuses, so nobody

@@ -19,6 +19,7 @@ import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.budgetMiddleware
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException

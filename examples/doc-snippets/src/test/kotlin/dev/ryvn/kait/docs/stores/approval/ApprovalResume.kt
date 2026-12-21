@@ -7,6 +7,7 @@ import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.runScope
 import dev.ryvn.kait.store.jdbc.JdbcDialect
 import dev.ryvn.kait.store.jdbc.JdbcExecutionStore
 import kotlinx.serialization.Serializable

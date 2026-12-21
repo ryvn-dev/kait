@@ -1,0 +1,97 @@
+package dev.ryvn.kait
+
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Experimental: runs one turn as [Agent.invoke] does, under the stable [runId], and returns [Turn.Completed] with the
+ * result `invoke` would return, or [Turn.AwaitingApproval] when a model step calls a write tool declared with
+ * `requireApproval`. Then that step's reads run, none of its writes runs, and every approval it needs is
+ * requested and listed; [resume] continues the turn, in this process or another one with the same execution
+ * store, for the same [owner]. Needs the agent's execution store (KAIT-E220 without one), and an [owner] when the
+ * agent has a tool declared with `requireApproval` (KAIT-E222 without one); a [runId] already used throws
+ * ExecutionConflictException (KAIT-E126). Kait does not authenticate anyone: [owner] must come from the
+ * application's authenticated context. A runtime that does not run turns throws KAIT-E219.
+ */
+@ExperimentalKaitApi
+public suspend fun <C> Agent<C>.start(
+    message: String,
+    context: C,
+    runId: String,
+    conversationId: String? = null,
+    owner: TurnOwner? = null,
+): Turn = experimentalCalls.start(message, context, runId, conversationId, owner)
+
+/**
+ * Experimental: continues the paused turn [runId] of [owner] after recording [decisions] in the execution store,
+ * each final and checked by the tool's approver rule (ExecutionConflictException otherwise). A run the store does
+ * not have, or one started for another owner, throws ExecutionConflictException with reason `RunNotFound`, the same
+ * for both. While an approval of the paused
+ * step is still pending, nothing runs and the turn is [Turn.AwaitingApproval] again. Otherwise the step's writes run
+ * in call order, after its reads: each approved one starts once (its attempts follow the tool's retry policy), a
+ * rejected one returns its rejection message to the model, an expired one its expiry, and the turn goes on as
+ * [start] does. A write whose start was recorded but not its end is never run
+ * again: while its owner's lease is live the call throws ExecutionConflictException with reason `StepRunning`,
+ * after it `StepOutcomeUnknown`. A runtime that does not run turns throws KAIT-E219.
+ */
+@ExperimentalKaitApi
+public suspend fun <C> Agent<C>.resume(
+    runId: String,
+    context: C,
+    owner: TurnOwner?,
+    vararg decisions: ApprovalDecision,
+): Turn = experimentalCalls.resume(runId, context, owner, *decisions)
+
+/**
+ * Experimental: the streaming form of [start]: the run's events as [TurnEvent.Progress], then one [Turn], the last
+ * item, instead of `AgentEvent.Completed`. A write tool's handler starts only after the collector took its
+ * `ToolStarted`, as in [Agent.stream]. A runtime that does not run turns throws KAIT-E219 when collected.
+ */
+@ExperimentalKaitApi
+public fun <C> Agent<C>.streamTurn(
+    message: String,
+    context: C,
+    runId: String,
+    conversationId: String? = null,
+    owner: TurnOwner? = null,
+): Flow<TurnEvent> = experimentalCalls.streamTurn(message, context, runId, conversationId, owner)
+
+/**
+ * Experimental: the streaming form of [resume]: records [decisions] as [resume] does when collected, then sends the
+ * resumed run's events as [TurnEvent.Progress] and one [Turn], the last item. Collect it once: collecting it again
+ * resumes again. A runtime that does not run turns throws KAIT-E219 when collected.
+ */
+@ExperimentalKaitApi
+public fun <C> Agent<C>.streamResume(
+    runId: String,
+    context: C,
+    owner: TurnOwner?,
+    vararg decisions: ApprovalDecision,
+): Flow<TurnEvent> = experimentalCalls.streamResume(runId, context, owner, *decisions)
+
+/** Experimental: runs one turn that can pause for a person; see the `Agent.start` with a context. */
+@ExperimentalKaitApi
+public suspend fun SimpleAgent.start(
+    message: String,
+    runId: String,
+    conversationId: String? = null,
+    owner: TurnOwner? = null,
+): Turn = experimentalCalls.start(message, Unit, runId, conversationId, owner)
+
+/** Experimental: continues a paused turn after recording [decisions]; see the `Agent.resume` with a context. */
+@ExperimentalKaitApi
+public suspend fun SimpleAgent.resume(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): Turn =
+    experimentalCalls.resume(runId, Unit, owner, *decisions)
+
+/** Experimental: the streaming form of [start]; see the `Agent.streamTurn` with a context. */
+@ExperimentalKaitApi
+public fun SimpleAgent.streamTurn(
+    message: String,
+    runId: String,
+    conversationId: String? = null,
+    owner: TurnOwner? = null,
+): Flow<TurnEvent> = experimentalCalls.streamTurn(message, Unit, runId, conversationId, owner)
+
+/** Experimental: the streaming form of [resume]; see the `Agent.streamResume` with a context. */
+@ExperimentalKaitApi
+public fun SimpleAgent.streamResume(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): Flow<TurnEvent> =
+    experimentalCalls.streamResume(runId, Unit, owner, *decisions)

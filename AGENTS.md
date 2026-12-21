@@ -99,8 +99,8 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   its invariants (retry, call limits, budget, write-tool checks
   and restrictions, experimental manifest, errors). Library modules
   use `explicitApi()`; `@ExperimentalKaitApi` opt-in covers the
-  runtime seam (`AgentSpec`/`AgentRuntime`/`KaitRuntime`, subclassing
-  `Agent`), `maxReasks`/`streamOnlyAcceptedText`/`clock`, re-ask,
+  runtime seam (`AgentSpec`/`AgentRuntime`/`KaitRuntime`/`AgentCalls`,
+  subclassing `Agent`), `maxReasks`/`streamOnlyAcceptedText`/`clock`, re-ask,
   subclassing `KaitRun`, `KaitRun.attributes`/`callModel`, the
   manifest, `invokeStructuredOutput`, `stream(..., runId)`,
   `runScope`/`KaitRunScope` (with `childScope`/`durableStep`/

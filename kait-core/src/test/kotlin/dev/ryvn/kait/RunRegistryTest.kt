@@ -52,7 +52,9 @@ private suspend fun Flow<AgentEvent>.observed(): Observed {
 }
 
 /** Implements only the three-argument stream, as a runtime written before run ids could be supplied would. */
-private class StreamOnlyAgent(private val inner: Agent<Unit>) : Agent<Unit>() {
+private class StreamOnlyAgent(private val inner: Agent<Unit>) : Agent<Unit>(), AgentCalls<Unit> {
+    override val calls: AgentCalls<Unit> get() = this
+
     override fun manifest(): JsonObject = inner.manifest()
 
     override suspend fun invoke(message: String, context: Unit, conversationId: String?): AgentResult =

@@ -13,6 +13,7 @@ import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.pendingApprovals
 import dev.ryvn.kait.test.FakeModel
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get

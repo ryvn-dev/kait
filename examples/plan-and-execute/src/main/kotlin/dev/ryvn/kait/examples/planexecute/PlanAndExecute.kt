@@ -8,6 +8,7 @@ import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
+import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.withBudget

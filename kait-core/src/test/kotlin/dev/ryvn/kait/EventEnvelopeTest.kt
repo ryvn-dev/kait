@@ -92,7 +92,8 @@ class EventEnvelopeTest {
     }
 
     /** A runtime that emits the same unstamped event instances on every run, as a custom runtime may. */
-    private class ReusingAgent(private val events: List<AgentEvent>) : Agent<Unit>() {
+    private class ReusingAgent(private val events: List<AgentEvent>) : Agent<Unit>(), AgentCalls<Unit> {
+        override val calls: AgentCalls<Unit> get() = this
         override fun manifest(): JsonObject = JsonObject(emptyMap())
         override suspend fun invoke(message: String, context: Unit, conversationId: String?): AgentResult =
             error("not used")
