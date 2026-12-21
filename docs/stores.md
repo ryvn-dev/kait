@@ -233,9 +233,15 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
 ### Runs and versions
 
 - `saveRun(runId, status, state, RunSnapshot.NO_VERSION)` creates a
-  run at version 1. Every change to the run (a save, a step, an
-  approval request) names the version it started from and returns
-  the next one. Treat versions as opaque.
+  run. Every change to the run (a save, a step, an approval request)
+  names the version it started from and returns a greater one. Treat
+  versions as opaque. `InMemoryExecutionStore` takes them from one
+  counter of the whole store, so a run created again after its
+  finished run was evicted never gets a version the evicted run had.
+  `JdbcExecutionStore` starts each run at version 1, so a run whose
+  rows were deleted with SQL and that is created again reuses its
+  versions; Kait's runtime answers a run that disappeared under a
+  scope that read it with `RunNotFound` instead of creating it again.
 - A change from a stale version records nothing and throws
   `ExecutionConflictException` (KAIT-E126). Its `reason` says why:
   `StaleVersion`, `RunFinished`, `StepOutcomeUnknown`,

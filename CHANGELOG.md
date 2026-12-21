@@ -268,6 +268,19 @@ apart from the fixes below.
   writer holding a version of an evicted conversation fails with
   KAIT-E124 when the conversation is created again instead of
   overwriting it.
+- A completed write of a turn no longer runs again when its run
+  disappears from the execution store under a second resumer. Of two
+  resumes in flight, the first could finish the turn, the in-memory
+  store could then evict the finished run, and the second created the
+  run again at version 1, without its step records, and ran the write
+  again. A run scope that already read its run now gets KAIT-E126
+  `RunNotFound` when the run is gone, and never creates it again.
+  `InMemoryExecutionStore` takes run versions from one counter of the
+  whole store, so a run created again under an evicted run's id never
+  gets a version the evicted run had. `ExecutionStoreContract` checks
+  this through the new `removeFinishedRun` hook. `JdbcExecutionStore`
+  still numbers a run whose rows were deleted with SQL from 1 again,
+  as before; not doing so needs a schema change.
 - `KaitRunScope.withDeadline` reports KAIT-E103 only when its own
   timeout expires. A timeout inside the block that expires first now
   throws its own `TimeoutCancellationException` unchanged instead of

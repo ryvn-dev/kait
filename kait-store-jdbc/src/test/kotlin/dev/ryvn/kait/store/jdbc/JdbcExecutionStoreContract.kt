@@ -64,6 +64,19 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
     override fun openSameStorage(clock: Clock): ExecutionStore = JdbcExecutionStore(newDataSource(), dialect, tablePrefix, clock)
 
     @Test
+    fun `current behaviour - a run deleted with SQL and created again reuses its versions`(): Unit = runBlocking {
+        val stale = jdbcStore.saveRun("r1", RunStatus.Finished, JsonPrimitive("first"), RunSnapshot.NO_VERSION)
+        listOf("approvals", "steps", "runs").forEach { execute("DELETE FROM $tablePrefix$it WHERE run_id = 'r1'") }
+
+        val recreated = jdbcStore.saveRun("r1", RunStatus.Running, JsonPrimitive("recreated"), RunSnapshot.NO_VERSION)
+        val started = jdbcStore.startStep("r1", StepKey("book", 1), JsonPrimitive("stale writer"), stale)
+
+        assertEquals(stale, recreated)
+        assertIs<StepRecord.Started>(jdbcStore.loadRun("r1")!!.stepRecord(StepKey("book", 1)))
+        assertEquals(started, jdbcStore.loadRun("r1")!!.run.version)
+    }
+
+    @Test
     fun `a started step records the store clock's instant to the millisecond as startedAt`(): Unit = runBlocking {
         val at = Instant.parse("2026-03-01T10:15:30.123456789Z")
         val clocked = JdbcExecutionStore(newDataSource(), dialect, tablePrefix, Clock.fixed(at, ZoneOffset.UTC))

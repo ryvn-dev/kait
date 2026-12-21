@@ -62,6 +62,13 @@ public abstract class ExecutionStoreContract {
     /** Releases the storage after each test. */
     protected open fun disposeStore() {}
 
+    /**
+     * Removes finished run [runId] from [store] as the store's own retention would, such as an in-memory store evicting
+     * it, and returns true. The default returns false, for a store that never removes a run on its own; the case that
+     * needs a removed run then checks nothing.
+     */
+    protected open fun removeFinishedRun(store: ExecutionStore, runId: String): Boolean = false
+
     private val clock = SettableClock(Instant.parse("2026-01-05T09:00:00Z"))
     private lateinit var store: ExecutionStore
     private val second: ExecutionStore by lazy { openSameStorage(clock) }
@@ -177,6 +184,24 @@ public abstract class ExecutionStoreContract {
         val loaded = store.loadRun(RUN)!!
         assertEquals(RunSnapshot(RUN, RunStatus.Finished, state("done"), finished), loaded.run)
         assertEquals(listOf(StepRecord.Started(book, intent, started)), loaded.steps.map { it.startTimeChecked() })
+    }
+
+    @Test
+    public fun `a run created again after the store removed it never gets a version the removed run had`(): Unit = runBlocking {
+        var version = newRun()
+        val removed = mutableListOf(version)
+        repeat(3) { version = store.saveRun(RUN, RunStatus.Running, state("moved $it"), version).also(removed::add) }
+        removed += store.saveRun(RUN, RunStatus.Finished, state("done"), version)
+        if (!removeFinishedRun(store, RUN)) return@runBlocking
+        assertNull(store.loadRun(RUN))
+
+        var again = store.saveRun(RUN, RunStatus.Running, state("again"), RunSnapshot.NO_VERSION)
+        val recreated = mutableListOf(again)
+        repeat(removed.size) { again = store.saveRun(RUN, RunStatus.Running, state("again $it"), again).also(recreated::add) }
+
+        assertEquals(emptySet<Long>(), removed.toSet() intersect recreated.toSet())
+        removed.forEach { stale -> assertEquals(ExecutionConflictReason.StaleVersion, conflictOf { store.startStep(RUN, book, intent, stale) }.reason) }
+        assertEquals(emptyList<StepRecord>(), store.loadRun(RUN)!!.steps)
     }
 
     @Test

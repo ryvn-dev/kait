@@ -20,6 +20,8 @@ import java.time.Instant
  * Bounded, thread-safe in-memory [ExecutionStore] for tests and single-process use; everything is lost on process exit.
  * Only finished runs are evicted, least recently used first: a full store of unfinished runs, or a run at its step or
  * approval bound, refuses the new record with [IllegalStateException] instead of forgetting an unknown outcome.
+ * Versions come from one counter of the whole store, so a run created again under the id of an evicted one never gets
+ * a version the evicted run had, and a writer still holding one gets a conflict.
  * It has no `clear`, unlike [InMemoryCheckpointer]: create a new store to start empty.
  */
 @ExperimentalKaitApi
@@ -50,6 +52,9 @@ public class InMemoryExecutionStore(
     private enum class StepChange { Start, Complete, Fail }
 
     private val runs = LinkedHashMap<String, MemoryRun>(16, 0.75f, true)
+
+    /** The last version this store handed out, to any run; guarded by [runs]. */
+    private var lastVersion = RunSnapshot.NO_VERSION
 
     init {
         require(maxRuns > 0) { "maxRuns must be positive." }
@@ -84,15 +89,16 @@ public class InMemoryExecutionStore(
             "expectedVersion must be RunSnapshot.NO_VERSION (0) or a version returned by the store; got $expectedVersion."
         }
         synchronized(runs) {
-            val next = expectedVersion + 1
             if (expectedVersion == RunSnapshot.NO_VERSION) {
                 runs[runId]?.let { throw conflict(runId, expectedVersion, it) }
                 makeRoom()
+                val next = ++lastVersion
                 runs[runId] = MemoryRun(RunSnapshot(runId, status, state, next))
-            } else {
-                val run = writable(runId, expectedVersion)
-                run.snapshot = RunSnapshot(runId, status, state, next)
+                return next
             }
+            val run = writable(runId, expectedVersion)
+            val next = ++lastVersion
+            run.snapshot = RunSnapshot(runId, status, state, next)
             return next
         }
     }
@@ -129,7 +135,7 @@ public class InMemoryExecutionStore(
             check(run.approvals.size < maxApprovalsPerRun) {
                 "Run '$runId' already has maxApprovalsPerRun ($maxApprovalsPerRun) approvals. Raise maxApprovalsPerRun."
             }
-            val next = expectedVersion + 1
+            val next = ++lastVersion
             run.approvals[approvalId] = StoredApproval(approvalId, binding, expiresAt, ApprovalState.Pending)
             run.snapshot = run.snapshot.withVersion(next)
             return next
@@ -183,7 +189,7 @@ public class InMemoryExecutionStore(
                 is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
                 is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
             }
-            val next = expectedVersion + 1
+            val next = ++lastVersion
             run.steps.remove(step)
             run.steps[step] = when (change) {
                 StepChange.Start -> StepRecord.Started(step, payload, next).withStartedAt(clock.instant())

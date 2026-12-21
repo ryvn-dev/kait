@@ -161,14 +161,18 @@ write again.
 `recordedWrite()` and `settle()` read a step's record before anything
 runs, and `replay()` returns it.
 [`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
-`durableStep()` does the same for a block. `kait-api`,
+`durableStep()` does the same for a block, and `loadOrCreate()`
+answers a run that disappeared after this scope read it (finished and
+evicted, or deleted) with `RunNotFound` instead of creating it again
+without its step records. `kait-api`,
 [`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `startStep()` refuses a step that already has a record.
 
 **Verification boundary.** `TurnApprovalTest`, `DurableStepTest`,
-`ApprovalCallTest`, `SqliteTurnResumeTest`, `PostgresTurnResumeTest`,
-`JdbcApprovalResumeTest`, `SqliteTwoProcessTest`,
-`PostgresTwoProcessTest`, `ExecutionStoreContract`.
+`ApprovalCallTest`, `EvictedRunResumeTest`, `SqliteTurnResumeTest`,
+`PostgresTurnResumeTest`, `JdbcApprovalResumeTest`,
+`SqliteTwoProcessTest`, `PostgresTwoProcessTest`,
+`ExecutionStoreContract`.
 
 **Evidence level.** Tested.
 
@@ -177,7 +181,10 @@ records, and neither does a plain write tool called in a run scope: a
 process that dies after such a write and runs again runs it again
 (`SqliteTwoProcessTest` pins this as current behaviour). Turns over
 JDBC are exercised with fresh agents and stores in one JVM; two JVMs
-are exercised for `durableStep` only.
+are exercised for `durableStep` only. A run whose rows were deleted
+with SQL while no scope held it is a new run to the next `start`, and
+the JDBC store numbers it from 1 again (see
+[Trusted boundaries](#trusted-boundaries)).
 
 ### An unknown outcome is never run again automatically
 
@@ -222,20 +229,28 @@ the other gets a conflict or the recorded result.
 [`InMemoryExecutionStore.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt)
 and `kait-store-jdbc`,
 [`JdbcExecutionStore.kt`](../kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
-`startStep()` implements that compare-and-set.
+`startStep()` implements that compare-and-set, and the in-memory
+`saveRun()` takes versions from one counter of the whole store, so a
+run created again under an evicted run's id never matches a version
+the evicted run had.
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `start()` and `recordedWrite()` record the start before the handler
 runs.
 
 **Verification boundary.** `ApprovalCallTest`, `TurnApprovalTest`,
-`ApprovalLeaseTest`, `SqliteTwoProcessTest`, `PostgresTwoProcessTest`,
-`ExecutionStoreContract`, `InMemoryExecutionStoreContractTest`.
+`ApprovalLeaseTest`, `EvictedRunResumeTest`, `SqliteTwoProcessTest`,
+`PostgresTwoProcessTest`, `ExecutionStoreContract`,
+`InMemoryExecutionStoreContractTest`.
 
 **Evidence level.** Tested.
 
 **Outside the guarantee.** An execution store of your own must keep
 the compare-and-set; `ExecutionStoreContract` is the test kit for it.
-Writes of `invoke` and `stream`, which are not recorded.
+Writes of `invoke` and `stream`, which are not recorded. The JDBC
+execution store numbers a run whose rows were deleted with SQL from 1
+again, so a writer still holding a version of the deleted run can
+match the new one (`JdbcExecutionStoreContract` pins this as current
+behaviour); delete runs only when no process holds them.
 
 ### The owner holds a lease while it runs a call
 
@@ -427,10 +442,11 @@ one counter per store in `put()`, used by `compareAndSet()`.
 
 **Evidence level.** Tested.
 
-**Outside the guarantee.** The JDBC conversation store (see
-[Trusted boundaries](#trusted-boundaries)). `InMemoryExecutionStore`
-counts a run's versions from 1 again when a finished run was evicted
-and its run id is used again; use a new run id for every run.
+**Outside the guarantee.** The JDBC conversation and execution stores
+(see [Trusted boundaries](#trusted-boundaries)). `InMemoryExecutionStore`
+also takes run versions from one counter of the whole store, so a run
+created again after its finished run was evicted gets none of the
+evicted run's versions (`EvictedRunResumeTest`).
 
 ### Direct checkpointer writers cannot overwrite each other
 
@@ -505,6 +521,14 @@ Kait relies on these and does not check them.
   writer holding an old version can overwrite the new one
   (`SqliteConversationStoreContractTest` pins this as current
   behaviour). Delete conversations only when no writer holds them.
+- **The JDBC execution store reuses run versions after a SQL delete.**
+  `JdbcExecutionStore` numbers a run from 1 again when its rows were
+  deleted with SQL and the run is saved again. A scope that already
+  read the run gets `RunNotFound` instead of creating it again, but a
+  writer that never reads it again can match a version of the new run
+  (`JdbcExecutionStoreContract` pins this as current behaviour); not
+  reusing them would need a schema change. Delete runs only when no
+  process holds them.
 - **Cross-tenant approval is refused, not supported.** On the
   `kaitTurns` routes a decider whose tenant differs from the turn's
   gets the same 404 as for a missing turn, before the approver rule is

@@ -2795,10 +2795,20 @@ internal class DurableRunState(
     /** Names this scope as the owner of the approval steps it starts. */
     val owner: String = java.util.UUID.randomUUID().toString()
 
-    /** Loads the run, creating it when it was never saved; the first load fixes the version this scope writes against. */
+    /**
+     * Loads the run, creating it when it was never saved; the first load fixes the version this scope writes against.
+     * A run this scope holds a version of and the store no longer has (finished and evicted, or deleted) is
+     * `RunNotFound`, never created again: a new run under its id has none of its step records, so a write that already
+     * ran would run again.
+     */
     suspend fun loadOrCreate(): StoredRun {
         val stored = store.loadRun(runId)
         if (stored == null) {
+            if (version != RunSnapshot.NO_VERSION) {
+                throw ExecutionConflictException(
+                    runId, ExecutionConflictReason.RunNotFound, expectedVersion = version, actualVersion = RunSnapshot.NO_VERSION,
+                )
+            }
             val state = JsonObject(emptyMap())
             version = store.saveRun(runId, RunStatus.Running, state, RunSnapshot.NO_VERSION)
             return StoredRun(RunSnapshot(runId, RunStatus.Running, state, version), emptyList(), emptyList())

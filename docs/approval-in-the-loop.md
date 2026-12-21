@@ -217,6 +217,11 @@ does, use the experimental pair:
 
 Both answer a run the store does not have and one of another owner
 with the same `RunNotFound`, and a finished run with `RunFinished`.
+A `resume` whose run disappears from the store while it runs (another
+resume finished the turn and the in-memory store evicted it, or its
+rows were deleted) also gets `RunNotFound`, and never creates the run
+again: a run created again would have none of the turn's step records,
+so a write that already ran would run again.
 
 For a person who is not the owner, such as a manager,
 `agent.pendingApprovalsFor(runId, approvalId, approver)` and

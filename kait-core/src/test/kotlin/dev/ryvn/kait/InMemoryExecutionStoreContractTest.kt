@@ -15,6 +15,13 @@ import kotlin.test.assertEquals
 class InMemoryExecutionStoreContractTest : ExecutionStoreContract() {
     override fun createStore(clock: Clock): ExecutionStore = InMemoryExecutionStore(clock = clock)
 
+    /** Fills the store with finished runs until the least recently used one, [runId], is evicted. */
+    override fun removeFinishedRun(store: ExecutionStore, runId: String): Boolean = runBlocking {
+        val memory = store as InMemoryExecutionStore
+        repeat(memory.maxRuns) { memory.saveRun("filler-$it", RunStatus.Finished, JsonPrimitive("filler"), RunSnapshot.NO_VERSION) }
+        true
+    }
+
     @Test
     fun `a started step records the store clock's instant as startedAt`(): Unit = runBlocking {
         val at = Instant.parse("2026-03-01T10:15:30.123456789Z")

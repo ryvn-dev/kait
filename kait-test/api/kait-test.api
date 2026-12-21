@@ -10,6 +10,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun a new run is created at no version and round-trips its status and state ()V
 	public final fun a new step version is a separate step ()V
 	public final fun a requested approval is pending, keeps its binding and moves the run version ()V
+	public final fun a run created again after the store removed it never gets a version the removed run had ()V
 	public final fun a stale step write conflicts and records nothing ()V
 	public final fun a started step keeps its intent and is reported as outcome unknown ()V
 	public final fun a started step's start time is the store clock's instant at the start, or is not recorded ()V
@@ -43,6 +44,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun load of an unknown run returns null ()V
 	protected fun openSameStorage (Ljava/time/Clock;)Ldev/ryvn/kait/ExecutionStore;
 	public final fun openStore ()V
+	protected fun removeFinishedRun (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;)Z
 	public final fun repeating an identical completion is idempotent and returns the version that recorded it ()V
 	public final fun saving the run state never changes its approvals ()V
 	public final fun stale run version conflicts and leaves the run unchanged ()V

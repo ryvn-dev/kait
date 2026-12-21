@@ -246,7 +246,12 @@ behaviour coverage, not scenario closure.
   write once, a refused principal, a missing run and an unknown
   approval id are the same `RunNotFound` with nothing recorded, the
   same decision twice counts once and a contrary one is
-  `ApprovalDecided` (`TurnApproverTest`); `streamTurn`
+  `ApprovalDecided` (`TurnApproverTest`); a second resumer whose run
+  the first finished and the in-memory store evicted meanwhile gets
+  `RunNotFound` and the write runs once, and a run id used again after
+  eviction never gets a version the evicted run had
+  (`EvictedRunResumeTest`, and through `removeFinishedRun`
+  `ExecutionStoreContract`); `streamTurn`
   ends with the same turn, `invoke` and `stream` refuse such a step
   with KAIT-E135 before any of its tools runs, and `Tool.admit`,
   `ManagedTool.call` and `asUnmanagedPort` never run such a tool:
