@@ -249,6 +249,12 @@ behaviour.
   companion lists `None`, `Minimal`, `Low`, `Medium`, `High`, `XHigh`
   and `Max`; `ReasoningEffort("...")` passes any other value. The
   `String` form is unchanged.
+- Two `readTool` shapes (experimental): `readTool<In, Out>(...)`, whose
+  handler returns a value Kait sends as its JSON (a `String` as it
+  is), with the same `allow`, `retry` and context forms as the
+  `String` handler; and `readTool(name, description) { -> text }` for
+  a tool that takes no arguments, with an object schema that has no
+  properties.
 
 ### Changed
 - The experimental `createAgent(runtime) { }` is now an extension,

@@ -319,6 +319,10 @@ val agent = createAgent {
 
 There is no bare `tool<...>`: use readTool for read-only tools and
 writeTool (required allow check) for tools that modify state.
+Experimental: readTool<In, Out>(name, description) { input -> value }
+sends a @Serializable result as its JSON (a String as it is), and
+readTool(name, description) { -> text } takes no arguments (an object
+schema with no properties).
 Tool calls within one step run in model order: consecutive reads
 form one parallel group (maxParallelTools, default 8), each write
 runs alone unless declared parallel = true, results keep call order. Tool exceptions are fed back

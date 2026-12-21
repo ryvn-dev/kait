@@ -1503,6 +1503,7 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public final fun externalTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 	public static synthetic fun externalTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
 	public static synthetic fun externalTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
+	public final fun readTool (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public final fun registerApprovalRepeatWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 	public final fun registerApprovalWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 	public final fun registerReadTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function3;)V
@@ -1512,6 +1513,10 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public static synthetic fun requireApproval-WK97znc$default (Ldev/ryvn/kait/ToolsBuilder;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;ILjava/lang/Object;)Ldev/ryvn/kait/ToolApproval;
 	public final fun requireApproval-mB-8trU (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;Z)Ldev/ryvn/kait/ToolApproval;
 	public static synthetic fun requireApproval-mB-8trU$default (Ldev/ryvn/kait/ToolsBuilder;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;ZILjava/lang/Object;)Ldev/ryvn/kait/ToolApproval;
+}
+
+public final class dev/ryvn/kait/ToolsKt {
+	public static final fun encodeToolOutput (Lkotlinx/serialization/KSerializer;Ljava/lang/Object;)Ljava/lang/String;
 }
 
 public abstract class dev/ryvn/kait/Turn : dev/ryvn/kait/TurnEvent {

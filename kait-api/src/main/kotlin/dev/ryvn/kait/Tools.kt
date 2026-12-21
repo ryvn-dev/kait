@@ -4,6 +4,7 @@ package dev.ryvn.kait
 
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
@@ -547,6 +548,71 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     /**
+     * Experimental: [readTool] whose handler returns a value Kait encodes for the model: a `String` is sent as it is,
+     * any other [Output] as its JSON, so [Output] must be `@Serializable`. Name both types, `readTool<In, Out>(...)`;
+     * with only the input named the handler returns `String`.
+     */
+    @ExperimentalKaitApi
+    @JvmName("readToolValue")
+    @OptIn(ExperimentalSerializationApi::class)
+    public inline fun <reified Input, reified Output> readTool(
+        name: String,
+        description: String,
+        noinline allow: (suspend (Input, C) -> ToolDecision)? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        noinline handler: suspend (Input, C) -> Output,
+    ) {
+        val output = serializer<Output>()
+        registerReadTool(name, description, serializer<Input>(), allow, retry) { input, context ->
+            encodeToolOutput(output, handler(input, context))
+        }
+    }
+
+    /** Experimental: [readTool] whose handler takes only the input and returns a value Kait encodes, as above. */
+    @ExperimentalKaitApi
+    @JvmName("readToolValue")
+    @OptIn(ExperimentalSerializationApi::class)
+    public inline fun <reified Input, reified Output> readTool(
+        name: String,
+        description: String,
+        noinline handler: suspend (Input) -> Output,
+    ) {
+        val output = serializer<Output>()
+        registerReadTool(name, description, serializer<Input>(), null, ToolRetryPolicy.Never) { input, _ ->
+            encodeToolOutput(output, handler(input))
+        }
+    }
+
+    /** Experimental: [readTool] with a [retry] policy whose handler takes only the input and returns a value Kait encodes. */
+    @ExperimentalKaitApi
+    @JvmName("readToolValue")
+    @OptIn(ExperimentalSerializationApi::class)
+    public inline fun <reified Input, reified Output> readTool(
+        name: String,
+        description: String,
+        retry: ToolRetryPolicy,
+        noinline handler: suspend (Input) -> Output,
+    ) {
+        val output = serializer<Output>()
+        registerReadTool(name, description, serializer<Input>(), null, retry) { input, _ ->
+            encodeToolOutput(output, handler(input))
+        }
+    }
+
+    /**
+     * Experimental: registers a read-only tool that takes no arguments, written `readTool(name, description) { -> text }`;
+     * its schema is an object with no properties, and a call with arguments fails like any argument error.
+     */
+    @ExperimentalKaitApi
+    public fun readTool(
+        name: String,
+        description: String,
+        handler: suspend () -> String,
+    ) {
+        registerReadTool(name, description, NoToolArguments.serializer(), null, ToolRetryPolicy.Never) { _, _ -> handler() }
+    }
+
+    /**
      * Registers a write tool; [allow] is required and denials never execute, and [idempotencyKey] is required: a
      * function deriving a stable key from the input and context, or, with the overload that takes `repeat`,
      * [WriteRepeat.NewWrite]. The handler always receives the input, the run context, and the call's idempotency key,
@@ -1040,6 +1106,15 @@ internal fun checkToolName(name: String) {
 internal val toolJson: Json = Json {
     isLenient = true
 }
+
+/** Not for direct use: the value-returning [ToolsBuilder.readTool] overloads call it, so it stays in the binary interface. */
+@PublishedApi
+internal fun <Output> encodeToolOutput(serializer: KSerializer<Output>, value: Output): String =
+    value as? String ?: toolJson.encodeToString(serializer, value)
+
+/** The input of a tool that takes no arguments: an object with no properties. */
+@Serializable
+internal class NoToolArguments
 
 /** Denial for an allow check that threw: the model sees a fixed reason; [failure] stays on the cause for listeners. */
 internal fun allowCheckFailed(name: String, failure: Exception, closed: String): ToolDeniedException =

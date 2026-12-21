@@ -518,7 +518,11 @@ val result = agent.invoke("What's the weather in Taipei?")
 ```
 
 `readTool<...>` registrations are read tools: quiet by default, no
-ceremony. A tool that modifies external state is a `writeTool`, and
+ceremony. Two experimental shapes skip the text step:
+`readTool<City, Forecast>(...) { city -> Forecast(...) }` sends a
+`@Serializable` result as its JSON (a `String` as it is), and
+`readTool("clock", "Current time") { -> now() }` takes no arguments.
+A tool that modifies external state is a `writeTool`, and
 its `allow` check is a required parameter with no default, so a
 write tool without a check does not compile:
 
