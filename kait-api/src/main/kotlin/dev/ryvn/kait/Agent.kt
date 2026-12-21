@@ -451,9 +451,10 @@ public abstract class Agent<C> {
      * each final and checked by the tool's approver rule (ExecutionConflictException otherwise). A run the store does
      * not have, or one started for another owner, throws ExecutionConflictException with reason `RunNotFound`, the same
      * for both. While an approval of the paused
-     * step is still pending, nothing runs and the turn is [Turn.AwaitingApproval] again. Otherwise each approved write
-     * runs once, in call order, a rejected one returns its rejection message to the model, an expired one its
-     * expiry, and the turn goes on as [start] does. A write whose start was recorded but not its end is never run
+     * step is still pending, nothing runs and the turn is [Turn.AwaitingApproval] again. Otherwise the step's writes run
+     * in call order, after its reads: each approved one starts once (its attempts follow the tool's retry policy), a
+     * rejected one returns its rejection message to the model, an expired one its expiry, and the turn goes on as
+     * [start] does. A write whose start was recorded but not its end is never run
      * again: while its owner's lease is live the call throws ExecutionConflictException with reason `StepRunning`,
      * after it `StepOutcomeUnknown`. The default implementation throws KAIT-E219.
      */

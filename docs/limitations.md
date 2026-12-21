@@ -138,9 +138,16 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `callAfterApproval` would have held (`TurnApprovalTest`).
 - A turn that pauses for a person (experimental `start`, `resume`,
   `streamTurn`; see [approval in the loop](approval-in-the-loop.md))
-  runs a step's tool calls one at a time; there is no
-  structured-output form of `start`. An approval
-  authorises its one call once: there is no "always allow" decision,
+  runs a step's tool calls sequentially, never in parallel, and when
+  the step calls a tool that needs a person, every read of the step
+  runs before any of its writes; there is no structured-output form of
+  `start`. A rejection's result, which the model reads, names who
+  denied the call (`by`). Not yet: `kait-ktor` routes for turns, a
+  manifest flag for tools that need a person, a nested agent pausing
+  the turn that called it, and resuming a turn whose call failed to
+  completion. An approval
+  authorises one start of its one call (the attempts of that start
+  follow the tool's retry policy): there is no "always allow" decision,
   and the approver cannot edit the arguments. A turn is marked
   finished in the execution store after its conversation is saved and
   its `afterAgent` hooks returned; when that last write fails, the

@@ -87,19 +87,30 @@ or run.
 
 ## What pauses
 
-`agent.start(message, conversationId, context, runId)` runs the turn
-as `invoke` does and returns `Turn.Completed` with the result `invoke`
-would return. When a model step calls a tool that needs a person, the
-step's tool calls are handled in call order:
+`agent.start(message, conversationId, context, runId, owner)` runs the
+turn as `invoke` does and returns `Turn.Completed` with the result
+`invoke` would return. A turn runs a step's tool calls sequentially,
+never in parallel. When a model step calls a tool that needs a person,
+the step is settled before any of its writes runs, in two passes over
+its calls:
 
-- read tools run;
-- each call that needs a person goes through its `allow` check and
-  `restrictTools`; one they deny gets the denial as its result, as in
-  `invoke`, and no approval is requested;
-- for every other one an approval is requested, or an earlier one of
-  the same binding is found;
-- no write of the step runs while any approval of the step is pending,
-  including writes that need no person.
+- First, in call order, its read tools run, and so do calls that
+  cannot run as a write (an unknown tool, arguments that do not
+  parse), which get their error; each call that needs a person goes
+  through its `allow` check and `restrictTools`, and one they deny
+  gets the denial as its result, as in `invoke`, with no approval
+  requested; for every other one an approval is requested, or an
+  earlier one of the same binding is found. Writes that need no person
+  are left for the second pass. So every read of the step runs before
+  any of its writes, a read the model called after a write included.
+- While any approval of the step is pending, the turn pauses here: no
+  write of the step runs, writes that need no person included.
+- Then, in call order, the writes run: each approved one under its
+  approval, the others as recorded writes. The tool results go into
+  the history in call order.
+
+A step that calls no tool that needs a person runs its calls in call
+order, as `invoke` does but one at a time.
 
 The binding of every call of the step that needs a person is derived
 at that point and kept with the paused turn. `resume` derives each
@@ -161,11 +172,12 @@ the execution store's `decideApproval`, then continues the turn:
 - While an approval of the paused step is still pending, nothing runs
   and `resume` returns `Turn.AwaitingApproval` again with the ones
   still pending.
-- Otherwise each approved write runs once, in call order; a rejected
-  one returns its rejection; one whose approval expired returns that
-  it expired and does not run; writes that need no person run; and the
-  turn goes on with the next model step. Tool results are placed in
-  history in call order.
+- Otherwise the writes run in call order: an approved one starts once
+  (the attempts of that start follow the tool's retry policy); a
+  rejected one returns its rejection; one whose approval expired
+  before it started returns that it expired and does not run; writes
+  that need no person run; and the turn goes on with the next model
+  step.
 - An approval by someone the rule no longer accepts is not used, and a
   new approval is requested.
 
@@ -264,7 +276,7 @@ call's decisions is recorded. None of them runs anything.
 | A resumed step runs only under the agent setup it paused under: a call whose tool is missing or declared otherwise (schema, write flag, approval), or a decision for a tool not declared with `requireApproval`, is KAIT-E221 before any decision is recorded or tool runs; a call whose step has an approval record never runs as a plain write | `resume`, before it records decisions; again where a plain write of the turn starts |
 | A turn with a conversation resumes only under the kind of checkpointer it loaded its history with (KAIT-E221), and under compare-and-set only while the conversation is at the version it loaded (`ConversationVersionConflictException`, KAIT-E124) | `resume`, before it records decisions or any tool runs; the history is saved against the same version when the turn completes |
 | Every approval of a step is settled before its first write runs; a binding that changed while the turn waited refuses the step, and one that changed after an earlier write of the step refuses that call | `resume`, before it records decisions; again for each call before its write, against the bindings kept with the paused turn |
-| A tool that needs a person runs only under an approval of exactly that call | `Tool.admit` returns `ToolAdmission.NeedsApproval`, which has no public way to run the tool; the runtime admits it through the protected `Agent.admitApproved`, under an approval it loaded from its execution store, and records the call's start in the same store before the handler runs |
+| A tool that needs a person runs only under an approval of exactly that call | `Tool.admit` returns `ToolAdmission.NeedsApproval`, which has no public way to run the tool. The runtime loads the approval of the call's run and step from its execution store, admits the call with it through the protected `Agent.admitApproved` where the handler is called (approved, the same binding, unexpired, a decider the rule accepts), then records the call's start in the store, checked again at the store's time and against the step's version, before the handler runs; a step started once is never started again |
 
 Every call's state moves through the runtime's transition table
 ([tool call states](tool-operation-states.md)); a paused call is
@@ -290,13 +302,24 @@ finished in the execution store after `afterAgent` returned, as
 
 ## What is not supported
 
-- An approval authorises one operation once. A decision that applies
-  to later calls ("always allow") is not supported.
+- An approval authorises one start of one call. A decision that
+  applies to later calls ("always allow") is not supported.
 - The approver cannot edit the arguments; to change them, reject with
   a message, and the model can call the tool again, which needs a new
   approval.
-- A turn runs a step's tool calls one at a time, in call order;
-  `maxParallelTools` and parallel writes apply to `invoke` and `stream`
-  only.
+- A turn runs a step's tool calls sequentially, reads before writes
+  when the step calls a tool that needs a person; `maxParallelTools`
+  and parallel writes apply to `invoke` and `stream` only.
+- The model reads a rejection as the call's result, which names who
+  denied it (`by`) before the rejection's message: use ids for `by`
+  that may reach the model provider.
+- Not yet: HTTP routes in `kait-ktor` for starting, deciding and
+  resuming turns; a flag in the agent manifest for the tools that need
+  a person; a nested agent (an agent called from a tool) pausing the
+  turn that called it, whose own `invoke` refuses such a tool with
+  KAIT-E135; and resuming a turn whose call failed (cancelled, timed
+  out, refused by the store) to completion: its run keeps its state
+  and its step records keep a write from running twice, but `resume`
+  is designed and tested for a turn paused for a person.
 - There is no structured-output form of `start`.
 - More in [limitations](limitations.md).

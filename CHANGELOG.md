@@ -19,9 +19,11 @@ pre-release: the API may change in any 0.x version.
   context, decisions)` records `ApprovalDecision.approve(approvalId,
   by)` or `ApprovalDecision.reject(approvalId, by, message)` through
   the execution store's
-  `decideApproval`, checked by the tool's approver rule, then runs each
-  approved write once in call order; a rejection's message reaches the
-  model as that call's result, an expired approval is never used, and
+  `decideApproval`, checked by the tool's approver rule, then runs the
+  step's writes in call order, each approved one started once (its
+  attempts follow the tool's retry policy), after every read of the
+  step ran; a rejection's message reaches the model as that call's
+  result, after the name of who denied it, an expired approval is never used, and
   the turn goes on. `Agent.streamTurn` and `Agent.streamResume` are the
   streaming forms and end with the same two cases; only the runtime
   creates a `Turn`, `TurnEvent.Progress` or `PendingApproval`, and an

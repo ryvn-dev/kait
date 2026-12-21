@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 86 |
 
-Sections B, C and D share `kait-core/src/test` (764 tests)
+Sections B, C and D share `kait-core/src/test` (797 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 62 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1579 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1612 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -211,8 +211,8 @@ behaviour coverage, not scenario closure.
   state (`DurableStepTest`). A turn of the experimental `start` pauses
   before a write that needs a person, with every pending approval of
   the step listed in call order, the step's reads run and none of its
-  writes; `resume` runs each approved write once in call order, gives a
-  rejection's message to the model as the call's result, never uses an
+  writes; `resume` starts each approved write once, in call order,
+  gives a rejection's message to the model as the call's result, never uses an
   approval that expired or one decided by someone the approver rule
   refuses, asks a fresh approval for changed arguments under the same
   call id, lets one of two resumers start the write and gives the other
@@ -226,7 +226,22 @@ behaviour coverage, not scenario closure.
   with KAIT-E135 before any of its tools runs, and `Tool.admit`,
   `ManagedTool.call` and `asUnmanagedPort` never run such a tool:
   only a runtime admits it, through a protected `Agent` member
-  (`TurnApprovalTest`). The JDBC stores pass their contracts on PostgreSQL under
+  (`TurnApprovalTest`). Every approval of a step is settled before its
+  first write, and a binding that changed refuses the step or the call
+  (`TurnStepBindingsTest`); decisions are checked together, never write
+  the run's state and leave a concurrent write's record intact
+  (`TurnDecisionsTest`); a moved conversation or another checkpointer
+  kind refuses the resume before any write (`TurnConversationTest`), and
+  so does another tool setup (`TurnChangedAgentTest`); only the owner
+  resumes, and another owner gets what an unknown run gets
+  (`TurnOwnerTest`); a pause reaches no `afterAgent`
+  (`TurnHooksTest`); limits, usage and provider attempts count the
+  whole turn (`TurnLimitsTest`); damaged or older state, an unknown
+  approval and a missing store are coded refusals (`TurnErrorsTest`);
+  a turn that ends drops its history from the run's state
+  (`TurnDataTest`); and only the runtime creates turn types, with
+  `streamResume` and an expired approval reading `Rejected` on the
+  stream and in history alike (`TurnNamesTest`). The JDBC stores pass their contracts on PostgreSQL under
   read committed, repeatable read and serializable, where a database
   abort for contention becomes the same version conflict, and on
   SQLite with a held lock; the JDBC store refuses to decide an
