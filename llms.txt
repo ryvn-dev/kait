@@ -376,6 +376,7 @@ roadmap.
 - docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
 - docs/approval-in-the-loop.md — experimental turns that pause for a person: requireApproval, start/resume/streamTurn/streamResume, TurnOwner, Turn.AwaitingApproval, ApprovalDecision.approve/reject, what is stored and enforced where
 - docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
+- docs/guarantees.md — each guarantee (tool gate, approval, operation ids, resume, unknown outcomes, leases, replay binding, retryable after write, store versions, timeouts, reask order): enforcement boundary, test classes, evidence level (Tested, Trusted, Unverified), what it leaves out; trusted boundaries; the seven defects fixed since 0.1.0-alpha.1
 - CHANGELOG.md — what the first release adds, by module, and its known limitations
 - DESIGN.md — positioning, principles, milestones
 - examples/live-test — real-endpoint smoke test

@@ -26,4 +26,8 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // GuaranteesPageTest and ToolOperationTransitionTest read these pages, so a docs change reruns them.
+    inputs.dir(rootProject.layout.projectDirectory.dir("docs"))
+        .withPropertyName("docs")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

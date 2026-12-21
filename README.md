@@ -1266,6 +1266,9 @@ and what the API promises.
 
 ## Documentation
 
+- [docs/guarantees.md](docs/guarantees.md): each guarantee about tool
+  calls, approvals, stores and errors, where it is enforced, the tests
+  that exercise it, its evidence level, and what it leaves out.
 - [docs/production.md](docs/production.md): middleware hooks, budgets,
   guardrails, tool limits, observability, and long conversations.
 - [docs/stores.md](docs/stores.md): the experimental conversation and

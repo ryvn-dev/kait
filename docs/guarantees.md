@@ -1,0 +1,615 @@
+# Guarantees
+
+What Kait promises about tool calls, approvals, stores and errors, where
+each promise is enforced in the code, which tests exercise it, and what
+it leaves out. Most of it is experimental API (`@ExperimentalKaitApi`):
+approval in the loop, the execution stores and the turn routes may
+change before 1.0, and this page changes with them.
+
+A test shows that the cases it runs behave as stated; it does not
+cover every interleaving, input or failure. When the code and this
+page disagree, the code is what runs: please open an issue.
+
+## How to read an entry
+
+Every entry has the same five parts:
+
+- **Guarantee.** The promise, in one sentence.
+- **Enforcement boundary.** The module, file and functions that keep
+  it. Code outside them is not trusted to keep it.
+- **Verification boundary.** The test classes that exercise it. Tests
+  whose name starts with `Postgres` run only when
+  `KAIT_TEST_POSTGRES_URL` is set.
+- **Evidence level.** One of three:
+  - `Tested`: the tests named exercise the promise in this repository.
+  - `Trusted`: it holds only if something outside Kait behaves as
+    stated there.
+  - `Unverified`: the code is written to keep it, and no test checks
+    it yet.
+- **Outside the guarantee.** What the promise does not cover.
+
+[Trusted boundaries](#trusted-boundaries) lists what Kait relies on
+and does not check. The last section lists the
+[seven defects found in 0.1.0-alpha.1](#seven-defects-found-in-010-alpha1-and-what-changed)
+and the test that pins each fix.
+
+## Tool calls
+
+### An unauthorised write never reaches its handler
+
+**Guarantee.** A tool's handler runs only for a call that its own
+`allow` check admitted and every `restrictTools` restriction allowed,
+and only once, from inside that call's `wrapToolCall` chain; a denied,
+hidden, truncated or malformed call never runs.
+
+**Enforcement boundary.** `kait-core`,
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+`executeTool()` refuses a call the request did not offer or that came
+from a truncated reply, and a handler called before the gate, twice or
+after the call finished (KAIT-E120); `enforcePolicyGate()` runs the
+tool's admission and then each restriction, and a restriction that
+throws denies the call. `kait-api`,
+[`Tools.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt):
+`admit()` answers `Denied`, `Admitted` or `NeedsApproval`, and
+`execute()` of an admission runs the handler once (KAIT-E134).
+
+**Verification boundary.** `ToolGateTest`, `PolicyGateTest`,
+`SingleUseAdmissionTest`, `RevokedAuthorityTest`, `ToolAdmissionTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** Code in the same process that calls a
+tool's handler itself, subclasses `Agent`, or reaches Kotlin
+`internal` members from Java (see
+[Trusted boundaries](#trusted-boundaries)). What `allow` decides is the
+application's: Kait enforces the answer, not its correctness.
+
+### A tool that needs a person never runs from invoke or stream
+
+**Guarantee.** `invoke`, `stream`, a run scope's tool port,
+`ManagedTool.call` and `asUnmanagedPort` refuse a call to a tool
+declared with `requireApproval` (KAIT-E135), and `invoke` and `stream`
+refuse the whole model step before any of its tools runs.
+
+**Enforcement boundary.** `kait-core`,
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+`approvalNeededError()` and `admitWith()`, which admits a
+`NeedsApproval` only with an approval the runtime loaded from its
+execution store. `kait-api`,
+[`Agent.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt): the
+protected `admitApproved()` is the only way to turn a `NeedsApproval`
+into a runnable admission.
+
+**Verification boundary.** `TurnApprovalTest`, `ToolAdmissionTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** A tool declared without `requireApproval`:
+it runs from every entry point under its `allow` check alone.
+
+### An approval authorises one operation once, for exact arguments
+
+**Guarantee.** An approval lets one call run, at most once: the call
+of the run, step, tool and canonical arguments it was given for, with
+the same principal, tenant and domain version, before its expiry on
+the execution store's time, and only when the tool's approver rule
+accepts the person who decided it.
+
+**Enforcement boundary.** `kait-core`,
+[`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`decide()` reads the approval and asks for a new one when the binding
+differs, `start()` checks the approval again at the store's time and
+the approver rule through `accepts()`, then records the step's start
+from the version it loaded, where the tool's handler is called, after
+every `wrapToolCall` middleware. `kait-api`,
+[`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+`permits()` compares the whole binding and the expiry, `decideApproval()`
+asks the approver rule before it decides, and `startStep()` is a
+compare-and-set on the run's version.
+
+**Verification boundary.** `ApprovalCallTest`,
+`ApprovalExecutingAtHandlerTest`, `ApprovalStoreClockTest`,
+`ApproverRuleTest`, `TurnApprovalTest`, `TurnApproverTest`,
+`ApprovalAndBudgetContractTest`, `ExecutionStoreContract`,
+`SqliteApprovalResumeTest`, `PostgresApprovalResumeTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** Who the approver is: the decider's name
+comes from the application. A step the model calls again with the same
+arguments under a new call is a new operation and needs its own
+approval. A tool's own transient retries of the one approved call run
+under that approval with the same key.
+
+### No two operations share an operation id
+
+**Guarantee.** Two different tool operations (calls of different runs,
+steps or indexes, approval steps, or calls without an operation id)
+never get the same operation id, and so never share the idempotency
+key a `RepeatIsNewWrite` write derives from it.
+
+**Enforcement boundary.** `kait-core`,
+[`OperationId.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt):
+`OperationId` joins fields with `:` and `@`, and `part()` writes `%`,
+`:` and `@` inside every run id, step id and call id as `%25`, `%3A`
+and `%40`.
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+`operationIdFor()` is the one place a loop call gets its id.
+
+**Verification boundary.** `OperationIdEncodingTest`,
+`OperationIdentityTest`, `OperationIdCompatibilityTest`,
+`ResumedOperationIdTest`, `Alpha1AuditOperationIdentityTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** Child scopes of one run scope share the
+run's ids, so two child scopes that name the same step and index get
+one key. A key function's key is passed on unchanged, and its
+uniqueness is the application's. A key built under 0.1.0-alpha.1 from
+an id that contains `%`, `:` or `@` differs from the key built now.
+
+### A completed write is not run again after resume
+
+**Guarantee.** Once the store records a write of a turn, of
+`callAfterApproval` or of a `durableStep` as completed or failed, a
+resumed run in any process reads that result back and never runs the
+write again.
+
+**Enforcement boundary.** `kait-core`,
+[`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`recordedWrite()` and `settle()` read a step's record before anything
+runs, and `replay()` returns it.
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+`durableStep()` does the same for a block. `kait-api`,
+[`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+`startStep()` refuses a step that already has a record.
+
+**Verification boundary.** `TurnApprovalTest`, `DurableStepTest`,
+`ApprovalCallTest`, `SqliteTurnResumeTest`, `PostgresTurnResumeTest`,
+`JdbcApprovalResumeTest`, `SqliteTwoProcessTest`,
+`PostgresTwoProcessTest`, `ExecutionStoreContract`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** `invoke` and `stream` keep no step
+records, and neither does a plain write tool called in a run scope: a
+process that dies after such a write and runs again runs it again
+(`SqliteTwoProcessTest` pins this as current behaviour). Turns over
+JDBC are exercised with fresh agents and stores in one JVM; two JVMs
+are exercised for `durableStep` only.
+
+### An unknown outcome is never run again automatically
+
+**Guarantee.** A write whose start was recorded and whose end was
+not, or whose handler may have taken effect before it failed, ends
+`Unknown` (`StepOutcomeUnknown`, KAIT-E123), and Kait never runs that
+operation again on its own: no resume, retry or second process runs
+it.
+
+**Enforcement boundary.** `kait-core`,
+[`ToolOperation.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOperation.kt):
+`thrownOutcome()` and `handlerThrewOutcome()` decide when a write's
+failure is unknown, and `transition()` has no move out of `Unknown`.
+[`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`startedConflict()` answers a started step with no end.
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+`executeWithRetry()` stops at an unknown outcome the handler reports.
+
+**Verification boundary.** `UnknownWriteOutcomeTest`,
+`UnknownToolOutcomeTest`, `DurableStepUnknownWriteTest`,
+`DurableStepTest`, `ApprovalCallTest`, `ApprovalLeaseTest`,
+`ToolOperationTransitionTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** A tool's declared transient retry policy
+retries a keyed write inside one call, with the same key, after an
+attempt that may have landed, and the call then ends `Unknown`; the
+key is what keeps that safe. The model calling the tool again is a
+new operation. Reconciling an unknown outcome is the application's.
+
+### At most one process starts a call
+
+**Guarantee.** Of two processes or agents that resume one run and both
+find a call ready to run, at most one records its start and runs it;
+the other gets a conflict or the recorded result.
+
+**Enforcement boundary.** `kait-api`,
+[`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+`startStep()` succeeds only from the run's current version.
+`kait-core`,
+[`InMemoryExecutionStore.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt)
+and `kait-store-jdbc`,
+[`JdbcExecutionStore.kt`](../kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
+`startStep()` implements that compare-and-set.
+[`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`start()` and `recordedWrite()` record the start before the handler
+runs.
+
+**Verification boundary.** `ApprovalCallTest`, `TurnApprovalTest`,
+`ApprovalLeaseTest`, `SqliteTwoProcessTest`, `PostgresTwoProcessTest`,
+`ExecutionStoreContract`, `InMemoryExecutionStoreContractTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** An execution store of your own must keep
+the compare-and-set; `ExecutionStoreContract` is the test kit for it.
+Writes of `invoke` and `stream`, which are not recorded.
+
+### The owner holds a lease while it runs a call
+
+**Guarantee.** A started call names its owner and a lease end on the
+store's time; while the lease is live another process that resumes
+the run gets `StepRunning` and does not run the call, and only after
+the lease ended does it get `StepOutcomeUnknown`.
+
+**Enforcement boundary.** `kait-core`,
+[`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`start()` and `recordedWrite()` write `owner` and `leaseUntil` into
+the step's intent, `leaseFrom()` refuses to call the handler when the
+lease is already over, and `startedConflict()` tells `StepRunning`
+from `StepOutcomeUnknown`.
+
+**Verification boundary.** `ApprovalLeaseTest`, `TurnApprovalTest`,
+`SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** The runtime enforces the lease, not the
+store: a reconciler that writes a step record by hand can end a step
+its live owner is still running. A step started by 0.1.0-alpha.1 has
+no lease and is unknown at once.
+
+### The lease is the handler's deadline
+
+**Guarantee.** The owner runs a recorded call's handler, retries
+included, only until its lease ends; then the handler is cancelled and
+the call's outcome is `Unknown`, never `Failed` and never retried.
+
+**Enforcement boundary.** `kait-core`,
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+`withinLease()` bounds the handler by the lease read when the call
+started, and `approvalLease()` gives the default lease (the run
+timeout plus 30 seconds, 10 minutes and 30 seconds without one).
+
+**Verification boundary.** `LeaseDeadlineTest`,
+`ToolTimeoutUnderLeaseTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** What the tool's remote side does after
+cancellation (see [Trusted boundaries](#trusted-boundaries)). A
+`toolTimeoutMiddleware` shorter than the lease ends the call first,
+with its own outcome.
+
+### A recorded result is replayed only under its own binding
+
+**Guarantee.** A step's recorded result is handed back only to a call
+with the same binding as the approval that started it (principal,
+tenant, domain version, tool and arguments); any other call gets
+`ApprovalBindingMismatch`, no result, and the tool does not run.
+
+**Enforcement boundary.** `kait-core`,
+[`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`requireBinding()` runs before `replay()`, and `recordedWrite()`
+compares the tool and arguments hash of a turn's plain write.
+
+**Verification boundary.** `ApprovalReplayBindingTest`,
+`DurableStepBindingTest`, `TurnStepBindingsTest`,
+`Alpha1AuditApprovalReplayTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** A record without an approval id, such as a
+denial or one written by hand, is read by every call of the step.
+
+### A paused turn resumes only as it paused
+
+**Guarantee.** A paused turn cannot be resumed by another owner, under
+a tool declaration that changed since the pause, under another kind of
+checkpointer, over a conversation that moved on, or with a call
+binding that changed while it waited; each is refused before any
+decision is recorded or any tool runs.
+
+**Enforcement boundary.** `kait-core`,
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+`ownedRun()` answers another owner as a missing run (`RunNotFound`),
+`requireSameTools()` and `requireSameHistory()` refuse a changed setup
+(KAIT-E221) or a moved conversation (KAIT-E124), and
+`requireSettledBindings()` refuses a changed binding
+(`ApprovalBindingMismatch`), all inside `resumeTurn()`.
+
+**Verification boundary.** `TurnOwnerTest`, `TurnChangedAgentTest`,
+`TurnConversationTest`, `TurnStepBindingsTest`, `TurnDecisionsTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** The owner value itself comes from the
+application. A conversation kept by a checkpointer without
+compare-and-set cannot be checked for having moved on.
+
+## Errors and HTTP
+
+### The JSON and SSE routes never say retryable after a write ran
+
+**Guarantee.** A failure of a `kaitAgent` JSON or SSE request after
+a write tool's handler ran in that request keeps its status, type and
+code, says a write already ran, and has `retryable: false`.
+
+**Enforcement boundary.** `kait-api`,
+[`Ports.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt):
+`WriteCallRecorder` is told each time a write's handler is about to
+run. `kait-ktor`,
+[`KaitRoutes.kt`](../kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitRoutes.kt):
+`WritesInRequest` installs one per request and `kaitHttpError()` with
+`afterWrite` clears only `retryable`.
+
+**Verification boundary.** `RetryableAfterWriteTest`,
+`Alpha1AuditRetryableAfterWriteTest`, `KtorErrorTableTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** Routes of your own: call
+`kaitHttpError(error, afterWrite)` under a `WriteCallRecorder`. The
+`kaitRuns` observation routes run no tools. A failure before any
+write, or after only read tools, stays retryable when its error is.
+
+### The turn routes never say retryable after a write ran
+
+**Guarantee.** A failure of a `kaitTurns` start or resume request
+after a write's handler ran in that request has `retryable: false`.
+
+**Enforcement boundary.** `kait-ktor`,
+[`KaitTurnRoutes.kt`](../kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt):
+`turnHttpError()` with the `afterWrite` that a `WritesInRequest` of
+the request reports.
+
+**Verification boundary.** None for this case. `TurnRoutesTest`
+checks the flag for refusals and conflicts only, not for a failure
+after a write.
+
+**Evidence level.** Unverified. The test that would back it: a
+`TurnRoutesTest` case that resumes an approved write, lets the next
+model call fail with a rate limit, and asserts `retryable: false` on
+the route and its stream form.
+
+**Outside the guarantee.** The same as for the JSON and SSE routes.
+
+### A timeout is reported by the bound that owns it
+
+**Guarantee.** KAIT-E103 is reported only by the timeout that
+expired: the run's own `timeout`, a run scope's deadline, or a
+`withDeadline` block; a caller's or a tool's own `withTimeout` passes
+through unchanged and is never reported as the run's timeout.
+
+**Enforcement boundary.** `kait-core`,
+[`RunDeadline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/RunDeadline.kt):
+`RunTimeout` with `bound()` and `expired()`, and `RunDeadline` with
+`timedOut()` and `nestedRun()`. `kait-api`,
+[`RunScope.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/RunScope.kt):
+`withDeadline()` turns only its own expiry into KAIT-E103.
+
+**Verification boundary.** `DeadlineOwnershipTest`, `RunDeadlineTest`,
+`Alpha1AuditDeadlineOwnershipTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** A strategy or hook that catches a
+`TimeoutCancellationException` and throws something else.
+
+## Stores and history
+
+### In-memory conversation store versions are never reused
+
+**Guarantee.** `InMemoryConversationStore` and `InMemoryCheckpointer`
+never hand out a version twice, so a writer holding a version of a
+conversation that was evicted or cleared and then created again gets
+KAIT-E124 instead of overwriting it.
+
+**Enforcement boundary.** `kait-core`,
+[`InMemoryHistory.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryHistory.kt):
+one counter per store in `put()`, used by `compareAndSet()`.
+
+**Verification boundary.** `InMemoryConversationStoreTest`,
+`InMemoryCheckpointerEvictionTest`,
+`InMemoryConversationStoreContractTest`,
+`Alpha1AuditConversationStoreTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** The JDBC conversation store (see
+[Trusted boundaries](#trusted-boundaries)). `InMemoryExecutionStore`
+counts a run's versions from 1 again when a finished run was evicted
+and its run id is used again; use a new run id for every run.
+
+### Direct checkpointer writers cannot overwrite each other
+
+**Guarantee.** Two coroutines that loaded the same version of a
+conversation through `ConversationStoreCheckpointer`, outside a run,
+cannot both save: the second gets KAIT-E124, and a save from a
+coroutine that did not load expects no stored conversation.
+
+**Enforcement boundary.** `kait-core`,
+[`ConversationStoreCheckpointer.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ConversationStoreCheckpointer.kt):
+`load()` and `save()` remember the version per writer through
+`writerKey()` and `remember()`.
+
+**Verification boundary.** `ConversationStoreCheckpointerTest`,
+`CheckpointerContractTest`, `Alpha1AuditCheckpointerWritersTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** A load and save in different coroutines on
+purpose: pass the version through the `store` yourself.
+
+### Reask keeps history order
+
+**Guarantee.** A rejected answer and its `reask` feedback stay where
+they were given in what the model is sent, before every message that
+came after them, even when a `beforeModel` hook returns copies of the
+messages.
+
+**Enforcement boundary.** `kait-core`,
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+`positionBefore()` and `visibleAfter()` find where the rejected turn
+goes back in the list the hook returned.
+
+**Verification boundary.** `ReaskHistoryTest`, `ReaskTest`,
+`Alpha1AuditReaskOrderTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** A hook that removes or reorders the
+messages it got: the rejected turn goes back relative to what is
+left.
+
+## Trusted boundaries
+
+Kait relies on these and does not check them.
+
+- **Kait authenticates nobody.** The turn's owner
+  (`TurnOwner(principal, tenant)`), a decision's `by`, the decider of
+  `decideAsApprover`, and the tenant of the turn routes all come from
+  the application: from its authenticated session, the Ktor plugin's
+  `principalId` and `tenantOf`. Whoever can set those values can act as
+  that person.
+- **Same-process code can bypass the gate.** A class that subclasses
+  `Agent` can call the protected `admitApproved`, and Java code can
+  call Kotlin `internal` members, such as the runtime's admission of a
+  `NeedsApproval`, by their compiled names. Kait does not defend against
+  code that runs in its own process.
+- **A tool's remote side may outlive cancellation.** Kait cancels a
+  handler at its lease end and reports the outcome unknown, but cannot
+  stop what the tool started outside the process. For such a tool,
+  unknown means "may still land": make cancellation stop the effect, or
+  reconcile by the idempotency key.
+- **SQLite store time is the host clock.** `JdbcExecutionStore` without
+  a `clock` reads PostgreSQL's `CURRENT_TIMESTAMP`, so processes over
+  one server agree on expiry and leases; on SQLite it reads the clock
+  of the host running the process, so approval expiry and leases there
+  are only as right as that clock.
+- **The JDBC conversation store reuses versions after a SQL delete.**
+  `JdbcConversationStore` numbers a conversation from 1 again when its
+  row was deleted with SQL and the conversation is saved again, so a
+  writer holding an old version can overwrite the new one
+  (`SqliteConversationStoreContractTest` pins this as current
+  behaviour). Delete conversations only when no writer holds them.
+- **Cross-tenant approval is refused, not supported.** On the
+  `kaitTurns` routes a decider whose tenant differs from the turn's
+  gets the same 404 as for a missing turn, before the approver rule is
+  asked (`TurnApproverRoutesTest`). Through `decideAsApprover` called
+  directly, the approver rule is the only check, so a rule of your own
+  must refuse other tenants.
+
+## Seven defects found in 0.1.0-alpha.1 and what changed
+
+Found in review of 0.1.0-alpha.1 and fixed for the next release. The
+first test named under each one reproduced the failing case before
+the fix and passes after it; the second pins the fixed behaviour.
+
+### Two operations shared one operation id
+
+**Failing case.** Run `a:b` with approval step `c` and run `a` with
+step `b:c` both got `a:b:c@1`; a write in durable step `z` of run
+`x:y` and one in step `y:z` of run `x` got the same key, so a system
+that deduplicates on Kait's key could answer the second write with the
+first one's result.
+
+**Violated contract.** No two operations share an operation id.
+
+**What changed.** `OperationId` in `kait-core` percent-encodes `%`,
+`:` and `@` in every part.
+
+**Pinned by.** `Alpha1AuditOperationIdentityTest`,
+`OperationIdEncodingTest`.
+
+### An approval's result reached a caller with another binding
+
+**Failing case.** After alice's approved booking ran, a caller for
+another tenant with other arguments, resuming the same run and step,
+was handed alice's recorded result.
+
+**Violated contract.** A recorded result is replayed only under its
+own binding.
+
+**What changed.** `callAfterApproval` checks the record's approval
+binding before it returns a result, and answers any other binding with
+`ApprovalBindingMismatch`.
+
+**Pinned by.** `Alpha1AuditApprovalReplayTest`,
+`ApprovalReplayBindingTest`.
+
+### A stale writer overwrote a recreated conversation
+
+**Failing case.** `InMemoryConversationStore(maxConversations = 1)`
+evicted a conversation; when it was created again, a writer still
+holding its old version saved over the new one.
+
+**Violated contract.** In-memory conversation store versions are never
+reused.
+
+**What changed.** The store shares `InMemoryCheckpointer`'s version
+rule: one counter per store, never reused.
+
+**Pinned by.** `Alpha1AuditConversationStoreTest`,
+`InMemoryConversationStoreContractTest`.
+
+### HTTP said retryable after a write ran
+
+**Failing case.** A `RepeatIsNewWrite` write ran, then the model call
+hit a rate limit; the route answered `retryable: true`, so a client
+that repeats only retryable requests published the post twice.
+
+**Violated contract.** The JSON and SSE routes never say retryable
+after a write ran.
+
+**What changed.** The runtime tells a `WriteCallRecorder` when a
+write's handler is about to run, and the routes clear `retryable`
+after one did (`kaitHttpError(error, afterWrite)`).
+
+**Pinned by.** `Alpha1AuditRetryableAfterWriteTest`,
+`RetryableAfterWriteTest`.
+
+### Reask moved a rejected answer after newer tool evidence
+
+**Failing case.** With a `beforeModel` hook that returned copies of
+the messages, the rejected answer and its feedback were appended at
+the end, after the tool result that came later.
+
+**Violated contract.** Reask keeps history order.
+
+**What changed.** The runtime puts the rejected turn back before
+every message that came after it, in the list the hook returned.
+
+**Pinned by.** `Alpha1AuditReaskOrderTest`, `ReaskHistoryTest`.
+
+### An inner timeout was reported as the outer deadline
+
+**Failing case.** `withDeadline(30.seconds) { withTimeout(5.milliseconds) { ... } }`
+threw KAIT-E103 naming the 30-second deadline when the inner
+5-millisecond timeout expired.
+
+**Violated contract.** A timeout is reported by the bound that owns
+it.
+
+**What changed.** `withDeadline` reports only its own expiry, and the
+run's timeout tracking in `RunDeadline` does the same for `invoke`,
+`stream` and run scopes.
+
+**Pinned by.** `Alpha1AuditDeadlineOwnershipTest`,
+`DeadlineOwnershipTest`.
+
+### Two direct checkpointer writers both saved
+
+**Failing case.** Two coroutines loaded the same version through one
+`ConversationStoreCheckpointer` outside a run, and both saves
+succeeded, so the second erased the first.
+
+**Violated contract.** Direct checkpointer writers cannot overwrite
+each other.
+
+**What changed.** The checkpointer remembers the loaded version per
+calling coroutine.
+
+**Pinned by.** `Alpha1AuditCheckpointerWritersTest`,
+`ConversationStoreCheckpointerTest`.
