@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.RunRegistry
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
@@ -37,6 +38,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -45,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -53,11 +56,12 @@ private data class HotelBooking(val hotelId: String)
 
 private data class ConfirmedIntent(val intentId: String)
 
-private class BookingRun(private val toolGate: CompletableDeferred<Unit>? = null) {
+private class BookingRun(private val toolGate: CompletableDeferred<Unit>? = null, private val rateLimitAfterWrite: Boolean = false) {
     val executions = AtomicInteger()
     val bookings = ConcurrentHashMap<String, String>()
     val toolEntered = CompletableDeferred<Unit>()
     val model = FakeModel { request ->
+        if (rateLimitAfterWrite && request.messages.any { it is Message.ToolOutput }) throw RateLimitException()
         if (request.messages.none { it is Message.ToolOutput }) {
             ModelResponse(
                 Message.Assistant("", listOf(ToolCall("call_1", "create_booking", buildJsonObject { put("hotelId", "hotel-1") }))),
@@ -152,6 +156,24 @@ private fun String.dataField(name: String): String =
         .jsonObject.getValue(name).jsonPrimitive.content
 
 class RunObservationTest {
+
+    @Test
+    fun `an observer of a run that failed after a write ran is never told to retry`() = testApplication {
+        val booking = BookingRun(rateLimitAfterWrite = true)
+        serveRuns(booking)
+        assertEquals(HttpStatusCode.Accepted, client.startRun("alice", "intent-1").status)
+
+        val events = client.watch("/runs/intent-1/events", "alice")
+
+        val last = events.last()
+        assertTrue("event: error" in last, events.toString())
+        val error = Json.parseToJsonElement(last.lines().first { it.startsWith("data: ") }.removePrefix("data: "))
+            .jsonObject.getValue("error").jsonObject
+        assertEquals("rate_limited", error.getValue("type").jsonPrimitive.content)
+        assertFalse(error.getValue("retryable").jsonPrimitive.boolean, error.toString())
+        assertTrue("A write tool already ran" in error.getValue("message").jsonPrimitive.content, error.toString())
+        assertEquals(1, booking.executions.get())
+    }
 
     @Test
     fun `two frontends observing one managed run see one execution and book once`() = testApplication {

@@ -153,7 +153,10 @@ Observing never runs anything.
 - `observe(runId, fromSequence)` returns the kept events from
   `fromSequence`, then live ones, and ends after `Completed`; a
   failed run throws its failure to every observer, after the same
-  events. It returns null for an unknown run.
+  events, and first tells the `WriteCallRecorder` in the observer's
+  context each write the run called, so the `kaitRuns` routes never
+  mark a failure after a write retryable (`RunObservationTest`). It
+  returns null for an unknown run.
 - The run executes in the registry's scope, not in a caller or an
   observer. It completes with nobody watching, and an observer that
   stops never cancels it. Only `cancel(runId)`, or cancelling the

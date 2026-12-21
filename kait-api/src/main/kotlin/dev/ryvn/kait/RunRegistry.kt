@@ -34,6 +34,8 @@ import kotlin.time.Duration.Companion.minutes
  *   its id would start a new run. At most [maxRuns] runs are held: a full registry forgets its oldest finished run
  *   first, and refuses a start with [RunCapacityException] (KAIT-E131) when every run is unfinished.
  * - Run ids are global in a registry. Namespace them per user when several users share it, as the Ktor run routes do.
+ * - A run records the writes whose handler it called. An observer that gets the run's failure is told them first,
+ *   through the [WriteCallRecorder] in its own context, so it can tell a failure after a write from one before any.
  */
 @ExperimentalKaitApi
 public class RunRegistry<C>(
@@ -85,7 +87,7 @@ public class RunRegistry<C>(
                 forget(oldest)
             }
             RegisteredRun(runId, ++generations, message, conversationId, maxEventsPerRun).also { run ->
-                run.job = runScope.launch(budget, start = CoroutineStart.LAZY) {
+                run.job = runScope.launch(budget + run.writes, start = CoroutineStart.LAZY) {
                     run.record { agent.stream(message, conversationId, context, runId) }
                 }
                 runs[runId] = run
@@ -106,7 +108,8 @@ public class RunRegistry<C>(
     /**
      * The events of run [runId] from [fromSequence] on: the kept ones, then live ones, ending after `Completed`, or
      * throwing the run's failure after the events before it ([RunCancelledException] for a cancelled run); null when
-     * no such run is held. An event that is no longer kept throws [RunEventGapException].
+     * no such run is held. An event that is no longer kept throws [RunEventGapException]. Before it throws the run's
+     * failure, the flow tells the [WriteCallRecorder] of the collector's context each write the run called.
      */
     public fun observe(runId: String, fromSequence: Long = 0): Flow<AgentEvent>? {
         val run = synchronized(runs) { runs[runId] } ?: return null
@@ -147,6 +150,10 @@ public class RunRegistry<C>(
         private val capacity: Int,
     ) {
         lateinit var job: Job
+        private val called = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String>>()
+
+        /** Records each write the run's tools are about to run, for observers of its failure. */
+        val writes: WriteCallRecorder = WriteCallRecorder { name, key -> called += name to key }
         private val kept = ArrayDeque<AgentEvent>()
         private var firstKept = 0L
         private var next = 0L
@@ -212,7 +219,12 @@ public class RunRegistry<C>(
                     for (event in batch) emit(event)
                     cursor += batch.size
                     if (ended) {
-                        if (error != null) throw error
+                        if (error != null) {
+                            currentCoroutineContext()[WriteCallRecorder]?.let { observer ->
+                                called.forEach { (name, key) -> observer.record(name, key) }
+                            }
+                            throw error
+                        }
                         return@flow
                     }
                     if (batch.isEmpty()) changes.first { it != seen }

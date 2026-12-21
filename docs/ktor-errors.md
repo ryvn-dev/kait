@@ -66,8 +66,10 @@ from the experimental `WriteCallRecorder` they install around the
 run; your own route that maps errors with `kaitHttpError` gets the
 same rule by running the agent under a `WriteCallRecorder` and
 calling `kaitHttpError(error, afterWrite)`. A write in a coroutine
-that does not inherit the request's context, such as a `RunRegistry`
-run, is not seen. An unknown write outcome is reported separately as
+that does not inherit the request's context is not seen; a
+`RunRegistry` run records its own writes and tells them to the
+`kaitRuns` observer that gets its failure, so that failure is not
+retryable either. An unknown write outcome is reported separately as
 `KAIT-E123` and is never marked retryable.
 
 ## Turn routes

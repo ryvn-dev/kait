@@ -360,26 +360,34 @@ compare-and-set cannot be checked for having moved on.
 ### The JSON and SSE routes never say retryable after a write ran
 
 **Guarantee.** A failure of a `kaitAgent` JSON or SSE request after
-a write tool's handler ran in that request keeps its status, type and
-code, says a write already ran, and has `retryable: false`.
+a write tool's handler ran in that request, and the failure a
+`kaitRuns` observer gets of a run that called a write's handler, keeps
+its status, type and code, says a write already ran, and has
+`retryable: false`.
 
 **Enforcement boundary.** `kait-api`,
 [`Ports.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt):
 `WriteCallRecorder` is told each time a write's handler is about to
-run. `kait-ktor`,
+run;
+[`RunRegistry.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/RunRegistry.kt):
+each registered run records its writes and tells them to the
+`WriteCallRecorder` of an observer before that observer gets the
+run's failure. `kait-ktor`,
 [`KaitRoutes.kt`](../kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitRoutes.kt):
 `WritesInRequest` installs one per request and `kaitHttpError()` with
-`afterWrite` clears only `retryable`.
+`afterWrite` clears `retryable` and adds the note.
 
 **Verification boundary.** `RetryableAfterWriteTest`,
-`Alpha1AuditRetryableAfterWriteTest`, `KtorErrorTableTest`.
+`Alpha1AuditRetryableAfterWriteTest`, `KtorErrorTableTest`,
+`RunObservationTest`.
 
 **Evidence level.** Tested.
 
 **Outside the guarantee.** Routes of your own: call
-`kaitHttpError(error, afterWrite)` under a `WriteCallRecorder`. The
-`kaitRuns` observation routes run no tools. A failure before any
-write, or after only read tools, stays retryable when its error is.
+`kaitHttpError(error, afterWrite)` under a `WriteCallRecorder`. A
+failure before any write, or after only read tools, stays retryable
+when its error is. A run a `RunRegistry` forgot is not observable at
+all.
 
 ### The turn routes never say retryable after a write ran
 

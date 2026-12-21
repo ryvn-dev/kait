@@ -304,6 +304,12 @@ agent's tool restrictions run again before every retry.
   never on a start request, whose run then exists (a failure that kept
   the turn says to resume it), never for a failure that finished the
   turn (it says to start a new turn), and never after a write ran.
+- The `kaitRuns` events route no longer marks the failure of an
+  observed run `retryable: true` when the run called a write's
+  handler: the write was recorded in the run's coroutine, not the
+  observer's request. A `RunRegistry` run now records its writes and
+  tells them to the `WriteCallRecorder` in an observer's context
+  before that observer gets the run's failure.
 - `KaitRunScope.withDeadline` reports KAIT-E103 only when its own
   timeout expires. A timeout inside the block that expires first now
   throws its own `TimeoutCancellationException` unchanged instead of
