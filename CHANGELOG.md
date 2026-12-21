@@ -470,6 +470,25 @@ behaviour.
   it adds the columns, fills them for the approvals already stored and
   records version 4 in one transaction, keeping every row. Tables of
   version 1 or 2 are still refused, with no migration.
+- kait-store-jdbc: the conversation tables are schema version 2. A
+  high-water table, `<tableName>_hwm`, keeps each conversation id's
+  last version, and each save takes its row, locked until commit, and
+  writes one more to both tables in one transaction, so a conversation
+  deleted with SQL and created again continues from its last version
+  and a writer holding a version from before the delete gets KAIT-E124
+  instead of overwriting it. The table keeps every conversation id,
+  with no expiry; use opaque ids if they say something about a person.
+  A high-water row that no longer matches its conversation, or one at
+  the largest version, throws the new KAIT-E227 and nothing is saved.
+  `createSchema()` refuses version 1 tables with KAIT-E217 naming the
+  new `JdbcConversationStore.migrateSchema()`: called once, from one
+  process, with every writer stopped, it creates the high-water table
+  from the stored versions and records version 2 in one transaction,
+  keeping every row. Versions loaded from version 1 tables before the
+  move can match again, so drain them first (see docs/stores.md).
+  `createSchema()` also refuses a conversation table without a marker
+  row, a conversation table without `conversation_id` as its key, and
+  on PostgreSQL a table name whose last part is over 56 characters.
 - `verification/`: the model of the tool operation design covers
   approval with changed arguments and the expiry sweep, with two new
   properties (an approval never authorises arguments other than the
