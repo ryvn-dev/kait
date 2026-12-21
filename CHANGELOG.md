@@ -220,9 +220,22 @@ and in the entries under Changed marked stable API behaviour.
 - `toolErrorText` on the agent builder (and `AgentSpec.toolErrorText`):
   the text the model reads for a tool call that failed, from the
   tool's name and the failure.
+- `conversationIdFor(principalId, conversationId, tenant)` and
+  `runIdFor(principalId, runId, tenant)` in `kait-ktor`: the ids the
+  built-in routes use when the plugin's `tenantOf` resolves `tenant`.
 
 ### Changed
 
+- The Ktor plugin's `tenantOf` now applies to every built-in route:
+  with it set, `kaitAgent`, `kaitRuns` and `kaitTurns` namespace each
+  conversation id and run id under the tenant and the principal, so
+  the same principal id in two tenants no longer shares a
+  conversation's history or a run. Before, the chat and run routes did
+  not read it, and the turn routes namespaced the run id but not the
+  conversation id. A tenant named `kait-ktor` is now namespaced like
+  any other. Conversations and turns stored before under a deployment
+  with `tenantOf` are not found under the new ids; a request whose
+  tenant resolves to nothing is 401 on every route.
 - The model no longer reads the message of an exception a tool threw
   (stable API behaviour). For any failure but a `ToolException` it
   reads `Error: KAIT-E104: Tool '<name>' failed; the details are kept

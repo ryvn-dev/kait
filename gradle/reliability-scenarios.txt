@@ -194,3 +194,4 @@ class dev.ryvn.kait.openai.ProviderRetryLoggingTest = retry
 class dev.ryvn.kait.ktor.RequestSizeLimitTest = matched only
 class dev.ryvn.kait.ktor.JsonContentTypeTest = matched only
 class dev.ryvn.kait.ToolFailureTextTest = tool failure
+class dev.ryvn.kait.ktor.TenantScopingTest = matched only

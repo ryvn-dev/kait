@@ -104,9 +104,9 @@ internal fun normalizePath(path: String, routes: String = "kaitAgent", example: 
 }
 
 /**
- * Namespaces a client [conversationId] under an authenticated [principalId], as the built-in routes do. A null or
- * blank [conversationId] returns null, a stateless turn with no saved history, never a shared default conversation;
- * throws IllegalArgumentException for a blank [principalId].
+ * Namespaces a client [conversationId] under an authenticated [principalId], as the built-in routes do without the
+ * plugin's `tenantOf`. A null or blank [conversationId] returns null, a stateless turn with no saved history, never a
+ * shared default conversation; throws IllegalArgumentException for a blank [principalId].
  */
 @ExperimentalKaitApi
 public fun conversationIdFor(principalId: String, conversationId: String?): String? {
@@ -114,20 +114,35 @@ public fun conversationIdFor(principalId: String, conversationId: String?): Stri
     return if (conversationId.isNullOrBlank()) null else namespaced
 }
 
+/**
+ * Experimental: [conversationIdFor] in [tenant], as the built-in routes namespace a conversation when the plugin's
+ * `tenantOf` resolves [tenant]: the same principal id in two tenants never shares a conversation. Throws
+ * IllegalArgumentException for a blank [principalId] or [tenant].
+ */
+@ExperimentalKaitApi
+public fun conversationIdFor(principalId: String, conversationId: String?, tenant: String): String? {
+    requireTenant("conversationIdFor", tenant)
+    return conversationIdFor(principalId, conversationId)?.let { ScopedIds.inTenant(tenant, it) }
+}
+
+internal fun requireTenant(caller: String, tenant: String) {
+    require(tenant.isNotBlank()) { "$caller tenant must not be blank: pass the tenant tenantOf resolves." }
+}
+
 internal fun principalScopedId(caller: String, principalId: String, id: String): String {
     require(principalId.isNotBlank()) {
         "$caller principalId must not be blank: pass the " +
             "authenticated principal id, not an empty or missing identity."
     }
-    return "kait:${principalId.length}:$principalId:$id"
+    return ScopedIds.ofPrincipal(principalId, id)
 }
 
 internal sealed interface Identified
 
-internal fun anonymousScopedId(id: String): String = "kait:anon:$id"
-
-internal class Caller(val principal: String, val anonymous: Boolean) : Identified {
-    fun scoped(id: String): String = if (anonymous) anonymousScopedId(id) else principalScopedId("conversationIdFor", principal, id)
+/** The request's caller: its [principal], or a shared anonymous one, in [tenant], null without the plugin's `tenantOf`. */
+internal class Caller(val principal: String, val anonymous: Boolean, val tenant: String?) : Identified {
+    fun scoped(id: String): String =
+        ScopedIds.inTenant(tenant, if (anonymous) ScopedIds.ofAnonymous(id) else principalScopedId("conversationIdFor", principal, id))
 }
 
 internal sealed interface Prepared {
@@ -158,7 +173,26 @@ internal suspend fun identify(call: ApplicationCall, runtime: KaitRuntime): Iden
         logServerFault("the principal resolver returned an id longer than 256 characters", internalError())
         return rejected(HttpStatusCode.InternalServerError, internalError())
     }
-    return Caller(principal, anonymous)
+    val resolveTenant = runtime.tenantOf ?: return Caller(principal, anonymous, tenant = null)
+    val tenant = try {
+        resolveTenant(call)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logServerFault(e, HttpStatusCode.InternalServerError, internalError(), runId = null)
+        return rejected(HttpStatusCode.InternalServerError, internalError())
+    }
+    if (tenant.isNullOrBlank()) {
+        return rejected(
+            HttpStatusCode.Unauthorized,
+            errorResponse("unauthorized", "Authentication is required.", retryable = false),
+        )
+    }
+    if (tenant.length > 256) {
+        logServerFault("the tenant resolver returned a tenant longer than 256 characters", internalError())
+        return rejected(HttpStatusCode.InternalServerError, internalError())
+    }
+    return Caller(principal, anonymous, tenant)
 }
 
 internal suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepared {

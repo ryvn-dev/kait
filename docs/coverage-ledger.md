@@ -16,7 +16,7 @@ test file, so the ledger never claims coverage the tree does not have.
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 150 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 159 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 158 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 165 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 95 |
@@ -24,7 +24,7 @@ test file, so the ledger never claims coverage the tree does not have.
 Sections B, C and D share `kait-core/src/test` (883 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 69 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1771 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1778 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.

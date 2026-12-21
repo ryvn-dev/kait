@@ -40,9 +40,6 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** The tenant of every owner the turn routes build without the plugin's `tenantOf`. */
-private const val TURN_ROUTES_TENANT = "kait-ktor"
-
 /**
  * Experimental: registers the routes of turns that can pause for a person, inside your authenticate block. For the
  * turn's owner:
@@ -66,8 +63,9 @@ private const val TURN_ROUTES_TENANT = "kait-ktor"
  *
  * The owner ([turnOwnerFor], with the tenant of the plugin's `tenantOf`) and the decider of every decision are the
  * principal the plugin's `principalId` resolves for the request, never a field of its body; a request without one is
- * 401, also when `allowAnonymous` is set. Owner run ids are namespaced under the tenant and principal
- * ([turnRunIdFor]), and the agent checks the owner again, so another principal's turn answers 404 exactly as one that
+ * 401, also when `allowAnonymous` is set. Owner run ids and conversation ids are namespaced under the principal and,
+ * with the plugin's `tenantOf`, under the tenant ([runIdFor] and [conversationIdFor] with a tenant), and the agent
+ * checks the owner again, so another principal's turn answers 404 exactly as one that
  * does not exist. On the approver routes the approver rule decides who may see and decide: a principal it refuses gets
  * the same 404 as for a missing run or a reference that names none, and never sees arguments. Cross-tenant approval is
  * not supported: a decider whose `tenantOf` tenant differs from the turn's gets that 404 before the rule is asked. Whether
@@ -113,7 +111,7 @@ public fun <C> Route.kaitTurns(
  * resolves, `kait-ktor` without it. Throws IllegalArgumentException for a blank argument.
  */
 @ExperimentalKaitApi
-public fun turnOwnerFor(principalId: String, tenant: String = TURN_ROUTES_TENANT): TurnOwner {
+public fun turnOwnerFor(principalId: String, tenant: String = ScopedIds.NO_TENANT_OWNER): TurnOwner {
     require(principalId.isNotBlank()) {
         "turnOwnerFor principalId must not be blank: pass the authenticated principal id, not an empty or missing identity."
     }
@@ -122,33 +120,20 @@ public fun turnOwnerFor(principalId: String, tenant: String = TURN_ROUTES_TENANT
 }
 
 /**
- * Experimental: the execution store's run id the turn routes use for [runId] of [principalId] in [tenant]: without the
- * plugin's `tenantOf` (tenant `kait-ktor`) the same as [runIdFor], otherwise also namespaced under the tenant, so the
- * same principal id in two tenants never shares a turn. Throws IllegalArgumentException for a blank argument.
+ * Experimental: the execution store's run id the turn routes use for [runId] of [principalId] in [tenant]: for the
+ * default `kait-ktor`, the routes' tenant without the plugin's `tenantOf`, the same as [runIdFor], otherwise also
+ * namespaced under the tenant, so the same principal id in two tenants never shares a turn. With `tenantOf` set the
+ * routes prefix every tenant, one named `kait-ktor` too; use [runIdFor] with a tenant then. Throws
+ * IllegalArgumentException for a blank argument.
  */
 @ExperimentalKaitApi
-public fun turnRunIdFor(principalId: String, runId: String, tenant: String = TURN_ROUTES_TENANT): String {
-    require(tenant.isNotBlank()) { "turnRunIdFor tenant must not be blank: pass the tenant tenantOf resolves." }
-    val scoped = runIdFor(principalId, runId)
-    return if (tenant == TURN_ROUTES_TENANT) scoped else "kait:t${tenant.length}:$tenant:$scoped"
+public fun turnRunIdFor(principalId: String, runId: String, tenant: String = ScopedIds.NO_TENANT_OWNER): String {
+    requireTenant("turnRunIdFor", tenant)
+    return ScopedIds.inTenant(tenant.takeUnless { it == ScopedIds.NO_TENANT_OWNER }, runIdFor(principalId, runId))
 }
 
 /** Who a turn request is for: the client's [clientRunId], the store's [runId] under the owner, and the owner. */
 private class TurnCaller(val clientRunId: String, val runId: String, val owner: TurnOwner, val caller: Caller)
-
-/**
- * The tenant of a run id [turnRunIdFor] made: the one in its `kait:t<length>:` prefix, or `kait-ktor` without one;
- * null for a run id it cannot have made. The approver routes compare it with the decider's tenant before anything is
- * read, so a reference that leaked to another tenant answers there as one that names no turn.
- */
-private fun tenantOfRunId(runId: String): String? {
-    if (!runId.startsWith("kait:t")) return TURN_ROUTES_TENANT
-    val rest = runId.removePrefix("kait:t")
-    val length = rest.substringBefore(':', "").toIntOrNull() ?: return null
-    val named = rest.substringAfter(':', "")
-    if (length <= 0 || named.length <= length || named[length] != ':') return null
-    return named.substring(0, length)
-}
 
 /** True when [ref] has the shape of a store-issued reference: base64url characters, of a bounded length. */
 private fun referenceShaped(ref: String?): Boolean =
@@ -190,9 +175,9 @@ private class TurnRoutes<C>(
     }
 
     suspend fun approverList(call: ApplicationCall) {
-        val approver = principalOf(call) ?: return
-        val tenant = tenantOf(call) ?: return
-        val (runId, approvalId) = approvalOf(call, tenant) ?: return
+        val caller = callerOf(call) ?: return
+        val approver = caller.principal
+        val (runId, approvalId) = approvalOf(call, caller.tenant) ?: return
         val pending = try {
             agent.pendingApprovalsFor(runId, approvalId, approver)
         } catch (e: CancellationException) {
@@ -205,9 +190,9 @@ private class TurnRoutes<C>(
     }
 
     suspend fun approverDecide(call: ApplicationCall) {
-        val approver = principalOf(call) ?: return
-        val tenant = tenantOf(call) ?: return
-        val (runId, approvalId) = approvalOf(call, tenant) ?: return
+        val caller = callerOf(call) ?: return
+        val approver = caller.principal
+        val (runId, approvalId) = approvalOf(call, caller.tenant) ?: return
         val decision = readDecision(call, approver, runtime.maxRequestBytes) ?: return
         if (decision.approvalId != approvalId) {
             return call.respondError(
@@ -271,14 +256,13 @@ private class TurnRoutes<C>(
         return caller
     }
 
-    private suspend fun principalOf(call: ApplicationCall): String? = callerOf(call)?.principal
-
     /**
      * The run id and approval id the request's `approvalRef` names, resolved by the agent's execution store; null after
      * answering 404 for a reference the store did not issue and for one whose run belongs to another [tenant], alike,
-     * before the approver rule is asked, or after answering the store's failure.
+     * before the approver rule is asked, or after answering the store's failure. A null [tenant], without the plugin's
+     * `tenantOf`, owns only runs scoped under no tenant.
      */
-    private suspend fun approvalOf(call: ApplicationCall, tenant: String): Pair<String, String>? {
+    private suspend fun approvalOf(call: ApplicationCall, tenant: String?): Pair<String, String>? {
         val reference = call.parameters["approvalRef"]
         if (!referenceShaped(reference)) {
             call.respondNotFound()
@@ -293,47 +277,23 @@ private class TurnRoutes<C>(
             call.respondFailure(e, status, error)
             return null
         }
-        if (approval == null || tenantOfRunId(approval.binding.runId) != tenant) {
+        if (approval == null || !ScopedIds.inTenantOf(approval.binding.runId, tenant)) {
             call.respondNotFound()
             return null
         }
         return approval.binding.runId to approval.approvalId
     }
 
-    /** The tenant of the request: `kait-ktor` without `tenantOf`; null after answering 401 for none, 500 for a throw. */
-    private suspend fun tenantOf(call: ApplicationCall): String? {
-        val resolve = runtime.tenantOf ?: return TURN_ROUTES_TENANT
-        val tenant = try {
-            resolve(call)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            call.respondFailure(e, HttpStatusCode.InternalServerError, internalError())
-            return null
-        }
-        if (tenant.isNullOrBlank()) {
-            call.respondError(HttpStatusCode.Unauthorized, unauthorized())
-            return null
-        }
-        if (tenant.length > 256) {
-            logServerFault("the tenant resolver returned a tenant longer than 256 characters", internalError())
-            call.respondError(HttpStatusCode.InternalServerError, internalError())
-            return null
-        }
-        return tenant
-    }
-
     /** The request's owner and run, or null after answering 401 without a principal or tenant, 400 for an invalid run id. */
     private suspend fun turnCaller(call: ApplicationCall): TurnCaller? {
         val caller = callerOf(call) ?: return null
-        val tenant = tenantOf(call) ?: return null
         val runId = call.parameters["runId"]
         if (!isValidRunId(runId)) {
             call.respondError(HttpStatusCode.BadRequest, invalidRunId())
             return null
         }
         return TurnCaller(
-            runId, turnRunIdFor(caller.principal, runId, tenant), turnOwnerFor(caller.principal, tenant), caller,
+            runId, caller.scoped(runId), turnOwnerFor(caller.principal, caller.tenant ?: ScopedIds.NO_TENANT_OWNER), caller,
         )
     }
 

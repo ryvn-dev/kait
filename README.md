@@ -877,7 +877,11 @@ request header or body field — return your authenticated principal's
 stable id (user id, tenant + user, API-key id), or `null` when
 unauthenticated, which returns `401`. Registration fails fast if no
 `principalId` resolver is set; `allowAnonymous = true` opts into one
-shared anonymous namespace for local single-user apps only.
+shared anonymous namespace for local single-user apps only. When a
+principal id is unique only within a tenant, also set the experimental
+`tenantOf = { call -> ... }` from the same authenticated session: every
+built-in route then namespaces conversation and run ids under the
+tenant too, and a request without a tenant is `401`.
 
 ### Errors
 
@@ -949,7 +953,9 @@ same behaviour as `kaitAgent`, without `install(Kait)`:
   client's conversation id under the authenticated principal, exactly
   as the built-in routes do. A null or blank id returns null, a
   stateless turn with no saved history, never a shared default
-  conversation; a blank `principalId` is rejected.
+  conversation; a blank `principalId` is rejected. With the plugin's
+  `tenantOf` set, the routes also namespace it under the tenant, as
+  `conversationIdFor(principalId, conversationId, tenant)` does.
 - `writeAgentSse(flow, heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk -> }`
   writes an `AgentEvent` flow as the same SSE events, `: heartbeat`
   comments, and terminal `error` event; you supply the write.

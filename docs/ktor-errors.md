@@ -164,7 +164,8 @@ returns HTTP 415 `unsupported_media_type` on every built-in POST
 route, a resume without a body included, before anything else is
 checked; missing authentication
 returns HTTP 401 `unauthorized` (unless anonymous access is
-allowed); a body over the plugin's `maxRequestBytes` (1 MiB by
+allowed), and so does a request whose tenant resolves to nothing
+when the plugin's `tenantOf` is set; a body over the plugin's `maxRequestBytes` (1 MiB by
 default), by its Content-Length or once that many bytes were read,
 or a `message` over `maxMessageChars` (100000 characters by default)
 returns HTTP 413 `payload_too_large` with code `KAIT-E141`, on every

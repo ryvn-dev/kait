@@ -215,8 +215,9 @@ routing {
 - Run ids are scoped to the principal, like conversation ids:
   another principal's run answers 404, never 403, and the same id
   from another principal starts that principal's own run. Payloads
-  carry the scoped id, `runIdFor(principalId, runId)`; use that
-  function to call `cancel` from your own route. There is no cancel
+  carry the scoped id, `runIdFor(principalId, runId)`, or
+  `runIdFor(principalId, runId, tenant)` with the plugin's `tenantOf`
+  set; use that function to call `cancel` from your own route. There is no cancel
   route, and a disconnecting observer never cancels the run.
 
 The registry lives in one process's memory. See

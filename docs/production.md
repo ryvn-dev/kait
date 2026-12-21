@@ -278,8 +278,10 @@ Things that surprise:
   `Agent<C>` context scopes your `allow` checks and tool queries, but
   history is keyed by `conversationId` alone: two tenants that both use
   `"chat"` share one history. Namespace the id with the tenant (and the
-  principal) yourself, or make the Ktor `principalId` include the
-  tenant, so the principal namespace separates them. The same applies to
+  principal) yourself, with the experimental
+  `conversationIdFor(principalId, conversationId, tenant)` for
+  example, or set the Ktor plugin's experimental `tenantOf`, so every
+  built-in route namespaces ids under the tenant and the principal. The same applies to
   durable work: an approval only permits the exact tenant it was bound
   to (`ApprovalBinding.tenant`), and idempotency keys should carry the
   tenant, as in `idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }`.

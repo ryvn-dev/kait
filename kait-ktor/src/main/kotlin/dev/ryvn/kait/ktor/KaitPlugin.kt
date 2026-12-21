@@ -48,10 +48,11 @@ public class KaitConfig {
     public var principalId: (suspend (ApplicationCall) -> String?)? = null
 
     /**
-     * Experimental: resolves the authenticated tenant per request for the [kaitTurns] routes, next to [principalId]: a
-     * turn's owner and run id are keyed by the tenant and the principal together. Null, the default, gives every turn
-     * the fixed tenant `kait-ktor`; with a resolver, a null or blank tenant is 401 and a throwing resolver is 500. The
-     * chat and run routes do not read it.
+     * Experimental: resolves the authenticated tenant per request, next to [principalId], for every built-in route: the
+     * chat, run and turn routes key each conversation id and run id by the tenant and the principal together
+     * ([conversationIdFor] and [runIdFor] with a tenant), and a turn's owner too ([turnOwnerFor]). With a resolver, a null
+     * or blank tenant is 401, also for an anonymous request, and a throwing resolver is 500. Null, the default, keys ids
+     * by the principal alone and gives every turn the owner tenant `kait-ktor`.
      */
     @ExperimentalKaitApi
     public var tenantOf: (suspend (ApplicationCall) -> String?)? = null

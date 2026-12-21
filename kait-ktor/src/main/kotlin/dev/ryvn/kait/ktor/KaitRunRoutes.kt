@@ -48,6 +48,17 @@ public fun runIdFor(principalId: String, runId: String): String {
 }
 
 /**
+ * Experimental: [runIdFor] in [tenant], the run id the run and turn routes use for [runId] of [principalId] when the
+ * plugin's `tenantOf` resolves [tenant], a tenant named `kait-ktor` included: the same principal id in two tenants never
+ * shares a run. Throws IllegalArgumentException for a blank argument.
+ */
+@ExperimentalKaitApi
+public fun runIdFor(principalId: String, runId: String, tenant: String): String {
+    requireTenant("runIdFor", tenant)
+    return ScopedIds.inTenant(tenant, runIdFor(principalId, runId))
+}
+
+/**
  * Experimental: the registry run id the run routes use for [runId] of a request with no principal, which they accept
  * only when the plugin's `allowAnonymous` is true. All anonymous callers share this namespace, so use it only in a
  * route that applies the same rule: no principal and anonymous access allowed. Throws IllegalArgumentException for a
@@ -56,7 +67,7 @@ public fun runIdFor(principalId: String, runId: String): String {
 @ExperimentalKaitApi
 public fun anonymousRunIdFor(runId: String): String {
     require(runId.isNotBlank()) { "anonymousRunIdFor runId must not be blank: pass the run id from the route." }
-    return anonymousScopedId(runId)
+    return ScopedIds.ofAnonymous(runId)
 }
 
 private suspend fun <C> handleStart(

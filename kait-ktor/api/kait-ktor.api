@@ -218,6 +218,7 @@ public final class dev/ryvn/kait/ktor/KaitPluginKt {
 
 public final class dev/ryvn/kait/ktor/KaitRoutesKt {
 	public static final fun conversationIdFor (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public static final fun conversationIdFor (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 	public static final fun kaitAgent (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/Agent;Lkotlin/jvm/functions/Function2;Ljava/lang/String;)V
 	public static final fun kaitAgent (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;)V
 	public static final fun kaitAgent (Lio/ktor/server/routing/Route;Ljava/lang/String;)V
@@ -235,6 +236,7 @@ public final class dev/ryvn/kait/ktor/KaitRunRoutesKt {
 	public static final fun kaitRuns (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/RunRegistry;Lkotlin/jvm/functions/Function2;Ljava/lang/String;)V
 	public static synthetic fun kaitRuns$default (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/RunRegistry;Lkotlin/jvm/functions/Function2;Ljava/lang/String;ILjava/lang/Object;)V
 	public static final fun runIdFor (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public static final fun runIdFor (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/ktor/KaitTurnRoutesKt {

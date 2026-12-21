@@ -362,11 +362,13 @@ decision is the principal itself (a `by` field in the body is
 ignored). Without `tenantOf` every turn has the tenant `kait-ktor`;
 with it, a request whose tenant resolves to nothing is 401. A request
 without a principal is 401, also when `allowAnonymous` is set. The run
-id is namespaced under the tenant and principal as
-`turnRunIdFor(principal, runId, tenant)` does, and the agent checks
-the owner again, so another principal's turn, or the same principal
-id's in another tenant, answers 404 `not_found` with the same body as
-a turn that does not exist.
+id and the conversation id are namespaced under the principal and,
+with `tenantOf`, under the tenant, every tenant one named `kait-ktor`
+included, as `runIdFor(principal, runId, tenant)` and
+`conversationIdFor(principal, conversationId, tenant)` do; the agent
+checks the owner again, so another principal's turn or conversation,
+or the same principal id's in another tenant, answers 404 `not_found`
+with the same body as a turn that does not exist.
 
 The person who decides need not be the owner. Each pending approval
 carries an `approvalRef`, the reference the execution store issued for
