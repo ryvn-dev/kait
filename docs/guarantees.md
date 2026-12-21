@@ -146,7 +146,8 @@ started runs neither it nor the model's call.
 **Enforcement boundary.** `kait-core`,
 [`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
 `decide()` refuses a tool not declared editable and arguments that do
-not decode (`requireEditable()`, through `Agent.inputError()`), and
+not decode (`requireEditable()`, through `Agent.inputError()`);
+[`TurnTools.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
 `approvalCall()` runs the changed call;
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `decide()` refuses an edit for a tool no longer editable or one whose

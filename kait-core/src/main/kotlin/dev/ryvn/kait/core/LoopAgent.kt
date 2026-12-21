@@ -63,7 +63,6 @@ import dev.ryvn.kait.TokenEstimator
 import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolApproval
-import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolPort
@@ -82,7 +81,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -93,9 +91,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
@@ -108,7 +104,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -144,6 +139,8 @@ internal class LoopAgent<C>(
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val toolPipeline = ToolPipeline(spec, middleware) { admission, approval, now -> admitApproved(admission, approval, now) }
+    private val toolBatch = ToolBatch(toolPipeline, toolsByName, maxParallelTools, toolFailures)
+    private val turnTools = TurnTools(toolPipeline, toolsByName, toolFailures, timeout, ::pendingApproval)
     private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
     private val threadLocks = ThreadLocks()
     private val executionStore: ExecutionStore? = spec.executionStore
@@ -360,13 +357,13 @@ internal class LoopAgent<C>(
                     inStep == null -> ToolPortPlace.StoredOutsideStep
                     else -> ToolPortPlace.StoredInStep
                 }
-                executeTool(ToolInvocation.port(call, context, operationId, place, reply, visible, emit))
+                toolPipeline.execute(ToolInvocation.port(call, context, operationId, place, reply, visible, emit))
             },
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,
             durable = durable,
             approvalCalls = ApprovalCalls(approvalLease(timeout)) { call, beforeRun ->
-                executeTool(ToolInvocation.approvedPort(call, context, toolsByName.keys, beforeRun))
+                toolPipeline.execute(ToolInvocation.approvedPort(call, context, toolsByName.keys, beforeRun))
             },
             hooks = hooks,
         )
@@ -716,7 +713,7 @@ internal class LoopAgent<C>(
                 }
             }
             if (resumed != null) {
-                val toolResults = turnTools(
+                val toolResults = turnTools.execute(
                     session!!, resumed.calls, context, emit, resumed.visibleTools, step, resumed.results, resumed.bindings,
                 ) { results, bindings -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results, bindings) }
                 if (toolResults == null) {
@@ -946,7 +943,7 @@ internal class LoopAgent<C>(
                 } else if (session != null) {
                     val visible = visibleTools.get()
                     session.save(toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap()), RunStatus.Running)
-                    turnTools(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap()) { results, bindings ->
+                    turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap()) { results, bindings ->
                         toolsCheckpoint(toolCalls, visible, results, bindings)
                     }
                 } else {
@@ -954,7 +951,7 @@ internal class LoopAgent<C>(
                     toolCalls.firstOrNull { toolsByName[it.name]?.approval != null }?.let {
                         throw approvalNeededError(it.name, "invoke and stream")
                     }
-                    executeTools(toolCalls, context, emit, visibleTools.get(), step)
+                    toolBatch.executeTools(toolCalls, context, emit, visibleTools.get(), step)
                 }
                 if (toolResults == null) {
                     paused = true
@@ -1700,247 +1697,6 @@ internal class LoopAgent<C>(
             "ran. Set executionStore = InMemoryExecutionStore() in createAgent { } for one process, or a " +
             "JdbcExecutionStore to resume in another.",
     )
-
-    /**
-     * Runs the tool calls of one model step of a turn, after [known] ones, which already have a result. When a call
-     * needs a person, the step is settled first: its reads and unknown calls run in call order, and every call that needs
-     * a person is checked against the approvals of the run, each binding compared with the one [settled] at the pause
-     * (a difference refuses the step before any write); an approval is requested for each one without. While one is
-     * pending no write runs and the turn pauses: [checkpoint] with the results and bindings so far is saved, the pending
-     * approvals are put on [turn], and the return is null. Then the writes run in call order, and nothing pauses again:
-     * an approved write runs under its approval, a rejected or expired one gets its result, one whose binding changed
-     * since, as after an earlier write of the step, is refused, and every other write runs recorded, so a resumed turn
-     * reads its result back.
-     */
-    private suspend fun turnTools(
-        turn: TurnSession,
-        calls: List<ToolCall>,
-        context: C,
-        emit: (suspend (AgentEvent) -> Unit)?,
-        visible: Set<String>?,
-        step: Int,
-        known: Map<Int, ToolResult>,
-        settled: Map<Int, ApprovalBinding>,
-        checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint,
-    ): List<ToolResult>? {
-        val results = known.mapValues { (index, result) -> result.withToolCallId(calls[index].id) }.toMutableMap()
-        val bindings = settled.toMutableMap()
-        val unannounced = mutableSetOf<Int>()
-        fun runsPlain(call: ToolCall): Boolean {
-            val tool = toolsByName[call.name]
-            return tool == null || call.argumentsError != null || !tool.writes
-        }
-        if (calls.any { runsPlain(it).not() && toolsByName[it.name]?.approval != null }) {
-            val pending = mutableListOf<PendingApproval>()
-            for ((index, call) in calls.withIndex()) {
-                if (index in results) continue
-                val tool = toolsByName[call.name]?.takeUnless { runsPlain(call) }
-                when {
-                    tool == null -> results[index] = executeTool(
-                        ToolInvocation.loop(call, context, operationIdFor(turn.durable.runId, step, index), toolFailures, visible, emit),
-                    )
-                    tool.approval != null -> when (
-                        val probed = approvalCall(turn, tool, call, context, visible, step, index, null, bindings[index], settling = true)
-                    ) {
-                        is LoopApproval.Waiting -> {
-                            bindings[index] = probed.approval.binding
-                            pending += pendingApproval(
-                                probed.approval.approvalId, call.id, call.name, call.arguments, probed.approval.binding,
-                                probed.approval.expiresAt,
-                            ).withReference(turn.durable.store.approvalReference(turn.durable.runId, probed.approval.approvalId))
-                        }
-                        is LoopApproval.Ready -> bindings[index] = probed.binding
-                        is LoopApproval.Done -> {
-                            results[index] = probed.result.withToolCallId(call.id)
-                            unannounced += index
-                        }
-                    }
-                    else -> Unit
-                }
-            }
-            if (pending.isNotEmpty()) {
-                turn.save(checkpoint(results, bindings), RunStatus.Waiting)
-                turn.paused = pending
-                return null
-            }
-        }
-        val ordered = ArrayList<ToolResult>(calls.size)
-        for ((index, call) in calls.withIndex()) {
-            val earlier = results[index]
-            if (earlier != null) {
-                if (index in unannounced) announce(call, earlier, emit)
-                ordered += earlier
-                continue
-            }
-            val runId = turn.durable.runId
-            val tool = toolsByName[call.name]
-            ordered += when {
-                runsPlain(call) -> executeTool(ToolInvocation.loop(call, context, operationIdFor(runId, step, index), toolFailures, visible, emit))
-                tool!!.approval != null -> when (
-                    val done = approvalCall(turn, tool, call, context, visible, step, index, emit, bindings[index], settling = false)
-                ) {
-                    is LoopApproval.Done -> done.result.withToolCallId(call.id)
-                    is LoopApproval.Waiting, is LoopApproval.Ready ->
-                        throw IllegalStateException("Once a step's writes run, an approval call neither waits nor stays ready.")
-                }
-                else -> {
-                    val calls = ApprovalCalls(approvalLease(timeout)) { _, _ ->
-                        throw IllegalStateException("A recorded write runs without the approval gate.")
-                    }
-                    val recorded = calls.recordedWrite(turn.durable, call, StepKey(turnStepId(step, index), 0), null) { atHandler ->
-                        executeTool(
-                            ToolInvocation.loop(
-                                call, context, operationIdFor(runId, step, index), toolFailures, visible, emit, ToolDispatch.Recorded(atHandler),
-                            ),
-                        )
-                    }
-                    recorded.withToolCallId(call.id)
-                }
-            }
-        }
-        return ordered
-    }
-
-    /** Sends the start and end of a call whose result was settled without running it in this pass, when streamed. */
-    private suspend fun announce(call: ToolCall, result: ToolResult, emit: (suspend (AgentEvent) -> Unit)?) {
-        if (emit == null) return
-        emit(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
-        emit(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
-    }
-
-    /**
-     * The binding an approval of [call], call [index] of model step [step] of run [runId], needs now: the run, the
-     * call's step, the tool, its arguments and what the tool derives from them. Null when the tool's own check refuses
-     * the call, so that no approval is asked for it.
-     */
-    private suspend fun bindingOf(runId: String, tool: Tool, call: ToolCall, context: C, step: Int, index: Int): ApprovalBinding? {
-        val admission = tool.admit(call.arguments, context) as? ToolAdmission.NeedsApproval ?: return null
-        return ApprovalBinding(
-            runId, StepKey(turnStepId(step, index), 0), tool.name, canonicalArgumentsHash(call.arguments),
-            admission.principal, admission.tenant, admission.domainVersion,
-        )
-    }
-
-    /**
-     * One call of a turn to a tool that needs a person, through the approval runtime. While [settling] the step, it
-     * runs nothing: an approval that permits the call leaves it ready, and a binding that differs from the [settled]
-     * one refuses the step. Once the step's writes run, it never asks for an approval: a call without one that permits
-     * it now, its binding changed since it was settled included, gets a refusal as its result.
-     */
-    private suspend fun approvalCall(
-        turn: TurnSession,
-        tool: Tool,
-        call: ToolCall,
-        context: C,
-        visible: Set<String>?,
-        step: Int,
-        index: Int,
-        emit: (suspend (AgentEvent) -> Unit)?,
-        settled: ApprovalBinding?,
-        settling: Boolean,
-    ): LoopApproval {
-        val runId = turn.durable.runId
-        val operationId = operationIdFor(runId, step, index)
-        val declared = tool.approval ?: throw IllegalStateException("Only a tool that needs a person makes an approval call.")
-        // Refused by the tool's own check: the gate answers it, and no approval is asked for.
-        val requested = bindingOf(runId, tool, call, context, step, index)
-            ?: return LoopApproval.Done(executeTool(ToolInvocation.loop(call, context, operationId, toolFailures, visible, emit)))
-        // An approver who changed the arguments approved that call instead: it runs, and is gated, with them.
-        val edit = turn.durable.store.loadRun(runId)?.approvals
-            ?.lastOrNull { it.binding.step == requested.step }
-            ?.takeIf { it.binding == requested && it.state == ApprovalState.Approved && it.editedArguments != null && declared.editable }
-        val runs = edit?.editedArguments?.let(call::withArguments) ?: call
-        val binding = if (edit == null) {
-            requested
-        } else {
-            bindingOf(runId, tool, runs, context, step, index)
-                ?: return LoopApproval.Done(executeTool(ToolInvocation.loop(runs, context, operationId, toolFailures, visible, emit, edit = edit)))
-        }
-        val calls = ApprovalCalls(declared.lease ?: approvalLease(timeout)) { gatedCall, beforeRun ->
-            executeTool(ToolInvocation.loop(gatedCall, context, operationId, toolFailures, visible, emit, ToolDispatch.Approval(beforeRun), edit))
-        }
-        return try {
-            calls.inLoop(
-                turn.durable, runs, requested.step, binding, requested, declared.editable, settled,
-                { turn.durable.store.now().plusMillis(declared.expiresIn.inWholeMilliseconds) },
-                { approval, by -> declared.accepts(approval, by) },
-                declared.lease, settling, turn.rejections,
-            )
-        } catch (e: ExecutionConflictException) {
-            if (e.reason != ExecutionConflictReason.ApprovalExpired) throw e
-            LoopApproval.Done(
-                ToolResult(call.id, approvalExpiredText(e.approvalId), isError = true).withOutcome(ToolCallOutcome.Rejected),
-            )
-        }
-    }
-
-    private suspend fun executeTools(
-        calls: List<ToolCall>,
-        context: C,
-        emit: (suspend (AgentEvent) -> Unit)?,
-        visibleTools: Set<String>? = null,
-        step: Int = 0,
-    ): List<ToolResult> {
-        val runId = currentCoroutineContext()[KaitRun]?.runId ?: ""
-        fun operationId(index: Int): String = operationIdFor(runId, step, index)
-        if (calls.size == 1) {
-            return listOf(
-                executeTool(ToolInvocation.loop(calls.single(), context, operationId(0), toolFailures, visibleTools, emit)),
-            )
-        }
-        val emitMutex = Mutex()
-        val guardedEmit: (suspend (AgentEvent) -> Unit)? = emit?.let { target ->
-            { event: AgentEvent -> emitMutex.withLock { target(event) } }
-        }
-        val semaphore = Semaphore(maxParallelTools)
-        val results = ArrayList<ToolResult>(calls.size)
-        var index = 0
-        while (index < calls.size) {
-            val tool = toolsByName[calls[index].name]
-            val groupKind = when {
-                tool == null -> 0
-                !tool.writes -> 1
-                tool.parallel -> 2
-                else -> 0
-            }
-            var end = index + 1
-            if (groupKind != 0) {
-                while (end < calls.size) {
-                    val next = toolsByName[calls[end].name]
-                    val nextKind = when {
-                        next == null -> 0
-                        !next.writes -> 1
-                        next.parallel -> 2
-                        else -> 0
-                    }
-                    if (nextKind != groupKind) break
-                    end++
-                }
-            }
-            val group = calls.subList(index, end)
-            results += if (group.size == 1) {
-                listOf(
-                    executeTool(ToolInvocation.loop(group.single(), context, operationId(index), toolFailures, visibleTools, guardedEmit)),
-                )
-            } else {
-                coroutineScope {
-                    group.mapIndexed { offset, call ->
-                        async {
-                            semaphore.withPermit {
-                                executeTool(
-                                    ToolInvocation.loop(call, context, operationId(index + offset), toolFailures, visibleTools, guardedEmit),
-                                )
-                            }
-                        }
-                    }.awaitAll()
-                }
-            }
-            index = end
-        }
-        return results
-    }
-
-    private suspend fun executeTool(invocation: ToolInvocation<C>): ToolResult = toolPipeline.execute(invocation)
 }
 
 /**
