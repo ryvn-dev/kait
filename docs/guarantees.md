@@ -612,7 +612,7 @@ came after them, even when a `beforeModel` hook returns copies of the
 messages.
 
 **Enforcement boundary.** `kait-core`,
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+[`AfterModelTurn.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/AfterModelTurn.kt):
 `positionBefore()` and `visibleAfter()` find where the rejected turn
 goes back in the list the hook returned.
 
