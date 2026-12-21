@@ -116,6 +116,28 @@ public fun openAi(
 )
 
 /**
+ * Experimental: [openAi] with a typed [reasoningEffort], such as `ReasoningEffort.Low`, so the values are listed in
+ * one place; it sends [ReasoningEffort.value], the same request the `String` form sends. [allowKeyOverHttp] is the
+ * opt-in of the overload that takes it.
+ */
+@ExperimentalKaitApi
+public fun openAi(
+    model: String,
+    apiKey: String? = null,
+    baseUrl: String = "https://api.openai.com/v1",
+    api: OpenAiApi = OpenAiApi.ChatCompletions,
+    reasoningEffort: ReasoningEffort,
+    structuredOutputStrict: Boolean = true,
+    extraBody: JsonObject = JsonObject(emptyMap()),
+    httpClient: HttpClient? = null,
+    allowKeyOverHttp: Boolean = false,
+    configureClient: HttpClientConfig<*>.() -> Unit = {},
+): OpenAiChatModel = OpenAiChatModel(
+    apiKey, model, baseUrl, api, reasoningEffort.value, structuredOutputStrict, extraBody, httpClient,
+    configureClient, allowKeyOverHttp,
+)
+
+/**
  * OpenAI [ChatModel] that [openAi] returns, for OpenAI and OpenAI-compatible endpoints; Kotlin names spell the
  * provider `OpenAi`. [api] is which OpenAI HTTP API it speaks, and [providerKind] is always `openai`. The other
  * settings (key, model name, base URL, reasoning effort, strictness, extra body) are constructor arguments, not

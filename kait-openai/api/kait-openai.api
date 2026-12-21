@@ -17,9 +17,30 @@ public final class dev/ryvn/kait/openai/OpenAiChatModel : dev/ryvn/kait/ChatMode
 }
 
 public final class dev/ryvn/kait/openai/OpenAiChatModelKt {
+	public static final fun openAi (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/openai/OpenAiApi;Ldev/ryvn/kait/openai/ReasoningEffort;ZLkotlinx/serialization/json/JsonObject;Lio/ktor/client/HttpClient;ZLkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/openai/OpenAiChatModel;
 	public static final fun openAi (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/openai/OpenAiApi;Ljava/lang/String;ZLkotlinx/serialization/json/JsonObject;Lio/ktor/client/HttpClient;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/openai/OpenAiChatModel;
 	public static final fun openAi (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/openai/OpenAiApi;Ljava/lang/String;ZLkotlinx/serialization/json/JsonObject;Lio/ktor/client/HttpClient;ZLkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/openai/OpenAiChatModel;
+	public static synthetic fun openAi$default (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/openai/OpenAiApi;Ldev/ryvn/kait/openai/ReasoningEffort;ZLkotlinx/serialization/json/JsonObject;Lio/ktor/client/HttpClient;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/ryvn/kait/openai/OpenAiChatModel;
 	public static synthetic fun openAi$default (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/openai/OpenAiApi;Ljava/lang/String;ZLkotlinx/serialization/json/JsonObject;Lio/ktor/client/HttpClient;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/ryvn/kait/openai/OpenAiChatModel;
 	public static synthetic fun openAi$default (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/openai/OpenAiApi;Ljava/lang/String;ZLkotlinx/serialization/json/JsonObject;Lio/ktor/client/HttpClient;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/ryvn/kait/openai/OpenAiChatModel;
+}
+
+public final class dev/ryvn/kait/openai/ReasoningEffort {
+	public static final field Companion Ldev/ryvn/kait/openai/ReasoningEffort$Companion;
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/openai/ReasoningEffort$Companion {
+	public final fun getHigh ()Ldev/ryvn/kait/openai/ReasoningEffort;
+	public final fun getLow ()Ldev/ryvn/kait/openai/ReasoningEffort;
+	public final fun getMax ()Ldev/ryvn/kait/openai/ReasoningEffort;
+	public final fun getMedium ()Ldev/ryvn/kait/openai/ReasoningEffort;
+	public final fun getMinimal ()Ldev/ryvn/kait/openai/ReasoningEffort;
+	public final fun getNone ()Ldev/ryvn/kait/openai/ReasoningEffort;
+	public final fun getXHigh ()Ldev/ryvn/kait/openai/ReasoningEffort;
 }
 

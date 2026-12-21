@@ -243,6 +243,12 @@ behaviour.
 - `conversationIdFor(principalId, conversationId, tenant)` and
   `runIdFor(principalId, runId, tenant)` in `kait-ktor`: the ids the
   built-in routes use when the plugin's `tenantOf` resolves `tenant`.
+- `ReasoningEffort` in `kait-openai` (experimental) and an `openAi`
+  overload that takes it: `reasoningEffort = ReasoningEffort.Low`
+  sends `low`, the same request as `reasoningEffort = "low"`. The
+  companion lists `None`, `Minimal`, `Low`, `Medium`, `High`, `XHigh`
+  and `Max`; `ReasoningEffort("...")` passes any other value. The
+  `String` form is unchanged.
 
 ### Changed
 

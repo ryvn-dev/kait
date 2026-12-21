@@ -1210,7 +1210,8 @@ streamed usage to budgets); `model`, `stream` and `messages`/`input`
 are always Kait's, and `tools` and the structured-output format are
 Kait's whenever the request has them. Examples default to `gpt-6-luna`; Luna tool calling
 on Chat Completions needs `reasoningEffort = "none"`, which the
-runnable examples set. Beyond the OpenAI shapes, the provider tolerates
+runnable examples set; the experimental `ReasoningEffort` lists the
+values (`reasoningEffort = ReasoningEffort.None`). Beyond the OpenAI shapes, the provider tolerates
 exactly these variations, each covered by a recorded-response test:
 message content as a list of parts (the `text` parts joined in order,
 other types skipped; a Responses message content given as a string);

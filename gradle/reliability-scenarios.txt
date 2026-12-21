@@ -203,4 +203,5 @@ class dev.ryvn.kait.openai.MissingApiKeyTest = matched only
 class dev.ryvn.kait.WriteRepeatTest = matched only
 class dev.ryvn.kait.openai.AuthErrorHintTest = provider failure
 class dev.ryvn.kait.openai.AllowKeyOverHttpTest = matched only
+class dev.ryvn.kait.openai.ReasoningEffortTest = matched only
 class dev.ryvn.kait.SelfApprovalTest = approval/guardrail/budget
