@@ -53,7 +53,8 @@ private const val TURN_ROUTES_TENANT = "kait-ktor"
  * - `GET [path]/{runId}/approvals` lists the approvals the paused turn still waits for. The owner's answers carry each
  *   call's arguments only when the plugin's `exposeToolPayloads` is set, null otherwise.
  * - `POST [path]/{runId}/decisions` records one decision without running anything: `{"approvalId":"...",
- *   "decision":"approve"}` or `{"approvalId":"...","decision":"reject","message":"..."}`.
+ *   "decision":"approve"}`, with `"arguments":{...}` to approve the call with changed arguments when its tool is
+ *   declared editable, or `{"approvalId":"...","decision":"reject","message":"..."}`.
  * - `POST [path]/{runId}/resume` continues the turn and answers it as JSON; `POST [path]/{runId}/resume/stream` as SSE.
  *
  * For an approver, any authenticated principal, addressed by the `approvalRef` each pending approval carries, which
@@ -480,8 +481,16 @@ private suspend fun readDecision(call: ApplicationCall, decider: String): Approv
     if (approvalId.isNullOrBlank() || approvalId.length > 128 || approvalId.any { it.isISOControl() }) {
         return bad("Field \"approvalId\" must be the id of an approval the turn lists.")
     }
+    val arguments = root["arguments"]
+    if (arguments != null && arguments !is JsonObject && arguments !is JsonNull) {
+        return bad("Field \"arguments\" must be a JSON object, the call's arguments as the approver changed them.")
+    }
     return when (text("decision")) {
-        "approve" -> ApprovalDecision.approve(approvalId, by = decider)
+        "approve" -> if (arguments is JsonObject) {
+            ApprovalDecision.approve(approvalId, by = decider, arguments = arguments)
+        } else {
+            ApprovalDecision.approve(approvalId, by = decider)
+        }
         "reject" -> {
             val message = text("message")
             if (message.isNullOrBlank()) return bad("Field \"message\" must say why, for a rejection.")

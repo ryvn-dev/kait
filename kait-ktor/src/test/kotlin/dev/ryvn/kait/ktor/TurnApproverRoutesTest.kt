@@ -55,8 +55,9 @@ private class Clerk(val user: String, val tenant: String)
  * A payout agent whose write needs a manager: the requester may not approve their own payout. The model pays each of
  * [invoices] in one step.
  */
-private class PayoutDesk(invoices: List<String> = listOf("inv-7")) {
+private class PayoutDesk(invoices: List<String> = listOf("inv-7"), editable: Boolean = false) {
     val payouts = CopyOnWriteArrayList<String>()
+    val amounts = CopyOnWriteArrayList<Int>()
     val store = InMemoryExecutionStore()
     val agent: Agent<Clerk> = createAgent<Clerk> {
         model = FakeModel { request ->
@@ -89,9 +90,11 @@ private class PayoutDesk(invoices: List<String> = listOf("inv-7")) {
                     domainVersion = { _, _ -> "invoices@1" },
                     approvers = { approval, by -> by.startsWith("manager-") && by != approval.binding.principal },
                     expiresIn = 30.minutes,
+                    editable = editable,
                 ),
             ) { payout, _, _ ->
                 payouts += payout.invoice
+                amounts += payout.amount
                 "paid ${payout.invoice}"
             }
         }
@@ -147,6 +150,56 @@ private suspend fun HttpClient.requestPayout(user: String = "clerk-ann", tenant:
 }
 
 class TurnApproverRoutesTest {
+    @Test
+    fun `an approver changes an editable payout's amount, and the payout runs once with it and says so`() = testApplication {
+        val desk = PayoutDesk(editable = true)
+        payoutApp(desk)
+        val ref = client.requestPayout()
+        val id = client.call("/approvals/$ref", "manager-bob", get = true).json()
+            .getValue("approvals").jsonArray.single().jsonObject.text("approvalId")
+
+        val invalid = client.call(
+            "/approvals/$ref/decisions", "manager-bob", """{"approvalId":"$id","decision":"approve","arguments":{"invoice":"inv-7"}}""",
+        )
+        val approved = client.call(
+            "/approvals/$ref/decisions", "manager-bob",
+            """{"approvalId":"$id","decision":"approve","arguments":{"invoice":"inv-7","amount":400}}""",
+        )
+        val done = client.call("/turns/pay-1/resume", "clerk-ann").json()
+
+        assertEquals(HttpStatusCode.UnprocessableEntity, invalid.status, invalid.bodyAsText())
+        assertEquals("arguments_rejected", invalid.json().errorType())
+        assertEquals(HttpStatusCode.OK, approved.status, approved.bodyAsText())
+        assertEquals("completed", done.text("status"))
+        assertTrue(done.text("text").startsWith("Result: Note: manager-bob changed this call's arguments"), done.text("text"))
+        assertTrue(done.text("text").endsWith("paid inv-7"), done.text("text"))
+        assertEquals(listOf(400), desk.amounts)
+        val approval = desk.store.loadRun(runIdFor("clerk-ann", "pay-1"))!!.approvals.single()
+        assertEquals(buildJsonObject { put("invoice", "inv-7"); put("amount", 400) }, approval.editedArguments)
+    }
+
+    @Test
+    fun `changed arguments a tool does not take are 422, arguments that are not an object 400, and nothing is recorded`() = testApplication {
+        val desk = PayoutDesk()
+        payoutApp(desk)
+        val ref = client.requestPayout()
+        val id = client.call("/approvals/$ref", "manager-bob", get = true).json()
+            .getValue("approvals").jsonArray.single().jsonObject.text("approvalId")
+
+        val notEditable = client.call(
+            "/approvals/$ref/decisions", "manager-bob",
+            """{"approvalId":"$id","decision":"approve","arguments":{"invoice":"inv-7","amount":400}}""",
+        )
+        val notAnObject = client.call("/turns/pay-1/decisions", "clerk-ann", """{"approvalId":"$id","decision":"approve","arguments":"400"}""")
+
+        assertEquals(HttpStatusCode.UnprocessableEntity, notEditable.status, notEditable.bodyAsText())
+        assertEquals("arguments_rejected", notEditable.json().errorType())
+        assertEquals("KAIT-E140", notEditable.json().getValue("error").jsonObject.text("code"))
+        assertEquals(HttpStatusCode.BadRequest, notAnObject.status)
+        assertEquals(ApprovalState.Pending, desk.store.loadRun(runIdFor("clerk-ann", "pay-1"))!!.approvals.single().state)
+        assertEquals(emptyList(), desk.payouts)
+    }
+
     @Test
     fun `the requester starts, a manager the rule accepts lists and approves, the requester resumes and the write runs once`() = testApplication {
         val desk = PayoutDesk()

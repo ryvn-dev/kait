@@ -10,21 +10,21 @@ test file, so the ledger never claims coverage the tree does not have.
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 94 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 95 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 147 |
-| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 146 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 131 |
+| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 158 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 143 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 93 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 95 |
 
-Sections B, C and D share `kait-core/src/test` (843 tests)
+Sections B, C and D share `kait-core/src/test` (859 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 62 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1684 `@Test`
+adds 66 tests, of which the PostgreSQL ones only run when
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1721 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -266,7 +266,19 @@ behaviour coverage, not scenario closure.
   kind refuses the resume before any write (`TurnConversationTest`), and
   so does another tool setup (`TurnChangedAgentTest`); only the owner
   resumes, and another owner gets what an unknown run gets
-  (`TurnOwnerTest`); a pause reaches no `afterAgent`
+  (`TurnOwnerTest`); an approver's changed arguments of a tool
+  declared editable run in place of the model's, once, with the
+  idempotency key and step intent of the changed call and a note to the
+  model, the tool's `allow` check and the agent's restrictions decide
+  the changed call, a tool not declared editable, another tool's input
+  and arguments that do not decode are KAIT-E140 with nothing recorded,
+  an edit after expiry is `ApprovalExpired`, arguments that move the
+  call to another domain version are refused where the call runs, an
+  edit recorded while a resume settles the step runs on its next pass,
+  a later step reusing the call id asks a fresh approval, a started
+  step whose intent names other arguments than the approval permits is
+  never read back, and a resume after the changed call started runs
+  neither call (`TurnApprovalEditTest`); a pause reaches no `afterAgent`
   (`TurnHooksTest`); limits, usage and provider attempts count the
   whole turn (`TurnLimitsTest`); damaged or older state, an unknown
   approval and a missing store are coded refusals (`TurnErrorsTest`);

@@ -8,6 +8,26 @@ pre-release: the API may change in any 0.x version.
 
 Everything listed here is experimental (`@ExperimentalKaitApi`).
 
+### Added
+
+- An approver can approve a call with changed arguments, as other
+  runtimes let a reviewer edit a tool call: a tool declared with the
+  new `requireApproval(..., editable = true)` overload takes
+  `ApprovalDecision.approve(approvalId, by, arguments)`. A tool is not
+  editable unless it says so. The arguments are checked against the
+  tool's input before anything is recorded (KAIT-E140 otherwise); the
+  store records them with the decision through the new
+  `ExecutionStore.approveWithArguments` (KAIT-E223 for a store that
+  does not implement it); `ApprovalRecord.editedArguments` and
+  `approvedBinding` keep the model's arguments for audit and permit
+  only the changed ones. The call runs with them, gated again and
+  keyed by them, must keep its principal, tenant and domain version,
+  and its result starts with a note to the model that the approver
+  changed them; the transition table gains `ApprovalEdited`. The
+  `kaitTurns` decision body takes `"arguments"`, and KAIT-E140 is 422
+  `arguments_rejected`. `Agent.inputError` lets a runtime check
+  arguments against a tool's input.
+
 ### Changed
 
 - kait-store-jdbc: the execution tables are schema version 4. The

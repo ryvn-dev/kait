@@ -473,7 +473,14 @@ by, message)) records the
 decisions in the execution store and starts each approved write once,
 in call order after the step's reads (attempts follow the tool's retry
 policy), a rejection reaching the model as the call's result;
-agent.streamResume is its streaming form. To decide in one request
+agent.streamResume is its streaming form. A tool declared with
+requireApproval(..., editable = true) also takes
+ApprovalDecision.approve(id, by, arguments): the arguments must decode
+as the tool's input (else KAIT-E140, nothing recorded) and keep the
+call's principal, tenant and domain version; the approval keeps the
+model's arguments for audit, permits only the changed ones, and the
+call runs with them, keyed by them, its result prefixed by a note that
+the approver changed them. To decide in one request
 and resume in another, agent.pendingApprovals(runId, owner) lists the
 approvals still waiting (with arguments; reads only) and
 agent.decide(runId, owner, decisions) records decisions without

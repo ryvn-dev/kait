@@ -144,15 +144,18 @@ public class ApprovalDecision internal constructor(
     public val decidedBy: String,
     /** For a rejection, what the model is told as the call's result; null for an approval. */
     public val message: String?,
+    /** For an approval with changed arguments, the arguments the call runs with instead of the model's; null otherwise. */
+    public val arguments: JsonObject? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         other is ApprovalDecision && approvalId == other.approvalId && approved == other.approved &&
-            decidedBy == other.decidedBy && message == other.message
+            decidedBy == other.decidedBy && message == other.message && arguments == other.arguments
 
-    override fun hashCode(): Int = listOf(approvalId, approved, decidedBy, message).hashCode()
+    override fun hashCode(): Int = listOf(approvalId, approved, decidedBy, message, arguments).hashCode()
 
     override fun toString(): String =
-        "ApprovalDecision(approvalId=$approvalId, approved=$approved, decidedBy=$decidedBy, message=$message)"
+        "ApprovalDecision(approvalId=$approvalId, approved=$approved, decidedBy=$decidedBy, message=$message, " +
+            "arguments=$arguments)"
 
     /** Experimental: makes the decisions [Agent.resume] records. */
     public companion object {
@@ -165,6 +168,20 @@ public class ApprovalDecision internal constructor(
         public fun approve(approvalId: String, by: String): ApprovalDecision {
             requireDecider(approvalId, by)
             return ApprovalDecision(approvalId, approved = true, decidedBy = by, message = null)
+        }
+
+        /**
+         * Experimental: approves [approvalId] as [by] with [arguments] in place of the model's, for [Agent.resume]: the
+         * call runs with [arguments], under an approval of exactly them, and the model reads with its result that [by]
+         * changed them. Only a tool declared with `requireApproval(..., editable = true)` takes it, and [arguments]
+         * must decode as the tool's input; otherwise KaitConfigurationException KAIT-E140 and nothing is recorded.
+         * Arguments equal to the requested ones are a plain approval. A blank id or principal throws
+         * IllegalArgumentException.
+         */
+        @ExperimentalKaitApi
+        public fun approve(approvalId: String, by: String, arguments: JsonObject): ApprovalDecision {
+            requireDecider(approvalId, by)
+            return ApprovalDecision(approvalId, approved = true, decidedBy = by, message = null, arguments = arguments)
         }
 
         /**

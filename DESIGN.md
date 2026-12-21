@@ -339,6 +339,7 @@ every other artifact has its own subpackage
   | KAIT-E137 | `resume` or `streamResume` of a run no turn started (a run scope's run, say); nothing recorded or run (`KaitConfigurationException`, experimental) |
   | KAIT-E138 | `resume` or `streamResume` of a turn whose state this version cannot read: damaged, or written in another format; nothing recorded or run, the run cannot be resumed (`KaitConfigurationException`, experimental) |
   | KAIT-E139 | A decision passed to `resume` or `streamResume` for an approval the run does not have; none of the call's decisions recorded, nothing run (`KaitConfigurationException`, experimental) |
+  | KAIT-E140 | An approval with changed arguments for a tool not declared `editable`, or arguments that do not decode as the tool's input; none of the call's decisions recorded, nothing run (`KaitConfigurationException`, experimental) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry with `idempotencyKey = RepeatIsNewWrite` |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost. Also `callAfterApproval` or `durableStep` in a run scope without an execution store (experimental) |
@@ -354,6 +355,7 @@ every other artifact has its own subpackage
   | KAIT-E220 | `start`, `resume`, `streamTurn` or `streamResume` of an agent without an execution store; nothing run, set `executionStore` (`KaitConfigurationException`, experimental) |
   | KAIT-E221 | `resume` under another agent setup than the turn paused under: a paused call's tool missing or declared otherwise (schema, write flag, approval), or a decision for a tool not declared with `requireApproval`; nothing recorded or run, resume with the agent that started the turn (`KaitConfigurationException`, experimental) |
   | KAIT-E222 | `start` or `streamTurn` without an owner, of an agent with a tool declared with `requireApproval`; nothing run, pass `owner = TurnOwner(principal, tenant)` from the authenticated session (`KaitConfigurationException`, experimental) |
+  | KAIT-E223 | An execution store that does not record an approval with changed arguments (the default `approveWithArguments`); nothing decided (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

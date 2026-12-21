@@ -20,6 +20,7 @@ public final class dev/ryvn/kait/store/jdbc/JdbcDialect : java/lang/Enum {
 public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/ExecutionStore {
 	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun approveWithArguments (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun createSchema (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

@@ -50,6 +50,14 @@ internal class TurnDesk {
     @Volatile
     var catalog: String = ""
 
+    /** The booking tool's `allow` check. */
+    @Volatile
+    var allowBooking: suspend (BookingRequest) -> ToolDecision = { ToolDecision.Allow }
+
+    /** The agent's tool restriction. */
+    @Volatile
+    var restriction: suspend (ToolCallRequest) -> ToolDecision = { ToolDecision.Allow }
+
     /** When true, every booking changes [catalog], as a write that moves the business data on. */
     @Volatile
     var bookingChangesCatalog: Boolean = false
@@ -63,11 +71,13 @@ internal class TurnDesk {
         booking: BookingTool = BookingTool.NeedsPerson,
         noteNeedsPerson: Boolean = false,
         use: List<AgentMiddleware<Customer>> = emptyList(),
+        editable: Boolean = false,
     ): Agent<Customer> = createAgent<Customer> {
         this.model = model
         executionStore = store
         this.checkpointer = checkpointer
         middleware { use.forEach { use(it) } }
+        restrictTools("desk") { request, _ -> restriction(request) }
         tools {
             readTool<HotelSearch>("search_hotels", "Find hotels in a city") { _ ->
                 ops += "search"
@@ -84,7 +94,7 @@ internal class TurnDesk {
                 BookingTool.NeedsPerson -> writeTool<BookingRequest>(
                     "create_booking",
                     "Book a hotel at the quoted price",
-                    allow = { _, _ -> ToolDecision.Allow },
+                    allow = { request, _ -> allowBooking(request) },
                     idempotencyKey = { request, customer -> "book:${customer.principal}:${request.hotel}:${request.price}" },
                     approval = requireApproval(
                         principal = { _, customer -> customer.principal },
@@ -93,6 +103,7 @@ internal class TurnDesk {
                         approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
                         expiresIn = 30.minutes,
                         lease = lease,
+                        editable = editable,
                     ),
                     handler = book,
                 )

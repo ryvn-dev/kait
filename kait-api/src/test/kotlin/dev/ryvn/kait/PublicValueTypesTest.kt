@@ -391,6 +391,7 @@ class PublicValueTypesTest {
                 "state" to approval.withState(ApprovalState.Denied),
                 "decidedBy" to approval.withDecidedBy(null),
                 "decidedAt" to approval.withDecidedAt(null),
+                "editedArguments" to approval.withEditedArguments(kotlinx.serialization.json.buildJsonObject { put("hotel", JsonPrimitive("h-2")) }),
             ),
         )
 

@@ -5,6 +5,7 @@ package dev.ryvn.kait
 import dev.ryvn.kait.core.OperationEvent
 import dev.ryvn.kait.core.OperationEvent.AnsweredWithoutHandler
 import dev.ryvn.kait.core.OperationEvent.ApprovalDenied
+import dev.ryvn.kait.core.OperationEvent.ApprovalEdited
 import dev.ryvn.kait.core.OperationEvent.ApprovalExpired
 import dev.ryvn.kait.core.OperationEvent.ApprovalGranted
 import dev.ryvn.kait.core.OperationEvent.ApprovalNeeded
@@ -51,6 +52,10 @@ class ToolOperationTransitionTest {
         walk("a write cancelled while its allow check waits", EndedUnknown, ends = OperationState.Unknown, reports = ToolCallOutcome.Unknown),
         walk(
             "an approved call that runs", ApprovalNeeded, ApprovalGranted, HandlerCalled, EndedCompleted,
+            ends = OperationState.Confirmed, reports = ToolCallOutcome.Completed,
+        ),
+        walk(
+            "an approved call whose arguments a person changed", ApprovalNeeded, ApprovalEdited, HandlerCalled, EndedCompleted,
             ends = OperationState.Confirmed, reports = ToolCallOutcome.Completed,
         ),
         walk("an approver's denial", ApprovalNeeded, ApprovalDenied, ends = OperationState.Rejected, reports = ToolCallOutcome.Rejected),

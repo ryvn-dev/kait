@@ -24,6 +24,7 @@ stateDiagram-v2
     Proposed --> Failed: EndedFailed *
     Proposed --> Unknown: EndedUnknown *
     AwaitingApproval --> Authorized: ApprovalGranted
+    AwaitingApproval --> Authorized: ApprovalEdited
     AwaitingApproval --> Rejected: ApprovalDenied
     AwaitingApproval --> Expired: ApprovalExpired
     AwaitingApproval --> Confirmed: ReplayedCompleted

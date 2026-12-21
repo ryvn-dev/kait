@@ -38,6 +38,9 @@ internal enum class OperationEvent {
     /** The gate allowed a call that runs only after a person approved it. */
     ApprovalNeeded,
     ApprovalGranted,
+
+    /** A person approved the call with other arguments, and the call runs with them. */
+    ApprovalEdited,
     ApprovalDenied,
     ApprovalExpired,
 
@@ -81,6 +84,7 @@ internal val operationTransitions: List<OperationTransition> = run {
         move(OperationState.Proposed, OperationEvent.EndedFailed, OperationState.Failed, breaksOrder = true),
         move(OperationState.Proposed, OperationEvent.EndedUnknown, OperationState.Unknown, breaksOrder = true),
         move(OperationState.AwaitingApproval, OperationEvent.ApprovalGranted, OperationState.Authorized),
+        move(OperationState.AwaitingApproval, OperationEvent.ApprovalEdited, OperationState.Authorized),
         move(OperationState.AwaitingApproval, OperationEvent.ApprovalDenied, OperationState.Rejected),
         move(OperationState.AwaitingApproval, OperationEvent.ApprovalExpired, OperationState.Expired),
         move(OperationState.AwaitingApproval, OperationEvent.ReplayedCompleted, OperationState.Confirmed),

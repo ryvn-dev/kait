@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import java.sql.Connection
 import java.sql.ResultSet
 import java.sql.SQLException
@@ -72,7 +73,14 @@ public class JdbcExecutionStore(
 
     private class RunRow(val version: Long, val status: RunStatus, val payload: String)
 
-    private class ApprovalRow(val approvalId: String, val state: ApprovalState, val payload: StoredApprovalPayload, val decidedBy: String?, val decidedAt: Instant?)
+    private class ApprovalRow(
+        val approvalId: String,
+        val state: ApprovalState,
+        val payload: StoredApprovalPayload,
+        val decidedBy: String?,
+        val decidedAt: Instant?,
+        val editedArguments: JsonObject?,
+    )
 
     private val runs = "${tablePrefix}runs"
     private val steps = "${tablePrefix}steps"
@@ -201,9 +209,10 @@ public class JdbcExecutionStore(
         "UPDATE $steps SET state = ?, run_version = ?, payload = ?, updated_at = CURRENT_TIMESTAMP " +
             "WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val selectApprovalsSql =
-        "SELECT approval_id, state, payload, decided_by, decided_at FROM $approvals WHERE run_id = ? ORDER BY run_version, approval_id"
+        "SELECT approval_id, state, payload, decided_by, decided_at, edited_arguments FROM $approvals WHERE run_id = ? " +
+            "ORDER BY run_version, approval_id"
     private val selectApprovalSql =
-        "SELECT approval_id, state, payload, decided_by, decided_at FROM $approvals WHERE run_id = ? AND approval_id = ?"
+        "SELECT approval_id, state, payload, decided_by, decided_at, edited_arguments FROM $approvals WHERE run_id = ? AND approval_id = ?"
     private val insertApprovalSql =
         "INSERT INTO $approvals (run_id, approval_id, state, run_version, payload, updated_at, reference, tenant, principal, expires_at) " +
             "VALUES (?, ?, 'pending', ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?) " +
@@ -218,11 +227,11 @@ public class JdbcExecutionStore(
     private val selectRunForDecisionSql =
         "SELECT status, version FROM $runs WHERE run_id = ?" + if (dialect == JdbcDialect.PostgreSql) " FOR SHARE" else ""
     private val decideApprovalSql =
-        "UPDATE $approvals SET state = ?, decided_by = ?, decided_at = ?, updated_at = CURRENT_TIMESTAMP " +
+        "UPDATE $approvals SET state = ?, decided_by = ?, decided_at = ?, edited_arguments = ?, updated_at = CURRENT_TIMESTAMP " +
             "WHERE run_id = ? AND approval_id = ? AND state = 'pending'"
     private val expireApprovalSql =
-        "UPDATE $approvals SET state = 'expired', decided_by = NULL, decided_at = NULL, updated_at = CURRENT_TIMESTAMP " +
-            "WHERE run_id = ? AND approval_id = ?"
+        "UPDATE $approvals SET state = 'expired', decided_by = NULL, decided_at = NULL, edited_arguments = NULL, " +
+            "updated_at = CURRENT_TIMESTAMP WHERE run_id = ? AND approval_id = ?"
 
     /**
      * Runs [schema] in one transaction, creating nothing that exists, and checks the tables: a table without the
@@ -382,13 +391,24 @@ public class JdbcExecutionStore(
         }
     }
 
-    override suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord? {
+    override suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord? =
+        decide(runId, approvalId, approved, decidedBy, null)
+
+    override suspend fun approveWithArguments(
+        runId: String,
+        approvalId: String,
+        arguments: JsonObject,
+        decidedBy: String,
+    ): ApprovalRecord? = decide(runId, approvalId, approved = true, decidedBy, arguments)
+
+    private suspend fun decide(runId: String, approvalId: String, approved: Boolean, decidedBy: String, edited: JsonObject?): ApprovalRecord? {
         require(decidedBy.isNotBlank()) { "decidedBy must name who decided, such as the approver's principal id." }
         val state = approvalStateColumn(if (approved) ApprovalState.Approved else ApprovalState.Denied)
+        val editedColumn = edited?.let(::encodeEditedArguments)
         val decision = withContext(dispatcher) {
             transactions.run(contended = { contention(runId, null, it) }) { connection ->
                 val now = timeOn(connection)
-                val decided = connection.update(decideApprovalSql, state, decidedBy, now.toString(), runId, approvalId) == 1
+                val decided = connection.update(decideApprovalSql, state, decidedBy, now.toString(), editedColumn, runId, approvalId) == 1
                 val row = connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()
                     ?: return@run null
                 if (decided) {
@@ -531,6 +551,7 @@ public class JdbcExecutionStore(
             decodeApprovalPayload(runId, approvalId, row.getString(3)),
             row.getString(4),
             row.getString(5)?.let(Instant::parse),
+            row.getString(6)?.let { decodeEditedArguments(runId, approvalId, it) },
         )
     }
 
@@ -541,7 +562,7 @@ public class JdbcExecutionStore(
         if (state == ApprovalState.Pending && !now.isBefore(payload.expiresAt)) ApprovalState.Expired else state,
         decidedBy,
         decidedAt,
-    )
+    ).withEditedArguments(editedArguments)
 
     private fun requireRecordedVersion(expectedVersion: Long) {
         require(expectedVersion > RunSnapshot.NO_VERSION) {

@@ -43,6 +43,7 @@ internal class ApprovalStep(
     val result: ToolResult?,
     val atHandler: (suspend () -> LeaseDeadline)? = null,
     val held: HeldApproval? = null,
+    val notice: String? = null,
 )
 
 /**
@@ -66,6 +67,20 @@ internal fun rejectedPayload(text: String): JsonObject = buildJsonObject {
 
 /** The approval a call runs under and the execution store's clock, for a tool that admits only with its approval in hand. */
 internal class HeldApproval(val approval: ApprovalRecord, val now: suspend () -> Instant)
+
+/**
+ * What the model reads before the result of a call that ran with the arguments [approval]'s decider gave in place of
+ * the model's, so it does not take the result for its own call's or make that call again.
+ */
+internal fun editNotice(approval: ApprovalRecord): String =
+    "Note: ${approval.decidedBy} changed this call's arguments before approving it, so the tool ran with " +
+        "${approval.editedArguments} instead of the arguments in your call. This was intended; do not repeat your " +
+        "original call.\n\n"
+
+/** What the model reads before the refusal of a call whose arguments [approval]'s decider changed. */
+internal fun editRefusedNotice(approval: ApprovalRecord): String =
+    "Note: ${approval.decidedBy} changed this call's arguments to ${approval.editedArguments} before approving it, " +
+        "and the call with them was refused, so nothing ran.\n\n"
 
 /** What the model reads, and the stream sends, for a call whose approval [approvalId] expired before the call ran. */
 internal fun approvalExpiredText(approvalId: String?): String =
@@ -125,8 +140,8 @@ internal class ApprovalCalls(
         )
         return when (
             val outcome = settle(
-                state, ToolCall(callId, name, arguments), step, binding, null, { expiresAt }, approvers, lease,
-                probe = false, mayRequest = true, expireUsed = false, rejections = emptyMap(),
+                state, ToolCall(callId, name, arguments), step, binding, binding, editable = false, null, { expiresAt },
+                approvers, lease, probe = false, mayRequest = true, expireUsed = false, rejections = emptyMap(),
             )
         ) {
             is LoopApproval.Waiting -> ApprovalCall.Waiting(outcome.approval)
@@ -142,13 +157,17 @@ internal class ApprovalCalls(
      * refuses the step. Once the step's writes run it never asks: a call without an approval that permits it now, its
      * binding changed since included, is refused and the refusal recorded. An approval of this binding that expired ends
      * the call Expired instead of asking again, and a rejection's [rejections] message, by approval id, is what the
-     * model reads.
+     * model reads. [requested] is the binding of the model's call, which the approvals and [settled] are compared
+     * with; [call] and [binding] are what runs, the approver's arguments in place of the model's when an approval of
+     * [requested] changed them and the tool is [editable].
      */
     suspend fun inLoop(
         state: DurableRunState,
         call: ToolCall,
         step: StepKey,
         binding: ApprovalBinding,
+        requested: ApprovalBinding,
+        editable: Boolean,
         settled: ApprovalBinding?,
         expiresAt: suspend () -> Instant,
         approvers: ApproverRule,
@@ -161,7 +180,7 @@ internal class ApprovalCalls(
         val messages = rejections.filter { (id, rejection) -> stored.approvalRecord(id)?.decidedBy == rejection.by }
             .mapValues { it.value.message }
         return settle(
-            state, call, step, binding, settled, expiresAt, approvers, lease,
+            state, call, step, binding, requested, editable, settled, expiresAt, approvers, lease,
             probe = settling, mayRequest = settling, expireUsed = true, rejections = messages,
         )
     }
@@ -229,6 +248,8 @@ internal class ApprovalCalls(
         call: ToolCall,
         step: StepKey,
         binding: ApprovalBinding,
+        requested: ApprovalBinding,
+        editable: Boolean,
         settled: ApprovalBinding?,
         expiresAt: suspend () -> Instant,
         approvers: ApproverRule?,
@@ -241,7 +262,7 @@ internal class ApprovalCalls(
         state.mutex.withLock {
             val stored = state.loadOrCreate()
             stored.stepRecord(step)?.let {
-                requireBinding(state.runId, stored, it, binding)
+                requireBinding(state.runId, stored, it, requested)
                 return LoopApproval.Done(replay(state, it, call.id))
             }
         }
@@ -249,7 +270,10 @@ internal class ApprovalCalls(
         var started = false
         val result = gated(call) { request ->
             val decided = state.mutex.withLock {
-                decide(state, step, call.id, binding, settled, request, expiresAt, approvers, mayRequest, expireUsed, rejections)
+                decide(
+                    state, step, call.id, binding, requested, editable, settled, request, expiresAt, approvers, mayRequest,
+                    expireUsed, rejections,
+                )
             }
             decision = decided
             when (decided) {
@@ -259,14 +283,16 @@ internal class ApprovalCalls(
                 is Decision.Run -> if (probe) {
                     ApprovalStep(null, ToolResult(call.id, "Approved; runs when no other write of the step waits.", isError = true))
                 } else {
+                    val edited = decided.approval.editedArguments != null
                     ApprovalStep(
-                        OperationEvent.ApprovalGranted, null,
+                        if (edited) OperationEvent.ApprovalEdited else OperationEvent.ApprovalGranted, null,
                         atHandler = {
                             state.mutex.withLock {
                                 start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease)
                             }.also { started = true }
                         },
                         held = HeldApproval(decided.approval) { state.store.now() },
+                        notice = if (edited) editNotice(decided.approval) else null,
                     )
                 }
             }
@@ -274,7 +300,7 @@ internal class ApprovalCalls(
         when (val decided = decision) {
             is Decision.Wait -> return LoopApproval.Waiting(decided.approval)
             is Decision.Run -> {
-                if (probe) return LoopApproval.Ready(binding)
+                if (probe) return LoopApproval.Ready(requested)
                 // Only a call whose handler was reached used the approval; a middleware answer or a throw before it did not.
                 if (started) state.mutex.withLock { record(state, step, result) }
             }
@@ -288,6 +314,8 @@ internal class ApprovalCalls(
         step: StepKey,
         callId: String,
         binding: ApprovalBinding,
+        requested: ApprovalBinding,
+        editable: Boolean,
         settled: ApprovalBinding?,
         request: ToolCallRequest,
         expiresAtOf: suspend () -> Instant,
@@ -298,12 +326,12 @@ internal class ApprovalCalls(
     ): Decision {
         val stored = state.loadOrCreate()
         stored.stepRecord(step)?.let { record ->
-            requireBinding(state.runId, stored, record, binding)
+            requireBinding(state.runId, stored, record, requested)
             val replayed = replay(state, record, callId)
             return Decision.Settled(replayed, replayedWith(replayed.outcome))
         }
         val approval = stored.approvals.lastOrNull { it.binding.step == step }
-        if (settled != null && binding != settled) {
+        if (settled != null && requested != settled) {
             if (mayRequest) {
                 throw ExecutionConflictException(
                     state.runId, ExecutionConflictReason.ApprovalBindingMismatch, step = step, approvalId = approval?.approvalId,
@@ -317,11 +345,29 @@ internal class ApprovalCalls(
             )
         }
         val now = state.store.now()
+        val edit = approval?.takeIf {
+            it.editedArguments != null && it.binding == requested && it.state == ApprovalState.Approved &&
+                now.isBefore(it.expiresAt)
+        }
         return when {
             approval != null && approval.state == ApprovalState.Denied ->
                 deny(state, stored, step, callId, approval, rejections[approval.approvalId])
+            // Decided with changed arguments after this pass read the approval: the run pass reads them again.
+            edit != null && editable && mayRequest && binding == requested -> Decision.Run(edit)
+            edit != null && (!editable || binding.argumentsHash != edit.approvedBinding.argumentsHash) -> refuse(
+                state, stored, step, callId,
+                "Error: tool call denied: approval '${edit.approvalId}' was given with changed arguments, but tool " +
+                    "'${requested.toolName}' is not declared editable here, so the call did not run. Ask for it again " +
+                    "if it is still wanted.",
+            )
+            edit != null && binding != edit.approvedBinding -> refuse(
+                state, stored, step, callId,
+                "Error: tool call denied: the arguments ${edit.decidedBy} gave in approval '${edit.approvalId}' make " +
+                    "the call act for another principal, tenant or domain version than the one approved, so it did " +
+                    "not run. Ask for it again if it is still wanted.",
+            )
             approval != null && approval.permits(binding, now) && accepts(approvers, approval) -> Decision.Run(approval)
-            expireUsed && approval != null && approval.binding == binding && !now.isBefore(approval.expiresAt) ->
+            expireUsed && approval != null && approval.binding == requested && !now.isBefore(approval.expiresAt) ->
                 throw ExecutionConflictException(
                     state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
                 )
@@ -329,11 +375,11 @@ internal class ApprovalCalls(
                 state, stored, step, callId,
                 "Error: tool call denied: KAIT-E126: this call has no approval that permits it now, so it did not run.",
             )
-            approval != null && approval.state == ApprovalState.Pending && approval.binding == binding &&
+            approval != null && approval.state == ApprovalState.Pending && approval.binding == requested &&
                 now.isBefore(approval.expiresAt) -> Decision.Wait(approval)
             else -> {
                 val expiresAt = expiresAtOf()
-                if (approval != null && approval.binding == binding && !now.isBefore(approval.expiresAt) &&
+                if (approval != null && approval.binding == requested && !now.isBefore(approval.expiresAt) &&
                     !now.isBefore(expiresAt)
                 ) {
                     throw ExecutionConflictException(
@@ -345,10 +391,10 @@ internal class ApprovalCalls(
                         "store's time $now, so no approval was requested. Pass the instant until which the data the approver " +
                         "sees stays valid, and refresh that data (a new quote and domainVersion) once it has passed."
                 }
-                val requested = UUID.randomUUID().toString()
+                val approvalId = UUID.randomUUID().toString()
                 withStatus(state, stored, RunStatus.Waiting)
-                state.version = state.store.requestApproval(binding.runId, requested, binding, expiresAt, state.version)
-                Decision.Wait(ApprovalRecord(requested, binding, expiresAt, ApprovalState.Pending, null, null))
+                state.version = state.store.requestApproval(requested.runId, approvalId, requested, expiresAt, state.version)
+                Decision.Wait(ApprovalRecord(approvalId, requested, expiresAt, ApprovalState.Pending, null, null))
             }
         }
     }
@@ -471,7 +517,8 @@ internal class ApprovalCalls(
         val approvalId = text("approvalId") ?: return
         val approval = stored.approvals.firstOrNull { it.approvalId == approvalId }
         val matches = if (approval != null) {
-            approval.binding == binding
+            approval.binding == binding &&
+                text("argumentsHash").let { it == null || it == approval.approvedBinding.argumentsHash }
         } else {
             text("tool").let { it == null || it == binding.toolName } &&
                 text("argumentsHash").let { it == null || it == binding.argumentsHash }

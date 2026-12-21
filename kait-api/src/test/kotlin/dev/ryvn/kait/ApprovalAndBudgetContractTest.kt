@@ -58,6 +58,20 @@ class ApprovalAndBudgetContractTest {
     }
 
     @Test
+    fun `an approval with changed arguments keeps the requested binding and permits only the changed call`() {
+        val changed = Json.parseToJsonElement("""{"hotel":"hotel-2","price":200}""").jsonObject
+        val approved = record(ApprovalState.Approved).withEditedArguments(changed)
+        val now = expiry.minusSeconds(30)
+
+        assertEquals(binding, approved.binding)
+        assertEquals(binding.withArgumentsHash(canonicalArgumentsHash(changed)), approved.approvedBinding)
+        assertEquals(binding, record(ApprovalState.Approved).approvedBinding)
+        assertTrue(approved.permits(approved.approvedBinding, now))
+        assertFalse(approved.permits(binding, now))
+        assertFalse(approved.withState(ApprovalState.Pending).permits(approved.approvedBinding, now))
+    }
+
+    @Test
     fun `pending denied and expired approvals never permit`() {
         val now = expiry.minusSeconds(30)
 

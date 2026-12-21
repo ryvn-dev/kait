@@ -5,6 +5,7 @@ public abstract class dev/ryvn/kait/Agent {
 	protected final fun completedTurn (Ldev/ryvn/kait/AgentResult;)Ldev/ryvn/kait/Turn$Completed;
 	public fun decide (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideAsApprover (Ljava/lang/String;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun inputError (Ldev/ryvn/kait/Tool;Lkotlinx/serialization/json/JsonObject;)Ljava/lang/String;
 	public abstract fun invoke (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun invokeStructuredOutput (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/StructuredOutput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -309,6 +310,7 @@ public final class dev/ryvn/kait/ApprovalDecision {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApprovalId ()Ljava/lang/String;
 	public final fun getApproved ()Z
+	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getDecidedBy ()Ljava/lang/String;
 	public final fun getMessage ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -317,6 +319,7 @@ public final class dev/ryvn/kait/ApprovalDecision {
 
 public final class dev/ryvn/kait/ApprovalDecision$Companion {
 	public final fun approve (Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
+	public final fun approve (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/ApprovalDecision;
 	public final fun reject (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
 }
 
@@ -324,9 +327,11 @@ public final class dev/ryvn/kait/ApprovalRecord {
 	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;Ldev/ryvn/kait/ApprovalState;Ljava/lang/String;Ljava/time/Instant;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApprovalId ()Ljava/lang/String;
+	public final fun getApprovedBinding ()Ldev/ryvn/kait/ApprovalBinding;
 	public final fun getBinding ()Ldev/ryvn/kait/ApprovalBinding;
 	public final fun getDecidedAt ()Ljava/time/Instant;
 	public final fun getDecidedBy ()Ljava/lang/String;
+	public final fun getEditedArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getExpiresAt ()Ljava/time/Instant;
 	public final fun getState ()Ldev/ryvn/kait/ApprovalState;
 	public fun hashCode ()I
@@ -336,6 +341,7 @@ public final class dev/ryvn/kait/ApprovalRecord {
 	public final fun withBinding (Ldev/ryvn/kait/ApprovalBinding;)Ldev/ryvn/kait/ApprovalRecord;
 	public final fun withDecidedAt (Ljava/time/Instant;)Ldev/ryvn/kait/ApprovalRecord;
 	public final fun withDecidedBy (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalRecord;
+	public final fun withEditedArguments (Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/ApprovalRecord;
 	public final fun withExpiresAt (Ljava/time/Instant;)Ldev/ryvn/kait/ApprovalRecord;
 	public final fun withState (Ldev/ryvn/kait/ApprovalState;)Ldev/ryvn/kait/ApprovalRecord;
 }
@@ -508,6 +514,7 @@ public final class dev/ryvn/kait/ExecutionGuarantees$Companion {
 }
 
 public abstract interface class dev/ryvn/kait/ExecutionStore {
+	public fun approveWithArguments (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -523,6 +530,7 @@ public abstract interface class dev/ryvn/kait/ExecutionStore {
 }
 
 public final class dev/ryvn/kait/ExecutionStore$DefaultImpls {
+	public static fun approveWithArguments (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun decideApproval (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun listResumableRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -1271,9 +1279,11 @@ public final class dev/ryvn/kait/ToolAdmission$NeedsApproval : dev/ryvn/kait/Too
 
 public final class dev/ryvn/kait/ToolApproval {
 	public final fun accepts (Ldev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getEditable ()Z
 	public final fun getExpiresIn-UwyO8pc ()J
 	public final fun getLease-FghU774 ()Lkotlin/time/Duration;
 	public fun toString ()Ljava/lang/String;
+	public final fun withEditable (Z)Ldev/ryvn/kait/ToolApproval;
 	public final fun withExpiresIn-LRDsOJo (J)Ldev/ryvn/kait/ToolApproval;
 	public final fun withLease-BwNAW2A (Lkotlin/time/Duration;)Ldev/ryvn/kait/ToolApproval;
 }
@@ -1456,6 +1466,8 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public final fun registerWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 	public final fun requireApproval-WK97znc (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;)Ldev/ryvn/kait/ToolApproval;
 	public static synthetic fun requireApproval-WK97znc$default (Ldev/ryvn/kait/ToolsBuilder;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;ILjava/lang/Object;)Ldev/ryvn/kait/ToolApproval;
+	public final fun requireApproval-mB-8trU (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;Z)Ldev/ryvn/kait/ToolApproval;
+	public static synthetic fun requireApproval-mB-8trU$default (Ldev/ryvn/kait/ToolsBuilder;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;ZILjava/lang/Object;)Ldev/ryvn/kait/ToolApproval;
 }
 
 public final class dev/ryvn/kait/ToolsKt {

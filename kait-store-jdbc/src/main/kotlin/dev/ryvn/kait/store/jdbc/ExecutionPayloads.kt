@@ -87,6 +87,14 @@ internal fun decodeApprovalPayload(runId: String, approvalId: String, payload: S
     )
 }
 
+internal fun encodeEditedArguments(arguments: JsonObject): String = envelope { put("arguments", arguments) }
+
+internal fun decodeEditedArguments(runId: String, approvalId: String, column: String): JsonObject {
+    val what = "changed arguments of approval '$approvalId' of run '$runId'"
+    return openEnvelope(what, column).required("arguments", what) as? JsonObject
+        ?: error("Stored $what are not a JSON object. The row was not written by this kait-store-jdbc; convert or delete it.")
+}
+
 internal fun runStatusColumn(status: RunStatus): String = when (status) {
     RunStatus.Running -> "running"
     RunStatus.Waiting -> "waiting"

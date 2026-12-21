@@ -539,9 +539,24 @@ public abstract class Agent<C> {
         throw turnsNotSupported("decideAsApprover")
 
     /**
+     * Experimental, for agent runtimes: null when [arguments] decode as [tool]'s input, as its handler would decode
+     * them, and why not otherwise; null for a tool that has no typed input. A runtime checks an approver's changed
+     * arguments with it before it records them.
+     */
+    @ExperimentalKaitApi
+    protected fun inputError(tool: Tool, arguments: JsonObject): String? =
+        try {
+            tool.decodes?.invoke(arguments)
+            null
+        } catch (e: ToolException) {
+            e.message ?: "they do not decode"
+        }
+
+    /**
      * Experimental, for a runtime only: what [admission] admits under [approval] at [now], the execution store's time.
-     * [ToolAdmission.Admitted] when the approval is approved, for this call's tool, arguments, principal, tenant and
-     * domain version, unexpired, and decided by someone the tool's approver rule accepts; otherwise
+     * [ToolAdmission.Admitted] when the approval is approved, for this call's tool, arguments (the approver's, when
+     * they changed them), principal, tenant and domain version, unexpired, and decided by someone the tool's approver
+     * rule accepts; otherwise
      * [ToolAdmission.Denied]. It checks neither the run and step the approval names nor that it is used once: the
      * runtime loads [approval] from its execution store and records the call's start there, in one versioned write,
      * before it runs the admission.

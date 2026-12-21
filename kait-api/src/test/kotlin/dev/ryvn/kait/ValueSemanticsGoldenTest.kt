@@ -230,7 +230,7 @@ class ValueSemanticsGoldenTest {
             record,
             ApprovalRecord("ap-1", binding, expiry, ApprovalState.Approved, "bob", decided),
             "ApprovalRecord(approvalId=ap-1, binding=$bindingText, expiresAt=2026-01-01T00:10:00Z, state=Approved, " +
-                "decidedBy=bob, decidedAt=2026-01-01T00:01:00Z)",
+                "decidedBy=bob, decidedAt=2026-01-01T00:01:00Z, editedArguments=null)",
             listOf(
                 ApprovalRecord("ap-2", binding, expiry, ApprovalState.Approved, "bob", decided),
                 ApprovalRecord("ap-1", ApprovalBinding("run-2", book, "book_hotel", "sha256:abc", "alice", "tenant-a", "quote-7@3"), expiry, ApprovalState.Approved, "bob", decided),
@@ -238,6 +238,7 @@ class ValueSemanticsGoldenTest {
                 ApprovalRecord("ap-1", binding, expiry, ApprovalState.Denied, "bob", decided),
                 ApprovalRecord("ap-1", binding, expiry, ApprovalState.Approved, null, decided),
                 ApprovalRecord("ap-1", binding, expiry, ApprovalState.Approved, "bob", null),
+                record.withEditedArguments(intent),
             ),
         )
         val snapshot = RunSnapshot("run-1", RunStatus.Waiting, intent, 4)
@@ -248,7 +249,7 @@ class ValueSemanticsGoldenTest {
             "StoredRun(run=RunSnapshot(runId=run-1, status=Waiting, state={\"hotel\":\"h-1\"}, version=4), " +
                 "steps=[Started(step=StepKey(id=book, version=1), intent={\"hotel\":\"h-1\"}, runVersion=2, startedAt=null)], " +
                 "approvals=[ApprovalRecord(approvalId=ap-1, binding=$bindingText, expiresAt=2026-01-01T00:10:00Z, " +
-                "state=Approved, decidedBy=bob, decidedAt=2026-01-01T00:01:00Z)])",
+                "state=Approved, decidedBy=bob, decidedAt=2026-01-01T00:01:00Z, editedArguments=null)])",
             listOf(
                 StoredRun(snapshot.let { RunSnapshot(it.runId, it.status, it.state, 5) }, steps, listOf(record)),
                 StoredRun(snapshot, emptyList(), listOf(record)),

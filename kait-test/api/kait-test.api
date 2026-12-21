@@ -25,6 +25,8 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun approvals load in the order they were requested ()V
 	public final fun approving after expiry fails and the approval stays expired ()V
 	public final fun approving records who decided and permits exactly the bound call until expiry ()V
+	public final fun approving with changed arguments keeps the requested binding and permits only the changed call ()V
+	public final fun changed arguments are a decision, recorded once, never after expiry, never on a finished run ()V
 	public final fun closeStore ()V
 	public final fun completing a started step records the result and keeps the intent ()V
 	public final fun concurrent approvers on two store instances - exactly one decision wins ()V

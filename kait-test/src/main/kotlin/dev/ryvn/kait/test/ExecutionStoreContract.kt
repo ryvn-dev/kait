@@ -620,6 +620,55 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `approving with changed arguments keeps the requested binding and permits only the changed call`(): Unit = runBlocking {
+        val expiresAt = inTenMinutes()
+        val requested = store.requestApproval(RUN, "ap-1", binding, expiresAt, newRun())
+        clock.advance(Duration.ofMinutes(2))
+        val decidedAt = clock.instant()
+
+        val approved = store.approveWithArguments(RUN, "ap-1", changed, decidedBy = "alice")
+
+        val expected = ApprovalRecord("ap-1", binding, expiresAt, ApprovalState.Approved, "alice", decidedAt).withEditedArguments(changed)
+        assertEquals(expected, approved)
+        assertEquals(expected, second.loadApproval(RUN, "ap-1"))
+        assertEquals(listOf(expected), second.loadRun(RUN)!!.approvals)
+        assertEquals(requested, store.loadRun(RUN)!!.run.version)
+        val edited = binding.withArgumentsHash(canonicalArgumentsHash(changed))
+        assertEquals(edited, expected.approvedBinding)
+        assertTrue(expected.permits(edited, decidedAt))
+        assertFalse(expected.permits(binding, decidedAt), "an approval with changed arguments must not permit the requested ones")
+        assertFalse(expected.permits(edited, expiresAt))
+    }
+
+    @Test
+    public fun `changed arguments are a decision, recorded once, never after expiry, never on a finished run`(): Unit = runBlocking {
+        var version = store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
+        version = store.requestApproval(RUN, "ap-2", binding.withStep(search), inTenMinutes(), version)
+        store.approveWithArguments(RUN, "ap-1", changed, decidedBy = "alice")
+
+        val again = conflictOf { store.approveWithArguments(RUN, "ap-1", json("hotel" to "hotel-3", "price" to 240), decidedBy = "bob") }
+        val denyAfter = conflictOf { store.decideApproval(RUN, "ap-1", approved = false, decidedBy = "bob") }
+        listOf(again, denyAfter).forEach { assertEquals(ExecutionConflictReason.ApprovalDecided, it.reason, it.message) }
+        assertEquals(changed, store.loadApproval(RUN, "ap-1")!!.editedArguments)
+        assertEquals("alice", store.loadApproval(RUN, "ap-1")!!.decidedBy)
+        assertNull(store.approveWithArguments(RUN, "missing", changed, decidedBy = "alice"))
+
+        clock.advance(Duration.ofMinutes(11))
+        val late = conflictOf { store.approveWithArguments(RUN, "ap-2", changed, decidedBy = "alice") }
+        assertEquals(ExecutionConflictReason.ApprovalExpired, late.reason)
+        assertEquals(ApprovalState.Expired, store.loadApproval(RUN, "ap-2")!!.state)
+        assertNull(store.loadApproval(RUN, "ap-2")!!.editedArguments)
+
+        val other = store.saveRun("run-2", RunStatus.Running, state("other"), RunSnapshot.NO_VERSION)
+        val waiting = store.requestApproval("run-2", "ap-1", binding.withRunId("run-2"), inTenMinutes(), other)
+        store.saveRun("run-2", RunStatus.Finished, state("done"), waiting)
+        val finished = conflictOf { store.approveWithArguments("run-2", "ap-1", changed, decidedBy = "alice") }
+        assertEquals(ExecutionConflictReason.RunFinished, finished.reason)
+        assertEquals(ApprovalState.Pending, store.loadApproval("run-2", "ap-1")!!.state)
+        assertNull(store.loadApproval("run-2", "ap-1")!!.editedArguments)
+    }
+
+    @Test
     public fun `listing resumable runs pages through running and waiting runs only`(): Unit = runBlocking {
         val r1 = store.saveRun("r1", RunStatus.Running, state("r1"), RunSnapshot.NO_VERSION)
         val r2 = store.saveRun("r2", RunStatus.Waiting, state("r2"), RunSnapshot.NO_VERSION)
@@ -850,6 +899,7 @@ public abstract class ExecutionStoreContract {
         val book = StepKey("book", 1)
         val search = StepKey("search", 1)
         val intent = json("hotel" to "hotel-1", "price" to "240 USD")
+        val changed = json("hotel" to "hotel-2", "price" to 240)
         val result = json("booking" to "B-1")
         val error = json("error" to "sold out")
         val binding = ApprovalBinding(

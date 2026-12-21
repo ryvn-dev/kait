@@ -127,6 +127,26 @@ public interface ExecutionStore {
         return decideApproval(runId, approvalId, approved, decidedBy)
     }
 
+    /**
+     * Approves pending, unexpired approval [approvalId] of a run that is not finished as [decidedBy] with [arguments] in
+     * place of the requested call's, once, and returns it; null when the run has no such approval. The record keeps its
+     * requested binding and records [arguments] as [ApprovalRecord.editedArguments], so it permits only
+     * [ApprovalRecord.approvedBinding]. It refuses as [decideApproval] does, and records no change on a refusal. The
+     * runtime checks the arguments against the tool's schema and the approver rule before it calls this. The default
+     * throws KaitConfigurationException KAIT-E223 for a store that does not record changed arguments.
+     */
+    public suspend fun approveWithArguments(
+        runId: String,
+        approvalId: String,
+        arguments: JsonObject,
+        decidedBy: String,
+    ): ApprovalRecord? = throw KaitConfigurationException(
+        "KAIT-E223",
+        "This execution store does not record an approval with changed arguments, so approval '$approvalId' of run " +
+            "'$runId' was not decided. Use InMemoryExecutionStore or JdbcExecutionStore, or implement " +
+            "approveWithArguments in your store.",
+    )
+
     /** Returns the approval [approvalId] of [runId], or null; a pending approval past its expiry reads as [ApprovalState.Expired]. */
     public suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord?
 
@@ -468,12 +488,15 @@ public enum class ApprovalState {
     Expired,
 }
 
-/** A stored approval: its [binding], [expiresAt], decision [state], and who decided and when. A plain class: changed copies come from the `with` functions. */
+/**
+ * A stored approval: its [binding], [expiresAt], decision [state], who decided and when, and the arguments the
+ * approver approved in place of the requested ones, if any. A plain class: changed copies come from the `with` functions.
+ */
 @ExperimentalKaitApi
-public class ApprovalRecord(
+public class ApprovalRecord private constructor(
     /** Approval id, unique within the run. */
     public val approvalId: String,
-    /** What the approval allows. */
+    /** The call the approval was requested for, kept as requested when an approver changed its arguments. */
     public val binding: ApprovalBinding,
     /** Instant from which the approval can neither be decided nor used. */
     public val expiresAt: Instant,
@@ -483,30 +506,53 @@ public class ApprovalRecord(
     public val decidedBy: String?,
     /** When it was approved or denied; null otherwise. */
     public val decidedAt: Instant?,
+    /**
+     * The arguments the approver approved in place of the requested call's, recorded with the decision; null when the
+     * call was approved, or denied, as requested. The approval then permits only [approvedBinding].
+     */
+    public val editedArguments: JsonObject?,
 ) {
+    /** A record without changed arguments; a store that records them sets them with [withEditedArguments]. */
+    public constructor(
+        approvalId: String,
+        binding: ApprovalBinding,
+        expiresAt: Instant,
+        state: ApprovalState,
+        decidedBy: String?,
+        decidedAt: Instant?,
+    ) : this(approvalId, binding, expiresAt, state, decidedBy, decidedAt, null)
+
+    /** The call the approval permits: [binding], with the hash of [editedArguments] when the approver changed them. */
+    public val approvedBinding: ApprovalBinding
+        get() = editedArguments?.let { binding.withArgumentsHash(canonicalArgumentsHash(it)) } ?: binding
+
     /** Returns a copy with [approvalId] replaced. */
     public fun withApprovalId(approvalId: String): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
 
     /** Returns a copy with [binding] replaced. */
     public fun withBinding(binding: ApprovalBinding): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
 
     /** Returns a copy with [expiresAt] replaced. */
     public fun withExpiresAt(expiresAt: Instant): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
 
     /** Returns a copy with [state] replaced. */
     public fun withState(state: ApprovalState): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
 
     /** Returns a copy with [decidedBy] replaced. */
     public fun withDecidedBy(decidedBy: String?): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
 
     /** Returns a copy with [decidedAt] replaced. */
     public fun withDecidedAt(decidedAt: Instant?): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
+
+    /** Returns a copy with [editedArguments] replaced. */
+    public fun withEditedArguments(editedArguments: JsonObject?): ApprovalRecord =
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
 
     override fun equals(other: Any?): Boolean =
         other is ApprovalRecord &&
@@ -515,17 +561,21 @@ public class ApprovalRecord(
             expiresAt == other.expiresAt &&
             state == other.state &&
             decidedBy == other.decidedBy &&
-            decidedAt == other.decidedAt
+            decidedAt == other.decidedAt &&
+            editedArguments == other.editedArguments
 
-    override fun hashCode(): Int = listOf(approvalId, binding, expiresAt, state, decidedBy, decidedAt).hashCode()
+    override fun hashCode(): Int = listOf(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments).hashCode()
 
     override fun toString(): String =
         "ApprovalRecord(approvalId=$approvalId, binding=$binding, expiresAt=$expiresAt, state=$state, " +
-            "decidedBy=$decidedBy, decidedAt=$decidedAt)"
+            "decidedBy=$decidedBy, decidedAt=$decidedAt, editedArguments=$editedArguments)"
 
-    /** True only when approved, bound to exactly [binding], and [now] is before [expiresAt]; anything else needs a new approval. */
+    /**
+     * True only when approved, bound to exactly [binding], which is [approvedBinding], and [now] is before [expiresAt];
+     * anything else needs a new approval. With changed arguments the requested call is not permitted.
+     */
     public fun permits(binding: ApprovalBinding, now: Instant): Boolean =
-        state == ApprovalState.Approved && this.binding == binding && now.isBefore(expiresAt)
+        state == ApprovalState.Approved && approvedBinding == binding && now.isBefore(expiresAt)
 }
 
 /** Why an [ExecutionStore] change was refused. */

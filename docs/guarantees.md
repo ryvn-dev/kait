@@ -126,6 +126,47 @@ arguments under a new call is a new operation and needs its own
 approval. A tool's own transient retries of the one approved call run
 under that approval with the same key.
 
+### An approval with changed arguments permits only those arguments
+
+**Guarantee.** When an approver approves a call with changed
+arguments, the approval permits the call with exactly those arguments,
+never the model's, and only for a tool declared editable: the tool
+must be declared with `requireApproval(..., editable = true)` and the
+arguments must decode as its input before the decision is recorded;
+the call runs with them, under its idempotency key computed from them,
+only if they keep the principal, tenant and domain version the
+approval was requested for; and a resume after the changed call
+started runs neither it nor the model's call.
+
+**Enforcement boundary.** `kait-core`,
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+`decide()` refuses a tool not declared editable and arguments that do
+not decode (`requireEditable()`, through `Agent.inputError()`), and
+`approvalCall()` runs the changed call;
+[`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`decide()` refuses an edit for a tool no longer editable or one whose
+derived binding differs. `kait-api`,
+[`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+`ApprovalRecord.permits()` compares `approvedBinding`, the requested
+binding with the changed arguments' hash. The stores'
+`approveWithArguments()` record the arguments with the decision in one
+compare-and-set on the pending approval.
+
+**Verification boundary.** `TurnApprovalEditTest`,
+`ApprovalAndBudgetContractTest`, `ExecutionStoreContract` (in-memory,
+SQLite and PostgreSQL), `TurnApproverRoutesTest`,
+`ToolOperationTransitionTest`.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** Whether the change is what the approver
+meant: Kait checks the arguments' shape, not their sense, and the
+tool's `allow` check runs on them where the call runs. A tool whose
+principal, tenant or domain version does not depend on a field can
+have that field changed freely. The model reads a note naming the
+approver and the arguments, so use approver ids that may reach the
+model provider. `callAfterApproval` never runs changed arguments.
+
 ### No two operations share an operation id
 
 **Guarantee.** Two different tool operations (calls of different runs,

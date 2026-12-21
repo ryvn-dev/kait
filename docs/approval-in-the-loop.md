@@ -200,6 +200,60 @@ the execution store's `decideApproval`, then continues the turn:
 directly with `ExecutionStore.decideApproval`, or one whose process
 stopped. A run that finished fails with `RunFinished`.
 
+### Approving with changed arguments
+
+A tool declared with `requireApproval(..., editable = true)` lets the
+approver approve the call with other arguments than the model's, as
+other runtimes let a reviewer edit a tool call before it runs:
+`ApprovalDecision.approve(approvalId, by, arguments)`. A tool is not
+editable unless it says so.
+
+- The arguments are checked before anything is recorded: a tool not
+  declared editable, or arguments that do not decode as the tool's
+  input (a missing or unknown field, a wrong type), is
+  `KaitConfigurationException` KAIT-E140, and none of the call's
+  decisions is recorded. Arguments equal to the model's are a plain
+  approval.
+- The store records them with the decision, in one compare-and-set on
+  the pending approval (`ExecutionStore.approveWithArguments`). The
+  approval keeps the binding it was requested for, the model's
+  arguments hash, for audit, and `ApprovalRecord.editedArguments`;
+  it then permits only `ApprovalRecord.approvedBinding`, the same
+  binding with the hash of the changed arguments. It never permits
+  the model's arguments.
+- Where the call runs, it runs with the changed arguments: the gate
+  (the tool's `allow` check, its idempotency key, the agent's tool
+  restrictions) runs on them, and when it refuses them the model reads
+  a note naming the changed arguments before the refusal; the call
+  must derive the principal,
+  tenant and domain version the approval was requested for. One that
+  derives another is refused and recorded as refused: a change of
+  arguments never moves a call to another principal, tenant or
+  version of the business data. An agent that no longer declares the
+  tool editable refuses the call too.
+- The idempotency key comes from the changed arguments, since it
+  names the write that runs. The step's start records the changed
+  arguments' hash and the approval id, once: a resume after a crash
+  reads that start back (`StepRunning`, then `StepOutcomeUnknown`)
+  and runs neither the changed call again nor the model's. A step
+  record is read back only when the approval it names was requested
+  for the model's call and permits the arguments its intent records.
+- An edit is a decision: it is refused after expiry
+  (`ApprovalExpired`) and once the approval is decided
+  (`ApprovalDecided`), like any other. The approval belongs to its
+  step: a later step that calls the tool again, even under the same
+  call id, asks a fresh approval for its own arguments.
+- The model's own call stays in the history as it made it, and the
+  call's result begins with a note that names who changed the
+  arguments and the arguments that ran, and asks the model not to
+  repeat its call. The note is part of the recorded result, so a
+  resume reads the same text. `ToolStarted` carries the arguments
+  that ran.
+- On the `kaitTurns` routes, a decision body takes them as
+  `"arguments": {...}`; KAIT-E140 is 422 `arguments_rejected`.
+- `callAfterApproval` passes its own arguments: an approval with
+  changed arguments never permits them, and its call is refused.
+
 To decide in one request and resume in another, as an HTTP service
 does, use the experimental pair:
 
@@ -392,6 +446,7 @@ call's decisions is recorded. None of them runs anything.
 | A resumed step runs only under the agent setup it paused under: a call whose tool is missing or declared otherwise (name, schema, write flag, whether it needs approval), or a decision for a tool not declared with `requireApproval`, is KAIT-E221 before any decision is recorded or tool runs; a call whose step has an approval record never runs as a plain write | `resume`, before it records decisions; again where a plain write of the turn starts; not a changed description, approver rule, lease, `allow` check, expiry or handler |
 | A turn with a conversation resumes only under the kind of checkpointer it loaded its history with (KAIT-E221), and under compare-and-set only while the conversation is at the version it loaded (`ConversationVersionConflictException`, KAIT-E124) | `resume`, before it records decisions or any tool runs; the history is saved against the same version when the turn completes |
 | Every approval of a step is settled before its first write runs; a binding that changed while the turn waited refuses the step, and one that changed after an earlier write of the step refuses that call | `resume`, before it records decisions; again for each call before its write, against the bindings kept with the paused turn |
+| An approval with changed arguments permits only them: the tool must be declared editable and the arguments decode as its input before the decision is recorded (KAIT-E140), and where the call runs they keep the call's principal, tenant and domain version, or the call is refused | `decide` and `resume`, before any decision is recorded; `ApprovalRecord.permits` and `Agent.admitApproved` compare `approvedBinding`; where the call's approval is read |
 | A tool that needs a person runs only under an approval of exactly that call | `Tool.admit` returns `ToolAdmission.NeedsApproval`, which has no public way to run the tool. The runtime loads the approval of the call's run and step from its execution store, admits the call with it through the protected `Agent.admitApproved` where the handler is called (approved, the same binding, unexpired, a decider the rule accepts), then records the call's start in the store, checked again at the store's time and against the step's version, before the handler runs; a step started once is never started again |
 
 Every call's state moves through the runtime's transition table
@@ -420,9 +475,10 @@ finished in the execution store after `afterAgent` returned, as
 
 - An approval authorises one start of one call. A decision that
   applies to later calls ("always allow") is not supported.
-- The approver cannot edit the arguments; to change them, reject with
-  a message, and the model can call the tool again, which needs a new
-  approval.
+- The approver can change the arguments only of a tool declared
+  `editable`, and only within the call's principal, tenant and domain
+  version; otherwise reject with a message, and the model can call the
+  tool again, which needs a new approval.
 - A turn runs a step's tool calls sequentially, reads before writes
   when the step calls a tool that needs a person; `maxParallelTools`
   and parallel writes apply to `invoke` and `stream` only.

@@ -170,7 +170,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   completion. An approval
   authorises one start of its one call (the attempts of that start
   follow the tool's retry policy): there is no "always allow" decision,
-  and the approver cannot edit the arguments. A turn is marked
+  and the approver can change the arguments only of a tool declared
+  `editable`, and only within the call's principal, tenant and domain
+  version. A turn is marked
   finished in the execution store after its conversation is saved and
   its `afterAgent` hooks returned; when that last write fails, the
   call throws and a later `resume` runs the last step's model call

@@ -141,6 +141,7 @@ public class Tool internal constructor(
     internal val idempotencyKeyOf: ((JsonObject, Any?) -> String)? = null,
     internal val approvalInputs: ((JsonObject, Any?) -> ApprovalInputs)? = null,
     private val declaredApproval: Any? = null,
+    internal val decodes: ((JsonObject) -> Unit)? = null,
     internal val execute: suspend (JsonObject, Any?, String) -> String,
 ) {
     /** Model-facing spec derived from name, description, and parameters. */
@@ -220,19 +221,28 @@ public class ToolApproval<Input, C> internal constructor(
     internal val tenantOf: (Input, C) -> String,
     internal val domainVersionOf: (Input, C) -> String,
     private val approvers: suspend (ApprovalRecord, String) -> Boolean,
+    /**
+     * True when an approver may approve a call with other arguments than the model's (`ApprovalDecision.approve(...,
+     * arguments)`); false, the default, when only the call as requested can be approved.
+     */
+    public val editable: Boolean,
 ) {
     /** True when the tool's approver rule accepts [decidedBy] as the one who decides [approval]. */
     public suspend fun accepts(approval: ApprovalRecord, decidedBy: String): Boolean = approvers(approval, decidedBy)
 
     /** Returns a copy with [expiresIn] replaced; it must be positive and finite (KAIT-E216 otherwise). */
     public fun withExpiresIn(expiresIn: Duration): ToolApproval<Input, C> =
-        ToolApproval(positiveExpiry(expiresIn), lease, principalOf, tenantOf, domainVersionOf, approvers)
+        ToolApproval(positiveExpiry(expiresIn), lease, principalOf, tenantOf, domainVersionOf, approvers, editable)
 
     /** Returns a copy with [lease] replaced; it must be positive and finite, or null (KAIT-E216 otherwise). */
     public fun withLease(lease: Duration?): ToolApproval<Input, C> =
-        ToolApproval(expiresIn, positiveLease(lease), principalOf, tenantOf, domainVersionOf, approvers)
+        ToolApproval(expiresIn, positiveLease(lease), principalOf, tenantOf, domainVersionOf, approvers, editable)
 
-    override fun toString(): String = "ToolApproval(expiresIn=$expiresIn, lease=$lease)"
+    /** Returns a copy with [editable] replaced. */
+    public fun withEditable(editable: Boolean): ToolApproval<Input, C> =
+        ToolApproval(expiresIn, lease, principalOf, tenantOf, domainVersionOf, approvers, editable)
+
+    override fun toString(): String = "ToolApproval(expiresIn=$expiresIn, lease=$lease, editable=$editable)"
 }
 
 internal fun positiveExpiry(expiresIn: Duration): Duration = expiresIn.also {
@@ -326,12 +336,12 @@ public sealed interface ToolAdmission {
 
         /**
          * [Admitted] when [approval] permits exactly this call at [now], the execution store's time: approved, for this
-         * tool, arguments, principal, tenant and domain version, not expired, and decided by someone the tool's approver
-         * rule accepts. Otherwise [Denied] with a [ToolDeniedException] saying which, and nothing runs. The run and tool
+         * tool, arguments (the approver's, when they changed them), principal, tenant and domain version, not expired,
+         * and decided by someone the tool's approver rule accepts. Otherwise [Denied] with a [ToolDeniedException] saying which, and nothing runs. The run and tool
          * call the approval names are the runtime's to check, and so is using one approval for one operation only.
          */
         internal suspend fun admitWith(approval: ApprovalRecord, now: Instant): ToolAdmission {
-            val binding = approval.binding
+            val binding = approval.approvedBinding
             val refusal = when {
                 approval.state != ApprovalState.Approved -> "approval '${approval.approvalId}' is ${approval.state}, not approved"
                 binding.toolName != tool.name || binding.argumentsHash != canonicalArgumentsHash(arguments) ||
@@ -590,7 +600,8 @@ public class ToolsBuilder<C> public constructor() {
      * decision is recorded through `resume` and again where the tool's handler is called. A requested approval can be
      * decided and used for [expiresIn] from the execution store's time at the request. [lease] bounds how long the
      * process that started the call may run it (null: the agent's run timeout plus 30 seconds): the handler is
-     * cancelled when it ends and the call's outcome is unknown. An [expiresIn] or
+     * cancelled when it ends and the call's outcome is unknown. Only the call as requested can be approved; the
+     * overload with `editable` lets an approver change its arguments. An [expiresIn] or
      * [lease] that is not positive, or is infinite, throws KaitConfigurationException (KAIT-E216).
      */
     @ExperimentalKaitApi
@@ -602,7 +613,26 @@ public class ToolsBuilder<C> public constructor() {
         expiresIn: Duration,
         lease: Duration? = null,
     ): ToolApproval<Input, C> =
-        ToolApproval(positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers)
+        ToolApproval(positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers, editable = false)
+
+    /**
+     * Experimental: [requireApproval] where, with [editable], an approver may approve a call with other arguments than
+     * the model's. They must decode as the tool's input, or the decision is refused with KAIT-E140 and nothing is
+     * recorded, and they must keep the call's principal, tenant and domain version, or the call is refused where it
+     * runs. The call then runs with them, gated again, under an approval of exactly them, and the model reads with
+     * its result that the approver changed them.
+     */
+    @ExperimentalKaitApi
+    public fun <Input> requireApproval(
+        principal: (Input, C) -> String,
+        tenant: (Input, C) -> String,
+        domainVersion: (Input, C) -> String,
+        approvers: suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean,
+        expiresIn: Duration,
+        lease: Duration? = null,
+        editable: Boolean,
+    ): ToolApproval<Input, C> =
+        ToolApproval(positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers, editable)
 
     /** Not for direct use: the public inline [readTool] overloads call it, so it stays in the binary interface. */
     @PublishedApi
@@ -734,6 +764,7 @@ public class ToolsBuilder<C> public constructor() {
                     }
                 },
                 declaredApproval = approval,
+                decodes = { arguments -> decodeToolInput(name, serializer, arguments) },
             ) { arguments, context, key ->
                 @Suppress("UNCHECKED_CAST")
                 handler(decodeToolInput(name, serializer, arguments), context as C, key)

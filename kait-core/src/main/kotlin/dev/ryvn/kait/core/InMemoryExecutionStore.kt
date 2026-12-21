@@ -13,6 +13,7 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import java.time.Clock
 import java.time.Instant
 
@@ -42,6 +43,7 @@ public class InMemoryExecutionStore(
         var state: ApprovalState,
         var decidedBy: String? = null,
         var decidedAt: Instant? = null,
+        var editedArguments: JsonObject? = null,
     )
 
     private class MemoryRun(var snapshot: RunSnapshot) {
@@ -142,7 +144,17 @@ public class InMemoryExecutionStore(
         }
     }
 
-    override suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord? {
+    override suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord? =
+        decide(runId, approvalId, approved, decidedBy, null)
+
+    override suspend fun approveWithArguments(
+        runId: String,
+        approvalId: String,
+        arguments: JsonObject,
+        decidedBy: String,
+    ): ApprovalRecord? = decide(runId, approvalId, approved = true, decidedBy, arguments)
+
+    private fun decide(runId: String, approvalId: String, approved: Boolean, decidedBy: String, edited: JsonObject?): ApprovalRecord? {
         require(decidedBy.isNotBlank()) { "decidedBy must name who decided, such as the approver's principal id." }
         synchronized(runs) {
             val run = runs[runId] ?: return null
@@ -163,6 +175,7 @@ public class InMemoryExecutionStore(
             approval.state = if (approved) ApprovalState.Approved else ApprovalState.Denied
             approval.decidedBy = decidedBy
             approval.decidedAt = now
+            approval.editedArguments = edited
             return approval.toRecord(now)
         }
     }
@@ -250,5 +263,5 @@ public class InMemoryExecutionStore(
         if (state == ApprovalState.Pending && !now.isBefore(expiresAt)) ApprovalState.Expired else state,
         decidedBy,
         decidedAt,
-    )
+    ).withEditedArguments(editedArguments)
 }

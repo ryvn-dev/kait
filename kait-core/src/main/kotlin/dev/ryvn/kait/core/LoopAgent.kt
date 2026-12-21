@@ -64,6 +64,7 @@ import dev.ryvn.kait.StructuredResult
 import dev.ryvn.kait.TokenEstimator
 import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.Tool
+import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
@@ -1538,10 +1539,10 @@ internal class LoopAgent<C>(
         runId: String,
         decisions: List<ApprovalDecision>,
     ): Map<String, TurnCheckpoint.Rejection> {
-        fun same(recorded: ApprovalRecord?, decision: ApprovalDecision): Boolean =
-            recorded != null && recorded.decidedBy == decision.decidedBy &&
+        fun same(recorded: ApprovalRecord?, decision: ApprovalDecision, edit: JsonObject?): Boolean =
+            recorded != null && recorded.decidedBy == decision.decidedBy && recorded.editedArguments == edit &&
                 recorded.state == if (decision.approved) ApprovalState.Approved else ApprovalState.Denied
-        val rules = decisions.map { decision ->
+        val checked = decisions.map { decision ->
             val approval = store.loadApproval(runId, decision.approvalId) ?: throw KaitConfigurationException(
                 "KAIT-E139",
                 "Run '$runId' has no approval '${decision.approvalId}', so none of the decisions passed was recorded and " +
@@ -1552,23 +1553,35 @@ internal class LoopAgent<C>(
                 "approval '${decision.approvalId}' is for tool '${approval.binding.toolName}', which this agent does " +
                     "not declare with requireApproval",
             )
+            val edit = decision.arguments?.takeIf { canonicalArgumentsHash(it) != approval.binding.argumentsHash }
+            if (edit != null) requireEditable(runId, approval, declared, edit)
             val refused = when {
-                same(approval, decision) -> null
+                same(approval, decision, edit) -> null
                 approval.state == ApprovalState.Expired -> ExecutionConflictReason.ApprovalExpired
                 approval.state != ApprovalState.Pending -> ExecutionConflictReason.ApprovalDecided
                 !declared.accepts(approval, decision.decidedBy) -> ExecutionConflictReason.ApproverRefused
                 else -> null
             }
             if (refused != null) throw ExecutionConflictException(runId, refused, approvalId = decision.approvalId)
-            declared
+            Triple(decision, declared, edit)
         }
-        for ((decision, declared) in decisions.zip(rules)) {
+        for ((decision, declared, edit) in checked) {
             try {
-                store.decideApproval(runId, decision.approvalId, decision.approved, decision.decidedBy) { pending, by ->
-                    declared.accepts(pending, by)
+                if (edit == null) {
+                    store.decideApproval(runId, decision.approvalId, decision.approved, decision.decidedBy) { pending, by ->
+                        declared.accepts(pending, by)
+                    }
+                } else {
+                    val pending = store.loadApproval(runId, decision.approvalId)
+                    if (pending?.state == ApprovalState.Pending && !declared.accepts(pending, decision.decidedBy)) {
+                        throw ExecutionConflictException(runId, ExecutionConflictReason.ApproverRefused, approvalId = decision.approvalId)
+                    }
+                    store.approveWithArguments(runId, decision.approvalId, edit, decision.decidedBy)
                 }
             } catch (e: ExecutionConflictException) {
-                if (e.reason != ExecutionConflictReason.ApprovalDecided || !same(store.loadApproval(runId, decision.approvalId), decision)) {
+                if (e.reason != ExecutionConflictReason.ApprovalDecided ||
+                    !same(store.loadApproval(runId, decision.approvalId), decision, edit)
+                ) {
                     throw e
                 }
             }
@@ -1576,6 +1589,30 @@ internal class LoopAgent<C>(
         return decisions.mapNotNull { decision ->
             decision.message?.let { decision.approvalId to TurnCheckpoint.Rejection(decision.decidedBy, it) }
         }.toMap()
+    }
+
+    /**
+     * KAIT-E140 unless [approval]'s tool is declared editable and [arguments] decode as its input, checked before any
+     * decision is recorded.
+     */
+    private fun requireEditable(runId: String, approval: ApprovalRecord, declared: ToolApproval<*, *>, arguments: JsonObject) {
+        val name = approval.binding.toolName
+        if (!declared.editable) {
+            throw KaitConfigurationException(
+                "KAIT-E140",
+                "Approval '${approval.approvalId}' of run '$runId' is for tool '$name', which is not declared editable, " +
+                    "so it cannot be approved with other arguments; none of the decisions passed was recorded and " +
+                    "nothing ran. Approve the call as requested, reject it with a message saying what to change, or " +
+                    "declare the tool with requireApproval(..., editable = true).",
+            )
+        }
+        val error = inputError(toolsByName.getValue(name), arguments) ?: return
+        throw KaitConfigurationException(
+            "KAIT-E140",
+            "The arguments given with approval '${approval.approvalId}' of run '$runId' are not an input of tool " +
+                "'$name' ($error), so none of the decisions passed was recorded and nothing ran. Pass arguments " +
+                "that match the tool's schema.",
+        )
     }
 
     /** Creates run [runId] in the execution store for a new turn; a run id used before is a store conflict. */
@@ -1822,14 +1859,25 @@ internal class LoopAgent<C>(
         val operationId = operationIdFor(runId, step, index)
         val declared = tool.approval ?: throw IllegalStateException("Only a tool that needs a person makes an approval call.")
         // Refused by the tool's own check: the gate answers it, and no approval is asked for.
-        val binding = bindingOf(runId, tool, call, context, step, index)
+        val requested = bindingOf(runId, tool, call, context, step, index)
             ?: return LoopApproval.Done(executeTool(call, context, emit, visible, operationId))
+        // An approver who changed the arguments approved that call instead: it runs, and is gated, with them.
+        val edit = turn.durable.store.loadRun(runId)?.approvals
+            ?.lastOrNull { it.binding.step == requested.step }
+            ?.takeIf { it.binding == requested && it.state == ApprovalState.Approved && it.editedArguments != null && declared.editable }
+        val runs = edit?.editedArguments?.let(call::withArguments) ?: call
+        val binding = if (edit == null) {
+            requested
+        } else {
+            bindingOf(runId, tool, runs, context, step, index)
+                ?: return LoopApproval.Done(executeTool(runs, context, emit, visible, operationId, edit = edit))
+        }
         val calls = ApprovalCalls(declared.lease ?: approvalLease(timeout)) { gatedCall, beforeRun ->
-            executeTool(gatedCall, context, emit, visible, operationId, beforeRun = beforeRun)
+            executeTool(gatedCall, context, emit, visible, operationId, beforeRun = beforeRun, edit = edit)
         }
         return try {
             calls.inLoop(
-                turn.durable, call, binding.step, binding, settled,
+                turn.durable, runs, requested.step, binding, requested, declared.editable, settled,
                 { turn.durable.store.now().plusMillis(declared.expiresIn.inWholeMilliseconds) },
                 { approval, by -> declared.accepts(approval, by) },
                 declared.lease, settling, turn.rejections,
@@ -1919,6 +1967,7 @@ internal class LoopAgent<C>(
         operationId: String = "",
         throwErrors: Boolean = throwOnToolError,
         beforeRun: (suspend (ToolCallRequest) -> ApprovalStep)? = null,
+        edit: ApprovalRecord? = null,
         recordInterrupted: Boolean = false,
         refuseUndeclaredWrite: Boolean = false,
         fromTruncatedReply: Boolean = false,
@@ -1963,6 +2012,7 @@ internal class LoopAgent<C>(
         var approved: GateApproval? = null
         var atHandler: (suspend () -> LeaseDeadline)? = null
         var held: HeldApproval? = null
+        var notice: String? = null
         val handlerClosed = java.util.concurrent.atomic.AtomicBoolean(false)
         val handlerEntered = java.util.concurrent.atomic.AtomicBoolean(false)
         val executed = java.util.concurrent.atomic.AtomicReference<ToolCallOutcome?>(null)
@@ -2105,7 +2155,8 @@ internal class LoopAgent<C>(
                     for (mw in middleware) mw.onToolRejected(request, gate.exception, context)
                     val denied = operation.end(OperationEvent.GateDenied)
                     if (throwErrors) throw gate.exception
-                    return finishTool(call, emit, ToolResult(call.id, gate.text, isError = true).withOutcome(denied))
+                    val text = edit?.let { editRefusedNotice(it) + gate.text } ?: gate.text
+                    return finishTool(call, emit, ToolResult(call.id, text, isError = true).withOutcome(denied))
                 }
                 is GateApproval -> gate
             }
@@ -2122,10 +2173,12 @@ internal class LoopAgent<C>(
                 decided.result?.let { return finishTool(call, emit, it) }
                 atHandler = decided.atHandler
                 held = decided.held
+                notice = decided.notice
             }
             approved = approval
             val returned = try {
                 settleToolResult(handler(approval.request), executed.get(), tool.writes).withToolCallId(call.id)
+                    .let { result -> notice?.takeIf { handlerEntered.get() }?.let { result.withText(it + result.text) } ?: result }
             } finally {
                 handlerClosed.set(true)
             }

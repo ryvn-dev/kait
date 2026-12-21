@@ -549,6 +549,12 @@ private fun kaitErrorByCode(
         "The server holds as many unfinished runs as it allows, and this run was not started. Retry later.",
         retryable = true, code = code,
     )
+    "KAIT-E140" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+        "arguments_rejected",
+        "This approval cannot take these arguments: its tool is not declared editable, or they do not match the " +
+            "tool's schema. No decision was recorded.",
+        retryable = false, code = code,
+    )
     "KAIT-E139" -> HttpStatusCode.NotFound to errorResponse(
         "approval_not_found",
         "This turn has no approval with this id, and no decision was recorded. Decide an approval the turn lists.",
