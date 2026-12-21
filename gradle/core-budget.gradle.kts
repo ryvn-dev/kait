@@ -150,33 +150,53 @@ project(":kait-core") {
 
 val middlewareDependencyBudget = coreDependencyBudget + "project :kait-api"
 
-project(":kait-middleware") {
+fun Project.runtimeDependencyBudget(taskName: String, allowed: Set<String>, rule: String, advice: String) {
+    val moduleName = name
     pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
         val runtimeArtifacts = configurations.named("runtimeClasspath").flatMap { it.incoming.artifacts.resolvedArtifacts }
 
-        val checkMiddlewareBudget = tasks.register("checkMiddlewareBudget") {
+        val check = tasks.register(taskName) {
             group = "verification"
-            description = "Fails when kait-middleware gains a runtime dependency other than kait-api and the core dependency budget."
+            description = "Fails when $moduleName gains a runtime dependency other than kait-api and the core dependency budget."
             inputs.property("runtimeArtifacts", runtimeArtifacts.map { artifacts -> artifacts.map { describe(it).second }.sorted() })
-            inputs.property("budget", middlewareDependencyBudget.sorted())
+            inputs.property("budget", allowed.sorted())
             doLast {
-                val outside = runtimeArtifacts.get().map(::describe).filter { it.first !in middlewareDependencyBudget }.map { it.second }.distinct().sorted()
+                val outside = runtimeArtifacts.get().map(::describe).filter { it.first !in allowed }.map { it.second }.distinct().sorted()
                 if (outside.isNotEmpty()) {
                     throw GradleException(
                         buildString {
-                            appendLine("kait-middleware runtime classpath is over its dependency budget.")
+                            appendLine("$moduleName runtime classpath is over its dependency budget.")
                             outside.forEach { appendLine("  Not allowed: $it") }
-                            appendLine("kait-middleware may depend only on kait-api and the core dependency budget.")
-                            append("Write the middleware against kait-api's public API only, or move the code that needs these artifacts into its own module.")
+                            appendLine(rule)
+                            append(advice)
                         },
                     )
                 }
-                logger.lifecycle("kait-middleware budget: ${runtimeArtifacts.get().size} runtime artifacts within budget.")
+                logger.lifecycle("$moduleName budget: ${runtimeArtifacts.get().size} runtime artifacts within budget.")
             }
         }
 
-        tasks.matching { it.name == "check" }.configureEach { dependsOn(checkMiddlewareBudget) }
+        tasks.matching { it.name == "check" }.configureEach { dependsOn(check) }
     }
+}
+
+project(":kait-middleware") {
+    runtimeDependencyBudget(
+        "checkMiddlewareBudget",
+        middlewareDependencyBudget,
+        "kait-middleware may depend only on kait-api and the core dependency budget.",
+        "Write the middleware against kait-api's public API only, or move the code that needs these artifacts into its own module.",
+    )
+}
+
+// The JDBC driver is the application's choice, so the published store brings none.
+project(":kait-store-jdbc") {
+    runtimeDependencyBudget(
+        "checkStoreJdbcBudget",
+        middlewareDependencyBudget,
+        "kait-store-jdbc may depend only on kait-api and the core dependency budget; javax.sql comes from the JDK.",
+        "Keep JDBC drivers such as org.xerial:sqlite-jdbc and org.postgresql:postgresql in testImplementation; the application adds the one it runs.",
+    )
 }
 
 // Providers, middleware, stores and the test kit are written against kait-api;

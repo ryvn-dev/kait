@@ -440,12 +440,13 @@ apply(from = "gradle/release-rehearsal.gradle.kts")
 
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware dependency budget, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the module manifest, the consumer Kotlin floor stated in the docs, and the release rehearsal (rehearseRelease): local publish, artifact and POM checks, pinned module names, a consumer smoke test, the quickstart compiled with the oldest supported consumer Kotlin, a toy runtime built on kait-api alone, and a Maven-style consumer on the class path and the module path."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware and kait-store-jdbc dependency budgets, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the module manifest, the consumer Kotlin floor stated in the docs, and the release rehearsal (rehearseRelease): local publish, artifact and POM checks, pinned module names, a consumer smoke test, the quickstart compiled with the oldest supported consumer Kotlin, a toy runtime built on kait-api alone, and a Maven-style consumer on the class path and the module path."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
     dependsOn(":kait-api:checkCoreBudget")
     dependsOn(":kait-core:checkCoreBudget")
     dependsOn(":kait-middleware:checkMiddlewareBudget")
+    dependsOn(":kait-store-jdbc:checkStoreJdbcBudget")
     dependsOn((rootProject.extra["apiOnlyModules"] as List<*>).map { "$it:checkApiOnly" })
     dependsOn(publishedModules.keys.map { "$it:checkKotlinAbi" })
     dependsOn("checkDataClasses")
