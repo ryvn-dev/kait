@@ -424,7 +424,12 @@ behaviour coverage, not scenario closure.
   message reaches the model, and answers a resume before the decision
   with the same pending approval (`ApprovalServiceTest`); the same
   restart scenario over PostgreSQL (`PostgresApprovalServiceTest`)
-  runs only with `KAIT_TEST_POSTGRES_URL`.
+  runs only with `KAIT_TEST_POSTGRES_URL`. The README's first test
+  (`HelloAgentTest`, 1 test) runs on `FakeModel`; `DocsPagesTest`
+  (4 tests) checks that docs/errors.md has the codes and meanings of
+  the DESIGN.md error table, that every relative link and anchor in
+  the README, docs, examples/README.md and llms files resolves, and
+  the README's first-screen rules.
 
 ## Known gaps
 
