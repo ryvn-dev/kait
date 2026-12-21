@@ -1022,7 +1022,7 @@ a real model; without it they say so and fall back to a fake one.
 - [`durable-approval`](examples/durable-approval) — a payout that
   waits for a human approval and survives restarts, on the
   experimental execution store. Surviving restarts needs the JDBC
-  store in `kait-store-jdbc`, which is not published yet.
+  store in `kait-store-jdbc`, which is not yet on Maven Central.
 - [`ktor-two-tenant`](examples/ktor-two-tenant) — one agent served to
   two tenants over Ktor, with a test kit for the tenant boundary.
 - [`approval-ktor-postgres`](examples/approval-ktor-postgres) — a Ktor
@@ -1244,7 +1244,7 @@ artifact is published with the alpha release.
 | `kait-openai` | OpenAI provider: Chat Completions (OpenAI-compatible servers) and Responses API modes |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history |
 | `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
-| `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL): `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable steps and approvals. Experimental and unpublished for the alpha; not in the default `kait` artifact |
+| `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL): `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable steps and approvals, so a paused turn resumes after a restart. Not in the default `kait` artifact; bring your own JDBC driver. Not yet on Maven Central: 0.1.0-alpha.1 does not include it, the next release publishes it ([stores](docs/stores.md)) |
 | `kait-test` | `FakeModel` for offline tests |
 
 On the Java module path each published jar is an automatic module with a

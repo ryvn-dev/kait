@@ -33,6 +33,7 @@ val publishedModules = mapOf(
     ":kait-openai" to "OpenAI and OpenAI-compatible model provider for Kait (Chat Completions and Responses API).",
     ":kait-ktor" to "Ktor server plugin that exposes Kait agents as JSON and SSE chat routes.",
     ":kait-test" to "FakeModel and test helpers for testing Kait agents offline.",
+    ":kait-store-jdbc" to "Experimental JDBC conversation and execution stores for Kait (SQLite, PostgreSQL) over javax.sql.DataSource. The JDBC driver is the application's own dependency.",
 )
 
 fun automaticModuleName(artifact: String): String =

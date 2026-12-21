@@ -21,8 +21,12 @@ for example `jdbc:postgresql://localhost:5432/kait?user=kait&password=kait`.
 Artifacts: `io.github.ryvn-dev:kait` (the default dependency: no code
 of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
 `kait-openai`), `kait-api`, `kait-core`, `kait-middleware`,
-`kait-openai`, `kait-ktor`, `kait-test`. `kait-api` arrives with
-`kait-core`; `kait-ktor` and `kait-test` are not part of `kait`.
+`kait-openai`, `kait-ktor`, `kait-test`, `kait-store-jdbc`. `kait-api`
+arrives with `kait-core`; `kait-ktor`, `kait-test` and
+`kait-store-jdbc` are not part of `kait`. `kait-store-jdbc` is
+experimental and is first published with the release after
+0.1.0-alpha.1; its POM names no JDBC driver, which stays the
+application's own dependency.
 `gradle/modules.txt` is the checked list. The version is set in one
 place, `version` in the root `build.gradle.kts`. Publishing uses the
 [`com.vanniktech.maven.publish`](https://vanniktech.github.io/gradle-maven-publish-plugin/central/)
@@ -83,19 +87,21 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    install snippet:
 
    ```
-   git grep -n "io.github.ryvn-dev:" -- README.md llms.txt llms-full.txt docs/production.md
+   git grep -n "io.github.ryvn-dev:" -- README.md llms.txt llms-full.txt docs/production.md docs/stores.md
    ```
 
    Every line must use the release version and an artifact listed
    above, the default install must be `io.github.ryvn-dev:kait` (plus
-   `kait-ktor` for Ktor routes and `kait-test` on test scope), and the
-   "not yet published" / "not yet on Maven Central" lines in README.md,
-   `llms.txt`, `llms-full.txt`, and `AGENTS.md` must go. Some of them
-   wrap across two lines, so search for the shorter phrase and read
-   every line it prints:
+   `kait-ktor` for Ktor routes, `kait-test` on test scope, and
+   `kait-store-jdbc` for the JDBC stores), and the "not yet published"
+   / "not yet on Maven Central" lines in README.md, `llms.txt`,
+   `llms-full.txt`, `AGENTS.md`, `DESIGN.md` and `docs/` must go, among
+   them the ones that say `kait-store-jdbc` is not yet on Maven
+   Central. Some of them wrap across two lines, so search for the
+   shorter phrase and read every line it prints:
 
    ```
-   git grep -n -i "not yet" -- README.md llms.txt llms-full.txt AGENTS.md
+   git grep -n -i "not yet" -- README.md llms.txt llms-full.txt AGENTS.md DESIGN.md docs
    ```
 
    Commit.
@@ -138,8 +144,10 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       - API dumps: `checkKotlinAbi` compares every published module
         with its committed `<module>/api/<module>.api` (`kait/api/kait.api`
         is empty on purpose: the module has no code), and
-        `checkCoreBudget` / `checkMiddlewareBudget` hold the kait-core
-        surface and both dependency budgets, and `checkDataClasses`
+        `checkCoreBudget` / `checkMiddlewareBudget` /
+        `checkStoreJdbcBudget` hold the kait-core surface and the
+        dependency budgets (kait-store-jdbc may bring no JDBC driver),
+        and `checkDataClasses`
         allows only the public data classes listed in
         `gradle/data-classes.txt`. A failure means the
         public API changed: review the change, run `updateKotlinAbi`
@@ -148,7 +156,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         at step 1. Never update dumps on the release commit just to
         make the gate pass.
       - Release rehearsal: `rehearseRelease` (run it alone with
-        `./gradlew rehearseRelease`) holds the checks below. All seven
+        `./gradlew rehearseRelease`) holds the checks below. All eight
         modules are published unsigned to `build/preflight-repo`, and
         `verifyPublishedArtifacts` checks each one has a jar, sources
         jar, javadoc jar, POM and Gradle module metadata, that the POM
@@ -192,9 +200,12 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       - Maven-style consumer: `preflight/maven-consumer` resolves Kait
         from the POMs only, ignoring the Gradle module metadata, as
         Maven does. It checks that every adapter (`kait-middleware`,
-        `kait-openai`, `kait-ktor`, `kait-test`) puts `kait-api` and its
-        kotlinx dependencies on a consumer's compile classpath and never
-        `kait-core`, runs a `FakeModel` agent on the class path, then
+        `kait-openai`, `kait-ktor`, `kait-test`, `kait-store-jdbc`) puts
+        `kait-api` and its kotlinx dependencies on a consumer's compile
+        classpath and never `kait-core`, that `kait-store-jdbc` brings
+        no JDBC driver (`org.xerial:sqlite-jdbc`,
+        `org.postgresql:postgresql`) to the compile or runtime
+        classpath, runs a `FakeModel` agent on the class path, then
         runs it again with every jar on the module path and checks each
         Kait class loads from its pinned module. Its `contractTest`
         extends `ExecutionStoreContract` with one case of its own,
@@ -363,6 +374,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    - `kait-openai`
    - `kait-ktor`
    - `kait-test`
+   - `kait-store-jdbc`
    <!-- published-artifacts:end -->
 
    This list is `gradle/modules.txt` rows marked `published`;
@@ -407,11 +419,11 @@ and after 1.0.
 Kait publishes no BOM (`kait-bom`). Every artifact has the same
 version, set once in `build.gradle.kts`; `kait` pins `kait-core`,
 `kait-middleware`, and `kait-openai` to its own version, and users add
-`kait-ktor` and `kait-test` with that same version. Revisit when an
-artifact gets a version of its own, when a module outside the default
-artifact and its two add-ons is published (for example `kait-mcp` or
-`kait-store-jdbc`), or when a user reports two Kait versions on one
-classpath.
+`kait-ktor`, `kait-test` and `kait-store-jdbc` with that same version.
+Revisit when an artifact gets a version of its own, when another
+module outside the default artifact and its three add-ons is
+published (for example `kait-mcp`), or when a user reports two Kait
+versions on one classpath.
 
 ## No snapshot channel
 

@@ -115,6 +115,7 @@ tasks.register("checkPublishedDependencies") {
             "kait-openai" to listOf("io.ktor:ktor-client-core"),
             "kait-ktor" to listOf("io.ktor:ktor-server-core"),
             "kait-test" to emptyList(),
+            "kait-store-jdbc" to emptyList(),
         )
         adapters.forEach { (artifact, ownApi) ->
             val compile = modules(artifact, "compileClasspath")
@@ -123,6 +124,9 @@ tasks.register("checkPublishedDependencies") {
         }
         expect("kait-test", "compile", modules("kait-test", "compileClasspath"), emptyList(), listOf("org.junit.jupiter:junit-jupiter-api"))
         expect("kait-test", "runtime", modules("kait-test", "runtimeClasspath"), emptyList(), listOf("org.junit.jupiter:junit-jupiter-api"))
+        val jdbcDrivers = listOf("org.xerial:sqlite-jdbc", "org.postgresql:postgresql")
+        expect("kait-store-jdbc", "compile", modules("kait-store-jdbc", "compileClasspath"), emptyList(), jdbcDrivers)
+        expect("kait-store-jdbc", "runtime", modules("kait-store-jdbc", "runtimeClasspath"), emptyList(), jdbcDrivers)
         expect("kait-openai", "compile", modules("kait-openai", "compileClasspath"), emptyList(), listOf("io.ktor:ktor-client-cio"))
         expect("kait-openai", "runtime", modules("kait-openai", "runtimeClasspath"), listOf("io.ktor:ktor-client-cio"), emptyList())
         expect("kait-api", "compile", modules("kait-api", "compileClasspath"), kaitApiExports - "$kaitGroup:kait-api", listOf("$kaitGroup:kait-core"))
@@ -130,6 +134,6 @@ tasks.register("checkPublishedDependencies") {
         val umbrella = listOf("kait-core", "kait-middleware", "kait-openai").map { "$kaitGroup:$it" }
         expect("kait", "compile", modules("kait", "compileClasspath"), umbrella + kaitApiExports, listOf("$kaitGroup:kait-ktor", "$kaitGroup:kait-test"))
         if (problems.isNotEmpty()) throw GradleException("Published POMs expose the wrong dependencies:\n" + problems.joinToString("\n"))
-        logger.lifecycle("Published POMs (Kait variants $kaitVariants): kait-api and its kotlinx dependencies reach the compile classpath of every adapter; kait-core never does.")
+        logger.lifecycle("Published POMs (Kait variants $kaitVariants): kait-api and its kotlinx dependencies reach the compile classpath of every adapter; kait-core never does, and kait-store-jdbc brings no JDBC driver.")
     }
 }
