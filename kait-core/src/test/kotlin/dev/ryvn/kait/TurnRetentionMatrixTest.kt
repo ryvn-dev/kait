@@ -1,0 +1,113 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait
+
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
+
+/** Which failures keep a turn for a resume and which finish it, and which model failures the built-in retry repeats. */
+class TurnRetentionMatrixTest {
+
+    private class FinishCountingStore(private val delegate: ExecutionStore) : ExecutionStore by delegate {
+        val finishes = AtomicInteger()
+
+        override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
+            if (status == RunStatus.Finished) finishes.incrementAndGet()
+            return delegate.saveRun(runId, status, state, expectedVersion)
+        }
+    }
+
+    private fun failures(): List<Pair<String, Throwable>> = listOf(
+        "cancellation" to CancellationException("cut"),
+        "run timeout" to KaitTimeoutException(5.seconds),
+        "model call timeout" to KaitTimeoutException(5.seconds, perModelCall = true),
+        "store conflict" to ExecutionConflictException("turn", ExecutionConflictReason.StaleVersion),
+        "unknown write" to UnknownToolOutcomeException("charge", "charge:1"),
+        "conversation moved" to ConversationVersionConflictException("conversation-1", 1, 2),
+        "rate limit" to RateLimitException(),
+        "provider without status" to ProviderException(null, "no response"),
+        "provider 500" to ProviderException(500, "server error"),
+        "provider 600" to ProviderException(600, "unexpected status"),
+        "provider 400" to ProviderException(400, "bad request"),
+        "quota 429" to ProviderException(429, "insufficient_quota"),
+        "suppressed timeout" to ProviderException(400, "bad request").apply { addSuppressed(KaitTimeoutException(5.seconds)) },
+        "plain failure" to IllegalStateException("boom"),
+    )
+
+    private val retained = setOf(
+        "cancellation", "run timeout", "model call timeout", "store conflict", "unknown write", "conversation moved",
+        "rate limit", "provider without status", "provider 500", "provider 600",
+    )
+
+    /** The coroutines library may rethrow a copy of an exception it can construct again, so the class and message identify it. */
+    private fun assertSameFailure(expected: Throwable, actual: Throwable?, name: String) {
+        assertEquals(expected::class to expected.message, actual?.let { it::class to it.message }, name)
+        assertEquals(expected.suppressed.map { it::class }, actual?.suppressed?.map { it::class }, name)
+    }
+
+    private val retried = setOf("model call timeout", "rate limit", "provider without status", "provider 500", "provider 600")
+
+    @Test
+    fun `a turn that fails is finished unless its first failure is one a resume can still answer`() = runTest {
+        for ((name, failure) in failures()) {
+            val store = FinishCountingStore(InMemoryExecutionStore())
+            val agent = createAgent {
+                model = FakeModel { _ -> throw failure }
+                maxRetries = 0
+                executionStore = store
+            }
+
+            val thrown = runCatching { agent.start("go", runId = "turn-$name") }.exceptionOrNull()
+
+            assertSameFailure(failure, thrown, name)
+            assertEquals(if (name in retained) 0 else 1, store.finishes.get(), name)
+            val status = store.loadRun("turn-$name")!!.run.status
+            assertEquals(if (name in retained) RunStatus.Running else RunStatus.Finished, status, name)
+        }
+    }
+
+    @Test
+    fun `a turn that completes is finished once`() = runTest {
+        val store = FinishCountingStore(InMemoryExecutionStore())
+        val agent = createAgent {
+            model = FakeModel.scripted("done")
+            executionStore = store
+        }
+
+        agent.start("go", runId = "turn-done")
+
+        assertEquals(1, store.finishes.get())
+        assertEquals(RunStatus.Finished, store.loadRun("turn-done")!!.run.status)
+    }
+
+    @Test
+    fun `the built-in retry repeats a model call only for a transient provider failure or a model call timeout`() = runTest {
+        for ((name, failure) in failures()) {
+            if (failure is CancellationException) continue
+            val model = FakeModel.ofSteps(FakeStep.error(failure), FakeStep.reply("ok"))
+            val agent = createAgent {
+                this.model = model
+                maxRetries = 1
+            }
+
+            val answer = runCatching { agent.invoke("go").text }
+
+            if (name in retried) {
+                assertEquals("ok", answer.getOrNull(), name)
+                assertEquals(2, model.requests.size, name)
+            } else {
+                assertSameFailure(failure, answer.exceptionOrNull(), name)
+                assertEquals(1, model.requests.size, name)
+            }
+        }
+    }
+}
