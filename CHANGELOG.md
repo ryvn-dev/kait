@@ -6,6 +6,21 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+Everything listed here is experimental (`@ExperimentalKaitApi`).
+
+### Changed
+
+- kait-store-jdbc: the execution tables are schema version 4. The
+  approvals table has five new columns, `reference`,
+  `edited_arguments`, `tenant`, `principal` and `expires_at`, with an
+  index on the reference and one on the expiry, and `requestApproval`
+  fills them. `createSchema()` refuses version 3 tables, which
+  0.2.0-alpha.1 wrote, with KAIT-E217 naming the new
+  `JdbcExecutionStore.migrateSchema()`: called once, from one process,
+  it adds the columns, fills them for the approvals already stored and
+  records version 4 in one transaction, keeping every row. Tables of
+  version 1 or 2 are still refused, with no migration.
+
 Everything listed here is experimental (`@ExperimentalKaitApi`) unless
 it says otherwise. The stable surface of 0.1.0-alpha.1 keeps its
 signatures; its behaviour changes in the fixes marked stable API below

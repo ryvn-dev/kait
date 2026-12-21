@@ -76,10 +76,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   after a restart.
 - A durable step is bound to the `boundTo` its caller passes; a
   record bound to other input, or to none, is refused with KAIT-E133.
-  This alpha has no migration from an earlier one: its step records
-  carry no binding and are refused, and JDBC execution tables of
-  schema version 1 or 2 are refused at `createSchema()` with
-  KAIT-E217.
+  This alpha has no migration from before 0.2.0-alpha.1: those step
+  records carry no binding and are refused, and JDBC execution tables
+  of schema version 1 or 2 are refused at `createSchema()` with
+  KAIT-E217. Version 3 tables, from 0.2.0-alpha.1, are refused there
+  too until `migrateSchema()` moves them to version 4.
 - A run scope has no conversation history and no checkpointer. Its
   `beforeAgent` and `afterAgent` hooks see no messages and a state
   they return is not used; the `Completed` result they see has empty

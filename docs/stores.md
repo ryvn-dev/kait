@@ -549,8 +549,8 @@ far as the lease goes. Plainly:
 - Steps started by 0.1.0-alpha.1 carry no lease: such a step left
   started is an unknown outcome at once, as before.
 
-No column holds the lease, so tables of schema version 3 are
-unchanged and rows written by 0.1.0-alpha.1 stay readable
+No column holds the lease, so the lease did not change the schema
+and rows written by 0.1.0-alpha.1 stay readable
 (`ApprovalLeaseTest`, `LeaseDeadlineTest`, `JdbcApprovalResumeTest`,
 `ExecutionStoreContract`).
 
@@ -626,6 +626,11 @@ CREATE TABLE IF NOT EXISTS kait_approvals (
     decided_by TEXT,
     decided_at TEXT,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reference TEXT,
+    edited_arguments TEXT,
+    tenant TEXT,
+    principal TEXT,
+    expires_at INTEGER,
     PRIMARY KEY (run_id, approval_id)
 );
 
@@ -636,7 +641,11 @@ CREATE TABLE IF NOT EXISTS kait_schema (
 
 CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 3) ON CONFLICT (name) DO NOTHING;
+CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
+
+CREATE INDEX IF NOT EXISTS kait_approvals_by_expiry ON kait_approvals (expires_at, run_id, approval_id);
+
+INSERT INTO kait_schema (name, version) VALUES ('execution', 4) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -670,6 +679,11 @@ CREATE TABLE IF NOT EXISTS kait_approvals (
     decided_by TEXT,
     decided_at TEXT,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reference TEXT,
+    edited_arguments TEXT,
+    tenant TEXT,
+    principal TEXT,
+    expires_at BIGINT,
     PRIMARY KEY (run_id, approval_id)
 );
 
@@ -680,34 +694,51 @@ CREATE TABLE IF NOT EXISTS kait_schema (
 
 CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 3) ON CONFLICT (name) DO NOTHING;
+CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
+
+CREATE INDEX IF NOT EXISTS kait_approvals_by_expiry ON kait_approvals (expires_at, run_id, approval_id);
+
+INSERT INTO kait_schema (name, version) VALUES ('execution', 4) ON CONFLICT (name) DO NOTHING;
 ```
 
 ## Schema checks
 
 Both stores write their marker row, `('conversation', 1)` or
-`('execution', 3)`, once. Within the same transaction, after
+`('execution', 4)`, once. Within the same transaction, after
 `CREATE TABLE IF NOT EXISTS`, `createSchema()` checks two things:
 
-- Every table has the columns this version reads and writes. It
-  selects them with `WHERE 1 = 0`, so a table made by another version
-  or by hand, for example a runs table without `updated_at`, fails
-  here and not on the first write.
 - The marker row says this release's schema version: 1 for the
-  conversation table, 3 for the execution tables. Execution version 2
+  conversation table, 4 for the execution tables. Execution version 2
   is the first whose durable step intents carry a `boundTo` hash
   ([docs/durable-steps.md](durable-steps.md#binding-a-step-to-its-input));
   version 3 adds `run_version` to the approvals table, the run version
   that requested each approval, which orders a run's approvals as
-  `callAfterApproval` reads them. Tables from an earlier alpha say 1
-  or 2 and are refused.
+  `callAfterApproval` reads them; version 4 adds the approval columns
+  `reference`, `edited_arguments`, `tenant`, `principal` and
+  `expires_at`, with an index on the reference and one on the expiry.
+  Tables from an earlier alpha say 1, 2 or 3 and are refused.
+- Every table has the columns this version reads and writes. It
+  selects them with `WHERE 1 = 0`, so a table made by another version
+  or by hand, for example a runs table without `updated_at`, fails
+  here and not on the first write.
 
 Either failure throws `KaitConfigurationException` KAIT-E217, which
 names the table and the expected columns or version, and the
 transaction rolls back, so nothing is created. The check covers
-column names only, not their types, keys or indexes. Kait does not
-migrate tables, and this alpha has no migration from an earlier one:
-change them yourself, or pass another `tableName` or `tablePrefix` to
-start new ones. Tested in
+column names only, not their types, keys or indexes.
+
+Version 3 tables, which 0.2.0-alpha.1 wrote, have a migration:
+`JdbcExecutionStore.migrateSchema()`, which the KAIT-E217 for them
+names. Call it once, from one process, before `createSchema()`. In
+one transaction it adds the five columns, fills them for the
+approvals already stored (tenant, principal and expiry from the
+stored approval, and a new reference for each), creates the two
+indexes and moves the marker to 4; every run, step and approval stays
+as it was. Tables already at version 4 are left alone, so calling it
+again does nothing. It runs Kotlin, not only SQL, because each
+reference comes from a secure random source: a migration tool that
+manages your other tables cannot run it from `store.schema`. Tables of
+version 1 or 2 have no migration: change them yourself, or pass
+another `tableName` or `tablePrefix` to start new ones. Tested in
 `JdbcExecutionStoreContract` and `JdbcConversationStoreContract`, on
 SQLite and on PostgreSQL.

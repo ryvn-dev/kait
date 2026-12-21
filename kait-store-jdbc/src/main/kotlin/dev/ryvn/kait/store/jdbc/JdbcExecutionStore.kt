@@ -82,13 +82,18 @@ public class JdbcExecutionStore(
     private val columns = mapOf(
         runs to listOf("run_id", "version", "status", "payload", "updated_at"),
         steps to listOf("run_id", "step_id", "step_version", "state", "run_version", "payload", "updated_at"),
-        approvals to listOf("run_id", "approval_id", "state", "run_version", "payload", "decided_by", "decided_at", "updated_at"),
+        approvals to listOf("run_id", "approval_id", "state", "run_version", "payload", "decided_by", "decided_at", "updated_at") +
+            addedApprovalColumns.keys,
         marker to listOf("name", "version"),
     )
 
     private val createTables: List<String>
 
     private val afterTables: List<String>
+
+    private val approvalIndexes: List<String>
+
+    private val migrationFromVersion3: List<String>
 
     /**
      * Statements in [dialect], in order: `CREATE TABLE IF NOT EXISTS` for the three tables and the schema marker,
@@ -102,12 +107,19 @@ public class JdbcExecutionStore(
         val timestamp = if (dialect == JdbcDialect.Sqlite) "TEXT" else "TIMESTAMP WITH TIME ZONE"
         val schemaName = tablePrefix.substringBeforeLast('.', "")
         val baseName = tablePrefix.substringAfterLast('.')
-        val statusIndex = if (dialect == JdbcDialect.Sqlite) {
-            "CREATE INDEX IF NOT EXISTS ${if (schemaName.isEmpty()) "" else "$schemaName."}${baseName}runs_by_status " +
-                "ON ${baseName}runs (status, run_id)"
-        } else {
-            "CREATE INDEX IF NOT EXISTS ${baseName}runs_by_status ON $runs (status, run_id)"
+        fun index(name: String, table: String, columns: String, unique: Boolean = false): String {
+            val create = if (unique) "CREATE UNIQUE INDEX IF NOT EXISTS" else "CREATE INDEX IF NOT EXISTS"
+            return if (dialect == JdbcDialect.Sqlite) {
+                "$create ${if (schemaName.isEmpty()) "" else "$schemaName."}$baseName$name ON $baseName$table ($columns)"
+            } else {
+                "$create $baseName$name ON $tablePrefix$table ($columns)"
+            }
         }
+        val statusIndex = index("runs_by_status", "runs", "status, run_id")
+        approvalIndexes = listOf(
+            index("approvals_by_reference", "approvals", "reference", unique = true),
+            index("approvals_by_expiry", "approvals", "expires_at, run_id, approval_id"),
+        )
         createTables = listOf(
             """
             CREATE TABLE IF NOT EXISTS $runs (
@@ -140,6 +152,7 @@ public class JdbcExecutionStore(
                 decided_by TEXT,
                 decided_at TEXT,
                 updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                ${addedApprovalColumns.entries.joinToString(",\n                ") { (name, type) -> "$name ${type(integer)}" }},
                 PRIMARY KEY (run_id, approval_id)
             )
             """.trimIndent(),
@@ -150,12 +163,12 @@ public class JdbcExecutionStore(
             )
             """.trimIndent(),
         )
-        afterTables = listOf(
-            statusIndex,
+        afterTables = listOf(statusIndex) + approvalIndexes + listOf(
             "INSERT INTO $marker (name, version) VALUES ('$SCHEMA_COMPONENT', $EXECUTION_SCHEMA_VERSION) " +
                 "ON CONFLICT (name) DO NOTHING",
         )
         schema = createTables + afterTables
+        migrationFromVersion3 = addedApprovalColumns.map { (name, type) -> "ALTER TABLE $approvals ADD COLUMN $name ${type(integer)}" }
     }
 
     private val currentTimeSql = when (dialect) {
@@ -192,9 +205,16 @@ public class JdbcExecutionStore(
     private val selectApprovalSql =
         "SELECT approval_id, state, payload, decided_by, decided_at FROM $approvals WHERE run_id = ? AND approval_id = ?"
     private val insertApprovalSql =
-        "INSERT INTO $approvals (run_id, approval_id, state, run_version, payload, updated_at) " +
-            "VALUES (?, ?, 'pending', ?, ?, CURRENT_TIMESTAMP) " +
+        "INSERT INTO $approvals (run_id, approval_id, state, run_version, payload, updated_at, reference, tenant, principal, expires_at) " +
+            "VALUES (?, ?, 'pending', ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?) " +
             "ON CONFLICT (run_id, approval_id) DO NOTHING"
+    private val selectMarkerForMigrationSql =
+        "SELECT version FROM $marker WHERE name = '$SCHEMA_COMPONENT'" + if (dialect == JdbcDialect.PostgreSql) " FOR UPDATE" else ""
+    private val selectApprovalPayloadsSql = "SELECT run_id, approval_id, payload FROM $approvals"
+    private val fillApprovalSql =
+        "UPDATE $approvals SET reference = ?, tenant = ?, principal = ?, expires_at = ? WHERE run_id = ? AND approval_id = ?"
+    private val moveMarkerSql =
+        "UPDATE $marker SET version = $EXECUTION_SCHEMA_VERSION WHERE name = '$SCHEMA_COMPONENT' AND version = 3"
     private val selectRunForDecisionSql =
         "SELECT status, version FROM $runs WHERE run_id = ?" + if (dialect == JdbcDialect.PostgreSql) " FOR SHARE" else ""
     private val decideApprovalSql =
@@ -213,11 +233,59 @@ public class JdbcExecutionStore(
         withContext(dispatcher) {
             transactions.run { connection ->
                 connection.createStatement().use { statement -> createTables.forEach { statement.execute(it) } }
+                transactions.checkRecordedMarker(
+                    connection, marker, SCHEMA_COMPONENT, EXECUTION_SCHEMA_VERSION, "the execution tables", migrations,
+                )
                 transactions.checkTables(connection, columns)
                 connection.createStatement().use { statement -> afterTables.forEach { statement.execute(it) } }
                 transactions.checkMarker(
-                    connection, marker, SCHEMA_COMPONENT, EXECUTION_SCHEMA_VERSION, "the execution tables",
+                    connection, marker, SCHEMA_COMPONENT, EXECUTION_SCHEMA_VERSION, "the execution tables", migrations,
                 )
+            }
+        }
+    }
+
+    /**
+     * Moves tables of schema version 3, which 0.2.0-alpha.1 wrote, to version 4 in one transaction, keeping every row:
+     * it adds the approval columns version 4 lists approvals by and resolves references with, fills them for the
+     * approvals already stored, each with a new reference, creates their indexes and records version 4. Tables already
+     * at version 4 are left as they are. Call it once, from one process, before [createSchema], which refuses version 3
+     * tables until then; tables of any other version, or without a schema marker, throw [KaitConfigurationException]
+     * KAIT-E217 and nothing is changed. Other failures throw the driver's [SQLException], and nothing is changed either.
+     */
+    public suspend fun migrateSchema() {
+        withContext(dispatcher) {
+            transactions.run { connection ->
+                val recorded = try {
+                    connection.query(selectMarkerForMigrationSql) { it.getLong(1) }.singleOrNull()
+                } catch (missing: SQLException) {
+                    if (transactions.isContention(missing)) throw missing
+                    null
+                }
+                if (recorded == EXECUTION_SCHEMA_VERSION.toLong()) return@run
+                if (recorded != 3L) {
+                    throw KaitConfigurationException(
+                        "KAIT-E217",
+                        "Table $marker records schema version $recorded for the execution tables; migrateSchema moves " +
+                            "version 3 tables to version $EXECUTION_SCHEMA_VERSION only, and nothing was changed. Use " +
+                            "the kait-store-jdbc version that wrote these tables, or pass another table name or prefix " +
+                            "so that new tables are created.",
+                    )
+                }
+                connection.createStatement().use { statement -> migrationFromVersion3.forEach { statement.execute(it) } }
+                val stored = connection.query(selectApprovalPayloadsSql) { row ->
+                    Triple(row.getString(1), row.getString(2), row.getString(3))
+                }
+                stored.forEach { (runId, approvalId, payload) ->
+                    val approval = decodeApprovalPayload(runId, approvalId, payload)
+                    connection.update(
+                        fillApprovalSql, newReference(), approval.binding.tenant, approval.binding.principal,
+                        approval.expiresAt.toEpochMilli(), runId, approvalId,
+                    )
+                }
+                connection.createStatement().use { statement -> approvalIndexes.forEach { statement.execute(it) } }
+                connection.update(moveMarkerSql)
+                transactions.checkTables(connection, columns)
             }
         }
     }
@@ -302,7 +370,11 @@ public class JdbcExecutionStore(
                 if (connection.update(bumpRunSql, next, runId, expectedVersion) != 1) {
                     throw runConflict(connection, runId, expectedVersion)
                 }
-                if (connection.update(insertApprovalSql, runId, approvalId, next, payload) != 1) {
+                val inserted = connection.update(
+                    insertApprovalSql, runId, approvalId, next, payload, newReference(), binding.tenant, binding.principal,
+                    expiresAt.toEpochMilli(),
+                )
+                if (inserted != 1) {
                     throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExists, approvalId = approvalId)
                 }
                 next
@@ -514,6 +586,27 @@ private fun java.sql.PreparedStatement.bind(parameters: Array<out Any?>) {
 }
 
 private const val SCHEMA_COMPONENT = "execution"
+
+/** Versions [JdbcExecutionStore.migrateSchema] moves to the current one. */
+private val migrations: Map<Int, String> = mapOf(3 to "migrateSchema()")
+
+/** Columns schema version 4 added to the approvals table, by name, with their type for the dialect's integer type. */
+private val addedApprovalColumns: Map<String, (String) -> String> = linkedMapOf(
+    "reference" to { _ -> "TEXT" },
+    "edited_arguments" to { _ -> "TEXT" },
+    "tenant" to { _ -> "TEXT" },
+    "principal" to { _ -> "TEXT" },
+    "expires_at" to { integer -> integer },
+)
+
+private val references = java.security.SecureRandom()
+
+/** A new approval reference: 32 random bytes, base64url without padding, naming nothing about the approval. */
+private fun newReference(): String {
+    val bytes = ByteArray(32)
+    references.nextBytes(bytes)
+    return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+}
 
 private val sqliteTimestamp: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneOffset.UTC)

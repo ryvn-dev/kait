@@ -213,7 +213,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
 
-        assertEquals(listOf("execution" to "3"), rows("SELECT name, version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("execution" to "4"), rows("SELECT name, version FROM ${tablePrefix}schema"))
     }
 
     @Test
@@ -250,6 +250,83 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
     }
 
     @Test
+    fun `createSchema refuses version 3 tables and names migrateSchema, which moves them to version 4 with their rows`(): Unit = runBlocking {
+        val expiresAt = Instant.parse("2026-01-05T09:10:00.123Z")
+        createVersion3Tables()
+        execute("INSERT INTO ${tablePrefix}runs (run_id, version, status, payload) VALUES ('r1', 3, 'waiting', '{\"format\":1,\"state\":{\"label\":\"paused\"}}')")
+        execute(
+            "INSERT INTO ${tablePrefix}steps (run_id, step_id, step_version, state, run_version, payload) " +
+                "VALUES ('r1', 'search', 1, 'completed', 1, '{\"format\":1,\"result\":\"hotel-1\"}')",
+        )
+        listOf("ap-1" to 2, "ap-2" to 3).forEach { (approvalId, runVersion) ->
+            execute(
+                "INSERT INTO ${tablePrefix}approvals (run_id, approval_id, state, run_version, payload) VALUES ('r1', '$approvalId', " +
+                    "'pending', $runVersion, '${version3ApprovalPayload(approvalId, expiresAt)}')",
+            )
+        }
+
+        val refused = assertFailsWith<KaitConfigurationException> { JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema() }
+        assertEquals("KAIT-E217", refused.code)
+        assertTrue(refused.message!!.contains("records schema version 3") && refused.message!!.contains("migrateSchema"), refused.message)
+
+        val migrating = JdbcExecutionStore(newDataSource(), dialect, tablePrefix)
+        migrating.migrateSchema()
+        migrating.migrateSchema()
+        migrating.createSchema()
+
+        assertEquals(listOf("execution" to "4"), rows("SELECT name, version FROM ${tablePrefix}schema"))
+        val loaded = migrating.loadRun("r1")!!
+        assertEquals(3, loaded.run.version)
+        assertEquals(listOf(StepKey("search", 1)), loaded.steps.map { it.step })
+        assertEquals(listOf("ap-1", "ap-2"), loaded.approvals.map { it.approvalId })
+        assertEquals(binding("r1"), loaded.approvals.first().binding)
+        assertEquals(expiresAt, loaded.approvals.first().expiresAt)
+        assertEquals(
+            listOf("acme" to "alice", "acme" to "alice"),
+            rows("SELECT tenant, principal FROM ${tablePrefix}approvals ORDER BY approval_id"),
+        )
+        assertEquals(
+            listOf(expiresAt.toEpochMilli().toString()),
+            rows("SELECT DISTINCT expires_at, run_id FROM ${tablePrefix}approvals").map { it.first },
+        )
+        val references = rows("SELECT reference, approval_id FROM ${tablePrefix}approvals").map { it.first }
+        assertEquals(2, references.toSet().size)
+        references.forEach { reference ->
+            assertTrue(reference.length >= 43, reference)
+            listOf("r1", "ap-", "alice", "acme").forEach { assertFalse(reference.contains(it), "$reference names $it") }
+        }
+    }
+
+    @Test
+    fun `migrateSchema refuses tables of a version it has no migration from and changes nothing`(): Unit = runBlocking {
+        execute("UPDATE ${tablePrefix}schema SET version = 2 WHERE name = 'execution'")
+
+        val failure = assertFailsWith<KaitConfigurationException> { JdbcExecutionStore(newDataSource(), dialect, tablePrefix).migrateSchema() }
+
+        assertEquals("KAIT-E217", failure.code)
+        assertTrue(failure.message!!.contains("records schema version 2"), failure.message)
+        assertEquals(listOf("execution" to "2"), rows("SELECT name, version FROM ${tablePrefix}schema"))
+    }
+
+    @Test
+    fun `a requested approval writes the columns that list it and the reference that names it`(): Unit = runBlocking {
+        val expiresAt = Instant.now().plusSeconds(600)
+        var version = jdbcStore.saveRun("r1", RunStatus.Running, JsonPrimitive("waiting"), RunSnapshot.NO_VERSION)
+        version = jdbcStore.requestApproval("r1", "ap-1", binding("r1"), expiresAt, version)
+        jdbcStore.requestApproval("r1", "ap-2", binding("r1").withTenant("globex").withPrincipal("bob"), expiresAt, version)
+
+        assertEquals(
+            listOf("acme" to "alice", "globex" to "bob"),
+            rows("SELECT tenant, principal FROM ${tablePrefix}approvals ORDER BY approval_id"),
+        )
+        assertEquals(
+            listOf(expiresAt.toEpochMilli().toString()),
+            rows("SELECT DISTINCT expires_at, run_id FROM ${tablePrefix}approvals").map { it.first },
+        )
+        assertEquals(2, rows("SELECT reference, approval_id FROM ${tablePrefix}approvals").map { it.first }.toSet().size)
+    }
+
+    @Test
     fun `createSchema refuses a version 2 approvals table, which has no request order, and creates nothing`(): Unit = runBlocking {
         listOf("runs", "steps", "approvals", "schema").forEach { execute("DROP TABLE IF EXISTS $tablePrefix$it") }
         execute(
@@ -269,6 +346,33 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
     }
 
     private fun binding(runId: String) = ApprovalBinding(runId, StepKey("book", 2), "create_booking", "sha256:00", "alice", "acme", "quote@1")
+
+    private fun version3ApprovalPayload(approvalId: String, expiresAt: Instant): String =
+        "{\"format\":1,\"stepId\":\"book\",\"stepVersion\":2,\"toolName\":\"create_booking\",\"argumentsHash\":\"sha256:00\"," +
+            "\"principal\":\"alice\",\"tenant\":\"acme\",\"domainVersion\":\"quote@1\",\"expiresAt\":\"$expiresAt\",\"note\":\"$approvalId\"}"
+
+    /** The tables and marker 0.2.0-alpha.1 created, schema version 3, in place of the ones this store made. */
+    private fun createVersion3Tables() {
+        val integer = if (dialect == JdbcDialect.Sqlite) "INTEGER" else "BIGINT"
+        val timestamp = if (dialect == JdbcDialect.Sqlite) "TEXT" else "TIMESTAMP WITH TIME ZONE"
+        listOf("runs", "steps", "approvals", "schema").forEach { execute("DROP TABLE IF EXISTS $tablePrefix$it") }
+        execute(
+            "CREATE TABLE ${tablePrefix}runs (run_id TEXT NOT NULL PRIMARY KEY, version $integer NOT NULL, status TEXT NOT NULL, " +
+                "payload TEXT NOT NULL, updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+        )
+        execute(
+            "CREATE TABLE ${tablePrefix}steps (run_id TEXT NOT NULL, step_id TEXT NOT NULL, step_version INTEGER NOT NULL, " +
+                "state TEXT NOT NULL, run_version $integer NOT NULL, payload TEXT NOT NULL, " +
+                "updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (run_id, step_id, step_version))",
+        )
+        execute(
+            "CREATE TABLE ${tablePrefix}approvals (run_id TEXT NOT NULL, approval_id TEXT NOT NULL, state TEXT NOT NULL, " +
+                "run_version $integer NOT NULL, payload TEXT NOT NULL, decided_by TEXT, decided_at TEXT, " +
+                "updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (run_id, approval_id))",
+        )
+        execute("CREATE TABLE ${tablePrefix}schema (name TEXT NOT NULL PRIMARY KEY, version INTEGER NOT NULL)")
+        execute("INSERT INTO ${tablePrefix}schema (name, version) VALUES ('execution', 3)")
+    }
 
     private fun databaseTime(): Instant =
         rawSource.connection.use { connection ->

@@ -59,10 +59,10 @@ or Failed state is reported, whatever the record says. So a run id
 reused for a different order, or a step called with a changed amount,
 fails instead of returning the old order's result. For new input use
 a new step id or version, or a new run id; reconcile a Started step
-first. This alpha does not migrate records from an earlier one: the
-JDBC execution tables are schema version 3 and version 1 and 2
-tables are refused with KAIT-E217
-([docs/stores.md](stores.md#schema-checks)).
+first. This alpha does not migrate records from before 0.2.0-alpha.1:
+the JDBC execution tables are schema version 4, version 3 tables are
+moved to it by `migrateSchema()`, and version 1 and 2 tables are
+refused with KAIT-E217 ([docs/stores.md](stores.md#schema-checks)).
 
 ## What it guarantees
 

@@ -12,9 +12,11 @@ internal const val CONTENTION_ATTEMPTS: Int = 3
 /**
  * Version of the execution tables written to the schema marker table by this release. 2: a durable step's intent
  * holds its `boundTo` hash. 3: an approval row records the run version that requested it, the order callAfterApproval
- * reads a step's approvals in. Tables of an earlier version are refused with KAIT-E217, not migrated.
+ * reads a step's approvals in. 4: an approval row has its reference, changed arguments, tenant, principal and expiry
+ * in columns. Version 3 tables are migrated by `migrateSchema`; tables of an earlier version are refused with
+ * KAIT-E217, not migrated.
  */
-internal const val EXECUTION_SCHEMA_VERSION: Int = 3
+internal const val EXECUTION_SCHEMA_VERSION: Int = 4
 
 /** Version of the conversation table written to the schema marker table by this release. */
 internal const val CONVERSATION_SCHEMA_VERSION: Int = 1
@@ -91,21 +93,60 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
         }
     }
 
-    /** Checks that [markerTable] holds [version] for [component]; anything else throws KAIT-E217. */
-    fun checkMarker(connection: Connection, markerTable: String, component: String, version: Int, tables: String) {
-        val recorded = connection.prepareStatement("SELECT version FROM $markerTable WHERE name = ?").use { statement ->
+    /**
+     * Checks that [markerTable] holds [version] for [component]; anything else throws KAIT-E217, which names the
+     * call of [migrations] that moves the recorded version to [version] when there is one.
+     */
+    fun checkMarker(
+        connection: Connection,
+        markerTable: String,
+        component: String,
+        version: Int,
+        tables: String,
+        migrations: Map<Int, String> = emptyMap(),
+    ) {
+        val recorded = recordedVersion(connection, markerTable, component)
+        if (recorded != version.toLong()) throw markerRefused(markerTable, recorded, version, tables, migrations)
+    }
+
+    /** [checkMarker] for tables that may have no marker yet: only a recorded version other than [version] throws. */
+    fun checkRecordedMarker(
+        connection: Connection,
+        markerTable: String,
+        component: String,
+        version: Int,
+        tables: String,
+        migrations: Map<Int, String> = emptyMap(),
+    ) {
+        val recorded = recordedVersion(connection, markerTable, component) ?: return
+        if (recorded != version.toLong()) throw markerRefused(markerTable, recorded, version, tables, migrations)
+    }
+
+    private fun recordedVersion(connection: Connection, markerTable: String, component: String): Long? =
+        connection.prepareStatement("SELECT version FROM $markerTable WHERE name = ?").use { statement ->
             statement.setString(1, component)
             statement.executeQuery().use { row -> if (row.next()) row.getLong(1) else null }
         }
-        if (recorded != version.toLong()) {
-            throw KaitConfigurationException(
-                "KAIT-E217",
-                "Table $markerTable records schema version $recorded for $tables; this version of kait-store-jdbc " +
-                    "reads and writes schema version $version, and nothing was changed. This alpha does not migrate " +
-                    "tables between schema versions. Use the kait-store-jdbc " +
-                    "version that wrote these tables, or pass another table name or prefix so that new tables are created.",
-            )
+
+    private fun markerRefused(
+        markerTable: String,
+        recorded: Long?,
+        version: Int,
+        tables: String,
+        migrations: Map<Int, String>,
+    ): KaitConfigurationException {
+        val migration = recorded?.let { migrations[it.toInt()] }
+        val fix = if (migration != null) {
+            "Call $migration once, from one process, to move them to schema version $version, then start again."
+        } else {
+            "This alpha does not migrate tables of this schema version. Use the kait-store-jdbc version that wrote " +
+                "these tables, or pass another table name or prefix so that new tables are created."
         }
+        return KaitConfigurationException(
+            "KAIT-E217",
+            "Table $markerTable records schema version $recorded for $tables; this version of kait-store-jdbc " +
+                "reads and writes schema version $version, and nothing was changed. $fix",
+        )
     }
 
     private fun <T> once(consistentRead: Boolean, block: (Connection) -> T): T =
