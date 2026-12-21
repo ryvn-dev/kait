@@ -1,0 +1,107 @@
+# Structured output
+
+Get a typed value back from the model instead of text. Every snippet on this page compiles in the repository's
+build; `agent` is an agent from `createAgent { }` as in the [README](../../README.md#your-first-agent).
+
+## Get a data class back
+
+Ask for your data class back, validated:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/structured/Sentiment.kt#sentiment-type+sentiment-invoke -->
+```kotlin
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Sentiment(val label: String, val score: Double)
+
+val sentiment = agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'")
+println(sentiment.label) // "positive"
+```
+
+Define a `@Serializable` data class and call `agent.invoke<MyType>(prompt)`.
+The JSON schema is generated from the class, sent to providers that
+support native structured output, described in the prompt for those
+that do not, and the reply is parsed and validated, with one
+error-feedback retry. Your build needs the Kotlin serialization plugin, `kotlin("plugin.serialization")`, as in the
+README's build file.
+
+## How the reply is checked
+
+The JSON schema is sent natively (`response_format` on Chat
+Completions, `text.format` on Responses) and also described in the
+prompt; if an endpoint rejects the native format with a 400, Kait
+retries once with the prompt schema only. That fallback is in
+`OpenAiChatModel.complete` only: a streamed call (`stream`) has none,
+so there the 400 is a `ProviderException` (`KAIT-E301`). If the reply cannot be
+used, Kait feeds the reason back as a correction turn
+inside the same run (`structuredRepairAttempts`, default 1), then
+throws `StructuredOutputException`. Repair never re-executes
+tools (the repair turn offers none), shares the invoke `timeout`
+and same-`conversationId` lock, and the bad reply plus correction turn
+are stripped before history is saved — checkpoint history holds
+one clean turn. A non-object root (`List<Int>`, `String`, `Int`)
+fails with `KAIT-E207`: wrap the value in a `@Serializable` data
+class. `structuredOutputStrict = false`
+on `openAi(...)` turns strict mode off for compatible endpoints.
+Validation has three layers — JSON syntax, schema, and your domain
+rules (the validator below), and domain failures feed the same repair
+turn. The JSON object may sit inside prose or a code fence; it is
+decoded strictly, so unquoted keys or trailing commas count as a
+syntax failure, and unknown keys fail as a schema mismatch. Brace
+groups are tried in order and the first that decodes to the type is
+the answer, so a group in leading prose (`{label, score}`, or an
+object of another shape) is skipped. A reply with several JSON objects
+(an example next to the answer, say) is never guessed at: a JSON
+object after the one that decodes, or two objects of which none
+decodes, is a syntax failure and takes a correction turn.
+A brace group in trailing prose that is not itself a balanced,
+parseable JSON object (`{label, score}`, say) does not count as a
+second object.
+The correction turn names what went wrong: no JSON object, several
+objects, invalid syntax, a schema mismatch, your validator's message, or a
+truncated reply. If the provider truncates the reply
+(`finishReason = Length`), that also takes a repair turn, and if the
+reply is still truncated Kait throws `StructuredOutputException`.
+Truncated JSON is never returned as a successful value; raise the
+provider max output tokens or shorten the prompt.
+
+| Agent | Overloads |
+|---|---|
+| `createAgent { }` | `invoke<T>(message: String, conversationId: String? = null, validator: (T) -> String? = { null }): T` |
+| `createAgent<C> { }` | `invoke<T>(message, conversationId: String? = null, context: C, validator)`; without a conversation id, pass `context = ...` by name |
+
+## Your own rules
+
+The validator is a plain (not `suspend`) function called on each
+decoded reply: return `null` to accept it, or a message for the
+correction turn. A validator that throws counts as a schema failure.
+
+<!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#validator -->
+```kotlin
+import dev.ryvn.kait.StructuredOutputException
+
+val checked: Sentiment? = try {
+    agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'") { s ->
+        if (s.score in 0.0..1.0) null else "score must be between 0 and 1"
+    }
+} catch (e: StructuredOutputException) {
+    println("${e.causeKind} after ${e.attempts} replies: ${e.message}")
+    null
+}
+```
+
+## When the output stays invalid
+
+When the repair turns run out, `StructuredOutputException` (`KAIT-E105`)
+has `kind = RepairsExhausted`, `attempts` (replies checked), and
+`causeKind` for the last reply: `Parse` (no JSON object, several, or invalid JSON),
+`Schema` (wrong fields or types), `Domain` (your validator's message, also
+in `message`), or `Truncated`. `field` names the failing field or path
+when the decoder knows it, and `rawReply` holds the model's last reply
+(it is kept out of `message` so logs stay clean). Other failures throw
+what plain `invoke` throws. `invoke<T>` returns only `T`;
+`invokeStructured<T>(...)` (same arguments) returns
+a `StructuredResult` (`value`, `usage`, `runId`) when you need the run's usage.
+
+Over HTTP, structured output is a route you write yourself; see [Ktor](ktor.md#typed-context-and-multiple-agents).
+[`examples/structured-output`](../../examples/structured-output) is a complete app.

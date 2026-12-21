@@ -1,0 +1,125 @@
+# Models
+
+Kait talks to a model through a provider. The OpenAI provider comes with `kait` and speaks to OpenAI and to any
+server that speaks the same protocol, such as Ollama. Every Kotlin snippet on this page compiles in the repository's
+build.
+
+## OpenAI and compatible servers
+
+For a real model, use the OpenAI provider, which comes with `kait`. It speaks Chat Completions by default (the
+protocol of OpenAI, Ollama and other OpenAI-compatible servers) and
+the OpenAI Responses API when you opt in with `api = OpenAiApi.Responses`
+— use that when a key or organisation policy grants only the Responses
+API (`401 Missing scopes: model.request` on Chat Completions is the
+tell). Responses requests send `store = false` by default; Kait owns
+the history. `baseUrl` is the API root including its version path,
+such as `http://localhost:11434/v1` for Ollama (default
+`https://api.openai.com/v1`); Kait appends `/chat/completions` or `/responses`.
+With an `apiKey`, plain `http` is accepted only to this machine
+(`localhost` or a loopback address); elsewhere use `https`
+(`KAIT-E224`), or, on a network you trust, opt in with the experimental
+`allowKeyOverHttp = true`. Without an `apiKey`, a `baseUrl` on `api.openai.com`,
+the default, is refused when the model is built (`KAIT-E225`); other
+servers may need no key.
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
+}
+```
+
+Typed tools and structured output use `@Serializable` data classes, so
+apply the Kotlin serialization plugin in your build
+(`kotlin("plugin.serialization")`) alongside the Kotlin JVM plugin.
+
+A local Ollama server, with no key:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/models/Models.kt#local -->
+```kotlin
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+
+val localAgent = createAgent {
+    model = openAi(model = "llama3.2", baseUrl = "http://localhost:11434/v1")
+}
+```
+
+The Responses API, for a key that grants only it:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/models/Models.kt#responses -->
+```kotlin
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.OpenAiApi
+import dev.ryvn.kait.openai.openAi
+
+val responsesAgent = createAgent {
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), api = OpenAiApi.Responses)
+}
+```
+
+## Reasoning effort and other provider options
+
+The provider module speaks the OpenAI-compatible Chat Completions API
+by default; set `baseUrl` to the API root including `/v1`. Ollama is
+live-checked; vLLM, OpenRouter and other servers are untested (see
+[docs/limitations.md](../limitations.md)). For OpenAI keys
+that grant only the Responses API, pass `api = OpenAiApi.Responses`.
+Provider-specific options (for example `reasoningEffort` or arbitrary
+`extraBody` fields) live in the provider module and do not leak into
+core types. Each top-level `extraBody` field replaces the whole field
+Kait sets by default, such as `tool_choice`, `temperature`,
+`reasoning` or `stream_options` (whose `include_usage` reports
+streamed usage to budgets); `model`, `stream` and `messages`/`input`
+are always Kait's, and `tools` and the structured-output format are
+Kait's whenever the request has them. Examples default to `gpt-6-luna`; Luna tool calling
+on Chat Completions needs `reasoningEffort = "none"`, which the
+runnable examples set; the experimental `ReasoningEffort` lists the
+values (`reasoningEffort = ReasoningEffort.None`):
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/models/Models.kt#typed-effort -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.ReasoningEffort
+import dev.ryvn.kait.openai.openAi
+
+val typedEffortAgent = createAgent {
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = ReasoningEffort.None)
+}
+```
+
+## What the provider tolerates
+
+Beyond the OpenAI shapes, the provider tolerates
+exactly these variations, each covered by a recorded-response test:
+message content as a list of parts (the `text` parts joined in order,
+other types skipped; a Responses message content given as a string);
+token counts in another integral notation (`12.0`, `"12"`, `1.2e1`),
+with usage that lacks a count or has a negative or fractional one
+reported as unknown, so budgets estimate the call; a streamed tool-call
+delta without `index`; a tool-call id and name repeated in every delta;
+tool calls with `finish_reason: "stop"`; `[DONE]` without a finish
+reason; and a Responses `response.completed` or `response.incomplete`
+without output items after text or calls were streamed. Any other
+deviation is a `ProviderException` (KAIT-E301) or is passed through as
+documented in [docs/limitations.md](../limitations.md). Live-checked servers are OpenAI (Responses API) and Ollama (Chat
+Completions); vLLM, OpenRouter and every other server are untested.
+
+## Check your endpoint
+
+`examples/live-test` runs invoke, streaming, tool calling, and structured
+output against a real endpoint:
+
+```bash
+OPENAI_API_KEY=... ./gradlew :examples:live-test:run
+```
+
+It reads `KAIT_MODEL` (default `gpt-6-luna`), `KAIT_API`
+(`chat` by default, or `responses`), `OPENAI_BASE_URL`, and
+`HTTPS_PROXY` from the environment. The same probe runs against
+either API. It runs from a clone of this repository.
+
+A failing call names its `KAIT-E` code; what each means and what to do: [docs/errors.md](../errors.md).

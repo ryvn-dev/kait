@@ -105,7 +105,9 @@ source in this repository, and everything in it may change or be
 removed. `kait-store-jdbc` is experimental and published with the
 other modules from the next release (not yet on Maven Central:
 0.1.0-alpha.1 does not include it); everything in it may change in a
-minor release, and its POM names no JDBC driver.
+minor release, and its POM names no JDBC driver. It holds
+`JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable
+steps and approvals, so a paused turn resumes after a restart.
 
 ## Stable and experimental API
 
@@ -123,6 +125,39 @@ declaration is deliberate.
   `CHANGELOG.md`, but without a migration path.
 - An experimental declaration becomes stable when a release removes its
   `@ExperimentalKaitApi` annotation and says so in `CHANGELOG.md`.
+
+APIs marked `@ExperimentalKaitApi` may
+change before 1.0 and require opt-in
+(`@OptIn(ExperimentalKaitApi::class)`). That currently covers: the
+runtime seam (`AgentSpec`, `AgentRuntime`,
+`runtime.createAgent { }`, `KaitRuntime`, `AgentCalls`,
+subclassing `Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
+`ModelTurn.reask`, subclassing `KaitRun`, `KaitRun.attributes` and
+`KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`),
+`invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
+`StructuredOutput`, `StructuredCheck`, and `RunBudget`; content parts
+and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
+`AgentEvent.Custom`, `encodeAgentEvent` / `decodeAgentEvent`,
+`AgentEventStamper`); the ports and gated tools
+(`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
+`ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
+`buildManaged`, `externalTool`, `addAll`); the run scope
+(`KaitRunScope`, `childScope`, `durableStep`, `callAfterApproval`,
+`withDeadline`, `ApprovalCall`, `DurableStepFailedException`);
+approval in the agent loop (`requireApproval`, `ToolApproval`,
+`Tool.approval`, `executionStore`, `start`, `resume`, `streamTurn`,
+`streamResume`, `decide`, `pendingApprovals`, `pendingApprovalsFor`,
+`decideAsApprover`, `approvalByReference`, `finishExpiredTurns`, `Turn`, `TurnEvent`, `TurnOwner`,
+`PendingApproval`, `ApprovalDecision`, `WriteCallRecorder`); the
+conversation and execution stores and their record, conflict, and
+hash types, the in-memory and JDBC store implementations,
+`ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the run
+registry (`RunRegistry` and its conflict, gap, and cancellation
+exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
+`kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); and the MCP adapter
+(`mcpTools`, `Server.kaitTools`).
+Everything else is the stable surface; experimental APIs graduate by
+removing the annotation in a release note, never silently.
 
 The API reference (`./gradlew apiDocs`, written to `build/api-docs`)
 shows `@ExperimentalKaitApi` on each experimental declaration.

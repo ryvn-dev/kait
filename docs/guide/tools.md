@@ -1,0 +1,393 @@
+# Tools
+
+A tool is a function the model can ask Kait to call. Its arguments are a `@Serializable` data class, and Kait
+generates the JSON schema the model sees from that class. There are two kinds:
+
+- a **read tool** (`readTool`) only looks something up, so it needs nothing else;
+- a **write tool** (`writeTool`) changes something outside the agent, such as an order or a booking, so it needs a
+  check that decides whether each call may run, and a decision about what happens when a call is repeated.
+
+Every snippet on this page compiles in the repository's build. Error codes are explained in
+[docs/errors.md](../errors.md).
+
+## A read tool
+
+The JSON schema is generated from your data class — you never write it by
+hand:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/tools/Tools.kt#weather-tool+weather-invoke -->
+```kotlin
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class WeatherInput(val city: String)
+
+val agent = createAgent {
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    systemPrompt = "You are a helpful assistant."
+
+    tools {
+        readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+            weatherService.current(input.city)
+        }
+    }
+}
+
+val result = agent.invoke("What's the weather in Taipei?")
+// Kait calls get_weather, feeds the result back to the model,
+// and returns the final answer.
+```
+
+`weatherService` stands for your own code. `reasoningEffort = "none"` is there because `gpt-6-luna` calls tools on
+Chat Completions only with it; see [Models](models.md) for the setting and its values.
+
+`readTool<...>` registrations are read tools: quiet by default, no
+ceremony.
+
+## No arguments, one argument, or a typed result
+
+Tool arguments are always a JSON object, so a tool that takes one value still takes a data class with one field,
+such as `City(val name: String)`. An input type that is not an object, such as `String` or `List<String>`, fails
+when the tool is registered, with `KAIT-E207`.
+
+Two experimental shapes skip the text step:
+`readTool<City, Forecast>(...) { city -> Forecast(...) }` sends a
+`@Serializable` result as its JSON (a `String` as it is), and
+`readTool("clock", "Current time") { -> now() }` takes no arguments.
+Both need the opt-in `@OptIn(ExperimentalKaitApi::class)`:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#shapes -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+import kotlinx.serialization.Serializable
+import java.time.Instant
+
+@Serializable
+data class City(val name: String)
+
+@Serializable
+data class Forecast(val city: String, val summary: String, val highCelsius: Int)
+
+val agent = createAgent {
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    tools {
+        readTool("clock", "Current time in UTC") { -> Instant.now().toString() }
+        readTool<City>("weather", "Current weather in a city") { city -> weatherService.current(city.name) }
+        readTool<City, Forecast>("forecast", "Tomorrow's forecast for a city") { city ->
+            Forecast(city.name, "light rain", highCelsius = 14)
+        }
+    }
+}
+```
+
+With only the input type named, as in `readTool<City>`, the function returns `String`. Name both types,
+`readTool<City, Forecast>`, to return a value.
+
+## When a tool fails
+
+Tool errors are fed back to the model instead of failing the request
+(set `throwOnToolError = true` to change that). That includes
+malformed tool-argument JSON from the provider: the tool is never
+executed with invented input; the model receives an error result and
+can call again with valid arguments. The OpenAI adapter treats
+arguments over 1048576 characters, or nested deeper than 64 levels,
+the same way (`KAIT-E142`). The model reads a
+`ToolException`'s own message, and an argument decoding error, as
+written; for any other exception it reads only that the tool failed,
+with `KAIT-E104`, never the exception's message, which can carry hosts,
+SQL or keys. Set the
+experimental `toolErrorText = { toolName, error -> ... }` to write
+that text yourself. Each failed tool call is logged once at WARN on
+`dev.ryvn.kait.core.ToolCalls` (the exception attached, except a
+`ToolException`); set the
+experimental `onToolError = { toolName, error -> ... }` to report it yourself
+instead.
+
+So a failing tool shows up in four places:
+
+- in your logs, as that WARN line, once your application has an SLF4J binding (Kait ships the SLF4J API only);
+- in `onToolError`, which replaces the log line:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#on-tool-error -->
+```kotlin
+val watchedAgent = createAgent {
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    tools {
+        readTool<City>("weather", "Current weather in a city") { city -> weatherService.current(city.name) }
+    }
+    onToolError = { toolName, error -> System.err.println("Tool $toolName failed: $error") }
+}
+```
+
+- in a stream, as an `AgentEvent.ToolFinished` event with `isError = true`:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#failed-tool-events -->
+```kotlin
+import dev.ryvn.kait.AgentEvent
+
+agent.stream("What is the weather in Oslo?").collect { event ->
+    if (event is AgentEvent.ToolFinished && event.isError) println("${event.name} failed: ${event.result}")
+}
+```
+
+- in `listenerMiddleware`, whose `AgentListener` hears about every tool call
+  ([run observability](../production.md#run-observability)).
+
+## A write tool
+
+A tool that modifies external state is a `writeTool`, and
+its `allow` check is a required parameter with no default, so a
+write tool without a check does not compile:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/writetool/WriteTool.kt -->
+```kotlin
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class CreateOrder(val storeId: String, val totalUsd: Int)
+
+data class ConfirmedOrder(val intentId: String, val storeId: String, val totalUsd: Int)
+
+data class Caller(val confirmed: ConfirmedOrder?)
+
+class Orders {
+    fun createOnce(order: CreateOrder, key: String): String =
+        "created ${order.storeId} ($key)"
+}
+
+val orders = Orders()
+
+val agent = createAgent<Caller> {
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    tools {
+        writeTool<CreateOrder>(
+            "purchase_create", "Create a purchase order",
+            allow = { input, caller ->
+                val confirmed = caller.confirmed
+                when {
+                    confirmed == null -> ToolDecision.Deny("order needs user confirmation")
+                    input.storeId != confirmed.storeId || input.totalUsd != confirmed.totalUsd ->
+                        ToolDecision.Deny("order differs from what the user confirmed")
+                    else -> ToolDecision.Allow
+                }
+            },
+            idempotencyKey = { _, caller -> caller.confirmed?.intentId ?: "unconfirmed" },
+        ) { input, _, key -> orders.createOnce(input, key) }
+    }
+}
+```
+
+`createAgent<Caller>` gives the agent a typed context: each call passes a `Caller`, and the tools receive it
+([per-request context](memory.md#typed-per-request-context)).
+
+### The check that runs first
+
+The tool's own `allow` runs first, then each agent-wide
+`restrictTools(name) { request, context -> ToolDecision }` rule in
+registration order, all in the core gate before any `wrapToolCall`
+middleware. The first `Deny` stops the call; a throwing check
+denies. A denial never executes the write: the model sees
+`Error: tool call denied: <reason>`, or `ToolDeniedException`
+(`KAIT-E114`, outcome `RunOutcome.Rejected`) is thrown when
+`throwOnToolError = true`. `allow` may suspend, for example to ask
+a person, bounded by the run timeout; this is not pause and
+resume.
+
+### Repeated calls and the idempotency key
+
+A call can reach your write function more than once: a retry, a repeated turn, or a model that asks twice. The
+idempotency key is how the system you write to recognises a repeat. The declared idempotency key is computed at the gate,
+replaces the default key on `ToolCallRequest.idempotencyKey`, and
+is always handed to the handler as its third parameter, so your repository
+can deduplicate retries of the same logical write. Under
+`repeat = WriteRepeat.NewWrite` the key is the operation id
+`runId:step:index`: the run id, the model step (from 0) and the
+call's position in that step (from 0); `%`, `:` and `@` in the run
+id are written `%25`, `%3A` and `%40`, so two runs never share a
+key. Core does
+not dedupe execution itself. Each `invoke` and `stream` mints a new
+run id, so under `WriteRepeat.NewWrite` a retried turn gets a new key
+and the write happens again; reusing one run id makes those keys
+collide across different writes. Stability comes
+from your declared key being deterministic for the same logical call.
+One write is refused outright: in a store-backed run scope
+(experimental), a `WriteRepeat.NewWrite` write called outside the
+experimental `durableStep` is refused before it runs (`KAIT-E218`), because a resumed scope could hand a
+different write an earlier write's key. Declare a key on the write
+tool, or call it inside `durableStep` ([details](../production.md#when-a-write-can-run-twice)).
+
+## A booking agent
+
+A booking agent is read tools for search and availability plus a
+`writeTool` for the booking itself, whose required `allow` check
+carries the user's confirmation and whose declared idempotency
+key, minted by trusted application code in the caller context and
+never invented by the model, lets your system drop a repeat:
+Kait still calls the tool again on a retry, so the booking
+system deduplicates on that key:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/booking/Booking.kt#booking -->
+```kotlin
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class SearchHotels(val city: String, val checkIn: String, val checkOut: String)
+
+@Serializable
+data class CreateBooking(val hotelId: String, val totalUsd: Int)
+
+data class ConfirmedOffer(val intentId: String, val hotelId: String, val totalUsd: Int)
+
+data class BookingCaller(val confirmed: ConfirmedOffer?)
+
+val bookingAgent = createAgent<BookingCaller> {
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    tools {
+        readTool<SearchHotels>("search_hotels", "Search hotels by city and dates") { input ->
+            hotels.search(input)
+        }
+        writeTool<CreateBooking>(
+            "create_booking", "Create a booking after the user confirms",
+            allow = { input, caller ->
+                val offer = caller.confirmed
+                when {
+                    offer == null -> ToolDecision.Deny("booking needs user confirmation")
+                    input.hotelId != offer.hotelId || input.totalUsd != offer.totalUsd ->
+                        ToolDecision.Deny("booking differs from the offer the user confirmed")
+                    else -> ToolDecision.Allow
+                }
+            },
+            idempotencyKey = { _, caller -> caller.confirmed?.intentId ?: "unconfirmed" },
+        ) { input, _, key -> bookings.createOnce(input, key) }
+    }
+}
+```
+
+`hotels` and `bookings` stand for your own services. Multi-turn history and Ktor JSON/SSE routes come from the
+checkpointer and `kait-ktor`; see [memory](memory.md) and [Ktor](ktor.md). Mock providers and
+`FakeModel` make the POC runnable before any real booking API
+exists. [`examples/booking`](../../examples/booking) is the complete app.
+
+## Approval by a person (experimental)
+
+A write tool can wait for a person. Declare it with
+`approval = requireApproval(principal, tenant, domainVersion, approvers, expiresIn)`,
+give the agent an `executionStore`, and run the turn with `start`
+instead of `invoke`. When the model calls the tool, the step's reads
+run, none of its writes does, and `start` returns
+`Turn.AwaitingApproval`. Record the decision with `decide`, then go on
+with `resume`, in this process or another one over the same store:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnShape.kt#turn-shape -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.decide
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+
+val owner = TurnOwner(principal = staff.user, tenant = "acme") // from your authenticated session
+var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42", owner = owner)
+if (turn is Turn.AwaitingApproval) {
+    // A manager sees turn.approvals and decides, in this request or a later one:
+    agent.decide("order-42", owner, ApprovalDecision.approve(turn.approvals.single().approvalId, by = "manager-ann"))
+    // The turn goes on in this process or another one with the same execution store:
+    turn = agent.resume("order-42", staff, owner)
+}
+val answer = (turn as Turn.Completed).result.text
+```
+
+An approval lets one call run once: that run, step, tool and
+arguments, for that principal, tenant and domain version, before its
+expiry, decided by someone the `approvers` rule accepts. A write whose
+start was recorded is never run again on resume. `invoke` and `stream`
+refuse such a step with `KAIT-E135` before any of its tools runs. Kait
+authenticates no one: the owner and a decision's `by` must come from
+your authenticated session.
+
+The full declaration, what pauses, what is stored and what is enforced
+where: [approval in the loop](../approval-in-the-loop.md). Each
+guarantee with the tests behind it: [Guarantees](../guarantees.md).
+Over HTTP, `kaitTurns` in `kait-ktor` serves start, decide and resume
+routes for the owner and an approver;
+[`examples/approval-ktor-postgres`](../../examples/approval-ktor-postgres)
+is a Ktor service on the JDBC execution store (SQLite or PostgreSQL)
+that pauses a booking, survives a restart, lets a second person
+approve it and resumes.
+
+## Error codes and the agent manifest
+
+Every `KaitException` carries a stable diagnostic `code`:
+`KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
+`KAIT-E3xx` provider (full table in [docs/errors.md](../errors.md), from DESIGN.md). `KaitException` is
+sealed but gains subclasses in minor releases, so a `when` over it
+needs an `else` branch. And
+`agent.manifestJson()` returns a versioned, machine-readable
+agent manifest (experimental, opt-in) — tools with `writes`/`allow`
+presence and restriction names,
+middleware, provider kind, and limits — so coding agents and
+tooling can inspect what an agent may do without reading its code.
+
+## MCP tools (experimental)
+
+`kait-mcp` builds on the official MCP Kotlin SDK; Kait does not
+reimplement the protocol. Import tools from a connected MCP client —
+external metadata is not authorization, so a tool counts as read-only
+only when your code lists it in `readOnly`; every other imported tool
+is a write tool gated by your `allow` check, denying by default:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/mcp/McpImport.kt#mcp-import -->
+```kotlin
+import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.mcp.mcpTools
+import io.modelcontextprotocol.kotlin.sdk.client.Client
+
+@OptIn(ExperimentalKaitApi::class)
+suspend fun bookingAgent(client: Client, model: ChatModel): Agent<Unit> {
+    val imported = mcpTools<Unit>(
+        client,
+        expose = setOf("search_hotels", "create_booking"),
+        readOnly = setOf("search_hotels"),
+    ) { name, arguments, _ -> ToolDecision.Deny("confirm first: $name") }
+    return createAgent {
+        this.model = model
+        tools { addAll(imported) }
+    }
+}
+```
+
+An imported write sends its Kait idempotency key (`sha256:` and the
+hex SHA-256 of the tool's operation id, so the run id never reaches
+the server) in the `tools/call` request's `_meta` under
+`dev.ryvn.kait/idempotencyKey`, a Kait convention and not part of MCP,
+so the server deduplicates a repeated write only if it reads that
+key; read calls send none. Export works the other way:
+`server.kaitTools(context) { readTool(...); writeTool(...) }`
+registers the same gated tools on an MCP `Server`, and a denied
+write returns an MCP error result without executing. An exported
+write declared with `WriteRepeat.NewWrite` gets a new key on every
+MCP call, so declare a derived key when clients may retry.
+Transport setup, OAuth, and tenant scoping stay with your application
+and the SDK; `kait-mcp` is experimental and unpublished for the alpha:
+it is not part of the default `kait` artifact and no `kait-mcp`
+artifact is published with the alpha release.

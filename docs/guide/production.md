@@ -1,0 +1,85 @@
+# Production
+
+The settings that bound a run, what a call returns, and the controls to add before real users arrive. The full
+contract of each control, with its middleware hooks, is in the [production reference](../production.md); every
+error code is in [docs/errors.md](../errors.md).
+
+## Defaults
+
+Production-safe defaults are on, visible, and each overridable in
+one line in the builder:
+
+| Setting | Default | Override |
+|---|---|---|
+| `maxSteps` (model-call rounds per run) | 8 | `maxSteps = 20` |
+| `timeout` (whole invoke, incl. structured repair) | 120 seconds | `timeout = 30.seconds`, or `null` to disable |
+| `maxRetries` (429 / 5xx / network, jittered backoff) | 3 | `maxRetries = 0` to disable |
+| `maxParallelTools` (concurrent reads / parallel writes per step, order preserved; writes serial by default) | 8 | `maxParallelTools = 1` for sequential reads; `parallel = true` on a write tool to overlap writes |
+| `structuredRepairAttempts` (in-loop JSON repair turns) | 1 | `structuredRepairAttempts = 0` to disable |
+| `maxReasks` (experimental; answers `afterModel` may reject per run) | 2 | `maxReasks = 0` to disable |
+| `streamOnlyAcceptedText` (experimental; hold stream text until `afterModel` accepts it) | `false` | `streamOnlyAcceptedText = true` |
+| `cleanupTimeout` (total `afterAgent` cleanup bound) | 10 seconds | `cleanupTimeout = null` to disable |
+| `maxProviderAttempts` (provider requests per run, retries included) | 64 | `maxProviderAttempts = 16` |
+| `modelCallTimeout` (each provider request, retries included) | none | `modelCallTimeout = 20.seconds` |
+
+## Time limits and retries
+
+`timeout` bounds the whole run (model calls, retries, tools, structured
+repair) and throws `KaitTimeoutException` on expiry; `modelCallTimeout`
+bounds each provider request, and one that runs over is retried;
+`maxRetries` retries 429, 5xx, and network failures with jittered backoff;
+an OpenAI 429 for an exhausted quota (`insufficient_quota`) is a
+`ProviderException` and is not retried.
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/timelimits/TimeLimits.kt#time-limits -->
+```kotlin
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+import kotlin.time.Duration.Companion.seconds
+
+val agent = createAgent {
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    timeout = 60.seconds
+    modelCallTimeout = 20.seconds
+}
+```
+
+Which errors are retried, where the retry sits among your middleware,
+and timeouts you write yourself: [docs/production.md](../production.md#time-limits-and-retries).
+
+## What a call returns
+
+| Type | Field | Notes |
+|---|---|---|
+| `AgentResult` (`invoke`) | `text` | Final answer, after `afterModel` and `afterAgent` hooks |
+| | `messages: List<Message>` | Loaded history plus this run, without system prompts |
+| | `usage: Usage` | Tokens for the run: `inputTokens`, `outputTokens`, `totalTokens` |
+| | `finishReason` | `Stop`, `Length`, `ContentFilter`, or `Unknown`; never `ToolCalls` |
+| | `runId`, `providerAttempts` | Run id; provider requests sent, retries included |
+| `ModelResponse` (`handler` result in `wrapModelCall`) | `message: Message.Assistant` | One model reply |
+| | `usage: Usage?` | `null` when the provider reports none |
+| | `finishReason` | `Stop`, `ToolCalls`, `Length`, `ContentFilter`, or `Unknown` |
+| | `refusal: String?` | Set on a refusal; the run then throws `ModelRefusalException` |
+| `Message.Assistant` | `text`, `toolCalls: List<ToolCall>` | `ToolCall` has `id`, `name`, `arguments: JsonObject`, `argumentsError: String?` |
+| `AgentEvent.Completed` | `text`, `usage`, `finishReason` | Nothing else from `AgentResult` |
+
+If the provider truncates output (`finishReason = Length`), plain
+`invoke` returns the partial text with `result.finishReason ==
+FinishReason.Length` — check it before treating the text as complete.
+A tool call truncated mid-flight is not executed; the model gets an
+error result instead.
+
+## Production controls
+
+Opt in to each control in the builder; [docs/production.md](../production.md) has the full contract.
+
+- **Budgets:** `budgetMiddleware` and `withBudget { }` set a soft ceiling on tokens or cost, checked before each model call and charged after it, so every call already in flight when the limit is crossed completes (the overshoot is bounded by the calls in flight, one call when they are sequential); it is kept in memory per process, so another process starts from zero (your wallet has been warned), for one run or several invokes together ([details](../production.md#cost-and-content-guardrails)).
+- **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops ([details](../production.md#advanced-middleware-hooks)).
+- **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](../production.md#cost-and-content-guardrails)).
+- **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](../production.md#tool-timeouts-output-limits-and-write-checks)).
+- **Run observability:** `listenerMiddleware` reports every model call, tool call, and run end to your `AgentListener`; in an experimental run scope the listener also sees the scope's start and end, under the scope's run id ([details](../production.md#run-observability)).
+- **Summarization:** `summarizationMiddleware` replaces older history with one summary from a model you pass ([details](../production.md#long-conversations)).
+- **Custom hooks:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`, `afterAgent`, and the observer `onToolRejected` cover anything else ([details](../production.md#advanced-middleware-hooks)).
+
+Before you deploy, also read what Kait does not do in this release: [docs/limitations.md](../limitations.md), and
+each guarantee with the tests behind it: [docs/guarantees.md](../guarantees.md).

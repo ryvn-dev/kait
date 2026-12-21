@@ -21,6 +21,7 @@ dependencies {
     testImplementation(project(":kait-mcp"))
     testImplementation(project(":kait-store-jdbc"))
     testImplementation(libs.ktor.server.auth)
+    testImplementation(libs.ktor.server.cio)
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
