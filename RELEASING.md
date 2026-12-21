@@ -241,7 +241,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       `kait`, `kait-ktor`, and `kait-test`, compiles a quickstart agent
       with `kotlin-maven-plugin`, runs `ExecutionStoreContract` under
       Surefire, and runs the agent with `exec:java`. It must end
-      `BUILD SUCCESS`, with Surefire reporting 37 tests, 0 failures, and
+      `BUILD SUCCESS`, with Surefire reporting every `ExecutionStoreContract`
+      case and the project's own test, 0 failures, and
       the line `Kait quickstart built by Maven, Java 21: ...` showing the
       agent's reply. It is not part of
       `preflight`, because the offline gate cannot download Maven's
@@ -279,6 +280,58 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       (`git push origin --delete release-check`). Without a Windows
       machine, skip this sub-step: the Linux gates above are the
       required ones.
+
+   6. Fresh-project install test, recommended, in `/tmp/kait-release`
+      right after the Linux gate. Publish every module unsigned to a
+      Maven repository inside the Gradle cache volume, nothing uploaded:
+
+      ```bash
+      docker run --rm -v "$PWD":/w -v kait-gradle-cache:/root/.gradle -w /w eclipse-temurin:21-jdk \
+        ./gradlew --console=plain --offline publishToMavenLocal -Dmaven.repo.local=/root/.gradle/kait-install-m2
+      ```
+
+      In a new directory outside the repository, make a Gradle Kotlin
+      project (a copy of `gradlew` and `gradle/wrapper` is enough to
+      build it) that resolves `io.github.ryvn-dev` only from
+      `/root/.gradle/kait-install-m2` (`exclusiveContent`) and depends on
+      `kait`, `kait-store-jdbc`, `kait-test` and the PostgreSQL driver.
+      Its `main` takes a phase: `start` starts a turn on a `FakeModel`
+      that answers from the history (a fresh JVM has no call count),
+      with a write tool declared with `requireApproval` over a
+      `JdbcExecutionStore` on PostgreSQL, and prints
+      `Turn.AwaitingApproval`; `approve-resume` lists the pending
+      approval, decides it with `decideAsApprover` and resumes; and
+      `resume-again` resumes once more. Build it with
+      `./gradlew --offline installDist` in the same image, then start a
+      PostgreSQL container on a network of its own and run each phase
+      in its own container, so each is a new JVM:
+
+      ```bash
+      docker network create kait-install-test
+      docker run -d --name kait-install-test --network kait-install-test \
+        -e POSTGRES_USER=kait -e POSTGRES_PASSWORD=kait -e POSTGRES_DB=kait postgres:17-alpine
+      for phase in start approve-resume resume-again; do
+        docker run --rm --network kait-install-test \
+          -e DB_URL='jdbc:postgresql://kait-install-test:5432/kait?user=kait&password=kait' \
+          -v "$PWD":/p -w /p eclipse-temurin:21-jdk build/install/<project>/bin/<project> $phase
+      done
+      ```
+
+      The write must run once, in `approve-resume`, and `resume-again`
+      must get KAIT-E126 `RunFinished` with the write still counted
+      once. Run the example's own PostgreSQL test against the same
+      database too, then remove the container, its volume and the
+      network:
+
+      ```bash
+      docker run --rm --network kait-install-test \
+        -e KAIT_TEST_POSTGRES_URL='jdbc:postgresql://kait-install-test:5432/kait?user=kait&password=kait' \
+        -v "$PWD":/w -v kait-gradle-cache:/root/.gradle -w /w eclipse-temurin:21-jdk \
+        ./gradlew --console=plain --offline :examples:approval-ktor-postgres:test
+      docker rm -f -v kait-install-test && docker network rm kait-install-test
+      ```
+
+      `PostgresApprovalServiceTest` must report 1 test, not skipped.
 4. Owner, back in the repository checkout (`cd` to its root; the
    `/tmp/kait-release` copy has no `.git`, so nothing below works
    there): push the release commit to `main` (`git push origin
