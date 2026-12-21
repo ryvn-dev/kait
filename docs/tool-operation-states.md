@@ -78,12 +78,15 @@ started step is an unknown outcome for every later call.
 In the agent loop, a call to a tool declared with `requireApproval`
 takes the same path in a turn of `start`, `resume` or `streamTurn`: it
 is AwaitingApproval once the gate let it through, and stays there while
-the turn is paused; on resume it is Authorized and runs once, ends
+the turn is paused; on resume it is Authorized and starts once, ends
 Rejected when the approval was denied, with the rejection's message as
-its result, ends Expired when the approval expired before it was used,
+its result, or when its binding changed after an earlier write of the
+step ran, ends Expired when the approval expired before it was used,
 and a call whose step was recorded is read back as Confirmed, Failed
-or Rejected. A turn pauses before any write of the step reaches its
-handler, so a paused step has no call in Executing. `invoke` and
+or Rejected. Every approval of a step is settled before the first
+write of the step runs, and once one has run the step never pauses
+again, so a turn pauses before any write of the step reaches its
+handler and a paused step has no call in Executing. `invoke` and
 `stream` refuse such a step before any of its calls is Proposed
 (KAIT-E135), and a run scope's tool port ends the call Failed from
 Proposed with the same code.

@@ -650,14 +650,19 @@ internal class LoopAgent<C>(
         val resumed = session?.restored as? TurnCheckpoint.Tools
 
         /** The turn's checkpoint at a step whose [calls] are known, with the [results] the calls already have. */
-        fun toolsCheckpoint(calls: List<ToolCall>, visible: Set<String>?, results: Map<Int, ToolResult>): TurnCheckpoint {
+        fun toolsCheckpoint(
+            calls: List<ToolCall>,
+            visible: Set<String>?,
+            results: Map<Int, ToolResult>,
+            bindings: Map<Int, ApprovalBinding>,
+        ): TurnCheckpoint {
             countModelCalls()
             val totals = tokens.get()
             return TurnCheckpoint.Tools(
                 conversationId, loadedVersion, messages.toList(),
                 discarded.map { gone -> messages.indexOfFirst { it === gone } }.filter { it >= 0 },
                 historySize, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(), calls, visible,
-                results, session?.rejections.orEmpty(), calls.map { declarationOf(toolsByName[it.name]) },
+                results, session?.rejections.orEmpty(), calls.map { declarationOf(toolsByName[it.name]) }, bindings,
             )
         }
 
@@ -710,8 +715,8 @@ internal class LoopAgent<C>(
             }
             if (resumed != null) {
                 val toolResults = turnTools(
-                    session!!, resumed.calls, context, emit, resumed.visibleTools, step, resumed.results,
-                ) { results -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results) }
+                    session!!, resumed.calls, context, emit, resumed.visibleTools, step, resumed.results, resumed.bindings,
+                ) { results, bindings -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results, bindings) }
                 if (toolResults == null) {
                     paused = true
                 } else {
@@ -939,9 +944,9 @@ internal class LoopAgent<C>(
                     }
                 } else if (session != null) {
                     val visible = visibleTools.get()
-                    session.save(toolsCheckpoint(toolCalls, visible, emptyMap()), RunStatus.Running)
-                    turnTools(session, toolCalls, context, emit, visible, step, emptyMap()) { results ->
-                        toolsCheckpoint(toolCalls, visible, results)
+                    session.save(toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap()), RunStatus.Running)
+                    turnTools(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap()) { results, bindings ->
+                        toolsCheckpoint(toolCalls, visible, results, bindings)
                     }
                 } else {
                     // Nothing of a step runs when one of its calls needs a person and this run cannot pause for one.
@@ -1312,6 +1317,7 @@ internal class LoopAgent<C>(
         durable.version = stored.run.version
         var checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
         requireSameTools(runId, checkpoint)
+        requireSettledBindings(runId, checkpoint, context, stored)
         for (decision in decisions) {
             val approval = stored.approvalRecord(decision.approvalId) ?: throw IllegalArgumentException(
                 "Run '$runId' has no approval '${decision.approvalId}', so no decision was recorded. Decide the " +
@@ -1392,6 +1398,26 @@ internal class LoopAgent<C>(
         }
     }
 
+    /**
+     * ExecutionConflictException `ApprovalBindingMismatch` unless every call of the paused step that needs a person
+     * derives, now, the binding settled at the pause: the step is refused before any decision is recorded or write runs.
+     */
+    private suspend fun requireSettledBindings(runId: String, checkpoint: TurnCheckpoint, context: C, stored: StoredRun) {
+        if (checkpoint !is TurnCheckpoint.Tools) return
+        for ((index, settled) in checkpoint.bindings) {
+            if (index in checkpoint.results) continue
+            val call = checkpoint.calls[index]
+            val tool = toolsByName[call.name] ?: continue
+            val now = bindingOf(runId, tool, call, context, checkpoint.step, index) ?: continue
+            if (now != settled) {
+                throw ExecutionConflictException(
+                    runId, ExecutionConflictReason.ApprovalBindingMismatch, step = settled.step,
+                    approvalId = stored.approvals.lastOrNull { it.binding.step == settled.step }?.approvalId,
+                )
+            }
+        }
+    }
+
     private fun turnOf(turn: TurnSession, result: AgentResult): Turn =
         turn.paused?.let { Turn.AwaitingApproval(turn.durable.runId, it) } ?: Turn.Completed(result)
 
@@ -1403,11 +1429,15 @@ internal class LoopAgent<C>(
     )
 
     /**
-     * Runs the tool calls of one model step of a turn, one at a time in call order, after [known] ones, which already
-     * have a result. When a call needs a person, the step's reads run first and every approval it needs is asked for;
-     * while one is pending no write runs and the turn pauses: [checkpoint] with the results so far is saved, the
-     * pending approvals are put on [turn], and the return is null. Then every approved write runs once, a rejected or
-     * expired one gets its result, and every other write runs recorded, so a resumed turn reads its result back.
+     * Runs the tool calls of one model step of a turn, after [known] ones, which already have a result. When a call
+     * needs a person, the step is settled first: its reads and unknown calls run in call order, and every call that needs
+     * a person is checked against the approvals of the run, each binding compared with the one [settled] at the pause
+     * (a difference refuses the step before any write); an approval is requested for each one without. While one is
+     * pending no write runs and the turn pauses: [checkpoint] with the results and bindings so far is saved, the pending
+     * approvals are put on [turn], and the return is null. Then the writes run in call order, and nothing pauses again:
+     * an approved write runs under its approval, a rejected or expired one gets its result, one whose binding changed
+     * since, as after an earlier write of the step, is refused, and every other write runs recorded, so a resumed turn
+     * reads its result back.
      */
     private suspend fun turnTools(
         turn: TurnSession,
@@ -1417,9 +1447,11 @@ internal class LoopAgent<C>(
         visible: Set<String>?,
         step: Int,
         known: Map<Int, ToolResult>,
-        checkpoint: (Map<Int, ToolResult>) -> TurnCheckpoint,
+        settled: Map<Int, ApprovalBinding>,
+        checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint,
     ): List<ToolResult>? {
         val results = known.mapValues { (index, result) -> result.withToolCallId(calls[index].id) }.toMutableMap()
+        val bindings = settled.toMutableMap()
         val unannounced = mutableSetOf<Int>()
         fun runsPlain(call: ToolCall): Boolean {
             val tool = toolsByName[call.name]
@@ -1432,12 +1464,17 @@ internal class LoopAgent<C>(
                 val tool = toolsByName[call.name]?.takeUnless { runsPlain(call) }
                 when {
                     tool == null -> results[index] = executeTool(call, context, emit, visible, operationIdFor(turn.durable.runId, step, index))
-                    tool.approval != null -> when (val probed = approvalCall(turn, tool, call, context, visible, step, index, null, probe = true)) {
-                        is LoopApproval.Waiting -> pending += PendingApproval(
-                            probed.approval.approvalId, call.id, call.name, call.arguments, probed.approval.binding,
-                            probed.approval.expiresAt,
-                        )
-                        LoopApproval.Ready -> Unit
+                    tool.approval != null -> when (
+                        val probed = approvalCall(turn, tool, call, context, visible, step, index, null, bindings[index], settling = true)
+                    ) {
+                        is LoopApproval.Waiting -> {
+                            bindings[index] = probed.approval.binding
+                            pending += PendingApproval(
+                                probed.approval.approvalId, call.id, call.name, call.arguments, probed.approval.binding,
+                                probed.approval.expiresAt,
+                            )
+                        }
+                        is LoopApproval.Ready -> bindings[index] = probed.binding
                         is LoopApproval.Done -> {
                             results[index] = probed.result.withToolCallId(call.id)
                             unannounced += index
@@ -1447,7 +1484,7 @@ internal class LoopAgent<C>(
                 }
             }
             if (pending.isNotEmpty()) {
-                turn.save(checkpoint(results), RunStatus.Waiting)
+                turn.save(checkpoint(results, bindings), RunStatus.Waiting)
                 turn.paused = pending
                 return null
             }
@@ -1464,21 +1501,12 @@ internal class LoopAgent<C>(
             val tool = toolsByName[call.name]
             ordered += when {
                 runsPlain(call) -> executeTool(call, context, emit, visible, operationIdFor(runId, step, index))
-                tool!!.approval != null -> when (val done = approvalCall(turn, tool, call, context, visible, step, index, emit, probe = false)) {
+                tool!!.approval != null -> when (
+                    val done = approvalCall(turn, tool, call, context, visible, step, index, emit, bindings[index], settling = false)
+                ) {
                     is LoopApproval.Done -> done.result.withToolCallId(call.id)
-                    is LoopApproval.Waiting -> {
-                        // Asked again while this step ran, as when its binding changed: pause with what has run so far.
-                        results.putAll(ordered.withIndex().associate { it.index to it.value })
-                        turn.save(checkpoint(results), RunStatus.Waiting)
-                        turn.paused = listOf(
-                            PendingApproval(
-                                done.approval.approvalId, call.id, call.name, call.arguments, done.approval.binding,
-                                done.approval.expiresAt,
-                            ),
-                        )
-                        return null
-                    }
-                    LoopApproval.Ready -> throw IllegalStateException("Only a probe leaves an approval call ready.")
+                    is LoopApproval.Waiting, is LoopApproval.Ready ->
+                        throw IllegalStateException("Once a step's writes run, an approval call neither waits nor stays ready.")
                 }
                 else -> {
                     val calls = ApprovalCalls(approvalLease(timeout)) { _, _ ->
@@ -1502,8 +1530,23 @@ internal class LoopAgent<C>(
     }
 
     /**
-     * One call of a turn to a tool that needs a person, through the approval runtime: its binding names the turn's run,
-     * the call's step and index, the tool, its arguments and what the tool derives from them. A [probe] runs nothing.
+     * The binding an approval of [call], call [index] of model step [step] of run [runId], needs now: the run, the
+     * call's step, the tool, its arguments and what the tool derives from them. Null when the tool's own check refuses
+     * the call, so that no approval is asked for it.
+     */
+    private suspend fun bindingOf(runId: String, tool: Tool, call: ToolCall, context: C, step: Int, index: Int): ApprovalBinding? {
+        val admission = tool.admit(call.arguments, context) as? ToolAdmission.NeedsApproval ?: return null
+        return ApprovalBinding(
+            runId, StepKey(turnStepId(step, index), 0), tool.name, canonicalArgumentsHash(call.arguments),
+            admission.principal, admission.tenant, admission.domainVersion,
+        )
+    }
+
+    /**
+     * One call of a turn to a tool that needs a person, through the approval runtime. While [settling] the step, it
+     * runs nothing: an approval that permits the call leaves it ready, and a binding that differs from the [settled]
+     * one refuses the step. Once the step's writes run, it never asks for an approval: a call without one that permits
+     * it now, its binding changed since it was settled included, gets a refusal as its result.
      */
     private suspend fun approvalCall(
         turn: TurnSession,
@@ -1514,28 +1557,24 @@ internal class LoopAgent<C>(
         step: Int,
         index: Int,
         emit: (suspend (AgentEvent) -> Unit)?,
-        probe: Boolean,
+        settled: ApprovalBinding?,
+        settling: Boolean,
     ): LoopApproval {
         val runId = turn.durable.runId
         val operationId = operationIdFor(runId, step, index)
-        val admission = tool.admit(call.arguments, context) as? ToolAdmission.NeedsApproval
-            // Refused by the tool's own check: the gate answers it, and no approval is asked for.
+        val declared = tool.approval ?: throw IllegalStateException("Only a tool that needs a person makes an approval call.")
+        // Refused by the tool's own check: the gate answers it, and no approval is asked for.
+        val binding = bindingOf(runId, tool, call, context, step, index)
             ?: return LoopApproval.Done(executeTool(call, context, emit, visible, operationId))
-        val declared = admission.approval
-        val stepKey = StepKey(turnStepId(step, index), 0)
-        val binding = ApprovalBinding(
-            runId, stepKey, tool.name, canonicalArgumentsHash(call.arguments), admission.principal, admission.tenant,
-            admission.domainVersion,
-        )
         val calls = ApprovalCalls(declared.lease ?: approvalLease(timeout)) { gatedCall, beforeRun ->
             executeTool(gatedCall, context, emit, visible, operationId, beforeRun = beforeRun)
         }
         return try {
             calls.inLoop(
-                turn.durable, call, stepKey, binding,
+                turn.durable, call, binding.step, binding, settled,
                 { turn.durable.store.now().plusMillis(declared.expiresIn.inWholeMilliseconds) },
                 { approval, by -> declared.accepts(approval, by) },
-                declared.lease, probe, turn.rejections,
+                declared.lease, settling, turn.rejections,
             )
         } catch (e: ExecutionConflictException) {
             if (e.reason != ExecutionConflictReason.ApprovalExpired) throw e

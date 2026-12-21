@@ -85,6 +85,7 @@ class dev.ryvn.kait.store.jdbc.SqliteApprovalResumeTest = approval/guardrail/bud
 class dev.ryvn.kait.store.jdbc.PostgresApprovalResumeTest = approval/guardrail/budget
 class dev.ryvn.kait.TurnApprovalTest = approval/guardrail/budget
 class dev.ryvn.kait.TurnChangedAgentTest = approval/guardrail/budget
+class dev.ryvn.kait.TurnStepBindingsTest = approval/guardrail/budget
 class dev.ryvn.kait.store.jdbc.SqliteTurnResumeTest = approval/guardrail/budget
 class dev.ryvn.kait.store.jdbc.PostgresTurnResumeTest = approval/guardrail/budget
 class dev.ryvn.kait.ktor.CompletionAfterCommitTest = save failure

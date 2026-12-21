@@ -2,11 +2,13 @@
 
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
@@ -24,6 +26,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -61,6 +64,8 @@ internal sealed interface TurnCheckpoint {
         override val rejections: Map<String, Rejection> = emptyMap(),
         /** For each call, [declarationOf] its tool when the step's calls became known; a resume needs the same. */
         val declarations: List<String?> = emptyList(),
+        /** The binding of each call that needs a person, by call index, as settled when the step paused. */
+        val bindings: Map<Int, ApprovalBinding> = emptyMap(),
     ) : TurnCheckpoint
 
     /** A rejection's [message] as [by] gave it; the model reads it only when the approval was denied by [by]. */
@@ -124,6 +129,12 @@ internal sealed interface TurnCheckpoint {
                         "declarations",
                         buildJsonArray { checkpoint.declarations.forEach { add(it?.let(::JsonPrimitive) ?: JsonNull) } },
                     )
+                    put(
+                        "bindings",
+                        buildJsonObject {
+                            for ((index, binding) in checkpoint.bindings.toSortedMap()) put(index.toString(), encodeBinding(binding))
+                        },
+                    )
                 }
             }
         }
@@ -170,11 +181,33 @@ internal sealed interface TurnCheckpoint {
                     },
                     rejections = rejections,
                     declarations = fields["declarations"]?.jsonArray.orEmpty().map { (it as? JsonPrimitive)?.contentOrNull },
+                    bindings = (fields["bindings"] as? JsonObject).orEmpty().entries.associate { (index, value) ->
+                        index.toInt() to decodeBinding(value.jsonObject)
+                    },
                 )
                 else -> throw IllegalArgumentException(
                     "Run '$runId' has turn state of an unknown phase '${text("phase")}', so it was not resumed.",
                 )
             }
+        }
+
+        private fun encodeBinding(binding: ApprovalBinding): JsonObject = buildJsonObject {
+            put("runId", binding.runId)
+            put("stepId", binding.step.id)
+            put("stepVersion", binding.step.version)
+            put("toolName", binding.toolName)
+            put("argumentsHash", binding.argumentsHash)
+            put("principal", binding.principal)
+            put("tenant", binding.tenant)
+            put("domainVersion", binding.domainVersion)
+        }
+
+        private fun decodeBinding(fields: JsonObject): ApprovalBinding {
+            fun text(key: String): String = (fields.getValue(key) as JsonPrimitive).also { require(it.isString) }.content
+            return ApprovalBinding(
+                text("runId"), StepKey(text("stepId"), (fields.getValue("stepVersion") as JsonPrimitive).int),
+                text("toolName"), text("argumentsHash"), text("principal"), text("tenant"), text("domainVersion"),
+            )
         }
 
         fun withRejection(checkpoint: TurnCheckpoint, approvalId: String, rejection: Rejection): TurnCheckpoint {
@@ -185,7 +218,7 @@ internal sealed interface TurnCheckpoint {
                     checkpoint.conversationId, checkpoint.conversationVersion, checkpoint.messages, checkpoint.discarded,
                     checkpoint.historySize, checkpoint.step, checkpoint.reasksUsed, checkpoint.inputTokens,
                     checkpoint.outputTokens, checkpoint.completedToolCalls, checkpoint.calls, checkpoint.visibleTools,
-                    checkpoint.results, rejections, checkpoint.declarations,
+                    checkpoint.results, rejections, checkpoint.declarations, checkpoint.bindings,
                 )
             }
         }

@@ -38,7 +38,12 @@ pre-release: the API may change in any 0.x version.
   is missing or declared otherwise, or with a decision for a tool it
   does not declare with `requireApproval`, throws the new KAIT-E221
   before it records anything, so a paused call never runs as a plain
-  write. See docs/approval-in-the-loop.md.
+  write. The bindings of a step's calls are kept with the paused turn
+  and derived again before any write: one that changed while the turn
+  waited refuses the step (`ApprovalBindingMismatch`), and one that
+  changed after an earlier write of the step refuses that call, so a
+  step never pauses again once a write of it ran. See
+  docs/approval-in-the-loop.md.
 - Experimental approver rules: `ExecutionStore.decideApproval(...,
   approvers)` asks the application's rule, a function of the pending
   approval and the decider's principal, before it decides, and a

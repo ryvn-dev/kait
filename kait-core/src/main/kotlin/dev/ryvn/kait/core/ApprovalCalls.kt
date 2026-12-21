@@ -44,9 +44,12 @@ internal class ApprovalStep(
 /** The approval a call runs under and the execution store's clock, for a tool that admits only with its approval in hand. */
 internal class HeldApproval(val approval: ApprovalRecord, val now: suspend () -> Instant)
 
-/** What an approval call of the agent loop came to: it may run now, it waits for a person, or it is over with [result]. */
+/**
+ * What an approval call of the agent loop came to: an approval of [Ready.binding] permits it now, it waits for a
+ * person, or it is over with [Done.result].
+ */
 internal sealed interface LoopApproval {
-    object Ready : LoopApproval
+    class Ready(val binding: ApprovalBinding) : LoopApproval
     class Waiting(val approval: ApprovalRecord) : LoopApproval
     class Done(val result: ToolResult) : LoopApproval
 }
@@ -94,38 +97,45 @@ internal class ApprovalCalls(
         )
         return when (
             val outcome = settle(
-                state, ToolCall(callId, name, arguments), step, binding, { expiresAt }, approvers, lease,
-                probe = false, expireUsed = false, rejections = emptyMap(),
+                state, ToolCall(callId, name, arguments), step, binding, null, { expiresAt }, approvers, lease,
+                probe = false, mayRequest = true, expireUsed = false, rejections = emptyMap(),
             )
         ) {
             is LoopApproval.Waiting -> ApprovalCall.Waiting(outcome.approval)
             is LoopApproval.Done -> ApprovalCall.Done(outcome.result)
-            LoopApproval.Ready -> throw IllegalStateException("An approval call that is not a probe always runs.")
+            is LoopApproval.Ready -> throw IllegalStateException("An approval call that is not a probe always runs.")
         }
     }
 
     /**
-     * One approval call of the agent loop, for model call [call] in step [step], whose results answer [call]'s id. A
-     * [probe] decides only: an approval that permits the call comes back [LoopApproval.Ready] and nothing runs. An
-     * approval of this binding that expired ends the call Expired instead of asking again, and a rejection's
-     * [rejections] message, by approval id, is what the model reads.
+     * One approval call of the agent loop, for model call [call] in step [step], whose results answer [call]'s id. While
+     * [settling] the step it decides only: an approval that permits the call comes back [LoopApproval.Ready] and nothing
+     * runs, one is requested when there is none to wait for, and a [binding] other than the one [settled] at the pause
+     * refuses the step. Once the step's writes run it never asks: a call without an approval that permits it now, its
+     * binding changed since included, is refused and the refusal recorded. An approval of this binding that expired ends
+     * the call Expired instead of asking again, and a rejection's [rejections] message, by approval id, is what the
+     * model reads.
      */
     suspend fun inLoop(
         state: DurableRunState,
         call: ToolCall,
         step: StepKey,
         binding: ApprovalBinding,
+        settled: ApprovalBinding?,
         expiresAt: suspend () -> Instant,
         approvers: ApproverRule,
         lease: Duration?,
-        probe: Boolean,
+        settling: Boolean,
         rejections: Map<String, TurnCheckpoint.Rejection>,
     ): LoopApproval {
         val stored = state.mutex.withLock { state.loadOrCreate() }
         // A rejection message counts only for the decider who gave it.
         val messages = rejections.filter { (id, rejection) -> stored.approvalRecord(id)?.decidedBy == rejection.by }
             .mapValues { it.value.message }
-        return settle(state, call, step, binding, expiresAt, approvers, lease, probe, expireUsed = true, messages)
+        return settle(
+            state, call, step, binding, settled, expiresAt, approvers, lease,
+            probe = settling, mayRequest = settling, expireUsed = true, rejections = messages,
+        )
     }
 
     /**
@@ -194,10 +204,12 @@ internal class ApprovalCalls(
         call: ToolCall,
         step: StepKey,
         binding: ApprovalBinding,
+        settled: ApprovalBinding?,
         expiresAt: suspend () -> Instant,
         approvers: ApproverRule?,
         lease: Duration?,
         probe: Boolean,
+        mayRequest: Boolean,
         expireUsed: Boolean,
         rejections: Map<String, String>,
     ): LoopApproval {
@@ -212,7 +224,7 @@ internal class ApprovalCalls(
         var started = false
         val result = gated(call) { request ->
             val decided = state.mutex.withLock {
-                decide(state, step, call.id, binding, request, expiresAt, approvers, expireUsed, rejections)
+                decide(state, step, call.id, binding, settled, request, expiresAt, approvers, mayRequest, expireUsed, rejections)
             }
             decision = decided
             when (decided) {
@@ -238,7 +250,7 @@ internal class ApprovalCalls(
         when (val decided = decision) {
             is Decision.Wait -> return LoopApproval.Waiting(decided.approval)
             is Decision.Run -> {
-                if (probe) return LoopApproval.Ready
+                if (probe) return LoopApproval.Ready(binding)
                 // Only a call whose handler was reached used the approval; a middleware answer or a throw before it did not.
                 if (started) state.mutex.withLock { record(state, step, result) }
             }
@@ -252,9 +264,11 @@ internal class ApprovalCalls(
         step: StepKey,
         callId: String,
         binding: ApprovalBinding,
+        settled: ApprovalBinding?,
         request: ToolCallRequest,
         expiresAtOf: suspend () -> Instant,
         approvers: ApproverRule?,
+        mayRequest: Boolean,
         expireUsed: Boolean,
         rejections: Map<String, String>,
     ): Decision {
@@ -265,17 +279,34 @@ internal class ApprovalCalls(
             return Decision.Settled(replayed, replayedWith(replayed.outcome))
         }
         val approval = stored.approvals.lastOrNull { it.binding.step == step }
+        if (settled != null && binding != settled) {
+            if (mayRequest) {
+                throw ExecutionConflictException(
+                    state.runId, ExecutionConflictReason.ApprovalBindingMismatch, step = step, approvalId = approval?.approvalId,
+                )
+            }
+            return refuse(
+                state, stored, step, callId,
+                "Error: tool call denied: KAIT-E126: the approval of this call no longer matches it: its principal, " +
+                    "tenant or domain version changed after an earlier write of this step ran, so it did not run. Ask " +
+                    "for it again if it is still wanted.",
+            )
+        }
         val now = state.store.now()
         return when {
             approval != null && approval.state == ApprovalState.Denied ->
                 deny(state, stored, step, callId, approval, rejections[approval.approvalId])
             approval != null && approval.permits(binding, now) && accepts(approvers, approval) -> Decision.Run(approval)
-            approval != null && approval.state == ApprovalState.Pending && approval.binding == binding &&
-                now.isBefore(approval.expiresAt) -> Decision.Wait(approval)
             expireUsed && approval != null && approval.binding == binding && !now.isBefore(approval.expiresAt) ->
                 throw ExecutionConflictException(
                     state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
                 )
+            !mayRequest -> refuse(
+                state, stored, step, callId,
+                "Error: tool call denied: KAIT-E126: this call has no approval that permits it now, so it did not run.",
+            )
+            approval != null && approval.state == ApprovalState.Pending && approval.binding == binding &&
+                now.isBefore(approval.expiresAt) -> Decision.Wait(approval)
             else -> {
                 val expiresAt = expiresAtOf()
                 if (approval != null && approval.binding == binding && !now.isBefore(approval.expiresAt) &&
@@ -361,6 +392,15 @@ internal class ApprovalCalls(
         withStatus(state, stored, RunStatus.Running)
         val text = "Error: tool call denied: approval '${approval.approvalId}' was denied by ${approval.decidedBy}" +
             (message?.let { ": $it" } ?: "")
+        state.version = state.store.failStep(state.runId, step, outcomeOf(ToolCallOutcome.Rejected, text), state.version)
+        return Decision.Settled(
+            ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
+        )
+    }
+
+    /** Records that the call was refused with [text] without running, so that a resumed turn reads the same refusal. */
+    private suspend fun refuse(state: DurableRunState, stored: StoredRun, step: StepKey, callId: String, text: String): Decision {
+        withStatus(state, stored, RunStatus.Running)
         state.version = state.store.failStep(state.runId, step, outcomeOf(ToolCallOutcome.Rejected, text), state.version)
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
