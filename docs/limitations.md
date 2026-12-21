@@ -153,6 +153,13 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   usage, provider attempts and the counts of the built-in model and
   tool call limits across a pause; other `KaitRun.counter(name)`
   counters start from zero on a resume (`TurnLimitsTest`).
+- A paused turn's run state holds its history, the step's calls and
+  their arguments in plain JSON, and its step records hold result and
+  denial texts; Kait encrypts none of it. The state is dropped when
+  the turn completes or fails for good, but a turn that is never
+  resumed keeps it until the application deletes it, and the approval
+  and step records always stay (`TurnDataTest`). Content parts of your
+  own types come back as `UnknownContentPart` after a pause.
 - A recorded approval result is returned only under its own binding,
   but a recorded denial is returned to every call of the step,
   whatever its principal, tenant or arguments: the denial's text names

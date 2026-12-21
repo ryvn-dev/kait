@@ -203,6 +203,48 @@ lease. The run is `Waiting` while paused and `Finished` once the answer
 was returned and the conversation saved. The conversation is saved
 only when the turn completes, as `invoke` saves it.
 
+### Data at rest
+
+While a turn is paused, its run's state holds the turn's history (the
+user's message included), the step's calls with their arguments, the
+results the step already has and the owner, as plain JSON in the
+execution store. The step records hold each write's result text, or
+its failure or denial text, which names who denied it and carries the
+rejection's message; the approval records hold each binding, with the
+arguments as a hash, and who decided. Kait encrypts none of it.
+
+When the turn completes or fails for good, its run is marked
+`Finished` and its state is replaced by `kaitTurn`, `phase` and the
+owner only, after `afterAgent` returned. Failing for good is any
+failure but a cancellation or timeout, `ExecutionConflictException`
+(KAIT-E126), an unknown write outcome (KAIT-E123) or a conversation
+that moved on (KAIT-E124): after those the run keeps its state, for a
+resume, a reconciler or the application. The approval and step records
+always stay, as the run's record of what was decided and done.
+
+A turn that is never resumed stays as it is until the application
+deletes it; `ExecutionStore` has no delete. To drop an abandoned turn's
+history and arguments, mark it finished with an empty state; a later
+`resume` then gets `RunNotFound`:
+
+<!-- illustrative: store calls an application runs for a turn it abandons -->
+```kotlin
+val run = store.loadRun(runId)?.run
+if (run != null && run.status != RunStatus.Finished) {
+    store.saveRun(runId, RunStatus.Finished, JsonObject(emptyMap()), run.version)
+}
+```
+
+With a `JdbcExecutionStore`, delete the run's rows instead, in one
+transaction: `DELETE FROM kait_approvals WHERE run_id = ?`, then the
+same for `kait_steps` and `kait_runs` (`kait_` is the default table
+prefix).
+
+Content parts of your own `ContentPart` types do not survive a pause:
+the history is stored as JSON, and a resumed turn reads such a part
+back as `UnknownContentPart` with its type and payload; only text
+parts come back as they were.
+
 Resuming a run no turn started throws KAIT-E137; a turn whose state
 this version cannot read, because it is damaged or was written in
 another format, throws KAIT-E138 and cannot be resumed; a decision for

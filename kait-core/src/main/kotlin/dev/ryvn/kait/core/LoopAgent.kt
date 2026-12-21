@@ -1042,13 +1042,16 @@ internal class LoopAgent<C>(
             else -> RunEnd.Failed(failure)
         }
         var afterFailure = afterAgentHooks(end, context, ::snapshot, ::adopt)
-        // A turn that completed is finished after its afterAgent hooks, as `Completed` is sent after them.
-        if (session != null && failure == null && commitFailure == null && afterFailure == null) {
+        // A turn that completed or failed for good is finished after its afterAgent hooks, as `Completed` is sent
+        // after them, and its history and arguments leave the run's state; one that can still be resumed or
+        // reconciled keeps them.
+        val ended = failure ?: commitFailure ?: afterFailure
+        if (session != null && (ended == null || endsTurn(ended))) {
             try {
                 session.finish()
             } catch (e: Throwable) {
                 if (isFatal(e)) throw e
-                afterFailure = e
+                if (ended != null) ended.addSuppressed(e) else afterFailure = e
             }
         }
 
@@ -1093,6 +1096,16 @@ internal class LoopAgent<C>(
             .withProviderAttempts(run?.providerAttemptCount() ?: 0)
         return finalResult
     }
+
+    /**
+     * True when a turn that failed with [error] is over for good. Not for a cancellation or timeout, a refused store
+     * change (KAIT-E126, such as a step another process runs or one whose outcome is unknown), a write whose outcome is
+     * unknown (KAIT-E123) or a conversation that moved on (KAIT-E124): the run keeps its state for a resume, a
+     * reconciler or the application.
+     */
+    private fun endsTurn(error: Throwable): Boolean =
+        error !is CancellationException && error !is KaitTimeoutException && error !is ExecutionConflictException &&
+            error !is UnknownToolOutcomeException && error !is ConversationVersionConflictException
 
     /**
      * Runs every afterAgent hook in reverse registration order, under NonCancellable and bounded by cleanupTimeout, as

@@ -524,8 +524,14 @@ unchanged and rows written by 0.1.0-alpha.1 stay readable
 State, intent, result and error are opaque `JsonElement`s. Each row
 stores them in an envelope, `{"format":1,...}`, and a row in another
 format fails with an error that names the format; it is never
-guessed. No public Kait class is serialized, so upgrading Kait never
-changes stored rows. Version your own payloads inside them.
+guessed. The store itself serializes no public Kait class: it keeps
+the payloads it is given. The turns of the experimental `start` and
+`resume` do put Kait's `Message` and `ToolCall` JSON into a paused
+run's state, as turn format 2; a Kait version that cannot read a
+paused turn's state refuses it with KAIT-E138 instead of guessing, so
+finish paused turns before an upgrade that changes the format (see
+[approval in the loop](approval-in-the-loop.md)). Version your own
+payloads inside them.
 
 ### Cancellation
 

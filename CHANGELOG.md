@@ -71,7 +71,10 @@ pre-release: the API may change in any 0.x version.
   for turn state that cannot be read (damaged or of another format;
   this release's turns write format 2), KAIT-E139 for a decision for
   an approval the run does not have; a `requireApproval` `expiresIn`
-  or `lease` that is not positive and finite is KAIT-E216.
+  or `lease` that is not positive and finite is KAIT-E216. A turn that
+  completes or fails for good drops its history and arguments from
+  the run's state; a paused or abandoned one keeps them in plain JSON
+  until the application deletes it.
   See docs/approval-in-the-loop.md.
 - Experimental approver rules: `ExecutionStore.decideApproval(...,
   approvers)` asks the application's rule, a function of the pending
