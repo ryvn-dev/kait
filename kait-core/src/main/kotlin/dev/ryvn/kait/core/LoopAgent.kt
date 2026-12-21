@@ -1408,9 +1408,10 @@ internal class LoopAgent<C>(
             recorded != null && recorded.decidedBy == decision.decidedBy &&
                 recorded.state == if (decision.approved) ApprovalState.Approved else ApprovalState.Denied
         val rules = decisions.map { decision ->
-            val approval = store.loadApproval(runId, decision.approvalId) ?: throw IllegalArgumentException(
-                "Run '$runId' has no approval '${decision.approvalId}', so no decision was recorded. Decide the " +
-                    "approvals listed in Turn.AwaitingApproval.approvals of this run.",
+            val approval = store.loadApproval(runId, decision.approvalId) ?: throw KaitConfigurationException(
+                "KAIT-E139",
+                "Run '$runId' has no approval '${decision.approvalId}', so none of the decisions passed was recorded and " +
+                    "nothing ran. Decide the approvals listed in Turn.AwaitingApproval.approvals of this run.",
             )
             val declared = toolsByName[approval.binding.toolName]?.approval ?: throw changedSetup(
                 runId,
@@ -1545,7 +1546,7 @@ internal class LoopAgent<C>(
         turn.paused?.let { awaitingApproval(turn.durable.runId, it) } ?: completedTurn(result)
 
     private fun noTurnStore(call: String): KaitConfigurationException = KaitConfigurationException(
-        "KAIT-E210",
+        "KAIT-E220",
         "$call needs an execution store to keep a turn that pauses for a person, but this agent has none, so nothing " +
             "ran. Set executionStore = InMemoryExecutionStore() in createAgent { } for one process, or a " +
             "JdbcExecutionStore to resume in another.",

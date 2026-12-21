@@ -68,7 +68,11 @@ the process that started the call may run it; without it the agent's
 run timeout plus 30 seconds, or 10 minutes and 30 seconds.
 
 Building an agent with such a tool and no `executionStore` throws
-KAIT-E216.
+KAIT-E216, and so does an `expiresIn` or `lease` that is not positive
+and finite (`Duration.INFINITE` included): an approval always expires
+and a lease always ends. `start`, `resume`, `streamTurn` and
+`streamResume` of an agent without an execution store throw
+KAIT-E220.
 
 ## Who a turn belongs to
 
@@ -198,6 +202,12 @@ the approval id for a call that needed one, the owner process and the
 lease. The run is `Waiting` while paused and `Finished` once the answer
 was returned and the conversation saved. The conversation is saved
 only when the turn completes, as `invoke` saves it.
+
+Resuming a run no turn started throws KAIT-E137; a turn whose state
+this version cannot read, because it is damaged or was written in
+another format, throws KAIT-E138 and cannot be resumed; a decision for
+an approval the run does not have throws KAIT-E139 and none of the
+call's decisions is recorded. None of them runs anything.
 
 ## What is enforced where
 

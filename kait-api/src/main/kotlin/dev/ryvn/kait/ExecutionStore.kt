@@ -651,9 +651,10 @@ private fun conflictMessage(
             "Approval '$approvalId' of run '$runId' may not be decided by this decider: the application's approver " +
                 "rule refused them, and the approval stays pending. Ask an approver the rule accepts to decide it."
         ExecutionConflictReason.ApprovalBindingMismatch ->
-            "$stepName was recorded for a call approved under approval '$approvalId', whose binding (principal, " +
-                "tenant, domain version or arguments) is not this call's; its record was not returned and the tool did " +
-                "not run. A step id and version are one approved call: use a new step id, version or run id for this one."
+            "$stepName belongs to a call approved, or paused for approval, under approval '$approvalId', whose " +
+                "binding (principal, tenant, domain version or arguments) is not this call's now; no record was returned, " +
+                "nothing was recorded and the tool did not run. A step id and version are one approved call: use a new " +
+                "step id, version or run id for this one, or start the turn again on current data."
         ExecutionConflictReason.StepRunning ->
             "$stepName was started by another process whose lease on it has not ended, so its call may still be " +
                 "running there; it was not started again and nothing was written. Resume the run after the lease in " +

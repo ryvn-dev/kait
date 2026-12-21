@@ -65,7 +65,13 @@ pre-release: the API may change in any 0.x version.
   once when the turn starts and `afterAgent` once when it completes or
   fails, and the turn is marked finished after `afterAgent` returned.
   Steps, usage, provider attempts and the built-in model and tool call
-  limits count the whole turn across a pause.
+  limits count the whole turn across a pause. New codes: KAIT-E220
+  for a turn call of an agent without an execution store (it was
+  KAIT-E210), KAIT-E137 for resuming a run no turn started, KAIT-E138
+  for turn state that cannot be read (damaged or of another format;
+  this release's turns write format 2), KAIT-E139 for a decision for
+  an approval the run does not have; a `requireApproval` `expiresIn`
+  or `lease` that is not positive and finite is KAIT-E216.
   See docs/approval-in-the-loop.md.
 - Experimental approver rules: `ExecutionStore.decideApproval(...,
   approvers)` asks the application's rule, a function of the pending

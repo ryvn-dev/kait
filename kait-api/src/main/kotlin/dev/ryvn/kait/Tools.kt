@@ -223,11 +223,11 @@ public class ToolApproval<Input, C> internal constructor(
     /** True when the tool's approver rule accepts [decidedBy] as the one who decides [approval]. */
     public suspend fun accepts(approval: ApprovalRecord, decidedBy: String): Boolean = approvers(approval, decidedBy)
 
-    /** Returns a copy with [expiresIn] replaced; it must be positive. */
+    /** Returns a copy with [expiresIn] replaced; it must be positive and finite (KAIT-E216 otherwise). */
     public fun withExpiresIn(expiresIn: Duration): ToolApproval<Input, C> =
         ToolApproval(positiveExpiry(expiresIn), lease, principalOf, tenantOf, domainVersionOf, approvers)
 
-    /** Returns a copy with [lease] replaced; it must be positive or null. */
+    /** Returns a copy with [lease] replaced; it must be positive and finite, or null (KAIT-E216 otherwise). */
     public fun withLease(lease: Duration?): ToolApproval<Input, C> =
         ToolApproval(expiresIn, positiveLease(lease), principalOf, tenantOf, domainVersionOf, approvers)
 
@@ -235,16 +235,22 @@ public class ToolApproval<Input, C> internal constructor(
 }
 
 internal fun positiveExpiry(expiresIn: Duration): Duration = expiresIn.also {
-    require(it.isPositive()) {
-        "requireApproval got expiresIn $it, which is not positive, so the tool was not declared. Pass how long a " +
-            "person may take to decide and the decision stays valid, such as 30.minutes."
+    if (!it.isPositive() || it.isInfinite()) {
+        throw KaitConfigurationException(
+            "KAIT-E216",
+            "requireApproval got expiresIn $it, which is not a positive, finite time, so the tool was not declared. " +
+                "Pass how long a person may take to decide and the decision stays valid, such as 30.minutes.",
+        )
     }
 }
 
 internal fun positiveLease(lease: Duration?): Duration? = lease.also {
-    require(it == null || it.isPositive()) {
-        "requireApproval got lease $it, which is not positive, so the tool was not declared. Pass a lease longer " +
-            "than the tool can run, or none to take the agent's run timeout plus a margin."
+    if (it != null && (!it.isPositive() || it.isInfinite())) {
+        throw KaitConfigurationException(
+            "KAIT-E216",
+            "requireApproval got lease $it, which is not a positive, finite time, so the tool was not declared. Pass " +
+                "a lease longer than the tool can run, or none to take the agent's run timeout plus a margin.",
+        )
     }
 }
 
@@ -581,8 +587,8 @@ public class ToolsBuilder<C> public constructor() {
      * decide: it gets the pending approval, its binding included, and the decider's principal, and is asked when a
      * decision is recorded through `resume` and again where the tool's handler is called. A requested approval can be
      * decided and used for [expiresIn] from the execution store's time at the request. [lease] bounds how long the
-     * process that started the call may run it (null: the agent's run timeout plus 30 seconds). A non-positive
-     * [expiresIn] or [lease] throws IllegalArgumentException.
+     * process that started the call may run it (null: the agent's run timeout plus 30 seconds). An [expiresIn] or
+     * [lease] that is not positive, or is infinite, throws KaitConfigurationException (KAIT-E216).
      */
     @ExperimentalKaitApi
     public fun <Input> requireApproval(

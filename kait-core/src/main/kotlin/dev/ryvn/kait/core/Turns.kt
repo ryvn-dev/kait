@@ -26,19 +26,19 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 
 /**
- * What a turn keeps in its run's state between calls of start and resume, as format 1 of the run snapshot's opaque
+ * What a turn keeps in its run's state between calls of start and resume, as format 2 of the run snapshot's opaque
  * JSON: [Started] before the first model step that calls a tool, [Tools] from the moment a step's tool calls are known
  * until the next one, with the step's history, calls and the results of the calls that already have one.
  */
@@ -81,7 +81,7 @@ internal sealed interface TurnCheckpoint {
     class Rejection(val by: String, val message: String)
 
     companion object {
-        private const val FORMAT = 1
+        private const val FORMAT = 2
         private val messageList = ListSerializer(Message.serializer())
         private val toolCallList = ListSerializer(ToolCall.serializer())
 
@@ -144,52 +144,92 @@ internal sealed interface TurnCheckpoint {
             }
         }
 
-        /** The checkpoint in [state]; an IllegalArgumentException naming [runId] for state no turn wrote. */
+        /**
+         * The checkpoint in [state]: KAIT-E137 for state no turn wrote, KAIT-E138 for a turn's state this version cannot
+         * read, damaged or of another format; never another exception.
+         */
         fun decode(runId: String, state: JsonElement): TurnCheckpoint {
             val fields = state as? JsonObject
-            require(fields != null && (fields["kaitTurn"] as? JsonPrimitive)?.intOrNull == FORMAT) {
-                "Run '$runId' was not started with agent.start, so it cannot be resumed as a turn: its state is not a " +
-                    "turn's. Resume a run id that start returned, or use runScope for runs written by your own code."
+            if (fields == null || "kaitTurn" !in fields) {
+                throw KaitConfigurationException(
+                    "KAIT-E137",
+                    "Run '$runId' was not started as a turn (by start or streamTurn), so it cannot be resumed as one; " +
+                        "nothing was recorded and no tool ran. Resume a run id that start returned, or continue a run " +
+                        "your own code wrote with runScope.",
+                )
             }
-            fun text(key: String): String? = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            fun int(key: String): Int = (fields[key] as? JsonPrimitive)?.intOrNull ?: 0
-            fun long(key: String): Long = (fields[key] as? JsonPrimitive)?.longOrNull ?: 0L
+            if ((fields["kaitTurn"] as? JsonPrimitive)?.intOrNull != FORMAT) {
+                throw unreadable(runId, "it is in turn format ${fields["kaitTurn"]}, and this version reads format $FORMAT")
+            }
+            return try {
+                strictDecode(fields)
+            } catch (e: RuntimeException) {
+                throw unreadable(runId, e.message ?: e::class.simpleName ?: "it is damaged", e)
+            }
+        }
+
+        private fun unreadable(runId: String, why: String, cause: Throwable? = null): KaitConfigurationException =
+            KaitConfigurationException(
+                "KAIT-E138",
+                "Run '$runId' has turn state this version cannot read ($why), so nothing was recorded and no tool ran; " +
+                    "the state is damaged or was written by another version of Kait, and the run cannot be resumed. Read " +
+                    "its approvals and steps with loadRun to see what happened, then save it as finished and start the " +
+                    "work again under a new run id.",
+                cause,
+            )
+
+        /** Decodes [fields] of this format, throwing on any field that is missing, of the wrong type or out of range. */
+        private fun strictDecode(fields: JsonObject): TurnCheckpoint {
+            fun text(key: String): String? = when (val value = fields[key]) {
+                null, JsonNull -> null
+                is JsonPrimitive -> value.takeIf { it.isString }?.content ?: throw IllegalArgumentException("$key is not text")
+                else -> throw IllegalArgumentException("$key is not text")
+            }
+            fun int(key: String): Int = fields.getValue(key).jsonPrimitive.int.also { require(it >= 0) { "$key is negative" } }
+            fun long(key: String): Long = fields.getValue(key).jsonPrimitive.long
             return when (text("phase")) {
-                "started" -> Started(text("message") ?: "", text("conversationId"))
-                "tools" -> Tools(
-                    conversationId = text("conversationId"),
-                    conversationMode = text("conversationMode"),
-                    conversationVersion = (fields["conversationVersion"] as? JsonPrimitive)?.longOrNull,
-                    messages = Json.decodeFromJsonElement(messageList, fields.getValue("messages")),
-                    discarded = fields["discarded"]?.jsonArray.orEmpty().map { (it as JsonPrimitive).intOrNull ?: -1 },
-                    historySize = int("historySize"),
-                    step = int("step"),
-                    reasksUsed = int("reasksUsed"),
-                    inputTokens = long("inputTokens"),
-                    outputTokens = long("outputTokens"),
-                    completedToolCalls = fields["completedToolCalls"]?.jsonArray.orEmpty().map { (it as JsonPrimitive).content },
-                    calls = Json.decodeFromJsonElement(toolCallList, fields.getValue("calls")),
-                    visibleTools = (fields["visibleTools"] as? JsonArray)?.map { (it as JsonPrimitive).content }?.toSet(),
-                    results = (fields["results"] as? JsonObject).orEmpty().entries.associate { (index, value) ->
-                        val result = value.jsonObject
-                        val isError = (result["isError"] as? JsonPrimitive)?.booleanOrNull ?: true
-                        val outcome = (result["outcome"] as? JsonPrimitive)?.contentOrNull
-                            ?.let { name -> ToolCallOutcome.entries.firstOrNull { it.name == name } }
-                        index.toInt() to ToolResult("", (result["text"] as? JsonPrimitive)?.contentOrNull ?: "", isError)
-                            .let { if (outcome != null) it.withOutcome(outcome) else it }
-                    },
-                    declarations = fields["declarations"]?.jsonArray.orEmpty().map { (it as? JsonPrimitive)?.contentOrNull },
-                    bindings = (fields["bindings"] as? JsonObject).orEmpty().entries.associate { (index, value) ->
-                        index.toInt() to decodeBinding(value.jsonObject)
-                    },
-                    providerAttempts = int("providerAttempts"),
-                    limitCounts = (fields["limitCounts"] as? JsonObject).orEmpty().mapValues { (_, value) ->
-                        (value as JsonPrimitive).int
-                    },
-                )
-                else -> throw IllegalArgumentException(
-                    "Run '$runId' has turn state of an unknown phase '${text("phase")}', so it was not resumed.",
-                )
+                "started" -> Started(text("message") ?: throw IllegalArgumentException("message is missing"), text("conversationId"))
+                "tools" -> {
+                    val calls = Json.decodeFromJsonElement(toolCallList, fields.getValue("calls"))
+                    fun index(key: String): Int = key.toInt().also { require(it in calls.indices) { "call $key is not one of the step's" } }
+                    val messages = Json.decodeFromJsonElement(messageList, fields.getValue("messages"))
+                    val declarations = fields.getValue("declarations").jsonArray.map { value ->
+                        if (value is JsonNull) null else value.jsonPrimitive.also { require(it.isString) }.content
+                    }
+                    require(declarations.size == calls.size) { "declarations do not match the calls" }
+                    Tools(
+                        conversationId = text("conversationId"),
+                        conversationMode = text("conversationMode"),
+                        conversationVersion = fields["conversationVersion"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.long,
+                        messages = messages,
+                        discarded = fields.getValue("discarded").jsonArray.map { value ->
+                            value.jsonPrimitive.int.also { require(it in messages.indices) { "discarded message $it is not in the history" } }
+                        },
+                        historySize = int("historySize").also { require(it <= messages.size) { "historySize is past the history" } },
+                        step = int("step"),
+                        reasksUsed = int("reasksUsed"),
+                        inputTokens = long("inputTokens"),
+                        outputTokens = long("outputTokens"),
+                        completedToolCalls = fields.getValue("completedToolCalls").jsonArray.map { it.jsonPrimitive.content },
+                        calls = calls,
+                        visibleTools = fields["visibleTools"]?.takeUnless { it is JsonNull }?.jsonArray?.map { it.jsonPrimitive.content }?.toSet(),
+                        results = fields.getValue("results").jsonObject.entries.associate { (key, value) ->
+                            val result = value.jsonObject
+                            val outcome = ToolCallOutcome.valueOf(result.getValue("outcome").jsonPrimitive.content)
+                            index(key) to ToolResult("", result.getValue("text").jsonPrimitive.content, result.getValue("isError").jsonPrimitive.boolean)
+                                .withOutcome(outcome)
+                        },
+                        declarations = declarations,
+                        bindings = fields.getValue("bindings").jsonObject.entries.associate { (key, value) ->
+                            index(key) to decodeBinding(value.jsonObject)
+                        },
+                        providerAttempts = int("providerAttempts"),
+                        limitCounts = fields.getValue("limitCounts").jsonObject.mapValues { (_, value) ->
+                            value.jsonPrimitive.int.also { require(it >= 0) { "a limit count is negative" } }
+                        },
+                    )
+                }
+                else -> throw IllegalArgumentException("its phase is '${text("phase")}'")
             }
         }
 
@@ -200,11 +240,11 @@ internal sealed interface TurnCheckpoint {
             put("phase", "finished")
         }
 
-        /** The owner a turn's [state] was started for; null when it has none or is no turn's state. */
+        /** The owner a turn's [state] was started for; null when it names none Kait can read, or is no turn's state. */
         fun ownerOf(state: JsonElement): TurnOwner? {
             val owner = ((state as? JsonObject)?.get("owner") as? JsonObject) ?: return null
-            val principal = (owner["principal"] as? JsonPrimitive)?.contentOrNull ?: return null
-            val tenant = (owner["tenant"] as? JsonPrimitive)?.contentOrNull ?: return null
+            val principal = (owner["principal"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+            val tenant = (owner["tenant"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
             return if (principal.isBlank() || tenant.isBlank()) null else TurnOwner(principal, tenant)
         }
 
@@ -223,9 +263,9 @@ internal sealed interface TurnCheckpoint {
         }
 
         private fun decodeBinding(fields: JsonObject): ApprovalBinding {
-            fun text(key: String): String = (fields.getValue(key) as JsonPrimitive).also { require(it.isString) }.content
+            fun text(key: String): String = fields.getValue(key).jsonPrimitive.also { require(it.isString) { "$key is not text" } }.content
             return ApprovalBinding(
-                text("runId"), StepKey(text("stepId"), (fields.getValue("stepVersion") as JsonPrimitive).int),
+                text("runId"), StepKey(text("stepId"), fields.getValue("stepVersion").jsonPrimitive.int),
                 text("toolName"), text("argumentsHash"), text("principal"), text("tenant"), text("domainVersion"),
             )
         }
