@@ -42,6 +42,8 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun each change returns a greater version that load reports ()V
 	public final fun expected version that the run never reached conflicts and creates nothing ()V
 	public final fun invalid versions limits and ids are rejected without touching the store ()V
+	public final fun listing approvals narrows by run, tenant, principal and expiry, each filter given ()V
+	public final fun listing approvals pages through unfinished runs by expiry, in every state, an expired one read as expired ()V
 	public final fun listing resumable runs pages through running and waiting runs only ()V
 	public final fun load of an unknown run returns null ()V
 	protected fun openSameStorage (Ljava/time/Clock;)Ldev/ryvn/kait/ExecutionStore;

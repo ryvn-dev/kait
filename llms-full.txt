@@ -480,7 +480,13 @@ as the tool's input (else KAIT-E140, nothing recorded) and keep the
 call's principal, tenant and domain version; the approval keeps the
 model's arguments for audit, permits only the changed ones, and the
 call runs with them, keyed by them, its result prefixed by a note that
-the approver changed them. To decide in one request
+the approver changed them. ExecutionStore.listApprovals(limit, after,
+runId, tenant, principal, expiresBefore) lists approvals of unfinished
+runs by expiry, in every state (pending past expiry reads Expired);
+store.finishExpiredTurns(grace, limit) (kait-core) finishes waiting
+turns whose approvals all expired more than grace ago, once each, and
+later resume/decide get RunFinished; Kait runs no thread, the
+application calls it from its scheduler. To decide in one request
 and resume in another, agent.pendingApprovals(runId, owner) lists the
 approvals still waiting (with arguments; reads only) and
 agent.decide(runId, owner, decisions) records decisions without

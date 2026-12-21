@@ -669,6 +669,60 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `listing approvals pages through unfinished runs by expiry, in every state, an expired one read as expired`(): Unit = runBlocking {
+        val at = clock.instant()
+        fun minutes(count: Long): Instant = at.plus(Duration.ofMinutes(count))
+        fun bound(run: String, principal: String = "alice", tenant: String = "acme") =
+            binding.withRunId(run).withPrincipal(principal).withTenant(tenant)
+        var r1 = store.saveRun("r1", RunStatus.Waiting, state("r1"), RunSnapshot.NO_VERSION)
+        r1 = store.requestApproval("r1", "ap-b", bound("r1"), minutes(30), r1)
+        r1 = store.requestApproval("r1", "ap-a", bound("r1", principal = "bob"), minutes(10), r1)
+        var r2 = store.saveRun("r2", RunStatus.Running, state("r2"), RunSnapshot.NO_VERSION)
+        r2 = store.requestApproval("r2", "ap-c", bound("r2", tenant = "globex"), minutes(10), r2)
+        r2 = store.requestApproval("r2", "ap-d", bound("r2"), minutes(5), r2)
+        var r3 = store.saveRun("r3", RunStatus.Waiting, state("r3"), RunSnapshot.NO_VERSION)
+        r3 = store.requestApproval("r3", "ap-e", bound("r3"), minutes(1), r3)
+        store.saveRun("r3", RunStatus.Finished, state("r3 done"), r3)
+        store.decideApproval("r1", "ap-a", approved = false, decidedBy = "carol")
+        clock.advance(Duration.ofMinutes(6))
+
+        val first = store.listApprovals(limit = 2)
+        val rest = second.listApprovals(limit = 10, after = first.last())
+
+        assertEquals(listOf("ap-d", "ap-a"), first.map { it.approvalId })
+        assertEquals(listOf("ap-c", "ap-b"), rest.map { it.approvalId })
+        assertEquals(ApprovalState.Expired, first[0].state)
+        assertEquals(store.loadApproval("r2", "ap-d"), first[0])
+        assertEquals(ApprovalState.Denied, first[1].state)
+        assertEquals("carol", first[1].decidedBy)
+        assertEquals(listOf(ApprovalState.Pending, ApprovalState.Pending), rest.map { it.state })
+        assertEquals(emptyList<ApprovalRecord>(), store.listApprovals(limit = 10, after = rest.last()))
+    }
+
+    @Test
+    public fun `listing approvals narrows by run, tenant, principal and expiry, each filter given`(): Unit = runBlocking {
+        val at = clock.instant()
+        fun minutes(count: Long): Instant = at.plus(Duration.ofMinutes(count))
+        fun bound(run: String, principal: String = "alice", tenant: String = "acme") =
+            binding.withRunId(run).withPrincipal(principal).withTenant(tenant)
+        var r1 = store.saveRun("r1", RunStatus.Waiting, state("r1"), RunSnapshot.NO_VERSION)
+        r1 = store.requestApproval("r1", "ap-1", bound("r1"), minutes(10), r1)
+        store.requestApproval("r1", "ap-2", bound("r1", principal = "bob"), minutes(20), r1)
+        val r2 = store.saveRun("r2", RunStatus.Waiting, state("r2"), RunSnapshot.NO_VERSION)
+        store.requestApproval("r2", "ap-3", bound("r2", tenant = "globex"), minutes(30), r2)
+
+        fun ids(records: List<ApprovalRecord>): List<String> = records.map { it.approvalId }
+        assertEquals(listOf("ap-1", "ap-2"), ids(store.listApprovals(limit = 10, runId = "r1")))
+        assertEquals(listOf("ap-3"), ids(store.listApprovals(limit = 10, tenant = "globex")))
+        assertEquals(listOf("ap-2"), ids(store.listApprovals(limit = 10, principal = "bob")))
+        assertEquals(listOf("ap-1", "ap-2"), ids(store.listApprovals(limit = 10, expiresBefore = minutes(25))))
+        assertEquals(listOf("ap-1"), ids(store.listApprovals(limit = 10, tenant = "acme", principal = "alice", expiresBefore = minutes(15))))
+        assertEquals(emptyList<String>(), ids(store.listApprovals(limit = 10, runId = "r2", tenant = "acme")))
+        assertEquals(emptyList<String>(), ids(store.listApprovals(limit = 10, runId = "missing")))
+        rejects { store.listApprovals(limit = 0) }
+    }
+
+    @Test
     public fun `listing resumable runs pages through running and waiting runs only`(): Unit = runBlocking {
         val r1 = store.saveRun("r1", RunStatus.Running, state("r1"), RunSnapshot.NO_VERSION)
         val r2 = store.saveRun("r2", RunStatus.Waiting, state("r2"), RunSnapshot.NO_VERSION)

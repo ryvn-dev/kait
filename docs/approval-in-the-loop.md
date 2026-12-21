@@ -285,6 +285,51 @@ id and one of its approval ids; a missing run, a missing approval and
 a decider the rule refuses are the same `RunNotFound`, and nothing is
 recorded.
 
+## Expired and abandoned approvals
+
+A turn waits for a person until someone resumes it. To find what
+waits, `ExecutionStore.listApprovals(limit, after, runId, tenant,
+principal, expiresBefore)` lists the approvals of runs that are not
+finished, in every state, ordered by expiry, run id and approval id,
+a page at a time (pass the last record as `after`). Each filter given
+narrows the list: one run's approvals, those whose binding names a
+tenant or a principal (the principal and tenant the tool's
+`requireApproval` derived), and those that expire before an instant.
+A pending approval past its expiry reads as `Expired` on the store's
+time, as `loadApproval` reads it. The JDBC store answers from an index
+on the expiry; a store that does not override it reads every run
+`listResumableRuns` lists.
+
+An expired approval never lets its call run, and neither does one
+whose turn nobody resumed before it expired. Such a turn still holds
+its history, calls and arguments, and a later `resume` would end those
+calls as expired and ask the model again. To end the turns nobody will
+come back to, as other runtimes time out a task nobody completes, call
+`store.finishExpiredTurns(grace, limit)` from kait-core:
+
+- It finishes each turn that waits (no `resume` holds it), none of
+  whose calls has a start without an outcome, and every approval of
+  which expired more than `grace` before the store's time, decided or
+  not. A turn with one approval still live, or one inside the grace,
+  is left.
+- Each is saved finished in one compare-and-set at the version it
+  read, with its history, calls and arguments dropped as a completed
+  turn's are; a turn that a resume changed meanwhile is left for a
+  later call. It returns the run ids it finished, at most `limit`.
+- A later `resume`, `decide`, `pendingApprovals` or decision on such a
+  turn gets `ExecutionConflictException` with reason `RunFinished`
+  (409 `run_finished` on the `kaitTurns` routes), as for any finished
+  turn. `listApprovals` no longer lists its approvals; `loadRun` still
+  reads them, so an audit sees what expired.
+- Kait starts no thread or timer for it: call it from the
+  application's scheduler, as often as it needs, from one process or
+  several; each turn is finished once. Choose `grace` as how long a
+  person may still come back to an expired turn and resume it.
+- It never finishes a run that is not a turn, such as one
+  `callAfterApproval` waits in, a turn being resumed, or one with a
+  started call whose outcome is unknown: reconcile that one first
+  ([durable steps](durable-steps.md)).
+
 ## Over HTTP with kait-ktor
 
 The experimental `kaitTurns(agent, context = { call -> ... }, path =
@@ -439,6 +484,7 @@ call's decisions is recorded. None of them runs anything.
 | The approver rule | at `decideApproval` (through `resume`, `decide` or `decideAsApprover`), as the only check of `pendingApprovalsFor` and `decideAsApprover`, and again where the handler is called |
 | No decision across tenants on the `kaitTurns` routes: a decider of another tenant gets the 404 of a missing reference | the approver routes, from the tenant in the reference's run id, before the agent or the rule is asked; the owner's routes, by the tenant in the run id |
 | Expiry | on the execution store's time, at the decision and where the handler is called |
+| A turn finished by `finishExpiredTurns` had no approval that could still let a call run, no resume holding it and no call with an unknown outcome | `finishExpiredTurns`, from `listApprovals` and `loadRun`, then one compare-and-set on the run's version |
 | A recorded result is returned only under a matching binding | where a call's step record is read |
 | A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after | where a call's step record is read; never retried automatically |
 | A handler runs only until its lease ends, on the store's time read when the call starts; then it is cancelled, and a handler still running at the lease end ends the call unknown whatever it returns or throws | the innermost tool handler, around the handler and its retries; not a thread that blocks without suspending, nor what the tool's remote side does after cancellation |
@@ -494,4 +540,6 @@ finished in the execution store after `afterAgent` returned, as
   and tested for a turn paused for a person, and after a rate limit
   or a run timeout (`TurnRoutesRetryableTest`).
 - There is no structured-output form of `start`.
+- Kait runs no background work: expired turns stay until the
+  application calls `finishExpiredTurns`.
 - More in [limitations](limitations.md).

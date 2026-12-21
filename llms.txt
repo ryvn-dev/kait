@@ -311,7 +311,9 @@ that pause for a person: `POST /turns/{runId}` (+ `/stream`), `GET
 /turns/{runId}/approvals`, `POST /turns/{runId}/decisions` (`{"approvalId",
 "decision":"approve"|"reject","message"}`, plus `"arguments":{...}` to
 approve changed arguments of a tool declared `editable`, 422
-`arguments_rejected` when it is not or they do not decode), `POST /turns/{runId}/resume`
+`arguments_rejected` when it is not or they do not decode; a turn
+`store.finishExpiredTurns(grace)` finished after its approvals expired
+is 409 `run_finished`), `POST /turns/{runId}/resume`
 (+ `/stream`) for the owner; `GET /approvals/{approvalRef}` and `POST
 /approvals/{approvalRef}/decisions` for an approver, addressed by the
 `approvalRef` each pending approval carries: a decider of another

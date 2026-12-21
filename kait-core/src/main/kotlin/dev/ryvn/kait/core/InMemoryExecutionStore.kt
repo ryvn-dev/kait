@@ -184,7 +184,35 @@ public class InMemoryExecutionStore(
         runs[runId]?.approvals?.get(approvalId)?.toRecord(clock.instant())
     }
 
+    override suspend fun listApprovals(
+        limit: Int,
+        after: ApprovalRecord?,
+        runId: String?,
+        tenant: String?,
+        principal: String?,
+        expiresBefore: Instant?,
+    ): List<ApprovalRecord> {
+        require(limit > 0) { "limit must be positive; got $limit." }
+        return synchronized(runs) {
+            val now = clock.instant()
+            runs.entries.asSequence()
+                .filter { (id, run) -> run.snapshot.status != RunStatus.Finished && (runId == null || id == runId) }
+                .flatMap { (_, run) -> run.approvals.values.asSequence().map { it.toRecord(now) } }
+                .filter { record ->
+                    (tenant == null || record.binding.tenant == tenant) &&
+                        (principal == null || record.binding.principal == principal) &&
+                        (expiresBefore == null || record.expiresAt.toEpochMilli() < expiresBefore.toEpochMilli()) &&
+                        (after == null || listingOrder.compare(record, after) > 0)
+                }
+                .sortedWith(listingOrder)
+                .take(limit)
+                .toList()
+        }
+    }
+
     override suspend fun now(): Instant = clock.instant()
+
+    private val listingOrder = compareBy<ApprovalRecord>({ it.expiresAt.toEpochMilli() }, { it.binding.runId }, { it.approvalId })
 
     private fun changeStep(runId: String, step: StepKey, change: StepChange, payload: JsonElement, expectedVersion: Long): Long {
         requireRecordedVersion(expectedVersion)

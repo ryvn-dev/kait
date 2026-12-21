@@ -27,6 +27,17 @@ Everything listed here is experimental (`@ExperimentalKaitApi`).
   `kaitTurns` decision body takes `"arguments"`, and KAIT-E140 is 422
   `arguments_rejected`. `Agent.inputError` lets a runtime check
   arguments against a tool's input.
+- `ExecutionStore.listApprovals` lists the approvals of unfinished
+  runs in every state, ordered by expiry and paged, narrowed by run,
+  tenant, principal and expiry; a pending one past its expiry reads as
+  expired. The in-memory and JDBC stores implement it, the JDBC store
+  from an index on the expiry; the default reads every unfinished run.
+- `ExecutionStore.finishExpiredTurns(grace, limit)` in kait-core
+  finishes the turns nobody continued: waiting, with no call of
+  unknown outcome, every approval expired more than `grace` ago. Each
+  is finished once, at the version read; a later `resume` or decision
+  gets `RunFinished`. Kait starts no thread for it: the application
+  calls it from its scheduler.
 
 ### Changed
 

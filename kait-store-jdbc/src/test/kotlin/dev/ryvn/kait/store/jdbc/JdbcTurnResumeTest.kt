@@ -18,8 +18,13 @@ import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.finishExpiredTurns
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -141,9 +146,38 @@ abstract class JdbcTurnResumeTest {
         assertEquals(ExecutionConflictReason.RunFinished, again.reason)
         assertEquals(listOf("hotel-1"), booked)
     }
+
+    @Test
+    fun `two processes sweeping at once finish each expired turn once, and leave the live one to be decided`(): Unit = runBlocking {
+        listOf("turn-1", "turn-2", "turn-3").forEach { runId ->
+            next.set(0)
+            assertIs<Turn.AwaitingApproval>(agent(process()).start("Book both", context = "alice", runId = runId, owner = owner))
+        }
+        clock.now = Instant.parse("2026-01-05T10:20:00Z")
+        next.set(0)
+        val live = assertIs<Turn.AwaitingApproval>(agent(process()).start("Book both", context = "alice", runId = "turn-4", owner = owner))
+        clock.now = Instant.parse("2026-01-05T10:40:00Z")
+
+        val swept = withContext(Dispatchers.Default) {
+            listOf(process(), process()).map { store -> async { store.finishExpiredTurns(grace = 5.minutes) } }.awaitAll()
+        }
+
+        assertEquals(listOf("turn-1", "turn-2", "turn-3"), swept.flatten().sorted())
+        assertEquals(setOf("turn-4"), process().listApprovals(limit = 10, principal = "alice").map { it.binding.runId }.toSet())
+        val finished = assertFailsWith<ExecutionConflictException> { agent(process()).resume("turn-1", "alice", owner) }
+        assertEquals(ExecutionConflictReason.RunFinished, finished.reason)
+        val (first, second) = live.approvals.map { it.approvalId }
+        next.set(1)
+        assertIs<Turn.Completed>(
+            agent(process()).resume(
+                "turn-4", "alice", owner, ApprovalDecision.approve(first, by = "manager-bob"), ApprovalDecision.approve(second, by = "manager-bob"),
+            ),
+        )
+        assertEquals(listOf("hotel-1", "hotel-2"), booked)
+    }
 }
 
-private class TurnClock(private val now: Instant) : Clock() {
+private class TurnClock(@Volatile var now: Instant) : Clock() {
     override fun getZone(): ZoneId = ZoneOffset.UTC
 
     override fun withZone(zone: ZoneId?): Clock = this

@@ -167,6 +167,39 @@ have that field changed freely. The model reads a note naming the
 approver and the arguments, so use approver ids that may reach the
 model provider. `callAfterApproval` never runs changed arguments.
 
+### The expiry sweep finishes only turns that can run no write
+
+**Guarantee.** `finishExpiredTurns(grace)` finishes a turn only when
+it waits for a person, none of its calls has a start without an
+outcome, and every approval of it expired more than `grace` before
+the store's time; it finishes it at the version it read, so a turn a
+resume moved meanwhile is left, and each turn is finished once
+however many processes sweep. A finished turn never starts a write.
+
+**Enforcement boundary.** `kait-core`,
+[`ExpiredTurns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ExpiredTurns.kt):
+`finishExpiredTurns()` and `finishIfExpired()`, which read candidates
+from the store's approval listing and save the run finished at the
+version they loaded. `kait-api`,
+[`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+`listApprovals()` and `saveRun()`, a compare-and-set on the run's
+version; the stores refuse every later step start, approval and
+decision on a finished run (`RunFinished`).
+
+**Verification boundary.** `ExpiredTurnSweepTest`,
+`DefaultApprovalListingTest`, `ExecutionStoreContract` (listing, on
+in-memory, SQLite and PostgreSQL), `SqliteTurnResumeTest`,
+`PostgresTurnResumeTest` (two processes sweeping at once).
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** Whether the application calls it: Kait
+runs no thread or timer. A turn being resumed, one with an unknown
+outcome and a run that is not a turn are never finished here, and a
+turn finished here gives the person no answer: a later `resume` gets
+`RunFinished`. The listing is ordered and paged by the store; a store
+that does not override `listApprovals` reads every unfinished run.
+
 ### No two operations share an operation id
 
 **Guarantee.** Two different tool operations (calls of different runs,

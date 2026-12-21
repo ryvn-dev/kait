@@ -29,6 +29,7 @@ public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/E
 	public final fun getDialect ()Ldev/ryvn/kait/store/jdbc/JdbcDialect;
 	public final fun getSchema ()Ljava/util/List;
 	public final fun getTablePrefix ()Ljava/lang/String;
+	public fun listApprovals (ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun loadApproval (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun loadRun (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

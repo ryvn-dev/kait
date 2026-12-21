@@ -21,10 +21,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 95 |
 
-Sections B, C and D share `kait-core/src/test` (859 tests)
+Sections B, C and D share `kait-core/src/test` (866 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 66 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1721 `@Test`
+adds 67 tests, of which the PostgreSQL ones only run when
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1731 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -278,7 +278,19 @@ behaviour coverage, not scenario closure.
   a later step reusing the call id asks a fresh approval, a started
   step whose intent names other arguments than the approval permits is
   never read back, and a resume after the changed call started runs
-  neither call (`TurnApprovalEditTest`); a pause reaches no `afterAgent`
+  neither call (`TurnApprovalEditTest`); `finishExpiredTurns` finishes
+  a waiting turn whose approvals all expired past the grace, decided
+  or not, once, after which resume, decide and decisions get
+  `RunFinished`, and leaves a turn inside the grace, one with a live
+  approval (which is then decided and used once), a running turn, one
+  with a started call, a run that is not a turn and a turn a resume
+  moved after the sweep read it (`ExpiredTurnSweepTest`), two
+  processes sweeping at once finish each turn once
+  (`SqliteTurnResumeTest`, `PostgresTurnResumeTest`), and the
+  interface's default `listApprovals` lists what the in-memory store
+  lists (`DefaultApprovalListingTest`), which every store lists by
+  expiry, paged and filtered, an expired one read as expired
+  (`ExecutionStoreContract`); a pause reaches no `afterAgent`
   (`TurnHooksTest`); limits, usage and provider attempts count the
   whole turn (`TurnLimitsTest`); damaged or older state, an unknown
   approval and a missing store are coded refusals (`TurnErrorsTest`);

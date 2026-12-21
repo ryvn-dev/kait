@@ -451,6 +451,42 @@ public class JdbcExecutionStore(
         }
     }
 
+    override suspend fun listApprovals(
+        limit: Int,
+        after: ApprovalRecord?,
+        runId: String?,
+        tenant: String?,
+        principal: String?,
+        expiresBefore: Instant?,
+    ): List<ApprovalRecord> {
+        require(limit > 0) { "limit must be positive; got $limit." }
+        val where = StringBuilder("r.status <> '$RUN_FINISHED'")
+        val parameters = ArrayList<Any?>()
+        fun narrow(clause: String, vararg values: Any?) {
+            where.append(" AND ").append(clause)
+            parameters.addAll(values)
+        }
+        runId?.let { narrow("a.run_id = ?", it) }
+        tenant?.let { narrow("a.tenant = ?", it) }
+        principal?.let { narrow("a.principal = ?", it) }
+        expiresBefore?.let { narrow("a.expires_at < ?", it.toEpochMilli()) }
+        after?.let {
+            val at = it.expiresAt.toEpochMilli()
+            val run = it.binding.runId
+            narrow("(a.expires_at > ? OR (a.expires_at = ? AND (a.run_id > ? OR (a.run_id = ? AND a.approval_id > ?))))", at, at, run, run, it.approvalId)
+        }
+        parameters += limit
+        val sql = "SELECT a.approval_id, a.state, a.payload, a.decided_by, a.decided_at, a.edited_arguments, a.run_id " +
+            "FROM $approvals a JOIN $runs r ON r.run_id = a.run_id WHERE $where " +
+            "ORDER BY a.expires_at, a.run_id, a.approval_id LIMIT ?"
+        return withContext(dispatcher) {
+            transactions.run(consistentRead = true) { connection ->
+                val now = timeOn(connection)
+                connection.query(sql, *parameters.toTypedArray()) { row -> approvalOf(row.getString(7), row).toRecord(now) }
+            }
+        }
+    }
+
     override suspend fun now(): Instant =
         clock?.instant() ?: withContext(dispatcher) { transactions.run { connection -> databaseTime(connection) } }
 

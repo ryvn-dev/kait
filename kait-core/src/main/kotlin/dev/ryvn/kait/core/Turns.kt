@@ -240,6 +240,9 @@ internal sealed interface TurnCheckpoint {
             put("phase", "finished")
         }
 
+        /** True when [state] is a turn's, of any format. */
+        fun isTurn(state: JsonObject): Boolean = "kaitTurn" in state
+
         /** The owner a turn's [state] was started for; null when it names none Kait can read, or is no turn's state. */
         fun ownerOf(state: JsonElement): TurnOwner? {
             val owner = ((state as? JsonObject)?.get("owner") as? JsonObject) ?: return null

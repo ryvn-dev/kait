@@ -172,7 +172,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   follow the tool's retry policy): there is no "always allow" decision,
   and the approver can change the arguments only of a tool declared
   `editable`, and only within the call's principal, tenant and domain
-  version. A turn is marked
+  version. Expired and abandoned turns stay in the execution store
+  until the application calls `finishExpiredTurns`: Kait runs no
+  background thread, and the sweep leaves a turn being resumed and
+  one with an unknown outcome. A turn is marked
   finished in the execution store after its conversation is saved and
   its `afterAgent` hooks returned; when that last write fails, the
   call throws and a later `resume` runs the last step's model call

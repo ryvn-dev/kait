@@ -151,6 +151,49 @@ public interface ExecutionStore {
     public suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord?
 
     /**
+     * Experimental: at most [limit] approvals of runs that are not finished, in every state, ordered by expiry (to the
+     * millisecond), run id and approval id, after [after] when given: pass the last record of a page to get the next.
+     * Each filter given narrows the list: the approvals of run [runId], those whose binding names [tenant] or
+     * [principal], and those that expire before [expiresBefore]. A pending approval past its expiry reads as
+     * [ApprovalState.Expired] on the store's time, as [loadApproval] reads it. An application lists an owner's or a
+     * tenant's approvals for a person to decide with it, and `finishExpiredTurns` finds the turns nobody continued.
+     * The default implementation reads every run [listResumableRuns] lists, or the one run [runId] names; a store
+     * with an index on expiry overrides it.
+     */
+    @ExperimentalKaitApi
+    public suspend fun listApprovals(
+        limit: Int,
+        after: ApprovalRecord? = null,
+        runId: String? = null,
+        tenant: String? = null,
+        principal: String? = null,
+        expiresBefore: Instant? = null,
+    ): List<ApprovalRecord> {
+        require(limit > 0) { "limit must be positive; got $limit." }
+        val now = now()
+        val runs = if (runId != null) {
+            listOfNotNull(loadRun(runId)?.takeIf { it.run.status != RunStatus.Finished })
+        } else {
+            buildList {
+                var page: String? = null
+                while (true) {
+                    val listed = listResumableRuns(LISTING_PAGE, page)
+                    if (listed.isEmpty()) break
+                    listed.forEach { snapshot -> loadRun(snapshot.runId)?.takeIf { it.run.status != RunStatus.Finished }?.let(::add) }
+                    page = listed.last().runId
+                }
+            }
+        }
+        return runs.asSequence()
+            .flatMap { it.approvals.asSequence() }
+            .filter { it.listedBy(tenant, principal, expiresBefore, after) }
+            .map { if (it.state == ApprovalState.Pending && !now.isBefore(it.expiresAt)) it.withState(ApprovalState.Expired) else it }
+            .sortedWith(approvalListingOrder)
+            .take(limit)
+            .toList()
+    }
+
+    /**
      * The store's time, from the clock it records [StepRecord.Started.startedAt] and checks approval expiry with.
      * `callAfterApproval` checks an approval's expiry at this time, both when it reads the approval and when the tool's
      * handler is about to run; no other clock is consulted. Every process over one storage must read the same time:
@@ -159,6 +202,24 @@ public interface ExecutionStore {
      */
     public suspend fun now(): Instant
 }
+
+private const val LISTING_PAGE = 100
+
+/** The order [ExecutionStore.listApprovals] lists approvals in: expiry to the millisecond, run id, approval id. */
+@OptIn(ExperimentalKaitApi::class)
+private val approvalListingOrder: Comparator<ApprovalRecord> =
+    compareBy<ApprovalRecord>({ it.expiresAt.toEpochMilli() }, { it.binding.runId }, { it.approvalId })
+
+/**
+ * True when this approval passes [ExecutionStore.listApprovals]' filters [tenant], [principal] and [expiresBefore],
+ * each when given, and comes after [after] in [approvalListingOrder].
+ */
+@OptIn(ExperimentalKaitApi::class)
+private fun ApprovalRecord.listedBy(tenant: String?, principal: String?, expiresBefore: Instant?, after: ApprovalRecord?): Boolean =
+    (tenant == null || binding.tenant == tenant) &&
+        (principal == null || binding.principal == principal) &&
+        (expiresBefore == null || expiresAt.toEpochMilli() < expiresBefore.toEpochMilli()) &&
+        (after == null || approvalListingOrder.compare(this, after) > 0)
 
 /** Lifecycle of a durable run; only [Finished] runs are left out of [ExecutionStore.listResumableRuns]. */
 @ExperimentalKaitApi
