@@ -28,6 +28,17 @@ class RetryMiddlewareValidationTest {
     }
 
     @Test
+    fun `defect to fix - an initial backoff above the cap and an unvalidated tool backoff are accepted today`() {
+        val capped = RetryMiddleware<Unit>(initialBackoff = 10.seconds, maxBackoff = 1.seconds)
+        assertEquals(10.seconds, capped.initialBackoff)
+        assertEquals(1.seconds, capped.maxBackoff)
+
+        assertEquals((-1).seconds, ToolRetryPolicy.Transient(initialBackoff = (-1).seconds).initialBackoff)
+        assertEquals(Duration.ZERO, ToolRetryPolicy.Transient(initialBackoff = Duration.ZERO).initialBackoff)
+        assertEquals((-1).seconds, ToolRetryPolicy.Transient().withInitialBackoff((-1).seconds).initialBackoff)
+    }
+
+    @Test
     fun `negative or zero backoff is rejected at construction`() {
         assertFailsWith<KaitConfigurationException> { retryMiddleware<Unit>(initialBackoff = (-1).milliseconds) }
         assertFailsWith<KaitConfigurationException> { retryMiddleware<Unit>(maxBackoff = (-1).seconds) }
