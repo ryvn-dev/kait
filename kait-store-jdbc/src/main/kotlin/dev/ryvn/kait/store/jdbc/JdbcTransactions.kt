@@ -69,9 +69,9 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
         }
 
     /**
-     * Checks inside a createSchema transaction that each table has the columns this module writes, then that
-     * [markerTable] holds the version for each component; anything else throws KAIT-E217 and the transaction rolls
-     * back, so nothing is created.
+     * Checks inside a createSchema transaction that each table of [columns] has the columns this module writes;
+     * anything else throws KAIT-E217 and the transaction rolls back, so nothing is created. [checkMarker] checks the
+     * recorded schema version after it.
      */
     fun checkTables(connection: Connection, columns: Map<String, List<String>>) {
         columns.forEach { (table, names) ->

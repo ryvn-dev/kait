@@ -133,8 +133,9 @@ public interface ExecutionStore {
     /**
      * The store's time, from the clock it records [StepRecord.Started.startedAt] and checks approval expiry with.
      * `callAfterApproval` checks an approval's expiry at this time, both when it reads the approval and when the tool's
-     * handler is about to run; no other clock is consulted. Every process over one storage must read the same time,
-     * so give each store instance the same clock (for the JDBC store, hosts kept in sync).
+     * handler is about to run; no other clock is consulted. Every process over one storage must read the same time:
+     * give each store instance the same clock, or let the JDBC store read PostgreSQL's time, which every process over
+     * one server shares (on SQLite it is the clock of the host running the process).
      */
     public suspend fun now(): Instant
 }
