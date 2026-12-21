@@ -461,15 +461,15 @@ public fun kaitHttpError(error: Throwable): Pair<HttpStatusCode, KaitErrorRespon
 
 /**
  * [kaitHttpError] for a request in which the handler of a write tool may already have run ([afterWrite]): such a
- * failure is never marked retryable, because repeating the request could repeat the write, and its message says so;
- * status, type and code are unchanged. Learn [afterWrite] by running the agent under a [WriteCallRecorder], as the
- * built-in routes do. A false [afterWrite] maps as [kaitHttpError] does.
+ * failure is never marked retryable, because repeating the request could repeat the write, and its message says so,
+ * whether or not the failure was retryable; status, type and code are unchanged. Learn [afterWrite] by running the
+ * agent under a [WriteCallRecorder], as the built-in routes do. A false [afterWrite] maps as [kaitHttpError] does.
  */
 @ExperimentalKaitApi
 public fun kaitHttpError(error: Throwable, afterWrite: Boolean): Pair<HttpStatusCode, KaitErrorResponse> {
     val (status, response) = kaitHttpError(error)
     val body = response.error
-    if (!afterWrite || !body.retryable) return status to response
+    if (!afterWrite) return status to response
     return status to errorResponse(
         body.type,
         "${body.message} A write tool already ran in this request, so repeating it could repeat that write.",

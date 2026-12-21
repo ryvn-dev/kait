@@ -3,6 +3,8 @@
 package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.MaxStepsExceededException
+import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.RepeatIsNewWrite
 import dev.ryvn.kait.ToolDecision
@@ -97,6 +99,20 @@ class RetryableAfterWriteTest {
     }
 
     @Test
+    fun `a failure that was never retryable still says a write ran when one did`() {
+        for (error in listOf(ToolException("t", "boom"), ProviderException(400, "bad"), MaxStepsExceededException(3))) {
+            val (before, plain) = kaitHttpError(error)
+            val (after, written) = kaitHttpError(error, afterWrite = true)
+
+            assertEquals(before, after, error.toString())
+            assertEquals(plain.error.type, written.error.type)
+            assertEquals(plain.error.code, written.error.code)
+            assertFalse(written.error.retryable)
+            assertTrue("A write tool already ran" in written.error.message, written.error.message)
+        }
+    }
+
+    @Test
     fun `the mapping after a write keeps the status, type and code and clears only retryable`() {
         val (before, plain) = kaitHttpError(RateLimitException())
         val (after, written) = kaitHttpError(RateLimitException(), afterWrite = true)
@@ -107,6 +123,6 @@ class RetryableAfterWriteTest {
         assertTrue(plain.error.retryable)
         assertFalse(written.error.retryable)
         assertTrue("write" in written.error.message, written.error.message)
-        assertEquals(kaitHttpError(ToolException("t", "boom")), kaitHttpError(ToolException("t", "boom"), afterWrite = true))
+        assertEquals(kaitHttpError(ToolException("t", "boom")).first, kaitHttpError(ToolException("t", "boom"), afterWrite = true).first)
     }
 }
