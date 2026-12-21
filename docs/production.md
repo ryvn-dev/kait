@@ -502,9 +502,12 @@ with `throwOnToolError = true` the run fails with
 denies the call. `allow` is a `suspend` function, so it can ask a
 person and wait for the answer; the wait counts against the run
 `timeout` (120 seconds by default), and `toolTimeoutMiddleware`
-does not bound that wait. The built-in loop cannot be paused,
-stored, and continued later; the experimental durable step
-(docs/durable-steps.md) is the resumable boundary. Side-effecting
+does not bound that wait. `invoke` and `stream` cannot be paused,
+stored, and continued later; the experimental turns of `start` and
+`resume` can, for a write tool declared with `requireApproval`
+([approval in the loop](approval-in-the-loop.md)), and in a run scope
+the experimental durable step (docs/durable-steps.md) is the
+resumable boundary. Side-effecting
 tools can dedupe retried runs on a key derived from the call
 (`ToolCallRequest.idempotencyKey`); under `RepeatIsNewWrite` the key is the
 operation id, which changes with every `invoke` or `stream` call and

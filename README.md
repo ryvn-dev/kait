@@ -17,9 +17,9 @@ Kotlin; the execution model is Kait's problem, not yours.
 
 ### What verification-native means
 
-It does not mean Kait is formally verified. Nothing in Kait has
-been model-checked or proven yet, and this page will name the
-property, the method and the limits on the day something is.
+It does not mean Kait is formally verified. Nothing in this
+repository has been model-checked or proven yet; on the day something
+is, this page will name the property, the method and the limits.
 
 It means verifiability is a design condition, not an add-on:
 
@@ -41,9 +41,13 @@ One rule decides what Kait may claim:
 > Every guarantee must have an enforcement boundary and a
 > verification boundary.
 
-For every guarantee in this repository the enforcement boundary is
-named in the docs, and today the verification boundary is tests
-(see the [coverage ledger](docs/coverage-ledger.md)). Strategies stay ordinary
+[Guarantees](docs/guarantees.md) lists every guarantee Kait makes
+with both: the module, file and functions that enforce it, and the
+test classes that exercise it, each with an evidence level (`Tested`,
+`Trusted` or `Unverified`) and what it leaves out. Today every
+verification boundary is tests, and a guarantee no test backs yet is
+marked `Unverified` (see also the
+[coverage ledger](docs/coverage-ledger.md)). Strategies stay ordinary
 Kotlin: ReAct, search and multi-agent code are yours to write;
 what Kait manages is that, whatever strategy you choose, its
 execution can be constrained, observed, reproduced and checked.
@@ -83,14 +87,17 @@ so far (see Why Kait?).
 > **Status:** alpha. `0.1.0-alpha.1` is on Maven Central; Kait is
 > under active development and the API may change before 1.0.
 > Feedback is very
-> welcome. Shipped today: typed read and write tools, the tool-call
-> gate, structured output, streaming, middleware hooks,
+> welcome. Shipped in `0.1.0-alpha.1`: typed read and write tools, the
+> tool-call gate, structured output, streaming, middleware hooks,
 > dynamic system prompts, tool retry in the tool contract, typed
 > model refusals, error codes, and the agent manifest.
-> Next, for 0.2: approval by a person in the main agent loop (pause,
-> save, resume), and the first model-checked execution contracts
-> for the tool gate and that approval. Neither exists yet. See
-> Roadmap.
+> On main, not released yet, all experimental: approval by a person
+> in the main agent loop (`start`, `decide`, `resume`: the turn
+> pauses, is saved in an execution store and resumes after a
+> restart), Ktor routes for it, and the JDBC store as a published
+> module. Model-checked execution contracts are still planned; none
+> is in this repository. See [Human approval](#human-approval-experimental),
+> [Guarantees](docs/guarantees.md) and [Roadmap](#roadmap).
 >
 > Kait is an independent project, not affiliated with LangChain.
 
@@ -108,9 +115,9 @@ Jump straight to the part you need. No scavenger hunt, no 47 open tabs.
 **Ship:** [Production controls](#production-controls) ·
 [Testing without an API key](#testing-without-an-api-key) ·
 [When to use Kait](#when-to-use-kait--and-when-not-to) · [FAQ](#faq)
-**Reference:** [API stability](#api-stability) · [Modules](#modules) ·
-[Requirements](#requirements) · [Documentation](#documentation) ·
-[Roadmap](#roadmap)
+**Reference:** [Guarantees](docs/guarantees.md) · [API stability](#api-stability) ·
+[Modules](#modules) · [Requirements](#requirements) ·
+[Documentation](#documentation) · [Roadmap](#roadmap)
 
 ## Why Kait?
 
@@ -1039,9 +1046,10 @@ full agent loop — middleware included — is testable offline.
 
 ## Examples
 
-Ten small apps under `examples/`, each one file of application code
+Eleven small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
-a real model; without it they say so and fall back to a fake one.
+a real model; without it they say so and fall back to a fake one,
+except `approval-ktor-postgres`, whose model is always scripted.
 
 - [`ktor-chat`](examples/ktor-chat) — a Ktor chat endpoint with one
   tool behind Basic auth, so every user gets their own history.
@@ -1229,7 +1237,12 @@ and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 `ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
 `buildManaged`, `externalTool`, `addAll`); the run scope
 (`KaitRunScope`, `childScope`, `durableStep`, `callAfterApproval`,
-`withDeadline`, `ApprovalCall`, `DurableStepFailedException`); the
+`withDeadline`, `ApprovalCall`, `DurableStepFailedException`);
+approval in the agent loop (`requireApproval`, `ToolApproval`,
+`Tool.approval`, `executionStore`, `start`, `resume`, `streamTurn`,
+`streamResume`, `decide`, `pendingApprovals`, `pendingApprovalsFor`,
+`decideAsApprover`, `Turn`, `TurnEvent`, `TurnOwner`,
+`PendingApproval`, `ApprovalDecision`, `WriteCallRecorder`); the
 conversation and execution stores and their record, conflict, and
 hash types, the in-memory and JDBC store implementations,
 `ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the run
@@ -1285,13 +1298,13 @@ artifact is published with the alpha release.
 |---|---|
 | `kait` | Default dependency: `kait-core`, `kait-middleware`, and `kait-openai` in one artifact, no code of its own |
 | `kait-api` | Contracts: agent, model, tool, middleware, store and error types; `kait-core` brings it in. Providers, middleware and stores depend on it alone |
-| `kait-core` | `createAgent`, middleware hooks, tools, state, checkpointer interface, retry, call limits, budget, write checks |
+| `kait-core` | `createAgent`, middleware hooks, tools, state, checkpointer interface, retry, call limits, budget, write checks, in-memory stores; turns that pause for a person's approval (`start`, `decide`, `resume`; opt-in, may change before 1.0, see [API stability](#api-stability)) |
 | `kait-middleware` | Optional middleware: guardrails, tool timeouts and output limits, run listeners, summarization |
 | `kait-openai` | OpenAI provider: Chat Completions (OpenAI-compatible servers) and Responses API modes |
-| `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history |
+| `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history; turn routes (`kaitTurns`) and run observation routes (`kaitRuns`), both opt-in and subject to change before 1.0 |
 | `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
 | `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL): `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable steps and approvals, so a paused turn resumes after a restart. Not in the default `kait` artifact; bring your own JDBC driver. Not yet on Maven Central: 0.1.0-alpha.1 does not include it, the next release publishes it ([stores](docs/stores.md)) |
-| `kait-test` | `FakeModel` for offline tests |
+| `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |
 
 On the Java module path each published jar is an automatic module with a
 fixed name: `kait` is `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>`
@@ -1346,18 +1359,25 @@ agent manifest, in-memory checkpointer, OpenAI provider
 middleware, and a fake model for tests. Alpha, on Maven Central as
 `0.1.0-alpha.1`.
 
-Next, 0.2 (not shipped, nothing below exists yet): approval by a
-person in the main agent loop — pause, save, resume after a
-restart, with the approval bound to one call, one person and an
-expiry — built on one explicit state machine for a managed tool
-operation, and the first model-checked contracts for that state
-machine: an unauthorised write never reaches its handler, an
-approval never authorises a different call or the same call
-twice, a confirmed write is not run again on resume, and an
-unknown outcome is never retried automatically. Each result will
-be published with its bounds, its tool and what it does not
-cover, and tied to the Kotlin code by conformance tests. Publishing
-the JDBC store comes with it.
+On main, not released yet, all experimental: approval by a person in
+the main agent loop (`start`, `decide`, `resume` and their streaming
+forms; the turn pauses, is saved in the execution store and resumes
+after a restart), with each approval bound to one call, one person
+and an expiry; `kaitTurns` routes for it in `kait-ktor`; one
+transition table for every tool call
+([tool call states](docs/tool-operation-states.md)); and
+`kait-store-jdbc` as a published module. What each of these
+guarantees, and the tests behind it, is in
+[Guarantees](docs/guarantees.md).
+
+Next, not shipped: the first model-checked contracts for the tool
+call state machine: an unauthorised write never reaches its handler,
+an approval never authorises a different call or the same call
+twice, a confirmed write is not run again on resume, and an unknown
+outcome is never retried automatically. None is in this repository
+yet. Each result will be published with its bounds, its tool and
+what it does not cover, and tied to the Kotlin code by conformance
+tests.
 
 Also being measured: Time to First
 Correct Agent — a booking-agent benchmark in five stages (mock

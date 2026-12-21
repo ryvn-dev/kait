@@ -456,12 +456,12 @@ every other artifact has its own subpackage
 ### Out of scope (later versions)
 
 - Already in the repository, experimental and opt-in: approval
-  pause and resume in a run scope (`callAfterApproval`), durable
-  steps, SQLite and PostgreSQL stores for conversations and execution
-  state (kait-store-jdbc, not yet on Maven Central), and an MCP tool
-  bridge (kait-mcp, unpublished).
-- v0.2: Anthropic and Gemini providers; pause and resume in the
-  built-in loop; PII-redaction middleware.
+  pause and resume in a run scope (`callAfterApproval`) and in the
+  built-in loop (`start`, `decide`, `resume`), durable steps, SQLite
+  and PostgreSQL stores for conversations and execution state
+  (kait-store-jdbc, not yet on Maven Central), and an MCP tool bridge
+  (kait-mcp, unpublished).
+- v0.2: Anthropic and Gemini providers; PII-redaction middleware.
 - v0.3: minimal RAG — embeddings, chunking, vector store interface
   (in-memory and pgvector implementations).
 - Later, if demand shows: Spring Boot starter, KMP targets.
