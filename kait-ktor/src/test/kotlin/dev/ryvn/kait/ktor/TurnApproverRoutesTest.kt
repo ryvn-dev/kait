@@ -311,6 +311,12 @@ class TurnApproverRoutesTest {
             body = """{"approvalId":"${first.text("approvalId")}","decision":"approve"}""",
         )
         assertEquals(HttpStatusCode.BadRequest, crossed.status)
+        val laterRun = client.call("/turns/pay-2", "clerk-ann", """{"message":"Pay both invoices."}""", tenant = "acme").json()
+        val fromLaterRun = client.call(
+            "/approvals/${laterRun.getValue("approvals").jsonArray.first().jsonObject.text("approvalRef")}/decisions",
+            "manager-bob", tenant = "acme", body = """{"approvalId":"${first.text("approvalId")}","decision":"approve"}""",
+        )
+        assertEquals(HttpStatusCode.BadRequest, fromLaterRun.status)
         val approved = client.call(
             "/approvals/$ref/decisions", "manager-bob", tenant = "acme",
             body = """{"approvalId":"${first.text("approvalId")}","decision":"approve"}""",
