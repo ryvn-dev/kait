@@ -16,7 +16,7 @@ test file, so the ledger never claims coverage the tree does not have.
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 147 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 146 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation | `kait-ktor/src/test` | 113 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 125 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 86 |
@@ -24,7 +24,7 @@ test file, so the ledger never claims coverage the tree does not have.
 Sections B, C and D share `kait-core/src/test` (807 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 62 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1623 `@Test`
+`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1635 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -332,7 +332,16 @@ behaviour coverage, not scenario closure.
   pinned as `KaitErrorResponse` JSON but not as an SSE `error` event.
   Unknown chat request fields are ignored, and no 400 body for a
   malformed, mistyped or incomplete request carries serializer wording
-  (`ChatBodyErrorJsonTest`).
+  (`ChatBodyErrorJsonTest`). The turn routes pause, list, decide and
+  resume a turn over JSON and SSE with the write run once; another
+  principal's turn and a missing one get the same 404 body on every
+  route; a `by` in the decision body is ignored and a decider the rule
+  refuses gets 403 with nothing recorded; a rejection's message reaches
+  the model on a later resume request; a second resume of a finished
+  turn is 409 `run_finished` and runs nothing; a request without a
+  principal is 401 with `allowAnonymous` set; and the documented
+  turn conflict table matches the mapping, none retryable after a write
+  (`TurnRoutesTest`, `KtorErrorTableTest`).
 - H: a server's `readOnlyHint` never makes a tool read-only;
   undeclared imported tools are write-gated and deny by default;
   nested schemas survive import and export; a tool removed on the

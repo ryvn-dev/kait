@@ -305,6 +305,14 @@ thread id; null/blank -> null, a stateless turn), `writeAgentSse(flow,
 heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk ->
 }` (same SSE events, heartbeats and terminal `error` event) and
 `kaitHttpError(error)` (status + `KaitErrorResponse`, unknown -> 500).
+Experimental `kaitTurns(agent, context = { call -> ctx })` serves turns
+that pause for a person: `POST /turns/{runId}` (+ `/stream`), `GET
+/turns/{runId}/approvals`, `POST /turns/{runId}/decisions` (`{"approvalId",
+"decision":"approve"|"reject","message"}`), `POST /turns/{runId}/resume`
+(+ `/stream`). Owner (`turnOwnerFor(principal)`) and decider come from
+`principalId` only, never the body; no principal -> 401 even with
+allowAnonymous; another principal's turn -> 404 like a missing one;
+arguments go to the owner only. See docs/approval-in-the-loop.md.
 Experimental opt-in (`@OptIn(ExperimentalKaitApi::class)`, may change
 before 1.0): the runtime seam (AgentSpec/AgentRuntime/KaitRuntime,
 subclassing Agent), maxReasks/streamOnlyAcceptedText/clock, reask,
@@ -318,7 +326,7 @@ ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
 ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), the
 conversation/execution stores and their types and implementations,
 the run registry, the Ktor helpers (conversationIdFor/writeAgentSse/
-kaitHttpError/kaitRuns/runIdFor), and the MCP adapter. Library modules
+kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor), and the MCP adapter. Library modules
 compile with explicitApi(); everything else is the stable surface.
 
 ## Roadmap status

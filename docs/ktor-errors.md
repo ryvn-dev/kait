@@ -37,6 +37,7 @@ Explicit mappings by KAIT code:
 | KAIT-E129 | 409 | run_conflict | false |
 | KAIT-E130 | 409 | run_cancelled | false |
 | KAIT-E131 | 503 | run_capacity | true |
+| KAIT-E139 | 404 | approval_not_found | false |
 | KAIT-E301 | 502 | provider_error | depends |
 | KAIT-E302 | 429 | rate_limited | true |
 
@@ -69,6 +70,40 @@ that does not inherit the request's context, such as a `RunRegistry`
 run, is not seen. An unknown write outcome is reported separately as
 `KAIT-E123` and is never marked retryable.
 
+## Turn routes
+
+The experimental turn routes (`kaitTurns`) map a failure as above,
+with two refinements. KAIT-E139, a decision for an approval the turn
+does not have, is 404 `approval_not_found`. And an
+`ExecutionConflictException` (KAIT-E126) is mapped by its reason;
+every reason not listed here keeps the `execution_conflict` row
+above. `KtorErrorTableTest` checks these rows against the routes'
+mapping.
+
+| Reason (KAIT-E126) | HTTP | Error type | Retryable (no write ran) |
+| --- | --- | --- | --- |
+| `RunNotFound` | 404 | not_found | false |
+| `ApproverRefused` | 403 | approver_refused | false |
+| `RunFinished` | 409 | run_finished | false |
+| `ApprovalExpired` | 409 | approval_expired | false |
+| `ApprovalDecided` | 409 | approval_decided | false |
+| `StepRunning` | 409 | step_running | true |
+| `StepOutcomeUnknown` | 409 | unknown_outcome | false |
+
+`RunNotFound` is both a turn that does not exist and another
+principal's turn: the body is the same, so a caller cannot learn
+that a run id is in use. `StepRunning` is the one retryable
+conflict: another request holds the lease of a write of this turn,
+and a later resume never runs that write again; it answers with the
+write's result once recorded, or `unknown_outcome` once the lease
+ended. After a write ran in the same request, it is not retryable
+either, as every row above. The turn routes answer 401
+`unauthorized` without a principal, even when `allowAnonymous` is
+set, and 400 `bad_request` for an invalid run id, chat request or
+decision body.
+
+## Run routes
+
 KAIT-E128 to KAIT-E131 come from the experimental run routes
 (`kaitRuns`): an observer asked for events the run no longer keeps,
 a start reused a run id with a different request, the run was
@@ -80,7 +115,7 @@ that exception maps to `run_capacity`. The run routes also answer
 
 Every other KAIT code (KAIT-E107, KAIT-E118 to
 KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E132 to KAIT-E135,
-KAIT-E137 to KAIT-E139, KAIT-E207,
+KAIT-E137, KAIT-E138, KAIT-E207,
 and KAIT-E209 to KAIT-E222) falls
 back by outcome: configuration errors return HTTP 500 with error
 type `configuration_error`, other failures return HTTP 500 with

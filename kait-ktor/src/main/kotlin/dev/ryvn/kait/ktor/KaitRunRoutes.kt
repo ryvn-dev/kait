@@ -146,12 +146,12 @@ private fun fromSequence(call: ApplicationCall): Long? {
 }
 
 @OptIn(kotlin.contracts.ExperimentalContracts::class)
-private fun isValidRunId(runId: String?): Boolean {
+internal fun isValidRunId(runId: String?): Boolean {
     kotlin.contracts.contract { returns(true) implies (runId != null) }
     return runId != null && runId.isNotBlank() && runId.length <= 128 && runId.none { it.isISOControl() }
 }
 
-private fun invalidRunId(): KaitErrorResponse = errorResponse(
+internal fun invalidRunId(): KaitErrorResponse = errorResponse(
     "bad_request",
     "Path segment runId must be 1 to 128 characters with no control characters. " +
         "Use the id of the request's intent, such as a booking id.",

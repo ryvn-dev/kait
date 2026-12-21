@@ -2,6 +2,8 @@
 
 package dev.ryvn.kait.ktor
 
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.ToolException
@@ -11,7 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class KtorErrorTableTest {
-    private fun errorTable(): List<List<String>> {
+    private fun docLines(): List<String> {
         val candidates = listOf(
             File("docs/ktor-errors.md"),
             File("../docs/ktor-errors.md"),
@@ -20,6 +22,10 @@ class KtorErrorTableTest {
         val doc = candidates.firstOrNull { it.isFile }
             ?: error("docs/ktor-errors.md not found from ${File(".").absolutePath}")
         return doc.readLines()
+    }
+
+    private fun errorTable(): List<List<String>> {
+        return docLines()
             .filter { it.startsWith("| KAIT-E") }
             .map { line -> line.trim().trim('|').split('|').map { it.trim() } }
     }
@@ -49,6 +55,28 @@ class KtorErrorTableTest {
             assertEquals(false, body.error.retryable, "$code retryable after a write")
         }
         assertEquals(false, kaitHttpError(ProviderException(500, "down"), afterWrite = true).second.error.retryable)
+    }
+
+    @Test
+    fun `documented turn route conflicts match the turn route mapping, and none is retryable after a write`() {
+        val reasons = ExecutionConflictReason.entries.associateBy { it.name }
+        val rows = docLines()
+            .filter { it.startsWith("| ") }
+            .map { line -> line.trim().trim('|').split('|').map { it.trim().trim('`') } }
+            .filter { it.first() in reasons }
+        assertTrue(rows.size >= 7, "expected the turn route reason table, got ${rows.size} rows")
+        for ((reason, http, type, retryable) in rows) {
+            val conflict = ExecutionConflictException("r1", reasons.getValue(reason))
+            val (status, body) = turnHttpError(conflict, afterWrite = false)
+            assertEquals(http.toInt(), status.value, "$reason HTTP status")
+            assertEquals(type, body.error.type, "$reason error type")
+            assertEquals("KAIT-E126", body.error.code, "$reason body code")
+            assertEquals(retryable.toBoolean(), body.error.retryable, "$reason retryable")
+            val (afterStatus, after) = turnHttpError(conflict, afterWrite = true)
+            assertEquals(status, afterStatus, "$reason HTTP status after a write")
+            assertEquals(type, after.error.type, "$reason error type after a write")
+            assertEquals(false, after.error.retryable, "$reason retryable after a write")
+        }
     }
 
     @Test

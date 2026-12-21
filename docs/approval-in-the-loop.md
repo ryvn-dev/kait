@@ -215,6 +215,47 @@ does, use the experimental pair:
 Both answer a run the store does not have and one of another owner
 with the same `RunNotFound`, and a finished run with `RunFinished`.
 
+## Over HTTP with kait-ktor
+
+The experimental `kaitTurns(agent, context = { call -> ... }, path =
+"/turns")` registers, inside your `authenticate { }` block:
+
+| Route | Does |
+|---|---|
+| `POST /turns/{runId}` | `start` with a chat body `{"message", "conversationId"?}`; answers the turn as JSON |
+| `POST /turns/{runId}/stream` | `streamTurn`; the run's SSE events, then one `turn` event |
+| `GET /turns/{runId}/approvals` | `pendingApprovals`: the approvals still waiting, with arguments |
+| `POST /turns/{runId}/decisions` | `decide` with `{"approvalId", "decision": "approve"}` or `{"approvalId", "decision": "reject", "message"}`; runs nothing |
+| `POST /turns/{runId}/resume` | `resume`; answers the turn as JSON |
+| `POST /turns/{runId}/resume/stream` | `streamResume`; SSE as above |
+
+A turn answers `{"runId", "status": "awaiting_approval", "approvals":
+[{"approvalId", "toolCallId", "toolName", "arguments", "expiresAt"}]}`
+or `{"runId", "status": "completed", "text", "finishReason",
+"usage"}`.
+
+Identity comes only from the plugin's `principalId`, never from the
+request body: the turn's owner is `turnOwnerFor(principal)` and the
+decider of every decision is the principal itself (a `by` field in the
+body is ignored). A request without a principal is 401, also when
+`allowAnonymous` is set. The run id is namespaced under the principal
+as `runIdFor(principal, runId)` does, and the agent checks the owner
+again, so another principal's turn answers 404 `not_found` with the
+same body as a turn that does not exist.
+
+So only the owner reaches a turn through these routes, and the
+arguments of its pending approvals are returned to the owner only.
+The owner is also the decider: the tool's `approvers` rule decides
+whether the owner may approve its own call (a rule such as `{ approval,
+by -> by == approval.binding.principal }` lets the user confirm what
+the agent proposes), and a decider it refuses gets 403
+`approver_refused` with nothing recorded. An approver who is not the
+owner, such as a manager, has no route here: write your own, authorise
+it as your application does, and call `agent.pendingApprovals` and
+`agent.decide` with `runIdFor` and `turnOwnerFor` of the turn's owner.
+Failures map as [Ktor errors](ktor-errors.md#turn-routes) lists;
+`examples/approval-ktor-postgres` is a runnable service.
+
 ## What is stored
 
 The turn's run is kept in the agent's execution store under the run
@@ -344,8 +385,9 @@ finished in the execution store after `afterAgent` returned, as
 - The model reads a rejection as the call's result, which names who
   denied it (`by`) before the rejection's message: use ids for `by`
   that may reach the model provider.
-- Not yet: HTTP routes in `kait-ktor` for starting, deciding and
-  resuming turns; a flag in the agent manifest for the tools that need
+- The `kait-ktor` turn routes serve the turn's owner only; a route for
+  an approver who is not the owner is the application's own.
+- Not yet: a flag in the agent manifest for the tools that need
   a person; a nested agent (an agent called from a tool) pausing the
   turn that called it, whose own `invoke` refuses such a tool with
   KAIT-E135; and resuming a turn whose call failed (cancelled, timed

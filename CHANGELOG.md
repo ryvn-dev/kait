@@ -100,6 +100,21 @@ pre-release: the API may change in any 0.x version.
   process, and that record moves the run's version. Both answer a
   missing run and another owner's run with the same `RunNotFound`.
   A custom `Agent` that does not implement them throws KAIT-E219.
+- Experimental `kaitTurns(agent, context, path = "/turns")` in
+  `kait-ktor`: `POST /turns/{runId}` and `/turns/{runId}/stream` start
+  a turn, `GET /turns/{runId}/approvals` lists its pending approvals,
+  `POST /turns/{runId}/decisions` records one decision, and `POST
+  /turns/{runId}/resume` and `/turns/{runId}/resume/stream` continue
+  it. The owner, `turnOwnerFor(principal)`, and the decider come only
+  from the plugin's `principalId`; a request without one is 401 even
+  with `allowAnonymous`. Run ids are namespaced under the principal,
+  so another principal's turn is 404 with the same body as a missing
+  one, and approval arguments are returned to the owner only.
+  Conflicts map by reason (404 `not_found`, 403 `approver_refused`,
+  409 `run_finished`, `approval_expired`, `approval_decided`,
+  `step_running`, `unknown_outcome`). `kaitHttpError` now maps
+  KAIT-E139, a decision for an approval the run does not have, to 404
+  `approval_not_found` instead of 500 `configuration_error`.
 
 ### Fixed
 

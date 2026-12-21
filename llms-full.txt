@@ -244,7 +244,7 @@ ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
 ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), the
 conversation/execution stores and their types and implementations,
 the run registry, Ktor helpers conversationIdFor/writeAgentSse/
-kaitHttpError/kaitRuns/runIdFor, and the MCP adapter. Library modules
+kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor, and the MCP adapter. Library modules
 compile with explicitApi(); everything else is the stable surface. Roadmap proposals (not shipped): Q1
 middleware roles (Observer/Transformer/Interceptor) and kait
 doctor; Q2 feature system and four-state persistence; Q3 Nursery
@@ -475,7 +475,14 @@ and resume in another, agent.pendingApprovals(runId, owner) lists the
 approvals still waiting (with arguments; reads only) and
 agent.decide(runId, owner, decisions) records decisions without
 running anything (a rejection's message is recorded with its denial
-at once); both answer another owner's run as RunNotFound.
+at once); both answer another owner's run as RunNotFound. Over HTTP,
+the experimental kaitTurns(agent, context) routes serve them: POST
+/turns/{runId} (+ /stream), GET /turns/{runId}/approvals, POST
+/turns/{runId}/decisions, POST /turns/{runId}/resume (+ /stream); the
+owner (turnOwnerFor(principal)) and the decider come from principalId
+only, a request without one is 401 even with allowAnonymous, another
+principal's turn is 404 like a missing one, and approval arguments go
+to the owner only.
 A started write runs only until its lease ends (requireApproval lease,
 default the run timeout plus 30 seconds), on the store's time read
 when it starts: then its handler is cancelled, retries included, and

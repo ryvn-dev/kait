@@ -127,7 +127,7 @@ internal sealed interface Identified
 
 internal fun anonymousScopedId(id: String): String = "kait:anon:$id"
 
-internal class Caller(private val principal: String, private val anonymous: Boolean) : Identified {
+internal class Caller(val principal: String, val anonymous: Boolean) : Identified {
     fun scoped(id: String): String = if (anonymous) anonymousScopedId(id) else principalScopedId("conversationIdFor", principal, id)
 }
 
@@ -165,6 +165,11 @@ internal suspend fun prepare(call: ApplicationCall, runtime: KaitRuntime): Prepa
         is Rejected -> return identified
         is Caller -> identified
     }
+    return prepareChat(call, caller)
+}
+
+/** Reads and checks the chat request body of [call] for [caller], who was identified already. */
+internal suspend fun prepareChat(call: ApplicationCall, caller: Caller): Prepared {
     val body = try {
         call.receiveText()
     } catch (e: CancellationException) {
@@ -287,7 +292,7 @@ private suspend fun handleInvoke(
 }
 
 /** Learns whether the handler of a write tool was called while a request ran. */
-private class WritesInRequest {
+internal class WritesInRequest {
     private val seen = java.util.concurrent.atomic.AtomicBoolean(false)
     val recorder: WriteCallRecorder = WriteCallRecorder { _, _ -> seen.set(true) }
     val called: Boolean get() = seen.get()
@@ -344,6 +349,20 @@ internal suspend fun writeSse(
     eventIds: Boolean,
     write: suspend (String) -> Unit,
 ) {
+    writeSseOf(flow, heartbeatInterval, { error, afterWrite -> kaitHttpError(error, afterWrite).second }, { it.toSse(exposeToolPayloads, eventIds) }, write)
+}
+
+/**
+ * Writes [flow] as SSE, each item as [render] makes it, with heartbeats and a terminal `error` event, whose body
+ * [errorOf] makes from the failure and whether a write ran, when the flow fails.
+ */
+internal suspend fun <T> writeSseOf(
+    flow: Flow<T>,
+    heartbeatInterval: Duration?,
+    errorOf: (Exception, Boolean) -> KaitErrorResponse,
+    render: (T) -> String,
+    write: suspend (String) -> Unit,
+) {
     val mutex = Mutex()
     suspend fun writeLocked(chunk: String) = mutex.withLock { write(chunk) }
     coroutineScope {
@@ -359,13 +378,13 @@ internal suspend fun writeSse(
         val writes = WritesInRequest()
         try {
             withContext(writes.recorder) {
-                flow.collect { event -> writeLocked(event.toSse(exposeToolPayloads, eventIds)) }
+                flow.collect { item -> writeLocked(render(item)) }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (isWriteFailure(e)) throw e
-            writeLocked(sseEvent("error", kaitJson.encodeToString(kaitHttpError(e, afterWrite = writes.called).second)))
+            writeLocked(sseEvent("error", kaitJson.encodeToString(errorOf(e, writes.called))))
         } finally {
             heartbeat?.cancel()
         }
@@ -375,7 +394,7 @@ internal suspend fun writeSse(
 private fun isWriteFailure(e: Exception): Boolean =
     e is java.io.IOException || e::class.simpleName == "ClosedWriteChannelException"
 
-private fun AgentEvent.toSse(exposeToolPayloads: Boolean, eventIds: Boolean): String =
+internal fun AgentEvent.toSse(exposeToolPayloads: Boolean, eventIds: Boolean): String =
     if (eventIds) "id: $sequence\n" + toSse(exposeToolPayloads) else toSse(exposeToolPayloads)
 
 private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) {
@@ -417,9 +436,9 @@ private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) 
 }
 
 // A run that recorded no tokens did not learn its usage; zeros would claim it was free.
-private fun Usage.recordedOrNull(): Usage? = takeUnless { it == Usage() }
+internal fun Usage.recordedOrNull(): Usage? = takeUnless { it == Usage() }
 
-private fun sseEvent(name: String, data: String): String = "event: $name\ndata: $data\n\n"
+internal fun sseEvent(name: String, data: String): String = "event: $name\ndata: $data\n\n"
 
 internal suspend fun ApplicationCall.respondError(
     status: HttpStatusCode,
@@ -530,6 +549,11 @@ private fun kaitErrorByCode(
         "The server holds as many unfinished runs as it allows, and this run was not started. Retry later.",
         retryable = true, code = code,
     )
+    "KAIT-E139" -> HttpStatusCode.NotFound to errorResponse(
+        "approval_not_found",
+        "This turn has no approval with this id, and no decision was recorded. Decide an approval the turn lists.",
+        retryable = false, code = code,
+    )
     "KAIT-E111" -> HttpStatusCode.UnprocessableEntity to errorResponse(
         "budget_exceeded", "The agent exceeded its configured budget.",
         retryable = false, code = code,
@@ -596,7 +620,7 @@ internal val kaitJson: Json = Json {
     ignoreUnknownKeys = true
 }
 
-private fun dev.ryvn.kait.FinishReason.wireName(): String = when (this) {
+internal fun dev.ryvn.kait.FinishReason.wireName(): String = when (this) {
     dev.ryvn.kait.FinishReason.Stop -> "STOP"
     dev.ryvn.kait.FinishReason.ToolCalls -> "TOOL_CALLS"
     dev.ryvn.kait.FinishReason.Length -> "LENGTH"
