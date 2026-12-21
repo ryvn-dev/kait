@@ -246,7 +246,55 @@ remembering a long best-practices document.
 
 ## Quickstart
 
-Add the OpenAI provider. It speaks Chat Completions by default (the
+Run a first agent offline. `kait-test` ships `FakeModel`, a scripted
+model, so this needs no API key and no network; put it in a test
+source set:
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
+    testImplementation(kotlin("test"))
+}
+tasks.test { useJUnitPlatform() }
+```
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/offline/FirstAgentTest.kt -->
+```kotlin
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@Serializable
+data class City(val name: String)
+
+class FirstAgentTest {
+    @Test
+    fun `the agent calls the weather tool, then answers`() = runBlocking {
+        val agent = createAgent {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("weather", buildJsonObject { put("name", "Oslo") }),
+                FakeStep.reply("It is sunny in Oslo."),
+            )
+            tools { readTool<City>("weather", "Weather in a city") { city -> "sunny in ${city.name}" } }
+        }
+        assertEquals("It is sunny in Oslo.", agent.invoke("What is the weather in Oslo?").text)
+    }
+}
+```
+
+The fake model asks for the `weather` tool and then answers; between
+the two calls Kait decodes the arguments, runs the tool and sends its
+result back, as it does for a real model.
+
+For a real model, use the OpenAI provider, which comes with `kait`. It speaks Chat Completions by default (the
 protocol of OpenAI, Ollama and other OpenAI-compatible servers) and
 the OpenAI Responses API when you opt in with `api = OpenAiApi.Responses`
 — use that when a key or organisation policy grants only the Responses
