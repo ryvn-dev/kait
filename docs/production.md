@@ -433,7 +433,7 @@ and `budgetMiddleware`'s pre-call check never see it.
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolLimits.kt#tool-limits -->
 ```kotlin
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
     tools {
         readTool<OrderQuery>("search_orders", "Search a customer's orders") { input, _ ->
             orders.search(input.customerId)
@@ -528,7 +528,7 @@ jitter). Without it a tool runs once (`ToolRetryPolicy.Never`).
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolRetry.kt#tool-retry -->
 ```kotlin
 val retryingAgent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
     tools {
         readTool<StockQuery>(
             "check_stock",

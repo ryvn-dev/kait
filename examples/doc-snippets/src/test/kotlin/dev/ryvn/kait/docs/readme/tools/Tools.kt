@@ -13,7 +13,7 @@ private val weatherService = object {
 data class WeatherInput(val city: String)
 
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
     systemPrompt = "You are a helpful assistant."
 
     tools {

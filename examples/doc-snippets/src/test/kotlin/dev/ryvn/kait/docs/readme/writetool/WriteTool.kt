@@ -20,7 +20,7 @@ class Orders {
 val orders = Orders()
 
 val agent = createAgent<Caller> {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
     tools {
         writeTool<CreateOrder>(
             "purchase_create", "Create a purchase order",

@@ -20,7 +20,7 @@ private val audit = object {
 data class RequestContext(val userId: String, val tenantId: String)
 
 val agent = createAgent<RequestContext> {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
     checkpointer = InMemoryCheckpointer()
     tools {
         readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->

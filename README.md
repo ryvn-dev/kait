@@ -190,7 +190,7 @@ capabilities at three depths — not three runtimes:
    data class BookingCaller(val confirmed: ConfirmedOffer?)
 
    val bookingAgent = createAgent<BookingCaller> {
-       model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+       model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
        tools {
            readTool<SearchHotels>("search_hotels", "Search hotels by city and dates") { input ->
                hotels.search(input)
@@ -502,7 +502,7 @@ hand:
 data class WeatherInput(val city: String)
 
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
     systemPrompt = "You are a helpful assistant."
 
     tools {
@@ -548,7 +548,7 @@ class Orders {
 val orders = Orders()
 
 val agent = createAgent<Caller> {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
     tools {
         writeTool<CreateOrder>(
             "purchase_create", "Create a purchase order",
@@ -770,7 +770,7 @@ request state in tools and hooks:
 data class RequestContext(val userId: String, val tenantId: String)
 
 val agent = createAgent<RequestContext> {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
     checkpointer = InMemoryCheckpointer()
     tools {
         readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
