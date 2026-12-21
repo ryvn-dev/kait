@@ -30,6 +30,10 @@ IMAGE="eclipse-temurin:21-jdk"
 WORKERS="${TLC_WORKERS:-6}"
 case "$WORKERS" in ''|*[!0-9]*) WORKERS=6 ;; esac
 [ "$WORKERS" -ge 1 ] && [ "$WORKERS" -le 6 ] || WORKERS=6
+# TLC's heap, such as 6g; unset leaves the JVM default. With a heap set, half
+# of it holds fingerprints, so that a large run spills less to disk.
+HEAP="${TLC_HEAP:-}"
+case "$HEAP" in ''|[1-9]g|[1-9][0-9]g) ;; *) echo "TLC_HEAP must be like 6g" >&2; exit 2 ;; esac
 
 here="$(cd "$(dirname "$0")" && pwd)"
 jar="$here/tools/tla2tools.jar"
@@ -67,13 +71,15 @@ fetch_jar() {
 # tlc <config> <module> <log>; paths relative to verification/
 tlc() {
   local rc=0 start end
+  local -a jvm=() fp=()
+  [ -z "$HEAP" ] || { jvm=("-Xmx$HEAP"); fp=(-fpmem 0.5); }
   start="$(date +%s)"
   docker run --rm -v "$here":/v -w /v/tla "$IMAGE" \
-    java -XX:+UseParallelGC -DTLA-Library=/v/tla -cp /v/tools/tla2tools.jar tlc2.TLC \
-      -workers "$WORKERS" -noGenerateSpecTE -metadir /tmp/tlc-states \
+    java -XX:+UseParallelGC ${jvm[@]+"${jvm[@]}"} -DTLA-Library=/v/tla -cp /v/tools/tla2tools.jar tlc2.TLC \
+      -workers "$WORKERS" ${fp[@]+"${fp[@]}"} -noGenerateSpecTE -metadir /tmp/tlc-states \
       -config "/v/$1" "/v/$2" >"$3" 2>&1 || rc=$?
   end="$(date +%s)"
-  echo "$rc $((end - start))" >"$3.meta"
+  echo "$rc $((end - start)) ${HEAP:-default}" >"$3.meta"
 }
 
 # module_file <module>: the .tla file of a module of this folder
@@ -114,6 +120,7 @@ generated_of() { sed -n -E 's/^([0-9,]+) states generated.*/\1/p' "$1" | tail -n
 depth_of() { sed -n -E 's/^The depth of the complete state graph search is ([0-9]+).*/\1/p' "$1" | tail -n1; }
 tlc_time_of() { sed -n -E 's/^Finished in (.*) at .*/\1/p' "$1" | tail -n1; }
 wall_of() { cut -d' ' -f2 "$1.meta"; }
+heap_of() { local h; h="$(cut -d' ' -f3 "$1.meta")"; echo "${h:-default}"; }
 trace_of() { [ -f "$1" ] || { echo 0; return; }; grep -c '^State [0-9]*:' "$1" || true; }
 
 kind_of() {
@@ -258,9 +265,9 @@ bounds_json() {
 
 # run_json <log> <cfg>: one model-checking run as a JSON object
 run_json() {
-  printf '{"config": "verification/tla/%s", "bounds": %s, "result": "%s", "distinct_states": %s, "states_generated": %s, "depth": %s, "tlc_time": "%s", "wall_seconds": %s, "checks": "%s"}' \
+  printf '{"config": "verification/tla/%s", "bounds": %s, "result": "%s", "distinct_states": %s, "states_generated": %s, "depth": %s, "tlc_time": "%s", "wall_seconds": %s, "heap": "%s", "checks": "%s"}' \
     "$(basename "$2")" "$(bounds_json "$2")" "$(verdict "$1")" "$(distinct_of "$1")" "$(generated_of "$1")" \
-    "$(depth_of "$1")" "$(tlc_time_of "$1")" "$(wall_of "$1")" "$CHECKS"
+    "$(depth_of "$1")" "$(tlc_time_of "$1")" "$(wall_of "$1")" "$(heap_of "$1")" "$CHECKS"
 }
 
 # caught_by <property>: the ids of the mutants caught by it, as JSON strings
