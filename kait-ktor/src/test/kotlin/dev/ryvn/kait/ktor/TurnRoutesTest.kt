@@ -5,6 +5,7 @@ package dev.ryvn.kait.ktor
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ToolCall
@@ -413,7 +414,7 @@ class TurnRoutesTest {
 
     @Test
     fun `registering turn routes without a principal resolver fails`() {
-        val failure = assertFailsWith<IllegalArgumentException> {
+        val failure = assertFailsWith<KaitConfigurationException> {
             testApplication {
                 application {
                     install(Kait) { allowAnonymous = true }

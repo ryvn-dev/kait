@@ -884,7 +884,7 @@ client-supplied id alone, and do not derive `principalId` from a
 request header or body field — return your authenticated principal's
 stable id (user id, tenant + user, API-key id), or `null` when
 unauthenticated, which returns `401`. Registration fails fast if no
-`principalId` resolver is set; `allowAnonymous = true` opts into one
+`principalId` resolver is set (`KAIT-E226`); `allowAnonymous = true` opts into one
 shared anonymous namespace for local single-user apps only. When a
 principal id is unique only within a tenant, also set the experimental
 `tenantOf = { call -> ... }` from the same authenticated session: every

@@ -108,21 +108,21 @@ internal class KaitRuntime(
 
 internal val KaitRuntimeKey = AttributeKey<KaitRuntime>("KaitRuntime")
 
-/** Ktor plugin holding the agent, principal resolver, and SSE settings for [kaitAgent] and [kaitRuns] routes; install throws IllegalArgumentException when heartbeatInterval is non-positive or a request limit is below 1. */
+/** Ktor plugin holding the agent, principal resolver, and SSE settings for [kaitAgent] and [kaitRuns] routes; install throws KaitConfigurationException (KAIT-E226) when heartbeatInterval is non-positive or a request limit is below 1. */
 public val Kait: ApplicationPlugin<KaitConfig> = createApplicationPlugin(
     name = "Kait",
     createConfiguration = ::KaitConfig,
 ) {
     val config = pluginConfig
     val heartbeat = config.heartbeatInterval
-    require(heartbeat == null || heartbeat.isPositive()) {
+    requireRegistration(heartbeat == null || heartbeat.isPositive()) {
         "heartbeatInterval must be positive or null to disable heartbeats; " +
             "pass heartbeatInterval = 15.seconds or heartbeatInterval = null."
     }
-    require(config.maxRequestBytes >= 1) {
+    requireRegistration(config.maxRequestBytes >= 1) {
         "maxRequestBytes must be at least 1, but was ${config.maxRequestBytes}; pass a limit such as 1048576 (1 MiB)."
     }
-    require(config.maxMessageChars >= 1) {
+    requireRegistration(config.maxMessageChars >= 1) {
         "maxMessageChars must be at least 1, but was ${config.maxMessageChars}; pass a limit such as 100000."
     }
     application.attributes.put(

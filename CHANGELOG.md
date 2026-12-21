@@ -254,6 +254,16 @@ behaviour.
 - The experimental `createAgent(runtime) { }` is now an extension,
   `runtime.createAgent { }`, so `createAgent { }` names one function
   per receiver; the JVM signatures are unchanged.
+- `kait-ktor` install and route registration errors are now
+  `KaitConfigurationException` with `KAIT-E226` instead of
+  `IllegalArgumentException` (stable API behaviour): `install(Kait)`
+  with a non-positive `heartbeatInterval` or a request limit below 1,
+  and `kaitAgent`, `kaitRuns` or `kaitTurns` without the plugin, an
+  agent or the principal resolver they need, with an invalid path, or
+  with the same turns and approvals path. Messages are unchanged
+  apart from the code prefix. The id helpers such as
+  `conversationIdFor` still throw `IllegalArgumentException` for a
+  blank argument.
 
 - (breaking) `openAi(...)` takes the required `model` first and the
   optional `apiKey` after it (stable API). A call that names both

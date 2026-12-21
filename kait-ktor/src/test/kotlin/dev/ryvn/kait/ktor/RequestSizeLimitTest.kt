@@ -3,6 +3,7 @@
 package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
@@ -150,7 +151,7 @@ class RequestSizeLimitTest {
                     startApplication()
                 }
             }.exceptionOrNull()
-            assertTrue(error is IllegalArgumentException && "at least 1" in error.message.orEmpty(), error.toString())
+            assertTrue(error is KaitConfigurationException && "at least 1" in error.message.orEmpty(), error.toString())
         }
     }
 

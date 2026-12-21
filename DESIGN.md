@@ -360,6 +360,7 @@ every other artifact has its own subpackage
   | KAIT-E223 | An execution store that does not record an approval with changed arguments (the default `approveWithArguments`); nothing decided (`KaitConfigurationException`, experimental) |
   | KAIT-E224 | `openAi(...)` or `OpenAiChatModel` with an `apiKey` and a plain `http` `baseUrl` to a host other than this machine (`localhost` or a loopback address), which would send the key unencrypted, unless the experimental `openAi(..., allowKeyOverHttp = true)` opts in; thrown at construction, nothing sent (`KaitConfigurationException`) |
   | KAIT-E225 | `openAi(...)` or `OpenAiChatModel` with a null or blank `apiKey` for OpenAI's own host, `api.openai.com`, which needs a key; thrown at construction, nothing sent. Other base URLs need no key (`KaitConfigurationException`) |
+  | KAIT-E226 | `kait-ktor` install or route registration rejected: `install(Kait)` with a non-positive `heartbeatInterval` or a request limit below 1, or a `kaitAgent`, `kaitRuns` or `kaitTurns` route registered without the plugin, an agent or the principal resolver it needs, with an invalid path, or with the same turns and approvals path (`KaitConfigurationException`) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

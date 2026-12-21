@@ -7,6 +7,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
@@ -546,14 +547,14 @@ class KaitKtorTest {
     @Test
     fun `misconfiguration errors name the fix`() = testApplication {
         application {
-            val noPlugin = assertFailsWith<IllegalArgumentException> {
+            val noPlugin = assertFailsWith<KaitConfigurationException> {
                 routing { kaitAgent("/chat") }
             }
             assertTrue(noPlugin.message!!.contains("install(Kait)"), noPlugin.message)
             install(Kait) {
                 agent = createAgent { model = FakeModel.scripted("hi") }
             }
-            val noPrincipal = assertFailsWith<IllegalArgumentException> {
+            val noPrincipal = assertFailsWith<KaitConfigurationException> {
                 routing { kaitAgent("/chat") }
             }
             assertTrue(noPrincipal.message!!.contains("principalId"), noPrincipal.message)
@@ -567,7 +568,7 @@ class KaitKtorTest {
             install(Kait) {
                 principalId = { "alice" }
             }
-            val error = assertFailsWith<IllegalArgumentException> {
+            val error = assertFailsWith<KaitConfigurationException> {
                 routing { kaitAgent("/chat") }
             }
             assertTrue(error.message!!.contains("agentWithContext"), error.message)

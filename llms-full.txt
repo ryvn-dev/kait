@@ -874,7 +874,7 @@ principals using the same conversationId are isolated, and omitting
 it (or sending a blank one) runs a stateless turn with no saved
 history. Never derive
 principalId from a request header/body. Registration fails fast
-when no resolver is set; allowAnonymous = true opts into one shared
+(KAIT-E226) when no resolver is set; allowAnonymous = true opts into one shared
 anonymous namespace for local single-user apps. Typed context:
 agentWithContext(agent) { call -> context } in install(Kait), or
 route overloads kaitAgent(agent, path) and

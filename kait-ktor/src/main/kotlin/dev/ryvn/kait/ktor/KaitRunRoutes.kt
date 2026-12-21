@@ -21,7 +21,7 @@ import kotlinx.serialization.json.put
  * attaches to it; 409 for a different one), and `GET [path]/{runId}/events`, which observes it as SSE from
  * `Last-Event-ID` or `?from=` without running anything. Run ids are namespaced under the principal like conversation
  * ids, so another principal's run is 404. [context] is resolved per start request; a disconnecting observer never
- * cancels the run. Registration throws IllegalArgumentException when the plugin or principal resolver is missing or
+ * cancels the run. Registration throws KaitConfigurationException (KAIT-E226) when the plugin or principal resolver is missing or
  * [path] is invalid.
  */
 @ExperimentalKaitApi

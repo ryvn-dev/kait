@@ -80,7 +80,7 @@ import kotlinx.serialization.json.put
  * not supported: a decider whose `tenantOf` tenant differs from the turn's gets that 404 before the rule is asked. Whether
  * the owner may decide is the rule's answer too (a refused owner is 403 on the owner's route). Failures map as
  * docs/ktor-errors.md lists.
- * [context] is resolved per start and resume request. Registration throws IllegalArgumentException when the plugin or
+ * [context] is resolved per start and resume request. Registration throws KaitConfigurationException (KAIT-E226) when the plugin or
  * its principal resolver is missing, or [path] or [approvalsPath] is invalid or the two are the same.
  */
 @ExperimentalKaitApi
@@ -91,7 +91,7 @@ public fun <C> Route.kaitTurns(
     approvalsPath: String = "/approvals",
 ) {
     val runtime = kaitRuntime("kaitTurns")
-    require(runtime.principalId != null) {
+    requireRegistration(runtime.principalId != null) {
         "kaitTurns(\"$path\") requires an authenticated principal, also when allowAnonymous is set, because a " +
             "turn's owner and every decider come from it: set principalId = { call -> " +
             "call.principal<UserIdPrincipal>()?.name } inside install(Kait) { ... } and wrap the routes in " +
@@ -99,7 +99,7 @@ public fun <C> Route.kaitTurns(
     }
     val base = normalizePath(path, "kaitTurns", "/turns")
     val approvalsBase = normalizePath(approvalsPath, "kaitTurns", "/approvals")
-    require(base != approvalsBase) {
+    requireRegistration(base != approvalsBase) {
         "kaitTurns path and approvalsPath must differ, so a run id never reads as an approval reference: pass " +
             "path = \"/turns\" and approvalsPath = \"/approvals\"."
     }

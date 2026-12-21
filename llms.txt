@@ -292,7 +292,7 @@ comments every 15 s, terminal `error` event with
 `{"error":{"type","message","retryable","code"}}`). History thread is
 namespaced under the authenticated principal; the client
 conversationId never acts as identity (IDOR-safe). Missing principal
--> 401; registration without a principal resolver fails fast unless
+-> 401; registration without a principal resolver fails fast (KAIT-E226) unless
 allowAnonymous = true (local single-user only). Disconnect cancels
 model/tools. SSE tool events carry id, name, isError and outcome;
 `arguments` and `result` are null unless `exposeToolPayloads = true`

@@ -5,6 +5,7 @@ package dev.ryvn.kait.ktor
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.ProviderException
@@ -43,10 +44,10 @@ import kotlinx.serialization.json.put
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** Registers `POST [path]` (JSON) and `POST [path]/stream` (SSE) for the installed agent inside your authenticate block; both answer 415 unless the request's Content-Type is `application/json`; throws IllegalArgumentException at registration when the plugin, agent, or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
+/** Registers `POST [path]` (JSON) and `POST [path]/stream` (SSE) for the installed agent inside your authenticate block; both answer 415 unless the request's Content-Type is `application/json`; throws KaitConfigurationException (KAIT-E226) at registration when the plugin, agent, or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
 public fun Route.kaitAgent(path: String = "/chat") {
     val runtime = kaitRuntime()
-    val handler = requireNotNull(runtime.handler) {
+    val handler = runtime.handler ?: registrationError {
         "kaitAgent(\"$path\") has no agent: set agent = createAgent { ... } or " +
             "agentWithContext(agent) { call -> ... } inside install(Kait) { ... }, " +
             "or pass an agent to kaitAgent(agent, path)."
@@ -54,12 +55,12 @@ public fun Route.kaitAgent(path: String = "/chat") {
     registerKaitRoutes(path, runtime, handler)
 }
 
-/** Registers chat routes for [agent], using the installed principal resolver and SSE settings inside your authenticate block; throws IllegalArgumentException at registration when the plugin or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
+/** Registers chat routes for [agent], using the installed principal resolver and SSE settings inside your authenticate block; throws KaitConfigurationException (KAIT-E226) at registration when the plugin or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
 public fun Route.kaitAgent(agent: SimpleAgent, path: String = "/chat") {
     registerKaitRoutes(path, kaitRuntime(), agent.toHandler())
 }
 
-/** Registers chat routes for a typed-context [agent]; [context] is resolved per request, its exceptions become a 500 error response, registration throws IllegalArgumentException when the plugin or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
+/** Registers chat routes for a typed-context [agent]; [context] is resolved per request, its exceptions become a 500 error response, registration throws KaitConfigurationException (KAIT-E226) when the plugin or principal resolver is missing or [path] is invalid, and client disconnect cancels the run. */
 public fun <C> Route.kaitAgent(
     agent: Agent<C>,
     context: suspend (ApplicationCall) -> C,
@@ -69,7 +70,7 @@ public fun <C> Route.kaitAgent(
 }
 
 internal fun Route.kaitRuntime(routes: String = "kaitAgent"): KaitRuntime =
-    requireNotNull(application.attributes.getOrNull(KaitRuntimeKey)) {
+    application.attributes.getOrNull(KaitRuntimeKey) ?: registrationError {
         "$routes requires install(Kait) { ... } before routing { $routes(...) }: " +
             "install the Kait plugin first so the principal resolver and SSE settings are known."
     }
@@ -85,8 +86,17 @@ private fun Route.registerKaitRoutes(
     post("$base/stream") { if (requireJsonBody(call)) handleStream(call, runtime, handler) }
 }
 
+/** Throws [KaitConfigurationException] KAIT-E226, the code of every install and route registration error. */
+internal inline fun registrationError(message: () -> String): Nothing =
+    throw KaitConfigurationException("KAIT-E226", message())
+
+/** Throws [KaitConfigurationException] KAIT-E226 with [message] unless [valid]. */
+internal inline fun requireRegistration(valid: Boolean, message: () -> String) {
+    if (!valid) registrationError(message)
+}
+
 internal fun requirePrincipalResolver(runtime: KaitRuntime, routes: String, path: String) {
-    require(runtime.principalId != null || runtime.allowAnonymous) {
+    requireRegistration(runtime.principalId != null || runtime.allowAnonymous) {
         "$routes(\"$path\") requires an authenticated principal: set " +
             "principalId = { call -> call.principal<UserIdPrincipal>()?.name } inside " +
             "install(Kait) { ... } and wrap the route in authenticate { ... }, or set " +
@@ -96,7 +106,7 @@ internal fun requirePrincipalResolver(runtime: KaitRuntime, routes: String, path
 }
 
 internal fun normalizePath(path: String, routes: String = "kaitAgent", example: String = "/chat"): String {
-    require(path.startsWith("/") && path.none { it.isWhitespace() || it == '?' || it == '#' }) {
+    requireRegistration(path.startsWith("/") && path.none { it.isWhitespace() || it == '?' || it == '#' }) {
         "$routes path must start with '/' and contain no spaces, '?' or '#': " +
             "pass a path such as \"$example\" instead of \"$path\"."
     }
