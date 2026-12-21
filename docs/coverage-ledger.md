@@ -198,7 +198,11 @@ behaviour coverage, not scenario closure.
   cancelled at that instant of the store's time, started once, never
   lands, leaves its step started and is reported unknown, to the
   owner and to a second resumer after the lease, while a handler that
-  finishes inside its lease is recorded as before (`LeaseDeadlineTest`),
+  finishes inside its lease is recorded as before (`LeaseDeadlineTest`);
+  a handler that catches its cancellation at the lease end and throws,
+  or blocks its thread past the lease end and returns, ends unknown,
+  starts once, leaves its step started and is reported unknown to a
+  second resumer (`LeaseEndOutcomeTest`);
   and a `toolTimeoutMiddleware` shorter than the lease ends the call
   first with its own unknown outcome (`ToolTimeoutUnderLeaseTest`); a lease in a
   started step's intent reads back on another instance and is timed

@@ -304,8 +304,10 @@ apart from the fixes below.
   is also the handler's deadline: the owner runs the handler under a
   deadline at the lease end, read on the store's time when the call
   starts, and a handler still running then, retries included, is
-  cancelled and the call's outcome is unknown, never retried
-  automatically and never `Failed`; the step stays started, so every
+  cancelled and the call's outcome is unknown whatever the handler
+  then returns or throws (one that catches the cancellation, or blocks
+  its thread and returns late, included), never retried
+  automatically, never `Completed` and never `Failed`; the step stays started, so every
   later resumer reports it `StepOutcomeUnknown`, never `StepRunning`.
   The same holds for every write of a turn of `start` and `resume`. A
   `toolTimeoutMiddleware` shorter than the lease still ends the call

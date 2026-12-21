@@ -2247,22 +2247,43 @@ internal class LoopAgent<C>(
     }
 
     /**
-     * Runs [handler], the handler of a call this process started under [lease], until the lease ends: then the handler
-     * is cancelled, retries included, and the call's outcome is unknown, since from then on another process may report
-     * it so and the effect must not land after that. Without a lease it runs unbounded.
+     * Runs [handler], the handler of a call this process started under [lease], until the lease ends: a handler that
+     * suspends is cancelled then, retries included. From the lease end on another process may report the call unknown,
+     * so whatever a handler still running then returns or throws, a handler that swallowed its cancellation or blocked
+     * without suspending included, the call's outcome is unknown. Without a lease it runs unbounded.
      */
     private suspend fun withinLease(lease: LeaseDeadline?, request: ToolCallRequest, handler: suspend () -> String): String {
         if (lease == null) return handler()
-        return withTimeoutOrNull(lease.left) { handler() } ?: throw UnknownToolOutcomeException(
+        val caller = currentCoroutineContext()
+        val cut = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun ended(): Boolean = cut.get() || lease.ends.hasPassedNow()
+        val returned = try {
+            withTimeoutOrNull(lease.left) {
+                try {
+                    handler()
+                } finally {
+                    if (!isActive && caller.isActive) cut.set(true)
+                }
+            }
+        } catch (e: Throwable) {
+            if (isFatal(e) || (e is CancellationException && !caller.isActive) || !ended()) throw e
+            throw leaseEnded(lease, request, e)
+        }
+        if (returned == null || ended()) throw leaseEnded(lease, request, null)
+        return returned
+    }
+
+    private fun leaseEnded(lease: LeaseDeadline, request: ToolCallRequest, cause: Throwable?): UnknownToolOutcomeException =
+        UnknownToolOutcomeException(
             request.name,
             request.idempotencyKey,
-            "Tool '${request.name}' was cancelled when its lease ended at ${lease.until}, so its outcome is unknown for " +
-                "intent '${request.idempotencyKey}': it may still land if the tool kept acting after cancellation. Do " +
-                "not retry under a new identity; query or reconcile intent '${request.idempotencyKey}' first. Give a " +
-                "tool that can run longer a longer lease (requireApproval(lease = ...) or callAfterApproval(lease = " +
-                "...)), or a longer run timeout for a write that needs no person.",
+            "Tool '${request.name}' was still running when its lease ended at ${lease.until}, so its outcome is unknown " +
+                "for intent '${request.idempotencyKey}', whatever it returned or threw after that: it may still land if " +
+                "the tool kept acting after cancellation. Do not retry under a new identity; query or reconcile intent " +
+                "'${request.idempotencyKey}' first. Give a tool that can run longer a longer lease (requireApproval(lease " +
+                "= ...) or callAfterApproval(lease = ...)), or a longer run timeout for a write that needs no person.",
+            cause,
         )
-    }
 
     /** [admission], or for a tool that needs a person what the approval [held] admits at the store's time; KAIT-E135 without one. */
     private suspend fun admitWith(admission: ToolAdmission, held: HeldApproval?, toolName: String): ToolAdmission = when (admission) {

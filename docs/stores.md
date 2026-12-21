@@ -514,7 +514,8 @@ while `now()` is before `leaseUntil`; it refuses to call it after, and
 throws `StepOutcomeUnknown`. It runs the handler under a deadline at
 `leaseUntil`, the time left read on the store's time when the call
 starts: a handler still running then, retries included, is cancelled
-and the call's outcome is unknown, never retried and never `Failed`.
+and the call's outcome is unknown whatever it then returns or throws,
+never retried, never `Completed` and never `Failed`.
 Any other process that resumes the run before `leaseUntil` gets
 `ExecutionConflictException` (`StepRunning`) and reports no unknown
 outcome; after it, `StepOutcomeUnknown`, and reconciling is safe as

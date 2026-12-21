@@ -264,24 +264,33 @@ no lease and is unknown at once.
 ### The lease is the handler's deadline
 
 **Guarantee.** The owner runs a recorded call's handler, retries
-included, only until its lease ends; then the handler is cancelled and
-the call's outcome is `Unknown`, never `Failed` and never retried.
+included, under its lease: a handler that suspends is cancelled when
+the lease ends, and a handler still running at the lease end ends the
+call `Unknown` whatever it then returns or throws, never `Completed`,
+never `Failed` and never retried.
 
 **Enforcement boundary.** `kait-core`,
 [`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
 `withinLease()` bounds the handler by the lease read when the call
-started, and `approvalLease()` gives the default lease (the run
-timeout plus 30 seconds, 10 minutes and 30 seconds without one).
+started and, after the handler returned or threw, answers unknown when
+the lease end has passed on this process's monotonic time or the
+lease's deadline cut the handler off;
+[`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`leaseFrom()` marks that end before it reads the store's time; and
+`approvalLease()` gives the default lease (the run timeout plus 30
+seconds, 10 minutes and 30 seconds without one).
 
-**Verification boundary.** `LeaseDeadlineTest`,
+**Verification boundary.** `LeaseDeadlineTest`, `LeaseEndOutcomeTest`,
 `ToolTimeoutUnderLeaseTest`.
 
 **Evidence level.** Tested.
 
-**Outside the guarantee.** What the tool's remote side does after
-cancellation (see [Trusted boundaries](#trusted-boundaries)). A
-`toolTimeoutMiddleware` shorter than the lease ends the call first,
-with its own outcome.
+**Outside the guarantee.** Kait cannot stop a thread that blocks
+without suspending, or what the tool's remote side does after
+cancellation: such a handler runs on past the lease end, and its
+effect may land after another process reported the call unknown (see
+[Trusted boundaries](#trusted-boundaries)). A `toolTimeoutMiddleware`
+shorter than the lease ends the call first, with its own outcome.
 
 ### A recorded result is replayed only under its own binding
 
@@ -481,9 +490,10 @@ Kait relies on these and does not check them.
   code that runs in its own process.
 - **A tool's remote side may outlive cancellation.** Kait cancels a
   handler at its lease end and reports the outcome unknown, but cannot
-  stop what the tool started outside the process. For such a tool,
-  unknown means "may still land": make cancellation stop the effect, or
-  reconcile by the idempotency key.
+  stop what the tool started outside the process, or a handler that
+  blocks its thread without suspending. For such a tool, unknown means
+  "may still land": make cancellation stop the effect, or reconcile by
+  the idempotency key.
 - **SQLite store time is the host clock.** `JdbcExecutionStore` without
   a `clock` reads PostgreSQL's `CURRENT_TIMESTAMP`, so processes over
   one server agree on expiry and leases; on SQLite it reads the clock

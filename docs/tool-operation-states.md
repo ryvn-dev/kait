@@ -76,8 +76,9 @@ throws `StepOutcomeUnknown` without calling the handler, and the
 started step is an unknown outcome for every later call. A handler
 still running when that lease ends is cancelled there, retries
 included, and the call moves from Executing to Unknown, the move a
-cancelled write already takes; the step stays started, an unknown
-outcome for every later call.
+cancelled write already takes, whatever the handler then returns or
+throws; the step stays started, an unknown outcome for every later
+call.
 
 In the agent loop, a call to a tool declared with `requireApproval`
 takes the same path in a turn of `start`, `resume` or `streamTurn`: it

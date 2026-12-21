@@ -70,8 +70,11 @@ default lease bounds every write of the turn that needs no person.
 The process runs the handler under a deadline at the lease end, read
 on the store's time when the call starts: a handler still running
 then is cancelled, retries included, and the call's outcome is
-unknown, never retried and never `Failed`;
-from then on every resume reports it `StepOutcomeUnknown`. A
+unknown whatever the handler then returns or throws, never retried,
+never `Completed` and never `Failed`; a handler that catches the
+cancellation and throws, or blocks its thread and returns late, ends
+unknown too. From then on every resume reports it
+`StepOutcomeUnknown`. A
 `toolTimeoutMiddleware` shorter than the lease ends the call first,
 with its own outcome. Cancelling the handler cannot stop what the
 tool already started elsewhere: for a tool whose remote side keeps
@@ -368,7 +371,7 @@ call's decisions is recorded. None of them runs anything.
 | Expiry | on the execution store's time, at the decision and where the handler is called |
 | A recorded result is returned only under a matching binding | where a call's step record is read |
 | A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after | where a call's step record is read; never retried automatically |
-| A handler runs only until its lease ends, on the store's time read when the call starts; then it is cancelled and the call's outcome is unknown | the innermost tool handler, around the handler and its retries; not what the tool's remote side does after cancellation |
+| A handler runs only until its lease ends, on the store's time read when the call starts; then it is cancelled, and a handler still running at the lease end ends the call unknown whatever it returns or throws | the innermost tool handler, around the handler and its retries; not a thread that blocks without suspending, nor what the tool's remote side does after cancellation |
 | Of two resumers, at most one starts a call | the store's version check on the step start |
 | A resumed step runs only under the agent setup it paused under: a call whose tool is missing or declared otherwise (schema, write flag, approval), or a decision for a tool not declared with `requireApproval`, is KAIT-E221 before any decision is recorded or tool runs; a call whose step has an approval record never runs as a plain write | `resume`, before it records decisions; again where a plain write of the turn starts |
 | A turn with a conversation resumes only under the kind of checkpointer it loaded its history with (KAIT-E221), and under compare-and-set only while the conversation is at the version it loaded (`ConversationVersionConflictException`, KAIT-E124) | `resume`, before it records decisions or any tool runs; the history is saved against the same version when the turn completes |

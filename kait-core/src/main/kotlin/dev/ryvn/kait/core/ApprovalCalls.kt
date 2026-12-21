@@ -29,6 +29,8 @@ import kotlinx.serialization.json.put
 import java.time.Instant
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlin.time.toKotlinDuration
 
 /**
@@ -45,10 +47,11 @@ internal class ApprovalStep(
 
 /**
  * The lease of a call this process started: it ends at [until] on the execution store's time, [left] after the store's
- * time read once the start was recorded. The handler runs under a deadline of [left]: from [until] on another process
- * may report the call's outcome unknown, so the handler must not run past it.
+ * time read once the start was recorded, and at [ends] on this process's monotonic time, marked before that read. The
+ * handler runs under a deadline of [left]: from [until] on another process may report the call's outcome unknown, so
+ * a handler that is still running at [ends] never ends the call completed or failed.
  */
-internal class LeaseDeadline(val until: Instant, val left: Duration)
+internal class LeaseDeadline(val until: Instant, val left: Duration, val ends: TimeMark)
 
 /** What the model reads for a call whose approval [approvalId] was denied by [by], with the rejection's [message]. */
 internal fun denialText(approvalId: String, by: String?, message: String?): String =
@@ -401,11 +404,13 @@ internal class ApprovalCalls(
      * so a lease already over refuses the call before the handler runs, and a live one bounds how long it may run.
      */
     private suspend fun leaseFrom(state: DurableRunState, step: StepKey, leaseUntil: Instant): LeaseDeadline {
+        val read = TimeSource.Monotonic.markNow()
         val now = state.store.now()
         if (!now.isBefore(leaseUntil)) {
             throw ExecutionConflictException(state.runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
         }
-        return LeaseDeadline(leaseUntil, java.time.Duration.between(now, leaseUntil).toKotlinDuration())
+        val left = java.time.Duration.between(now, leaseUntil).toKotlinDuration()
+        return LeaseDeadline(leaseUntil, left, read + left)
     }
 
     /** True without a rule; otherwise the rule's answer for whoever decided [approval]. */

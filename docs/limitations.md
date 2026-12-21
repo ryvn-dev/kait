@@ -122,15 +122,16 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   outside it and must wait for `leaseUntil` itself. Second, the owner
   runs the handler under a deadline at the lease end, read on the
   store's time when the call starts: a handler still running then,
-  retries included, is cancelled, and the call's outcome is unknown,
-  never retried automatically and never `Failed`; the step stays
+  retries included, is cancelled, and the call's outcome is unknown
+  whatever the handler then returns or throws, never retried
+  automatically, never `Completed` and never `Failed`; the step stays
   started, which every later reader reports as `StepOutcomeUnknown`.
   The default lease is the agent's run timeout plus 30 seconds, or 10
   minutes and 30 seconds for an agent without a run timeout; pass
   `lease` to `callAfterApproval` or `requireApproval` for a tool that
   can run longer. A shorter `toolTimeoutMiddleware` still ends the
   call first, with its own outcome (`LeaseDeadlineTest`,
-  `ToolTimeoutUnderLeaseTest`). Third, Kait cannot stop what happens
+  `LeaseEndOutcomeTest`, `ToolTimeoutUnderLeaseTest`). Third, Kait cannot stop what happens
   outside the process: cancellation stops the handler at its next
   suspension point, and a tool whose remote side keeps acting after
   that (a request already sent, a job already queued) can still take
@@ -139,8 +140,8 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   (cancel the remote request), or reconcile by the idempotency key
   before acting on the unknown outcome. A handler that blocks its
   thread instead of suspending cannot be cancelled at all: the call
-  waits for it, and its effect can land after the lease ended in the
-  same way. Fourth, steps started by
+  waits for it and then ends unknown, whatever it returned, and its
+  effect can land after the lease ended in the same way. Fourth, steps started by
   0.1.0-alpha.1 carry no lease, so such a step left started is an
   unknown outcome at once, as before (`ApprovalLeaseTest`,
   `SqliteApprovalResumeTest`, `PostgresApprovalResumeTest`).
