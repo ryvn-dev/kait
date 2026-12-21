@@ -6,6 +6,7 @@ public final class dev/ryvn/kait/store/jdbc/JdbcConversationStore : dev/ryvn/kai
 	public final fun getSchema ()Ljava/util/List;
 	public final fun getTableName ()Ljava/lang/String;
 	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun migrateSchema (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun save (Ljava/lang/String;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
