@@ -41,3 +41,6 @@ internal sealed class OperationId {
         fun part(step: StepKey): String = "${part(step.id)}@${step.version}"
     }
 }
+
+/** The encoded [OperationId.ToolCall] of call [index] of model step [step] in run [runId]. */
+internal fun operationIdFor(runId: String, step: Int, index: Int): String = OperationId.ToolCall(runId, step, index).encoded

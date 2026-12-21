@@ -253,7 +253,7 @@ key a `WriteRepeat.NewWrite` write derives from it.
 `OperationId` joins fields with `:` and `@`, and `part()` writes `%`,
 `:` and `@` inside every run id, step id and call id as `%25`, `%3A`
 and `%40`.
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+[`OperationId.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt):
 `operationIdFor()` is the one place a loop call gets its id.
 
 **Verification boundary.** `OperationIdEncodingTest`,

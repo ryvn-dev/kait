@@ -1738,9 +1738,6 @@ private class ThreadLocks {
 }
 
 
-/** The encoded [OperationId.ToolCall] of call [index] of model step [step] in run [runId]. */
-internal fun operationIdFor(runId: String, step: Int, index: Int): String = OperationId.ToolCall(runId, step, index).encoded
-
 /**
  * Errors the run must not turn into a tool result: the JVM is out of memory or broken, or a class failed to link.
  * A [StackOverflowError] has unwound by the time it is caught, so it is treated like any other failure.
