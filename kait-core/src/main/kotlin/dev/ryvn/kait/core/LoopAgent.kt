@@ -12,7 +12,6 @@ import dev.ryvn.kait.AgentSpec
 import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.AnswerRejectedException
 import dev.ryvn.kait.ApprovalBinding
-import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ApprovalState
@@ -23,15 +22,12 @@ import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.CleanupTimeoutException
 import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ConversationVersionConflictException
-import dev.ryvn.kait.DurableStepFailedException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
-import dev.ryvn.kait.ExecutionGuarantees
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitConfigurationException
-import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.KaitTimeoutException
@@ -39,7 +35,6 @@ import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.MaxStepsExceededException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
-import dev.ryvn.kait.ModelPort
 import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.ModelRefusalException
 import dev.ryvn.kait.ModelRequest
@@ -48,11 +43,8 @@ import dev.ryvn.kait.ModelTurn
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunBudget
 import dev.ryvn.kait.RunEnd
-import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
-import dev.ryvn.kait.StepKey
-import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.StructuredCheck
 import dev.ryvn.kait.StructuredOutput
@@ -65,22 +57,18 @@ import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
-import dev.ryvn.kait.ToolPort
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
-import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.DisposableHandle
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -94,20 +82,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.put
-import kotlinx.serialization.serializer
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -1765,147 +1742,6 @@ private class ThreadLocks {
 }
 
 
-@OptIn(ExperimentalKaitApi::class)
-/** Runs a scope's block between the agent's beforeAgent and afterAgent hooks; a child scope runs its own. */
-internal interface ScopeHooks {
-    suspend fun <T> run(block: suspend () -> T): T
-}
-
-internal class LoopRunScope<C>(
-    override val runId: String,
-    override val model: ModelPort,
-    override val tools: ToolPort,
-    private val usageOf: () -> Usage,
-    private val modelCalls: RunModelCalls,
-    private val durable: DurableRunState?,
-    private val approvalCalls: ApprovalCalls,
-    private val hooks: ScopeHooks,
-) : KaitRunScope<C>() {
-    override val usage: Usage get() = usageOf()
-
-    @ExperimentalKaitApi
-    override suspend fun <T> childScope(block: suspend KaitRunScope<C>.() -> T): T {
-        val child = LoopRunScope<C>(
-            java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable, approvalCalls, hooks,
-        )
-        val parent = currentCoroutineContext()[KaitRun] as? LoopRun
-        return withContext(
-            LoopRun(
-                child.runId, modelCalls, parent?.providerAttempts ?: AtomicInteger(0),
-                parent?.tokens ?: AtomicReference(TokenTotals()),
-            ),
-        ) { hooks.run { child.block() } }
-    }
-
-    @ExperimentalKaitApi
-    override suspend fun <T> durableStep(
-        id: String,
-        version: Int,
-        boundTo: JsonElement,
-        serializer: KSerializer<T>,
-        block: suspend KaitRunScope<C>.() -> T,
-    ): T {
-        val state = durable ?: throw KaitConfigurationException(
-            "KAIT-E210",
-            "durableStep '$id' needs an execution store, but this run scope has none, so nothing " +
-                "would be recorded. Open the scope with runScope(executionStore, runId, context) " +
-                "using a stable run id.",
-        )
-        val key = StepKey(id, version)
-        val bound = boundToHash(boundTo)
-        state.mutex.withLock {
-            val stored = state.loadOrCreate()
-            val record = stored.stepRecord(key)
-            if (record != null) {
-                val recorded = ((record.intent as? JsonObject)?.get("boundTo") as? JsonPrimitive)
-                    ?.takeIf { it.isString }?.content
-                if (recorded != bound) throw boundToConflict(state.runId, key, recorded, bound)
-            }
-            when (record) {
-                is StepRecord.Completed -> return recordedResult(state.runId, key, record.result, serializer)
-                is StepRecord.Failed -> throw DurableStepFailedException(state.runId, key, recordedMessage(record.error))
-                is StepRecord.Started -> throw ExecutionConflictException(
-                    state.runId, ExecutionConflictReason.StepOutcomeUnknown,
-                    expectedVersion = state.version, actualVersion = stored.run.version, step = key,
-                )
-                null -> Unit
-            }
-            state.version = state.store.startStep(state.runId, key, durableStepIntent(id, version, bound), state.version)
-        }
-        val element = DurableStepElement(state, key, currentCoroutineContext()[DurableStepElement])
-        val result = try {
-            withContext(element) { block() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            if (e is KaitException && e.outcome == RunOutcome.UnknownOutcome) throw e
-            try {
-                state.mutex.withLock {
-                    state.version = state.store.failStep(
-                        state.runId, key,
-                        buildJsonObject {
-                            put("v", 1)
-                            put("type", e::class.qualifiedName ?: "Throwable")
-                            put("message", e.message ?: e.toString())
-                        },
-                        state.version,
-                    )
-                }
-            } catch (storeFailure: Throwable) {
-                e.addSuppressed(storeFailure)
-            }
-            throw e
-        }
-        element.unknownWrite?.let { (toolName, intentId) -> throw unknownWriteInStep(state.runId, key, toolName, intentId) }
-        val encoded = try {
-            Json.encodeToJsonElement(serializer, result)
-        } catch (e: Exception) {
-            throw unencodableResult(state.runId, key, serializer, e)
-        }
-        state.mutex.withLock {
-            state.version = state.store.completeStep(
-                state.runId, key,
-                buildJsonObject {
-                    put("v", 1)
-                    put("result", encoded)
-                },
-                state.version,
-            )
-        }
-        return result
-    }
-
-    @ExperimentalKaitApi
-    override suspend fun callAfterApproval(
-        id: String,
-        version: Int,
-        toolName: String,
-        arguments: JsonObject,
-        principal: String,
-        tenant: String,
-        domainVersion: String,
-        expiresAt: java.time.Instant,
-    ): ApprovalCall = approvalCalls.call(
-        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers = null, lease = null,
-    )
-
-    @ExperimentalKaitApi
-    override suspend fun callAfterApproval(
-        id: String,
-        version: Int,
-        toolName: String,
-        arguments: JsonObject,
-        principal: String,
-        tenant: String,
-        domainVersion: String,
-        expiresAt: java.time.Instant,
-        approvers: (suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean)?,
-        lease: Duration?,
-    ): ApprovalCall = approvalCalls.call(
-        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers, lease,
-    )
-}
-
 /**
  * The lease an approval call's start records when the caller gives none: the run timeout, which bounds the tool,
  * plus a margin for the store writes around it; an agent without a run timeout gets [DEFAULT_APPROVAL_LEASE].
@@ -1914,218 +1750,6 @@ internal fun approvalLease(runTimeout: Duration?): Duration = (runTimeout ?: DEF
 
 internal val DEFAULT_APPROVAL_LEASE: Duration = 10.minutes
 internal val APPROVAL_LEASE_MARGIN: Duration = 30.seconds
-
-/**
- * The `boundTo` durableStep records in a step's intent, `{"step":<id>,"version":<version>,"boundTo":<this>}`:
- * [canonicalArgumentsHash] of `{"boundTo":<boundTo>}`.
- */
-@OptIn(ExperimentalKaitApi::class)
-internal fun boundToHash(boundTo: JsonElement): String = canonicalArgumentsHash(buildJsonObject { put("boundTo", boundTo) })
-
-/** The intent durableStep records when it starts step [id] at [version] bound to the [boundToHash] [bound]. */
-internal fun durableStepIntent(id: String, version: Int, bound: String): JsonObject =
-    buildJsonObject { put("step", id); put("version", version); put("boundTo", bound) }
-
-private fun unknownWriteInStep(runId: String, step: StepKey, toolName: String, intentId: String): UnknownToolOutcomeException =
-    UnknownToolOutcomeException(
-        toolName, intentId,
-        "Tool '$toolName' outcome is unknown for intent '$intentId', a write in durable step '${step.id}' version " +
-            "${step.version} of run '$runId'. The block returned, but the step was not recorded completed: it stays " +
-            "started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by intent " +
-            "'$intentId', then record what it says with completeStep ({\"v\":1,\"result\":<value>}) or failStep. " +
-            "Do not retry under a new identity.",
-    )
-
-@OptIn(ExperimentalKaitApi::class)
-private fun boundToConflict(runId: String, step: StepKey, recorded: String?, requested: String): KaitConfigurationException =
-    KaitConfigurationException(
-        "KAIT-E133",
-        "Durable step '${step.id}' version ${step.version} of run '$runId' is recorded for other input " +
-            "(recorded boundTo ${recorded ?: "missing"}, this call $requested), so the block did not run and no " +
-            "recorded result was returned. A step id and version are one piece of work on one input: for new input " +
-            "use a new step id or version, or a new run id; a step left started must be reconciled first. A record " +
-            "without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.",
-    )
-
-@OptIn(ExperimentalKaitApi::class)
-private fun <T> recordedResult(runId: String, step: StepKey, payload: JsonElement, serializer: KSerializer<T>): T {
-    val result = (payload as? JsonObject)
-        ?.takeIf { (it["v"] as? JsonPrimitive)?.let { v -> !v.isString && v.intOrNull == 1 } == true }
-        ?.get("result")
-        ?: throw undecodableResult(runId, step, serializer, "it is not in that shape", null)
-    return try {
-        Json.decodeFromJsonElement(serializer, result)
-    } catch (e: Exception) {
-        throw undecodableResult(runId, step, serializer, "its result does not decode with the step's serializer", e)
-    }
-}
-
-@OptIn(ExperimentalKaitApi::class)
-private fun undecodableResult(
-    runId: String,
-    step: StepKey,
-    serializer: KSerializer<*>,
-    problem: String,
-    cause: Throwable?,
-): KaitConfigurationException = KaitConfigurationException(
-    "KAIT-E132",
-    "Durable step '${step.id}' version ${step.version} of run '$runId' has a recorded result that cannot be read as " +
-        "${serializer.descriptor.serialName}, so it was not returned and the step was not run again. durableStep " +
-        "records {\"v\":1,\"result\":<value>}, the value encoded by the step's serializer, and $problem. Record a " +
-        "reconciled result in that shape. A recorded result is final: correct it in the store itself.",
-    cause,
-)
-
-@OptIn(ExperimentalKaitApi::class)
-private fun unencodableResult(
-    runId: String,
-    step: StepKey,
-    serializer: KSerializer<*>,
-    cause: Throwable,
-): KaitConfigurationException = KaitConfigurationException(
-    "KAIT-E132",
-    "Durable step '${step.id}' version ${step.version} of run '$runId' returned a value that " +
-        "${serializer.descriptor.serialName} cannot encode, so no result was recorded. The block ran and its effect " +
-        "may have happened, so the step stays started and is not run again (KAIT-E126 on the next call). Make the " +
-        "step return a value its serializer encodes, such as a finite number; then check the other system and record " +
-        "what you find with completeStep as {\"v\":1,\"result\":<value>} or with failStep.",
-    cause,
-)
-
-private fun recordedMessage(error: JsonElement): String =
-    ((error as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull
-        ?: (error as? JsonPrimitive)?.contentOrNull
-        ?: error.toString()
-
-/**
- * The run scope's model port: [call] sends one request; given a chunk sink it streams, sending text as it arrives
- * and then one last chunk with the call's tool calls, usage, finish reason and refusal. A failure is thrown to the
- * collector after every chunk sent before it, so text streamed before a dropped connection is not lost.
- */
-@OptIn(ExperimentalKaitApi::class)
-private fun managedModelPort(
-    coroutines: ScopeCoroutines,
-    call: suspend (ModelPortRequest, (suspend (ModelChunk) -> Unit)?) -> ModelResponse,
-): ModelPort =
-    object : ModelPort {
-        override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Managed
-        override suspend fun complete(request: ModelPortRequest): ModelResponse {
-            coroutines.check("model port", "the model was not called")
-            return call(request, null)
-        }
-
-        override fun stream(request: ModelPortRequest): Flow<ModelChunk> = flow {
-            coroutines.check("model port", "the model was not called")
-            coroutineScope {
-                val chunks = Channel<ModelChunk>(Channel.BUFFERED)
-                val failure = AtomicReference<Throwable?>()
-                val producer = launch {
-                    try {
-                        call(request) { chunk -> chunks.send(chunk) }
-                    } catch (e: Throwable) {
-                        failure.set(e)
-                    } finally {
-                        chunks.close()
-                    }
-                }
-                try {
-                    for (chunk in chunks) emit(chunk)
-                } catch (e: Throwable) {
-                    producer.cancel()
-                    throw e
-                }
-                producer.join()
-                failure.get()?.let { throw it }
-            }
-        }
-    }
-
-/** The last chunk of a streamed port call: everything the call returned except the text already streamed. */
-private fun finalChunk(response: ModelResponse): ModelChunk =
-    ModelChunk(toolCalls = response.message.toolCalls, usage = response.usage, finishReason = response.finishReason)
-        .withRefusalDelta(response.refusal)
-
-@OptIn(ExperimentalKaitApi::class)
-private fun managedToolPort(
-    specs: List<ToolSpec>,
-    coroutines: ScopeCoroutines,
-    callTool: suspend (ToolCall, Int, Int) -> ToolResult,
-): ToolPort =
-    object : ToolPort {
-        override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Managed
-        override val tools: List<ToolSpec> = specs
-        override suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult {
-            require(step >= 0 && index >= 0) { "step and index must not be negative; got step $step, index $index." }
-            coroutines.check("tool port", "the tool did not run")
-            return callTool(call, step, index)
-        }
-    }
-
-/** The coroutines of one run scope; its managed ports run only inside them, where the deadline and limits apply. */
-internal class ScopeCoroutines(private val runId: String) {
-    @Volatile
-    private var root: Job? = null
-
-    @Volatile
-    private var closed = false
-
-    fun open(job: Job) {
-        root = job
-    }
-
-    fun close() {
-        closed = true
-    }
-
-    suspend fun check(port: String, notDone: String) {
-        val scope = root
-        val caller = currentCoroutineContext()[Job]
-        if (!closed && scope != null && caller != null && (caller === scope || scope.isAncestorOf(caller))) return
-        throw KaitConfigurationException(
-            "KAIT-E125",
-            "The $port of run scope '$runId' was called after the scope returned or from a coroutine outside it " +
-                "(another CoroutineScope, GlobalScope, runBlocking or NonCancellable), where the run's deadline, " +
-                "budget and provider attempt limit cannot bound it, so $notDone. Call the port from the runScope " +
-                "block or from coroutines it starts, such as coroutineScope { async { } }, before the block returns.",
-        )
-    }
-
-    private fun Job.isAncestorOf(job: Job): Boolean = children.any { it === job || it.isAncestorOf(job) }
-}
-
-@OptIn(ExperimentalKaitApi::class)
-internal class DurableRunState(
-    val store: ExecutionStore,
-    val runId: String,
-) {
-    val mutex: Mutex = Mutex()
-    var version: Long = RunSnapshot.NO_VERSION
-
-    /** Names this scope as the owner of the approval steps it starts. */
-    val owner: String = java.util.UUID.randomUUID().toString()
-
-    /**
-     * Loads the run, creating it when it was never saved; the first load fixes the version this scope writes against.
-     * A run this scope holds a version of and the store no longer has (finished and evicted, or deleted) is
-     * `RunNotFound`, never created again: a new run under its id has none of its step records, so a write that already
-     * ran would run again.
-     */
-    suspend fun loadOrCreate(): StoredRun {
-        val stored = store.loadRun(runId)
-        if (stored == null) {
-            if (version != RunSnapshot.NO_VERSION) {
-                throw ExecutionConflictException(
-                    runId, ExecutionConflictReason.RunNotFound, expectedVersion = version, actualVersion = RunSnapshot.NO_VERSION,
-                )
-            }
-            val state = JsonObject(emptyMap())
-            version = store.saveRun(runId, RunStatus.Running, state, RunSnapshot.NO_VERSION)
-            return StoredRun(RunSnapshot(runId, RunStatus.Running, state, version), emptyList(), emptyList())
-        }
-        if (version == RunSnapshot.NO_VERSION) version = stored.run.version
-        return stored
-    }
-}
 
 /**
  * A run's token counts in Long, so budgets compare past [Int.MAX_VALUE]; [usage] is the public view, each count
@@ -2284,30 +1908,6 @@ private fun notExecuted(toolCalls: List<ToolCall>): List<Message.ToolOutput> = t
 internal fun operationIdFor(runId: String, step: Int, index: Int): String = OperationId.ToolCall(runId, step, index).encoded
 
 /**
- * Marks the coroutines of durable step [stepKey] of the run scope that holds [state], inside the durable step
- * [enclosing] when there is one. Every write the runtime settles in these coroutines is seen here, whichever agent,
- * run or scope made it; a coroutine that does not inherit this context is not.
- */
-internal class DurableStepElement(
-    val state: DurableRunState,
-    val step: StepKey,
-    private val enclosing: DurableStepElement?,
-) : AbstractCoroutineContextElement(Key) {
-
-    private val firstUnknownWrite = java.util.concurrent.atomic.AtomicReference<Pair<String, String>?>(null)
-
-    /** Tool name and idempotency key of the first write in this step, nested runs and steps included, that ended Unknown. */
-    val unknownWrite: Pair<String, String>? get() = firstUnknownWrite.get()
-
-    fun noteUnknownWrite(toolName: String, key: String) {
-        firstUnknownWrite.compareAndSet(null, toolName to key)
-        enclosing?.noteUnknownWrite(toolName, key)
-    }
-
-    companion object Key : CoroutineContext.Key<DurableStepElement>
-}
-
-/**
  * Errors the run must not turn into a tool result: the JVM is out of memory or broken, or a class failed to link.
  * A [StackOverflowError] has unwound by the time it is caught, so it is treated like any other failure.
  */
@@ -2315,23 +1915,3 @@ internal fun isFatal(error: Throwable): Boolean =
     (error is VirtualMachineError && error !is StackOverflowError) ||
         error is LinkageError ||
         error.javaClass.name == "java.lang.ThreadDeath"
-
-/** Remembers which call each operation id of one run scope named, so one id never covers two different calls. */
-internal class OperationIds {
-    private val calls = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
-
-    fun claim(operationId: String, call: ToolCall) {
-        val fingerprint = call.name to canonicalArgumentsHash(call.arguments)
-        val previous = calls.putIfAbsent(operationId, fingerprint) ?: return
-        if (previous != fingerprint) {
-            throw KaitConfigurationException(
-                "KAIT-E215",
-                "Operation id '$operationId' was already used in this run scope for a different call " +
-                    "(tool '${previous.first}'), so tool '${call.name}' was not executed: the id is a write's " +
-                    "idempotency key, and reusing it would make the second write look like a retry of the " +
-                    "first. Give each tool call its own step and index; repeat a step and index only to " +
-                    "repeat the same call.",
-            )
-        }
-    }
-}

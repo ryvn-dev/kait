@@ -279,7 +279,7 @@ write again.
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `recordedWrite()` and `settle()` read a step's record before anything
 runs, and `replay()` returns it.
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+[`LoopRunScope.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
 `durableStep()` does the same for a block, and `loadOrCreate()`
 answers a run that disappeared after this scope read it (finished and
 evicted, or deleted) with `RunNotFound` instead of creating it again
