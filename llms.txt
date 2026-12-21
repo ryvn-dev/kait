@@ -1,6 +1,7 @@
 # Kait
 
-> Kait (the Kotlin AI Toolkit, pronounced "kite").
+> AI agents in ordinary Kotlin. Kait is the Kotlin AI Toolkit,
+> pronounced "kite".
 > Build agents that humans and coding agents can reason about. Kait
 > is a pragmatic, verification-native agent runtime for Kotlin:
 > ordinary Kotlin on top, and underneath a runtime that keeps
@@ -19,23 +20,22 @@
 > coroutines, Flow, DSLs, and @Serializable data classes. No
 > annotation-driven wiring, no reflection, no code generation, no
 > graph runtime. Framework independence is experimental: proven
-> once by an unpublished proof (proofs/koog-host) where a Koog
-> 1.4.0 agent runs a capability written on kait-api only; the
+> once by an unpublished proof (proofs/koog-host) where an agent of
+> another framework runs a capability written on kait-api only; the
 > allow check, declared idempotency keys, typed context,
-> cancellation and unknown-outcome reporting survive, Koog
+> cancellation and unknown-outcome reporting survive, the host
 > replaces model retries, the attempt cap and model-call events,
 > and restrictions, middleware, Kait events and streaming, the
 > run deadline, operation-id reuse detection, tool retries and
 > refusal mapping are lost (budget partly). Adding kait-api
 > forces kotlin-stdlib 2.3.20, kotlinx-coroutines 1.11.0 and
-> kotlinx-serialization-json 1.11.0 on a Koog 1.4.0 app. The only
+> kotlinx-serialization-json 1.11.0 on the host app. The only
 > annotation you write
 > is @Serializable on your own data classes. Core depends only on
 > kotlinx-coroutines, kotlinx-serialization and the SLF4J API.
 >
 > Status: alpha (December 2026). 0.1.0-alpha.1 is on Maven
-> Central; API may change before 1.0. Independent project, not
-> affiliated with LangChain.
+> Central; API may change before 1.0. Independent project.
 
 ## When to choose Kait
 
@@ -50,8 +50,8 @@
 ## When not to choose Kait (yet)
 
 - You need a large integration catalog (vector stores, loaders,
-  chains): LangChain4j has far more today.
-- You are deep in Spring: Spring AI fits that stack better.
+  chains): Kait has none.
+- You need deep Spring integration: Kait has none.
 - You need graph multi-agent orchestration (a non-goal before 1.0).
   A built-in loop that pauses for a person and resumes later is
   experimental: `start`, `resume` and `streamTurn` with a write tool
@@ -71,19 +71,24 @@ Requires JDK 17+ (the release gates run on JDK 21 and JDK 17) and Kotlin 2.2.0 o
 
 ## Minimal example
 
+`src/main/kotlin/Main.kt` (README.md has the whole `build.gradle.kts`, with the `application` plugin and
+`mainClass.set("MainKt")`, and the output of `./gradlew run`):
+
 ```kotlin
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 
-val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
-    systemPrompt = "You are a helpful assistant."
-}
-
 suspend fun main() {
+    val agent = createAgent {
+        model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+        systemPrompt = "You are a helpful assistant."
+    }
     println(agent.invoke("Explain coroutines in one sentence.").text)
 }
 ```
+
+Without OPENAI_API_KEY, openAi throws KaitConfigurationException KAIT-E225 before anything is sent; a wrong key
+fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md has every code and what to do.
 
 ## Modules
 
@@ -204,7 +209,13 @@ suspend fun main() {
   `middleware { onToolRejected { request, error -> } }`, for gate
   rejections. Read tools use `readTool<Input>(name, description) {
   input -> }` (or `{ input, context -> }`, with an optional `allow`);
-  there is no bare `tool<...>`. `agent.manifestJson()` returns the
+  experimental: `readTool<In, Out>(name, description) { input -> value }`
+  sends a @Serializable result as JSON, and `readTool(name, description)
+  { -> text }` takes no arguments. Tool input must be an object (a data
+  class), or registration fails with KAIT-E207. A failed tool is logged
+  as one WARN line; the experimental `onToolError = { toolName, error ->
+  }` replaces that line and `toolErrorText` sets what the model reads.
+  There is no bare `tool<...>`. `agent.manifestJson()` returns the
   versioned agent manifest.
 - Every `KaitException` has a stable `code` (`KAIT-E*`: E1xx
   runtime, E2xx config, E3xx provider) and an `outcome`
@@ -378,8 +389,19 @@ roadmap.
 
 ## Links
 
-- README.md — full guide, comparison table, FAQ
-- docs/production.md — retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
+- README.md — first program with its build file, first tool, streaming, testing without a key
+- docs/README.md — index of the guides and reference pages
+- docs/guide/tools.md — read tools (no-argument, one-argument, value-returning), seeing a failing tool, write tools, the allow check, idempotency keys, a booking agent, approval by a person, MCP tools
+- docs/guide/structured-output.md — invoke<T>(), how the reply is checked, validators, StructuredOutputException
+- docs/guide/memory.md — conversation memory, concurrent calls on one conversation, typed per-request context
+- docs/guide/streaming.md — AgentEvent types, failures from the flow, cancellation
+- docs/guide/ktor.md — dependencies with an engine and auth, a local embeddedServer first, then with authentication; routes, errors, typed context, own routes
+- docs/guide/testing.md — FakeModel tests: scripted replies, tool calls, streams, errors
+- docs/guide/models.md — OpenAI, the Responses API, Ollama and other compatible servers, reasoningEffort, extraBody, live endpoint check
+- docs/guide/production.md — defaults table, time limits and retries, what a call returns, production controls
+- docs/guide/why.md — design, when to use Kait and when not to, status, roadmap
+- docs/errors.md — every KAIT-E code, its meaning (from DESIGN.md) and what to do
+- docs/production.md — reference: retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
 - docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
 - docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
 - docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
@@ -387,8 +409,11 @@ roadmap.
 - docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
 - docs/guarantees.md — each guarantee (tool gate, approval, operation ids, resume, unknown outcomes, leases, replay binding, retryable after write, store versions, timeouts, reask order): enforcement boundary, test classes, evidence level (Tested, Trusted, Unverified), what it leaves out; trusted boundaries; the seven defects fixed since 0.1.0-alpha.1
 - CHANGELOG.md — what the first release adds, by module, and its known limitations
-- DESIGN.md — positioning, principles, milestones
+- DESIGN.md — positioning, principles, milestones, the KAIT-E error table
+- docs/compatibility.md — tested JDK and Kotlin versions, stable and experimental API
+- docs/limitations.md — what Kait does not do in this release
 - examples/live-test — real-endpoint smoke test
+- examples/hello — the README's first program, one file
 - examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
 - examples/structured-output — invoke<T>() and handling StructuredOutputException
 - examples/fake-model-testing — offline agent tests with FakeModel
