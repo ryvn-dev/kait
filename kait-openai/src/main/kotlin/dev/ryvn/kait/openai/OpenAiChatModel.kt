@@ -296,6 +296,13 @@ public class OpenAiChatModel(
             ) {
                 " The key may not grant $messageEndpoint; check the key permissions " +
                     "for this endpoint or switch the OpenAI API mode."
+            } else if (response.status.value in listOf(401, 403)) {
+                if (apiKey.isNullOrBlank()) {
+                    " The server refused the call and no apiKey was passed; if it needs a key, pass apiKey, " +
+                        "for example from OPENAI_API_KEY."
+                } else {
+                    " The server refused the key: check OPENAI_API_KEY or the apiKey you passed."
+                }
             } else if (response.status.value == 429) {
                 QUOTA_HINT
             } else {

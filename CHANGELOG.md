@@ -274,6 +274,11 @@ behaviour.
   fails registration with KAIT-E209.
   Before: `writeTool<Cancel>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { ... }`
   After: `writeTool<Cancel>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { ... }`
+- The OpenAI provider's `ProviderException` for HTTP 401 or 403 ends
+  with a hint to check `OPENAI_API_KEY` or the `apiKey` passed, or,
+  when no key was passed, to pass one if the server needs it; it never
+  prints the key. A 401 or 403 that names a missing scope keeps its
+  own hint (stable API behaviour).
 - (breaking) `Agent.invoke`, `invoke<T>`, `invokeStructured<T>` and
   `stream` take the per-run `context` before the optional
   `conversationId` (stable API), and the experimental
