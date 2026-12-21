@@ -38,7 +38,7 @@ class AgentRuntimeTest {
     fun `runtime receives the builder settings and only the user middleware`() = runTest {
         val runtime = RecordingRuntime()
         val model = FakeModel.scripted("hello")
-        val agent = createAgent(runtime) {
+        val agent = runtime.createAgent {
             this.model = model
             maxRetries = 2
             maxSteps = 5
@@ -61,7 +61,7 @@ class AgentRuntimeTest {
     fun `runtime receives the static and computed system prompts and each restriction`() = runTest {
         val runtime = RecordingRuntime()
         val sent = mutableListOf<List<Message>>()
-        val agent = createAgent(runtime) {
+        val agent = runtime.createAgent {
             model = FakeModel { request ->
                 sent += request.messages
                 ModelResponse(Message.Assistant("ok"), Usage(1, 1))
@@ -85,7 +85,7 @@ class AgentRuntimeTest {
     @Test
     fun `the default createAgent runs on the built-in runtime`() {
         val default = createAgent { model = FakeModel.scripted("x") }
-        val explicit = createAgent(KaitRuntime) { model = FakeModel.scripted("x") }
+        val explicit = KaitRuntime.createAgent { model = FakeModel.scripted("x") }
         assertEquals("kait", KaitRuntime.name)
         assertEquals(default.manifestJson(), explicit.manifestJson())
     }
@@ -94,7 +94,7 @@ class AgentRuntimeTest {
     fun `builder validation runs before the runtime sees a spec`() {
         val runtime = RecordingRuntime()
         assertFailsWith<KaitConfigurationException> {
-            createAgent(runtime) {
+            runtime.createAgent {
                 model = FakeModel.scripted("x")
                 maxSteps = 0
             }

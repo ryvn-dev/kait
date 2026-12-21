@@ -251,6 +251,9 @@ behaviour.
   `String` form is unchanged.
 
 ### Changed
+- The experimental `createAgent(runtime) { }` is now an extension,
+  `runtime.createAgent { }`, so `createAgent { }` names one function
+  per receiver; the JVM signatures are unchanged.
 
 - (breaking) `openAi(...)` takes the required `model` first and the
   optional `apiKey` after it (stable API). A call that names both

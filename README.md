@@ -1257,8 +1257,8 @@ Library modules compile with Kotlin `explicitApi()`, so every public
 declaration is deliberate. APIs marked `@ExperimentalKaitApi` may
 change before 1.0 and require opt-in
 (`@OptIn(ExperimentalKaitApi::class)`). That currently covers: the
-runtime seam (`AgentSpec`, `AgentRuntime`, the
-`createAgent(runtime, ...)` overloads, `KaitRuntime`, `AgentCalls`,
+runtime seam (`AgentSpec`, `AgentRuntime`,
+`runtime.createAgent { }`, `KaitRuntime`, `AgentCalls`,
 subclassing `Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
 `ModelTurn.reask`, subclassing `KaitRun`, `KaitRun.attributes` and
 `KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`),

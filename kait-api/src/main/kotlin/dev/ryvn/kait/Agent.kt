@@ -273,7 +273,7 @@ public class AgentSpec<C> internal constructor(
     )
 }
 
-/** Experimental: builds agents from an [AgentSpec]; pass one to [createAgent]. */
+/** Experimental: builds agents from an [AgentSpec]; `runtime.createAgent { }` builds one on it. */
 @ExperimentalKaitApi
 public interface AgentRuntime {
     /** Short name of this runtime. */
@@ -283,16 +283,16 @@ public interface AgentRuntime {
     public fun <C> agent(spec: AgentSpec<C>): Agent<C>
 }
 
-/** Experimental: builds an agent on [runtime] from the builder block, with no typed context; a model is required. */
+/** Experimental: builds an agent on this runtime from the builder block, with no typed context; a model is required. */
 @ExperimentalKaitApi
-public fun createAgent(runtime: AgentRuntime, block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
-    SimpleAgent(runtime.agent(AgentBuilder<Unit>().apply(block).spec()))
+public fun AgentRuntime.createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent =
+    SimpleAgent(agent(AgentBuilder<Unit>().apply(block).spec()))
 
-/** Experimental: builds an agent on [runtime] from the builder block, with typed per-run context [C]; a model is required. */
+/** Experimental: builds an agent on this runtime from the builder block, with typed per-run context [C]; a model is required. */
 @ExperimentalKaitApi
 @JvmName("createAgentWithContext")
-public fun <C> createAgent(runtime: AgentRuntime, block: AgentBuilder<C>.() -> Unit): Agent<C> =
-    runtime.agent(AgentBuilder<C>().apply(block).spec())
+public fun <C> AgentRuntime.createAgent(block: AgentBuilder<C>.() -> Unit): Agent<C> =
+    agent(AgentBuilder<C>().apply(block).spec())
 
 /**
  * A shareable agent with typed per-run context [C]; safe for concurrent invokes.

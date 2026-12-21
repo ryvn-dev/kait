@@ -32,7 +32,7 @@ class ToyRuntimeTest {
             FakeStep.toolCall("weather", buildJsonObject { put("city", "Taipei") }),
             FakeStep.reply("Sunny in Taipei."),
         )
-        val agent = createAgent(ToyRuntime) {
+        val agent = ToyRuntime.createAgent {
             this.model = model
             systemPrompt = "Answer briefly."
             tools {
@@ -68,7 +68,7 @@ class ToyRuntimeTest {
 
     @Test
     fun streamedEventsCarryTheEnvelope() = runTest {
-        val agent = createAgent(ToyRuntime) { model = FakeModel.scripted("Done.") }
+        val agent = ToyRuntime.createAgent { model = FakeModel.scripted("Done.") }
 
         val completed = agent.stream("Hi").toList().single() as AgentEvent.Completed
 
@@ -81,7 +81,7 @@ class ToyRuntimeTest {
     @Test
     fun featuresTheRuntimeCannotHonourFailWhenTheAgentIsBuilt() {
         val error = assertFailsWith<KaitConfigurationException> {
-            createAgent(ToyRuntime) {
+            ToyRuntime.createAgent {
                 model = FakeModel.scripted("unused")
                 middleware { use(object : AgentMiddleware<Unit> {}) }
             }

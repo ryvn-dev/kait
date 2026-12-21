@@ -402,7 +402,7 @@ every other artifact has its own subpackage
 - API stability: library modules compile with `explicitApi()`.
   `@ExperimentalKaitApi` (opt-in, may change before 1.0) currently
   covers, by area: the runtime seam (`AgentSpec`, `AgentRuntime`,
-  the `createAgent(runtime, ...)` overloads, `KaitRuntime`, `AgentCalls`,
+  `runtime.createAgent { }`, `KaitRuntime`, `AgentCalls`,
   and subclassing `Agent`); agent options and hooks (`maxReasks`,
   `streamOnlyAcceptedText`, `clock`, `ModelTurn.reask`, subclassing
   `KaitRun`, `KaitRun.attributes`, `KaitRun.callModel`); the manifest
