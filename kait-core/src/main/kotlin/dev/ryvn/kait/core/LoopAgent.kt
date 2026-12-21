@@ -1386,6 +1386,22 @@ internal class LoopAgent<C>(
         decisions: List<ApprovalDecision>,
         call: String,
     ): TurnSession {
+        val (store, stored) = ownedRun(runId, owner, call)
+        val durable = DurableRunState(store, runId)
+        durable.version = stored.run.version
+        val checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
+        requireSameTools(runId, checkpoint)
+        requireSameHistory(runId, checkpoint)
+        requireSettledBindings(runId, checkpoint, context, stored)
+        val rejections = decide(store, runId, decisions)
+        return TurnSession(durable, checkpoint, owner, rejections)
+    }
+
+    /**
+     * The unfinished run [runId] of [owner] in the execution store: a run the store does not have and one of another
+     * owner get the same `RunNotFound` conflict, before anything else is read from it, and a finished run `RunFinished`.
+     */
+    private suspend fun ownedRun(runId: String, owner: TurnOwner?, call: String): Pair<ExecutionStore, StoredRun> {
         require(runId.isNotBlank()) { "$call needs the run id that start returned in Turn.AwaitingApproval.runId." }
         val store = executionStore ?: throw noTurnStore(call)
         val stored = store.loadRun(runId)
@@ -1395,14 +1411,55 @@ internal class LoopAgent<C>(
         if (stored.run.status == RunStatus.Finished) {
             throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, actualVersion = stored.run.version)
         }
-        val durable = DurableRunState(store, runId)
-        durable.version = stored.run.version
-        val checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
-        requireSameTools(runId, checkpoint)
-        requireSameHistory(runId, checkpoint)
-        requireSettledBindings(runId, checkpoint, context, stored)
-        val rejections = decide(store, runId, decisions)
-        return TurnSession(durable, checkpoint, owner, rejections)
+        return store to stored
+    }
+
+    @ExperimentalKaitApi
+    override suspend fun pendingApprovals(runId: String, owner: TurnOwner?): List<PendingApproval> {
+        val (store, stored) = ownedRun(runId, owner, "pendingApprovals")
+        return stillPending(runId, store, stored)
+    }
+
+    @ExperimentalKaitApi
+    override suspend fun decide(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): List<PendingApproval> {
+        val (store, stored) = ownedRun(runId, owner, "decide")
+        decide(store, runId, decisions.toList())
+        // A rejection's message lives only in the memory of the call that got it, so its result is recorded now, as
+        // the resumed turn would record it: a later resume, in any process, reads it back and runs nothing for it.
+        var version = stored.run.version
+        for (decision in decisions) {
+            if (decision.approved) continue
+            val approval = store.loadApproval(runId, decision.approvalId) ?: continue
+            if (approval.state != ApprovalState.Denied || approval.decidedBy != decision.decidedBy) continue
+            val current = store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+            if (current.stepRecord(approval.binding.step) != null) continue
+            version = current.run.version
+            version = store.failStep(
+                runId, approval.binding.step,
+                rejectedPayload(denialText(approval.approvalId, decision.decidedBy, decision.message)), version,
+            )
+        }
+        val after = store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+        return stillPending(runId, store, after)
+    }
+
+    /**
+     * The approvals the paused step of [stored] still waits for, in call order: for each call with a binding settled at
+     * the pause and no result, its latest approval when it is pending, of that binding and not expired at the store's
+     * time.
+     */
+    private suspend fun stillPending(runId: String, store: ExecutionStore, stored: StoredRun): List<PendingApproval> {
+        val checkpoint = TurnCheckpoint.decode(runId, stored.run.state) as? TurnCheckpoint.Tools ?: return emptyList()
+        val now = store.now()
+        return checkpoint.bindings.toSortedMap().mapNotNull { (index, binding) ->
+            if (index in checkpoint.results) return@mapNotNull null
+            val call = checkpoint.calls.getOrNull(index) ?: return@mapNotNull null
+            val approval = stored.approvals.lastOrNull { it.binding.step == binding.step } ?: return@mapNotNull null
+            if (approval.state != ApprovalState.Pending || approval.binding != binding || !now.isBefore(approval.expiresAt)) {
+                return@mapNotNull null
+            }
+            pendingApproval(approval.approvalId, call.id, call.name, call.arguments, approval.binding, approval.expiresAt)
+        }
     }
 
     /**

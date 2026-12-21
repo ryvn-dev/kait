@@ -50,6 +50,17 @@ internal class ApprovalStep(
  */
 internal class LeaseDeadline(val until: Instant, val left: Duration)
 
+/** What the model reads for a call whose approval [approvalId] was denied by [by], with the rejection's [message]. */
+internal fun denialText(approvalId: String, by: String?, message: String?): String =
+    "Error: tool call denied: approval '$approvalId' was denied by $by" + (message?.let { ": $it" } ?: "")
+
+/** A step's failure record in Kait's own shape for a call refused with [text], which a resumed run reads as Rejected. */
+internal fun rejectedPayload(text: String): JsonObject = buildJsonObject {
+    put("v", 1)
+    put("outcome", ToolCallOutcome.Rejected.name.lowercase())
+    put("text", text)
+}
+
 /** The approval a call runs under and the execution store's clock, for a tool that admits only with its approval in hand. */
 internal class HeldApproval(val approval: ApprovalRecord, val now: suspend () -> Instant)
 
@@ -410,9 +421,8 @@ internal class ApprovalCalls(
         message: String?,
     ): Decision {
         withStatus(state, stored, RunStatus.Running)
-        val text = "Error: tool call denied: approval '${approval.approvalId}' was denied by ${approval.decidedBy}" +
-            (message?.let { ": $it" } ?: "")
-        state.version = state.store.failStep(state.runId, step, outcomeOf(ToolCallOutcome.Rejected, text), state.version)
+        val text = denialText(approval.approvalId, approval.decidedBy, message)
+        state.version = state.store.failStep(state.runId, step, rejectedPayload(text), state.version)
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
         )

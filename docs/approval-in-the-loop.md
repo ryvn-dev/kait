@@ -197,6 +197,24 @@ the execution store's `decideApproval`, then continues the turn:
 directly with `ExecutionStore.decideApproval`, or one whose process
 stopped. A run that finished fails with `RunFinished`.
 
+To decide in one request and resume in another, as an HTTP service
+does, use the experimental pair:
+
+- `agent.pendingApprovals(runId, owner)` returns the approvals the
+  paused turn still waits for, in call order, each with the call's
+  arguments: pending, not expired on the execution store's time. It
+  reads only.
+- `agent.decide(runId, owner, decisions)` records the decisions with
+  the checks `resume` makes, runs nothing, and returns the approvals
+  still pending. An approval moves only the approval's state. A
+  rejection also records the call's denial at once, with its message,
+  so the message reaches the model when the turn is resumed later, in
+  any process; that record moves the run's version, so a `resume`
+  running at that moment can get `StaleVersion`.
+
+Both answer a run the store does not have and one of another owner
+with the same `RunNotFound`, and a finished run with `RunFinished`.
+
 ## What is stored
 
 The turn's run is kept in the agent's execution store under the run
@@ -280,7 +298,7 @@ call's decisions is recorded. None of them runs anything.
 | Rule | Where |
 |---|---|
 | An approval is used, and the call recorded as executing with the owner and lease, only where the tool's handler is called, after every `wrapToolCall` middleware | the innermost tool handler |
-| The approver rule | at `decideApproval` (through `resume`) and again where the handler is called |
+| The approver rule | at `decideApproval` (through `resume` or `decide`) and again where the handler is called |
 | Expiry | on the execution store's time, at the decision and where the handler is called |
 | A recorded result is returned only under a matching binding | where a call's step record is read |
 | A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after | where a call's step record is read; never retried automatically |

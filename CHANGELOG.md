@@ -89,6 +89,18 @@ pre-release: the API may change in any 0.x version.
   new one is requested. A denial stays final whoever decided it.
   Without a rule anyone may decide, as before.
 
+- Experimental `Agent.pendingApprovals(runId, owner)` and
+  `Agent.decide(runId, owner, decisions)`, so deciding and resuming a
+  paused turn can be two requests. `pendingApprovals` returns the
+  approvals the turn still waits for, with each call's arguments,
+  and writes nothing. `decide` records decisions with the checks of
+  `resume`, runs nothing and returns the approvals still pending; a
+  rejection also records the call's denial with its message at once,
+  so the message reaches the model on a later `resume` in any
+  process, and that record moves the run's version. Both answer a
+  missing run and another owner's run with the same `RunNotFound`.
+  A custom `Agent` that does not implement them throws KAIT-E219.
+
 ### Fixed
 
 - A rejected answer and its `reask` feedback no longer move after newer

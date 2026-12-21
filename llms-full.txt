@@ -470,7 +470,12 @@ by, message)) records the
 decisions in the execution store and starts each approved write once,
 in call order after the step's reads (attempts follow the tool's retry
 policy), a rejection reaching the model as the call's result;
-agent.streamResume is its streaming form.
+agent.streamResume is its streaming form. To decide in one request
+and resume in another, agent.pendingApprovals(runId, owner) lists the
+approvals still waiting (with arguments; reads only) and
+agent.decide(runId, owner, decisions) records decisions without
+running anything (a rejection's message is recorded with its denial
+at once); both answer another owner's run as RunNotFound.
 A started write runs only until its lease ends (requireApproval lease,
 default the run timeout plus 30 seconds), on the store's time read
 when it starts: then its handler is cancelled, retries included, and

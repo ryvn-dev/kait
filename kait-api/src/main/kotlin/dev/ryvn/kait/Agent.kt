@@ -494,6 +494,27 @@ public abstract class Agent<C> {
     ): Flow<TurnEvent> = flow { throw turnsNotSupported("streamResume") }
 
     /**
+     * Experimental: the approvals the paused turn [runId] of [owner] still waits for, in call order: pending ones that
+     * have not expired on the execution store's time, each with the call's arguments. It reads only and writes nothing.
+     * A run the store does not have, or one started for another owner, throws ExecutionConflictException with reason
+     * `RunNotFound`, the same for both; a finished run `RunFinished`. The default implementation throws KAIT-E219.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun pendingApprovals(runId: String, owner: TurnOwner?): List<PendingApproval> =
+        throw turnsNotSupported("pendingApprovals")
+
+    /**
+     * Experimental: records [decisions] for the paused turn [runId] of [owner] as [resume] does, with the same checks,
+     * and returns the approvals it still waits for, as [pendingApprovals] does; it runs nothing and does not continue
+     * the turn. An approval only moves the approval's state. A rejection also records the call's result at once, the
+     * rejection with its message, so the message reaches the model when the turn is resumed later, in this process or
+     * another one; that record moves the run's version. The default implementation throws KAIT-E219.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun decide(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): List<PendingApproval> =
+        throw turnsNotSupported("decide")
+
+    /**
      * Experimental, for a runtime only: what [admission] admits under [approval] at [now], the execution store's time.
      * [ToolAdmission.Admitted] when the approval is approved, for this call's tool, arguments, principal, tenant and
      * domain version, unexpired, and decided by someone the tool's approver rule accepts; otherwise
@@ -616,6 +637,16 @@ public class SimpleAgent internal constructor(
     @ExperimentalKaitApi
     override fun streamResume(runId: String, context: Unit, owner: TurnOwner?, vararg decisions: ApprovalDecision): Flow<TurnEvent> =
         delegate.streamResume(runId, context, owner, *decisions)
+
+    /** Experimental: the approvals a paused turn still waits for; see [Agent.pendingApprovals]. */
+    @ExperimentalKaitApi
+    override suspend fun pendingApprovals(runId: String, owner: TurnOwner?): List<PendingApproval> =
+        delegate.pendingApprovals(runId, owner)
+
+    /** Experimental: records decisions for a paused turn without continuing it; see [Agent.decide]. */
+    @ExperimentalKaitApi
+    override suspend fun decide(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): List<PendingApproval> =
+        delegate.decide(runId, owner, *decisions)
 
     /** Experimental: runs one turn that can pause for a person; see [Agent.start]. */
     @ExperimentalKaitApi
