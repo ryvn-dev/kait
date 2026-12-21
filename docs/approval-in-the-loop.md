@@ -190,7 +190,7 @@ stopped. A run that finished fails with `RunFinished`.
 The turn's run is kept in the agent's execution store under the run
 id: `start` creates it (a run id used before fails with
 `ExecutionConflictException`), and the run's opaque state holds the
-turn's checkpoint, format 1:
+turn's checkpoint, format 2, with the turn's owner:
 
 - before the first step that calls tools, the message and conversation
   id;
