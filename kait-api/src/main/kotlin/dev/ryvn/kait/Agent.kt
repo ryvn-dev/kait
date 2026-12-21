@@ -81,6 +81,17 @@ public class AgentBuilder<C> internal constructor() {
     @ExperimentalKaitApi
     public var toolErrorText: ((toolName: String, error: Throwable) -> String)? = null
 
+    /**
+     * Experimental: called once with the tool's name and the failure for each tool call that failed while the model
+     * reads an error result in its place: the tool or a wrapToolCall middleware threw, timed out inside the tool, was
+     * cancelled while its run was active, or a write's outcome is unknown. Denials are decisions, not failures, and
+     * with [throwOnToolError] the failure reaches the caller instead. Null, the default, logs one WARN line on the
+     * SLF4J logger `dev.ryvn.kait.core.ToolCalls` per failed call; a hook replaces that line. It runs on the tool
+     * call's coroutine, so keep it short; an exception it throws fails the run.
+     */
+    @ExperimentalKaitApi
+    public var onToolError: ((toolName: String, error: Throwable) -> Unit)? = null
+
     /** Repair turns allowed for invalid structured output; default 1. */
     public var structuredRepairAttempts: Int = 1
 
@@ -186,6 +197,7 @@ public class AgentBuilder<C> internal constructor() {
             temperature = temperature,
             throwOnToolError = throwOnToolError,
             toolErrorText = toolErrorText ?: ::defaultToolErrorText,
+            onToolError = onToolError,
             structuredRepairAttempts = structuredRepairAttempts,
             maxReasks = maxReasks,
             streamOnlyAcceptedText = streamOnlyAcceptedText,
@@ -239,6 +251,9 @@ public class AgentSpec<C> internal constructor(
     /** Experimental: the text the model reads for a tool call that failed; see [AgentBuilder.toolErrorText]. */
     @ExperimentalKaitApi
     public val toolErrorText: (toolName: String, error: Throwable) -> String,
+    /** Experimental: the hook for a tool call that failed, or null for the runtime's default report; see [AgentBuilder.onToolError]. */
+    @ExperimentalKaitApi
+    public val onToolError: ((toolName: String, error: Throwable) -> Unit)?,
     /** Repair turns allowed for invalid structured output. */
     public val structuredRepairAttempts: Int,
     /** Experimental: maximum [ModelTurn.reask] rejections per run. */

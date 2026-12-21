@@ -631,7 +631,7 @@ keys:
 | ERROR | `dev.ryvn.kait.ktor.KaitRoutes` | A built-in route answers a failure with a 500; the cause is attached |
 | WARN | `dev.ryvn.kait.core.RetryMiddleware` | A model call failed on every retry attempt |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
-| WARN | `dev.ryvn.kait.core.ToolCalls` | A tool threw something other than a `ToolException`, so the model was told only that it failed; the cause is attached |
+| WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |
 | WARN | `dev.ryvn.kait.store.jdbc.JdbcTransactions` | The database aborted a store transaction because of another one, each time |
 | WARN | `dev.ryvn.kait.middleware.ListenerMiddleware` | The first failure of a listener given no `onListenerError` |
 | DEBUG | the retry loggers above, `dev.ryvn.kait.openai.OpenAiChatModel` | Each retry, with its attempt and wait |

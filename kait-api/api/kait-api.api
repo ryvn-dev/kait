@@ -34,6 +34,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun getMaxSteps ()I
 	public final fun getModel ()Ldev/ryvn/kait/ChatModel;
 	public final fun getModelCallTimeout-FghU774 ()Lkotlin/time/Duration;
+	public final fun getOnToolError ()Lkotlin/jvm/functions/Function2;
 	public final fun getStreamOnlyAcceptedText ()Z
 	public final fun getStructuredRepairAttempts ()I
 	public final fun getSystemPrompt ()Ljava/lang/String;
@@ -54,6 +55,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun setMaxSteps (I)V
 	public final fun setModel (Ldev/ryvn/kait/ChatModel;)V
 	public final fun setModelCallTimeout-BwNAW2A (Lkotlin/time/Duration;)V
+	public final fun setOnToolError (Lkotlin/jvm/functions/Function2;)V
 	public final fun setStreamOnlyAcceptedText (Z)V
 	public final fun setStructuredRepairAttempts (I)V
 	public final fun setSystemPrompt (Ljava/lang/String;)V
@@ -277,6 +279,7 @@ public final class dev/ryvn/kait/AgentSpec {
 	public final fun getMiddleware ()Ljava/util/List;
 	public final fun getModel ()Ldev/ryvn/kait/ChatModel;
 	public final fun getModelCallTimeout-FghU774 ()Lkotlin/time/Duration;
+	public final fun getOnToolError ()Lkotlin/jvm/functions/Function2;
 	public final fun getRestrictions ()Ljava/util/List;
 	public final fun getStreamOnlyAcceptedText ()Z
 	public final fun getStructuredRepairAttempts ()I

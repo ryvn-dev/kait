@@ -146,6 +146,13 @@ internal class LoopAgent<C>(
     private val temperature: Double? = spec.temperature
     private val throwOnToolError: Boolean = spec.throwOnToolError
     private val toolErrorText: (String, Throwable) -> String = spec.toolErrorText
+    private val onToolError: ((String, Throwable) -> Unit)? = spec.onToolError
+
+    /** Reports a tool call whose failure the model reads: the hook, or else one WARN line unless [logged] already. */
+    private fun reportToolFailure(runId: String, tool: String, error: Throwable, logged: Boolean) {
+        val hook = onToolError
+        if (hook != null) hook(tool, error) else if (!logged) logToolFailure(runId, tool, error)
+    }
     private val structuredRepairAttempts: Int = spec.structuredRepairAttempts
     private val maxReasks: Int = spec.maxReasks
     private val streamOnlyAcceptedText: Boolean = spec.streamOnlyAcceptedText
@@ -2074,6 +2081,7 @@ internal class LoopAgent<C>(
             val lease = atHandler?.invoke() ?: onHandler?.invoke(gate)
             if (!operation.startHandler()) throw moreThanOnce()
             if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
+            var retriesLogged = false
             val produced = try {
                 ToolResult(
                     call.id,
@@ -2082,6 +2090,7 @@ internal class LoopAgent<C>(
                             gate, admitted,
                             readmit = { admitWith(tool.admit(admitted.arguments, context), heldAt, call.name) },
                             restrict = { restrictionDenial(gate, context) },
+                            exhausted = { retriesLogged = true },
                         )
                     },
                 )
@@ -2092,6 +2101,7 @@ internal class LoopAgent<C>(
                         call.name, gate.idempotencyKey, cause = e,
                     )
                     if (throwErrors) throw unknown
+                    reportToolFailure(gate.runId, call.name, unknown, retriesLogged)
                     ToolResult(call.id, "Error: ${unknown.message}", isError = true)
                         .withOutcome(ToolCallOutcome.Unknown)
                 } else if (e is TimeoutCancellationException) {
@@ -2103,6 +2113,7 @@ internal class LoopAgent<C>(
                             e,
                         )
                     }
+                    reportToolFailure(gate.runId, call.name, e, retriesLogged)
                     ToolResult(
                         call.id,
                         "Error: Tool '${call.name}' timed out (${e.message}). Retry with a narrower request.",
@@ -2116,6 +2127,7 @@ internal class LoopAgent<C>(
                             e,
                         )
                     }
+                    reportToolFailure(gate.runId, call.name, e, retriesLogged)
                     ToolResult(
                         call.id,
                         "Error: Tool '${call.name}' was cancelled while its run was still active (${e.message}).",
@@ -2124,6 +2136,7 @@ internal class LoopAgent<C>(
                 }
             } catch (e: UnknownToolOutcomeException) {
                 if (throwErrors) throw e
+                reportToolFailure(gate.runId, call.name, e, retriesLogged)
                 ToolResult(call.id, "Error: ${e.message}", isError = true)
                     .withOutcome(ToolCallOutcome.Unknown)
             } catch (e: KaitConfigurationException) {
@@ -2138,7 +2151,7 @@ internal class LoopAgent<C>(
                     throw if (e is ToolException) e
                     else ToolException(call.name, "Tool '${call.name}' failed: ${e.message}", e)
                 }
-                logWithheldToolFailure(gate.runId, call.name, e)
+                reportToolFailure(gate.runId, call.name, e, retriesLogged)
                 ToolResult(call.id, toolErrorText(call.name, e), isError = true)
             }
             executed.set(produced.outcome)
@@ -2277,6 +2290,7 @@ internal class LoopAgent<C>(
         admitted: ToolAdmission.Admitted,
         readmit: suspend () -> ToolAdmission,
         restrict: suspend () -> ToolDeniedException?,
+        exhausted: () -> Unit,
     ): String {
         val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
             ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
@@ -2299,7 +2313,10 @@ internal class LoopAgent<C>(
                 if (isFatal(e)) throw e
                 val argumentError = e is ToolException && e.cause is IllegalArgumentException
                 if (policy == null || argumentError || attempt >= policy.maxAttempts) {
-                    if (policy != null && !argumentError) logToolRetriesExhausted(request.runId, request.name, e, attempt)
+                    if (policy != null && !argumentError) {
+                        logToolRetriesExhausted(request.runId, request.name, e, attempt)
+                        exhausted()
+                    }
                     // A ToolException says only that its own attempt did nothing; an earlier attempt may have landed.
                     if (!request.tool.writes || (e is ToolException && !mayHaveLanded)) throw e
                     throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)

@@ -395,9 +395,13 @@ the same way (`KAIT-E142`). The model reads a
 `ToolException`'s own message, and an argument decoding error, as
 written; for any other exception it reads only that the tool failed,
 with `KAIT-E104`, never the exception's message, which can carry hosts,
-SQL or keys (the exception is logged at WARN instead). Set the
+SQL or keys. Set the
 experimental `toolErrorText = { toolName, error -> ... }` to write
-that text yourself.
+that text yourself. Each failed tool call is logged once at WARN on
+`dev.ryvn.kait.core.ToolCalls` (the exception attached, except a
+`ToolException`); set the experimental
+`onToolError = { toolName, error -> ... }` to report it yourself
+instead.
 
 If the provider truncates output (`finishReason = Length`), plain
 `invoke` returns the partial text with `result.finishReason ==

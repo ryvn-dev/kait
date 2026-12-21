@@ -264,6 +264,12 @@ behaviour.
   apart from the code prefix. The id helpers such as
   `conversationIdFor` still throw `IllegalArgumentException` for a
   blank argument.
+- A tool call whose failure the model reads now logs one WARN line on
+  `dev.ryvn.kait.core.ToolCalls` whatever it threw, a `ToolException`
+  included (its message is not logged), in place of the line only for
+  other exceptions; a call that ran out of retries keeps its one line
+  for that. The experimental `onToolError = { toolName, error -> ... }`
+  on the agent builder is called instead of that line.
 
 - (breaking) `openAi(...)` takes the required `model` first and the
   optional `apiKey` after it (stable API). A call that names both

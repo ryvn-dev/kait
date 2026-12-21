@@ -1,6 +1,7 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.ToolException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import kotlin.time.Duration
@@ -50,12 +51,16 @@ internal fun logToolRetriesExhausted(runId: String?, tool: String, error: Throwa
         .log("A tool call failed on every attempt")
 }
 
-internal fun logWithheldToolFailure(runId: String, tool: String, error: Throwable) {
-    if (error is KaitException) return
-    toolLog.atWarn()
+/**
+ * The default report of a tool call whose failure the model reads: one WARN line. A [ToolException] is written for the
+ * model and may name the arguments, so only its code is logged; any other failure is attached as the cause.
+ */
+internal fun logToolFailure(runId: String, tool: String, error: Throwable) {
+    val line = toolLog.atWarn()
         .addKeyValue("runId", runId.ifEmpty { null })
         .addKeyValue("tool", tool)
-        .addKeyValue("code", "KAIT-E104")
-        .setCause(error)
-        .log("A tool call failed; the model was told only that it failed")
+        .addKeyValue("code", error.kaitCode ?: "KAIT-E104")
+        .addKeyValue("error", error::class.java.name)
+    if (error !is ToolException) line.setCause(error)
+    line.log("A tool call failed; the model reads an error result")
 }
