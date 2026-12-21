@@ -181,3 +181,4 @@ class dev.ryvn.kait.ZeroReportedOutputBudgetTest = approval/guardrail/budget
 class dev.ryvn.kait.BudgetPastIntRangeTest = approval/guardrail/budget
 class dev.ryvn.kait.UsageSaturationTest = approval/guardrail/budget
 class dev.ryvn.kait.DeadlineOwnershipTest = timeout
+class dev.ryvn.kait.ParityRetryTimeoutTest = retry
