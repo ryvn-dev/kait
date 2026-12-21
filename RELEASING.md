@@ -87,7 +87,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    install snippet:
 
    ```
-   git grep -n "io.github.ryvn-dev:" -- README.md llms.txt llms-full.txt docs/production.md docs/stores.md
+   git grep -n "io.github.ryvn-dev:" -- README.md llms.txt llms-full.txt docs/production.md docs/stores.md docs/guide examples/README.md
    ```
 
    Every line must use the release version and an artifact listed

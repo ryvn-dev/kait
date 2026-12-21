@@ -16,7 +16,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   loop](approval-in-the-loop.md)); a run scope you write can with the
   experimental `callAfterApproval` (see "Runs and durability").
 - `kait-ktor` has no structured-output HTTP endpoint. Write your own
-  route with `agent.invoke<T>()` (the README shows one).
+  route with `agent.invoke<T>()` (the [Ktor guide](guide/ktor.md#writing-your-own-route) shows one).
 - The published artifacts ship two checkpointers: the stable
   `InMemoryCheckpointer`, and the experimental
   `ConversationStoreCheckpointer` with its `InMemoryConversationStore`

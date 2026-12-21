@@ -5,7 +5,7 @@ runs. The agent loop then pauses the turn, keeps it in the execution
 store, and continues it when the approval is decided, in the same
 process or another one. Everything on this page is experimental
 (`@ExperimentalKaitApi`, opt-in); see
-[API stability](../README.md#api-stability). For approval inside your
+[API stability](compatibility.md#stable-and-experimental-api). For approval inside your
 own code, without the agent loop, see `callAfterApproval` in
 [stores](stores.md).
 

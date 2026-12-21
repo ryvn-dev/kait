@@ -41,8 +41,9 @@ replaces, what is lost, and the forced dependency upgrades.
 Ordinary Kotlin orchestration, coroutines/Flow, typed tools
 and structured output via `@Serializable` data classes, typed
 per-run context `Agent<C>`. Pre-release; API may change before 1.0.
-See README.md for the guide, docs/production.md for production
-controls, DESIGN.md for positioning and milestones, llms.txt for a
+See README.md for the first program, docs/guide/ for one page per
+task, docs/errors.md for every error code and what to do,
+docs/production.md for production controls, DESIGN.md for positioning and milestones, llms.txt for a
 machine-readable summary.
 
 ## Build and test
@@ -143,7 +144,8 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   underlying type.
 - Defaults are production-safe, visible, and overridable in one
   line (maxSteps, timeout, retries, maxParallelTools). Changing a
-  default requires updating the README defaults table.
+  default requires updating the defaults table in
+  docs/guide/production.md.
 
 ## Style rules
 
@@ -154,11 +156,11 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   only rare why-comments and one-line KDoc on public API. Grep
   comment lines before finishing a change.
 - All public-facing text in English.
-- README, docs/production.md, and llms examples are contracts: they
+- README, the pages under docs/, and llms examples are contracts: they
   must compile and run verbatim against the current API. If you
   change the API, update the examples and the example tests in the
   same commit.
-- Every ```kotlin block in README.md and docs/*.md has a marker on
+- Every ```kotlin block in README.md and the pages under docs/ has a marker on
   the line above, checked by `./gradlew checkDocSnippets` (part of
   `preflight`):
   `<!-- snippet: <path>#<region>[+<region>] -->` names a compiled file
@@ -173,7 +175,8 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   instead), so a developer or coding agent can self-correct.
   Every KaitException carries a stable code (E1xx runtime, E2xx
   config/registration, E3xx provider); new exceptions get the
-  next code in their band and a DESIGN.md table row.
+  next code in their band, a DESIGN.md table row, and the same row
+  with what to do in docs/errors.md (`DocsPagesTest` compares them).
 
 ## Integrating Kait into a user project
 

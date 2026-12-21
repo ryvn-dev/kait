@@ -3,11 +3,11 @@
 What a running agent needs beyond a first working one: the full retry
 and timeout contract, custom middleware hooks, and the built-in
 budgets, guardrails, tool limits, listeners, and summarization. The
-[README](../README.md) covers getting started.
+[README](../README.md) and the [guides](README.md#guides) cover getting started.
 
 ## Time limits and retries
 
-The [README](../README.md#time-limits-and-retries) shows how to set
+The [production guide](guide/production.md#time-limits-and-retries) shows how to set
 `timeout`, `modelCallTimeout`, and `maxRetries`; this is what each one does.
 
 | | Behaviour |
@@ -214,7 +214,7 @@ history, and hooks see `RunEnd.Completed` only after the commit
 succeeds (a failed commit reaches them as `RunEnd.Failed`).
 
 To reject an answer and ask the model again, call `reask` inside
-`afterModel` (experimental, opt-in; see [API stability](../README.md#api-stability)). The rejected answer never becomes part of the
+`afterModel` (experimental, opt-in; see [API stability](compatibility.md#stable-and-experimental-api)). The rejected answer never becomes part of the
 conversation: it is not returned or saved, and its tool calls never
 run. Each re-ask costs a step and counts in usage; after
 `maxReasks` (default 2) rejections the run fails with
@@ -274,7 +274,7 @@ Things that surprise:
   other principal can produce, as `kaitAgent` does, and pass null for
   a null or blank id. The experimental
   `conversationIdFor(principalId, conversationId)` is one way
-  ([Writing your own route](../README.md#writing-your-own-route)).
+  ([Writing your own route](guide/ktor.md#writing-your-own-route)).
 - Typed context does not isolate tenants by itself. Passing a tenant in
   `Agent<C>` context scopes your `allow` checks and tool queries, but
   history is keyed by `conversationId` alone: two tenants that both use

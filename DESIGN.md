@@ -638,7 +638,7 @@ but every breaking change lands in the CHANGELOG.
 - Production-safe defaults, visible and overridable in one line:
   boundedness on by default (maxSteps 8, timeout 120 s, retries 3
   on 429/5xx/network with jittered backoff, maxParallelTools 8),
-  documented in one README table.
+  documented in one table (docs/guide/production.md).
 - Memory is history-only for v0.1/v0.2: `Checkpointer` load/save of
   message history, written once per completed run. Conversation
   memory is not durable execution. (Since then run-state types have
