@@ -119,7 +119,8 @@ unless you set your own in `configureClient`; an `httpClient` you pass is
 used as it is. When the provider answers with an `x-request-id`, the
 error message and one log line of `dev.ryvn.kait.openai` name it (INFO for
 a refused call, DEBUG for an answered one): quote it to the provider's
-support.
+support. In code it is `ProviderException.requestId` (experimental), and
+the warning logged when the retries run out names it too.
 
 `openAi(...)` returns an `AutoCloseable`: close it, or wrap it in
 `use { }`, when the model is not kept for the life of the process. It

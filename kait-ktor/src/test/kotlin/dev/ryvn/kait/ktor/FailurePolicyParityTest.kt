@@ -14,6 +14,7 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.providerFailure
 import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -59,6 +60,9 @@ class FailurePolicyParityTest {
         "provider 401" to ProviderException(401, "invalid api key"),
         "provider 403" to ProviderException(403, "forbidden"),
         "quota 429" to ProviderException(429, "insufficient_quota"),
+        "provider 400 that says retry" to providerFailure(400, "bad request", null, shouldRetry = true),
+        "provider 503 that says do not retry" to providerFailure(503, "overloaded", null, shouldRetry = false),
+        "provider 429 that says do not retry" to providerFailure(429, "slow down", null, shouldRetry = false),
         "suppressed timeout" to ProviderException(400, "bad request").apply { addSuppressed(KaitTimeoutException(5.seconds)) },
         "plain failure" to IllegalStateException("boom"),
     )
@@ -114,6 +118,16 @@ class FailurePolicyParityTest {
             if (failure !is ProviderException) continue
             assertEquals(transientProvider(failure), kaitHttpError(failure).second.error.retryable, name)
         }
+    }
+
+    @Test
+    fun `a provider that says not to retry leaves the turn it may still finish, and is not retryable over HTTP`() {
+        for (status in listOf(503, 429)) {
+            val vetoed = providerFailure(status, "not now", null, shouldRetry = false)
+            assertTrue(keepsTurn(vetoed), "$status")
+            assertFalse(turnHttpError(vetoed, afterWrite = false).second.error.retryable, "$status")
+        }
+        assertTrue(turnHttpError(providerFailure(400, "bad request", null, shouldRetry = true), afterWrite = false).second.error.retryable)
     }
 
     @Test

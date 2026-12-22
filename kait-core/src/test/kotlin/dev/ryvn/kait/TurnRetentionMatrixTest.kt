@@ -41,6 +41,9 @@ class TurnRetentionMatrixTest {
         "provider 401" to ProviderException(401, "invalid api key"),
         "provider 403" to ProviderException(403, "forbidden"),
         "quota 429" to ProviderException(429, "insufficient_quota"),
+        "provider 400 that says retry" to providerFailure(400, "bad request", null, shouldRetry = true),
+        "provider 503 that says do not retry" to providerFailure(503, "overloaded", null, shouldRetry = false),
+        "provider 429 that says do not retry" to providerFailure(429, "slow down", null, shouldRetry = false),
         "suppressed timeout" to ProviderException(400, "bad request").apply { addSuppressed(KaitTimeoutException(5.seconds)) },
         "plain failure" to IllegalStateException("boom"),
     )
@@ -48,6 +51,7 @@ class TurnRetentionMatrixTest {
     private val retained = setOf(
         "cancellation", "run timeout", "model call timeout", "store conflict", "unknown write", "conversation moved",
         "rate limit", "provider without status", "provider 500", "provider 600", "provider 401", "provider 403",
+        "provider 400 that says retry", "provider 503 that says do not retry", "provider 429 that says do not retry",
     )
 
     /** The coroutines library may rethrow a copy of an exception it can construct again, so the class and message identify it. */
@@ -56,7 +60,7 @@ class TurnRetentionMatrixTest {
         assertEquals(expected.suppressed.map { it::class }, actual?.suppressed?.map { it::class }, name)
     }
 
-    private val retried = setOf("model call timeout", "rate limit", "provider without status", "provider 500", "provider 600")
+    private val retried = setOf("model call timeout", "rate limit", "provider without status", "provider 500", "provider 600", "provider 400 that says retry")
 
     @Test
     fun `a turn that fails is finished unless its first failure is one a resume can still answer`() = runTest {

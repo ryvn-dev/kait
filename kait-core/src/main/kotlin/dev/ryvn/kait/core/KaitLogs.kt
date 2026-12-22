@@ -1,15 +1,23 @@
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.ToolException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import org.slf4j.spi.LoggingEventBuilder
 import kotlin.time.Duration
 
 private val retryLog: Logger = LoggerFactory.getLogger(RetryMiddleware::class.java)
 private val toolLog: Logger = LoggerFactory.getLogger("dev.ryvn.kait.core.ToolCalls")
 
 private val Throwable.kaitCode: String? get() = (this as? KaitException)?.code
+
+/** Adds the provider's id of the failed call, when [error] carries one. */
+@OptIn(ExperimentalKaitApi::class)
+private fun LoggingEventBuilder.addRequestId(error: Throwable): LoggingEventBuilder =
+    (error as? ProviderException)?.requestId?.let { addKeyValue("requestId", it) } ?: this
 
 internal fun logModelRetry(runId: String?, error: Throwable, attempt: Int, wait: Duration) {
     retryLog.atDebug()
@@ -18,6 +26,7 @@ internal fun logModelRetry(runId: String?, error: Throwable, attempt: Int, wait:
         .addKeyValue("error", error::class.java.name)
         .addKeyValue("attempt", attempt)
         .addKeyValue("delayMillis", wait.inWholeMilliseconds)
+        .addRequestId(error)
         .log("Retrying a failed model call")
 }
 
@@ -26,6 +35,7 @@ internal fun logModelRetriesExhausted(runId: String?, error: Throwable, attempts
         .addKeyValue("runId", runId)
         .addKeyValue("code", error.kaitCode)
         .addKeyValue("attempts", attempts)
+        .addRequestId(error)
         .setCause(error)
         .log("A model call failed on every attempt")
 }
@@ -37,6 +47,7 @@ internal fun logModelRetrySkipped(runId: String?, error: Throwable, attempts: In
         .addKeyValue("code", error.kaitCode)
         .addKeyValue("attempts", attempts)
         .addKeyValue("delayMillis", wait.inWholeMilliseconds)
+        .addRequestId(error)
         .setCause(error)
         .log("Not retrying a failed model call: the wait is over maxRetryAfter or would outlive the run")
 }
@@ -58,6 +69,7 @@ internal fun logToolRetriesExhausted(runId: String?, tool: String, error: Throwa
         .addKeyValue("tool", tool)
         .addKeyValue("code", error.kaitCode)
         .addKeyValue("attempts", attempts)
+        .addRequestId(error)
         .setCause(error)
         .log("A tool call failed on every attempt")
 }
@@ -72,6 +84,7 @@ internal fun logToolFailure(runId: String, tool: String, error: Throwable) {
         .addKeyValue("tool", tool)
         .addKeyValue("code", error.kaitCode ?: "KAIT-E104")
         .addKeyValue("error", error::class.java.name)
+        .addRequestId(error)
     if (error !is ToolException) line.setCause(error)
     line.log("A tool call failed; the model reads an error result")
 }

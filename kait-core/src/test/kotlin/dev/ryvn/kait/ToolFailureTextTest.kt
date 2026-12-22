@@ -6,11 +6,13 @@ import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.testlogging.CapturedLogs
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.slf4j.event.Level
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -47,6 +49,26 @@ class ToolFailureTextTest {
         agent.invoke("look it up")
 
         assertWithheld(model.toolOutput())
+    }
+
+    @Test
+    fun `a provider failure inside a tool keeps its request id from the model and gives it to the log`() = runTest {
+        CapturedLogs.clear()
+        val model = callTwice()
+        val agent = createAgent {
+            this.model = model
+            tools {
+                readTool<FailureTextOrder>("orders", "Looks up an order") {
+                    throw providerFailure(400, "refused (request id req_secret_9)", null, requestId = "req_secret_9")
+                }
+            }
+        }
+
+        agent.invoke("look it up")
+
+        assertFalse("req_secret_9" in model.requests.last().messages.toString(), model.toolOutput())
+        assertTrue("KAIT-E104" in model.toolOutput(), model.toolOutput())
+        assertEquals("req_secret_9", CapturedLogs.from("dev.ryvn.kait").single { it.level == Level.WARN }.keyValues["requestId"])
     }
 
     @Test

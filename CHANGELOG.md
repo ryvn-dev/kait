@@ -81,11 +81,17 @@ behaviour.
   cause and is never run again. The run timeout, cancellation and a
   lost lease still end the call as before. `AgentSpec.toolCallTimeout`
   carries it to a runtime.
-- `ProviderException.retryAfter` and `providerFailure(statusCode,
-  message, retryAfter, cause)`: a provider failure can carry the wait
-  the provider asked for. `openAi(...)` sets it on a 5xx with a
-  `Retry-After` header, and the built-in retry waits it, at most
-  `maxRetryAfter`, like a 429's.
+- `ProviderException.retryAfter`, `shouldRetry` and `requestId`, and
+  `providerFailure(statusCode, message, retryAfter, cause, shouldRetry,
+  requestId)`: a provider failure can carry what the provider's headers
+  said. `openAi(...)` sets the wait on a 5xx with a `Retry-After`
+  header, and the built-in retry waits it, at most `maxRetryAfter`, like
+  a 429's. `shouldRetry` is the `x-should-retry` header: true retries a
+  status Kait would not, within `maxRetries`, and false stops a retry it
+  would make; a 429 with false is a `ProviderException` with status 429,
+  not a `RateLimitException`. `requestId` is the `x-request-id` header,
+  named in Kait's retry and tool failure log lines and kept from the
+  model and from spans.
 - Run records. `RunRecords`, an execution store that keeps a record of
   each run: `println(store.runRecord(runId))` prints one JSON object
   whose summary comes first, the status, the last failure's code, the

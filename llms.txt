@@ -283,7 +283,8 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   network failure, then `KaitTimeoutException` with `perModelCall`).
 - Retries: `RateLimitException` (429) and `ProviderException` with 408,
   409, 5xx or no status, never one caused by a protocol, certificate or
-  interrupted-I/O failure or an unreadable reply; each waits the
+  interrupted-I/O failure or an unreadable reply; a provider's
+  `x-should-retry` header overrides the status rule both ways; each waits the
   provider's retry-after-ms or Retry-After, 0 included, or else jittered
   backoff doubling from 200 ms to 5 s; a wait over 60 s or past the
   run's end is not started and the provider's error is thrown; up to `maxRetries + 1`

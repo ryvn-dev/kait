@@ -43,7 +43,8 @@ over 60 seconds, or longer than the run has left, ends the call at once
 with the provider's error;
 an OpenAI 429 for an exhausted quota (`insufficient_quota`) is a
 `ProviderException` and is not retried, and neither is a protocol,
-certificate or interrupted-I/O failure. `toolCallTimeout`
+certificate or interrupted-I/O failure; a provider's `x-should-retry`
+header overrides the status rule both ways. `toolCallTimeout`
 (experimental) bounds each run of a tool's handler: a read that runs
 over retries under its tool's `ToolRetryPolicy.Transient`, a write
 retries with the same idempotency key only under `Transient`, and any

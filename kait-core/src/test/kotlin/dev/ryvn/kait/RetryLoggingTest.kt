@@ -17,6 +17,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 private data class RetryLogSkuInput(val sku: String)
@@ -59,6 +60,22 @@ class RetryLoggingTest {
         assertEquals(1, runIds.size, lines.toString())
         assertTrue(runIds.single().isNotBlank())
         assertNoPayload(lines, "my secret question")
+    }
+
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun `the lines of a failed model call name the provider's request id, given up after its retries or not retried`() = runTest {
+        val exhausted = createAgent {
+            model = FakeModel { throw providerFailure(503, "busy", null, requestId = "req_7") }
+            maxRetries = 1
+        }
+        assertFailsWith<ProviderException> { exhausted.invoke("hello") }
+        assertEquals(listOf(Level.DEBUG to "req_7", Level.WARN to "req_7"), kaitLines().map { it.level to it.keyValues["requestId"] })
+
+        CapturedLogs.clear()
+        val skipped = createAgent { model = FakeModel { throw providerFailure(503, "busy", 61.seconds, requestId = "req_8") } }
+        assertFailsWith<ProviderException> { skipped.invoke("hello") }
+        assertEquals(listOf(Level.WARN to "req_8"), kaitLines().map { it.level to it.keyValues["requestId"] })
     }
 
     @Test

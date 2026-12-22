@@ -46,8 +46,11 @@ internal class OpenAiErrors(
         val summary = summarizeError(bodyText)
         val status = response.status.value
         val retryAfter = requestedWait(response.headers.getAll(RETRY_AFTER_MS), response.headers.getAll(HttpHeaders.RetryAfter))
-        val source = messageEndpoint + response.providerRequestId()?.let { " (request id $it)" }.orEmpty()
-        return if (status == 429 && !isQuotaError(bodyText)) {
+        val requestId = response.providerRequestId()
+        val shouldRetry = response.shouldRetry()
+        val source = messageEndpoint + requestId?.let { " (request id $it)" }.orEmpty()
+        val exhausted = status == 429 && isQuotaError(bodyText)
+        return if (status == 429 && !exhausted && shouldRetry != false) {
             RateLimitException(
                 retryAfter = retryAfter,
                 message = "Rate limited by provider (HTTP 429) from $source: $summary",
@@ -66,18 +69,32 @@ internal class OpenAiErrors(
                 } else {
                     " The server refused the key: check OPENAI_API_KEY or the apiKey you passed."
                 }
-            } else if (status == 429) {
+            } else if (exhausted) {
                 QUOTA_HINT
+            } else if (status == 429) {
+                " The provider said not to retry this rate limit."
             } else {
                 ""
             }
             providerFailure(
                 statusCode = status,
                 message = "Provider error (HTTP $status) from $source: $summary$hint",
-                retryAfter = retryAfter?.takeIf { status >= 500 || status == 408 || status == 409 },
+                retryAfter = retryAfter?.takeIf { shouldRetry == true || !exhausted && (status >= 500 || status == 408 || status == 409 || status == 429) },
+                shouldRetry = shouldRetry,
+                requestId = requestId,
             )
         }
     }
+
+    /** A call that got no response, or whose response [requestId] names broke off. */
+    @OptIn(ExperimentalKaitApi::class)
+    fun unreachable(e: Exception, requestId: String?): ProviderException = providerFailure(
+        statusCode = null,
+        message = "Could not reach provider at $messageEndpoint: ${redact(e.message ?: "")}",
+        retryAfter = null,
+        cause = sanitizedCause(e),
+        requestId = requestId,
+    )
 
     fun redact(text: String): String {
         var result = text.replace(endpoint, messageEndpoint)
@@ -218,6 +235,15 @@ internal class OpenAiErrors(
         "Provider response had no output (${bodyDescription(bodyText)}). " +
             "Check the provider status and request, then retry.",
     )
+}
+
+/** This failure with [requestId], the id of the response it came with, unless it has one or there is none. */
+@OptIn(ExperimentalKaitApi::class)
+internal fun ProviderException.withRequestId(requestId: String?): ProviderException {
+    if (requestId == null || this.requestId != null) return this
+    val named = providerFailure(statusCode, message.orEmpty(), retryAfter, cause, shouldRetry, requestId)
+    named.stackTrace = stackTrace
+    return named
 }
 
 private const val OK_STATUS = 200

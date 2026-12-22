@@ -34,6 +34,7 @@ import dev.ryvn.kait.middleware.ModelCallRecord
 import dev.ryvn.kait.middleware.RunSummary
 import dev.ryvn.kait.middleware.ToolCallRecord
 import dev.ryvn.kait.middleware.listenerMiddleware
+import dev.ryvn.kait.providerFailure
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
 import dev.ryvn.kait.stream
@@ -262,7 +263,7 @@ class OpenTelemetryListenerTest {
         }
         val runs = listOf(
             agent(model(FakeStep.reply("$canary-reply")), book = { "$canary-result" }),
-            agent(model(FakeStep.error(ProviderException(400, "$canary-provider"))), book = { throw IllegalStateException("$canary-tool") }),
+            agent(model(FakeStep.error(providerFailure(400, "$canary-provider", null, requestId = "$canary-request"))), book = { throw IllegalStateException("$canary-tool") }),
             agent(model(FakeStep.reply("$canary-reply")), listening(), rejected),
         )
         for (run in runs) {

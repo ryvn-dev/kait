@@ -548,7 +548,7 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
  */
 internal fun keepsTurn(error: Throwable): Boolean =
     error is KaitTimeoutException || error is ExecutionConflictException || error is UnknownToolOutcomeException ||
-        error is ConversationVersionConflictException || transientProvider(error) ||
+        error is ConversationVersionConflictException || transientProvider(error) || canPass(error) ||
         (error is ProviderException && (error.statusCode == 401 || error.statusCode == 403))
 
 /**

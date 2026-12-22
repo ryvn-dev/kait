@@ -165,6 +165,53 @@ class OpenAiRetryAfterTest {
         assertNull(assertFailsWith<RateLimitException> { twice.complete(request(twice)) }.retryAfter)
     }
 
+    private fun answering(status: HttpStatusCode, body: String, shouldRetry: String, calls: () -> Unit = {}): OpenAiChatModel = OpenAiChatModel(
+        apiKey = "test-key",
+        model = "m",
+        httpClient = HttpClient(
+            MockEngine {
+                calls()
+                respond(body, status, headersOf("x-should-retry" to listOf(shouldRetry), HttpHeaders.RetryAfter to listOf("0")))
+            },
+        ) { expectSuccess = false },
+    )
+
+    @Test
+    fun `answer - x-should-retry is read as true or false on any refused status, and any other value is no answer`() = runTest {
+        for ((value, expected) in listOf("true" to true, "false" to false, "True" to null, "1" to null, "" to null)) {
+            for (status in listOf(HttpStatusCode.BadRequest, HttpStatusCode.ServiceUnavailable)) {
+                val chat = answering(status, """{"error":{"message":"no"}}""", value)
+                assertEquals(expected, assertFailsWith<ProviderException> { chat.complete(request(chat)) }.shouldRetry, "$status '$value'")
+            }
+        }
+    }
+
+    @Test
+    fun `answer - a 429 the provider says not to retry is not a rate limit to wait out`() = runTest {
+        val body = """{"error":{"message":"slow down"}}"""
+        val vetoed = answering(HttpStatusCode.TooManyRequests, body, "false")
+        val failure = assertFailsWith<ProviderException> { vetoed.complete(request(vetoed)) }
+        assertEquals(429, failure.statusCode)
+        assertEquals(Duration.ZERO, failure.retryAfter)
+        assertTrue("said not to retry" in failure.message.orEmpty(), failure.message)
+        val retried = answering(HttpStatusCode.TooManyRequests, body, "true")
+        assertFailsWith<RateLimitException> { retried.complete(request(retried)) }
+    }
+
+    @Test
+    fun `answer - the agent repeats a 400 the provider says to retry and sends a vetoed 503 or 429 once`() = runBlocking {
+        val expected = listOf(
+            Triple(HttpStatusCode.BadRequest, "true", 4), Triple(HttpStatusCode.BadRequest, "none", 1),
+            Triple(HttpStatusCode.ServiceUnavailable, "false", 1), Triple(HttpStatusCode.TooManyRequests, "false", 1),
+        )
+        for ((status, answer, attempts) in expected) {
+            var calls = 0
+            val chat = answering(status, """{"error":{"message":"no"}}""", answer) { calls++ }
+            assertFailsWith<ProviderException> { createAgent { model = chat }.invoke("hi") }
+            assertEquals(attempts, calls, "$status $answer")
+        }
+    }
+
     @Test
     fun `veto - a certificate failure whose text names the key is redacted, keeps its type and stack and is not retried`() = runBlocking {
         var calls = 0

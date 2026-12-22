@@ -72,7 +72,9 @@ behaviour coverage, not scenario closure.
   a window doubling to its cap, for any seed and without overflow
   (`RetryDelayTest`); a provider's `Retry-After` on a 429 or 5xx is
   waited exactly, 0 included, and never makes a 400, 401, quota 429 or
-  vetoed failure retryable (`ProviderRetryAfterTest`); 408 and 409 are
+  vetoed failure retryable, while the provider's own `x-should-retry`
+  answer overrides the status rule both ways within `maxRetries`
+  (`ProviderRetryAfterTest`, `OpenAiRetryAfterTest`); 408 and 409 are
   retried, and a wait over `maxRetryAfter` or past the end of the run
   is not started: the call ends at once with the provider's error and
   the earlier attempts suppressed on it (`RetryEndTest`); a listener,

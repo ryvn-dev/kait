@@ -1,6 +1,7 @@
 package dev.ryvn.kait.openai
 
 import com.sun.net.httpserver.HttpServer
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
@@ -25,6 +26,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** What a call says about itself: Kait's User-Agent to the provider, and the provider's request id to the operator. */
@@ -65,6 +68,38 @@ class ProviderCallIdentityTest {
         }
     }
 
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun `a failed call carries the provider's request id, refused or answered with an error or an unreadable body`() = runBlocking {
+        val refused = model(HttpStatusCode.InternalServerError, "req_1")
+        assertEquals("req_1", assertFailsWith<ProviderException> { refused.complete(request(refused)) }.requestId)
+        for (body in listOf("""{"error":{"message":"overloaded"}}""", "not json", "data: {\"error\":{\"message\":\"overloaded\"}}\n\n", "data: {\n\n")) {
+            val chat = OpenAiChatModel(
+                apiKey = "sk-key-secret",
+                model = "gpt-6-luna",
+                httpClient = HttpClient(MockEngine { respond(body, HttpStatusCode.OK, headersOf("x-request-id", "req_2")) }) { expectSuccess = false },
+            )
+            val failure = assertFailsWith<ProviderException>(body) {
+                if (body.startsWith("data:")) chat.stream(request(chat)).collect { } else chat.complete(request(chat))
+            }
+            assertEquals("req_2", failure.requestId, body)
+        }
+    }
+
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun `a failure of the caller's own collector is passed on as it is`() = runBlocking {
+        val body = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n"
+        val chat = OpenAiChatModel(
+            apiKey = "sk-key-secret",
+            model = "gpt-6-luna",
+            httpClient = HttpClient(MockEngine { respond(body, HttpStatusCode.OK, headersOf("x-request-id", "req_3")) }) { expectSuccess = false },
+        )
+        val own = ProviderException(400, "another provider's failure")
+        assertSame(own, assertFailsWith<ProviderException> { chat.stream(request(chat)).collect { throw own } })
+        assertNull(own.requestId)
+    }
+
     @Test
     fun `an answered call logs its request id at DEBUG`() = runBlocking {
         val chat = model(HttpStatusCode.OK, "req_9")
@@ -74,12 +109,14 @@ class ProviderCallIdentityTest {
         assertEquals("req_9", line.keyValues["requestId"])
     }
 
+    @OptIn(ExperimentalKaitApi::class)
     @Test
     fun `a header that is not a plain id is neither logged nor put in the message`() = runBlocking {
         for (value in listOf("two words", "a".repeat(129), "id\"quoted")) {
             val chat = model(HttpStatusCode.InternalServerError, value)
             val error = assertFailsWith<ProviderException> { chat.complete(request(chat)) }
             assertFalse("request id" in error.message!!, error.message)
+            assertNull(error.requestId)
         }
         assertEquals(emptyList(), CapturedLogs.from("dev.ryvn.kait.openai"))
     }

@@ -13,13 +13,17 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.net.ProtocolException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** The model retry waits as long as the provider asked, within maxRetryAfter, but only on a failure it retries anyway. */
+/**
+ * The model retry follows the provider's own answer to whether to retry, and waits as long as the provider asked, within
+ * maxRetryAfter; the wait alone never makes a failure retried.
+ */
 class ProviderRetryAfterTest {
     private class Run(val attempts: Int, val waited: Long, val answer: String?, val error: Throwable?)
 
@@ -73,6 +77,43 @@ class ProviderRetryAfterTest {
     fun `status - a request timeout and a conflict are retried like a 5xx, and other 4xx are not`() = runTest {
         for (status in listOf(408, 409, 500, 503)) assertEquals(2, run(ProviderException(status, "try again")).attempts, "$status")
         for (status in listOf(400, 404, 410, 422)) assertEquals(1, run(ProviderException(status, "no")).attempts, "$status")
+    }
+
+    @Test
+    fun `answer - a provider that says to retry has any status retried, after its wait, within maxRetries`() = runTest {
+        for (status in listOf(400, 401, 404, 429)) {
+            val run = run(providerFailure(status, "try again", null, shouldRetry = true))
+            assertEquals(2, run.attempts, "$status")
+            assertEquals("ok", run.answer, "$status")
+        }
+        assertEquals(3_000L, run(providerFailure(400, "try again", 3.seconds, shouldRetry = true)).waited)
+
+        var attempts = 0
+        val agent = createAgent {
+            model = FakeModel {
+                attempts++
+                throw providerFailure(400, "try again", null, shouldRetry = true)
+            }
+            maxRetries = 2
+        }
+        assertEquals(400, assertFailsWith<ProviderException> { agent.invoke("go") }.statusCode)
+        assertEquals(3, attempts)
+    }
+
+    @Test
+    fun `answer - a provider that says not to retry has no status retried`() = runTest {
+        for (status in listOf(null, 408, 409, 500, 503)) {
+            val failure = providerFailure(status, "do not retry", 1.seconds, shouldRetry = false)
+            val run = run(failure)
+            assertEquals(1, run.attempts, "$status")
+            assertEquals(0L, run.waited, "$status")
+            assertEquals(failure, run.error)
+        }
+    }
+
+    @Test
+    fun `answer - a reply that cannot be read is not retried though the provider says to retry`() = runTest {
+        assertEquals(1, run(providerFailure(null, "unreadable", null, ProtocolException("bad chunk"), shouldRetry = true)).attempts)
     }
 
     @Test

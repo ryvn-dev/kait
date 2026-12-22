@@ -810,7 +810,8 @@ dropped stream, a reply without an answer); never other 4xx, an OpenAI 429 for a
 quota (insufficient_quota, a ProviderException with status 429),
 cancellation, a stream after its first chunk, or a failure caused by
 a protocol, certificate or interrupted-I/O failure, which includes a
-2xx reply openAi(...) cannot read. Up to maxRetries + 1
+2xx reply openAi(...) cannot read. A provider's x-should-retry
+header overrides the status rule both ways. Up to maxRetries + 1
 provider requests per model call; each retry waits the provider's
 retry-after-ms or Retry-After (RateLimitException.retryAfter, or the
 experimental ProviderException.retryAfter), 0 included, or else a

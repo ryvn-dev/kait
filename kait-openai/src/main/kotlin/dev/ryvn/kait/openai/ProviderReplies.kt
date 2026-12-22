@@ -66,3 +66,6 @@ private val OPAQUE_ID = Regex("[A-Za-z0-9._:-]{1,128}")
 
 /** The provider's own id of this call from `x-request-id`, for its support and the logs, or null without a plain one. */
 internal fun HttpResponse.providerRequestId(): String? = headers["x-request-id"]?.takeIf { OPAQUE_ID.matches(it) }
+
+/** The provider's `x-should-retry` answer for a refused call, as the official OpenAI clients read it; null for any other value. */
+internal fun HttpResponse.shouldRetry(): Boolean? = headers["x-should-retry"]?.toBooleanStrictOrNull()

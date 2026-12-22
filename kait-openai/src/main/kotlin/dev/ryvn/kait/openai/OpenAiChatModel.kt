@@ -231,12 +231,14 @@ public class OpenAiChatModel internal constructor(
     }
 
     private suspend fun completeOnce(request: ModelRequest): ModelResponse {
+        var requestId: String? = null
         try {
             return client.preparePost(endpoint) {
                 authorize()
                 contentType(ContentType.Application.Json)
                 setBody(requestWriter.requestBody(request, stream = false).toString())
             }.execute { response ->
+                requestId = response.providerRequestId()
                 logAnswer(response)
                 if (!response.status.isSuccess()) throw errors.mapError(response, response.textUpTo(MAX_ERROR_BYTES))
                 val bodyText = response.textWithin(MAX_REPLY_BYTES)
@@ -249,22 +251,21 @@ public class OpenAiChatModel internal constructor(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: ProviderException) {
+            throw e.withRequestId(requestId)
         } catch (e: KaitException) {
             throw e
         } catch (e: ResponseException) {
             throw errors.mapResponseException(e)
         } catch (e: Exception) {
-            throw ProviderException(
-                null,
-                "Could not reach provider at $messageEndpoint: ${errors.redact(e.message ?: "")}",
-                errors.sanitizedCause(e),
-            )
+            throw errors.unreachable(e, requestId)
         }
     }
 
     /** Cold flow streaming one completion per collection; provider failures throw from the flow ([ProviderException] KAIT-E301, [RateLimitException] KAIT-E302, KAIT-E212 for unsendable content parts), cancelling collection cancels the HTTP call, and collector exceptions propagate as-is. Unlike [complete], a 400 that rejects the native response schema is not retried with the prompt schema: it throws [ProviderException]. */
     override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
         var downstreamFailure: Throwable? = null
+        var requestId: String? = null
         suspend fun emitDownstream(chunk: ModelChunk) {
             try {
                 emit(chunk)
@@ -279,6 +280,7 @@ public class OpenAiChatModel internal constructor(
                 contentType(ContentType.Application.Json)
                 setBody(requestWriter.requestBody(request, stream = true).toString())
             }.execute { response ->
+                requestId = response.providerRequestId()
                 logAnswer(response)
                 if (!response.status.isSuccess()) {
                     throw errors.mapError(response, response.textUpTo(MAX_ERROR_BYTES))
@@ -318,14 +320,11 @@ public class OpenAiChatModel internal constructor(
         } catch (e: Throwable) {
             if (e === downstreamFailure) throw e
             when (e) {
+                is ProviderException -> throw e.withRequestId(requestId)
                 is CancellationException, is KaitException -> throw e
                 is ResponseException -> throw errors.mapResponseException(e)
-                is TooLongLineException -> throw errors.tooLarge("a stream event", MAX_STREAM_EVENT_BYTES)
-                is Exception -> throw ProviderException(
-                    null,
-                    "Could not reach provider at $messageEndpoint: ${errors.redact(e.message ?: "")}",
-                    errors.sanitizedCause(e),
-                )
+                is TooLongLineException -> throw errors.tooLarge("a stream event", MAX_STREAM_EVENT_BYTES).withRequestId(requestId)
+                is Exception -> throw errors.unreachable(e, requestId)
                 else -> throw e
             }
         }
