@@ -331,7 +331,7 @@ you assemble the modules yourself. Their exceptions, `GuardrailTripwireException
 | `toolTimeoutMiddleware(timeout, perTool)` | `kait-middleware` | `onTimeout = ErrorResult` | error result the model sees, or `ToolTimeoutException` |
 | `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result; a completed write stays successful |
 | `listenerMiddleware(listener)` | `kait-middleware` | — | observes only |
-| `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`; the run's `maxRetries` and `modelCallTimeout` | older history replaced by one summary |
+| `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`; at most `triggerTokens` of history in the summary request; the run's `maxRetries` and `modelCallTimeout` | older history replaced by one summary |
 
 ### Cost and content guardrails
 
@@ -688,7 +688,13 @@ least the last `keepMessages` (default 20) are kept, starting at a user
 message so tool calls stay paired with their results. The summary
 comes from the model you pass explicitly; it is never streamed as
 tokens, its usage is added to the run, and the compacted history is
-what the checkpointer saves. A summary call that fails fails the run
+what the checkpointer saves. The summary request holds at most
+`triggerTokens` estimated tokens of history, so a history that is far
+over the trigger does not overflow the summary model: the oldest
+messages over that are left out, an earlier summary last, and one WARN
+line says how many. The experimental overload with
+`maxSummaryInputTokens` sets another bound, for a summary model with a
+smaller context window. A summary call that fails fails the run
 and leaves stored history untouched. The summary call goes through
 the experimental `KaitRun.callModel`, so the agent's `maxRetries`, `modelCallTimeout`,
 `maxProviderAttempts` and `withBudget` apply and `providerAttempts`

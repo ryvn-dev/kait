@@ -718,6 +718,12 @@ behaviour.
 - `modelCallLimitMiddleware` and `toolCallLimitMiddleware`, stable API
   behaviour: a hook called outside a run throws KAIT-E125; it counted in
   a number shared by every such call that never went back to 0.
+- `summarizationMiddleware`, stable API behaviour: the summary request
+  holds at most `triggerTokens` estimated tokens of history. The oldest
+  messages over that are left out, an earlier summary last, with one
+  WARN line; before, a long history was sent whole and could overflow
+  the context window of the summary model. An experimental overload
+  takes `maxSummaryInputTokens`.
 
 ### Fixed
 

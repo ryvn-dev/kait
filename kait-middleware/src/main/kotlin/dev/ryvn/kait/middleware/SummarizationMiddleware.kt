@@ -13,6 +13,7 @@ import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.TokenEstimator
 import dev.ryvn.kait.Usage
 import kotlinx.coroutines.currentCoroutineContext
+import org.slf4j.LoggerFactory
 
 private const val DEFAULT_SUMMARY_PROMPT: String =
     "You compress the earlier part of a conversation between a user and an AI assistant so the " +
@@ -33,7 +34,9 @@ private const val SUMMARY_PREFIX: String = "Here is a summary of the conversatio
  * apply to it, and wrapModelCall middleware does not see it; the middleware itself is stable and needs no opt-in.
  * Outside a run (no [KaitRun] in the coroutine context, as when code calls `beforeModel` itself) it calls [model]
  * directly and unmetered: no budget, provider attempt limit, timeout or retry applies, and the summary's usage is
- * only added to the returned state. A [triggerTokens] or [keepMessages] of 0 or less, or a blank
+ * only added to the returned state. The summary request carries at most [triggerTokens] estimated tokens of history: when
+ * the messages to replace hold more, the oldest are left out, an earlier summary last, and one WARN line says how many;
+ * the overload with `maxSummaryInputTokens` sets another bound. A [triggerTokens] or [keepMessages] of 0 or less, or a blank
  * [summaryPrompt], throws IllegalArgumentException; an empty summary throws `ProviderException` (KAIT-E301).
  */
 public fun <C> summarizationMiddleware(
@@ -43,7 +46,25 @@ public fun <C> summarizationMiddleware(
     estimator: TokenEstimator = TokenEstimator.Approximate,
     summaryPrompt: String = DEFAULT_SUMMARY_PROMPT,
 ): AgentMiddleware<C> =
-    SummarizationMiddleware(model, triggerTokens, keepMessages, estimator, summaryPrompt)
+    SummarizationMiddleware(model, triggerTokens, keepMessages, estimator, summaryPrompt, maxInputTokens = triggerTokens)
+
+/**
+ * Experimental: [summarizationMiddleware] whose summary request carries at most [maxSummaryInputTokens] estimated tokens
+ * of history, for a summary [model] with a smaller context window than the agent's; 0 or less throws
+ * IllegalArgumentException.
+ */
+@ExperimentalKaitApi
+public fun <C> summarizationMiddleware(
+    model: ChatModel,
+    triggerTokens: Int,
+    keepMessages: Int = 20,
+    estimator: TokenEstimator = TokenEstimator.Approximate,
+    summaryPrompt: String = DEFAULT_SUMMARY_PROMPT,
+    maxSummaryInputTokens: Int,
+): AgentMiddleware<C> =
+    SummarizationMiddleware(model, triggerTokens, keepMessages, estimator, summaryPrompt, maxSummaryInputTokens)
+
+private val log = LoggerFactory.getLogger(SummarizationMiddleware::class.java)
 
 internal class SummarizationMiddleware<C>(
     private val model: ChatModel,
@@ -51,11 +72,13 @@ internal class SummarizationMiddleware<C>(
     private val keepMessages: Int,
     private val estimator: TokenEstimator,
     private val summaryPrompt: String,
+    private val maxInputTokens: Int,
 ) : AgentMiddleware<C> {
     init {
         require(triggerTokens > 0) { "triggerTokens must be positive." }
         require(keepMessages > 0) { "keepMessages must be positive." }
         require(summaryPrompt.isNotBlank()) { "summaryPrompt must not be blank." }
+        require(maxInputTokens > 0) { "maxSummaryInputTokens must be positive." }
     }
 
     private val stillOverKey = "summarization:" + java.util.UUID.randomUUID()
@@ -71,7 +94,7 @@ internal class SummarizationMiddleware<C>(
         val cut = cutIndex(messages) ?: return state
         val request = ModelRequest(
             model = model,
-            messages = listOf(Message.System(summaryPrompt), Message.User(transcript(messages.subList(0, cut)))),
+            messages = listOf(Message.System(summaryPrompt), Message.User(transcript(messages.subList(0, cut), run?.runId))),
         )
             .withStep(state.step)
         val response = run?.callModel(request) ?: model.complete(request)
@@ -92,19 +115,49 @@ internal class SummarizationMiddleware<C>(
     private fun cutIndex(messages: List<Message>): Int? =
         (messages.size - keepMessages downTo 1).firstOrNull { messages[it] is Message.User }
 
-    private fun transcript(messages: List<Message>): String = messages.joinToString("\n\n") { message ->
-        when (message) {
-            is Message.System -> "System: ${message.text}"
-            is Message.User -> "User: ${message.text}"
-            is Message.Assistant -> buildString {
-                append("Assistant: ${message.text}")
-                for (call in message.toolCalls) append("\nAssistant called tool ${call.name} with ${call.arguments}")
-            }
-            is Message.ToolOutput -> if (message.isError) {
-                "Tool error: ${message.text}"
-            } else {
-                "Tool result: ${message.text}"
-            }
+    /** [messages] as text of at most [maxInputTokens]: the newest that fit, after an earlier summary when there is one. */
+    private fun transcript(messages: List<Message>, runId: String?): String {
+        val entries = messages.map(::entry)
+        val tokens = entries.map(::tokensOf)
+        if (tokens.sumOf { it.toLong() } <= maxInputTokens) return entries.joinToString("\n\n")
+        // An earlier summary stands for everything before it, so it stays unless it alone takes half the room.
+        val summarized = (messages.first() as? Message.User)?.text?.startsWith(SUMMARY_PREFIX) == true && tokens.first() <= maxInputTokens / 2
+        val oldest = if (summarized) 1 else 0
+        var left = maxInputTokens - if (summarized) tokens.first() else 0
+        var from = entries.size
+        while (from > oldest && tokens[from - 1] <= left) left -= tokens[--from]
+        val newest = if (from < entries.size) entries.subList(from, entries.size) else listOf(cutToFit(entries[--from], left))
+        val leftOut = from - oldest
+        log.atWarn()
+            .addKeyValue("runId", runId)
+            .addKeyValue("messages", entries.size)
+            .addKeyValue("leftOut", leftOut)
+            .addKeyValue("maxInputTokens", maxInputTokens)
+            .log("The history to summarize was over the input bound; the oldest messages are not in the summary")
+        val note = if (leftOut > 0) listOf("[$leftOut earlier messages left out]") else emptyList()
+        return (entries.take(oldest) + note + newest).joinToString("\n\n")
+    }
+
+    private fun tokensOf(text: String): Int = estimator.estimate(listOf(Message.User(text)))
+
+    /** The start of [text] that [tokens] hold, marked as cut. */
+    private fun cutToFit(text: String, tokens: Int): String {
+        var kept = text
+        var size = tokensOf(kept)
+        while (size > tokens && kept.length > 1) {
+            kept = kept.take((kept.length.toLong() * tokens / size).toInt().coerceIn(1, kept.length - 1))
+            size = tokensOf(kept)
         }
+        return kept.dropLastWhile { it.isHighSurrogate() } + " [cut]"
+    }
+
+    private fun entry(message: Message): String = when (message) {
+        is Message.System -> "System: ${message.text}"
+        is Message.User -> "User: ${message.text}"
+        is Message.Assistant -> buildString {
+            append("Assistant: ${message.text}")
+            for (call in message.toolCalls) append("\nAssistant called tool ${call.name} with ${call.arguments}")
+        }
+        is Message.ToolOutput -> if (message.isError) "Tool error: ${message.text}" else "Tool result: ${message.text}"
     }
 }

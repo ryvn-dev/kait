@@ -585,7 +585,9 @@ and onRunEnd and afterAgent see RunEnd.Failed(KaitTimeoutException).
 summarizationMiddleware(model, triggerTokens, keepMessages = 20,
 estimator, summaryPrompt): before a model call at or over
 triggerTokens, older history becomes
-one summary from the explicit model; at least keepMessages recent messages are kept,
+one summary from the explicit model, asked with at most triggerTokens
+of history, oldest left out first (experimental overload:
+maxSummaryInputTokens); at least keepMessages recent messages are kept,
 starting at a user message. Summary usage is added to the run; the
 summary is never streamed; compacted history is what is saved. No
 second compaction in a run while still over the trigger. The summary

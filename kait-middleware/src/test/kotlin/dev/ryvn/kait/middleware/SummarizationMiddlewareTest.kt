@@ -17,6 +17,7 @@ import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.testlogging.CapturedLogs
 import dev.ryvn.kait.withBudget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -28,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.slf4j.event.Level
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -94,6 +96,62 @@ class SummarizationMiddlewareTest {
         assertIs<Message.System>(summaryRequest[0])
         val transcript = assertIs<Message.User>(summaryRequest[1]).text
         assertEquals("User: u1\n\nAssistant: a1\n\nUser: u2\n\nAssistant: a2", transcript)
+    }
+
+    private suspend fun transcriptOf(messages: List<Message>, maxInput: Int?, trigger: Int = 100): String {
+        val summarizer = FakeModel.scripted("S1")
+        val store = checkpointerWith("t1", messages)
+        val agent = createAgent {
+            model = FakeModel.scripted("ok")
+            checkpointer = store
+            middleware {
+                use(
+                    if (maxInput == null) {
+                        summarizationMiddleware(summarizer, triggerTokens = trigger, keepMessages = 1)
+                    } else {
+                        summarizationMiddleware(summarizer, triggerTokens = trigger, keepMessages = 1, maxSummaryInputTokens = maxInput)
+                    },
+                )
+            }
+        }
+        agent.invoke("now", conversationId = "t1")
+        return assertIs<Message.User>(summarizer.requests.single().messages[1]).text
+    }
+
+    @Test
+    fun `a summary request holds the trigger at most and leaves the oldest messages out`() = runTest {
+        CapturedLogs.clear()
+        val long = (1..10).flatMap { listOf(Message.User("u$it " + "x".repeat(94)), Message.Assistant("a$it")) }
+        val transcript = transcriptOf(long, maxInput = null)
+        assertTrue(transcript.length / 4 <= 100 + 15, "${transcript.length}")
+        assertTrue(transcript.startsWith("[13 earlier messages left out]\n\nAssistant: a7\n\nUser: u8 "), transcript.take(60))
+        assertTrue(transcript.endsWith("Assistant: a10"), transcript.takeLast(40))
+        val line = CapturedLogs.from("dev.ryvn.kait.middleware").single()
+        assertEquals(Level.WARN, line.level)
+        assertEquals(13, line.keyValues["leftOut"])
+        assertFalse("xxx" in line.toString())
+    }
+
+    @Test
+    fun `an earlier summary is kept when messages after it are left out`() = runTest {
+        val messages = listOf(summaryOf("The guest wants a sea view."), Message.User("old " + "x".repeat(400)), Message.Assistant("new"))
+        val transcript = transcriptOf(messages, maxInput = 60)
+        assertTrue("The guest wants a sea view." in transcript, transcript)
+        assertTrue(transcript.endsWith("[1 earlier messages left out]\n\nAssistant: new"), transcript)
+    }
+
+    @Test
+    fun `one message over the bound is cut and marked`() = runTest {
+        val transcript = transcriptOf(listOf(Message.User("start " + "x".repeat(4_000))), maxInput = 50)
+        assertTrue(transcript.startsWith("User: start xxx") && transcript.endsWith("x [cut]"), transcript.take(40))
+        assertTrue(transcript.length <= 200 + " [cut]".length, "${transcript.length}")
+    }
+
+    @Test
+    fun `a summary input bound of zero is refused`() {
+        assertFailsWith<IllegalArgumentException> {
+            summarizationMiddleware<Unit>(FakeModel.scripted("S"), triggerTokens = 10, maxSummaryInputTokens = 0)
+        }
     }
 
     @Test
