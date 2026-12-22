@@ -22,6 +22,9 @@ dependencies {
 
     testImplementation(project(":kait-core"))
     testImplementation(project(":kait-test"))
+    testImplementation(project(":kait-store-jdbc"))
+    testImplementation(libs.sqlite.jdbc)
+    testImplementation(libs.postgresql)
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.ktor.server.auth)
     testImplementation(libs.kotlin.test.junit5)
@@ -38,4 +41,9 @@ tasks.test {
     inputs.file(rootProject.layout.projectDirectory.file("docs/ktor-errors.md"))
         .withPropertyName("ktorErrorsPage")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // PostgresStructuredOutputRaceTest runs only when KAIT_TEST_POSTGRES_URL names a database.
+    inputs.property(
+        "postgresRaceEnabled",
+        providers.environmentVariable("KAIT_TEST_POSTGRES_URL").map { it.isNotBlank() }.orElse(false),
+    )
 }
