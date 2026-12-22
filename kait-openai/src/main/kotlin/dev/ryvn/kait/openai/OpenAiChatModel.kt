@@ -42,7 +42,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -54,7 +53,6 @@ import java.net.SocketTimeoutException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
-import kotlin.time.Duration.Companion.seconds
 
 /** Which OpenAI HTTP API an [OpenAiChatModel] speaks. Chat Completions suits OpenAI-compatible endpoints. */
 public enum class OpenAiApi {
@@ -1196,10 +1194,6 @@ public class OpenAiChatModel internal constructor(
             return null
         }
     }
-
-    private companion object {
-        val json = Json { ignoreUnknownKeys = true }
-    }
 }
 
 private fun isObjectSchema(schema: JsonObject): Boolean =
@@ -1251,24 +1245,6 @@ private class PartialToolCall {
     fun adoptName(value: String?) {
         if (name.isEmpty() && !value.isNullOrEmpty()) name = value
     }
-}
-
-private fun JsonElement?.objectOrNull(): JsonObject? = this as? JsonObject
-
-private fun JsonElement?.arrayOrNull(): JsonArray? = this as? JsonArray
-
-private fun JsonElement?.stringOrNull(): String? =
-    (this as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
-
-private fun JsonElement?.textOrNull(): String? =
-    (this as? JsonPrimitive)?.takeIf { it.isString }?.content
-
-// A non-negative integer in any JSON notation (12, 12.0, 1.2e1, "12"); anything else reads as null.
-private fun JsonElement?.integralOrNull(): Int? {
-    val number = stringOrNull()?.trim()?.toBigDecimalOrNull() ?: return null
-    if (number.signum() < 0 || number.precision() - number.scale() > 10) return null
-    val integral = runCatching { number.toBigIntegerExact() }.getOrNull() ?: return null
-    return integral.takeIf { it.bitLength() < Int.SIZE_BITS }?.toInt()
 }
 
 private const val OK_STATUS = 200
