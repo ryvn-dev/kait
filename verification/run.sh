@@ -3,9 +3,10 @@
 # TLC is never a build dependency: this script downloads a pinned
 # tla2tools.jar, checks its SHA-256 and runs it in eclipse-temurin:21-jdk.
 #
-# Usage: verification/run.sh [tool|durable] [all|base|large|reach|findings|mutants|evidence]
+# Usage: verification/run.sh [tool|durable|child] [all|base|large|reach|findings|mutants|evidence]
 #   tool      the managed tool operation suite, ToolOperation.tla (the default)
 #   durable   the durable step suite under a run lease, DurableStep.tla
+#   child     the child run suite, one delegation under two leases, ChildRun.tla
 #   base      the model against every property; must find no violation
 #   large     the same at the larger bounds of the suite's Large.cfg
 #   reach     each witness of the suite must be reachable
@@ -38,7 +39,7 @@ case "$HEAP" in ''|[1-9]g|[1-9][0-9]g) ;; *) echo "TLC_HEAP must be like 6g" >&2
 here="$(cd "$(dirname "$0")" && pwd)"
 jar="$here/tools/tla2tools.jar"
 suite="tool"
-case "${1:-}" in tool|durable) suite="$1"; shift ;; esac
+case "${1:-}" in tool|durable|child) suite="$1"; shift ;; esac
 mode="${1:-all}"
 ok=1
 
@@ -72,6 +73,19 @@ Never_Started Never_Completed Never_Failed"
     assumption_constants="NoAssumptionConstant"
     evidence_name="durable-step.json"
     subject="Durable steps of one run under a run lease: acquire, renewal, release, start, entry, outcome, reconciliation and replay, 0.2 target design"
+    ;;
+  child)
+    name="ChildRun"
+    mutant_dir="tla/child-mutants"
+    mutant_prefix="CM"
+    findings_dir="tla/child-findings"
+    REACH="NoFinish NoCrashBeforeReceipt NoCrashAfterReceipt NoStaleParent NoLateWrite NoUnknownWrite"
+    CHECKS="TypeOK, C1 to C7"
+    property_prefix="C"
+    table_property=""
+    assumption_constants="NoAssumptionConstant"
+    evidence_name="child-run.json"
+    subject="One delegation of a root run to a child run under both runs' leases: link, creation, model attempts, approvals through the root, writes, receipt and takeover, 0.2 target design"
     ;;
 esac
 
@@ -164,6 +178,7 @@ kind_of() {
     *:TypeOK|*:Never_*|*:No[A-Z]*) echo INVARIANT ;;
     tool:P5_*|tool:P6_*|tool:P7_*) echo INVARIANT ;;
     durable:D1_*|durable:D2_*|durable:D3_*|durable:D5_*|durable:D6_*) echo INVARIANT ;;
+    child:C1_*|child:C2_*|child:C3_*|child:C5_*|child:C6_*|child:C7_*) echo INVARIANT ;;
     *) echo PROPERTY ;;
   esac
 }

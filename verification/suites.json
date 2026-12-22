@@ -28,6 +28,17 @@
         "Started", "Completed", "Failed"
       ],
       "mutants": ["DM1", "DM2", "DM3", "DM4", "DM5", "DM6", "DM7", "DM8", "DM9"]
+    },
+    {
+      "id": "child-run",
+      "evidence": "verification/evidence/child-run.json",
+      "properties": ["C1", "C2", "C3", "C4", "C5", "C6", "C7"],
+      "assumptions": [],
+      "findings": [],
+      "reachability": [
+        "Finish", "CrashBeforeReceipt", "CrashAfterReceipt", "StaleParent", "LateWrite", "UnknownWrite"
+      ],
+      "mutants": ["CM1", "CM2", "CM3", "CM4", "CM5", "CM6", "CM7"]
     }
   ]
 }
