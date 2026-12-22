@@ -70,6 +70,11 @@ end, then the handler call by the owner, then the recorded outcome. A
 resumed call asks the gate and checks the approval again; after an
 approval with changed arguments, it does so for the changed ones.
 
+In the model a tool either needs a person or does not. A condition
+on the approval (`requireApproval(onlyWhen = ...)`) and the answer a
+turn keeps for it are not modelled; tests cover them
+(`ConditionalApprovalTest`).
+
 Not modelled: the Kotlin implementation; retries inside Executing;
 durable steps; events and streaming; paths that do not go through
 the managed gate; a gate that changes its answer while a run waits;
