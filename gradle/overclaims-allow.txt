@@ -1,0 +1,12 @@
+# Sentences checkOverclaims permits, one per line: <page>: <text>. Remove a line when its sentence is reworded.
+
+# Says that nothing is proven.
+AGENTS.md: nothing is proven
+
+# A rule for what may be called a guarantee, not a claim that one holds.
+AGENTS.md: every guarantee names an enforcement boundary
+DESIGN.md: every guarantee must have an enforcement
+
+# To be reworded: "it is shown once by" and "separate namespaces per principal, so a client cannot address another's".
+AGENTS.md: Framework independence is experimental, not shipped: it is proven
+DESIGN.md: IDOR-safe by construction

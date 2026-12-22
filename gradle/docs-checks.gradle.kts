@@ -157,6 +157,69 @@ val moduleManifest = file("gradle/modules.txt")
 val moduleListPages = files("README.md", "AGENTS.md", "llms.txt", "llms-full.txt")
 val releasingPage = file("RELEASING.md")
 
+/** Each library module of the build with the library modules its main code depends on. */
+fun moduleDependencies(): Map<String, Set<String>> =
+    rootProject.subprojects.filter { it.parent == rootProject && it.name.startsWith("kait") }.associate { module ->
+        module.name to listOf("api", "implementation", "runtimeOnly").flatMap { name ->
+            module.configurations.findByName(name)?.dependencies?.withType<ProjectDependency>()?.map { it.path.removePrefix(":") }.orEmpty()
+        }.toSet()
+    }
+
+/** Registers task [name], which runs [check] of the :correctness-report tool; build.gradle.kts declares its class path. */
+fun registerDocsCheck(name: String, check: String, summary: String, graph: Boolean = false, configure: JavaExec.() -> Unit = {}) =
+    tasks.register<JavaExec>(name) {
+        group = "verification"
+        description = summary
+        classpath = configurations["correctnessReportClasspath"]
+        mainClass.set("dev.ryvn.kait.correctness.DocsChecksKt")
+        args(check, rootDir.path)
+        if (graph) {
+            args(moduleDependencies().toSortedMap().entries.joinToString(";") { (module, on) -> "$module=${on.sorted().joinToString(",")}" })
+        }
+        workingDir = rootDir
+        configure()
+    }
+
+registerDocsCheck(
+    "checkGuarantees",
+    "guarantees",
+    "Checks docs/guarantees.md against the last test results: every test class an entry names ran, passed and skipped nothing (Postgres classes aside), and its evidence level names the premises its text rests on. Run the tests first.",
+) {
+    mustRunAfter(rootProject.subprojects.map { it.tasks.withType<Test>() })
+}
+registerDocsCheck(
+    "checkThreatModel",
+    "threat-model",
+    "Checks that docs/threat-model.md lists the guarantees of docs/guarantees.md and every test named `current behaviour ...`, and that each known hole links docs/limitations.md.",
+)
+registerDocsCheck(
+    "checkArchitecture",
+    "architecture",
+    "Checks that docs/architecture.md shows the build's module graph and that every function its sequence names exists.",
+    graph = true,
+)
+registerDocsCheck(
+    "updateArchitecture",
+    "update-architecture",
+    "Writes the build's module graph into docs/architecture.md.",
+    graph = true,
+) {
+    group = "documentation"
+}
+registerDocsCheck(
+    "checkOverclaims",
+    "overclaims",
+    "Checks that the README, the pages under docs/ and the llms files use no phrase that claims more than tests show, outside gradle/overclaims-allow.txt.",
+)
+
+val staticDocsChecks = listOf("checkThreatModel", "checkArchitecture", "checkOverclaims")
+project(":correctness-report").tasks.matching { it.name == "check" }.configureEach {
+    dependsOn(staticDocsChecks.map { ":$it" })
+}
+tasks.matching { it.name == "preflight" }.configureEach {
+    dependsOn(staticDocsChecks + "checkGuarantees")
+}
+
 tasks.register("checkModuleManifest") {
     group = "verification"
     description = "Checks gradle/modules.txt against settings.gradle.kts, the published modules, the module lists in README.md, AGENTS.md, llms.txt and llms-full.txt, and the published artifacts listed in RELEASING.md."
@@ -165,12 +228,7 @@ tasks.register("checkModuleManifest") {
     inputs.files(moduleListPages).withPropertyName("pages")
     @Suppress("UNCHECKED_CAST")
     val published = (rootProject.extra["publishedModulePaths"] as Collection<String>).map { it.removePrefix(":") }.toSet()
-    val modules = rootProject.subprojects.filter { it.parent == rootProject && it.name.startsWith("kait") }
-    val projectDependencies = modules.associate { module ->
-        module.name to listOf("api", "implementation", "runtimeOnly").flatMap { name ->
-            module.configurations.findByName(name)?.dependencies?.withType<ProjectDependency>()?.map { it.path.removePrefix(":") }.orEmpty()
-        }.toSet()
-    }
+    val projectDependencies = moduleDependencies()
     inputs.property("published", published.sorted())
     inputs.property("projectDependencies", projectDependencies.mapValues { it.value.sorted() })
     val stamp = layout.buildDirectory.file("module-manifest/checked.txt")
