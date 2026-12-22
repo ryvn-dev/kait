@@ -253,6 +253,7 @@ class dev.ryvn.kait.StuckCollectorTest = cancellation
 class dev.ryvn.kait.openai.OpenAiRetryAfterTest = retry
 class dev.ryvn.kait.openai.ProviderReplyLimitsTest = provider failure
 class dev.ryvn.kait.openai.ProviderCallIdentityTest = matched only
+class dev.ryvn.kait.openai.SilentConnectionTimeoutTest = timeout
 class dev.ryvn.kait.ToolCallTimeoutTest = timeout
 class dev.ryvn.kait.store.jdbc.SqliteToolCallTimeoutTest = timeout
 class dev.ryvn.kait.store.jdbc.PostgresToolCallTimeoutTest = timeout

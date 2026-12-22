@@ -434,8 +434,10 @@ behaviour coverage, not scenario closure.
   client error, a quota 429 or a repeated header, and a redacted
   certificate failure keeps its type and is not retried
   (`OpenAiRetryAfterTest`); a reply, stream event or error body over
-  its limit and a silent connection end the call
-  (`ProviderReplyLimitsTest`), and each call logs the provider's
+  its limit ends the call (`ProviderReplyLimitsTest`), and so does a
+  connection silent for its limit, before the answer or inside a
+  stream, while a stream that keeps sending outlives it
+  (`SilentConnectionTimeoutTest`); each call logs the provider's
   request id and names Kait in `User-Agent`
   (`ProviderCallIdentityTest`); request shapes for both API modes; mid-stream failure throws a
   typed provider error; error bodies are redacted and bounded; an
