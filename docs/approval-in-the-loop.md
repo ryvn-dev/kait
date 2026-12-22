@@ -19,10 +19,28 @@ resume anyone can make.
 ## Declaring a tool that needs a person
 
 Pass `approval = requireApproval(...)` to the `writeTool` overload
-that takes one, and give the agent an `executionStore`:
+that takes one, and give the agent an `executionStore`.
+`requireApproval`, like `writeTool`, is a member available inside
+`tools { }` and needs no import; `start`, `resume` and `decide` are
+extension functions and do. In this example `HotelBooking` is a
+`@Serializable` class with `hotel` and `nights`, `Staff` is the
+context with the signed-in `user`, and `chatModel` is any model:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnApproval.kt#turn-approval -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+import kotlin.time.Duration.Companion.minutes
+
 val agent = createAgent<Staff> {
     model = chatModel
     executionStore = InMemoryExecutionStore() // a JdbcExecutionStore to resume in another process
