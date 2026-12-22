@@ -107,6 +107,14 @@ and a lease always ends. `start`, `resume`, `streamTurn` and
 `streamResume` of an agent without an execution store throw
 KAIT-E220.
 
+Tools you register from a JSON schema with `externalTool`, or import
+with `mcpTools` or `pinnedMcpTools`, take an `approval` as well; its
+functions read the call's arguments as a `JsonObject`, which is also
+what the approver sees (see
+[the tools guide](guide/tools.md#let-a-person-approve-an-imported-write)).
+Arguments an approver changed on such a tool are not checked against
+its JSON schema.
+
 ### Asking only for some calls
 
 Pass `onlyWhen` to ask a person only for the calls it is true for:

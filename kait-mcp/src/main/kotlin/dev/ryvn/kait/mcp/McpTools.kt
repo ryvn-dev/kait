@@ -1,9 +1,12 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.Tool
+import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
@@ -115,12 +118,31 @@ public suspend fun <C> mcpTools(
     readOnly: Set<String> = emptySet(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
         { name, _, _ -> notApproved(name) },
-): List<Tool> = mcpTools(ClientToolCaller(client), expose, readOnly, allow)
+): List<Tool> = mcpTools(ClientToolCaller(client), expose, readOnly, allow = allow)
+
+/**
+ * Experimental: [mcpTools] where a person approves the calls of the writes [approval] returns a [ToolApproval] for.
+ *
+ * [approval] is asked once for every imported tool, while importing; null asks no one for that tool, and an approval
+ * for a [readOnly] name throws [KaitConfigurationException] (KAIT-E211). Build it with `requireApproval`, in scope
+ * there, whose functions get the call's arguments as a [JsonObject]. [allow] still decides first and denies by default.
+ * A turn of `start`, `resume` or `streamTurn` pauses for the approval; `invoke` and `stream` refuse it (KAIT-E135).
+ */
+@ExperimentalKaitApi
+public suspend fun <C> mcpTools(
+    client: Client,
+    expose: Set<String>? = null,
+    readOnly: Set<String> = emptySet(),
+    approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)?,
+    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
+        { name, _, _ -> notApproved(name) },
+): List<Tool> = mcpTools(ClientToolCaller(client), expose, readOnly, approval, allow)
 
 internal suspend fun <C> mcpTools(
     caller: McpToolCaller,
     expose: Set<String>?,
     readOnly: Set<String>,
+    approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
 ): List<Tool> {
     val discovered = caller.listTools()
@@ -130,7 +152,7 @@ internal suspend fun <C> mcpTools(
         "MCP server does not offer tool(s) ${missing.sorted()}; " +
             "available: ${discovered.map { it.name }.sorted()}. Fix expose or the server."
     }
-    return register(caller, selected, readOnly, allow)
+    return register(caller, selected, readOnly, approval, allow)
 }
 
 /**
@@ -158,18 +180,30 @@ public suspend fun <C> pinnedMcpTools(
     readOnly: Set<String> = emptySet(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
         { name, _, _ -> notApproved(name) },
-): List<Tool> = pinnedMcpTools(ClientToolCaller(client), pins, readOnly, allow)
+): List<Tool> = pinnedMcpTools(ClientToolCaller(client), pins, readOnly, allow = allow)
+
+/** Experimental: [pinnedMcpTools] with an [approval] for each imported write, as in the [mcpTools] that takes one. */
+@ExperimentalKaitApi
+public suspend fun <C> pinnedMcpTools(
+    client: Client,
+    pins: Map<String, String>,
+    readOnly: Set<String> = emptySet(),
+    approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)?,
+    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
+        { name, _, _ -> notApproved(name) },
+): List<Tool> = pinnedMcpTools(ClientToolCaller(client), pins, readOnly, approval, allow)
 
 internal suspend fun <C> pinnedMcpTools(
     caller: McpToolCaller,
     pins: Map<String, String>,
     readOnly: Set<String>,
+    approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
 ): List<Tool> {
     val declaredReadOnly = readOnly.toSet()
     val reviewed = DescriptionPins(pins.toMap(), declaredReadOnly)
     val selected = reviewed.select(caller.listTools().toList())
-    return register(caller, selected, declaredReadOnly, allow)
+    return register(caller, selected, declaredReadOnly, approval, allow)
 }
 
 private fun notApproved(name: String): ToolDecision = ToolDecision.Deny(
@@ -186,6 +220,7 @@ private fun <C> register(
     caller: McpToolCaller,
     selected: List<McpTool>,
     readOnly: Set<String>,
+    approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)?,
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
 ): List<Tool> {
     val builder = ToolsBuilder<C>()
@@ -206,7 +241,7 @@ private fun <C> register(
             }
             text
         }
-        @OptIn(ExperimentalKaitApi::class)
+        val asked = approval?.invoke(builder, remote.name)
         if (writes) {
             builder.externalTool(
                 name = remote.name,
@@ -214,10 +249,11 @@ private fun <C> register(
                 parameters = parameters,
                 allow = { arguments, context -> allow(remote.name, arguments, context) },
                 repeat = WriteRepeat.NewWrite,
+                approval = asked,
                 handler = call,
             )
         } else {
-            builder.externalTool(remote.name, description, parameters, writes = false, handler = call)
+            builder.externalTool(remote.name, description, parameters, writes = false, approval = asked, handler = call)
         }
     }
     return builder.build()

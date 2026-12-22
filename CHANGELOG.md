@@ -69,6 +69,14 @@ behaviour.
   turn without a condition on the tool is refused with KAIT-E221. New
   `ToolApproval.conditional`; new protected `Agent.needsPerson` and
   `Agent.admitUnasked` for runtimes.
+- Approval for tools Kait does not declare itself: `externalTool(...,
+  approval = requireApproval(...))` for a write, and `mcpTools(client,
+  ..., approval = { toolName -> requireApproval(...) })` and the same on
+  `pinnedMcpTools`, where null asks no one for that tool. The approver
+  sees the call's arguments as the JSON object the model sent, and
+  `principal`, `tenant`, `domainVersion` and `onlyWhen` read that
+  object. An approval for a tool imported as a read is refused with
+  KAIT-E211.
 - Turn format 4 of the run state, for the kept answers. Formats 2 and 3
   are still read, with a person needed for every call of a tool with an
   approval; a build that knows only an earlier format refuses format 4

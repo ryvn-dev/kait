@@ -228,7 +228,7 @@ internal class ApprovalInputs(val principal: String, val tenant: String, val dom
 
 /**
  * Experimental: how a write tool's calls are approved by a person, declared with `requireApproval(...)` and passed to
- * `writeTool(..., approval = ...)`. A call of such a tool runs only after an approval of exactly that call: the
+ * `writeTool(..., approval = ...)` or `externalTool(..., approval = ...)`. A call of such a tool runs only after an approval of exactly that call: the
  * same run, tool call, tool, arguments, principal, tenant and domain version; with `onlyWhen`, a turn asks only for the
  * calls the condition is true for. Only Kait creates it.
  */
@@ -258,6 +258,13 @@ public class ToolApproval<Input, C> internal constructor(
 
     /** True when the tool's approver rule accepts [decidedBy] as the one who decides [approval]. */
     public suspend fun accepts(approval: ApprovalRecord, decidedBy: String): Boolean = approvers(approval, decidedBy)
+
+    internal fun inputsOf(input: Input, context: C): ApprovalInputs = ApprovalInputs(
+        principalOf(input, context),
+        tenantOf(input, context),
+        domainVersionOf(input, context),
+        onlyWhen?.let { ask -> { ask(input, context) } },
+    )
 
     /** Returns a copy with [expiresIn] replaced; it must be positive and finite (KAIT-E216 otherwise). */
     public fun withExpiresIn(expiresIn: Duration): ToolApproval<Input, C> =
@@ -1098,15 +1105,8 @@ public class ToolsBuilder<C> public constructor() {
                 },
                 approvalInputs = approval?.let { declared ->
                     { arguments, context ->
-                        val input = decodeToolInput(name, serializer, arguments)
                         @Suppress("UNCHECKED_CAST")
-                        val typed = context as C
-                        ApprovalInputs(
-                            declared.principalOf(input, typed),
-                            declared.tenantOf(input, typed),
-                            declared.domainVersionOf(input, typed),
-                            declared.onlyWhen?.let { ask -> { ask(input, typed) } },
-                        )
+                        declared.inputsOf(decodeToolInput(name, serializer, arguments), context as C)
                     }
                 },
                 declaredApproval = approval,
@@ -1136,10 +1136,37 @@ public class ToolsBuilder<C> public constructor() {
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
         handler: suspend (JsonObject, C, String) -> String,
+    ): Unit = externalTool(name, description, parameters, writes, allow, idempotencyKey, approval = null, retry, parallel, handler)
+
+    /**
+     * Experimental: the [externalTool] above whose calls a person approves first, as `writeTool(..., approval = ...)`
+     * does: [approval] comes from [requireApproval] with the call's arguments as a [JsonObject] in place of a decoded
+     * input, and null asks no one. A turn of `start`, `resume` or `streamTurn` pauses for it. A tool with
+     * `writes = false` takes none (KAIT-E211). Arguments an approver changed are not checked against [parameters].
+     */
+    @ExperimentalKaitApi
+    public fun externalTool(
+        name: String,
+        description: String,
+        parameters: JsonObject,
+        writes: Boolean = true,
+        allow: (suspend (JsonObject, C) -> ToolDecision)? = null,
+        idempotencyKey: ((JsonObject, C) -> String)? = null,
+        approval: ToolApproval<JsonObject, C>?,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        handler: suspend (JsonObject, C, String) -> String,
     ) {
         checkToolName(name)
         requireUniqueName(name)
         requireObjectSchema(name, parameters)
+        if (!writes && approval != null) {
+            throw KaitConfigurationException(
+                "KAIT-E211",
+                "External tool '$name' is declared a read and has an approval, which a read never asks for. Declare it " +
+                    "a write (writes = true, or leave it out of readOnly in mcpTools), or pass no approval for it.",
+            )
+        }
         if (writes && allow == null) {
             throw KaitConfigurationException(
                 "KAIT-E211",
@@ -1158,7 +1185,7 @@ public class ToolsBuilder<C> public constructor() {
                     "call is a new write.",
             )
         }
-        registerExternal(name, description, parameters, writes, allow, idempotencyKey, retry, parallel, handler)
+        registerExternal(name, description, parameters, writes, allow, idempotencyKey, approval, retry, parallel, handler)
     }
 
     /**
@@ -1173,7 +1200,21 @@ public class ToolsBuilder<C> public constructor() {
         description: String,
         parameters: JsonObject,
         allow: suspend (JsonObject, C) -> ToolDecision,
+        repeat: WriteRepeat,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        handler: suspend (JsonObject, C, String) -> String,
+    ): Unit = externalTool(name, description, parameters, allow, repeat, approval = null, retry, parallel, handler)
+
+    /** Experimental: the [externalTool] with [repeat] whose calls a person approves first; null [approval] asks no one. */
+    @ExperimentalKaitApi
+    public fun externalTool(
+        name: String,
+        description: String,
+        parameters: JsonObject,
+        allow: suspend (JsonObject, C) -> ToolDecision,
         @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
+        approval: ToolApproval<JsonObject, C>?,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
         handler: suspend (JsonObject, C, String) -> String,
@@ -1181,7 +1222,7 @@ public class ToolsBuilder<C> public constructor() {
         checkToolName(name)
         requireUniqueName(name)
         requireObjectSchema(name, parameters)
-        registerExternal(name, description, parameters, true, allow, null, retry, parallel, handler)
+        registerExternal(name, description, parameters, true, allow, null, approval, retry, parallel, handler)
     }
 
     private fun requireObjectSchema(name: String, parameters: JsonObject) {
@@ -1200,6 +1241,7 @@ public class ToolsBuilder<C> public constructor() {
         writes: Boolean,
         allow: (suspend (JsonObject, C) -> ToolDecision)?,
         idempotencyKey: ((JsonObject, C) -> String)?,
+        approval: ToolApproval<JsonObject, C>?,
         retry: ToolRetryPolicy,
         parallel: Boolean,
         handler: suspend (JsonObject, C, String) -> String,
@@ -1237,6 +1279,13 @@ public class ToolsBuilder<C> public constructor() {
                         derive(arguments, context as C)
                     }
                 },
+                approvalInputs = approval?.let { declared ->
+                    { arguments, context ->
+                        @Suppress("UNCHECKED_CAST")
+                        declared.inputsOf(arguments, context as C)
+                    }
+                },
+                declaredApproval = approval,
             ) { arguments, context, key ->
                 @Suppress("UNCHECKED_CAST")
                 handler(arguments, context as C, key)

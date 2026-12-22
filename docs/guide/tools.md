@@ -492,6 +492,38 @@ and the SDK; `kait-mcp` is experimental and unpublished for the alpha:
 it is not part of the default `kait` artifact and no `kait-mcp`
 artifact is published with the alpha release.
 
+### Let a person approve an imported write
+
+`approval` returns, for each imported tool, how a person approves its
+calls, or null for a tool that needs no one:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ApprovedMcpTools.kt#approved-mcp-tools -->
+```kotlin
+@OptIn(ExperimentalKaitApi::class)
+suspend fun approvedBookingTools(client: Client): List<Tool> = mcpTools<Staff>(
+    client,
+    readOnly = setOf("search_hotels"),
+    approval = { toolName ->
+        if (toolName != "create_booking") null else requireApproval(
+            principal = { _, staff -> staff.user },
+            tenant = { _, _ -> "acme" },
+            domainVersion = { arguments, _ -> "hotel@${arguments["hotelId"]}" },
+            approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+            expiresIn = 30.minutes,
+        )
+    },
+) { name, _, _ -> if (name == "create_booking") ToolDecision.Allow else ToolDecision.Deny("not offered: $name") }
+```
+
+The functions of `requireApproval` read the call's arguments as a
+`JsonObject`, and that object is what the approver sees. `allow` still
+decides first. Give the agent an `executionStore` and run its turns
+with `start` and `resume`, as for
+[any tool a person approves](#approval-by-a-person-experimental). An
+approval for a tool in `readOnly` is refused at import with
+`KAIT-E211`. `externalTool` takes the same `approval` for a tool you
+register from a JSON schema yourself.
+
 ### Pin the descriptions you reviewed
 
 A tool's description goes to the model, and the server can change it

@@ -349,7 +349,7 @@ every other artifact has its own subpackage
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry with `repeat = WriteRepeat.NewWrite` |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost. Also `callAfterApproval` or `durableStep` in a run scope without an execution store (experimental) |
-  | KAIT-E211 | External side-effecting tool registered without allow or without an idempotency key choice (`KaitConfigurationException`) |
+  | KAIT-E211 | External side-effecting tool registered without allow or without an idempotency key choice, or an external read (`writes = false`, or `readOnly` in `mcpTools`) registered with an approval (`KaitConfigurationException`) |
   | KAIT-E212 | Content part the provider cannot send; refused instead of dropped (`KaitConfigurationException`) |
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
   | KAIT-E214 | Retry setting rejected: `initialBackoff`, `maxBackoff` or `maxRetryAfter` not positive and finite, `maxBackoff` under `initialBackoff`, or `maxRetries` negative; the retry middleware or `ToolRetryPolicy.Transient` was not built (`KaitConfigurationException`) |

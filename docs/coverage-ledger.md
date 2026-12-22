@@ -574,7 +574,10 @@ behaviour coverage, not scenario closure.
   import compares the UTF-8 bytes of each description with its pin,
   lists the server's tools once, refuses the whole import on one
   missing or changed tool without quoting the server, and leaves a
-  pinned write denied by default (`PinnedMcpToolsTest`).
+  pinned write denied by default (`PinnedMcpToolsTest`); an imported
+  write with an approval pauses the turn with the arguments the model
+  sent and reaches the server once, after the approval
+  (`McpApprovalTest`).
 - I: `FakeModel` consumes its script in order, records requests, and
   fails loudly when exhausted, naming the model call by its position;
   scripted steps compare by value; tool-call arguments written as JSON

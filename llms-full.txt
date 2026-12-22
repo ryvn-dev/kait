@@ -123,7 +123,10 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   tools (read-only only when declared in code; others write-gated,
   deny by default), `pinnedMcpTools(client, pins, readOnly, allow)`
   imports only the tools whose description still matches the SHA-256
-  a person reviewed (KAIT-E229), `tools { addAll(imported) }`;
+  a person reviewed (KAIT-E229), `tools { addAll(imported) }`; both
+  take `approval = { toolName -> requireApproval(...) or null }`, whose
+  functions read the arguments as a JsonObject, for the writes a person
+  approves (null asks no one; a read with one is refused, KAIT-E211);
   `Server.kaitTools(context) { ... }` exports gated Kait tools to an
   MCP server. Official MCP Kotlin SDK underneath; transport/OAuth are
   the application's.
