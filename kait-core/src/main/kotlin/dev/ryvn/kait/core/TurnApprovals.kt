@@ -68,7 +68,23 @@ internal class TurnApprovals(
 
     suspend fun approvalByReference(reference: String): ApprovalRecord? {
         val store = executionStore ?: throw noTurnStore("approvalByReference")
-        return store.approvalByReference(reference)
+        return store.approvalByReference(reference)?.let { inRoot(store, it) }
+    }
+
+    /**
+     * [approval] as its root run shows it: itself, or, for a child run's, under the root's run id and the alias the
+     * root shows, the only names a caller can decide it by. Null once the root went on past the child.
+     */
+    private suspend fun inRoot(store: ExecutionStore, approval: ApprovalRecord): ApprovalRecord? {
+        val childId = approval.binding.runId
+        if (!isChildRunId(childId)) return approval
+        val child = store.loadRun(childId) ?: return null
+        if (!childOnly(childId, child)) return approval
+        if (child.run.status == RunStatus.Finished) return null
+        val parentId = TurnCheckpoint.decodeTurn(childId, child.run.state).lineage.child?.parentId ?: return null
+        val link = store.loadRun(parentId)?.let(::linkOf)?.takeIf { it.childId == childId } ?: return null
+        val alias = link.aliases.entries.firstOrNull { it.value == approval.approvalId }?.key ?: return null
+        return inRoot(store, approval.withApprovalId(alias).withBinding(approval.binding.withRunId(parentId)))
     }
 
     suspend fun decideAsApprover(runId: String, decisions: Array<out ApprovalDecision>): List<PendingApproval> {
