@@ -1,0 +1,261 @@
+# Threat model details
+
+The long form of the [threat model](threat-model.md): for each part of
+Kait, what can go wrong there, what the code does about it, and what is
+left to you. Where this page and [guarantees.md](guarantees.md) differ,
+the guarantees page is the promise.
+
+Contents: [the model](#the-model-and-what-it-reads) ·
+[tools and the gate](#tools-and-the-gate) ·
+[retries and timeouts](#retries-and-toolcalltimeout) ·
+[approvals](#approvals-by-a-person) ·
+[stores and clocks](#stores-versions-and-clocks) ·
+[run leases](#run-leases) · [run records](#run-records) ·
+[data at rest and in logs](#data-at-rest-and-in-logs) ·
+[HTTP routes](#http-routes) ·
+[structured output](#the-structured-output-route) ·
+[MCP](#mcp-tools) ·
+[skipped tests](#tests-that-are-skipped) ·
+[not yet covered here](#not-yet-covered-here)
+
+## The model and what it reads
+
+Whoever writes text the model reads can steer it: a user, a web page, a
+document, the result of a tool, the answer of an MCP server. Kait does
+not try to detect that. It treats every tool call as a request that may
+be hostile, and decides on the call, not on the text that led to it.
+
+- A call to a tool the request did not offer, with arguments that are
+  not valid JSON, or that do not decode as the tool's input, never
+  reaches a handler; the model gets an error result.
+- Scalars are read leniently: a number sent for a string field arrives
+  as its text, and a numeric string sent for a number field is parsed.
+  Check the values that matter in `allow`.
+- What a read tool returns goes to the model provider and can be put
+  into the answer or into another tool's arguments. A read that not
+  every user may see needs its own `allow` check, which is optional for
+  reads.
+
+## Tools and the gate
+
+The order for one call: the tool's own `allow` check, each
+`restrictTools` rule, the approval when the tool needs a person, your
+`wrapToolCall` middleware, then the handler. A restriction that throws
+denies the call.
+
+- Whether a tool writes is your word. A write declared with `readTool`
+  gets no required check, no idempotency key, and no unknown outcome
+  when it fails.
+- Middleware can answer in place of the handler, but it cannot run the
+  handler twice, before the gate, or after the call ended (KAIT-E120),
+  and it cannot change the outcome of a write that ran.
+- `Tool.admit` is an experimental way to run one tool without an agent.
+  It asks the tool's own check only.
+- Code in the same process is trusted. It can call the handler itself,
+  subclass `Agent` and use its protected members, or reach Kotlin
+  `internal` members from Java.
+
+## Retries and toolCallTimeout
+
+A tool runs once unless you declare
+`retry = ToolRetryPolicy.Transient(...)`. Each retry is admitted again
+and passes every restriction again. A write with a retry policy needs a
+key function, and all attempts send the same key.
+
+The experimental `toolCallTimeout`, off by default, bounds each run of a
+handler, each retry with its own bound. Kait cancels a handler that runs
+over and drops whatever it returns later. What it cannot do is take back
+the effect:
+
+- a read that ran over ends with KAIT-E113, or is retried under
+  `Transient`;
+- a write that ran over is retried with the same key only under
+  `Transient`. Otherwise it ends unknown (KAIT-E123), because it may
+  have landed, and Kait never runs it again.
+
+A handler that blocks its thread instead of suspending cannot be
+cancelled at all: the call waits for it.
+
+So a timeout on a write is safe only as far as the system behind it
+drops a repeated key. The model may also ask for the write again after
+an unknown outcome: that is a new operation, and it has the same key only
+when your key function derives it from the request. The cases are listed
+in [when a write can run twice](production.md#when-a-write-can-run-twice).
+
+## Approvals by a person
+
+An approval binds one call: its run, step, tool, exact arguments,
+principal, tenant and domain version, until it expires on the store's
+time. It is checked when it is decided and again where the handler is
+called.
+
+- `requireApproval` always takes an `approvers` rule, and Kait asks it
+  both times. The rule is yours: one that returns true for everyone lets
+  people approve their own requests. `callAfterApproval` takes the rule
+  as an option, and without it refuses only the requesting principal.
+- The approver's name is what your application passes. On the
+  `kaitTurns` routes it is the authenticated principal; a name in the
+  request body is ignored.
+- An approver sees the arguments the model proposed. Whether they
+  understand them is outside Kait: show the business meaning, and use
+  `domainVersion` so that an approval of an old price does not permit a
+  new one.
+- With `editable = true` the approver can change the arguments. The
+  model then reads the changed ones, so they reach the provider.
+- An `approvalRef` is a random handle, not a permission. Its holder
+  still has to pass the tenant check and the rule.
+- A run is addressed by an id your application chooses. The turn's owner
+  is checked on every resume, and another owner is told that the run
+  does not exist.
+
+## Stores, versions and clocks
+
+Everything Kait promises across processes rests on the store refusing a
+change made from a version that is no longer current. The in-memory and
+JDBC execution stores are tested for that by one contract,
+`ExecutionStoreContract` in `kait-test`; run it against a store of your
+own.
+
+- A checkpointer that declares `LastWriterWins` cannot refuse anything:
+  of two turns on one conversation, one is lost without an error.
+- On PostgreSQL, expiry and leases use the server's clock. On SQLite,
+  and for a store given a `clock`, they use the clock of each process's
+  host, and a wrong clock there makes approvals live longer or leases
+  end early.
+- `JdbcExecutionStore` numbers a run created again under a deleted run's
+  id from 1, so a writer that still holds an old version can match it.
+  Delete runs only when no process holds them.
+- Whoever can write to the database can approve a call, finish a run or
+  forge a result. Kait does not sign or check the rows.
+
+## Run leases
+
+`withRunLease` lets one worker at a time hold a run. A lease lasts 30
+seconds on the store's time and is renewed every 10 seconds.
+
+- Every change to a leased run is accepted only under a live lease, and
+  the step a worker started carries its lease's number. A later worker
+  never enters a step an earlier lease left started; it gets
+  `StepOutcomeUnknown`.
+- When a renewal is refused, or none succeeded for 29 seconds, the
+  worker's block is cancelled. That stops Kotlin code at its next
+  suspension point, not a request already sent, which may land after
+  another worker took over.
+- An effect with no store write before it is not guarded. Call
+  `checkRunLease(runId)` right before it.
+- A run created outside a lease cannot be leased, so a mixed fleet of
+  old and new workers does not get these rules for old runs.
+- The lease's random value never leaves the store and its holder, and no
+  message or log names it.
+
+The approval lease is a different thing: it covers one approved call,
+and Kait's runtime enforces it, not the store. Code of yours that
+records a step's outcome by hand has to wait for `leaseUntil` itself.
+
+## Run records
+
+The built-in stores keep a record of each run, for the question "what
+happened to this run?". You can hand it to someone who may not see the
+conversation.
+
+| A record holds | It never holds |
+|---|---|
+| kinds of events, their order and times | model text, prompts |
+| versions, lease numbers, attempt counts, durations | tool names, arguments, results |
+| token counts, `KAIT-E` codes, HTTP status codes | users, principals, exception messages |
+| aliases such as `o1` for a call and `a1` for an approval | run, conversation, step or approval ids; the lease's random value |
+
+- The map from aliases to real ids stays in the store, in
+  `<prefix>run_record_aliases`. Reading that table gives the ids back.
+- The record says whether each call was a write, and when and how often
+  it ran. That can say something about a business even without names.
+- A change and the store's own events about it commit together. The
+  runtime's events are writes of their own, so a crash can leave a
+  change without its event. A started write is read from the store's own
+  step events for that reason.
+- Records are not a tamper-proof audit log: whoever can write to the
+  database can change them.
+- Nothing deletes them. A record holds at most 100,000 events, and a
+  change past that is refused ([storage](limitations.md#storage)).
+
+## Data at rest and in logs
+
+- A paused turn is stored as plain JSON: the user's message, the
+  history, the step's calls with their arguments, and results it already
+  has. Kait encrypts none of it. It is dropped when the turn completes or
+  fails for good; a turn nobody resumes stays until you delete it.
+- Step records keep each write's result or failure text, and approval
+  records keep who decided. Both stay with the run.
+- Conversation history is stored as the checkpointer you chose stores
+  it, unencrypted in the ones Kait ships.
+- Kait logs through SLF4J. A failed tool call is logged with the tool's
+  name and run id and, unless the handler threw `ToolException`, with
+  the exception your code threw. If your exceptions quote customer data,
+  so does the log; `onToolError` replaces the default report.
+
+## HTTP routes
+
+- Kait authenticates nobody. `principalId` has to come from your
+  session, and `tenantOf` from the same place. Whoever can set either
+  can act as that person.
+- The client's `conversationId` selects a conversation within the
+  principal's namespace and never names one outside it.
+  `allowAnonymous = true` puts every caller into one shared namespace.
+- Error bodies carry a type, a safe message and a code. Provider
+  answers, exception messages and stack traces stay on the server.
+- Tool arguments and results are not sent over SSE unless you set
+  `exposeToolPayloads`.
+- After a write ran in a request, no failure of a built-in route is
+  marked retryable. A route of your own has to do that itself, with
+  `kaitHttpError(error, afterWrite)`.
+- A client that disconnects cancels the run on the chat routes. A write
+  in flight can still land.
+- On the turn routes, a turn of another person or tenant, and a
+  reference that does not exist, give the same 404.
+
+## The structured output route
+
+`kaitStructuredOutput` answers one `POST` with a value of the type the
+server registered.
+
+- The server alone picks the type. A client cannot send a schema, and
+  unknown request fields are ignored.
+- The value is the model's. It has the right shape; whether it is true
+  is yours to check before you act on it.
+- When the reply stays invalid after the repairs, the body says so
+  (`502`, KAIT-E105) without the model's text.
+- The route does not pause for an approval, stream or drop a repeated
+  request: a client that posts twice starts two runs, so give the
+  agent's writes a business key.
+
+## MCP tools
+
+An imported tool is a write unless your code lists it in `readOnly`, and
+the default check denies it. What a server says about its own tools
+grants nothing.
+
+- The server's results are text the model reads, so a hostile server can
+  steer the model. Import by name with `expose`.
+- An imported write carries a hash of Kait's idempotency key in `_meta`.
+  This is a Kait convention, not part of MCP. A server that does not
+  read it runs a repeated call again.
+- When a server answers a write with an error, Kait records the write as
+  failed on the server's word.
+
+## Tests that are skipped
+
+Three tests in the tree are marked `@Ignore`, each with its reason:
+
+- two in `ChatProviderShapeTest`: Mistral's finish reason
+  `model_length` is read as `Unknown`, not `Length`, so calls of a reply
+  cut off that way can run when their arguments parse;
+- one in `ChildRunCancellationTest`: runs owned by the runtime do not
+  exist yet, so there is no ownership rule to test.
+
+Tests whose class name starts with `Postgres` run only when
+`KAIT_TEST_POSTGRES_URL` is set.
+
+## Not yet covered here
+
+- **Child agents:** not covered by this page yet.
+- **Pinned MCP tools:** not covered by this page yet.
