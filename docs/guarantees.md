@@ -589,7 +589,8 @@ call;
 saves its state, sends a model request or starts a tool's handler;
 [`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
 the parent's state keeps the link, and the child's finished state keeps
-its answer.
+its answer. Both states are saved with the store's compare-and-set,
+and a lease is live or ended by the store's time.
 
 **Verification boundary.** `ChildAgentTest`, `ChildAgentFailureTest`,
 `ChildAgentApprovalTest`, `ChildAgentLimitsTest`, and over SQLite and
@@ -604,7 +605,7 @@ clock.
 with the child's write: a parent that loses its lease right after it can
 still see that one write land, once, in the child's run. A child whose
 run was deleted is not started again, and the turn cannot be resumed.
-What the child's tools do in other systems is as for any write.
+What a child's tool does outside Kait is as for any write.
 
 ## Errors and HTTP
 
