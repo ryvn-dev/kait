@@ -15,6 +15,28 @@ behaviour.
 
 ### Added
 
+- Run leases. `RunLeases`, an execution store that lets one worker at
+  a time hold a run: `store.withRunLease(runId) { ... }` takes the
+  run's lease (30 seconds on the store's time, renewed every 10
+  seconds, both fixed), runs the block and gives the lease up;
+  `checkRunLease(runId)` checks it before an effect no store write
+  guards. A run created inside a lease accepts changes only from a
+  live lease of it, and a later lease never enters a step an earlier
+  one left started (KAIT-E126 `StepOutcomeUnknown`); another worker's
+  live lease gives KAIT-E126 `StepRunning` without a step, and a
+  change from outside the lease `StaleVersion` without an expected
+  version. A lost lease cancels the block. `InMemoryExecutionStore`
+  and `JdbcExecutionStore` implement it; the JDBC store reads the
+  database's time for every lease operation. Runs created outside any
+  lease keep their behaviour and cannot be leased. See
+  docs/durable-steps.md.
+- `verification/`: a second TLA+ model, of durable steps under a run
+  lease (seven properties, nine mutants), checked with TLC within
+  stated bounds, run with `verification/run.sh durable`. The
+  `correctnessReport` Gradle task, part of `preflight`, checks both
+  suites' evidence against `verification/suites.json` and writes
+  `build/reports/correctness.md`. Both models describe the design,
+  not the Kotlin code.
 - `verification/`: a TLA+ model of the design of one tool operation
   (approval, owner lease, resume), checked with TLC within stated
   bounds, with mutants and a run script. It models the design, not
@@ -460,16 +482,32 @@ behaviour.
   id, so it no longer reveals the owner's principal, tenant or run id.
   References of the earlier form are not found (404); a store that
   issues none answers `"approvalRef": null`.
-- kait-store-jdbc: the execution tables are schema version 4. The
+- kait-store-jdbc: the execution tables are schema version 5, which
+  adds the `<prefix>run_leases` table and the steps column
+  `start_epoch`. `createSchema()` refuses version 3 and 4 tables with
+  KAIT-E217 naming `JdbcExecutionStore.migrateSchema()`, which moves
+  either to version 5 in one transaction under an exclusive lock,
+  keeping every row and marking every stored run as created outside
+  any lease; stop every writer first. With a marker row,
+  `createSchema()` now checks the marker and tables before running any
+  statement.
+- kait-core: `durableStep` leaves the step started, instead of
+  recording a failure, when its block throws a fatal JVM error or
+  throws after a write in it ended with an unknown outcome (then
+  KAIT-E123 with the block's exception suppressed). A second call of
+  a step whose block still runs in this process gets KAIT-E126
+  `StepRunning` instead of `StepOutcomeUnknown`. This holds for every
+  run, leased or not.
+- kait-store-jdbc: execution schema version 4, on the way to 5. The
   approvals table has five new columns, `reference`,
   `edited_arguments`, `tenant`, `principal` and `expires_at`, with an
   index on the reference and one on the expiry, and `requestApproval`
   fills them. `createSchema()` refuses version 3 tables, written
-  before this change, with KAIT-E217 naming the new
+  by 0.1.0-alpha.1, with KAIT-E217 naming the new
   `JdbcExecutionStore.migrateSchema()`: called once, from one process,
   it adds the columns, fills them for the approvals already stored and
-  records version 4 in one transaction, keeping every row. Tables of
-  version 1 or 2 are still refused, with no migration.
+  moves the tables on to version 5 in one transaction, keeping every
+  row. Tables of version 1 or 2 are still refused, with no migration.
 - kait-store-jdbc: the conversation tables are schema version 2. A
   high-water table, `<tableName>_hwm`, keeps each conversation id's
   last version, and each save takes its row, locked until commit, and

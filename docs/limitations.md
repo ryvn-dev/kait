@@ -101,8 +101,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `tools.call(...)` of a write with a key function runs again with
   that key, model calls run and are billed again, and the budget
   starts from zero (`TwoProcessTest`, [durable-steps.md](durable-steps.md)).
-- A durable step has no owner, lease or heartbeat (an approval step
-  has a lease; see the next item). A Started step may belong
+- Outside a run lease (experimental `RunLeases`,
+  [durable-steps.md](durable-steps.md#run-leases)) a durable step has
+  no owner, lease or heartbeat (an approval step has a lease; see the
+  next item). A Started step may belong
   to a process that is still running its block, and
   `listResumableRuns` and `outcomeUnknown` cannot tell it from one
   whose process crashed. A reconciler that records a result for it

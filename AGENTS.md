@@ -88,7 +88,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   the next release (not yet on Maven Central: 0.1.0-alpha.1 does not
   include it), not in the default artifact. JDBC drivers stay the
   application's dependency, never transitive.
-- `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/kotlin-floor`, `preflight/maven-consumer`, `preflight/maven-project`, `gradle/release-guard`: not published.
+- `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/kotlin-floor`, `preflight/maven-consumer`, `preflight/maven-project`, `gradle/release-guard`, `gradle/correctness-report`: not published.
 
 ## Module boundaries
 

@@ -371,6 +371,39 @@ again, so a writer still holding a version of the deleted run can
 match the new one (`JdbcExecutionStoreContract` pins this as current
 behaviour); delete runs only when no process holds them.
 
+### A leased run's started step is never entered again
+
+**Guarantee.** Under a run lease one worker at a time holds the run,
+and no worker enters the block of a durable step that an earlier
+lease left started.
+
+**Enforcement boundary.** `kait-core`,
+[`InMemoryExecutionStore.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt),
+and `kait-store-jdbc`,
+[`JdbcExecutionStore.kt`](../kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
+`withRunLease()` grants a lease only while no other is live and
+numbers it one higher, every change to a leased run checks the lease
+before anything else, a step records the number of the lease it was
+started under, and `startStep()` refuses a step that is already there.
+[`LoopRunScope.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
+`durableStep()` checks the lease after it records the start and before
+it enters the block or returns a recorded result, and `runStarted()`
+records no failure once the lease is lost.
+
+**Verification boundary.** `InMemoryRunLeasesTest`,
+`SqliteRunLeasesTest`, `PostgresRunLeasesTest`, `DurableStepLeaseTest`,
+`SqliteTwoProcessTest`, `PostgresTwoProcessTest`.
+
+**Evidence level.** Tested. The design is also checked with TLC within
+stated bounds ([verification/README.md](../verification/README.md)).
+
+**Outside the guarantee.** Runs created outside any lease, which keep
+the behaviour above. An effect a block sent before its lease ended may
+still land after another worker took over; the later lease reports the
+step unknown instead of running it. An effect no store write guards,
+unless the block calls `checkRunLease()` first. The worker's watchdog
+assumes clocks that run at the same rate as the database's.
+
 ### The owner holds a lease while it runs a call
 
 **Guarantee.** A started call names its owner and a lease end on the

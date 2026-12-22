@@ -21,10 +21,13 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 95 |
 
-Sections B, C and D share `kait-core/src/test` (926 tests)
+Sections B, C and D share `kait-core/src/test` (937 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 83 tests, of which the PostgreSQL ones only run when
-`KAIT_TEST_POSTGRES_URL` is set. The whole tree outside `proofs/` holds 1884 `@Test`
+adds 90 tests, of which the PostgreSQL ones only run when
+`KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
+`gradle/run-leases-contract` (16 tests), runs in both modules, and the
+correctness report tool, `gradle/correctness-report`, has 17 tests of
+its own. The whole tree outside `proofs/` holds 1935 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -324,7 +327,26 @@ behaviour coverage, not scenario closure.
   with KAIT-E126 `StaleVersion`, and a retry under a new step version
   with the same key gets the first booking back from a system that
   deduplicates (`SqliteLiveOwnerReconcileTest`,
-  `PostgresLiveOwnerReconcileTest`). Tenant context alone does not namespace history —
+  `PostgresLiveOwnerReconcileTest`). Under a run lease one worker holds
+  a run at a time and the next lease is numbered one higher; renewals
+  change no version; a paused worker that lost its lease records
+  nothing, not even an identical outcome, and its late release keeps
+  the successor's lease; a refused renewal or a silent watchdog
+  cancels the work; changes from outside the lease are refused while
+  approval decisions are not; a run created outside any lease cannot
+  be leased (`InMemoryRunLeasesTest`, `SqliteRunLeasesTest`,
+  `PostgresRunLeasesTest`); a change that waited past the lease end on
+  the database's time rolls back, `migrateSchema()` moves version 4
+  tables to 5 keeping every run, and an enrolled run never enters a
+  step started before (the JDBC classes); two JVMs leasing one run run
+  its step once, and a process killed after acquiring, after the
+  start, after the effect or after the outcome is followed by one that
+  runs an absent step once and never a started one (`TwoProcessTest`);
+  a later lease never enters a step an earlier one left started, a
+  lost lease leaves the step started and calls no tool, and a scope
+  kept past its lease does not borrow the next (`DurableStepLeaseTest`);
+  a fatal error or a throw after an unknown write leaves the step
+  started (`DurableStepSettlementTest`). Tenant context alone does not namespace history —
   namespaced conversation ids do (see
   [production.md](production.md)).
 - E: guardrails trip before any model call on input and never leak
@@ -465,6 +487,11 @@ becomes a fix; the test flips when the behaviour changes.
   tested, and versions loaded from version 1 tables before
   `migrateSchema()` can match again (see
   [stores](stores.md#moving-version-1-tables)).
+- Run leases: cancellation is tested at the caller, in the block and
+  by the watchdog, not at every suspension point of acquire, start,
+  heartbeat, encoding, finish and release; a scope opened outside any
+  lease and used inside a later lease still sees that lease; checks use the database's time and the worker's watchdog,
+  which assumes clocks that run at the same rate.
 - Disabled acceptance tests: managed child runs, the only one left.
   See [acceptance-scenarios.md](acceptance-scenarios.md).
 - Repeated writes: the suite records that a write runs again under a

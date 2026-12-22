@@ -765,8 +765,12 @@ runs again, and the key is the only defence: reconcile an `Unknown`
 by its key before you try again.
 
 A Started step may belong to a process that is still running it:
-an execution store records no owner, lease or heartbeat, so a run
-listed by `listResumableRuns` may be in progress elsewhere. A
+outside a run lease an execution store records no owner, lease or
+heartbeat, so a run listed by `listResumableRuns` may be in progress
+elsewhere. A run created inside `withRunLease` (experimental,
+[durable-steps.md](durable-steps.md#run-leases)) is held by one
+worker at a time, and a later lease never enters a step an earlier
+one left started. A
 recovery job that reconciles such a step (asks the other system,
 finds nothing yet, records `failStep`) wins the record, the owner's
 effect happens anyway, and the owner's `completeStep` fails with
