@@ -40,9 +40,23 @@ public class JdbcConversationStore(
     /** Table name, optionally schema-qualified, letters, digits and underscores only; default `kait_conversations`. */
     public val tableName: String = "kait_conversations",
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * Most messages a save keeps, the newest ones: older messages are deleted from the database, and so are tool
+     * results at the start whose call was cut off. The constructor without this parameter keeps every message.
+     */
+    public val maxMessages: Int,
 ) : ConversationStore {
 
+    /** A store that keeps every message; pass `maxMessages` to bound the row each save rewrites. */
+    public constructor(
+        dataSource: DataSource,
+        dialect: JdbcDialect,
+        tableName: String = "kait_conversations",
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) : this(dataSource, dialect, tableName, dispatcher, Int.MAX_VALUE)
+
     init {
+        require(maxMessages > 0) { "maxMessages must be positive; got $maxMessages." }
         require(tableNamePattern.matches(tableName)) {
             "tableName '$tableName' is not a plain SQL identifier. Pass letters, digits and underscores, " +
                 "optionally schema-qualified, such as kait_conversations or app.kait_conversations."
@@ -232,7 +246,7 @@ public class JdbcConversationStore(
         require(expectedVersion >= 0) {
             "expectedVersion must be VersionedConversation.NO_VERSION (0) or a version returned by load or save; got $expectedVersion."
         }
-        val payload = encodePayload(messages)
+        val payload = encodePayload(if (messages.size > maxMessages) newest(messages) else messages)
         return withContext(dispatcher) {
             val contended = { failure: SQLException ->
                 val actual = transactions.readAfter(failure) { storedVersion(it, conversationId) } ?: expectedVersion
@@ -250,6 +264,10 @@ public class JdbcConversationStore(
             }
         }
     }
+
+    /** The rule the in-memory stores trim by. */
+    private fun newest(messages: List<Message>): List<Message> =
+        messages.takeLast(maxMessages).dropWhile { it is Message.ToolOutput }
 
     /**
      * Takes [conversationId]'s high-water row, locked until the transaction ends, checks that the stored version is

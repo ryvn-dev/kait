@@ -392,6 +392,9 @@ behaviour.
 - Experimental `RunRegistry.close(grace)` for a shutdown: refuses new
   runs (KAIT-E131), waits up to `grace` (default 10 seconds) for the
   unfinished ones, then cancels the rest.
+- Experimental `JdbcConversationStore(..., maxMessages)`: a save keeps
+  the newest `maxMessages` messages, as the in-memory store does;
+  without it every message is kept, as before.
 
 ### Changed
 - Tool retries back off exponentially (stable API behaviour): before

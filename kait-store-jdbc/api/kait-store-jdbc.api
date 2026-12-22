@@ -1,8 +1,11 @@
 public final class dev/ryvn/kait/store/jdbc/JdbcConversationStore : dev/ryvn/kait/ConversationStore {
 	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;I)V
+	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun createSchema (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDialect ()Ldev/ryvn/kait/store/jdbc/JdbcDialect;
+	public final fun getMaxMessages ()I
 	public final fun getSchema ()Ljava/util/List;
 	public final fun getTableName ()Ljava/lang/String;
 	public fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

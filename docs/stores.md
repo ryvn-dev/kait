@@ -54,7 +54,13 @@ answering. Kait does not set them. Set these for PostgreSQL:
 | `socketTimeout` of the driver, in seconds | 0, no limit | longer than your slowest statement, such as 30; with 0 a dead connection holds its thread for as long as the operating system lets it |
 | `tcpKeepAlive` of the driver | false | true, when a firewall drops idle connections |
 
-On SQLite the one that matters is the busy timeout, `busy_timeout` or
+Each save writes the conversation's whole history as one row, so a long
+conversation makes every turn write more. Pass `maxMessages` to
+`JdbcConversationStore` to keep only the newest messages, as the
+in-memory store does; the older ones are then deleted from the
+database. By default it keeps them all.
+
+On SQLite the timeout that matters is the busy timeout, `busy_timeout` or
 `SQLiteDataSource.setBusyTimeout`: how long a write waits for another
 connection's lock before the store counts it as contention.
 
