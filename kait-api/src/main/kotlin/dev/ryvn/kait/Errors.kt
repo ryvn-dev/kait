@@ -188,9 +188,12 @@ public class StructuredOutputException(
     public val rawReply: String? = null,
 ) : KaitException(message, cause, RunOutcome.InvalidOutput, "KAIT-E105")
 
-/** Saving conversation history failed (KAIT-E106); the answer is on [result]. */
+/**
+ * Saving conversation history failed (KAIT-E106); the answer is on [result]. A resumed turn throws it too when it
+ * stopped where its history save or its `afterAgent` hooks may already have happened: neither is repeated.
+ */
 public class CheckpointException(
-    /** The run's completed result, whose history could not be saved. */
+    /** The run's completed result, whose history could not be saved, or may or may not have been. */
     public val result: AgentResult,
     message: String,
     cause: Throwable? = null,
