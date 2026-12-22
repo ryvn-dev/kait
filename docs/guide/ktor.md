@@ -175,6 +175,10 @@ server-side:
 {"error": {"type": "provider_error", "message": "The model provider request failed. Retry later.", "retryable": true, "code": "KAIT-E301"}}
 ```
 
+A tool call that is denied is not such a failure by default: the denial goes back to the model, which answers, and the
+route answers `200`. On the stream, its `tool_finished` event has the outcome `Rejected`. Only an agent built with
+`throwOnToolError = true` ends the run at the denial; the JSON route then answers `403` `tool_denied` (`KAIT-E114`).
+
 Kait failures are mapped by their `KAIT-E*` code, which the body
 carries in `code`. Chat route types: `bad_request` (400), `unauthorized` (401),
 `rate_limited` (429), `provider_error` (502), `structured_output`
@@ -207,6 +211,101 @@ cookie-based authentication, also install Ktor's CSRF plugin
 your application (Ktor plugins or your gateway), as do CORS and TLS.
 
 What each `KAIT-E` code means and what to do about it: [docs/errors.md](../errors.md).
+
+## Test it
+
+Test a route without a server, a network or an API key, with Ktor's test host and the
+[fake model](testing.md). Add both to the test dependencies:
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
+    testImplementation("io.ktor:ktor-server-test-host:3.6.3")
+    testImplementation(kotlin("test"))
+}
+```
+
+Give your application function the agent as a parameter, so a test can pass one with a fake model. The identity comes
+from your application's own login, here Basic authentication, and the test signs in as a user would:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/ktor/ChatRouteTest.kt -->
+```kotlin
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.ktor.Kait
+import dev.ryvn.kait.ktor.kaitAgent
+import dev.ryvn.kait.test.FakeModel
+import io.ktor.client.request.basicAuth
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.auth.Authentication
+import io.ktor.server.auth.UserIdPrincipal
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.basic
+import io.ktor.server.auth.principal
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+fun Application.chat(chatAgent: SimpleAgent) {
+    install(Authentication) {
+        basic {
+            validate { login -> if (login.password == "secret") UserIdPrincipal(login.name) else null }
+        }
+    }
+    install(Kait) {
+        agent = chatAgent
+        principalId = { call -> call.principal<UserIdPrincipal>()?.name }
+    }
+    routing {
+        authenticate { kaitAgent("/chat") }
+    }
+}
+
+class ChatRouteTest {
+    private val fake = FakeModel.scripted("Hello, Ann.")
+    private val chatAgent = createAgent { model = fake }
+
+    @Test
+    fun `a signed-in user gets the answer`() = testApplication {
+        application { chat(chatAgent) }
+
+        val response = client.post("/chat") {
+            basicAuth("ann", "secret")
+            contentType(ContentType.Application.Json)
+            setBody("""{"message": "Hi"}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val body = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+        assertEquals("Hello, Ann.", body.getValue("text").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `without a login the model is not asked`() = testApplication {
+        application { chat(chatAgent) }
+
+        val response = client.post("/chat") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"message": "Hi"}""")
+        }
+
+        assertEquals(HttpStatusCode.Unauthorized, response.status)
+        assertEquals(0, fake.requests.size)
+    }
+}
+```
 
 ## Typed context and multiple agents
 
