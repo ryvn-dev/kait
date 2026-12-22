@@ -22,7 +22,8 @@ one line in the builder:
 | `cleanupTimeout` (total `afterAgent` cleanup bound) | 10 seconds | `cleanupTimeout = null` to disable |
 | `maxProviderAttempts` (provider requests per run, retries included) | 64 | `maxProviderAttempts = 16` |
 | `modelCallTimeout` (each provider request, retries included) | none | `modelCallTimeout = 20.seconds` |
-| `toolCallTimeout` (experimental; each run of a tool's handler, each retry with its own bound) | none | `toolCallTimeout = 10.seconds` |
+| `toolCallTimeout` (experimental; every tool of the agent: each run of a handler, each retry with its own bound) | none | `toolCallTimeout = 10.seconds` |
+| `toolTimeoutMiddleware` (one tool or all: the whole call, retries and the waits between them included) | none | `middleware { use(toolTimeoutMiddleware(Duration.INFINITE, perTool = mapOf("search" to 10.seconds))) }` bounds only `search` |
 | `ToolRetryPolicy.Transient` waits (per tool, between attempts) | 100 to 200 ms, doubling, at most 5 s | `initialBackoff = 500.milliseconds` |
 | `openAi(...)` connect limit / silence on an open connection | 10 seconds / 10 minutes | your own `httpClient`; `modelCallTimeout` for a shorter bound |
 | `openAi(...)` reply size / one stream event / error body | 32 MiB / 16 MiB / 1 MiB, then KAIT-E301 | fixed |
