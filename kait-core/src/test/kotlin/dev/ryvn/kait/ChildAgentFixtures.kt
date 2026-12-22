@@ -11,6 +11,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.CopyOnWriteArrayList
@@ -82,11 +83,13 @@ internal class Shop {
         model: ChatModel = childModel(),
         timeout: Duration? = null,
         extraTool: Boolean = false,
+        configure: AgentBuilder<Customer>.() -> Unit = {},
     ): Agent<Customer> = createAgent<Customer> {
         this.model = model
         executionStore = store
         maxRetries = 0
         if (timeout != null) this.timeout = timeout
+        configure()
         tools {
             val reserve: suspend (Reserve, Customer, String) -> String = { request, _, _ ->
                 onReserve()
@@ -126,12 +129,25 @@ internal class Shop {
         model: ChatModel = parentModel(),
         timeout: Duration? = null,
         allow: suspend (String, Customer) -> ToolDecision = { _, _ -> ToolDecision.Allow },
+        configure: AgentBuilder<Customer>.() -> Unit = {},
     ): Agent<Customer> = createAgent<Customer> {
         this.model = model
         executionStore = store
         maxRetries = 0
         if (timeout != null) this.timeout = timeout
+        configure()
         childAgent("stock", child, "Reserves items in stock for the customer", allow)
+    }
+}
+
+/** [store] as a process sees it whose [beforeSave] runs before each save of a run lands, and keeps it from landing by throwing. */
+internal class WatchedStore(
+    val store: InMemoryExecutionStore,
+    var beforeSave: suspend (runId: String, status: RunStatus, state: JsonObject) -> Unit = { _, _, _ -> },
+) : RunLeases by store {
+    override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
+        beforeSave(runId, status, state as JsonObject)
+        return store.saveRun(runId, status, state, expectedVersion)
     }
 }
 

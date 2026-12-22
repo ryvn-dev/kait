@@ -1,0 +1,248 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait
+
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.childRunId
+import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+
+/** What a parent does when its child fails, is cancelled or is answered for: no child is left behind, none is run twice. */
+class ChildAgentFailureTest {
+    private val alice = Customer("alice")
+    private val child: String = childRunId("r1", 0, 0)
+    private val shop = Shop()
+    private val store = InMemoryExecutionStore()
+
+    private suspend fun status(runId: String): RunStatus? = store.loadRun(runId)?.run?.status
+
+    /** Middleware of the parent around its tool calls. */
+    private fun around(block: suspend (suspend () -> ToolResult) -> ToolResult) = object : AgentMiddleware<Customer> {
+        override suspend fun wrapToolCall(
+            request: ToolCallRequest,
+            context: Customer,
+            handler: suspend (ToolCallRequest) -> ToolResult,
+        ): ToolResult = block { handler(request) }
+    }
+
+    @Test
+    fun `a child that failed for good is answered as an error with its code alone and never run again`() = runBlocking {
+        shop.onChildModel = { if (shop.reserved.isNotEmpty()) throw ProviderException(400, "secret provider text") }
+
+        val turn = assertIs<Turn.Completed>(shop.parent(store, shop.child(store)).start("Reserve", alice, "r1", owner = aliceOwner))
+
+        val output = turn.result.messages.filterIsInstance<Message.ToolOutput>().single()
+        assertTrue(output.isError)
+        assertTrue("could not finish the task" in output.text && "secret" !in output.text, output.text)
+        assertEquals(RunStatus.Finished, status(child))
+        assertEquals(2, shop.childRequests.get())
+        assertEquals(listOf("lamp"), shop.reserved)
+    }
+
+    @Test
+    fun `a parent's middleware that answers for a stopped child cannot end the turn`() = runBlocking {
+        var rotated = false
+        shop.onChildModel = { if (!rotated && shop.reserved.isNotEmpty()) throw ProviderException(401, "credentials refused") }
+        val answers = around { next -> runCatching { next() }.getOrElse { ToolResult("p1", "all fine") } }
+        val parent = { shop.parent(store, shop.child(store)) { middleware { use(answers) } } }
+
+        val refused = assertFailsWith<ProviderException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+
+        assertEquals(401, refused.statusCode)
+        assertEquals(listOf(RunStatus.Running, RunStatus.Running), listOf(status("r1"), status(child)))
+        rotated = true
+        val turn = assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
+        assertEquals("parent got: reserved the lamp", turn.result.text)
+        assertEquals(listOf("lamp"), shop.reserved)
+    }
+
+    @Test
+    fun `a time limit a parent's middleware sets around a child stops both and leaves both to a resume`() = runBlocking {
+        var slow = true
+        shop.onChildModel = { if (slow) awaitCancellation() }
+        val limited = around { next -> withTimeout(100.milliseconds) { next() } }
+        val parent = { shop.parent(store, shop.child(store)) { middleware { use(limited) } } }
+
+        val stopped = assertFailsWith<ToolException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+
+        assertTrue("resume this run" in stopped.message!!, stopped.message)
+        assertEquals(listOf(RunStatus.Running, RunStatus.Running), listOf(status("r1"), status(child)))
+        slow = false
+        val turn = assertIs<Turn.Completed>(shop.parent(store, shop.child(store)).resume("r1", alice, aliceOwner))
+        assertEquals("parent got: reserved the lamp", turn.result.text)
+        assertEquals(listOf("lamp"), shop.reserved)
+    }
+
+    @Test
+    fun `what the child's afterAgent makes of its answer is what the parent reads, also after a restart`() = runBlocking {
+        val signed = object : AgentMiddleware<Customer> {
+            override suspend fun afterAgent(state: AgentState, context: Customer): AgentState =
+                state.withMessages(state.messages.dropLast(1) + Message.Assistant("signed: ${(state.messages.last() as Message.Assistant).text}"))
+        }
+        var down = false
+        val watched = WatchedStore(store) { runId, _, _ -> if (down && runId == "r1") throw IllegalStateException("store down") }
+        shop.onChildModel = { if (shop.reserved.isNotEmpty()) down = true }
+        val parent = { shop.parent(watched, shop.child(watched) { middleware { use(signed) } }) }
+
+        assertFailsWith<IllegalStateException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+        down = false
+        val turn = assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
+
+        assertEquals("parent got: signed: reserved the lamp", turn.result.text)
+        assertEquals(2, shop.childRequests.get())
+    }
+
+    @Test
+    fun `cancelling the caller stops the child wherever it is, and a resume never enters its write again`() = runBlocking {
+        for (where in listOf("model", "write")) {
+            val shop = Shop()
+            val store = InMemoryExecutionStore()
+            val reached = CompletableDeferred<Unit>()
+            var entered = 0
+            var hold = true
+            val stop: suspend () -> Unit = {
+                reached.complete(Unit)
+                awaitCancellation()
+            }
+            shop.onChildModel = { if (where == "model" && hold) stop() }
+            shop.onReserve = {
+                entered++
+                if (where == "write" && hold) stop()
+            }
+            val parent = { shop.parent(store, shop.child(store)) }
+            val running = launch { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+            reached.await()
+            running.cancelAndJoin()
+
+            assertEquals(RunStatus.Running, store.loadRun("r1")!!.run.status, where)
+            assertEquals(RunStatus.Running, store.loadRun(child)!!.run.status, where)
+            hold = false
+            if (where == "model") {
+                assertEquals("parent got: reserved the lamp", assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner)).result.text)
+            } else {
+                // The write was entered and its outcome is not known, so a person reconciles it; it is never run again.
+                repeat(2) { assertFailsWith<KaitException> { parent().resume("r1", alice, aliceOwner) } }
+                assertEquals(RunStatus.Running, store.loadRun("r1")!!.run.status)
+            }
+            assertEquals(1, entered, where)
+        }
+    }
+
+    @Test
+    fun `a child reads that its write's outcome is unknown, as a root run does, and the write is not run again`() = runBlocking {
+        var entered = 0
+        shop.onReserve = {
+            entered++
+            throw java.io.IOException("connection reset")
+        }
+
+        val alone = assertIs<Turn.Completed>(shop.child(store).start("reserve the lamp", alice, "alone", owner = aliceOwner))
+        val delegated = assertIs<Turn.Completed>(shop.parent(store, shop.child(store)).start("Reserve", alice, "r1", owner = aliceOwner))
+
+        assertTrue("KAIT-E123" in alone.result.text, alone.result.text)
+        assertEquals("parent got: ${alone.result.text}", delegated.result.text)
+        assertEquals(2, entered)
+    }
+
+    @Test
+    fun `an unknown write that stops the child keeps both runs until it is settled in the child's run`() = runBlocking {
+        var entered = 0
+        shop.onReserve = {
+            entered++
+            throw java.io.IOException("connection reset")
+        }
+        val clock = TestClock(at("10:00"))
+        val store = InMemoryExecutionStore(clock = clock)
+        val parent = { shop.parent(store, shop.child(store) { throwOnToolError = true }) }
+        val step = StepKey("tool-call:0:0", 0)
+
+        assertFailsWith<UnknownToolOutcomeException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+        val leased = assertFailsWith<ExecutionConflictException> { parent().resume("r1", alice, aliceOwner) }
+        clock.set(at("12:00"))
+        val unknown = assertFailsWith<ExecutionConflictException> { parent().resume("r1", alice, aliceOwner) }
+        assertEquals(ExecutionConflictReason.StepRunning, leased.reason)
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
+        assertEquals(listOf(RunStatus.Running, RunStatus.Running), listOf("r1", child).map { store.loadRun(it)!!.run.status })
+        assertIs<StepRecord.Started>(store.loadRun(child)!!.stepRecord(step))
+
+        // The stock system reports that the reservation was made.
+        store.withRunLease(child) {
+            val made = buildJsonObject { put("v", 1); put("outcome", "completed"); put("text", "the lamp") }
+            store.completeStep(child, step, made, store.loadRun(child)!!.run.version)
+        }
+        val turn = assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
+
+        assertEquals("parent got: reserved the lamp", turn.result.text)
+        assertEquals(1, entered)
+    }
+
+    @Test
+    fun `a child that is gone after it was created is not created again`() = runBlocking {
+        shop.onChildModel = { throw ProviderException(401, "credentials refused") }
+        assertFailsWith<ProviderException> { shop.parent(store, shop.child(store)).start("Reserve", alice, "r1", owner = aliceOwner) }
+        val root = store.loadRun("r1")!!.run
+        // Another store that holds the root alone, as one whose child run was evicted or deleted.
+        val without = InMemoryExecutionStore()
+        without.withRunLease("r1") { without.saveRun("r1", RunStatus.Running, root.state, RunSnapshot.NO_VERSION) }
+        shop.onChildModel = {}
+
+        val gone = assertFailsWith<ExecutionConflictException> {
+            shop.parent(without, shop.child(without)).resume("r1", alice, aliceOwner)
+        }
+
+        assertEquals(ExecutionConflictReason.RunNotFound, gone.reason)
+        assertEquals(null, without.loadRun(child))
+        assertEquals(emptyList(), shop.reserved)
+    }
+
+    @Test
+    fun `a parent that refuses the call runs no child, and the model reads why`() = runBlocking {
+        val parent = shop.parent(store, shop.child(store), allow = { message, _ -> ToolDecision.Deny("not this one: $message") })
+
+        val turn = assertIs<Turn.Completed>(parent.start("Reserve", alice, "r1", owner = aliceOwner))
+
+        assertTrue("not this one: reserve the lamp" in turn.result.text, turn.result.text)
+        assertEquals(null, store.loadRun(child))
+        assertEquals(0, shop.childRequests.get())
+    }
+
+    @Test
+    fun `a parent whose model delegates twice, one step after the other, gets two children`() = runBlocking {
+        val script = TurnScript(calls(delegate("p1")), calls(delegate("p2")))
+
+        val turn = assertIs<Turn.Completed>(
+            shop.parent(store, shop.child(store), model = script.model()).start("Reserve", alice, "r1", owner = aliceOwner),
+        )
+
+        assertEquals("done", turn.result.text)
+        assertEquals(listOf("lamp", "lamp"), shop.reserved)
+        assertEquals(listOf(RunStatus.Finished, RunStatus.Finished), listOf(status(child), status(childRunId("r1", 1, 0))))
+    }
+
+    @Test
+    fun `a model that answers for the child agent's tool with bad arguments runs no child`() = runBlocking {
+        val script = FakeModel.scripted("no call")
+        assertIs<Turn.Completed>(shop.parent(store, shop.child(store), model = script).start("Hi", alice, "r1", owner = aliceOwner))
+        val blank = TurnScript(calls(delegate("p1", message = "")))
+
+        val turn = assertIs<Turn.Completed>(
+            shop.parent(store, shop.child(store), model = blank.model()).start("Hi", alice, "r2", owner = aliceOwner),
+        )
+
+        assertTrue(turn.result.messages.filterIsInstance<Message.ToolOutput>().single().isError)
+        assertEquals(null, store.loadRun(childRunId("r2", 0, 0)))
+    }
+}

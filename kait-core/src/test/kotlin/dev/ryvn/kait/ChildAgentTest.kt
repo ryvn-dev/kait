@@ -100,7 +100,9 @@ class ChildAgentTest {
             val completed = ended as? Turn.Completed ?: continue
             assertEquals(answer.result.text, completed.result.text, "cut $cut")
             assertEquals(answer.result.usage.inputTokens, completed.result.usage.inputTokens, "cut $cut charged the child again")
-            assertEquals(answer.result.providerAttempts, completed.result.providerAttempts, "cut $cut")
+            // An attempt is counted before it is sent, so a cut between the two counts one that was never sent.
+            val attempts = answer.result.providerAttempts
+            assertTrue(completed.result.providerAttempts in attempts..attempts + 1, "cut $cut: ${completed.result.providerAttempts} attempts")
         }
     }
 
