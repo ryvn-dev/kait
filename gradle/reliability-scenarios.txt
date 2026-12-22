@@ -240,3 +240,6 @@ class dev.ryvn.kait.ToolCallTimeoutTest = timeout
 class dev.ryvn.kait.store.jdbc.SqliteToolCallTimeoutTest = timeout
 class dev.ryvn.kait.store.jdbc.PostgresToolCallTimeoutTest = timeout
 class dev.ryvn.kait.ktor.ToolCallTimeoutHttpTest = timeout
+class dev.ryvn.kait.ktor.StructuredOutputRouteTest = matched only
+class dev.ryvn.kait.ktor.SqliteStructuredOutputRaceTest = version conflict
+class dev.ryvn.kait.ktor.PostgresStructuredOutputRaceTest = version conflict
