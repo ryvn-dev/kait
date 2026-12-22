@@ -22,7 +22,7 @@ test file, so the ledger never claims coverage the tree does not have.
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 97 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 19 |
 
-Sections B, C and D share `kait-core/src/test` (1030 tests)
+Sections B, C and D share `kait-core/src/test` (1031 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 105 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
@@ -390,7 +390,9 @@ behaviour coverage, not scenario closure.
   stream (`ChildAgentStreamTest`, `ChildAgentRoutesTest`). A turn
   refused with 401 or 403 sends the same messages on resume, its attempts
   add up over resumes, and a stop around the history save or among the
-  `afterAgent` hooks repeats neither (`TurnRecoveryTest`); format 3 of
+  `afterAgent` hooks repeats neither; a write with an unknown outcome is
+  reconciled before a failed model call is resumed (`TurnRecoveryTest`);
+  format 3 of
   the turn state is pinned and format 2 still read
   (`TurnFormatThreeTest`).
 - E: guardrails trip before any model call on input and never leak

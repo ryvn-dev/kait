@@ -445,8 +445,10 @@ turn's checkpoint, format 3, with the turn's owner:
 
 A turn that stopped goes on from the last of these. After a failed
 model request a resume sends the same messages again without another
-`beforeAgent` or `beforeModel`. Tools are not kept with the request:
-they are the resuming agent's own. State in format 2, which earlier
+`beforeAgent` or `beforeModel`. While a write of the step before has an
+unknown outcome, the turn stays at that step instead: a resume fails with
+KAIT-E126 until the write is reconciled, and then reads that outcome.
+Tools are not kept with the request: they are the resuming agent's own. State in format 2, which earlier
 builds wrote, is still read, and its next save is in format 3; a build
 that knows only format 2 refuses format 3 with KAIT-E138.
 

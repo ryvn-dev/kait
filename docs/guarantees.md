@@ -594,8 +594,8 @@ its answer.
 **Verification boundary.** `ChildAgentTest`, `ChildAgentFailureTest`,
 `ChildAgentApprovalTest`, `ChildAgentLimitsTest`, and over SQLite and
 PostgreSQL `JdbcChildAgentTest`. The design has a TLA+ model
-(`verification/tla/ChildRun.tla`) checked within stated bounds; the
-model is not tied to this code.
+([ChildRun.tla](../verification/tla/ChildRun.tla)) checked within
+stated bounds; the model is not tied to this code.
 
 **Evidence level.** Tested.
 
