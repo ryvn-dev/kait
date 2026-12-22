@@ -91,15 +91,15 @@ class ToolCallArgumentLimitsTest {
         val over = JsonObject(mapOf("a" to JsonPrimitive("x".repeat(1_048_576 - 7))))
         assertEquals(1_048_576, atLimit.toString().length)
         for (allowed in listOf(nested(64), atLimit, JsonObject(mapOf("a" to JsonArray(listOf(JsonPrimitive(1), JsonPrimitive(true))))))) {
-            assertNull(empty.withArguments(allowed.toString()).argumentsError)
+            assertNull(empty.withArgumentsJson(allowed.toString()).argumentsError)
             assertSame(allowed, call(allowed).withinArgumentLimits().arguments)
         }
         for (refused in listOf(nested(65), over)) {
-            assertTrue("KAIT-E142" in empty.withArguments(refused.toString()).argumentsError.orEmpty())
+            assertTrue("KAIT-E142" in empty.withArgumentsJson(refused.toString()).argumentsError.orEmpty())
             assertTrue("KAIT-E142" in call(refused).withinArgumentLimits().argumentsError.orEmpty())
         }
         for (unreadable in listOf("", "  ", "[1]", "{city:", "null")) {
-            assertTrue(empty.withArguments(unreadable).argumentsError.orEmpty().startsWith("provider sent"), unreadable)
+            assertTrue(empty.withArgumentsJson(unreadable).argumentsError.orEmpty().startsWith("provider sent"), unreadable)
         }
     }
 }

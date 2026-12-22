@@ -151,7 +151,7 @@ internal class OpenAiResponseReader(
 
     @OptIn(ExperimentalKaitApi::class)
     fun toolCall(id: String, name: String, rawArguments: String?): ToolCall =
-        ToolCall(id, name, JsonObject(emptyMap())).withArguments(rawArguments.orEmpty())
+        ToolCall(id, name, JsonObject(emptyMap())).withArgumentsJson(rawArguments.orEmpty())
 
     // Usage missing either count, or with one that is not a non-negative integer, is unknown: budgets then estimate.
     fun parseUsage(usage: JsonObject?, inputKey: String, outputKey: String): Usage? {

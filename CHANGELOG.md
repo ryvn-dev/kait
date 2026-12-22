@@ -385,7 +385,7 @@ behaviour.
   ran, and every answer is `Cache-Control: no-store`.
 - `openAi(...)` returns an `AutoCloseable` model, so `use { }` closes
   the client Kait created (stable API).
-- Experimental `ToolCall.withArguments(json: String)`, for model
+- Experimental `ToolCall.withArgumentsJson(json)`, for model
   adapters: the arguments parsed from the text a provider sent, or
   `argumentsError` when it cannot be used; and
   `ToolCall.withinArgumentLimits()`, for agent runtimes.

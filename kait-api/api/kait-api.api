@@ -1376,9 +1376,9 @@ public final class dev/ryvn/kait/ToolCall {
 	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-	public final fun withArguments (Ljava/lang/String;)Ldev/ryvn/kait/ToolCall;
 	public final fun withArguments (Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/ToolCall;
 	public final fun withArgumentsError (Ljava/lang/String;)Ldev/ryvn/kait/ToolCall;
+	public final fun withArgumentsJson (Ljava/lang/String;)Ldev/ryvn/kait/ToolCall;
 	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/ToolCall;
 	public final fun withName (Ljava/lang/String;)Ldev/ryvn/kait/ToolCall;
 	public final fun withinArgumentLimits ()Ldev/ryvn/kait/ToolCall;

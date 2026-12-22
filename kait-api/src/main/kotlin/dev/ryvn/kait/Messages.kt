@@ -139,7 +139,7 @@ public class ToolCall(
      * empty and sets [argumentsError], so the tool does not run and the model reads why.
      */
     @ExperimentalKaitApi
-    public fun withArguments(json: String): ToolCall = parsedArguments(this, json)
+    public fun withArgumentsJson(json: String): ToolCall = parsedArguments(this, json)
 
     /**
      * Experimental, for agent runtimes: this call when its [arguments] hold at most 1048576 characters and 64 levels of
