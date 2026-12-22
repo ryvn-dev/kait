@@ -83,20 +83,35 @@ class GuaranteesPageTest {
             assertTrue(files.isNotEmpty(), "'${entry.heading}' links no source file")
             files.forEach { assertTrue(it.isFile, "'${entry.heading}' links ${it.path}, which does not exist") }
             val sources = files.map { it.readText() }
-            for (token in ticks(boundary)) {
-                val function = Regex("""^(\w+)\(\)$""").find(token)?.groupValues?.get(1)
-                when {
-                    function != null -> assertTrue(
-                        sources.any { Regex("""\bfun\b[^(=]*?\b$function\s*\(""").containsMatchIn(it) },
-                        "'${entry.heading}' names $token, which none of its linked files declares",
-                    )
-                    Regex("""^[A-Z][A-Za-z0-9]*$""").matches(token) -> assertTrue(
-                        sources.any { Regex("""\b$token\b""").containsMatchIn(it) },
-                        "'${entry.heading}' names $token, which none of its linked files mentions",
-                    )
+            for (token in ticks(boundary).filter { Regex("""^[A-Z][A-Za-z0-9]*$""").matches(it) }) {
+                assertTrue(
+                    sources.any { Regex("""\b$token\b""").containsMatchIn(it) },
+                    "'${entry.heading}' names $token, which none of its linked files mentions",
+                )
+            }
+            for ((function, linked) in functionsByLink(boundary)) {
+                val without = linked.filterNot { path ->
+                    Regex("""\bfun\b[^(=]*?\b$function\s*\(""").containsMatchIn(File(page.parentFile, path).readText())
                 }
+                assertTrue(linked.isNotEmpty(), "'${entry.heading}' names $function() before it links a file")
+                assertTrue(without.isEmpty(), "'${entry.heading}' names $function(), which $without does not declare")
             }
         }
+    }
+
+    /** Each `name()` or `Type.name()` of [boundary] with the links it follows: the last one, or the last few in a row. */
+    private fun functionsByLink(boundary: String): List<Pair<String, List<String>>> {
+        val mark = Regex("""\[`[^`]+`]\(([^)#]+)\)|`(?:\w+\.)?(\w+)\(\)`|`[A-Z]\w*`""")
+        val found = mutableListOf<Pair<String, List<String>>>()
+        var links = emptyList<String>()
+        var named = false
+        for (match in mark.findAll(boundary)) {
+            val (link, function) = match.destructured
+            if (function.isNotEmpty()) found += function to links
+            if (link.isNotEmpty()) links = if (named) listOf(link) else links + link
+            named = link.isEmpty()
+        }
+        return found
     }
 
     @Test
