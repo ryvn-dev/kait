@@ -27,15 +27,20 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.ApplicationStopping
 import io.ktor.server.application.install
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.TestApplication
 import io.ktor.server.testing.testApplication
 import io.ktor.utils.io.readLine
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -50,6 +55,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 private data class HotelBooking(val hotelId: String)
@@ -418,5 +425,31 @@ class RunObservationEdgeTest {
         assertEquals(setOf(anonymousRunIdFor("intent-1")), events.map { it.dataField("runId") }.toSet())
         assertTrue(runs().observe(anonymousRunIdFor("intent-1")) != null)
         assertEquals(1, booking.executions.get())
+    }
+
+    @Test
+    fun `a registry closed when the application stops lets a started run finish its write`() = runBlocking {
+        for (closes in listOf(true, false)) {
+            val gate = CompletableDeferred<Unit>()
+            val booking = BookingRun(gate)
+            lateinit var runs: RunRegistry<ConfirmedIntent>
+            val server = TestApplication {
+                application {
+                    install(Kait) { principalId = { call -> call.request.headers["X-User"] } }
+                    runs = RunRegistry(booking.agent, this)
+                    if (closes) monitor.subscribe(ApplicationStopping) { runBlocking { runs.close(grace = 30.seconds) } }
+                    routing { kaitRuns(runs, context = { ConfirmedIntent("intent-1") }, path = "/runs") }
+                }
+            }
+            assertEquals(HttpStatusCode.Accepted, server.client.startRun("alice", "intent-1").status)
+            booking.toolEntered.await()
+
+            val stopping = async(Dispatchers.IO) { server.stop() }
+            delay(200.milliseconds)
+            gate.complete(Unit)
+            stopping.await()
+
+            assertEquals(if (closes) 1 else 0, booking.bookings.size, "closes = $closes")
+        }
     }
 }

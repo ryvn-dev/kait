@@ -8,6 +8,7 @@ import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -30,6 +31,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -453,6 +455,50 @@ class RunRegistryTest {
         runCurrent()
         assertTrue(runs.start("quick", Unit, "d"))
         assertEquals(1, listOf("b", "c").count { runs.observe(it) == null })
+    }
+
+    @Test
+    fun `close refuses new runs, waits for the unfinished ones and lets observers finish`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val runs = RunRegistry(bookingAgent(bookingModel(), gate), backgroundScope)
+        runs.start("Book hotel-1.", intent, "intent-1")
+        val watcher = async { runs.observe("intent-1")!!.observed() }
+        toolEntered.await()
+
+        val closing = async { runs.close(grace = 30.seconds) }
+        runCurrent()
+        val refused = assertFailsWith<RunCapacityException> { runs.start("Book hotel-2.", intent, "intent-2") }
+        assertEquals("KAIT-E131", refused.code)
+        assertTrue("closed" in refused.message!!, refused.message)
+        assertFalse(runs.start("Book hotel-1.", intent, "intent-1"), "a held run is attached to, also while closing")
+        advanceTimeBy(20.seconds)
+        assertTrue(closing.isActive)
+
+        gate.complete(Unit)
+        closing.await()
+        assertIs<AgentEvent.Completed>(watcher.await().events.last())
+        assertEquals(1, executions.get())
+    }
+
+    @Test
+    fun `close cancels the runs its grace did not cover, and all of them when it is cancelled itself`() = runTest {
+        val runs = RunRegistry(bookingAgent(bookingModel(), CompletableDeferred()), backgroundScope)
+        runs.start("Book hotel-1.", intent, "intent-1")
+        toolEntered.await()
+        runs.close(grace = 5.seconds)
+        assertEquals(5_000, testScheduler.currentTime)
+        assertIs<RunCancelledException>(runs.observe("intent-1")!!.observed().failure)
+
+        val interrupted = RunRegistry(createAgent<Unit> { model = FakeModel { awaitCancellation() } }, backgroundScope)
+        interrupted.start("hold", Unit, "a")
+        val closing = launch { interrupted.close() }
+        runCurrent()
+        closing.cancelAndJoin()
+        assertIs<RunCancelledException>(interrupted.observe("a")!!.observed().failure)
+        for (bad in listOf(Duration.INFINITE, (-1).seconds)) {
+            assertFailsWith<IllegalArgumentException> { interrupted.close(bad) }
+            assertFailsWith<IllegalArgumentException> { RunRegistry(bookingAgent(bookingModel()), backgroundScope, retention = bad) }
+        }
     }
 
     @Test

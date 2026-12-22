@@ -159,10 +159,17 @@ Observing never runs anything.
   returns null for an unknown run.
 - The run executes in the registry's scope, not in a caller or an
   observer. It completes with nobody watching, and an observer that
-  stops never cancels it. Only `cancel(runId)`, or cancelling the
-  scope, does; observers then get `RunCancelledException`
-  (KAIT-E130, outcome `UnknownOutcome`: tools the run started may
-  have taken effect).
+  stops never cancels it. Only `cancel(runId)`, `close`, or
+  cancelling the scope, does; observers then get
+  `RunCancelledException` (KAIT-E130, outcome `UnknownOutcome`: tools
+  the run started may have taken effect).
+- `close(grace)` ends the registry for a shutdown: it refuses new runs
+  with `RunCapacityException` (KAIT-E131), waits up to `grace`
+  (default 10 seconds) for the unfinished ones, then cancels the
+  rest. Without it, a server that stops cancels its runs at once, in
+  the middle of a write if one is running. Keep `grace` below the time
+  your platform waits before it kills the process (`RunRegistryTest`,
+  `RunObservationTest`).
 - Each run keeps its last `maxEventsPerRun` events (default 1024).
   An observer that asks for, or falls behind to, an event no longer
   kept gets `RunEventGapException` (KAIT-E128, outcome
@@ -174,7 +181,7 @@ Observing never runs anything.
   1000) are held. A full registry forgets its oldest finished run
   first, and refuses a start with `RunCapacityException` (KAIT-E131,
   outcome `BudgetExceeded`; no run started) when every run is
-  unfinished.
+  unfinished. `retention` must be finite.
 
 The run id goes into the run's events and its default tool
 idempotency keys, so derive it from the business operation, such as
@@ -190,6 +197,7 @@ install(Kait) {
     principalId = { call -> call.principal<UserIdPrincipal>()?.name }
 }
 val runs = RunRegistry(agent, scope = this, maxEventsPerRun = 1024, retention = 5.minutes)
+monitor.subscribe(ApplicationStopping) { runBlocking { runs.close(grace = 10.seconds) } }
 routing {
     authenticate {
         kaitRuns(

@@ -13,11 +13,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Experimental: runs each turn of [agent] once under a caller-supplied run id and lets any number of observers watch it
@@ -27,7 +30,7 @@ import kotlin.time.Duration.Companion.minutes
  *   restart, does not know them, and a start there runs the turn again. Across processes and restarts only a write
  *   tool's idempotency key prevents a second effect.
  * - Runs execute in [scope], not in the caller or an observer: a run completes with nobody observing, and an observer
- *   that stops never cancels it. Only [cancel], or cancelling [scope], does.
+ *   that stops never cancels it. Only [cancel], [close] or cancelling [scope] does.
  * - Each run keeps its last [maxEventsPerRun] events. An observer that asks for, or falls behind to, an event no longer
  *   kept gets [RunEventGapException] naming the first missing sequence; no event is skipped silently.
  * - A finished run stays observable, and a start with its id attaches to it, for [retention]; then it is forgotten and
@@ -52,11 +55,13 @@ public class RunRegistry<C>(
     private val runs = HashMap<String, RegisteredRun>()
     private val finished = LinkedHashSet<RegisteredRun>()
     private var generations = 0L
+    private var closed = false
 
     init {
         require(maxEventsPerRun > 0) { "maxEventsPerRun must be positive; got $maxEventsPerRun." }
-        require(!retention.isNegative()) {
-            "retention must not be negative; got $retention. Pass Duration.ZERO to forget a run as soon as it finishes."
+        require(retention.isFinite() && !retention.isNegative()) {
+            "retention must be zero or more, and finite; got $retention. Pass Duration.ZERO to forget a run as soon as " +
+                "it finishes."
         }
         require(maxRuns > 0) { "maxRuns must be positive; got $maxRuns." }
     }
@@ -64,7 +69,8 @@ public class RunRegistry<C>(
     /**
      * Starts the run [runId] in the registry's scope and returns true; when [runId] is already held with the same
      * [message] and [conversationId], returns false and runs nothing. A different request under a held id throws
-     * [RunStartConflictException]. [context] is used only by the start that creates the run.
+     * [RunStartConflictException], and a new run after [close] throws [RunCapacityException]. [context] is used only by
+     * the start that creates the run.
      *
      * The run is charged to every [withBudget] scope around this call, also after it returned, as an invoke there
      * would be. It inherits nothing else from the caller: it is its own run, with its own id, deadline and provider
@@ -82,6 +88,7 @@ public class RunRegistry<C>(
                 }
                 return false
             }
+            if (closed) throw startAfterClose(runId, maxRuns)
             if (runs.size >= maxRuns) {
                 val oldest = finished.firstOrNull() ?: throw RunCapacityException(runId, maxRuns)
                 forget(oldest)
@@ -122,6 +129,24 @@ public class RunRegistry<C>(
         if (run.isFinished) return false
         run.job.cancel()
         return true
+    }
+
+    /**
+     * Ends the registry for a shutdown: refuses new runs from now on, waits up to [grace] for the unfinished ones, then
+     * cancels the rest as [cancel] does and returns without waiting for them. Held runs stay observable for their
+     * [retention]. Cancelling this call cancels the unfinished runs at once.
+     */
+    public suspend fun close(grace: Duration = 10.seconds) {
+        require(grace.isFinite() && !grace.isNegative()) { "grace must be zero or more, and finite; got $grace." }
+        val jobs = synchronized(runs) {
+            closed = true
+            runs.values.map { it.job }
+        }
+        try {
+            withTimeoutOrNull(grace) { jobs.joinAll() }
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
     }
 
     private fun ended(run: RegisteredRun, cause: Throwable?) {
@@ -251,20 +276,31 @@ public class RunStartConflictException(
 )
 
 /**
- * The registry holds [maxRuns] unfinished runs, so run [runId] was not started (KAIT-E131). Outcome `BudgetExceeded`:
- * a capacity limit refused the start and nothing ran, so the same start may succeed once a run finishes.
+ * The registry holds [maxRuns] unfinished runs or was closed, so run [runId] was not started (KAIT-E131). Outcome
+ * `BudgetExceeded`: a limit refused the start and nothing ran, so the same start may succeed once a run finishes, or
+ * on another instance.
  */
 @ExperimentalKaitApi
-public class RunCapacityException(
+public class RunCapacityException internal constructor(
     /** Run that was not started. */
     public val runId: String,
-    /** The registry's maxRuns, all held by unfinished runs. */
+    /** The registry's maxRuns. */
     public val maxRuns: Int,
-) : KaitException(
-    "RunRegistry holds $maxRuns unfinished runs, its maxRuns, and forgets only finished ones; run '$runId' was not " +
-        "started. Raise maxRuns, or start it again after a run finishes.",
-    outcome = RunOutcome.BudgetExceeded,
-    code = "KAIT-E131",
+    message: String,
+) : KaitException(message, outcome = RunOutcome.BudgetExceeded, code = "KAIT-E131") {
+    public constructor(runId: String, maxRuns: Int) : this(
+        runId,
+        maxRuns,
+        "RunRegistry holds $maxRuns unfinished runs, its maxRuns, and forgets only finished ones; run '$runId' was not " +
+            "started. Raise maxRuns, or start it again after a run finishes.",
+    )
+}
+
+private fun startAfterClose(runId: String, maxRuns: Int) = RunCapacityException(
+    runId,
+    maxRuns,
+    "RunRegistry was closed for a shutdown and starts no new run; run '$runId' was not started. Start it on another " +
+        "instance, or after the restart.",
 )
 
 /**

@@ -389,6 +389,9 @@ behaviour.
   adapters: the arguments parsed from the text a provider sent, or
   `argumentsError` when it cannot be used; and
   `ToolCall.withinArgumentLimits()`, for agent runtimes.
+- Experimental `RunRegistry.close(grace)` for a shutdown: refuses new
+  runs (KAIT-E131), waits up to `grace` (default 10 seconds) for the
+  unfinished ones, then cancels the rest.
 
 ### Changed
 - Tool retries back off exponentially (stable API behaviour): before
@@ -737,6 +740,8 @@ behaviour.
 - `Server.kaitTools` (experimental) answers a failure that is not a
   denial or a `ToolException` with the tool name and the code of a Kait
   exception, not with its message.
+- `RunRegistry` (experimental) refuses an infinite `retention`, which
+  kept every finished run until `maxRuns`.
 
 ### Fixed
 

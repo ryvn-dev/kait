@@ -639,7 +639,7 @@ private fun kaitErrorByCode(
     )
     "KAIT-E131" -> HttpStatusCode.ServiceUnavailable to errorResponse(
         "run_capacity",
-        "The server holds as many unfinished runs as it allows, and this run was not started. Retry later.",
+        "The server is starting no new runs now, at its limit or shutting down, and this run was not started. Retry later.",
         retryable = true, code = code,
     )
     "KAIT-E140" -> HttpStatusCode.UnprocessableEntity to errorResponse(

@@ -1093,6 +1093,8 @@ public final class dev/ryvn/kait/RunRegistry {
 	public synthetic fun <init> (Ldev/ryvn/kait/Agent;Lkotlinx/coroutines/CoroutineScope;IJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ldev/ryvn/kait/Agent;Lkotlinx/coroutines/CoroutineScope;IJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun cancel (Ljava/lang/String;)Z
+	public final fun close-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun close-VtjQ1oo$default (Ldev/ryvn/kait/RunRegistry;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun getMaxEventsPerRun ()I
 	public final fun getMaxRuns ()I
 	public final fun getRetention-UwyO8pc ()J
