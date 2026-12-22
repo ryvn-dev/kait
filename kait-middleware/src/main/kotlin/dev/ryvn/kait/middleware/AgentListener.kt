@@ -35,7 +35,11 @@ public interface AgentListener<in C> {
     /** Called after each model call, including failures and timeouts; plain cancellation is not recorded. */
     public suspend fun onModelCall(call: ModelCallRecord, context: C) {}
 
-    /** Called after each tool call, whether it returned a result (error or not) or threw; plain cancellation is not recorded. */
+    /**
+     * Called after each tool call, whether it returned a result (error or not) or threw. A write that the run's
+     * timeout or a cancellation cut off is recorded as `Unknown`: it may have taken effect. A read that a timeout cut
+     * off is recorded as `Cancelled`; plain cancellation of a read is not recorded.
+     */
     public suspend fun onToolCall(call: ToolCallRecord, context: C) {}
 
     /** Called when the run ends, with its step count, cumulative usage, and [RunEnd]. */
@@ -96,7 +100,8 @@ public class ToolCallRecord internal constructor(
      * How the call ended: the returned result's outcome, which for a call that ran is the runtime's whatever
      * middleware registered inside the listener returned, or for a thrown [error] `Unknown`
      * ([UnknownToolOutcomeException]), `Rejected` ([ToolDeniedException], or [LimitExceededException] from a
-     * call limit that refused the call) or `Failed`, also when a middleware inside it threw after a write completed;
+     * call limit that refused the call), for a call that was cut off `Unknown` for a write and `Cancelled` for a read,
+     * or else `Failed`, also when a middleware inside it threw after a write completed;
      * [dev.ryvn.kait.AgentEvent.ToolFinished] then carries `Completed`.
      */
     public val outcome: ToolCallOutcome,
@@ -218,6 +223,13 @@ internal class ListenerMiddleware<C>(
         val result = try {
             handler(request)
         } catch (e: CancellationException) {
+            // A write that was cut off may have taken effect, so it is recorded whoever cancelled it, with the outcome
+            // its ToolFinished has. A read has no effect to look for: only a timeout is recorded, as for a model call.
+            if (request.tool.writes || e is TimeoutCancellationException) {
+                val outcome = if (request.tool.writes) ToolCallOutcome.Unknown else ToolCallOutcome.Cancelled
+                val record = ToolCallRecord(toolRunId(request), request.name, request.call.id, start.elapsedNow(), true, outcome, e)
+                deliverAfterFailure(e) { listener.onToolCall(record, context) }
+            }
             throw e
         } catch (e: Exception) {
             val outcome = when (e) {

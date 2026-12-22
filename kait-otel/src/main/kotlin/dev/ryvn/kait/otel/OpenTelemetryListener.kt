@@ -19,9 +19,11 @@ import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.api.trace.Tracer
 import io.opentelemetry.context.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import java.time.Instant
 import java.util.UUID
@@ -244,5 +246,9 @@ private fun finishReasonName(reason: FinishReason): String? = when (reason) {
     FinishReason.Unknown -> null
 }
 
-private fun toolErrorType(call: ToolCallRecord): String? =
-    call.error?.let(::errorType) ?: call.outcome.name.takeIf { call.isError && call.outcome != ToolCallOutcome.Cancelled }
+/** What failed [call], or null for none; a write its caller cancelled is no error, and its outcome says it is unknown. */
+private fun toolErrorType(call: ToolCallRecord): String? {
+    val error = call.error
+    if (error is CancellationException && error !is TimeoutCancellationException) return null
+    return error?.let(::errorType) ?: call.outcome.name.takeIf { call.isError && call.outcome != ToolCallOutcome.Cancelled }
+}
