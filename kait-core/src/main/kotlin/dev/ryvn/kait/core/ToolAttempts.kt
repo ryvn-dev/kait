@@ -4,7 +4,6 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
-import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDeniedException
@@ -49,7 +48,8 @@ internal class ToolAttempts(val limit: Int) {
  * other than a [ToolException] is [UnknownToolOutcomeException] (KAIT-E123): it started, so it may have taken
  * effect. An admission runs once, so each retry is admitted again by [readmit], the tool's allow check, and then
  * checked by [restrict], the agent's tool restrictions: a retry either denies is not run, and ends the call with
- * that denial, or Unknown for a write whose earlier attempt may have landed. Each attempt runs within [limit], the
+ * that denial. A write whose earlier attempt may have landed ends Unknown whatever ends the call, a later attempt's
+ * own refusal included, with that as the cause. Each attempt runs within [limit], the
  * tool's own timeout or else the agent's `toolCallTimeout`, as [withinAttemptLimit] describes.
  */
 internal suspend fun executeWithRetry(
@@ -67,10 +67,11 @@ internal suspend fun executeWithRetry(
     val earlier = mutableListOf<Throwable>()
     var mayHaveLanded = false
     var current = admitted
-    // A write whose earlier attempt may have landed has an unknown outcome when its record fails; otherwise the
-    // failure to record is thrown, and the attempt it was for does not run.
-    fun unrecorded(e: Throwable): Throwable =
-        if (request.tool.writes && mayHaveLanded && !isFatal(e) && e !is CancellationException) {
+    // What a call that ends on [e] throws. A write whose earlier attempt may have landed has an unknown outcome
+    // whatever ends it: a refusal, a failed check or a failed record says nothing about that attempt. A cancellation
+    // and a fatal error keep their type, and the pipeline reports the write unknown.
+    fun ending(e: Throwable): Throwable =
+        if (request.tool.writes && mayHaveLanded && !isFatal(e) && e !is CancellationException && e !is UnknownToolOutcomeException) {
             UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
         } else {
             e
@@ -80,7 +81,7 @@ internal suspend fun executeWithRetry(
         val started = try {
             trace?.attemptStarted(attempt)
         } catch (e: Throwable) {
-            throw unrecorded(e)
+            throw ending(e)
         }
         val returned: String? = try {
             val running = current
@@ -90,7 +91,7 @@ internal suspend fun executeWithRetry(
             if (e is CancellationException || e is UnknownToolOutcomeException || e is ToolDeniedException ||
                 e is KaitConfigurationException || isFatal(e)
             ) {
-                throw e
+                throw ending(e)
             }
             val retryable = attemptRetryable(e)
             val wait = policy?.takeIf { retryable && attempts.remaining() }?.let { toolRetryDelay(it.initialBackoff, attempt) }
@@ -111,25 +112,19 @@ internal suspend fun executeWithRetry(
             try {
                 trace?.retryScheduled(attempt, wait, e)
             } catch (failure: Throwable) {
-                throw unrecorded(failure).also { it.addSuppressed(e) }
+                throw ending(failure).also { it.addSuppressed(e) }
             }
             earlier += e
             delay(wait)
-            fun refused(error: KaitException): Nothing {
-                if (request.tool.writes && mayHaveLanded) {
-                    throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = error)
-                }
-                throw error
-            }
-            try {
+            current = try {
                 currentCoroutineContext()[RunLeaseCheck]?.check()
-            } catch (lost: dev.ryvn.kait.ExecutionConflictException) {
-                refused(lost)
-            }
-            current = when (val again = readmit()) {
-                is ToolAdmission.Admitted -> restrict()?.let { refused(it) } ?: again
-                is ToolAdmission.Denied -> refused(again.error)
-                is ToolAdmission.NeedsApproval -> throw approvalNeededError(request.name, "a retry")
+                when (val again = readmit()) {
+                    is ToolAdmission.Admitted -> restrict()?.let { throw it } ?: again
+                    is ToolAdmission.Denied -> throw again.error
+                    is ToolAdmission.NeedsApproval -> throw approvalNeededError(request.name, "a retry")
+                }
+            } catch (e: Throwable) {
+                throw ending(e)
             }
             null
         }
@@ -140,7 +135,7 @@ internal suspend fun executeWithRetry(
                 } catch (e: Throwable) {
                     // The attempt ran: a write that cannot be shown to have ended has an unknown outcome.
                     mayHaveLanded = true
-                    throw unrecorded(e)
+                    throw ending(e)
                 }
             }
             return returned

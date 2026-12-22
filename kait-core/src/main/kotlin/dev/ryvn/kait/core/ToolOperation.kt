@@ -147,10 +147,12 @@ internal fun replayedWith(outcome: ToolCallOutcome): OperationEvent = when (outc
 
 /**
  * What the tool's own run ended in when its handler threw [error]: null when the throw did not come from running the
- * tool (a misused handler, KAIT-E119 or KAIT-E120) or is fatal, so the call's own rules apply.
+ * tool (a misused handler, KAIT-E119 or KAIT-E120) or is fatal to a read, so the call's own rules apply. A write that
+ * a fatal error ended may have taken effect first.
  */
 internal fun handlerThrewOutcome(error: Throwable, writes: Boolean): ToolCallOutcome? = when {
-    error is KaitConfigurationException || isFatal(error) -> null
+    error is KaitConfigurationException -> null
+    isFatal(error) -> if (writes) ToolCallOutcome.Unknown else null
     error is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
     error is CancellationException -> if (writes) ToolCallOutcome.Unknown else ToolCallOutcome.Cancelled
     error is ToolDeniedException -> ToolCallOutcome.Rejected

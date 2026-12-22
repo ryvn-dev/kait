@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -138,6 +141,107 @@ class UnknownWriteOutcomeTest {
         }
         assertEquals("transfer-1", thrown.intentId)
         assertTrue(thrown.cause is ToolException, thrown.cause.toString())
+    }
+
+    /** The first attempt lands and loses its response, unless [first] says otherwise; the second one throws [second]. */
+    private fun retriedAgent(
+        landed: AtomicInteger,
+        throwErrors: Boolean = false,
+        first: () -> Throwable = { SocketTimeoutException("Read timed out") },
+        allow: (attempt: Int) -> ToolDecision = { ToolDecision.Allow },
+        second: () -> Throwable,
+    ) = createAgent {
+        model = FakeModel.ofSteps(
+            FakeStep.toolCall("transfer", buildJsonObject { put("amount", 100) }),
+            FakeStep.reply("done"),
+        )
+        maxRetries = 0
+        throwOnToolError = throwErrors
+        tools {
+            writeTool<TransferInput>(
+                "transfer", "Transfer money",
+                allow = { _, _ -> allow(landed.get() + 1) },
+                idempotencyKey = { _, _ -> "transfer-1" },
+                retry = ToolRetryPolicy.Transient(maxAttempts = 3),
+            ) { _, _, _ -> throw if (landed.incrementAndGet() == 1) first() else second() }
+        }
+    }
+
+    private fun overLimit() = ToolDeniedException("transfer", "over the daily limit")
+
+    private fun misconfigured() = KaitConfigurationException("KAIT-E210", "the ledger has no store")
+
+    @Test
+    fun `a write refused by a later attempt after one that may have landed ends unknown with the refusal as its cause`() = runTest {
+        for (refusal in listOf(::overLimit, ::misconfigured)) {
+            val landed = AtomicInteger()
+            val finished = retriedAgent(landed, second = refusal).stream("pay").toList()
+                .filterIsInstance<AgentEvent.ToolFinished>().single()
+            assertEquals(ToolCallOutcome.Unknown, finished.outcome, finished.result)
+            assertTrue("KAIT-E123" in finished.result, finished.result)
+            assertEquals(2, landed.get(), "a refusal is not retried")
+
+            val thrown = assertFailsWith<UnknownToolOutcomeException> {
+                retriedAgent(AtomicInteger(), throwErrors = true, second = refusal).invoke("pay")
+            }
+            assertEquals("transfer-1", thrown.intentId)
+            assertEquals(refusal()::class, thrown.cause!!::class)
+        }
+    }
+
+    @Test
+    fun `a write refused by a later attempt after one that did nothing keeps the refusal`() = runTest {
+        val nothing = { ToolException("transfer", "rate limited; this request was not applied") }
+        val finished = retriedAgent(AtomicInteger(), first = nothing, second = ::overLimit).stream("pay").toList()
+            .filterIsInstance<AgentEvent.ToolFinished>().single()
+        assertEquals(ToolCallOutcome.Rejected, finished.outcome)
+
+        assertFailsWith<ToolDeniedException> {
+            retriedAgent(AtomicInteger(), throwErrors = true, first = nothing, second = ::overLimit).invoke("pay")
+        }
+        assertFailsWith<KaitConfigurationException> {
+            retriedAgent(AtomicInteger(), first = nothing, second = ::misconfigured).invoke("pay")
+        }
+    }
+
+    @Test
+    fun `a write whose retry could not be admitted after an attempt that may have landed ends unknown`() = runTest {
+        val landed = AtomicInteger()
+        val broken = { attempt: Int -> if (attempt == 1) ToolDecision.Allow else throw NotImplementedError("no limit service") }
+        val finished = retriedAgent(landed, allow = broken, second = ::overLimit).stream("pay").toList()
+            .filterIsInstance<AgentEvent.ToolFinished>().single()
+        assertEquals(ToolCallOutcome.Unknown, finished.outcome, finished.result)
+        assertEquals(1, landed.get())
+    }
+
+    @Test
+    fun `a write whose lease could not be checked before a retry ends unknown when its first attempt may have landed`() = runTest {
+        val landed = AtomicInteger()
+        val leases = InMemoryExecutionStore()
+        val store = object : RunLeases by leases {
+            override suspend fun checkRunLease(runId: String) {
+                if (landed.get() == 1) throw IllegalStateException("the database is restarting")
+                leases.checkRunLease(runId)
+            }
+        }
+        val agent = retriedAgent(landed, second = ::overLimit)
+        val result = store.withRunLease("r1") {
+            agent.runScope(store, "r1", Unit) {
+                tools.call(ToolCall("c1", "transfer", buildJsonObject { put("amount", 100) }), step = 0, index = 0)
+            }
+        }
+        assertEquals(ToolCallOutcome.Unknown, result.outcome, result.text)
+        assertEquals(1, landed.get())
+    }
+
+    @Test
+    fun `a write ended by a fatal JVM error is reported unknown while the error propagates`() = runTest {
+        val finished = mutableListOf<AgentEvent.ToolFinished>()
+        assertFailsWith<OutOfMemoryError> {
+            throwingWriteAgent(AtomicInteger(), throwErrors = false) { OutOfMemoryError("test heap") }.stream("pay")
+                .collect { if (it is AgentEvent.ToolFinished) finished += it }
+        }
+        assertEquals(ToolCallOutcome.Unknown, finished.single().outcome)
     }
 
     private fun throwingWriteAgent(landed: AtomicInteger, throwErrors: Boolean, error: () -> Throwable) = createAgent {
