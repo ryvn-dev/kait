@@ -206,7 +206,7 @@ abstract class RunRecordsRuntimeContract {
             listOf("Proposed GateAllowed Authorized", "Authorized HandlerCalled Executing", "Executing EndedCompleted Confirmed"),
             moves(record),
         )
-        assertEquals(listOf("run.returned", "run.finished"), kinds(record).takeLast(2))
+        assertEquals(listOf("model.completed", "run.finished"), kinds(record).takeLast(2))
     }
 
     @Test

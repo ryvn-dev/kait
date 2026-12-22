@@ -117,7 +117,10 @@ internal class RunRecorder(
         }
     }
 
-    /** Records how one run of a scope or turn ended at run [version]: returned, or failed or cancelled with [failure]. */
+    /**
+     * Records how one run of a scope or turn ended at run [version]: returned, or failed or cancelled with [failure]. A
+     * turn that completed is not recorded here: the save that finishes it records that.
+     */
     suspend fun exit(version: Long, failure: Throwable?) {
         when (failure) {
             null -> appendQuietly(null, "run.returned", listOf("version" to version))

@@ -698,9 +698,8 @@ internal class RunLoop<C>(
         // reconciled keeps them, and so does one whose child run is still open, whose store failed or
         // which has a write without a known outcome.
         val ended = failure ?: commitFailure ?: afterFailure ?: blanked
-        session?.durable?.let { durable ->
-            durable.recorder?.exit(durable.version, timedOut ?: ended)
-        }
+        // A turn that completed is recorded by the save that finishes it, so its record never says done before that.
+        if (ended != null) session?.durable?.let { it.recorder?.exit(it.version, timedOut ?: ended) }
         val open = session != null &&
             (session.unsettled || ended != null && (keepsTurn(ended) || storeFailures.caused(ended) || session.childOpen))
         if (session != null && !open) {
@@ -717,7 +716,12 @@ internal class RunLoop<C>(
                 if (saved) withContext(NonCancellable) { session.finish(receipt) } else session.finish(receipt)
             } catch (e: Throwable) {
                 if (isFatal(e)) throw e
-                if (ended != null) ended.addSuppressed(e) else afterFailure = e
+                if (ended != null) {
+                    ended.addSuppressed(e)
+                } else {
+                    afterFailure = e
+                    session.durable.let { it.recorder?.exit(it.version, e) }
+                }
             }
         }
 
