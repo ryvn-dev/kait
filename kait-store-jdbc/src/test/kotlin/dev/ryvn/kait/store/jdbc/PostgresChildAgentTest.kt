@@ -25,7 +25,7 @@ class PostgresChildAgentTest : JdbcChildAgentTest() {
         if (databaseUrl.isNullOrBlank()) return
         newDataSource().connection.use { connection ->
             connection.createStatement().use { statement ->
-                listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases").forEach { statement.execute("DROP TABLE IF EXISTS $tablePrefix$it") }
+                listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases", "conversations", "conversations_hwm", "conversations_schema").forEach { statement.execute("DROP TABLE IF EXISTS $tablePrefix$it") }
             }
         }
     }

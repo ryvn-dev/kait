@@ -5,12 +5,15 @@ package dev.ryvn.kait.store.jdbc
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ConversationStore
+import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -19,14 +22,19 @@ import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.Usage
+import dev.ryvn.kait.VersionedConversation
+import dev.ryvn.kait.core.ConversationStoreCheckpointer
 import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.pendingApprovals
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -40,10 +48,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
@@ -71,7 +75,6 @@ abstract class JdbcChildAgentTest {
 
     protected open fun disposeStorage() {}
 
-    private val clock = ChildClock(Instant.parse("2026-01-05T10:00:00Z"))
     private val reserved = CopyOnWriteArrayList<String>()
     private val entered = AtomicInteger()
     private val parentRequests = AtomicInteger()
@@ -83,7 +86,7 @@ abstract class JdbcChildAgentTest {
     private var onReserve: suspend () -> Unit = {}
 
     @Volatile
-    private var onDelegate: suspend () -> Unit = {}
+    private var onChildModel: suspend () -> Unit = {}
 
     @BeforeEach
     fun createTables(): Unit = runBlocking {
@@ -96,7 +99,7 @@ abstract class JdbcChildAgentTest {
         disposeStorage()
     }
 
-    private fun process(): JdbcExecutionStore = JdbcExecutionStore(newDataSource(), dialect, tablePrefix, clock)
+    private fun process(): JdbcExecutionStore = JdbcExecutionStore(newDataSource(), dialect, tablePrefix)
 
     private fun parentModel(): ChatModel = FakeModel { request ->
         parentRequests.incrementAndGet()
@@ -113,6 +116,7 @@ abstract class JdbcChildAgentTest {
 
     private fun childModel(): ChatModel = FakeModel { request ->
         childRequests.incrementAndGet()
+        onChildModel()
         val output = request.messages.filterIsInstance<Message.ToolOutput>().lastOrNull()
         if (output == null) {
             ModelResponse(
@@ -125,7 +129,7 @@ abstract class JdbcChildAgentTest {
     }
 
     /** The parent and its child agent over one [store], as one process builds them. */
-    private fun parent(store: RunLeases, approval: Boolean = false): Agent<String> {
+    private fun parent(store: RunLeases, approval: Boolean = false, history: ConversationStore? = null): Agent<String> {
         val child = createAgent<String> {
             model = childModel()
             executionStore = store
@@ -165,10 +169,8 @@ abstract class JdbcChildAgentTest {
             model = parentModel()
             executionStore = store
             maxRetries = 0
-            childAgent("stock", child, "Reserves items in stock") { _, _ ->
-                onDelegate()
-                ToolDecision.Allow
-            }
+            if (history != null) checkpointer = ConversationStoreCheckpointer(history)
+            childAgent("stock", child, "Reserves items in stock") { _, _ -> ToolDecision.Allow }
         }
     }
 
@@ -220,24 +222,27 @@ abstract class JdbcChildAgentTest {
             val completed = ended as? Turn.Completed ?: continue
             assertEquals(answer.result.text, completed.result.text, "cut $cut")
             assertEquals(answer.result.usage.inputTokens, completed.result.usage.inputTokens, "cut $cut charged the child again")
-            assertEquals(answer.result.providerAttempts, completed.result.providerAttempts, "cut $cut")
+            // An attempt is counted before it is sent, so a cut between the two counts one that was never sent.
+            val attempts = answer.result.providerAttempts
+            assertTrue(completed.result.providerAttempts in attempts..attempts + 1, "cut $cut: ${completed.result.providerAttempts} attempts")
         }
     }
 
     @Test
     fun `a parent whose lease ran out cannot settle its child, though the child's lease is live`(): Unit = runBlocking {
-        // The root's lease runs out while the child, leased later, still holds its own.
-        onDelegate = { clock.now = clock.now.plusSeconds(20) }
-        onReserve = { clock.now = clock.now.plusSeconds(11) }
+        // The root's lease runs out by the database's time while the child still holds its own.
+        onReserve = {
+            newDataSource().connection.use { connection ->
+                connection.createStatement().use { it.executeUpdate("UPDATE ${tablePrefix}run_leases SET until_ms = 0 WHERE run_id = 'r1'") }
+            }
+        }
 
         val stale = assertFailsWith<ExecutionConflictException> { parent(process()).start("Reserve", context = "alice", runId = "r1", owner = owner) }
 
         assertEquals(ExecutionConflictReason.StaleVersion, stale.reason)
         assertEquals(listOf("lamp"), reserved)
         assertNotEquals(RunStatus.Finished, process().loadRun(child)!!.run.status, "a stale parent settled its child")
-        onDelegate = {}
         onReserve = {}
-        clock.now = clock.now.plusSeconds(60)
         val turn = assertIs<Turn.Completed>(parent(process()).resume("r1", "alice", owner))
         assertEquals("parent got: reserved the lamp", turn.result.text)
         assertEquals(listOf("lamp"), reserved)
@@ -264,18 +269,112 @@ abstract class JdbcChildAgentTest {
         assertEquals(listOf("lamp"), reserved)
         assertEquals(ExecutionConflictReason.RunFinished, contrary.reason)
     }
+
+    @Test
+    fun `a child whose credentials were refused after its write goes on in another process and writes once`(): Unit = runBlocking {
+        for (status in listOf(401, 403)) {
+            val runId = "refused-$status"
+            reserved.clear()
+            childRequests.set(0)
+            onChildModel = { if (reserved.isNotEmpty()) throw ProviderException(status, "credentials refused") }
+            val refused = assertFailsWith<ProviderException> { parent(process()).start("Reserve", context = "alice", runId = runId, owner = owner) }
+            assertEquals(status, refused.statusCode)
+            assertEquals(2, childRequests.get(), "a refused request was sent again without new credentials")
+
+            onChildModel = {}
+            val turn = assertIs<Turn.Completed>(parent(process()).resume(runId, "alice", owner))
+
+            assertEquals("parent got: reserved the lamp", turn.result.text)
+            assertEquals(listOf("lamp"), reserved)
+            assertEquals(5, turn.result.providerAttempts, "the refused attempt stays counted")
+        }
+    }
+
+    @Test
+    fun `a delegation cancelled at the child's model or in its write is taken over by another process without a second write`(): Unit =
+        runBlocking {
+            for (where in listOf("model", "write")) {
+                val runId = "cancelled-$where"
+                reserved.clear()
+                entered.set(0)
+                val reached = CompletableDeferred<Unit>()
+                val stop: suspend () -> Unit = {
+                    reached.complete(Unit)
+                    awaitCancellation()
+                }
+                if (where == "model") onChildModel = stop else onReserve = stop
+                val running = launch { parent(process()).start("Reserve", context = "alice", runId = runId, owner = owner) }
+                reached.await()
+                running.cancelAndJoin()
+                onChildModel = {}
+                onReserve = {}
+
+                if (where == "model") {
+                    assertIs<Turn.Completed>(parent(process()).resume(runId, "alice", owner))
+                    assertEquals(listOf("lamp"), reserved)
+                } else {
+                    repeat(2) { assertFailsWith<ExecutionConflictException> { parent(process()).resume(runId, "alice", owner) } }
+                    assertEquals(emptyList(), reserved)
+                    assertEquals(RunStatus.Running, process().loadRun(runId)!!.run.status)
+                }
+                assertEquals(1, entered.get(), where)
+            }
+        }
+
+    @Test
+    fun `a child's receipt read by two processes is charged once and gives no attempt back`(): Unit = runBlocking {
+        val failing = RootSavesFail(process(), "r1")
+        // The root's saves fail from the child's last answer on: its receipt is written and the root never settles.
+        onChildModel = { if (reserved.isNotEmpty()) failing.down = true }
+        assertFailsWith<IllegalStateException> { parent(failing).start("Reserve", context = "alice", runId = "r1", owner = owner) }
+        assertEquals(RunStatus.Finished, process().loadRun(child)!!.run.status)
+        assertFailsWith<IllegalStateException> { parent(RootSavesFail(process(), "r1").also { it.down = true }).resume("r1", "alice", owner) }
+
+        val turn = assertIs<Turn.Completed>(parent(process()).resume("r1", "alice", owner))
+
+        assertEquals("parent got: reserved the lamp", turn.result.text)
+        assertEquals(30, turn.result.usage.inputTokens)
+        assertEquals(6, turn.result.usage.outputTokens)
+        assertEquals(4, turn.result.providerAttempts)
+        assertEquals(2, childRequests.get())
+        assertEquals(listOf("lamp"), reserved)
+    }
+
+    @Test
+    fun `a turn stopped around its history save adds one answer to the conversation or reports the conflict`(): Unit = runBlocking {
+        for (landed in listOf(false, true)) {
+            val runId = "history-$landed"
+            val conversation = "thread-$landed"
+            reserved.clear()
+            parentRequests.set(0)
+            val history = JdbcConversationStore(newDataSource(), dialect, "${tablePrefix}conversations").also { it.createSchema() }
+            val cut = CutConversations(history, landed)
+            val first = launch(start = CoroutineStart.LAZY) {
+                parent(process(), history = cut).start("Reserve", context = "alice", runId = runId, conversationId = conversation, owner = owner)
+            }
+            cut.job = first
+            first.start()
+            first.join()
+            assertTrue(first.isCancelled, "the turn ran to its end")
+
+            if (landed) {
+                val moved = assertFailsWith<ConversationVersionConflictException> { parent(process(), history = history).resume(runId, "alice", owner) }
+                assertEquals("KAIT-E124", moved.code)
+            } else {
+                assertIs<Turn.Completed>(parent(process(), history = history).resume(runId, "alice", owner))
+            }
+
+            val saved = history.load(conversation)
+            assertEquals(1L, saved.version)
+            assertEquals(1, saved.messages.count { it is Message.Assistant && it.text == "parent got: reserved the lamp" })
+            assertEquals(2, parentRequests.get(), "the parent's model was asked again")
+            assertEquals(listOf("lamp"), reserved)
+        }
+    }
 }
 
 @Serializable
 private data class ChildReserve(val item: String)
-
-private class ChildClock(@Volatile var now: Instant) : Clock() {
-    override fun getZone(): ZoneId = ZoneOffset.UTC
-
-    override fun withZone(zone: ZoneId?): Clock = this
-
-    override fun instant(): Instant = now
-}
 
 /** The id of the child run of call 0 of step 0 of [parentId], as the runtime derives it. */
 private fun childId(parentId: String): String {
@@ -289,6 +388,32 @@ private fun childId(parentId: String): String {
         bytes.write(utf8)
     }
     return "kait:child:v1:" + MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()).joinToString("") { "%02x".format(it) }
+}
+
+/** [store] whose saves of run [runId] fail while [down], as for a process that lost its database. */
+private class RootSavesFail(private val store: JdbcExecutionStore, private val runId: String) : RunLeases by store {
+    @Volatile
+    var down: Boolean = false
+
+    override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
+        if (down && runId == this.runId) throw IllegalStateException("store down")
+        return store.saveRun(runId, status, state, expectedVersion)
+    }
+}
+
+/** [history] whose first save cancels [job], after the save landed when [landed] and before it otherwise. */
+private class CutConversations(private val history: JdbcConversationStore, private val landed: Boolean) : ConversationStore {
+    @Volatile
+    var job: Job? = null
+
+    override suspend fun load(conversationId: String): VersionedConversation = history.load(conversationId)
+
+    override suspend fun save(conversationId: String, messages: List<Message>, expectedVersion: Long): Long {
+        if (landed) history.save(conversationId, messages, expectedVersion)
+        job?.cancel()
+        currentCoroutineContext().ensureActive()
+        error("not reached")
+    }
 }
 
 /** [store] with a cut: once its [cutAt]th write committed, [job] is cancelled there, as a process that stops. */
