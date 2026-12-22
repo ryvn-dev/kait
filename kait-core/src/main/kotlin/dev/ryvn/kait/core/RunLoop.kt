@@ -254,8 +254,10 @@ internal class RunLoop<C>(
             visible: Set<String>?,
             results: Map<Int, ToolResult>,
             bindings: Map<Int, ApprovalBinding>,
-        ): TurnCheckpoint.Tools =
-            TurnCheckpoint.Tools(progress(), calls, visible, results, calls.map { declarationOf(toolsByName[it.name]) }, bindings)
+            unasked: Set<Int>,
+        ): TurnCheckpoint.Tools = TurnCheckpoint.Tools(
+            progress(), calls, visible, results, calls.map { declarationOf(toolsByName[it.name]) }, bindings, unasked = unasked,
+        )
 
         /** [entered], the checkpoint of a step, when a write among its [results] has an unknown outcome; a child call never has. */
         fun unsettledIn(entered: TurnCheckpoint.Tools, results: List<ToolResult>?): TurnCheckpoint.Tools? = entered.takeIf {
@@ -329,7 +331,8 @@ internal class RunLoop<C>(
                 val visible = resumed.visibleTools?.let { toolsByName.keys intersect it }
                 val toolResults = turnTools.execute(
                     session!!, resumed.calls, context, emit, visible, step, resumed.results, resumed.bindings, resumed.link,
-                ) { results, bindings -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results, bindings) }
+                    resumed.unasked,
+                ) { results, bindings -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results, bindings, resumed.unasked) }
                 if (toolResults == null) {
                     paused = true
                 } else {
@@ -564,10 +567,11 @@ internal class RunLoop<C>(
                     }
                 } else if (session != null) {
                     val visible = visibleTools.get()
-                    val entered = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap())
+                    val unasked = turnTools.unasked(session.durable.runId, toolCalls, context)
+                    val entered = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap(), unasked)
                     session.save(entered, RunStatus.Running)
-                    turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap(), null) { results, bindings ->
-                        toolsCheckpoint(toolCalls, visible, results, bindings)
+                    turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap(), null, unasked) { results, bindings ->
+                        toolsCheckpoint(toolCalls, visible, results, bindings, unasked)
                     }.also { results -> unsettled = unsettledIn(entered, results) }
                 } else {
                     // Nothing of a step runs when one of its calls needs a person and this run cannot pause for one.

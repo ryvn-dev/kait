@@ -170,7 +170,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   with `requireApproval` is never admitted there: `admit` returns
   `ToolAdmission.NeedsApproval`, which has no public way to run the
   tool; only an agent runtime admits it, through the protected
-  `Agent.admitApproved`, under an approval from its execution store. A write
+  `Agent.admitApproved`, under an approval from its execution store, or
+  through `Agent.admitUnasked`, for a call its `onlyWhen` needed no
+  person for. A write
   tool declared without `requireApproval` is still admitted at once,
   so code holding such a `Tool` can run a write that
   `callAfterApproval` would have held (`TurnApprovalTest`).

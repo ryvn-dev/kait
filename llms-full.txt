@@ -559,7 +559,13 @@ as the tool's input (else KAIT-E140, nothing recorded) and keep the
 call's principal, tenant and domain version; the approval keeps the
 model's arguments for audit, permits only the changed ones, and the
 call runs with them, keyed by them, its result prefixed by a note that
-the approver changed them. ExecutionStore.listApprovals(limit, after,
+the approver changed them. requireApproval(..., onlyWhen = { input,
+context -> Boolean }) asks a person only for the calls it is true for:
+a turn asks it once per call, after allow, and keeps the answer with
+the step, so a resume never asks it again; a call it is false for runs
+as an ordinary write of the turn, a condition that throws needs a
+person, and invoke, stream and callAfterApproval never read it.
+ExecutionStore.listApprovals(limit, after,
 runId, tenant, principal, expiresBefore) lists approvals of unfinished
 runs by expiry, in every state (pending past expiry reads Expired);
 store.finishExpiredTurns(grace, limit) (kait-core) finishes waiting

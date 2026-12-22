@@ -43,11 +43,12 @@ import kotlinx.serialization.json.put
 import java.util.UUID
 
 /**
- * What a turn keeps in its run's state between calls of start and resume, as format 3 of the run snapshot's opaque
+ * What a turn keeps in its run's state between calls of start and resume, as format 4 of the run snapshot's opaque
  * JSON: [Started] until its first model request, [Model] from each provider attempt on, [Tools] from the moment a
  * step's tool calls are known until the next request, with the step's calls and the results of the calls that already
- * have one, and [Committing] once its answer was accepted and its conversation is being saved. Format 2, which the
- * previous version wrote, is read as it was written: no lease, no child, no link, and only [Started] and [Tools].
+ * have one, and [Committing] once its answer was accepted and its conversation is being saved. Earlier formats are read
+ * as they were written: format 3 without the calls that needed no person, format 2 also without a lease, a child or a
+ * link, and only as [Started] and [Tools].
  */
 internal sealed interface TurnCheckpoint {
     class Started(
@@ -95,10 +96,16 @@ internal sealed interface TurnCheckpoint {
         val bindings: Map<Int, ApprovalBinding> = emptyMap(),
         /** The child run the step's only call delegates to, once the call reached it; null for any other step. */
         val link: ParentLink? = null,
+        /**
+         * The calls that run without a person because their tool's `onlyWhen` said so when the step's calls became known;
+         * it is never asked again for them. Any other call of a tool with an approval needs a person.
+         */
+        val unasked: Set<Int> = emptySet(),
     ) : Progressed {
-        fun withLink(link: ParentLink?): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link)
+        fun withLink(link: ParentLink?): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked)
 
-        fun withProgress(progress: TurnProgress): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link)
+        fun withProgress(progress: TurnProgress): Tools =
+            Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked)
     }
 
     /**
@@ -108,8 +115,11 @@ internal sealed interface TurnCheckpoint {
     class Rejection(val by: String, val message: String)
 
     companion object {
-        private const val FORMAT = 3
+        private const val FORMAT = 4
         private const val LEGACY_FORMAT = 2
+
+        /** The formats that name a turn's lease, child and link. */
+        private val linkedFormats = LEGACY_FORMAT + 1..FORMAT
         private val toolCallList = ListSerializer(ToolCall.serializer())
 
         fun encode(checkpoint: TurnCheckpoint, owner: TurnOwner?, lineage: TurnLineage = TurnLineage.PLAIN): JsonObject = buildJsonObject {
@@ -170,6 +180,7 @@ internal sealed interface TurnCheckpoint {
                         },
                     )
                     put("link", checkpoint.link?.let(::encodeLink) ?: JsonNull)
+                    put("unasked", buildJsonArray { checkpoint.unasked.sorted().forEach { add(JsonPrimitive(it)) } })
                 }
             }
         }
@@ -191,10 +202,10 @@ internal sealed interface TurnCheckpoint {
                         "your own code wrote with runScope.",
                 )
             }
-            val format = (fields["kaitTurn"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
-            if (format != FORMAT && format != LEGACY_FORMAT) {
+            val format = formatOf(fields)
+            if (format == null || format !in LEGACY_FORMAT..FORMAT) {
                 throw unreadable(
-                    runId, "it is in turn format ${fields["kaitTurn"]}, and this version reads formats $LEGACY_FORMAT and $FORMAT",
+                    runId, "it is in turn format ${fields["kaitTurn"]}, and this version reads formats $LEGACY_FORMAT to $FORMAT",
                 )
             }
             return try {
@@ -211,7 +222,7 @@ internal sealed interface TurnCheckpoint {
          */
         fun finishedChild(runId: String, state: JsonElement): Pair<ChildLink, ChildReceipt>? {
             val fields = state as? JsonObject ?: return null
-            if ((fields["kaitTurn"] as? JsonPrimitive)?.intOrNull != FORMAT || fields["child"].let { it == null || it is JsonNull }) return null
+            if (formatOf(fields) !in linkedFormats || fields["child"].let { it == null || it is JsonNull }) return null
             return try {
                 require((fields["phase"] as? JsonPrimitive)?.content == "finished") { "its phase is not finished" }
                 decodeChild(fields.getValue("child").jsonObject) to decodeReceipt(fields.getValue("receipt").jsonObject)
@@ -232,7 +243,8 @@ internal sealed interface TurnCheckpoint {
 
         /**
          * Decodes [fields] of [format], throwing on any field that is missing, of the wrong type or out of range. Format
-         * 2 has no link; format 3 must name one, or null.
+         * 2 has no link; a later one must name one, or null. Before format 4 every call of a tool with an approval needed
+         * a person.
          */
         private fun strictDecode(fields: JsonObject, format: Int): TurnCheckpoint {
             fun text(key: String): String? = when (val value = fields[key]) {
@@ -278,6 +290,14 @@ internal sealed interface TurnCheckpoint {
                             fields.getValue("link").takeUnless { it is JsonNull }?.jsonObject?.let(::decodeLink)?.also { link ->
                                 require(link.index in calls.indices) { "the link names call ${link.index}, which is not one of the step's" }
                             }
+                        },
+                        unasked = if (format < FORMAT) {
+                            emptySet()
+                        } else {
+                            fields.getValue("unasked").jsonArray.map { value ->
+                                value.jsonPrimitive.also { require(!it.isString) { "unasked is not a list of calls" } }.int
+                                    .also { require(it in calls.indices) { "unasked names call $it, which is not one of the step's" } }
+                            }.toSet()
                         },
                     )
                 }
@@ -412,16 +432,18 @@ internal sealed interface TurnCheckpoint {
         /** True when [state] is a turn's, of any format. */
         fun isTurn(state: JsonObject): Boolean = "kaitTurn" in state
 
-        /** True when [state] is a turn's state in format 3 that runs only under a run lease; read leniently. */
+        private fun formatOf(state: JsonElement): Int? =
+            ((state as? JsonObject)?.get("kaitTurn") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+
+        /** True when [state] is a turn's state in a format that names a lease and runs only under one; read leniently. */
         fun isLeased(state: JsonElement): Boolean {
             val fields = state as? JsonObject ?: return false
-            return (fields["kaitTurn"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull == FORMAT &&
+            return formatOf(fields) in linkedFormats &&
                 (fields["leased"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
         }
 
-        /** True when [state] is a turn's state in format 2, which the previous version wrote. */
-        fun isLegacy(state: JsonElement): Boolean =
-            ((state as? JsonObject)?.get("kaitTurn") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull == LEGACY_FORMAT
+        /** True when [state] is a turn's state in format 2, from before turns had child runs. */
+        fun isLegacy(state: JsonElement): Boolean = formatOf(state) == LEGACY_FORMAT
 
         /** The run that delegated to the child run [state] is of; null when it is no child run's; read leniently. */
         fun parentOf(state: JsonElement): String? = textAt(state, "child", "parentId")

@@ -220,13 +220,17 @@ public class Tool internal constructor(
     }
 }
 
-/** The principal, tenant and domain version a tool's approval binds one call to, derived from its input and context. */
-internal class ApprovalInputs(val principal: String, val tenant: String, val domainVersion: String)
+/**
+ * The principal, tenant and domain version a tool's approval binds one call to, derived from its input and context, and
+ * the tool's [onlyWhen] condition on that call, null when every call needs a person.
+ */
+internal class ApprovalInputs(val principal: String, val tenant: String, val domainVersion: String, val onlyWhen: (() -> Boolean)?)
 
 /**
  * Experimental: how a write tool's calls are approved by a person, declared with `requireApproval(...)` and passed to
- * `writeTool(..., approval = ...)`. Every call of such a tool runs only after an approval of exactly that call: the
- * same run, tool call, tool, arguments, principal, tenant and domain version. Only Kait creates it.
+ * `writeTool(..., approval = ...)`. A call of such a tool runs only after an approval of exactly that call: the
+ * same run, tool call, tool, arguments, principal, tenant and domain version; with `onlyWhen`, a turn asks only for the
+ * calls the condition is true for. Only Kait creates it.
  */
 @ExperimentalKaitApi
 public class ToolApproval<Input, C> internal constructor(
@@ -247,23 +251,28 @@ public class ToolApproval<Input, C> internal constructor(
      * arguments)`); false, the default, when only the call as requested can be approved.
      */
     public val editable: Boolean,
+    internal val onlyWhen: ((Input, C) -> Boolean)?,
 ) {
+    /** True when `onlyWhen` decides which calls of a turn need a person; false when every call does. */
+    public val conditional: Boolean get() = onlyWhen != null
+
     /** True when the tool's approver rule accepts [decidedBy] as the one who decides [approval]. */
     public suspend fun accepts(approval: ApprovalRecord, decidedBy: String): Boolean = approvers(approval, decidedBy)
 
     /** Returns a copy with [expiresIn] replaced; it must be positive and finite (KAIT-E216 otherwise). */
     public fun withExpiresIn(expiresIn: Duration): ToolApproval<Input, C> =
-        ToolApproval(positiveExpiry(expiresIn), lease, principalOf, tenantOf, domainVersionOf, approvers, editable)
+        ToolApproval(positiveExpiry(expiresIn), lease, principalOf, tenantOf, domainVersionOf, approvers, editable, onlyWhen)
 
     /** Returns a copy with [lease] replaced; it must be positive and finite, or null (KAIT-E216 otherwise). */
     public fun withLease(lease: Duration?): ToolApproval<Input, C> =
-        ToolApproval(expiresIn, positiveLease(lease), principalOf, tenantOf, domainVersionOf, approvers, editable)
+        ToolApproval(expiresIn, positiveLease(lease), principalOf, tenantOf, domainVersionOf, approvers, editable, onlyWhen)
 
     /** Returns a copy with [editable] replaced. */
     public fun withEditable(editable: Boolean): ToolApproval<Input, C> =
-        ToolApproval(expiresIn, lease, principalOf, tenantOf, domainVersionOf, approvers, editable)
+        ToolApproval(expiresIn, lease, principalOf, tenantOf, domainVersionOf, approvers, editable, onlyWhen)
 
-    override fun toString(): String = "ToolApproval(expiresIn=$expiresIn, lease=$lease, editable=$editable)"
+    override fun toString(): String =
+        "ToolApproval(expiresIn=$expiresIn, lease=$lease, editable=$editable, conditional=$conditional)"
 }
 
 internal fun positiveExpiry(expiresIn: Duration): Duration = expiresIn.also {
@@ -376,8 +385,21 @@ public sealed interface ToolAdmission {
                 else -> null
             }
             if (refusal != null) return Denied(ToolDeniedException(tool.name, refusal))
-            return Admitted(arguments, declaredIdempotencyKey) { key -> tool.execute(arguments, context, key) }
+            return admitted()
         }
+
+        /** What the tool's `onlyWhen` says of this call, true without one; throws what the condition throws. */
+        internal fun needsPerson(): Boolean = inputs.onlyWhen?.invoke() ?: true
+
+        /** [Admitted] without an approval, for a call `onlyWhen` needed no person for; [Denied] when the tool declares none. */
+        internal fun admitUnasked(): ToolAdmission = if (inputs.onlyWhen != null) {
+            admitted()
+        } else {
+            Denied(ToolDeniedException(tool.name, "every call of tool '${tool.name}' needs a person's approval"))
+        }
+
+        private fun admitted(): Admitted =
+            Admitted(arguments, declaredIdempotencyKey) { key -> tool.execute(arguments, context, key) }
     }
 }
 
@@ -795,7 +817,7 @@ public class ToolsBuilder<C> public constructor() {
         expiresIn: Duration,
         lease: Duration? = null,
     ): ToolApproval<Input, C> =
-        ToolApproval(positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers, editable = false)
+        requireApproval(principal, tenant, domainVersion, approvers, expiresIn, lease, editable = false)
 
     /**
      * Experimental: [requireApproval] where, with [editable], an approver may approve a call with other arguments than
@@ -814,7 +836,29 @@ public class ToolsBuilder<C> public constructor() {
         lease: Duration? = null,
         editable: Boolean,
     ): ToolApproval<Input, C> =
-        ToolApproval(positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers, editable)
+        ToolApproval(positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers, editable, null)
+
+    /**
+     * Experimental: [requireApproval] that asks a person only for the calls [onlyWhen] is true for, such as a refund over
+     * a limit. A turn asks it once per call, after the tool's `allow` let the call through and before the turn pauses,
+     * and keeps the answer with the step: a resume, in this process or another, never asks it again for that call. A
+     * call it is false for runs without an approval, as any other write of the turn. One that throws needs a person.
+     * Everywhere else the condition is not read and every call needs a person: `invoke` and `stream` refuse the tool
+     * (KAIT-E135), and `callAfterApproval` always asks.
+     */
+    @ExperimentalKaitApi
+    public fun <Input> requireApproval(
+        principal: (Input, C) -> String,
+        tenant: (Input, C) -> String,
+        domainVersion: (Input, C) -> String,
+        approvers: suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean,
+        expiresIn: Duration,
+        lease: Duration? = null,
+        editable: Boolean = false,
+        onlyWhen: (Input, C) -> Boolean,
+    ): ToolApproval<Input, C> = ToolApproval(
+        positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers, editable, onlyWhen,
+    )
 
     /** Not for direct use: code compiled before [readTool] took a `timeout` calls it, so it stays in the binary interface. */
     @PublishedApi
@@ -1061,6 +1105,7 @@ public class ToolsBuilder<C> public constructor() {
                             declared.principalOf(input, typed),
                             declared.tenantOf(input, typed),
                             declared.domainVersionOf(input, typed),
+                            declared.onlyWhen?.let { ask -> { ask(input, typed) } },
                         )
                     }
                 },

@@ -414,6 +414,10 @@ refuse such a step with `KAIT-E135` before any of its tools runs. Kait
 authenticates no one: the owner and a decision's `by` must come from
 your authenticated session.
 
+To ask only for some calls, such as those over a limit, add
+`onlyWhen = { input, context -> ... }` to `requireApproval`; see
+[asking only for some calls](../approval-in-the-loop.md#asking-only-for-some-calls).
+
 The full declaration, what pauses, what is stored and what is enforced
 where: [approval in the loop](../approval-in-the-loop.md). Each
 guarantee with the tests behind it: [Guarantees](../guarantees.md).

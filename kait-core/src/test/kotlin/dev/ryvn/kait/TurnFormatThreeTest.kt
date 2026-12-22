@@ -16,7 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
-/** Turn state format 3: what a new turn writes, how a format 2 turn of the previous version still reads, and child ids. */
+/** What turn state names since format 3: what a new turn writes, how a format 2 turn still reads, and child ids. */
 class TurnFormatThreeTest {
     private val clock = TestClock(at("10:00"))
     private val store = InMemoryExecutionStore(clock = clock)
@@ -34,20 +34,21 @@ class TurnFormatThreeTest {
         store.saveRun("r1", stored.status, JsonObject(stored.state.jsonObject.toMutableMap().also(change)), stored.version)
     }
 
-    /** The paused state as the previous version wrote it: format 2, without the fields format 3 added. */
+    /** The paused state as an earlier version wrote it: format 2, without the fields formats 3 and 4 added. */
     private suspend fun asFormatTwo() = rewrite {
         it["kaitTurn"] = JsonPrimitive(2)
         it.remove("leased")
         it.remove("child")
         it.remove("link")
+        it.remove("unasked")
     }
 
     @Test
-    fun `a new turn writes format 3, unleased, with no child and no link`() = runBlocking {
+    fun `a new turn writes format 4, unleased, with no child and no link`() = runBlocking {
         paused(TurnScript(calls(book("c1"))))
 
         val written = state()
-        assertEquals(JsonPrimitive(3), written["kaitTurn"])
+        assertEquals(JsonPrimitive(4), written["kaitTurn"])
         assertEquals(JsonPrimitive(false), written["leased"])
         assertEquals(JsonNull, written["child"])
         assertEquals(JsonNull, written["link"])
@@ -89,7 +90,7 @@ class TurnFormatThreeTest {
     }
 
     @Test
-    fun `damaged format 3 state is one coded error, whatever is wrong with it`() = runBlocking {
+    fun `damaged state is one coded error, whatever is wrong with it`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
         paused(script)
         val good = state()
@@ -126,7 +127,7 @@ class TurnFormatThreeTest {
                     put("depth", 1)
                 }
             },
-            "a format 4" to { it["kaitTurn"] = JsonPrimitive(4) },
+            "a format 5" to { it["kaitTurn"] = JsonPrimitive(5) },
             "a format in text" to { it["kaitTurn"] = JsonPrimitive("3") },
         )
         for ((what, change) in damages) {

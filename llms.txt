@@ -224,7 +224,9 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   it throws `ToolDeniedException` (KAIT-E114). To pause for a person, use
   the experimental `writeTool(..., approval = requireApproval(...))` with
   `agent.start`/`resume` (`invoke` and `stream` refuse such a step with
-  KAIT-E135), or callAfterApproval in a run scope. A started write runs
+  KAIT-E135), or callAfterApproval in a run scope;
+  `requireApproval(..., onlyWhen = { input, context -> Boolean })` asks a
+  person only for some calls. A started write runs
   only until its lease ends: then its handler is cancelled and its
   outcome is unknown whatever the handler then returns or throws, which
   for a tool whose remote side keeps acting means it may still land.

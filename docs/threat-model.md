@@ -37,6 +37,7 @@ on and what it leaves out.
 
 - [An unauthorised write never reaches its handler](guarantees.md#an-unauthorised-write-never-reaches-its-handler)
 - [A tool that needs a person never runs from invoke or stream](guarantees.md#a-tool-that-needs-a-person-never-runs-from-invoke-or-stream)
+- [Whether a call needs a person is asked once and kept](guarantees.md#whether-a-call-needs-a-person-is-asked-once-and-kept)
 - [An approval authorises one operation once, for exact arguments](guarantees.md#an-approval-authorises-one-operation-once-for-exact-arguments)
 - [An approval with changed arguments permits only those arguments](guarantees.md#an-approval-with-changed-arguments-permits-only-those-arguments)
 - [The expiry sweep finishes only turns that can run no write](guarantees.md#the-expiry-sweep-finishes-only-turns-that-can-run-no-write)

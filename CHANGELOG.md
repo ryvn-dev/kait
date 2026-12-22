@@ -57,6 +57,22 @@ behaviour.
   import with `KaitConfigurationException` (KAIT-E229), whose message
   never quotes the server's text. A pin allows no call: an imported
   write still asks `allow`, which denies by default.
+- `requireApproval(..., onlyWhen = { input, context -> Boolean })`: a
+  person is asked only for the calls the condition is true for, such as
+  a refund over a limit; the others run as ordinary writes of the turn.
+  A turn asks it once per call, after `allow` and before it pauses, and
+  keeps the answer with the step, so a resume in any process follows it
+  even when the condition would answer otherwise by then. A condition
+  that throws needs a person. `invoke`, `stream` and
+  `callAfterApproval` do not read it: the first two still refuse the
+  tool (KAIT-E135), the third always asks. An agent that resumes the
+  turn without a condition on the tool is refused with KAIT-E221. New
+  `ToolApproval.conditional`; new protected `Agent.needsPerson` and
+  `Agent.admitUnasked` for runtimes.
+- Turn format 4 of the run state, for the kept answers. Formats 2 and 3
+  are still read, with a person needed for every call of a tool with an
+  approval; a build that knows only an earlier format refuses format 4
+  with KAIT-E138.
 - `childAgent(name, agent, description, allow)` in `createAgent { }`: the
   model hands a task to another agent as one tool call of a turn. The
   child is a run of its own in the same execution store, under its own

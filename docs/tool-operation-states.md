@@ -82,7 +82,9 @@ throws; the step stays started, an unknown outcome for every later
 call.
 
 In the agent loop, a call to a tool declared with `requireApproval`
-takes the same path in a turn of `start`, `resume` or `streamTurn`: it
+takes the same path in a turn of `start`, `resume` or `streamTurn`
+(one its `onlyWhen` needed no person for takes the path of a write
+without an approval): it
 is AwaitingApproval once the gate let it through, and stays there while
 the turn is paused; on resume it is Authorized and starts once, ends
 Rejected when the approval was denied, with the rejection's message as

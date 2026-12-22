@@ -39,8 +39,11 @@ internal sealed interface ToolDispatch {
     /** Through the approval runtime, which [beforeRun] asks once the gate let the call through. */
     class Approval(val beforeRun: suspend (ToolCallRequest) -> ApprovalStep) : ToolDispatch
 
-    /** As a turn's recorded write, whose start [onHandler] records under a lease when the handler is entered. */
-    class Recorded(val onHandler: suspend (ToolCallRequest) -> LeaseDeadline) : ToolDispatch
+    /**
+     * As a turn's recorded write, whose start [onHandler] records under a lease when the handler is entered. With
+     * [unasked], the turn keeps that its tool's `onlyWhen` needed no person for the call, so it runs without an approval.
+     */
+    class Recorded(val unasked: Boolean, val onHandler: suspend (ToolCallRequest) -> LeaseDeadline) : ToolDispatch
 
     /**
      * To a child agent, which [delegate] runs or reads back as a child run in place of the tool's handler, once and
@@ -83,6 +86,8 @@ internal class ToolInvocation<C> private constructor(
     val beforeRun: (suspend (ToolCallRequest) -> ApprovalStep)? get() = (dispatch as? ToolDispatch.Approval)?.beforeRun
 
     val onHandler: (suspend (ToolCallRequest) -> LeaseDeadline)? get() = (dispatch as? ToolDispatch.Recorded)?.onHandler
+
+    val unasked: Boolean get() = (dispatch as? ToolDispatch.Recorded)?.unasked == true
 
     companion object {
         fun <C> loop(

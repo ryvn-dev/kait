@@ -107,6 +107,47 @@ and a lease always ends. `start`, `resume`, `streamTurn` and
 `streamResume` of an agent without an execution store throw
 KAIT-E220.
 
+### Asking only for some calls
+
+Pass `onlyWhen` to ask a person only for the calls it is true for:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/OnlyWhen.kt#only-when -->
+```kotlin
+approval = requireApproval(
+    principal = { _, staff -> staff.user },
+    tenant = { _, _ -> "acme" },
+    domainVersion = { _, _ -> "rate-card@7" },
+    approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+    expiresIn = 30.minutes,
+    onlyWhen = { booking, _ -> booking.nights > 3 },
+),
+```
+
+- A turn asks the condition once for each call, when the model's calls
+  become known: after the tool's `allow` let the call through, before
+  any tool of the step runs and before the turn pauses. The answer is
+  kept with the step. A resume, in this process or another, follows
+  the kept answer and never asks the condition again for that call,
+  even when it would answer otherwise by then.
+- A call it is false for runs as a write of the turn that needs no
+  person: `allow` and `restrictTools` still decide where it runs, its
+  start is recorded, and it waits with the step's other writes while
+  one of them waits for a person. A step none of whose calls needs a
+  person runs in call order and does not pause.
+- A condition that throws needs a person, and is logged as a warning. A
+  call `allow` denies is never asked about.
+- The condition is read by `start`, `resume` and their streaming forms
+  only. `invoke`, `stream`, a run scope's tool port and
+  `ManagedTool.call` refuse the tool whatever it says (KAIT-E135), and
+  `callAfterApproval` always asks.
+- An agent that resumes the turn must still declare a condition for a
+  tool one of whose calls needed no person, or the resume is refused
+  with KAIT-E221; what the condition says there does not matter.
+
+Decide from the call's arguments and the run context. A limit over
+several calls, such as a daily total, needs a check in `allow` or in
+the tool: two calls under the limit are each asked about alone.
+
 ## Who a turn belongs to
 
 `start` and `streamTurn` of an agent with such a tool need
@@ -143,7 +184,9 @@ its calls:
   the history in call order.
 
 A step that calls no tool that needs a person runs its calls in call
-order, as `invoke` does but one at a time.
+order, as `invoke` does but one at a time. Below, a call that needs a person
+is one of a tool with an approval, except where its
+[`onlyWhen`](#asking-only-for-some-calls) said no.
 
 The binding of every call of the step that needs a person is derived
 at that point and kept with the paused turn. `resume` derives each
@@ -437,7 +480,7 @@ requester and an approver.
 The turn's run is kept in the agent's execution store under the run
 id: `start` creates it (a run id used before fails with
 `ExecutionConflictException`), and the run's opaque state holds the
-turn's checkpoint, format 3, with the turn's owner:
+turn's checkpoint, format 4, with the turn's owner:
 
 - until the first model request, the message and conversation id;
 - before each provider attempt, the request's messages as they are
@@ -445,8 +488,9 @@ turn's checkpoint, format 3, with the turn's owner:
 - from the moment a step's tool calls are known, the history up to
   that step (including a rejected answer and its `reask` feedback, which
   stay out of saved history), the step's calls, the results of the
-  calls that already have one (the reads, the denied calls), the step
-  number, usage, provider attempts, the count of each
+  calls that already have one (the reads, the denied calls), which calls
+  an [`onlyWhen`](#asking-only-for-some-calls) needed no person for, the
+  step number, usage, provider attempts, the count of each
   `modelCallLimitMiddleware` and `toolCallLimitMiddleware` (by its
   position in the agent's middleware) and the conversation version it
   was loaded at. A resumed turn counts on from them, so the step limit,
@@ -466,9 +510,11 @@ model request a resume sends the same messages again without another
 `beforeAgent` or `beforeModel`. While a write of the step before has an
 unknown outcome, the turn stays at that step instead: a resume fails with
 KAIT-E126 until the write is reconciled, and then reads that outcome.
-Tools are not kept with the request: they are the resuming agent's own. State in format 2, which earlier
-builds wrote, is still read, and its next save is in format 3; a build
-that knows only format 2 refuses format 3 with KAIT-E138.
+Tools are not kept with the request: they are the resuming agent's own.
+State in format 2 or 3, which earlier builds wrote, is still read, with
+every call of a tool with an approval needing a person, and its next
+save is in format 4; a build that knows only an earlier format refuses
+format 4 with KAIT-E138.
 
 A turn with a conversation that stopped while it saved it does not ask
 the model again. If the conversation is still at the version the turn
@@ -571,11 +617,12 @@ call's decisions is recorded. None of them runs anything.
 | A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after | where a call's step record is read; never retried automatically |
 | A handler runs only until its lease ends, on the store's time read when the call starts; then it is cancelled, and a handler still running at the lease end ends the call unknown whatever it returns or throws | the innermost tool handler, around the handler and its retries; not a thread that blocks without suspending, nor what the tool's remote side does after cancellation |
 | Of two resumers, at most one starts a call | the store's version check on the step start |
-| A resumed step runs only under the agent setup it paused under: a call whose tool is missing or declared otherwise (name, schema, write flag, whether it needs approval), or a decision for a tool not declared with `requireApproval`, is KAIT-E221 before any decision is recorded or tool runs; a call whose step has an approval record never runs as a plain write | `resume`, before it records decisions; again where a plain write of the turn starts; not a changed description, approver rule, lease, `allow` check, expiry or handler |
+| A resumed step runs only under the agent setup it paused under: a call whose tool is missing or declared otherwise (name, schema, write flag, whether it needs approval), a tool without `onlyWhen` whose earlier one needed no person for a call of the step, or a decision for a tool not declared with `requireApproval`, is KAIT-E221 before any decision is recorded or tool runs; a call whose step has an approval record never runs as a plain write | `resume`, before it records decisions; again where a plain write of the turn starts; not a changed description, approver rule, lease, `allow` check, expiry or handler |
 | A turn with a conversation resumes only under the kind of checkpointer it loaded its history with (KAIT-E221), and under compare-and-set only while the conversation is at the version it loaded (`ConversationVersionConflictException`, KAIT-E124) | `resume`, before it records decisions or any tool runs; the history is saved against the same version when the turn completes |
 | Every approval of a step is settled before its first write runs; a binding that changed while the turn waited refuses the step, and one that changed after an earlier write of the step refuses that call | `resume`, before it records decisions; again for each call before its write, against the bindings kept with the paused turn |
 | An approval with changed arguments permits only them: the tool must be declared editable and the arguments decode as its input before the decision is recorded (KAIT-E140), and where the call runs they keep the call's principal, tenant and domain version, or the call is refused | `decide` and `resume`, before any decision is recorded; `ApprovalRecord.permits` and `Agent.admitApproved` compare `approvedBinding`; where the call's approval is read |
-| A tool that needs a person runs only under an approval of exactly that call | `Tool.admit` returns `ToolAdmission.NeedsApproval`, which has no public way to run the tool. The runtime loads the approval of the call's run and step from its execution store, admits the call with it through the protected `Agent.admitApproved` where the handler is called (approved, the same binding, unexpired, a decider the rule accepts), then records the call's start in the store, checked again at the store's time and against the step's version, before the handler runs; a step started once is never started again |
+| Whether a call needs a person is asked once and kept: a call `onlyWhen` was false for runs without an approval, and no later answer changes that; a missing answer or a condition that throws needs a person | where the step's calls become known, in the same save as the calls and before any tool of the step runs; read back by every resume; `Agent.admitUnasked`, which refuses a tool without `onlyWhen` |
+| Every other call of a tool with an approval runs only under an approval of exactly that call | `Tool.admit` returns `ToolAdmission.NeedsApproval`, which has no public way to run the tool. The runtime loads the approval of the call's run and step from its execution store, admits the call with it through the protected `Agent.admitApproved` where the handler is called (approved, the same binding, unexpired, a decider the rule accepts), then records the call's start in the store, checked again at the store's time and against the step's version, before the handler runs; a step started once is never started again |
 
 Every call's state moves through the runtime's transition table
 ([tool call states](tool-operation-states.md)); a paused call is

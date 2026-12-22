@@ -1,6 +1,7 @@
 public abstract class dev/ryvn/kait/Agent {
 	public fun <init> ()V
 	protected final fun admitApproved (Ldev/ryvn/kait/ToolAdmission$NeedsApproval;Ldev/ryvn/kait/ApprovalRecord;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun admitUnasked (Ldev/ryvn/kait/ToolAdmission$NeedsApproval;)Ldev/ryvn/kait/ToolAdmission;
 	protected final fun awaitingApproval (Ljava/lang/String;Ljava/util/List;)Ldev/ryvn/kait/Turn$AwaitingApproval;
 	protected final fun completedTurn (Ldev/ryvn/kait/AgentResult;)Ldev/ryvn/kait/Turn$Completed;
 	protected abstract fun getCalls ()Ldev/ryvn/kait/AgentCalls;
@@ -8,6 +9,7 @@ public abstract class dev/ryvn/kait/Agent {
 	public abstract fun invoke (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun invokeStructuredValue (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun needsPerson (Ldev/ryvn/kait/ToolAdmission$NeedsApproval;)Z
 	protected final fun pendingApproval (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;)Ldev/ryvn/kait/PendingApproval;
 	public abstract fun stream (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun stream$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
@@ -1376,6 +1378,7 @@ public final class dev/ryvn/kait/ToolAdmission$NeedsApproval : dev/ryvn/kait/Too
 
 public final class dev/ryvn/kait/ToolApproval {
 	public final fun accepts (Ldev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getConditional ()Z
 	public final fun getEditable ()Z
 	public final fun getExpiresIn-UwyO8pc ()J
 	public final fun getLease-FghU774 ()Lkotlin/time/Duration;
@@ -1574,6 +1577,8 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public final fun registerRepeatWriteTool-D5qb1SI (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/time/Duration;Lkotlin/jvm/functions/Function4;)V
 	public final fun registerWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 	public final fun registerWriteTool-D5qb1SI (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/time/Duration;Lkotlin/jvm/functions/Function4;)V
+	public final fun requireApproval-NUO96S0 (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;ZLkotlin/jvm/functions/Function2;)Ldev/ryvn/kait/ToolApproval;
+	public static synthetic fun requireApproval-NUO96S0$default (Ldev/ryvn/kait/ToolsBuilder;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ldev/ryvn/kait/ToolApproval;
 	public final fun requireApproval-WK97znc (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;)Ldev/ryvn/kait/ToolApproval;
 	public static synthetic fun requireApproval-WK97znc$default (Ldev/ryvn/kait/ToolsBuilder;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;ILjava/lang/Object;)Ldev/ryvn/kait/ToolApproval;
 	public final fun requireApproval-mB-8trU (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;JLkotlin/time/Duration;Z)Ldev/ryvn/kait/ToolApproval;

@@ -17,14 +17,15 @@ import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.canonicalArgumentsHash
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import kotlin.time.Duration
 
 /**
  * The tool calls of a turn, a run that can pause for a person, run through [pipeline]: [failures] is the agent's
- * `throwOnToolError`, [runTimeout] its run timeout, from which the default approval lease follows, and [pendingApproval]
- * describes an approval the turn waits for.
+ * `throwOnToolError`, [runTimeout] its run timeout, from which the default approval lease follows, [pendingApproval]
+ * describes an approval the turn waits for, and [needsPerson] asks a tool's `onlyWhen` about a call.
  */
 internal class TurnTools<C>(
     private val pipeline: ToolPipeline<C>,
@@ -32,10 +33,34 @@ internal class TurnTools<C>(
     private val failures: ToolFailureMode,
     private val runTimeout: Duration?,
     private val pendingApproval: (String, String, String, JsonObject, ApprovalBinding, Instant) -> PendingApproval,
+    private val needsPerson: (ToolAdmission.NeedsApproval) -> Boolean,
     private val childCalls: ChildCalls<C>? = null,
 ) {
     /**
-     * Runs the tool calls of one model step of a turn, after [known] ones, which already have a result. When a call
+     * The [calls] of a new step of run [runId] that need no person though their tool has an approval: those its `allow`
+     * lets through and its `onlyWhen` is false for. Asked once, before the turn keeps the step; a condition that throws
+     * needs a person, and so does a call `allow` denies, which the step refuses without asking one.
+     */
+    suspend fun unasked(runId: String, calls: List<ToolCall>, context: C): Set<Int> {
+        if (childCalls != null && calls.any { childCalls.delegates(it.name) }) return emptySet()
+        return calls.indices.filterTo(mutableSetOf()) { index ->
+            val call = calls[index]
+            val tool = toolsByName[call.name]?.takeIf { call.argumentsError == null && it.approval?.conditional == true }
+            val admission = tool?.admit(call.arguments, context) as? ToolAdmission.NeedsApproval ?: return@filterTo false
+            try {
+                !needsPerson(admission)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logConditionFailure(runId, call.name, e)
+                false
+            }
+        }
+    }
+
+    /**
+     * Runs the tool calls of one model step of a turn, after [known] ones, which already have a result. A call needs a
+     * person when its tool has an approval and it is not one of the [unasked] ones the turn keeps. When a call
      * needs a person, the step is settled first: its reads and unknown calls run in call order, and every call that needs
      * a person is checked against the approvals of the run, each binding compared with the one [settled] at the pause
      * (a difference refuses the step before any write); an approval is requested for each one without. While one is
@@ -56,6 +81,7 @@ internal class TurnTools<C>(
         known: Map<Int, ToolResult>,
         settled: Map<Int, ApprovalBinding>,
         link: ParentLink?,
+        unasked: Set<Int>,
         checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint.Tools,
     ): List<ToolResult>? {
         if (childCalls != null && calls.any { childCalls.delegates(it.name) }) {
@@ -68,7 +94,9 @@ internal class TurnTools<C>(
             val tool = toolsByName[call.name]
             return tool == null || call.argumentsError != null || !tool.writes
         }
-        if (calls.any { runsPlain(it).not() && toolsByName[it.name]?.approval != null }) {
+        fun asksPerson(index: Int): Boolean =
+            index !in unasked && !runsPlain(calls[index]) && toolsByName[calls[index].name]?.approval != null
+        if (calls.indices.any(::asksPerson)) {
             val pending = mutableListOf<PendingApproval>()
             for ((index, call) in calls.withIndex()) {
                 if (index in results) continue
@@ -77,7 +105,7 @@ internal class TurnTools<C>(
                     tool == null -> results[index] = pipeline.execute(
                         ToolInvocation.loop(call, context, operationIdFor(turn.durable.runId, step, index), failures, visible, emit),
                     )
-                    tool.approval != null -> when (
+                    asksPerson(index) -> when (
                         val probed = approvalCall(turn, tool, call, context, visible, step, index, null, bindings[index], settling = true)
                     ) {
                         is LoopApproval.Waiting -> {
@@ -114,8 +142,8 @@ internal class TurnTools<C>(
             val tool = toolsByName[call.name]
             ordered += when {
                 runsPlain(call) -> pipeline.execute(ToolInvocation.loop(call, context, operationIdFor(runId, step, index), failures, visible, emit))
-                tool!!.approval != null -> when (
-                    val done = approvalCall(turn, tool, call, context, visible, step, index, emit, bindings[index], settling = false)
+                asksPerson(index) -> when (
+                    val done = approvalCall(turn, tool!!, call, context, visible, step, index, emit, bindings[index], settling = false)
                 ) {
                     is LoopApproval.Done -> done.result.withToolCallId(call.id)
                     is LoopApproval.Waiting, is LoopApproval.Ready ->
@@ -129,7 +157,8 @@ internal class TurnTools<C>(
                     val recorded = calls.recordedWrite(turn.durable, call, written, null) { atHandler ->
                         pipeline.execute(
                             ToolInvocation.loop(
-                                call, context, operationIdFor(runId, step, index), failures, visible, emit, ToolDispatch.Recorded(atHandler),
+                                call, context, operationIdFor(runId, step, index), failures, visible, emit,
+                                ToolDispatch.Recorded(unasked = index in unasked, atHandler),
                                 recordedAs = written,
                             ),
                         )

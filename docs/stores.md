@@ -733,7 +733,7 @@ format fails with an error that names the format; it is never
 guessed. The store itself serializes no public Kait class: it keeps
 the payloads it is given. The turns of the experimental `start` and
 `resume` do put Kait's `Message` and `ToolCall` JSON into a paused
-run's state, as turn format 2; a Kait version that cannot read a
+run's state, as turn format 4; a Kait version that cannot read a
 paused turn's state refuses it with KAIT-E138 instead of guessing, so
 finish paused turns before an upgrade that changes the format (see
 [approval in the loop](approval-in-the-loop.md)). Version your own

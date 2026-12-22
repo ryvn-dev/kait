@@ -46,12 +46,18 @@ internal fun approvalNeededError(toolName: String, path: String): KaitConfigurat
     )
 
 /**
- * The policy gate of one agent: a tool's own admission, then each of [restrictions] in order. [approve] is the only
- * way a `NeedsApproval` becomes runnable, with an approval the runtime loaded from its execution store.
+ * How a `NeedsApproval` becomes runnable, and there is no other way: [withApproval], with an approval the runtime loaded
+ * from its execution store, or [unasked], for a call its turn keeps as one the tool's `onlyWhen` needed no person for.
  */
+internal class ApprovalAdmission(
+    val withApproval: suspend (ToolAdmission.NeedsApproval, ApprovalRecord, Instant) -> ToolAdmission,
+    val unasked: (ToolAdmission.NeedsApproval) -> ToolAdmission,
+)
+
+/** The policy gate of one agent: a tool's own admission, then each of [restrictions] in order, and [approvals]. */
 internal class ToolGate<C>(
     private val restrictions: List<ToolRestriction<C>>,
-    private val approve: suspend (ToolAdmission.NeedsApproval, ApprovalRecord, Instant) -> ToolAdmission,
+    private val approvals: ApprovalAdmission,
 ) {
     suspend fun enforcePolicyGate(
         request: ToolCallRequest,
@@ -85,9 +91,14 @@ internal class ToolGate<C>(
         return null
     }
 
-    /** [admission], or for a tool that needs a person what the approval [held] admits at the store's time; KAIT-E135 without one. */
-    suspend fun admitWith(admission: ToolAdmission, held: HeldApproval?, toolName: String): ToolAdmission = when (admission) {
-        is ToolAdmission.NeedsApproval -> {
+    /**
+     * [admission], or for a tool that needs a person what the approval [held] admits at the store's time, or what an
+     * [unasked] call is admitted as; KAIT-E135 with neither.
+     */
+    suspend fun admitWith(admission: ToolAdmission, held: HeldApproval?, unasked: Boolean, toolName: String): ToolAdmission = when {
+        admission !is ToolAdmission.NeedsApproval -> admission
+        unasked -> approvals.unasked(admission)
+        else -> {
             val given = held ?: throw approvalNeededError(toolName, "this call")
             val now = given.now()
             val approval = given.approval
@@ -97,8 +108,7 @@ internal class ToolGate<C>(
                     approvalId = approval.approvalId,
                 )
             }
-            approve(admission, approval, now)
+            approvals.withApproval(admission, approval, now)
         }
-        else -> admission
     }
 }

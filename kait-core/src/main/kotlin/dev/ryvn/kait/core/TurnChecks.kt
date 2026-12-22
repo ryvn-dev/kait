@@ -12,7 +12,10 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 
-/** KAIT-E221 unless every call of the paused step still without a result has its tool declared as at the pause. */
+/**
+ * KAIT-E221 unless every call of the paused step still without a result has its tool declared as at the pause, and a call
+ * no person was needed for is to a tool that still has an `onlyWhen`.
+ */
 internal fun requireSameTools(toolsByName: Map<String, Tool>, runId: String, checkpoint: TurnCheckpoint) {
     if (checkpoint !is TurnCheckpoint.Tools) return
     for ((index, call) in checkpoint.calls.withIndex()) {
@@ -27,6 +30,13 @@ internal fun requireSameTools(toolsByName: Map<String, Tool>, runId: String, che
                     "its call '${call.id}' is to tool '${call.name}', which this agent declares otherwise (its " +
                         "schema, whether it writes, or whether it needs a person's approval)"
                 },
+            )
+        }
+        if (index in checkpoint.unasked && tool?.approval?.conditional != true) {
+            throw changedSetup(
+                runId,
+                "its call '${call.id}' was one the onlyWhen of tool '${call.name}' needed no person for, and this agent " +
+                    "declares the tool without onlyWhen, so that every call needs one",
             )
         }
     }

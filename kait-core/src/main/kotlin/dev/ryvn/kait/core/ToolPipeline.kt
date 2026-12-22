@@ -5,7 +5,6 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentSpec
-import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.InterruptedWriteRecorder
@@ -29,7 +28,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
@@ -43,14 +41,14 @@ import kotlin.time.Duration.Companion.seconds
 internal class ToolPipeline<C>(
     spec: AgentSpec<C>,
     private val middleware: List<AgentMiddleware<C>>,
-    approve: suspend (ToolAdmission.NeedsApproval, ApprovalRecord, Instant) -> ToolAdmission,
+    approvals: ApprovalAdmission,
 ) {
     private val toolsByName: Map<String, Tool> = spec.tools.associateBy { it.name }
     private val throwOnToolError: Boolean = spec.throwOnToolError
     private val toolErrorText: (String, Throwable) -> String = spec.toolErrorText
     private val onToolError: ((String, Throwable) -> Unit)? = spec.onToolError
     private val toolCallTimeout: Duration? = spec.toolCallTimeout
-    private val toolGate = ToolGate(spec.restrictions, approve)
+    private val toolGate = ToolGate(spec.restrictions, approvals)
 
     /**
      * One call of [tool] past its first checks: what the gate and the approval runtime settle, read when its handler
@@ -221,7 +219,7 @@ internal class ToolPipeline<C>(
         // A tool that needs a person's approval is admitted only with the approval in hand, checked at the store's
         // time once; the retries of that one start are admitted at the same instant, so expiry never cuts them off.
         val heldAt = frame.held?.let { given -> given.now().let { at -> HeldApproval(given.approval) { at } } }
-        val admitted = when (val given = toolGate.admitWith(approval.admission, heldAt, call.name)) {
+        val admitted = when (val given = toolGate.admitWith(approval.admission, heldAt, input.unasked, call.name)) {
             is ToolAdmission.Admitted -> given
             is ToolAdmission.Denied -> throw given.error
             is ToolAdmission.NeedsApproval -> throw approvalNeededError(call.name, "this call")
@@ -251,7 +249,9 @@ internal class ToolPipeline<C>(
                         executeWithRetry(
                             gate, admitted,
                             readmit = {
-                                toolGate.admitWith(tool.admit(admitted.arguments, context), heldAt, call.name)
+                                toolGate.admitWith(
+                                    tool.admit(admitted.arguments, context), heldAt, input.unasked, call.name,
+                                )
                             },
                             restrict = { toolGate.restrictionDenial(gate, context) },
                             exhausted = { retriesLogged = true },
@@ -353,7 +353,7 @@ internal class ToolPipeline<C>(
             }
             is GateApproval -> gate
         }
-        if (approval.admission is ToolAdmission.NeedsApproval && beforeRun == null) {
+        if (approval.admission is ToolAdmission.NeedsApproval && beforeRun == null && !input.unasked) {
             throw approvalNeededError(call.name, "a call that cannot pause, such as a run scope's tool port,")
         }
         frame.operation.on(if (beforeRun == null) OperationEvent.GateAllowed else OperationEvent.ApprovalNeeded)

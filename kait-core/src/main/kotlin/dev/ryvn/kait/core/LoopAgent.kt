@@ -56,7 +56,9 @@ internal class LoopAgent<C>(
     /** This agent's tools as declared, which a parent's link to a child run of it is bound to. */
     internal val declaredTools: Collection<Tool> get() = tools
 
-    private val toolPipeline = ToolPipeline(spec, middleware) { admission, approval, now -> admitApproved(admission, approval, now) }
+    private val toolPipeline = ToolPipeline(
+        spec, middleware, ApprovalAdmission({ admission, approval, now -> admitApproved(admission, approval, now) }, ::admitUnasked),
+    )
     private val toolBatch = ToolBatch(toolPipeline, toolsByName, maxParallelTools, toolFailures)
     private val childCalls: ChildCalls<C>? =
         (executionStore as? RunLeases)?.takeIf { children.isNotEmpty() }?.let { store ->
@@ -65,7 +67,7 @@ internal class LoopAgent<C>(
                 middleware.filterIsInstance<BudgetMiddleware<*>>(),
             )
         }
-    private val turnTools = TurnTools(toolPipeline, toolsByName, toolFailures, timeout, ::pendingApproval, childCalls)
+    private val turnTools = TurnTools(toolPipeline, toolsByName, toolFailures, timeout, ::pendingApproval, ::needsPerson, childCalls)
     private val modelCaller = ModelCaller(spec, middleware)
     private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller)
     private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, children.keys)

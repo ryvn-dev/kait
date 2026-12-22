@@ -104,24 +104,62 @@ correctness.
 
 **Guarantee.** `invoke`, `stream`, a run scope's tool port,
 `ManagedTool.call` and `asUnmanagedPort` refuse a call to a tool
-declared with `requireApproval` (KAIT-E135), and `invoke` and `stream`
-refuse the whole model step before any of its tools runs.
+declared with `requireApproval` (KAIT-E135), whatever its `onlyWhen`
+says, and `invoke` and `stream` refuse the whole model step before any
+of its tools runs.
 
 **Enforcement boundary.** `kait-core`,
 [`ToolGate.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt):
 `approvalNeededError()` and `admitWith()`, which admits a
 `NeedsApproval` only with an approval the runtime loaded from its
-execution store. `kait-api`,
+execution store, or for a call of a turn that keeps it as one
+`onlyWhen` needed no person for. `kait-api`,
 [`Agent.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt): the
-protected `admitApproved()` is the only way to turn a `NeedsApproval`
-into a runnable admission.
+protected `admitApproved()` and `admitUnasked()` are the only ways to
+turn a `NeedsApproval` into a runnable admission.
 
-**Verification boundary.** `TurnApprovalTest`, `ToolAdmissionTest`.
+**Verification boundary.** `TurnApprovalTest`, `ToolAdmissionTest`,
+`ConditionalApprovalTest`.
 
 **Evidence level.** Tested.
 
 **Outside the guarantee.** A tool declared without `requireApproval`:
 it runs from every entry point under its `allow` check alone.
+
+### Whether a call needs a person is asked once and kept
+
+**Guarantee.** For a tool declared with `requireApproval(...,
+onlyWhen = ...)`, a turn asks the condition at most once for each call,
+after the tool's `allow` let the call through, and saves the answer in
+the same save as the step's calls, before any tool of the step runs or
+any approval is requested. Every resume, in any process, follows the
+saved answer: a call saved as needing no person runs without an
+approval, and every other call of the tool runs only under one. A
+condition that throws, and a turn saved without an answer, need a
+person.
+
+**Enforcement boundary.** `kait-core`,
+[`TurnTools.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
+`unasked()` asks the condition, and `execute()` reads only the kept
+answers;
+[`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
+the tools checkpoint keeps them in turn format 4, written with
+`saveRun()`;
+[`TurnChecks.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
+`requireSameTools()` refuses a call that needed no person under an
+agent whose tool has no condition (KAIT-E221). `kait-api`,
+[`Agent.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt):
+`admitUnasked()` refuses a tool without a condition.
+
+**Verification boundary.** `ConditionalApprovalTest`.
+
+**Evidence level.** Tested; rests on: store compare-and-set.
+
+**Outside the guarantee.** What the condition answers: Kait follows
+it. A model step that stopped before its calls were saved is asked for
+again, and its new calls are asked about anew. A call that needed no
+person runs on a later resume even when the condition would ask by
+then; `allow` runs again there and can refuse it.
 
 ### An approval authorises one operation once, for exact arguments
 
@@ -553,7 +591,8 @@ denial or one written by hand, is read by every call of the step.
 
 **Guarantee.** A paused turn cannot be resumed by another owner, under
 a tool declaration that changed since the pause in its name, parameter
-schema, whether it writes or whether it needs a person, under another
+schema, whether it writes or whether it needs a person (or that no
+longer has the `onlyWhen` that needed none for a call), under another
 kind of checkpointer, over a conversation that moved on, or with a
 call binding that changed while it waited; each is refused before any
 decision is recorded or any tool runs.
@@ -579,8 +618,9 @@ authenticated principal.
 application. A conversation kept by a checkpointer without
 compare-and-set cannot be checked for having moved on. Other changes
 to a tool's declaration are not detected: its description, approver
-rule, lease, `allow` check, expiry or handler can change between pause
-and resume, and the resumed turn uses the new ones.
+rule, lease, `allow` check, `onlyWhen` condition, expiry or handler can
+change between pause and resume, and the resumed turn uses the new
+ones, except that a call already asked about keeps its answer.
 
 ### A resumed turn finds its child run and never repeats the child's write
 
@@ -810,8 +850,8 @@ Kait relies on these and does not check them.
   `principalId` and `tenantOf`. Whoever can set those values can act as
   that person.
 - **Same-process code can bypass the gate.** A class that subclasses
-  `Agent` can call the protected `admitApproved`, and Java code can
-  call Kotlin `internal` members, such as the runtime's admission of a
+  `Agent` can call the protected `admitApproved` and `admitUnasked`,
+  and Java code can call Kotlin `internal` members, such as the runtime's admission of a
   `NeedsApproval`, by their compiled names. Kait does not defend against
   code that runs in its own process.
 - **A tool's remote side may outlive cancellation.** Kait cancels a

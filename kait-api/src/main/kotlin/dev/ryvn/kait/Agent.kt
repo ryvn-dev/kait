@@ -446,6 +446,21 @@ public abstract class Agent<C> {
         now: Instant,
     ): ToolAdmission = admission.admitWith(approval, now)
 
+    /**
+     * Experimental, for a runtime only: whether the call of [admission] needs a person, as the tool's
+     * `requireApproval(onlyWhen = ...)` says of it; true without one. It throws what the condition throws, and then the
+     * call needs a person. The runtime asks once per call and keeps the answer in its execution store.
+     */
+    @ExperimentalKaitApi
+    protected fun needsPerson(admission: ToolAdmission.NeedsApproval): Boolean = admission.needsPerson()
+
+    /**
+     * Experimental, for a runtime only: [admission] admitted without an approval, for a call whose kept [needsPerson]
+     * answer is false; [ToolAdmission.Denied] when the tool's approval has no `onlyWhen`, so that every call needs one.
+     */
+    @ExperimentalKaitApi
+    protected fun admitUnasked(admission: ToolAdmission.NeedsApproval): ToolAdmission = admission.admitUnasked()
+
     /** Experimental, for a runtime only: the turn that ended with [result]; see [Turn.Completed]. */
     @ExperimentalKaitApi
     protected fun completedTurn(result: AgentResult): Turn.Completed = Turn.Completed(result)
