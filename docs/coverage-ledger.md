@@ -392,8 +392,7 @@ behaviour coverage, not scenario closure.
   add up over resumes, and a stop around the history save or among the
   `afterAgent` hooks repeats neither; a write with an unknown outcome is
   reconciled before a failed model call is resumed (`TurnRecoveryTest`);
-  format 3 of
-  the turn state is pinned and format 2 still read
+  format 3 of the turn state is pinned and format 2 still read
   (`TurnFormatThreeTest`).
 - E: guardrails trip before any model call on input and never leak
   the checked text, and in a run scope check the latest user message
