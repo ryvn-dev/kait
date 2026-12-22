@@ -31,7 +31,6 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.KaitTimeoutException
-import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.MaxStepsExceededException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
@@ -40,7 +39,6 @@ import dev.ryvn.kait.ModelRefusalException
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.PendingApproval
-import dev.ryvn.kait.RunBudget
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
@@ -50,7 +48,6 @@ import dev.ryvn.kait.StructuredOutput
 import dev.ryvn.kait.StructuredOutputException
 import dev.ryvn.kait.StructuredOutputFailure
 import dev.ryvn.kait.StructuredResult
-import dev.ryvn.kait.TokenEstimator
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolCall
@@ -83,7 +80,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 
@@ -94,8 +90,6 @@ internal class LoopAgent<C>(
     override val calls: AgentCalls<C> get() = this
 
     private val model: ChatModel = spec.model
-    private val systemPrompt: String? = spec.systemPrompt
-    private val dynamicSystemPrompt = spec.dynamicSystemPrompt
     private val tools: List<Tool> = spec.tools
     private val checkpointer: Checkpointer? = spec.checkpointer
     private val maxSteps: Int = spec.maxSteps
@@ -109,14 +103,12 @@ internal class LoopAgent<C>(
     private val maxReasks: Int = spec.maxReasks
     private val streamOnlyAcceptedText: Boolean = spec.streamOnlyAcceptedText
     private val cleanupTimeout: Duration? = spec.cleanupTimeout
-    private val maxProviderAttempts: Int = spec.maxProviderAttempts
-    private val modelCallTimeout: Duration? = spec.modelCallTimeout
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
     private val toolPipeline = ToolPipeline(spec, middleware) { admission, approval, now -> admitApproved(admission, approval, now) }
     private val toolBatch = ToolBatch(toolPipeline, toolsByName, maxParallelTools, toolFailures)
     private val turnTools = TurnTools(toolPipeline, toolsByName, toolFailures, timeout, ::pendingApproval)
-    private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
+    private val modelCaller = ModelCaller(spec, middleware)
     private val threadLocks = ThreadLocks()
     private val executionStore: ExecutionStore? = spec.executionStore
 
@@ -300,7 +292,7 @@ internal class LoopAgent<C>(
             deliver
         }
         val tokens = AtomicReference(TokenTotals())
-        val modelCalls = runModelCalls(context)
+        val modelCalls = modelCaller.runModelCalls(context)
         fun scopeUsage(): Usage {
             val drained = modelCalls.drain()
             return tokens.updateAndGet { it + drained }.usage
@@ -440,7 +432,7 @@ internal class LoopAgent<C>(
             val thisStep = callStep ?: step.getAndIncrement().also { callStep = it }
             val request = ModelRequest(
                 model = model,
-                messages = requestMessages(messages, null, context, AgentState(messages, thisStep, usageOf())),
+                messages = modelCaller.requestMessages(messages, null, context, AgentState(messages, thisStep, usageOf())),
             )
                 .withTools(portRequest.tools)
                 .withStep(thisStep)
@@ -453,7 +445,7 @@ internal class LoopAgent<C>(
                     }
                 }
             }
-            val (response, providerUsage) = callModel(request, context, emit = tokens) { sent ->
+            val (response, providerUsage) = modelCaller.callModel(request, context, emit = tokens) { sent ->
                 val shown = sent.tools.map { it.name }.toSet()
                 offered.merge(thisStep, shown) { current, next -> current intersect next }
             }
@@ -516,13 +508,6 @@ internal class LoopAgent<C>(
         }
     }
 
-    private fun runModelCalls(context: C): RunModelCalls = RunModelCalls { request ->
-        val (response, providerUsage) = withContext(StreamEmission()) {
-            callModel(request, context, emit = null, chain = retryMiddleware)
-        }
-        response to (providerUsage ?: response.usage ?: Usage())
-    }
-
     private suspend fun run(
         message: String,
         conversationId: String?,
@@ -542,7 +527,7 @@ internal class LoopAgent<C>(
                     "or pass conversationId = null for a stateless run.",
             )
         }
-        val modelCalls = runModelCalls(context)
+        val modelCalls = modelCaller.runModelCalls(context)
         val runTimeout = timeout?.let(::RunTimeout)
         val body: suspend () -> AgentResult = {
             if (conversationId != null && checkpointer != null) {
@@ -733,7 +718,7 @@ internal class LoopAgent<C>(
                 val inRepair = repairStartMessage != null
                 val request = ModelRequest(
                     model = model,
-                    messages = requestMessages(
+                    messages = modelCaller.requestMessages(
                         messages, structured?.schema, context, snapshot(),
                     ),
                 )
@@ -743,7 +728,7 @@ internal class LoopAgent<C>(
                     .withResponseSchema(structured?.schema, structured?.schemaName)
                 val priorAssistants = messages.filterIsInstance<Message.Assistant>()
                 val visibleTools = java.util.concurrent.atomic.AtomicReference<Set<String>?>(null)
-                val (response, providerUsage) = callModel(request, context, emit) { sent ->
+                val (response, providerUsage) = modelCaller.callModel(request, context, emit) { sent ->
                     val shown = sent.tools.map { it.name }.toSet()
                     visibleTools.updateAndGet { current -> current?.intersect(shown) ?: shown }
                 }
@@ -1129,177 +1114,6 @@ internal class LoopAgent<C>(
             }
         }
         return afterFailure
-    }
-
-    private suspend fun requestMessages(
-        messages: List<Message>,
-        responseSchema: kotlinx.serialization.json.JsonObject?,
-        context: C,
-        state: AgentState,
-    ): List<Message> {
-        val prefix = mutableListOf<Message>()
-        if (systemPrompt != null) prefix.add(Message.System(systemPrompt))
-        dynamicSystemPrompt?.invoke(context, state)
-            ?.takeIf { it.isNotBlank() }
-            ?.let { prefix.add(Message.System(it)) }
-        if (responseSchema != null) {
-            prefix.add(
-                Message.System(
-                    "Reply with only a JSON object matching this JSON schema, " +
-                        "no other text: $responseSchema",
-                ),
-            )
-        }
-        return if (prefix.isEmpty()) messages.toList() else prefix + messages
-    }
-
-    private suspend fun callModel(
-        request: ModelRequest,
-        context: C,
-        emit: (suspend (AgentEvent) -> Unit)?,
-        chain: List<AgentMiddleware<C>> = middleware,
-        onSent: (ModelRequest) -> Unit = {},
-    ): Pair<ModelResponse, Usage?> {
-        val providerUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
-        val lastProviderUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
-        val lastProvider = java.util.concurrent.atomic.AtomicReference<ModelResponse?>(null)
-        // The call's events in its run's record, when the run keeps one; recorded before the provider is asked.
-        val trace = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder?.let { ModelTrace(it, request.step) }
-        trace?.started()
-        var handler: suspend (ModelRequest) -> ModelResponse = { req ->
-            onSent(req)
-            RunBudget.check()
-            val run = currentCoroutineContext()[KaitRun] as? LoopRun
-            if (run != null && run.providerAttempts.incrementAndGet() > maxProviderAttempts) {
-                throw LimitExceededException(
-                    "Provider attempt limit of $maxProviderAttempts reached for " +
-                        "this run (retries included). Raise maxProviderAttempts " +
-                        "in createAgent { } or reduce retries.",
-                )
-            }
-            val bound = modelCallTimeout
-            val send: suspend () -> ModelResponse = {
-                if (emit != null) {
-                    collectStream(req, emit, bound)
-                } else if (bound == null) {
-                    req.model.complete(req)
-                } else {
-                    withTimeoutOrNull(bound) { req.model.complete(req) }
-                        ?: throw KaitTimeoutException(bound, perModelCall = true)
-                }
-            }
-            val response = trace?.attempt(send) ?: send()
-            response.usage?.let { reported ->
-                lastProviderUsage.set(reported)
-                providerUsage.updateAndGet { current -> (current ?: Usage()) + reported }
-            }
-            RunBudget.charge(budgetedUsage(response.usage, req.messages, response.message, TokenEstimator.Approximate))
-            lastProvider.set(response)
-            response
-        }
-        for (mw in chain.asReversed()) {
-            val next = handler
-            handler = { req ->
-                onSent(req)
-                mw.wrapModelCall(req, context, next)
-            }
-        }
-        var callContext: CoroutineContext = EmptyCoroutineContext
-        // The retry middleware reads the call's trace here; a call that records nothing hides an outer call's trace.
-        if (trace != null || currentCoroutineContext()[ModelCallTrace] != null) callContext += ModelCallTrace(trace)
-        if (emit != null) callContext += StreamEmission()
-        val returned = try {
-            if (callContext == EmptyCoroutineContext) handler(request) else withContext(callContext) { handler(request) }
-        } catch (e: Throwable) {
-            trace?.failed(e)
-            throw e
-        }
-        val response = keepProviderSignals(returned, lastProvider.get())
-        val summed = providerUsage.get()
-        val total = if (summed == null) {
-            response.usage
-        } else {
-            val last = lastProviderUsage.get() ?: Usage()
-            val returned = response.usage ?: Usage()
-            summed + Usage(
-                maxOf(0, returned.inputTokens - last.inputTokens),
-                maxOf(0, returned.outputTokens - last.outputTokens),
-            )
-        }
-        trace?.completed(total)
-        return response to total
-    }
-
-    /**
-     * A `wrapModelCall` middleware may rewrite the message, but not hide what the last provider response it got
-     * signalled: a [FinishReason.Length] truncation, so a cut-off tool call never runs, or a refusal. A middleware
-     * that asks again keeps the newer response's signals; one that never called the provider keeps its own.
-     */
-    private fun keepProviderSignals(returned: ModelResponse, provider: ModelResponse?): ModelResponse {
-        if (provider == null) return returned
-        var kept = returned
-        if (provider.finishReason == FinishReason.Length && kept.finishReason != FinishReason.Length) {
-            kept = kept.withFinishReason(FinishReason.Length)
-        }
-        if (!provider.refusal.isNullOrBlank() && kept.refusal.isNullOrBlank()) kept = kept.withRefusal(provider.refusal)
-        return kept
-    }
-
-    private suspend fun collectStream(
-        request: ModelRequest,
-        emit: suspend (AgentEvent) -> Unit,
-        bound: Duration?,
-    ): ModelResponse {
-        val text = StringBuilder()
-        val refusal = StringBuilder()
-        var toolCalls: List<ToolCall> = emptyList()
-        var usage: Usage? = null
-        var finishReason = FinishReason.Stop
-        val chunks = Channel<ModelChunk>(Channel.BUFFERED)
-        coroutineScope {
-            val producer = launch {
-                try {
-                    request.model.stream(request).collect { chunks.send(it) }
-                    chunks.close()
-                } catch (e: Throwable) {
-                    chunks.close(e)
-                }
-            }
-            try {
-                while (true) {
-                    val received = if (bound == null) {
-                        chunks.receiveCatching()
-                    } else {
-                        withTimeoutOrNull(bound) { chunks.receiveCatching() }
-                            ?: throw KaitTimeoutException(bound, perModelCall = true)
-                    }
-                    received.exceptionOrNull()?.let { throw it }
-                    val chunk = received.getOrNull() ?: break
-                    if (chunk.textDelta.isNotEmpty()) {
-                        text.append(chunk.textDelta)
-                        if (!streamOnlyAcceptedText) {
-                            currentCoroutineContext()[StreamEmission]?.emitted?.set(true)
-                            emit(AgentEvent.Token(chunk.textDelta))
-                        }
-                    }
-                    chunk.refusalDelta?.let { refusal.append(it) }
-                    if (chunk.toolCalls.isNotEmpty()) toolCalls = chunk.toolCalls
-                    if (chunk.usage != null) usage = chunk.usage
-                    chunk.finishReason?.let { finishReason = it }
-                }
-            } finally {
-                producer.cancel()
-            }
-        }
-        if (toolCalls.isNotEmpty() && finishReason == FinishReason.Stop) {
-            finishReason = FinishReason.ToolCalls
-        }
-        return ModelResponse(
-            Message.Assistant(text.toString(), toolCalls),
-            usage,
-            finishReason,
-        )
-            .withRefusal(refusal.toString().takeIf { it.isNotEmpty() })
     }
 
     @ExperimentalKaitApi
