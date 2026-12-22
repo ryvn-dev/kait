@@ -299,6 +299,14 @@ internal sealed interface TurnCheckpoint {
                 }
             }
 
+        /** The run's [state] once it was given up: only who owned it, and for a child run where it sat, without a receipt. */
+        fun abandoned(state: JsonElement): JsonObject = buildJsonObject {
+            put("kaitTurn", FORMAT)
+            put("owner", encodeOwner(ownerOf(state)))
+            put("phase", "finished")
+            ((state as? JsonObject)?.get("child") as? JsonObject)?.let { put("child", it) }
+        }
+
         private fun decodeLineage(fields: JsonObject): TurnLineage {
             val leased = flag(fields, "leased")
             val child = fields.getValue("child").takeUnless { it is JsonNull }?.jsonObject?.let(::decodeChild)
@@ -412,6 +420,15 @@ internal sealed interface TurnCheckpoint {
         /** True when [state] is a turn's state in format 2, which the previous version wrote. */
         fun isLegacy(state: JsonElement): Boolean =
             ((state as? JsonObject)?.get("kaitTurn") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull == LEGACY_FORMAT
+
+        /** The run that delegated to the child run [state] is of; null when it is no child run's; read leniently. */
+        fun parentOf(state: JsonElement): String? = textAt(state, "child", "parentId")
+
+        /** The child run the turn [state] is of waits for; null when it delegated nothing; read leniently. */
+        fun childOf(state: JsonElement): String? = textAt(state, "link", "childId")
+
+        private fun textAt(state: JsonElement, link: String, key: String): String? =
+            (((state as? JsonObject)?.get(link) as? JsonObject)?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
         /** The owner a turn's [state] was started for; null when it names none Kait can read, or is no turn's state. */
         fun ownerOf(state: JsonElement): TurnOwner? {
