@@ -374,12 +374,14 @@ public class ModelRefusalException(
 public class UnknownToolOutcomeException(
     /** Name of the tool involved in this failure, or the id of the durable step. */
     public val toolName: String,
-    /** Stable intent/idempotency identity for reconciliation; never invent a new one to retry. */
+    /**
+     * Stable intent/idempotency identity for reconciliation; never invent a new one to retry. Repeat the write under this
+     * one only once the other system says that it did not take effect.
+     */
     public val intentId: String,
     message: String = "Tool '$toolName' outcome is unknown for intent '$intentId'. " +
-        "Do not retry under a new identity; query or reconcile intent " +
-        "'$intentId' first, then retry only with that same identity if the " +
-        "application confirms no effect occurred.",
+        "No result was recorded for this tool call, and it may have taken effect. " +
+        "Do not retry under a new identity; query or reconcile intent '$intentId' first.",
     cause: Throwable? = null,
 ) : KaitException(message, cause, RunOutcome.UnknownOutcome, "KAIT-E123")
 

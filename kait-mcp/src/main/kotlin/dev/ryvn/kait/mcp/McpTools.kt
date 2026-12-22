@@ -358,7 +358,9 @@ private inline fun importing(name: String, register: () -> Unit) {
  * A denial and a [ToolException] return their message as an MCP error
  * result. Any other exception returns the fixed text
  * `Tool '<name>' failed.`, with the code of a [KaitException] and never its
- * message, which can carry a host, a path or a provider's text. Arguments
+ * message, which can carry a host, a path or a provider's text; for a write
+ * whose handler started, the text says that no result was recorded and that
+ * it may have taken effect. Arguments
  * over 1048576 characters or 64 levels of nesting are refused (KAIT-E142).
  * Cancellation propagates, and invalid tool registration throws at setup.
  * Each tool's `readOnlyHint` is true for a read tool and false for a write.
@@ -398,8 +400,15 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
             } catch (e: Exception) {
                 val text = when (e) {
                     is ToolException, is ToolDeniedException -> e.message
-                    is KaitException -> "Tool '${tool.name}' failed (${e.code})."
-                    else -> null
+                    else -> {
+                        val code = (e as? KaitException)?.let { " (${it.code})" }.orEmpty()
+                        // Only these three say that a write took no effect, its check having refused it or its handler.
+                        if (tool.writes && e !is KaitConfigurationException) {
+                            "No result was recorded for this tool call. Tool '${tool.name}' may have taken effect$code."
+                        } else {
+                            "Tool '${tool.name}' failed$code."
+                        }
+                    }
                 }
                 CallToolResult(content = listOf(TextContent(text ?: "Tool '${tool.name}' failed.")), isError = true)
             }

@@ -5,6 +5,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
@@ -218,6 +219,33 @@ class McpImportExportEdgeTest {
         val result = server.tools.getValue("echo").handler(connection(), CallToolRequest(CallToolRequestParams("echo", null)))
         assertEquals(true, result.isError)
         assertEquals("Tool 'echo' failed (KAIT-E301).", (result.content.single() as TextContent).text)
+    }
+
+    @Test
+    fun `an exported write that ended without a result says that it may have taken effect`() = runTest {
+        val server = server()
+        val failures = mapOf(
+            "lost" to IllegalStateException("backend down at db-7.internal:5432"),
+            "unknown" to UnknownToolOutcomeException("unknown", "refund-1"),
+            "refused" to ToolException("refused", "no such order"),
+        )
+        server.kaitTools(Unit) {
+            for ((name, failure) in failures) {
+                writeTool<EchoInput>(name, "Refund", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ -> throw failure }
+            }
+            writeTool<EchoInput>("denied", "Refund", allow = { _, _ -> ToolDecision.Deny("not yours") }, repeat = WriteRepeat.NewWrite) { _, _, _ -> "" }
+        }
+        suspend fun answer(name: String): String {
+            val request = CallToolRequest(CallToolRequestParams(name, buildJsonObject { put("text", "x") }))
+            val result = server.tools.getValue(name).handler(connection(), request)
+            assertEquals(true, result.isError)
+            return (result.content.single() as TextContent).text
+        }
+
+        assertEquals("No result was recorded for this tool call. Tool 'lost' may have taken effect.", answer("lost"))
+        assertEquals("No result was recorded for this tool call. Tool 'unknown' may have taken effect (KAIT-E123).", answer("unknown"))
+        assertEquals("KAIT-E104: no such order", answer("refused"))
+        assertTrue("not yours" in answer("denied"))
     }
 
     @Test

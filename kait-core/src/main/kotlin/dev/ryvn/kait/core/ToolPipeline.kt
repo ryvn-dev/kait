@@ -433,7 +433,7 @@ internal class ToolPipeline<C>(
         frame.approved = approval
         val returned = try {
             settleToolResult(handler(approval.request), frame.executed.get(), frame.tool.writes).withToolCallId(call.id)
-                .let { result -> frame.notice?.takeIf { frame.handlerEntered.get() }?.let { result.withText(it + result.text) } ?: result }
+                .let { result -> frame.notice?.takeIf { frame.operation.state == OperationState.Executing }?.let { result.withText(it + result.text) } ?: result }
         } finally {
             frame.handlerClosed.set(true)
         }
