@@ -138,6 +138,20 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
 
 ## Key API
 
+Where the most used names are imported from. Experimental names need `@file:OptIn(ExperimentalKaitApi::class)`.
+
+| Import from | Names |
+|---|---|
+| `dev.ryvn.kait` | `Agent`, `SimpleAgent`, `AgentEvent`, `ChatModel`, `Message`, `ToolDecision`, `ToolCallOutcome`, `ToolRetryPolicy`, `WriteRepeat`, `KaitException`, `ProviderException`, `ExperimentalKaitApi` |
+| `dev.ryvn.kait` (experimental) | `Turn`, `TurnOwner`, `ApprovalDecision`, `RunLeases`; extension functions, which need their import too: `start`, `resume`, `decide`, `streamTurn`, `runScope` |
+| `dev.ryvn.kait.core` | `createAgent`, `InMemoryCheckpointer`, `budgetMiddleware`, `retryMiddleware` |
+| `dev.ryvn.kait.core` (experimental) | `InMemoryExecutionStore`; the extension function `childAgent` |
+| `dev.ryvn.kait.openai` | `openAi` |
+| `dev.ryvn.kait.middleware` | `toolTimeoutMiddleware`, `inputGuardrailMiddleware`, `GuardrailResult`, `listenerMiddleware` |
+| `dev.ryvn.kait.ktor` | `Kait`, `kaitAgent` |
+| `dev.ryvn.kait.test` | `FakeModel`, `FakeStep` |
+| no import (members) | on an agent `invoke`, `stream`, `invokeStructured`; inside `createAgent { }` `tools`, `middleware`, `restrictTools`; inside `tools { }` `readTool`, `writeTool`, `requireApproval` |
+
 - `createAgent { model; systemPrompt; tools { }; middleware { };
   checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; maxRetries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
@@ -751,7 +765,7 @@ call idempotent, resume arbitrary Kotlin code, or finish the run.
 Only durable steps and approval calls are recorded: after a restart a
 plain tools.call runs again with the same key, model calls run and are
 billed again, and the budget starts from zero; a store-backed scope's
-tool port refuses a write tool declared with idempotencyKey =
+tool port refuses a write tool declared with repeat =
 WriteRepeat.NewWrite outside durableStep (KAIT-E218), because a resumed
 run could give a different write the old runId:step:index key: pass a
 key function or call it inside durableStep, where a call's operation
@@ -899,8 +913,10 @@ routing {
 ```
 
 Registers POST /chat (JSON {"message", "conversationId"?} ->
-{"text", "finishReason", "usage"}; finishReason "LENGTH" means
-truncated, usage is null when the run recorded no tokens) and POST /chat/stream (SSE). SSE events: token
+{"text", "finishReason", "usage", "runId", "eventId", "sequence",
+"schemaVersion"}; finishReason "LENGTH" means truncated, usage is null
+when the run recorded no tokens, eventId is empty and sequence 0 because
+the answer is no streamed event) and POST /chat/stream (SSE). SSE events: token
 {"text"}, tool_started {"id","name","arguments"}, tool_finished
 {"id","name","result","isError","outcome"}, completed (JSON
 response shape), terminal error

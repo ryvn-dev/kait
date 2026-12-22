@@ -65,6 +65,23 @@ class DocsPagesTest {
     }
 
     @Test
+    fun `the import table of the llms files names imports that compile`() {
+        val compiled = root.listFiles { file -> file.isDirectory && (file.name == "examples" || file.name.startsWith("kait-")) }
+            .orEmpty()
+            .flatMap { module -> module.walkTopDown().onEnter { it.name != "build" }.filter { it.extension == "kt" } }
+            .flatMapTo(mutableSetOf()) { file -> file.readLines().filter { it.startsWith("import dev.ryvn.kait.") } }
+        val problems = listOf("llms.txt", "llms-full.txt").flatMap { name ->
+            val rows = tableRows(page(name), "| `dev.ryvn.kait")
+            assertTrue(rows.isNotEmpty(), "$name has no import table")
+            rows.flatMap { (from, names) ->
+                val source = from.substringAfter('`').substringBefore('`')
+                INLINE_CODE.findAll(names).map { "import $source.${it.value.trim('`')}" }.toList()
+            }.filterNot { it in compiled }.map { "$name: no compiled source has `$it`" }
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    @Test
     fun `the README runs a program first and keeps its first screen in plain words`() {
         val lines = page("README.md").readLines()
         val firstCompiledBlock = lines.indexOfFirst { it.startsWith("<!-- snippet:") } + 2

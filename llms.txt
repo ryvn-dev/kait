@@ -124,6 +124,20 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
 
 ## Key API
 
+Where the most used names are imported from. Experimental names need `@file:OptIn(ExperimentalKaitApi::class)`.
+
+| Import from | Names |
+|---|---|
+| `dev.ryvn.kait` | `Agent`, `SimpleAgent`, `AgentEvent`, `ChatModel`, `Message`, `ToolDecision`, `ToolCallOutcome`, `ToolRetryPolicy`, `WriteRepeat`, `KaitException`, `ProviderException`, `ExperimentalKaitApi` |
+| `dev.ryvn.kait` (experimental) | `Turn`, `TurnOwner`, `ApprovalDecision`, `RunLeases`; extension functions, which need their import too: `start`, `resume`, `decide`, `streamTurn`, `runScope` |
+| `dev.ryvn.kait.core` | `createAgent`, `InMemoryCheckpointer`, `budgetMiddleware`, `retryMiddleware` |
+| `dev.ryvn.kait.core` (experimental) | `InMemoryExecutionStore`; the extension function `childAgent` |
+| `dev.ryvn.kait.openai` | `openAi` |
+| `dev.ryvn.kait.middleware` | `toolTimeoutMiddleware`, `inputGuardrailMiddleware`, `GuardrailResult`, `listenerMiddleware` |
+| `dev.ryvn.kait.ktor` | `Kait`, `kaitAgent` |
+| `dev.ryvn.kait.test` | `FakeModel`, `FakeStep` |
+| no import (members) | on an agent `invoke`, `stream`, `invokeStructured`; inside `createAgent { }` `tools`, `middleware`, `restrictTools`; inside `tools { }` `readTool`, `writeTool`, `requireApproval` |
+
 - `createAgent { model; systemPrompt; tools { }; middleware { };
   checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; maxRetries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
@@ -309,7 +323,9 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
 call.principal<UserIdPrincipal>()?.name } }` plus
 `routing { authenticate { kaitAgent("/chat") } }` registers
 `POST /chat` (JSON `{"message", "conversationId"?}` ->
-`{"text", "finishReason", "usage"}`) and `POST /chat/stream` (SSE
+`{"text", "finishReason", "usage", "runId", "eventId", "sequence",
+"schemaVersion"}`, with `eventId` empty and `sequence` 0) and
+`POST /chat/stream` (SSE
 events token/tool_started/tool_finished/completed, `: heartbeat`
 comments every 15 s, terminal `error` event with
 `{"error":{"type","message","retryable","code"}}`). History thread is
