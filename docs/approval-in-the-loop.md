@@ -267,7 +267,10 @@ the execution store's `decideApproval`, then continues the turn:
   that need no person run; and the turn goes on with the next model
   step.
 - An approval by someone the rule no longer accepts is not used, and a
-  new approval is requested.
+  new approval is requested. When the rule changes its answer after the
+  write's first attempt, the retry is refused instead: the model reads
+  that the rule does not accept whoever decided, and only the
+  `ToolDeniedException`'s `cause` names them.
 
 `resume` with no decision continues a turn whose approvals were decided
 directly with `ExecutionStore.decideApproval`, or one whose process

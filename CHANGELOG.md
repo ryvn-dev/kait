@@ -886,6 +886,11 @@ behaviour.
   calls on a request the filter had already stopped, and a tool call in
   it could run. A text answer is still returned with
   `finishReason = ContentFilter` (stable API behaviour).
+- The model no longer reads the name of the person who decided an
+  approval. When the approver rule stopped accepting that person before
+  a retry of the write, the refusal the model read named them; it now
+  says only that the rule does not accept whoever decided, and the
+  exception's `cause` names them.
 - An imported MCP tool no longer gives the model an empty success when
   its result holds only an image, audio or a resource. Each kind of
   block Kait leaves out adds one line to what the model reads, in

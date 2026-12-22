@@ -386,9 +386,12 @@ public sealed interface ToolAdmission {
                     "approval '${approval.approvalId}' was given for another call (tool, arguments, principal, tenant " +
                         "or domain version)"
                 !now.isBefore(approval.expiresAt) -> "approval '${approval.approvalId}' expired at ${approval.expiresAt}"
-                approval.decidedBy?.let { this.approval.accepts(approval, it) } != true ->
-                    "approval '${approval.approvalId}' was decided by '${approval.decidedBy}', whom the tool's approver " +
-                        "rule does not accept"
+                approval.decidedBy?.let { this.approval.accepts(approval, it) } != true -> {
+                    // The model reads the reason, so only the cause names the decider.
+                    val reason = "approval '${approval.approvalId}' was decided by someone the tool's approver rule does not accept"
+                    val decider = IllegalStateException("Approval '${approval.approvalId}' was decided by '${approval.decidedBy}'.")
+                    return Denied(ToolDeniedException(tool.name, reason, restriction = null, cause = decider))
+                }
                 else -> null
             }
             if (refusal != null) return Denied(ToolDeniedException(tool.name, refusal))

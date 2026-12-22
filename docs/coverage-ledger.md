@@ -149,7 +149,9 @@ behaviour coverage, not scenario closure.
   so an allow check or a restriction that denies stops the retries,
   and a write whose earlier attempt may have landed then ends unknown
   (`SingleUseAdmissionTest`,
-  `ToolAdmissionTest`);
+  `ToolAdmissionTest`); a retry refused because the approver rule
+  stopped accepting the decider names them in the exception's cause,
+  never in what the model reads (`ToolFailureTextTest`);
   writes run serially unless declared parallel; a started write whose
   outcome is unknown is reported as unknown, never as rolled back;
   `wrapToolCall` middleware may change a call's text but not the

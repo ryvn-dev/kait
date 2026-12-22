@@ -15,8 +15,11 @@ import kotlinx.serialization.json.put
 import org.slf4j.event.Level
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 @Serializable
@@ -145,6 +148,50 @@ class ToolFailureTextTest {
         agent.start("order it", Unit, "run-1", null, TurnOwner("alice", "acme"))
 
         assertWithheld(model.toolOutput())
+    }
+
+    @Test
+    fun `a decider the approver rule stopped accepting is named in the denial's cause, not in what the model reads`() = runTest {
+        val owner = TurnOwner("alice", "acme")
+
+        // The write's first attempt fails, and its approver stops being one before the second.
+        suspend fun resumed(model: FakeModel, throwErrors: Boolean): Turn {
+            val managers = mutableSetOf("manager-bob")
+            val agent = createAgent<Unit> {
+                this.model = model
+                executionStore = InMemoryExecutionStore()
+                throwOnToolError = throwErrors
+                tools {
+                    writeTool<FailureTextOrder>(
+                        "orders", "Places an order",
+                        allow = { _, _ -> ToolDecision.Allow },
+                        idempotencyKey = { input, _ -> input.sku },
+                        retry = ToolRetryPolicy.Transient(maxAttempts = 2, initialBackoff = 1.milliseconds),
+                        approval = requireApproval(
+                            principal = { _, _ -> "alice" },
+                            tenant = { _, _ -> "acme" },
+                            domainVersion = { _, _ -> "1" },
+                            approvers = { _, by -> by in managers },
+                            expiresIn = 10.minutes,
+                        ),
+                    ) { _, _, _ ->
+                        managers.clear()
+                        throw ToolException("orders", "The desk is busy.")
+                    }
+                }
+            }
+            val paused = assertIs<Turn.AwaitingApproval>(agent.start("order it", Unit, "r1", owner = owner))
+            return agent.resume("r1", Unit, owner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob"))
+        }
+
+        val model = callTwice()
+        assertIs<Turn.Completed>(resumed(model, throwErrors = false))
+        val thrown = assertFailsWith<ToolDeniedException> { resumed(callTwice(), throwErrors = true) }
+
+        assertTrue("decided by someone the tool's approver rule does not accept" in model.toolOutput(), model.toolOutput())
+        assertFalse("manager-bob" in model.requests.last().messages.toString(), model.toolOutput())
+        assertFalse("manager-bob" in thrown.message.orEmpty(), thrown.message)
+        assertTrue("manager-bob" in thrown.cause?.message.orEmpty(), thrown.cause.toString())
     }
 
     @Test
