@@ -1,0 +1,730 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.AgentResult
+import dev.ryvn.kait.AgentSpec
+import dev.ryvn.kait.AgentState
+import dev.ryvn.kait.AnswerRejectedException
+import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.CheckpointException
+import dev.ryvn.kait.CheckpointVersioning
+import dev.ryvn.kait.Checkpointer
+import dev.ryvn.kait.ConversationStore
+import dev.ryvn.kait.ConversationVersionConflictException
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.KaitTimeoutException
+import dev.ryvn.kait.MaxStepsExceededException
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelRefusalException
+import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.RunEnd
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StructuredCheck
+import dev.ryvn.kait.StructuredOutput
+import dev.ryvn.kait.StructuredOutputException
+import dev.ryvn.kait.StructuredOutputFailure
+import dev.ryvn.kait.StructuredResult
+import dev.ryvn.kait.Tool
+import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.ToolSpec
+import dev.ryvn.kait.Usage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration
+
+/**
+ * The agent loop over one conversation: [run] bounds, locks and scopes a run, and its loop asks the model, runs the
+ * tool calls the model asks for (through [toolBatch], or [turnTools] in a turn that can pause), repairs structured
+ * output, and ends with the afterAgent hooks of [middleware].
+ */
+internal class RunLoop<C>(
+    spec: AgentSpec<C>,
+    private val middleware: List<AgentMiddleware<C>>,
+    private val toolSpecs: List<ToolSpec>,
+    private val toolsByName: Map<String, Tool>,
+    private val toolPipeline: ToolPipeline<C>,
+    private val toolBatch: ToolBatch<C>,
+    private val turnTools: TurnTools<C>,
+    private val modelCaller: ModelCaller<C>,
+) {
+    private val model: ChatModel = spec.model
+    private val checkpointer: Checkpointer? = spec.checkpointer
+    private val maxSteps: Int = spec.maxSteps
+    private val timeout: Duration? = spec.timeout
+    private val temperature: Double? = spec.temperature
+    private val structuredRepairAttempts: Int = spec.structuredRepairAttempts
+    private val maxReasks: Int = spec.maxReasks
+    private val streamOnlyAcceptedText: Boolean = spec.streamOnlyAcceptedText
+    private val cleanupTimeout: Duration? = spec.cleanupTimeout
+    private val threadLocks = ThreadLocks()
+
+    suspend fun <T> invokeStructuredOutput(
+        message: String,
+        context: C,
+        output: StructuredOutput<T>,
+        conversationId: String?,
+    ): StructuredResult<T> {
+        var decoded: T? = null
+        var decodeError: Throwable? = null
+        var lastField: String? = null
+        var lastRawReply: String? = null
+        val structured = StructuredSpec(
+            schema = output.schema,
+            schemaName = output.schemaName,
+            typeName = output.typeName,
+            validate = { text ->
+                when (val check = output.check(text)) {
+                    is StructuredCheck.Accepted -> {
+                        decoded = check.value
+                        null
+                    }
+                    is StructuredCheck.Rejected -> {
+                        lastRawReply = check.rawReply
+                        if (check.cause != null) {
+                            decodeError = check.cause
+                            lastField = check.field
+                        }
+                        StructuredValidation(
+                            check.error,
+                            check.kind,
+                            field = check.field,
+                            rawReply = check.rawReply,
+                        )
+                    }
+                }
+            },
+        )
+        val result = run(message, conversationId, context, structured, emit = null)
+        val value = decoded ?: throw StructuredOutputException(
+            StructuredOutputFailure.Parse,
+            "Structured output did not decode as ${output.typeName}. " +
+                "Inspect exception.kind and cause, simplify the type, or raise " +
+                "structuredRepairAttempts.",
+            decodeError,
+            field = lastField,
+            rawReply = lastRawReply,
+        )
+        return StructuredResult<T>(value, result.usage).withRunId(result.runId)
+    }
+
+    suspend fun run(
+        message: String,
+        conversationId: String?,
+        context: C,
+        structured: StructuredSpec?,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        runIdOverride: String? = null,
+        holdsDeadline: Boolean = true,
+        turn: TurnSession? = null,
+    ): AgentResult {
+        if (conversationId != null && checkpointer == null) {
+            throw KaitConfigurationException(
+                "KAIT-E210",
+                "conversationId '$conversationId' was passed but no checkpointer " +
+                    "is configured, so history would silently be lost. Set " +
+                    "checkpointer = InMemoryCheckpointer() in createAgent { }, " +
+                    "or pass conversationId = null for a stateless run.",
+            )
+        }
+        val modelCalls = modelCaller.runModelCalls(context)
+        val runTimeout = timeout?.let(::RunTimeout)
+        val body: suspend () -> AgentResult = {
+            if (conversationId != null && checkpointer != null) {
+                threadLocks.withLock(conversationId) {
+                    runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, turn)
+                }
+            } else {
+                runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, turn)
+            }
+        }
+        val run = LoopRun(runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls, recorder = turn?.durable?.recorder)
+        val scoped: suspend () -> AgentResult = {
+            try {
+                withContext(run) { body() }
+            } finally {
+                modelCalls.close()
+            }
+        }
+        val bounded: suspend () -> AgentResult = { runTimeout?.bound(scoped) ?: scoped() }
+        val deadline = currentCoroutineContext()[RunDeadline]
+        if (deadline == null || !holdsDeadline) return bounded()
+        return deadline.nestedRun(bounded)
+    }
+
+    private suspend fun runLoop(
+        message: String,
+        conversationId: String?,
+        context: C,
+        structured: StructuredSpec?,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        modelCalls: RunModelCalls,
+        runTimeout: RunTimeout?,
+        session: TurnSession? = null,
+    ): AgentResult {
+        val messages = ArrayList<Message>()
+        val tokens = (currentCoroutineContext()[KaitRun] as? LoopRun)?.tokens ?: AtomicReference(TokenTotals())
+        fun usage(): Usage = tokens.get().usage
+        var step = 0
+        var repairsUsed = 0
+        var reasksUsed = 0
+        val discarded = mutableListOf<Message>()
+        var repairStartMessage: Message? = null
+        val completedToolCalls = mutableListOf<String>()
+        var historySize = 0
+
+        fun visibleMessages(extraDiscarded: Message? = null): List<Message> =
+            messages.filterIndexed { index, message ->
+                message !== extraDiscarded &&
+                    discarded.none { it === message } &&
+                    !(index >= historySize && discarded.any { it == message })
+            }
+
+        fun countModelCalls() {
+            val drained = modelCalls.drain()
+            tokens.updateAndGet { it + drained }
+        }
+
+        fun snapshot(): AgentState {
+            countModelCalls()
+            return AgentState(java.util.Collections.unmodifiableList(messages.toList()), step, usage())
+        }
+
+        fun adopt(state: AgentState, previous: AgentState) {
+            countModelCalls()
+            if (state.messages !== previous.messages) {
+                messages.clear()
+                messages.addAll(state.messages)
+            }
+            tokens.updateAndGet { it.atLeast(state.usage) }
+        }
+
+        var failure: Throwable? = null
+        var result: AgentResult? = null
+        var loadedVersion: Long? = null
+        var versionedStore: ConversationStore? = null
+        var paused = false
+        val resumed = session?.restored as? TurnCheckpoint.Tools
+        val loopRun = currentCoroutineContext()[KaitRun] as? LoopRun
+
+        /** The turn's checkpoint at a step whose [calls] are known, with the [results] the calls already have. */
+        fun toolsCheckpoint(
+            calls: List<ToolCall>,
+            visible: Set<String>?,
+            results: Map<Int, ToolResult>,
+            bindings: Map<Int, ApprovalBinding>,
+        ): TurnCheckpoint {
+            countModelCalls()
+            val totals = tokens.get()
+            val run = loopRun
+            return TurnCheckpoint.Tools(
+                conversationId, conversationId?.let { historyMode(checkpointer) }, loadedVersion, messages.toList(),
+                discarded.map { gone -> messages.indexOfFirst { it === gone } }.filter { it >= 0 },
+                historySize, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(), calls, visible,
+                results, calls.map { declarationOf(toolsByName[it.name]) }, bindings,
+                providerAttempts = run?.providerAttemptCount() ?: 0,
+                limitCounts = limitCounters(middleware).mapValues { (_, name) -> run?.counter(name)?.get() ?: 0 },
+            )
+        }
+
+        fun appendToolResults(toolCalls: List<ToolCall>, toolResults: List<ToolResult>) {
+            completedToolCalls += toolCalls.zip(toolResults)
+                .filter { (_, result) -> result.outcome != ToolCallOutcome.Rejected }
+                .map { (call, _) -> call.name }
+            for ((call, toolResult) in toolCalls.zip(toolResults)) {
+                messages.add(
+                    Message.ToolOutput(
+                        toolCallId = toolResult.toolCallId,
+                        text = toolResult.text,
+                        isError = toolResult.isError,
+                        toolName = call.name,
+                    ),
+                )
+            }
+        }
+
+        try {
+            val history = if (resumed != null) {
+                emptyList()
+            } else if (conversationId != null && checkpointer != null) {
+                when (val versioning = checkpointer.versioning) {
+                    is CheckpointVersioning.CompareAndSet -> versioning.store.load(conversationId)
+                        .also { loadedVersion = it.version; versionedStore = versioning.store }.messages
+                    CheckpointVersioning.LastWriterWins -> checkpointer.load(conversationId)
+                }
+            } else {
+                emptyList()
+            }
+            if (resumed != null) {
+                messages.addAll(resumed.messages)
+                historySize = resumed.historySize
+                step = resumed.step
+                reasksUsed = resumed.reasksUsed
+                completedToolCalls += resumed.completedToolCalls
+                tokens.set(TokenTotals(resumed.inputTokens, resumed.outputTokens))
+                // Limits count the whole turn: the counts before the pause go on, whichever process resumes it.
+                loopRun?.providerAttempts?.set(resumed.providerAttempts)
+                for ((key, name) in limitCounters(middleware)) loopRun?.counter(name)?.set(resumed.limitCounts[key] ?: 0)
+                discarded += resumed.discarded.mapNotNull { messages.getOrNull(it) }
+                loadedVersion = resumed.conversationVersion
+                versionedStore = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store
+            } else {
+                messages.addAll(history)
+                historySize = history.size
+                messages.add(Message.User(message))
+            }
+            // A turn's beforeAgent runs once, when it starts; a resumed paused step continues the same turn.
+            if (resumed == null) {
+                for (mw in middleware) {
+                    val before = snapshot()
+                    adopt(mw.beforeAgent(before, context), before)
+                }
+            }
+            if (resumed != null) {
+                val toolResults = turnTools.execute(
+                    session!!, resumed.calls, context, emit, resumed.visibleTools, step, resumed.results, resumed.bindings,
+                ) { results, bindings -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results, bindings) }
+                if (toolResults == null) {
+                    paused = true
+                } else {
+                    appendToolResults(resumed.calls, toolResults)
+                    step++
+                }
+            }
+
+            while (!paused) {
+                if (step >= maxSteps) {
+                    countModelCalls()
+                    throw MaxStepsExceededException(
+                        maxSteps, usage(), visibleMessages(), completedToolCalls.toList(),
+                    )
+                }
+                for (mw in middleware) {
+                    countModelCalls()
+                    val before = AgentState(
+                        java.util.Collections.unmodifiableList(visibleMessages()),
+                        step,
+                        usage(),
+                    )
+                    val newerThan = discarded.map { it to visibleAfter(messages, discarded, it) }
+                    adopt(mw.beforeModel(before, context), before)
+                    for ((discardedMessage, newer) in newerThan) {
+                        if (messages.none { it === discardedMessage }) {
+                            messages.add(positionBefore(messages, discarded, newer), discardedMessage)
+                        }
+                    }
+                }
+
+                val inRepair = repairStartMessage != null
+                val request = ModelRequest(
+                    model = model,
+                    messages = modelCaller.requestMessages(
+                        messages, structured?.schema, context, snapshot(),
+                    ),
+                )
+                    .withTools(if (inRepair) emptyList() else toolSpecs)
+                    .withStep(step)
+                    .withTemperature(temperature)
+                    .withResponseSchema(structured?.schema, structured?.schemaName)
+                val priorAssistants = messages.filterIsInstance<Message.Assistant>()
+                val visibleTools = java.util.concurrent.atomic.AtomicReference<Set<String>?>(null)
+                val (response, providerUsage) = modelCaller.callModel(request, context, emit) { sent ->
+                    val shown = sent.tools.map { it.name }.toSet()
+                    visibleTools.updateAndGet { current -> current?.intersect(shown) ?: shown }
+                }
+                response.refusal?.takeIf { it.isNotBlank() }?.let {
+                    throw ModelRefusalException(it)
+                }
+                messages.add(response.message)
+                val spent = providerUsage ?: response.usage ?: Usage()
+                tokens.updateAndGet { it + spent }
+                val preHookMessages = messages.toList()
+                val turn = LoopTurn()
+                for (mw in middleware.asReversed()) {
+                    val before = snapshot()
+                    try {
+                        adopt(mw.afterModel(turn, before, context), before)
+                    } catch (_: Reasked) {
+                    }
+                    if (turn.feedback != null || turn.misuse != null) break
+                }
+                turn.closed = true
+                turn.misuse?.let {
+                    throw KaitConfigurationException("KAIT-E122", it)
+                }
+
+                val lastAssistant = messages
+                    .filterIsInstance<Message.Assistant>()
+                    .lastOrNull()
+                val effectiveMessage = if (
+                    lastAssistant == null || priorAssistants.any { it === lastAssistant }
+                ) {
+                    Message.Assistant("")
+                } else {
+                    lastAssistant
+                }
+                val toolCalls = effectiveMessage.toolCalls
+                if ((response.message.text.isNotBlank() || response.message.toolCalls.isNotEmpty()) &&
+                    effectiveMessage.text.isBlank() && toolCalls.isEmpty() &&
+                    turn.feedback == null
+                ) {
+                    throw blankedAnswer()
+                }
+                val feedback = turn.feedback
+                if (feedback != null) {
+                    if (emit != null && !streamOnlyAcceptedText) throw reaskOnStream()
+                    if (reasksUsed >= maxReasks) {
+                        throw AnswerRejectedException(
+                            feedback, reasksUsed + 1,
+                            visibleMessages(effectiveMessage),
+                        )
+                    }
+                    reasksUsed++
+                    val notExecuted = notExecuted(toolCalls)
+                    val ask = Message.User(feedback)
+                    messages.addAll(notExecuted)
+                    messages.add(ask)
+                    discarded += effectiveMessage
+                    discarded += notExecuted
+                    discarded += ask
+                    step++
+                    continue
+                }
+                val lastMessage = messages.lastOrNull()
+                if (lastMessage is Message.User &&
+                    preHookMessages.none { it === lastMessage }
+                ) {
+                    throw unansweredUserMessage()
+                }
+                if (emit != null && streamOnlyAcceptedText &&
+                    effectiveMessage.text.isNotEmpty()
+                ) {
+                    emit(AgentEvent.Token(effectiveMessage.text))
+                }
+                if (toolCalls.isEmpty() || repairStartMessage != null ||
+                    (structured != null && response.finishReason == FinishReason.Length)
+                ) {
+                    val validation = when {
+                        structured == null -> null
+                        response.finishReason == FinishReason.Length -> StructuredValidation(
+                            "reply truncated (finishReason=LENGTH)",
+                            StructuredOutputFailure.Truncated,
+                            rawReply = effectiveMessage.text,
+                        )
+                        toolCalls.isNotEmpty() -> StructuredValidation(
+                            "tool calls are not allowed while repairing structured output",
+                            StructuredOutputFailure.Schema,
+                        )
+                        else -> structured.validate(effectiveMessage.text)
+                    }
+                    val validationError = validation?.error
+                    if (validationError == null) {
+                        for (discardedMessage in discarded) {
+                            var index = messages.indexOfLast { it === discardedMessage }
+                            if (index < 0) {
+                                index = messages.indices.lastOrNull { i ->
+                                    i >= historySize && messages[i] == discardedMessage
+                                } ?: -1
+                            }
+                            if (index >= historySize && messages[index] !== effectiveMessage) {
+                                messages.removeAt(index)
+                            }
+                        }
+                        val startMessage = repairStartMessage
+                        if (startMessage != null) {
+                            val finalIndex = messages.indices.lastOrNull { i ->
+                                i >= historySize && messages[i] === effectiveMessage
+                            } ?: messages.indices.lastOrNull { i ->
+                                i >= historySize && messages[i] == effectiveMessage
+                            } ?: -1
+                            var start = messages.indexOfFirst { it === startMessage }
+                            if (start < 0) {
+                                start = messages.indices.firstOrNull { i ->
+                                    i >= historySize && messages[i] == startMessage
+                                } ?: -1
+                            }
+                            if (start >= historySize && finalIndex > start) {
+                                messages.subList(start, finalIndex).clear()
+                            }
+                        }
+                        result = AgentResult(
+                            text = effectiveMessage.text,
+                            messages = messages.toList(),
+                            usage = usage(),
+                            finishReason = if (
+                                response.finishReason == FinishReason.ToolCalls
+                            ) {
+                                FinishReason.Stop
+                            } else {
+                                response.finishReason
+                            },
+                        )
+                        break
+                    }
+                    if (repairsUsed >= structuredRepairAttempts) {
+                        val domainReason = when (validation.kind) {
+                            StructuredOutputFailure.Domain -> ": $validationError"
+                            StructuredOutputFailure.Truncated ->
+                                ": reply truncated (finishReason=LENGTH); raise the " +
+                                    "provider max output tokens or shorten the prompt"
+                            else -> ""
+                        }
+                        throw StructuredOutputException(
+                            StructuredOutputFailure.RepairsExhausted,
+                            "Structured output for ${structured!!.typeName} failed " +
+                                "validation after ${repairsUsed + 1} attempt(s)$domainReason. " +
+                                "Inspect exception.causeKind, simplify the type, " +
+                                "or raise structuredRepairAttempts.",
+                            causeKind = validation.kind,
+                            attempts = repairsUsed + 1,
+                            field = validation.field,
+                            rawReply = validation.rawReply,
+                        )
+                    }
+                    repairsUsed++
+                    if (repairStartMessage == null) {
+                        repairStartMessage = effectiveMessage
+                    }
+                    val repairPrompt = Message.User(repairMessage(validation))
+                    messages.add(repairPrompt)
+                    discarded += effectiveMessage
+                    discarded += repairPrompt
+                    continue
+                }
+
+                if (step >= maxSteps - 1 && response.finishReason != FinishReason.Length) {
+                    countModelCalls()
+                    throw MaxStepsExceededException(
+                        maxSteps, usage(), visibleMessages(), completedToolCalls.toList(),
+                    )
+                }
+                val toolResults = if (response.finishReason == FinishReason.Length) {
+                    toolCalls.map { call ->
+                        toolPipeline.toolError(
+                            call,
+                            "Model output was truncated (finishReason=LENGTH) during " +
+                                "tool call '${call.name}', so it was not executed. " +
+                                "Call the tool again with complete arguments.",
+                            emit,
+                        )
+                    }
+                } else if (session != null) {
+                    val visible = visibleTools.get()
+                    session.save(toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap()), RunStatus.Running)
+                    turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap()) { results, bindings ->
+                        toolsCheckpoint(toolCalls, visible, results, bindings)
+                    }
+                } else {
+                    // Nothing of a step runs when one of its calls needs a person and this run cannot pause for one.
+                    toolCalls.firstOrNull { toolsByName[it.name]?.approval != null }?.let {
+                        throw approvalNeededError(it.name, "invoke and stream")
+                    }
+                    toolBatch.executeTools(toolCalls, context, emit, visibleTools.get(), step)
+                }
+                if (toolResults == null) {
+                    paused = true
+                    break
+                }
+                appendToolResults(toolCalls, toolResults)
+                step++
+            }
+            if (paused) {
+                countModelCalls()
+                result = AgentResult(text = "", messages = messages.toList(), usage = usage(), finishReason = FinishReason.ToolCalls)
+            }
+        } catch (e: Throwable) {
+            failure = e
+        }
+
+        countModelCalls()
+        val run = currentCoroutineContext()[KaitRun]
+        // A paused turn has not ended: no history is saved and no afterAgent runs until it completes or fails.
+        if (paused && failure == null) {
+            session?.durable?.let { it.recorder?.exit(it.version, null) }
+            return result!!
+                .withMessages(messages.toList())
+                .withUsage(usage())
+                .withRunId(run?.runId ?: "")
+                .withProviderAttempts(run?.providerAttemptCount() ?: 0)
+        }
+        val deadlineExpiredAfter = currentCoroutineContext()[RunDeadline]?.expiredAfter
+        val timedOut = failure is TimeoutCancellationException &&
+            (runTimeout?.expired() == true || deadlineExpiredAfter != null) && !currentCoroutineContext().isActive
+        var commitFailure: Throwable? = null
+        var committedResult: AgentResult? = null
+        if (failure == null) {
+            committedResult = result!!
+                .withMessages(messages.toList())
+                .withUsage(usage())
+                .withRunId(run?.runId ?: "")
+                .withProviderAttempts(run?.providerAttemptCount() ?: 0)
+            if (conversationId != null && checkpointer != null) {
+                try {
+                    val store = versionedStore
+                    if (store != null) {
+                        val expected = loadedVersion ?: throw changedSetup(
+                            run?.runId ?: "",
+                            "its conversation '$conversationId' has no loaded version for its compare-and-set checkpointer",
+                        )
+                        store.save(conversationId, committedResult.messages, expected)
+                    } else {
+                        checkpointer.save(conversationId, committedResult.messages)
+                    }
+                } catch (e: CancellationException) {
+                    commitFailure = e
+                } catch (e: ConversationVersionConflictException) {
+                    commitFailure = e
+                } catch (e: KaitConfigurationException) {
+                    commitFailure = e
+                } catch (e: Exception) {
+                    commitFailure = CheckpointException(
+                        committedResult,
+                        "Run completed but saving history for thread '$conversationId' failed: " +
+                            "${e.message}. The outcome is uncertain: tools may already " +
+                            "have run, so it is not safe to rerun the request blindly. " +
+                            "The answer is in exception.result; fix the checkpointer " +
+                            "before the next run on this thread.",
+                        e,
+                    )
+                }
+            }
+        }
+        val end: RunEnd = when {
+            commitFailure != null -> RunEnd.Failed(commitFailure)
+            failure == null -> RunEnd.Completed(committedResult!!)
+            timedOut -> RunEnd.Failed(KaitTimeoutException(deadlineExpiredAfter ?: timeout!!))
+            failure is CancellationException -> RunEnd.Cancelled
+            else -> RunEnd.Failed(failure)
+        }
+        var afterFailure = afterAgentHooks(middleware, cleanupTimeout, end, context, ::snapshot, ::adopt)
+        // A turn that completed or failed for good is finished after its afterAgent hooks, as `Completed` is sent
+        // after them, and its history and arguments leave the run's state; one that can still be resumed or
+        // reconciled keeps them.
+        val ended = failure ?: commitFailure ?: afterFailure
+        session?.durable?.let { durable ->
+            durable.recorder?.exit(durable.version, if (timedOut) KaitTimeoutException(deadlineExpiredAfter ?: timeout!!) else ended)
+        }
+        if (session != null && (ended == null || !keepsTurn(ended))) {
+            try {
+                session.finish()
+            } catch (e: Throwable) {
+                if (isFatal(e)) throw e
+                if (ended != null) ended.addSuppressed(e) else afterFailure = e
+            }
+        }
+
+        if (failure != null) {
+            afterFailure?.let { failure.addSuppressed(it) }
+            throw failure
+        }
+        if (commitFailure != null) {
+            afterFailure?.let { commitFailure.addSuppressed(it) }
+            throw commitFailure
+        }
+        if (afterFailure != null) throw afterFailure
+
+        val completedResult = committedResult!!
+        val lastAssistant = messages.filterIsInstance<Message.Assistant>().lastOrNull()
+        val resultAssistant = completedResult.messages
+            .filterIsInstance<Message.Assistant>()
+            .lastOrNull()
+        val finalText = when {
+            lastAssistant == null -> ""
+            lastAssistant === resultAssistant -> completedResult.text
+            completedResult.messages.any { it === lastAssistant } -> ""
+            else -> lastAssistant.text
+        }
+        if (completedResult.text.isNotBlank() && finalText.isBlank()) {
+            throw KaitConfigurationException(
+                "KAIT-E122",
+                "afterAgent deleted or blanked the completed answer, so the " +
+                    "run would succeed with an empty reply. Keep an assistant " +
+                    "message or rewrite it to non-blank text; use a guardrail " +
+                    "or reask(feedback) to reject an answer explicitly. " +
+                    "History was already committed before afterAgent hooks, " +
+                    "so the committed answer remains in saved history.",
+            )
+        }
+        countModelCalls()
+        val finalResult = completedResult
+            .withText(finalText)
+            .withMessages(messages.toList())
+            .withUsage(usage())
+            .withRunId(run?.runId ?: "")
+            .withProviderAttempts(run?.providerAttemptCount() ?: 0)
+        return finalResult
+    }
+}
+
+internal class StructuredValidation(
+    val error: String,
+    val kind: StructuredOutputFailure,
+    val field: String? = null,
+    val rawReply: String? = null,
+)
+
+internal class StructuredSpec(
+    val schema: kotlinx.serialization.json.JsonObject,
+    val schemaName: String,
+    val typeName: String,
+    val validate: (String) -> StructuredValidation?,
+)
+
+private fun repairMessage(validation: StructuredValidation): String = when {
+    validation.error.startsWith("no JSON object") ->
+        "Your previous reply contained no JSON object. Reply with only " +
+            "the JSON object matching the required schema, no other text " +
+            "and no tool calls."
+    validation.kind == StructuredOutputFailure.Parse ->
+        "Your previous reply was not valid JSON (${validation.error}). " +
+            "Reply with only the JSON object, using quoted keys and " +
+            "double-quoted strings, no other text and no tool calls."
+    validation.kind == StructuredOutputFailure.Domain ->
+        "Your previous reply was valid JSON but failed validation " +
+            "(${validation.error}). Correct the values and reply with " +
+            "only the JSON object, no other text and no tool calls."
+    validation.kind == StructuredOutputFailure.Truncated ->
+        "Your previous reply was truncated before the JSON object was " +
+            "complete. Reply again with only the complete JSON object, " +
+            "as compactly as possible, no other text and no tool calls."
+    else ->
+        "Your previous reply did not match the required schema " +
+            "(${validation.error}). Reply with only the JSON object " +
+            "matching the schema, no other text and no tool calls."
+}
+
+private class ThreadLocks {
+    private class Entry {
+        val mutex = Mutex()
+        var refs = 0
+    }
+
+    private val entries = HashMap<String, Entry>()
+
+    suspend fun <T> withLock(conversationId: String, block: suspend () -> T): T {
+        val entry = synchronized(entries) {
+            entries.getOrPut(conversationId) { Entry() }.also { it.refs++ }
+        }
+        try {
+            return entry.mutex.withLock { block() }
+        } finally {
+            synchronized(entries) {
+                if (--entry.refs == 0) entries.remove(conversationId, entry)
+            }
+        }
+    }
+}
