@@ -1,0 +1,183 @@
+package dev.ryvn.kait.correctness
+
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class DocsChecksTest {
+    private val root: File = Files.createTempDirectory("docs-checks").toFile()
+
+    private fun write(path: String, text: String) = root.resolve(path).apply { parentFile.mkdirs() }.writeText(text)
+
+    private fun entry(title: String, level: String, tests: String = "`GateTest`", guarantee: String = "It holds.", outside: String = "The rest.") =
+        "### $title\n\n**Guarantee.** $guarantee\n\n**Enforcement boundary.** `Gate.kt`.\n\n" +
+            "**Verification boundary.** $tests.\n\n**Evidence level.** $level\n\n**Outside the guarantee.** $outside\n\n"
+
+    private fun guarantees(vararg entries: String) =
+        write(GUARANTEES_PAGE, "# Guarantees\n\n## Tool calls\n\n${entries.joinToString("")}## Trusted boundaries\n\nNone.\n")
+
+    private fun result(name: String, tests: Int, skipped: Int = 0, failures: Int = 0) = write(
+        "kait-core/build/test-results/test/TEST-demo.$name.xml",
+        """<testsuite name="demo.$name" tests="$tests" skipped="$skipped" failures="$failures" errors="0"></testsuite>""",
+    )
+
+    private fun testSource(name: String, text: String = "class $name {\n}\n") = write("kait-core/src/test/kotlin/$name.kt", text)
+
+    private fun CheckOutcome.single(): String {
+        assertEquals(1, problems.size, problems.joinToString("\n"))
+        return problems.single()
+    }
+
+    @Test
+    fun `a guarantee whose test class ran passes`() {
+        guarantees(entry("A", "Tested."))
+        testSource("GateTest")
+        result("GateTest", tests = 3)
+        assertEquals(emptyList(), checkGuarantees(root).problems)
+    }
+
+    @Test
+    fun `a named test class that is gone, never ran, skipped or failed is a problem`() {
+        guarantees(entry("A", "Tested."))
+        assertContains(checkGuarantees(root).single(), "GateTest does not exist")
+        testSource("GateTest")
+        assertContains(checkGuarantees(root).single(), "GateTest has no test results")
+        result("GateTest", tests = 0)
+        assertContains(checkGuarantees(root).problems.first(), "GateTest ran no test")
+        result("GateTest", tests = 3, skipped = 1)
+        assertContains(checkGuarantees(root).single(), "GateTest skipped 1 of 3")
+        result("GateTest", tests = 3, failures = 1)
+        assertContains(checkGuarantees(root).single(), "GateTest failed 1 of 3")
+    }
+
+    @Test
+    fun `a contract counts the results of the classes that extend it and Postgres ones may be skipped`() {
+        guarantees(entry("A", "Tested.", tests = "`StoreContract`"))
+        testSource("StoreContract", "abstract class StoreContract {\n}\n")
+        testSource("JdbcStoreContract", "abstract class JdbcStoreContract(\n    private val name: String,\n) : StoreContract() {\n}\n")
+        testSource("PostgresStoreTest", "class PostgresStoreTest : JdbcStoreContract(\"p\")\n\nclass SqliteStoreTest : JdbcStoreContract(\"s\")\n")
+        assertContains(checkGuarantees(root).single(), "StoreContract has no test results")
+        result("PostgresStoreTest", tests = 4, skipped = 4)
+        assertContains(checkGuarantees(root).single(), "none of its test classes ran a test")
+        result("SqliteStoreTest", tests = 4)
+        assertEquals(emptyList(), checkGuarantees(root).problems)
+        result("SqliteStoreTest", tests = 4, skipped = 1)
+        assertContains(checkGuarantees(root).single(), "SqliteStoreTest skipped 1 of 4")
+    }
+
+    @Test
+    fun `the evidence level names exactly the premises the text rests on`() {
+        fun problems(level: String, guarantee: String = "It holds.", outside: String = "The rest.") =
+            guaranteeEntries("\n## Tool calls\n\n" + entry("A", level, guarantee = guarantee, outside = outside)).single().let(::levelProblems)
+
+        val premises = mapOf(
+            "store compare-and-set" to "`startStep()` is a compare-and-set.",
+            "store clock" to "It expires on the store's time.",
+            "authenticated principal" to "It is bound to the principal.",
+            "cancellation stops the effect" to "The handler is cancelled.",
+            "idempotent downstream" to "The other system drops the repeat.",
+            "MCP server honours the key" to "An MCP server reads the key.",
+        )
+        assertEquals(Premise.entries.map { it.label }, premises.keys.toList())
+        for ((premise, text) in premises) {
+            assertContains(problems("Tested.", guarantee = text).single(), "rests on '$premise'")
+            assertContains(problems("Tested.", outside = text).single(), "rests on '$premise'")
+            assertEquals(emptyList(), problems("Tested; rests on: $premise.", guarantee = text))
+            assertContains(problems("Tested; rests on: $premise.").single(), "nothing in the text says how")
+        }
+        assertEquals(emptyList(), problems("Tested; rests on: store compare-and-set,\nstore clock. Also modelled.", "`saveRun()` on the store's time."))
+        assertContains(problems("Tested; rests on: luck.").single(), "not a premise")
+        assertContains(problems("Mostly tested.").single(), "must start with")
+    }
+
+    private fun threatModel(guarantees: String, bugs: String, holes: String = "- A hole ([limits](limitations.md#limits)).") = write(
+        THREAT_MODEL_PAGE,
+        "# Threat model\n\n## What the runtime guarantees\n\n$guarantees\n\n## Known holes\n\n$holes\n\n## Known bugs\n\n$bugs\n",
+    )
+
+    @Test
+    fun `the threat model lists every guarantee and every pinned behaviour`() {
+        guarantees(entry("First one", "Tested."), entry("Second `one`", "Tested."))
+        testSource("OddTest", "class OddTest {\n    @Test\n    fun `current behaviour - odd`() = Unit\n}\n")
+        val both = "- [First one](guarantees.md#first-one)\n- [Second `one`](guarantees.md#second-one)"
+        val odd = "- `current behaviour - odd` in\n  `OddTest.kt`: it is odd."
+        threatModel(both, odd)
+        assertEquals(emptyList(), checkThreatModel(root).problems)
+
+        threatModel("- [First one](guarantees.md#first-one)", odd)
+        assertContains(checkThreatModel(root).single(), "'Second `one`' of docs/guarantees.md is not listed")
+        threatModel(both.lines().reversed().joinToString("\n"), odd)
+        assertContains(checkThreatModel(root).single(), "in the order of")
+        threatModel(both.replace("#first-one", "#second-one"), odd)
+        assertContains(checkThreatModel(root).single(), "instead of #first-one")
+        threatModel(both, "$odd\n- `current behaviour - gone` in `OddTest.kt`.")
+        assertContains(checkThreatModel(root).single(), "a test that does not exist: OddTest.kt: current behaviour - gone")
+        threatModel(both, odd, holes = "- A hole.")
+        assertContains(checkThreatModel(root).single(), "links no section of limitations.md")
+
+        threatModel(both, odd)
+        testSource("EvenTest", "class EvenTest {\n    @Test fun `current behaviour - even`() = Unit\n}\n")
+        assertContains(checkThreatModel(root).single(), "does not list: EvenTest.kt: current behaviour - even")
+    }
+
+    private val graph = ModuleGraph.parse("kait-core=kait-api;kait-api=;kait=kait-core")
+
+    private fun architecture(block: String, row: String = "| gate | `check()` | [`Gate.kt`](../Gate.kt) |") = write(
+        ARCHITECTURE_PAGE,
+        "# Architecture\n\n<!-- module-graph:start -->\n$block\n<!-- module-graph:end -->\n\n## One approved write\n\n" +
+            "```mermaid\nsequenceDiagram\n    Loop->>Gate: check()\n```\n\n| Step | Function | File |\n|---|---|---|\n$row\n",
+    )
+
+    @Test
+    fun `the module graph is rendered from the build and a stale page is a problem until it is updated`() {
+        write("gradle/modules.txt", "# comment\nkait published stable\nkait-api published stable\nkait-core unpublished experimental\n")
+        write("Gate.kt", "internal fun check() = Unit\n")
+        architecture("```mermaid\nflowchart TD\n```")
+        assertContains(checkArchitecture(root, graph).single(), "./gradlew updateArchitecture")
+        assertEquals(emptyList(), updateArchitecture(root, graph).problems)
+        assertEquals(emptyList(), checkArchitecture(root, graph).problems)
+        assertContains(
+            root.resolve(ARCHITECTURE_PAGE).readText(),
+            """
+            flowchart TD
+                kait["kait"]
+                kait_api["kait-api"]
+                kait_core["kait-core<br/>experimental, unpublished"]
+                kait --> kait_core
+                kait_core --> kait_api
+            """.trimIndent(),
+        )
+        assertContains(checkArchitecture(root, ModuleGraph.parse("kait-api=")).single(), "stale")
+    }
+
+    @Test
+    fun `a sequence that names a function no linked file declares is a problem`() {
+        write("gradle/modules.txt", "kait published stable\nkait-api published stable\nkait-core published stable\n")
+        write("Gate.kt", "internal fun renamed() = Unit\n")
+        architecture("```mermaid\n```")
+        updateArchitecture(root, graph)
+        assertContains(checkArchitecture(root, graph).single(), "check(), which Gate.kt does not declare")
+        write("Gate.kt", "internal fun check() = Unit\n")
+        architecture("```mermaid\n```", row = "| gate | none | |")
+        updateArchitecture(root, graph)
+        assertContains(checkArchitecture(root, graph).single(), "draws check()")
+    }
+
+    @Test
+    fun `an overclaim is found across a line break unless the allow list holds its sentence`() {
+        write("README.md", "# Kait\n\nIt names every\nguarantee. Nothing is proven.\n")
+        write("docs/guide/a.md", "It is unproven.\n")
+        val found = checkOverclaims(root).problems
+        assertEquals(2, found.size, found.joinToString("\n"))
+        assertTrue(found.any { it.startsWith("README.md:3: \"every guarantee\"") }, found.joinToString("\n"))
+        assertTrue(found.any { it.startsWith("README.md:4: \"proven\"") }, found.joinToString("\n"))
+
+        write(OVERCLAIMS_ALLOWED, "# why\nREADME.md: Nothing is proven\n")
+        assertContains(checkOverclaims(root).single(), "every guarantee")
+        write("README.md", "# Kait\n")
+        assertContains(checkOverclaims(root).single(), "permits nothing")
+    }
+}
