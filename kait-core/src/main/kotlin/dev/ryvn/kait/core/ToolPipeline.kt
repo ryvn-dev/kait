@@ -29,6 +29,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -60,8 +61,12 @@ internal class ToolPipeline<C>(
         var atHandler: (suspend (StepStart) -> LeaseDeadline)? = null
         var held: HeldApproval? = null
         var notice: String? = null
-        val handlerClosed = AtomicBoolean(false)
         val handlerEntered = AtomicBoolean(false)
+
+        /** Decided once: true where the handler starts, false where the middleware that called it ended first, so it never does. */
+        val starts = AtomicReference<Boolean?>(null)
+
+        /** How the handler ended, decided once; null while it has not, and for a read that a fatal error ended. */
         val executed = AtomicReference<ToolCallOutcome?>(null)
 
         /** What the handler returned, with the text the middleware that returned since gave it; null until it returned. */
@@ -72,6 +77,12 @@ internal class ToolPipeline<C>(
         @Volatile
         var failed: (() -> ToolResult)? = null
         var atFailure: (suspend (ToolResult) -> Unit)? = null
+    }
+
+    /** One run of a middleware around the rest of its call: whether it [ended], and how many calls of its handler have not. */
+    private class Layer {
+        val ended = AtomicBoolean(false)
+        val inside = AtomicInteger()
     }
 
     /** What the gate step came to: the call goes on to its handler with [Through.approval], or [Finished] with its result. */
@@ -172,8 +183,8 @@ internal class ToolPipeline<C>(
             try {
                 handle(frame, req)
             } catch (e: Throwable) {
-                if (frame.operation.state == OperationState.Executing && frame.executed.get() == null) {
-                    frame.executed.set(handlerThrewOutcome(e, tool.writes))
+                if (frame.operation.state == OperationState.Executing) {
+                    frame.executed.compareAndSet(null, handlerThrewOutcome(e, tool.writes))
                 }
                 throw e
             }
@@ -181,7 +192,23 @@ internal class ToolPipeline<C>(
         for (mw in middleware.asReversed()) {
             val next = handler
             handler = { req ->
-                settleToolResult(mw.wrapToolCall(req, frame.input.context, next), frame.executed.get(), tool.writes)
+                val layer = Layer()
+                val returned = try {
+                    mw.wrapToolCall(req, frame.input.context) { inner ->
+                        layer.inside.incrementAndGet()
+                        try {
+                            if (layer.ended.get()) throw calledLate(tool.name)
+                            next(inner)
+                        } finally {
+                            layer.inside.decrementAndGet()
+                        }
+                    }
+                } catch (e: Throwable) {
+                    val unknown = leftRunning(frame, layer, e)
+                    throw unknown?.takeUnless { isFatal(e) || (e is CancellationException && !cancelledInside(e)) } ?: e
+                }
+                val unknown = leftRunning(frame, layer, cause = null)?.takeIf { returned.outcome != ToolCallOutcome.Unknown }
+                settleToolResult(unknown?.let { returned.withText("Error: ${it.message}") } ?: returned, frame.executed.get(), tool.writes)
                     .also { if (frame.executed.get() != null) frame.returned = it }
             }
         }
@@ -189,7 +216,21 @@ internal class ToolPipeline<C>(
     }
 
     /**
-     * The innermost handler: refuses a call before the gate approved it, after it finished or more than once
+     * Ends [layer], a middleware that threw [cause] or returned: the unknown outcome of a write whose handler it left
+     * running, which nothing that handler does later changes; null when it left none. A handler it called that has not
+     * started never starts.
+     */
+    private fun leftRunning(frame: CallFrame<C>, layer: Layer, cause: Throwable?): UnknownToolOutcomeException? {
+        layer.ended.set(true)
+        if (layer.inside.get() == 0) return null
+        frame.starts.compareAndSet(null, false)
+        if (!frame.tool.writes || frame.starts.get() != true || !frame.executed.compareAndSet(null, ToolCallOutcome.Unknown)) return null
+        val sent = frame.approved?.request ?: return null
+        return UnknownToolOutcomeException(sent.name, sent.idempotencyKey, cause = cause)
+    }
+
+    /**
+     * The innermost handler: refuses a call before the gate approved it or more than once
      * (KAIT-E120) and a request changed after the gate (KAIT-E119); otherwise admits the call, starts it once and runs
      * its attempts within its lease, and turns what they ended with into the call's result.
      */
@@ -199,14 +240,6 @@ internal class ToolPipeline<C>(
         val tool = frame.tool
         val context = input.context
         val throwErrors = input.throwsErrors
-        if (frame.handlerClosed.get()) {
-            throw KaitConfigurationException(
-                "KAIT-E120",
-                "wrapToolCall handler for tool '${call.name}' was called " +
-                    "after the tool call finished, so the tool was not " +
-                    "executed. Call handler during wrapToolCall, not later.",
-            )
-        }
         fun beforeGate() = KaitConfigurationException(
             "KAIT-E120",
             "wrapToolCall handler for tool '${call.name}' was called " +
@@ -247,11 +280,17 @@ internal class ToolPipeline<C>(
         currentCoroutineContext()[RunLeaseCheck]?.check()
         currentCoroutineContext()[ChildAncestry]?.check()
         (input.dispatch as? ToolDispatch.Child)?.let { child ->
+            if (!frame.starts.compareAndSet(null, true)) throw calledLate(call.name)
             if (!frame.operation.startHandler()) throw moreThanOnce()
             frame.trace?.moved(frame.operation)
             frame.trace?.handOver()
             if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
-            return child.delegate(gate).withToolCallId(call.id).also { frame.executed.set(it.outcome) }
+            return try {
+                child.delegate(gate).withToolCallId(call.id).also { frame.executed.compareAndSet(null, it.outcome) }
+            } catch (e: KaitConfigurationException) {
+                frame.executed.compareAndSet(null, ToolCallOutcome.Failed)
+                throw e
+            }
         }
         if (admitted == null) throw IllegalStateException("Only a call to a child agent goes on without an admission.")
         val start = StepStart()
@@ -259,9 +298,10 @@ internal class ToolPipeline<C>(
             frame.atHandler?.invoke(start) ?: input.onHandler?.invoke(gate, start)
         } catch (e: Throwable) {
             // The tool did not run, but its step may be stored as started: until that is read, no end is claimed for it.
-            if (start.mayStand(e)) frame.executed.set(ToolCallOutcome.Unknown)
+            if (start.mayStand(e)) frame.executed.compareAndSet(null, ToolCallOutcome.Unknown)
             throw e
         }
+        if (!frame.starts.compareAndSet(null, true)) throw calledLate(call.name)
         if (!frame.operation.startHandler()) throw moreThanOnce()
         if (tool.writes && input.recordedAs == null) {
             frame.trace?.key = gate.declaredIdempotencyKey?.let { keySource(call.name, it) }
@@ -336,7 +376,7 @@ internal class ToolPipeline<C>(
             ToolResult(call.id, "Error: ${e.message}", isError = true)
                 .withOutcome(ToolCallOutcome.Unknown)
         } catch (e: KaitConfigurationException) {
-            frame.executed.set(ToolCallOutcome.Failed)
+            frame.executed.compareAndSet(null, ToolCallOutcome.Failed)
             frame.failed = { ToolResult(call.id, toolErrorText(call.name, e), isError = true) }
             throw e
         } catch (e: ToolDeniedException) {
@@ -367,7 +407,7 @@ internal class ToolPipeline<C>(
             failed()
         }
         frame.returned = produced
-        frame.executed.set(produced.outcome)
+        frame.executed.compareAndSet(null, produced.outcome)
         return produced
     }
 
@@ -423,7 +463,7 @@ internal class ToolPipeline<C>(
         return Gated.Through(approval)
     }
 
-    /** Calls [handler] with [approval]'s request and settles the operation with what it returned; the handler closes after. */
+    /** Calls [handler] with [approval]'s request and settles the operation with what it returned. */
     private suspend fun dispatch(
         frame: CallFrame<C>,
         handler: suspend (ToolCallRequest) -> ToolResult,
@@ -431,12 +471,8 @@ internal class ToolPipeline<C>(
     ): ToolResult {
         val call = frame.input.call
         frame.approved = approval
-        val returned = try {
-            settleToolResult(handler(approval.request), frame.executed.get(), frame.tool.writes).withToolCallId(call.id)
-                .let { result -> frame.notice?.takeIf { frame.operation.state == OperationState.Executing }?.let { result.withText(it + result.text) } ?: result }
-        } finally {
-            frame.handlerClosed.set(true)
-        }
+        val returned = settleToolResult(handler(approval.request), frame.executed.get(), frame.tool.writes).withToolCallId(call.id)
+            .let { result -> frame.notice?.takeIf { frame.operation.state == OperationState.Executing }?.let { result.withText(it + result.text) } ?: result }
         val settled = frame.operation.settle(returned.outcome)
         frame.trace?.let { trace ->
             try {
@@ -639,6 +675,14 @@ private fun unknownTool(name: String, offered: List<String>?): String {
     }
     return "Unknown tool '$name'. $callable"
 }
+
+/** KAIT-E120 for a middleware that calls its handler, or whose handler reaches the tool, after the middleware ended. */
+private fun calledLate(toolName: String): KaitConfigurationException =
+    KaitConfigurationException(
+        "KAIT-E120",
+        "wrapToolCall handler for tool '$toolName' was called after the tool call finished, so the tool was not " +
+            "executed. Call handler during wrapToolCall, not later.",
+    )
 
 /** How long a collector may hold up a call that failed or was cancelled; the same as the default `cleanupTimeout`. */
 private val FINISHED_BOUND: Duration = 10.seconds
