@@ -27,7 +27,7 @@ and are split by file name rather than by module; `kait-store-jdbc`
 adds 111 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
-`gradle/run-records-contract` (22 tests: 11 on the store and 11 on
+`gradle/run-records-contract` (25 tests: 11 on the store and 14 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 26 tests of
 its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2240 `@Test`
@@ -76,7 +76,9 @@ behaviour coverage, not scenario closure.
   the loop bounds steps, provider attempts, retries and timeouts,
   and only the bound that created a timeout reports it as KAIT-E103:
   an inner or a caller's `withTimeout` passes through unchanged
-  (`DeadlineOwnershipTest`); each retry waits within the upper half of
+  (`DeadlineOwnershipTest`); its message names the model call or the
+  tool it cut off, the first started of several, and no argument
+  (`RunTimeoutInFlightTest`); each retry waits within the upper half of
   a window doubling to its cap, for any seed and without overflow
   (`RetryDelayTest`); a provider's `Retry-After` on a 429 or 5xx is
   waited exactly, 0 included, and never makes a 400, 401, quota 429 or
@@ -213,8 +215,21 @@ behaviour coverage, not scenario closure.
   `boundTo`, so a resumed call with other input, or a record without a
   binding, fails with KAIT-E133 before the block runs or a recorded
   result is returned, while the same input in another key order
-  resumes (`DurableStepBindingTest`); a started durable step reads as unknown and is never
-  started again, and an unknown write outcome thrown in a step leaves
+  resumes (`DurableStepBindingTest`); a started durable step reads as
+  unknown and is never started again, and a block's failure leaves it
+  started unless the failure says nothing took effect
+  (`DurableStepFailureTest`); under a retry policy the block runs again
+  inside its one recorded start, never after a definite failure, an
+  unknown write or a cancellation (`DurableStepRetryTest`), and never
+  after its lease is lost (`DurableStepLeaseTest`);
+  `reconcileCompleted` and `reconcileFailed` record a started step's
+  outcome as the runtime does and refuse any other step
+  (`ReconcileStepsTest`); `finishRun` ends a run, refuses one with a
+  started step, and leaves a finished one as it is (`FinishRunTest`);
+  `deleteFinishedRuns` leaves no row of a finished run in any table and
+  touches no other run (`SqliteFinishedRunsTest`,
+  `PostgresFinishedRunsTest`), and keeps a finished child of a run that
+  can still be resumed (`JdbcChildAgentTest`); an unknown write outcome thrown in a step leaves
   it started, as does a write through the scope's tool port that
   returns `Unknown` when the block then returns: KAIT-E123 with the
   write's key, never Completed (`DurableStepUnknownWriteTest`), and so
