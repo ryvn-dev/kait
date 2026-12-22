@@ -1038,6 +1038,19 @@ public final class dev/ryvn/kait/RunEventGapException : dev/ryvn/kait/KaitExcept
 	public final fun getRunId ()Ljava/lang/String;
 }
 
+public abstract interface class dev/ryvn/kait/RunLeases : dev/ryvn/kait/ExecutionStore {
+	public abstract fun checkRunLease (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun withRunLease (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/RunLeases$DefaultImpls {
+	public static fun approvalByReference (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun approvalReference (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun approveWithArguments (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun decideApproval (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun listApprovals (Ldev/ryvn/kait/RunLeases;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
 	public static final field BudgetExceeded Ldev/ryvn/kait/RunOutcome;
 	public static final field CheckpointFailure Ldev/ryvn/kait/RunOutcome;
