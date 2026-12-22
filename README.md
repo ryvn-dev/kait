@@ -146,7 +146,7 @@ agent.stream("Write a haiku about Kotlin.").collect { event ->
 - [Errors](docs/errors.md): every `KAIT-E` code and what to do about it; for a stored run that stopped, [What happened to this run?](docs/durable-steps.md#what-happened-to-this-run)
 - [Why Kait, and when not to use it](docs/guide/why.md): the design, the status and the roadmap
 - [Examples](examples/README.md): small apps that build in this repository
-- [All documentation](docs/README.md), including what Kait guarantees and what it does not do yet
+- [All documentation](docs/README.md), including what Kait guarantees, what it does not do yet, and the [threat model](docs/threat-model.md)
 
 ## Modules
 

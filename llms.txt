@@ -7,20 +7,21 @@
 > ordinary Kotlin on top, and underneath a runtime that keeps
 > execution predictable, guarantees explicit and correctness
 > checkable. Verification-native is a design condition, not a claim
-> of formal verification: nothing is proven, a model of the tool
-> operation design is checked within stated bounds in
-> `verification/`, and every guarantee names an enforcement boundary
+> of formal verification: there is no proof, two models of the design
+> are checked within stated bounds in `verification/`, and each entry
+> of docs/guarantees.md names an enforcement boundary
 > and a verification boundary (for the code: tests).
+> docs/threat-model.md says what those entries rest on.
 > Use intelligence where uncertainty exists; use
 > software everywhere else. Calm Technology (quiet by default,
-> explicit at risk), Agent Experience (even the weakest coding
-> agent gets a customised agent right; correctness by
+> explicit at risk), Agent Experience (design target: even the
+> weakest coding agent can build a customised agent; correctness by
 > construction), thinking-order writing (Execution Model is not
 > Programming Model). Orchestration stays in ordinary Kotlin:
 > coroutines, Flow, DSLs, and @Serializable data classes. No
 > annotation-driven wiring, no reflection, no code generation, no
-> graph runtime. Framework independence is experimental: proven
-> once by an unpublished proof (proofs/koog-host) where an agent of
+> graph runtime. Framework independence is experimental: shown
+> once by an unpublished proof of concept (proofs/koog-host) where an agent of
 > another framework runs a capability written on kait-api only; the
 > allow check, declared idempotency keys, typed context,
 > cancellation and unknown-outcome reporting survive, the host
@@ -310,23 +311,29 @@ call.principal<UserIdPrincipal>()?.name } }` plus
 events token/tool_started/tool_finished/completed, `: heartbeat`
 comments every 15 s, terminal `error` event with
 `{"error":{"type","message","retryable","code"}}`). History thread is
-namespaced under the authenticated principal; the client
-conversationId never acts as identity (IDOR-safe). Missing principal
+namespaced under the principal; the client conversationId never acts
+as identity. That isolates users only when principalId comes from your
+authentication: Kait authenticates nobody. Missing principal
 -> 401; registration without a principal resolver fails fast (KAIT-E226) unless
-allowAnonymous = true (local single-user only). Disconnect cancels
-model/tools. SSE tool events carry id, name, isError and outcome;
+allowAnonymous = true (local single-user only). Disconnect cancels the
+model call and asks running tools to stop; a blocking handler or a
+request already sent can still take effect. SSE tool events carry id, name, isError and outcome;
 `arguments` and `result` are null unless `exposeToolPayloads = true`
 in install(Kait). Typed context: `agentWithContext(agent) { call -> ctx }`
 or route overloads `kaitAgent(agent, path)` /
-`kaitAgent(agent, context = { call -> ctx }, path)`. No structured-output HTTP
-endpoint in v0.1. Own routes namespace the client's conversation id under
+`kaitAgent(agent, context = { call -> ctx }, path)`. 0.1.0-alpha.1 has no
+structured-output HTTP endpoint; on main, the experimental
+`kaitStructuredOutput(agent, StructuredOutput(serializer), path)` serves
+one typed value (docs/guide/ktor.md). Own routes namespace the client's conversation id under
 the authenticated principal (null/blank -> stateless) and can reuse the
 built-in behaviour with experimental helpers:
 `conversationIdFor(principalId, conversationId)` (principal-namespaced
 thread id; null/blank -> null, a stateless turn), `writeAgentSse(flow,
 heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk ->
 }` (same SSE events, heartbeats and terminal `error` event) and
-`kaitHttpError(error)` (status + `KaitErrorResponse`, unknown -> 500).
+`kaitHttpError(error)` (status + `KaitErrorResponse`, unknown -> 500;
+it does not know whether a write ran, so with write tools run the agent
+under a `WriteCallRecorder` and call `kaitHttpError(error, afterWrite)`).
 Experimental `kaitTurns(agent, context = { call -> ctx })` serves turns
 that pause for a person: `POST /turns/{runId}` (+ `/stream`), `GET
 /turns/{runId}/approvals`, `POST /turns/{runId}/decisions` (`{"approvalId",
@@ -418,6 +425,9 @@ roadmap.
 - docs/approval-in-the-loop.md — experimental turns that pause for a person: requireApproval, start/resume/streamTurn/streamResume, TurnOwner, Turn.AwaitingApproval, ApprovalDecision.approve/reject, what is stored and enforced where
 - docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
 - docs/guarantees.md — each guarantee (tool gate, approval, operation ids, resume, unknown outcomes, leases, replay binding, retryable after write, store versions, timeouts, reask order): enforcement boundary, test classes, evidence level (Tested, Trusted, Unverified), what it leaves out; trusted boundaries; the seven defects fixed since 0.1.0-alpha.1
+- docs/threat-model.md — what Kait defends against and does not, what it trusts, what the host must do, known holes and known bugs
+- docs/threat-model-details.md — the long form: tools, retries, approvals, stores, run leases, run records, HTTP routes, MCP
+- docs/architecture.md — module graph from the build, and the path of one approved write
 - CHANGELOG.md — what the first release adds, by module, and its known limitations
 - DESIGN.md — positioning, principles, milestones, the KAIT-E error table
 - docs/compatibility.md — tested JDK and Kotlin versions, stable and experimental API

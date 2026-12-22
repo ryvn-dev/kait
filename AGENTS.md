@@ -43,7 +43,9 @@ and structured output via `@Serializable` data classes, typed
 per-run context `Agent<C>`. Pre-release; API may change before 1.0.
 See README.md for the first program, docs/guide/ for one page per
 task, docs/errors.md for every error code and what to do,
-docs/production.md for production controls, DESIGN.md for positioning and milestones, llms.txt for a
+docs/production.md for production controls, docs/threat-model.md for
+what Kait does not defend against, docs/architecture.md for the
+modules, DESIGN.md for positioning and milestones, llms.txt for a
 machine-readable summary.
 
 ## Build and test

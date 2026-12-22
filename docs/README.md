@@ -23,6 +23,8 @@ One task each, in the order most projects need them:
 - [guarantees.md](guarantees.md): each guarantee about tool
   calls, approvals, stores and errors, where it is enforced, the tests
   that exercise it, its evidence level, and what it leaves out.
+- [threat-model.md](threat-model.md): what Kait defends against, what it trusts, the known holes and bugs; the long form is in [threat-model-details.md](threat-model-details.md).
+- [architecture.md](architecture.md): the module graph and the path of one approved write; every state of a call is in [tool-operation-states.md](tool-operation-states.md).
 - [production.md](production.md): middleware hooks, budgets,
   guardrails, tool limits, observability, and long conversations.
 - [approval-in-the-loop.md](approval-in-the-loop.md): the experimental turns that pause for a person's approval,
@@ -30,7 +32,8 @@ One task each, in the order most projects need them:
 - [stores.md](stores.md): the experimental conversation and
   execution stores, in memory and over JDBC.
 - [durable-steps.md](durable-steps.md): experimental durable
-  steps that record work before it runs and never repeat it, and
+  steps that record work before it runs and do not repeat a step
+  whose result was recorded, and
   [what happened to a run](durable-steps.md#what-happened-to-this-run)
   that stopped.
 - [events.md](events.md): the streamed event envelope,
