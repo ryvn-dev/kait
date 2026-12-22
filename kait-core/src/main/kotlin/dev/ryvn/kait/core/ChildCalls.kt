@@ -1,0 +1,267 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.PendingApproval
+import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunRecords
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StoredRun
+import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.ToolResult
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * The runs above a child run, root first, in [store]: the child asks its model, enters a tool handler and saves its
+ * state only while this worker still holds the lease of each of them, so a worker that lost the root cannot settle
+ * the child even while it still holds the child's own lease.
+ */
+internal class ChildAncestry(private val store: RunLeases, val runIds: List<String>) : AbstractCoroutineContextElement(Key) {
+    /** Throws [ExecutionConflictException] (KAIT-E126, `StaleVersion`) unless every run above holds a live lease. */
+    suspend fun check() {
+        for (runId in runIds) store.checkRunLease(runId)
+    }
+
+    companion object Key : CoroutineContext.Key<ChildAncestry>
+}
+
+/** How a delegation came out, carried beside the pipeline's result so no middleware can turn it into another. */
+private sealed interface ChildEnd {
+    /** The child run finished, completed or failed for good, with [receipt]. */
+    class Returned(val receipt: ChildReceipt) : ChildEnd
+
+    /** The child run waits for a person on [approvals], having spent [charge] so far. */
+    class Paused(val approvals: List<PendingApproval>, val charge: ChildCharge) : ChildEnd
+
+    /** The child run stopped with [error] and keeps its state for a resume; so does its parent. */
+    class Kept(val error: Throwable) : ChildEnd
+}
+
+/**
+ * The child agent calls of a turn: a model step that calls one of [children] runs that call alone, as a child run in
+ * [store] under its own run lease, below the run lease of every run above it. The child's id comes from the call's
+ * place, so a resumed parent finds the same child: a child that finished is only read back, one that stopped is
+ * resumed, and a write it recorded never runs again. [pipeline] gates the call as any tool call of the parent.
+ */
+internal class ChildCalls<C>(
+    private val children: Map<String, LoopAgent<C>>,
+    private val store: RunLeases,
+    private val pipeline: ToolPipeline<C>,
+    private val failures: ToolFailureMode,
+) {
+    /** True when [name] is the tool of a child agent. */
+    fun delegates(name: String): Boolean = name in children
+
+    /**
+     * Runs the calls of model step [step] of [turn], one of which delegates: a step of more than one call runs none of
+     * them and answers each with a refusal (KAIT-E135); a sole call runs its child, then saves its result in the turn
+     * before the turn goes on, or saves the turn waiting with the child's approvals under aliases and returns null.
+     * [link] is the delegation the turn was linked to before it stopped, [known] the results it already has.
+     */
+    suspend fun execute(
+        turn: TurnSession,
+        calls: List<ToolCall>,
+        context: C,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        visible: Set<String>?,
+        step: Int,
+        known: Map<Int, ToolResult>,
+        link: ParentLink?,
+        checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint.Tools,
+    ): List<ToolResult>? {
+        if (calls.size > 1) {
+            val names = calls.map { it.name }.filter(::delegates).distinct().joinToString(", ") { "'$it'" }
+            val refusal = "KAIT-E135: $names hands work to another agent and must be the only tool call of its step, so " +
+                "none of the ${calls.size} calls of this step ran. Call $names again on its own, and the other tools " +
+                "in a later step."
+            return calls.mapIndexed { index, call -> known[index]?.withToolCallId(call.id) ?: pipeline.toolError(call, refusal, emit) }
+        }
+        val call = calls.single()
+        known[0]?.let { return listOf(it.withToolCallId(call.id)) }
+        val parentId = turn.durable.runId
+        val ended = AtomicReference<ChildEnd?>(null)
+        var current = link
+        // A paused call has not finished: its ToolFinished is sent when the resumed child returns.
+        val shown: (suspend (AgentEvent) -> Unit)? = emit?.let { send ->
+            { event ->
+                if (!(event is AgentEvent.ToolFinished && event.id == call.id && ended.get() is ChildEnd.Paused)) send(event)
+            }
+        }
+        val result = pipeline.execute(
+            ToolInvocation.loop(
+                call, context, operationIdFor(parentId, step, 0), failures, visible, shown,
+                ToolDispatch.Child { _ ->
+                    val end = try {
+                        delegate(turn, call, context, step, link, { current = it }, checkpoint)
+                    } catch (e: Throwable) {
+                        ended.set(ChildEnd.Kept(e))
+                        throw e
+                    }
+                    ended.set(end)
+                    when (end) {
+                        is ChildEnd.Returned -> resultOf(call, end.receipt)
+                        is ChildEnd.Paused -> ToolResult(call.id, "Waiting for a person's approval.")
+                        is ChildEnd.Kept -> throw end.error
+                    }
+                },
+            ),
+        )
+        return when (val end = ended.get()) {
+            // The gate refused the call, or a middleware answered it: no child was entered.
+            null -> listOf(result)
+            is ChildEnd.Kept -> throw end.error
+            is ChildEnd.Paused -> {
+                val linked = current ?: throw IllegalStateException("A paused child call has its link.")
+                val aliases = linked.aliases.toMutableMap()
+                val aliasOf = linked.aliases.entries.associate { (alias, approvalId) -> approvalId to alias }
+                val approvals = end.approvals.map { approval ->
+                    val alias = aliasOf[approval.approvalId] ?: UUID.randomUUID().toString().also { aliases[it] = approval.approvalId }
+                    approval.withApprovalId(alias)
+                }
+                val waiting = charge(linked.withAliases(aliases), end.charge)
+                turn.save(checkpoint(emptyMap(), emptyMap()).withLink(waiting), RunStatus.Waiting)
+                turn.paused = approvals
+                null
+            }
+            is ChildEnd.Returned -> {
+                val linked = current ?: throw IllegalStateException("A returned child call has its link.")
+                val settled = charge(linked, end.receipt.charge)
+                turn.save(checkpoint(mapOf(0 to result), emptyMap()).withLink(settled), RunStatus.Running)
+                record(turn, "child.returned", step, settled)
+                listOf(result)
+            }
+        }
+    }
+
+    /** The parent's result of [call] from [receipt]: the child's answer, or its failure's code. */
+    private fun resultOf(call: ToolCall, receipt: ChildReceipt): ToolResult {
+        if (receipt.completed) return ToolResult(call.id, receipt.text)
+        val text = "Agent '${call.name}' could not finish the task (${receipt.code ?: "OTHER"}); nothing more of it will run."
+        if (failures == ToolFailureMode.Throw) throw ToolException(call.name, text)
+        return ToolResult(call.id, "Error: $text", isError = true).withOutcome(ToolCallOutcome.Failed)
+    }
+
+    /**
+     * Counts what [seen] of the child adds to what [linked] already counted against this run, and returns the link
+     * with the higher counts, which the caller saves with the run.
+     */
+    private suspend fun charge(linked: ParentLink, seen: ChildCharge): ParentLink {
+        val added = linked.charged.upTo(seen)
+        val run = currentCoroutineContext()[KaitRun] as? LoopRun
+        run?.providerAttempts?.addAndGet(added.attempts)
+        run?.tokens?.updateAndGet { TokenTotals(it.input + added.inputTokens, it.output + added.outputTokens) }
+        return linked.withCharged(linked.charged.atLeast(seen))
+    }
+
+    /**
+     * Runs or reads back the child of [call], call 0 of model step [step] of [turn]: links the turn to the child before
+     * creating it, creates it once, resumes it when it stopped, and reads a finished one's receipt without running it.
+     * [onLink] gets each link saved, which the caller saves again with the step's end.
+     */
+    private suspend fun delegate(
+        turn: TurnSession,
+        call: ToolCall,
+        context: C,
+        step: Int,
+        link: ParentLink?,
+        onLink: (ParentLink) -> Unit,
+        checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint.Tools,
+    ): ChildEnd {
+        val child = children.getValue(call.name)
+        val parentId = turn.durable.runId
+        val message = childMessage(call.arguments)
+            ?: throw IllegalStateException("A child agent call reaches its child only with the message its gate checked.")
+        val depth = (turn.lineage.child?.depth ?: 0) + 1
+        val binding = childBinding(call.name, message, child.declaredTools, turn.owner)
+        val childId = childRunId(parentId, step, 0)
+        val expected = ChildLink(parentId, step, 0, call.name, binding, depth)
+        if (link != null && (link.index != 0 || link.name != call.name || link.binding != binding || link.childId != childId)) {
+            throw changedSetup(
+                parentId,
+                "its call to child agent '${call.name}' is not the one the child run was linked to: the message, the " +
+                    "child agent's tools or the owner changed",
+            )
+        }
+        val ancestry = ChildAncestry(store, (currentCoroutineContext()[ChildAncestry]?.runIds ?: emptyList()) + parentId)
+        ancestry.check()
+        var current = link ?: ParentLink(0, call.name, binding, childId, created = false, emptyMap(), ChildCharge.NONE)
+        suspend fun save(next: ParentLink) {
+            current = next
+            turn.save(checkpoint(emptyMap(), emptyMap()).withLink(next), RunStatus.Running)
+            onLink(next)
+        }
+        if (link == null) save(current) else onLink(current)
+        // A finished child is only read: the lease of a finished run is refused, and its receipt is what it returned.
+        store.loadRun(childId)?.takeIf { it.run.status == RunStatus.Finished }?.let { return ChildEnd.Returned(receiptOf(parentId, childId, it, expected)) }
+        return withContext(ancestry) {
+            store.withRunLease(childId) {
+                val stored = store.loadRun(childId)
+                val session = when {
+                    stored == null -> {
+                        // A child created once and gone since is never created again: its recorded writes went with it.
+                        if (current.created) throw ExecutionConflictException(childId, ExecutionConflictReason.RunNotFound)
+                        child.openChild(store, childId, message, turn.owner, TurnLineage(leased = true, expected)).also {
+                            save(current.withCreated())
+                            record(turn, "child.linked", step, current)
+                        }
+                    }
+                    stored.run.status == RunStatus.Finished -> return@withRunLease ChildEnd.Returned(receiptOf(parentId, childId, stored, expected))
+                    else -> child.reopenChild(store, parentId, childId, stored, expected, turn.owner, context).also {
+                        if (!current.created) {
+                            save(current.withCreated())
+                            record(turn, "child.linked", step, current)
+                        }
+                    }
+                }
+                val ran = try {
+                    child.runChild(session, message, context)
+                } catch (e: Throwable) {
+                    if (isFatal(e) || keepsTurn(e)) throw e
+                    // A failure for good finished the child with its receipt, which the parent reads below.
+                    val finished = store.loadRun(childId)?.takeIf { it.run.status == RunStatus.Finished } ?: throw e
+                    return@withRunLease ChildEnd.Returned(receiptOf(parentId, childId, finished, expected))
+                }
+                session.paused?.let { approvals ->
+                    return@withRunLease ChildEnd.Paused(
+                        approvals, ChildCharge(ran.providerAttempts, ran.usage.inputTokens.toLong(), ran.usage.outputTokens.toLong()),
+                    )
+                }
+                val finished = store.loadRun(childId)?.takeIf { it.run.status == RunStatus.Finished }
+                    ?: throw IllegalStateException("Child run of agent '${call.name}' returned without finishing.")
+                ChildEnd.Returned(receiptOf(parentId, childId, finished, expected))
+            }
+        }
+    }
+
+    /** The receipt of finished child [childId]; KAIT-E221 when the child was linked to another call, KAIT-E138 when it has none. */
+    private fun receiptOf(parentId: String, childId: String, stored: StoredRun, expected: ChildLink): ChildReceipt {
+        val (link, receipt) = TurnCheckpoint.finishedChild(childId, stored.run.state)
+            ?: throw TurnCheckpoint.unreadable(childId, "it finished without the receipt a child run keeps for its parent")
+        if (!link.sameAs(expected)) {
+            throw changedSetup(parentId, "child run of agent '${expected.name}' was linked to another call or agent setup")
+        }
+        return receipt
+    }
+
+    /** Records [kind] in the parent's record: the call's operation and the child's record id, never the child's run id. */
+    private suspend fun record(turn: TurnSession, kind: String, step: Int, link: ParentLink) {
+        val recorder = turn.durable.recorder ?: return
+        val records = store as? RunRecords ?: return
+        val recordId = (records.runRecord(link.childId)["recordId"] as? JsonPrimitive)?.content ?: return
+        recorder.append(kind, listOf("childRecordId" to recordId), "call:" + operationIdFor(turn.durable.runId, step, 0))
+    }
+}

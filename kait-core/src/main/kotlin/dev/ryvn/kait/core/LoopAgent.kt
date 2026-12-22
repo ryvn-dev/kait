@@ -15,6 +15,8 @@ import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.PendingApproval
+import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.StructuredOutput
 import dev.ryvn.kait.StructuredResult
 import dev.ryvn.kait.Tool
@@ -43,16 +45,29 @@ internal class LoopAgent<C>(
 
     private val toolSpecs: List<ToolSpec> = tools.map { it.spec }
     private val toolsByName: Map<String, Tool> = tools.associateBy { it.name }
+
+    /** The store this agent keeps its turns in; a child agent shares its parent's. */
+    internal val executionStore: ExecutionStore? = spec.executionStore
+    private val children: Map<String, LoopAgent<C>> = childAgentsOf(middleware, toolsByName, executionStore)
+
+    /** How many child agents deep this agent's delegations go: 0 for an agent without child agents. */
+    internal val height: Int = children.values.maxOfOrNull { it.height + 1 } ?: 0
+
+    /** This agent's tools as declared, which a parent's link to a child run of it is bound to. */
+    internal val declaredTools: Collection<Tool> get() = tools
+
     private val toolPipeline = ToolPipeline(spec, middleware) { admission, approval, now -> admitApproved(admission, approval, now) }
     private val toolBatch = ToolBatch(toolPipeline, toolsByName, maxParallelTools, toolFailures)
-    private val turnTools = TurnTools(toolPipeline, toolsByName, toolFailures, timeout, ::pendingApproval)
+    private val childCalls: ChildCalls<C>? =
+        (executionStore as? RunLeases)?.takeIf { children.isNotEmpty() }?.let { ChildCalls(children, it, toolPipeline, toolFailures) }
+    private val turnTools = TurnTools(toolPipeline, toolsByName, toolFailures, timeout, ::pendingApproval, childCalls)
     private val modelCaller = ModelCaller(spec, middleware)
     private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller)
-    private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller)
+    private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, children.keys)
     private val runStreams = RunStreams(loop, toolsByName)
-    private val executionStore: ExecutionStore? = spec.executionStore
-    private val turnApprovals = TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval)
-    private val turnCalls = TurnCalls<C>(executionStore, checkpointer, toolsByName, turnApprovals)
+    private val turnApprovals: TurnApprovals =
+        TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval) { name -> children[name]?.turnApprovals }
+    private val turnCalls = TurnCalls<C>(executionStore, checkpointer, toolsByName, turnApprovals, delegates = children.isNotEmpty())
 
     @ExperimentalKaitApi
     override fun manifest(): JsonObject = spec.manifest(middleware)
@@ -109,8 +124,12 @@ internal class LoopAgent<C>(
 
     @ExperimentalKaitApi
     override suspend fun start(message: String, context: C, runId: String, conversationId: String?, owner: TurnOwner?): Turn {
-        val turn = turnCalls.startTurn(message, conversationId, runId, owner, "start")
-        return turnOf(turn, loop.run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+        val store = turnCalls.checkStart(conversationId, runId, owner, "start")
+        val leased = turnCalls.leasesNewTurns()
+        return underLease(runId, leased) {
+            val turn = turnCalls.openTurn(store, message, conversationId, runId, owner, TurnLineage(leased, null))
+            turnOf(turn, loop.run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+        }
     }
 
     @ExperimentalKaitApi
@@ -121,30 +140,71 @@ internal class LoopAgent<C>(
         conversationId: String?,
         owner: TurnOwner?,
     ): Flow<TurnEvent> = flow {
-        val turn = turnCalls.startTurn(message, conversationId, runId, owner, "streamTurn")
-        streamTurnOf(turn, message, conversationId, context)
+        val store = turnCalls.checkStart(conversationId, runId, owner, "streamTurn")
+        val leased = turnCalls.leasesNewTurns()
+        val turn = StreamedTurn({ body -> underLease(runId, leased, body) }) {
+            turnCalls.openTurn(store, message, conversationId, runId, owner, TurnLineage(leased, null)) to (message to conversationId)
+        }
+        streamTurnOf(runId, turn, context)
     }
 
     @ExperimentalKaitApi
     override fun streamResume(runId: String, context: C, owner: TurnOwner?, vararg decisions: ApprovalDecision): Flow<TurnEvent> = flow {
-        val turn = turnCalls.resumeTurn(runId, context, owner, decisions.toList(), "streamResume")
-        val (message, conversationId) = turn.restoredInput()
-        streamTurnOf(turn, message, conversationId, context)
+        val leased = turnCalls.leasedRun(runId, owner, "streamResume")
+        val turn = StreamedTurn({ body -> underLease(runId, leased, body) }) {
+            turnCalls.resumeTurn(runId, context, owner, decisions.toList(), "streamResume").let { it to it.restoredInput() }
+        }
+        streamTurnOf(runId, turn, context)
     }
 
     /** Sends [turn]'s run as [TurnEvent.Progress] events, then the [Turn] it came to. */
-    private suspend fun FlowCollector<TurnEvent>.streamTurnOf(turn: TurnSession, message: String, conversationId: String?, context: C) {
+    private suspend fun FlowCollector<TurnEvent>.streamTurnOf(runId: String, turn: StreamedTurn, context: C) {
         var ended: Turn? = null
-        runStreams.streamRun(message, conversationId, context, { turn.durable.runId }, turn) { result -> ended = turnOf(turn, result) }
+        runStreams.streamRun("", null, context, { runId }, turn) { result ->
+            ended = turnOf(turn.session ?: throw IllegalStateException("A turn's run ended before it was opened."), result)
+        }
             .collect { event -> if (event !is AgentEvent.Completed) emit(turnProgress(event)) }
         emit(ended ?: throw IllegalStateException("The turn's run ended without a result."))
     }
 
     @ExperimentalKaitApi
     override suspend fun resume(runId: String, context: C, owner: TurnOwner?, vararg decisions: ApprovalDecision): Turn {
-        val turn = turnCalls.resumeTurn(runId, context, owner, decisions.toList(), "resume")
-        val (message, conversationId) = turn.restoredInput()
-        return turnOf(turn, loop.run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+        val leased = turnCalls.leasedRun(runId, owner, "resume")
+        return underLease(runId, leased) {
+            val turn = turnCalls.resumeTurn(runId, context, owner, decisions.toList(), "resume")
+            val (message, conversationId) = turn.restoredInput()
+            turnOf(turn, loop.run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+        }
+    }
+
+    /**
+     * Runs [block] under the lease of turn [runId] when it is [leased], a turn of a delegation: only this worker then
+     * changes the run and its child runs until the block returns.
+     */
+    private suspend fun <T> underLease(runId: String, leased: Boolean, block: suspend () -> T): T {
+        val store = executionStore
+        return if (leased && store is RunLeases) store.withRunLease(runId) { block() } else block()
+    }
+
+    /** Creates child run [childId] in [store] under its lease, started with [message] and placed by [lineage]. */
+    internal suspend fun openChild(store: RunLeases, childId: String, message: String, owner: TurnOwner?, lineage: TurnLineage): TurnSession =
+        turnCalls.openTurn(store, message, null, childId, owner, lineage)
+
+    /** Loads child run [childId], as [stored] holds it, to continue under its lease; see [TurnCalls.reopenChild]. */
+    internal suspend fun reopenChild(
+        store: RunLeases,
+        parentId: String,
+        childId: String,
+        stored: StoredRun,
+        expected: ChildLink,
+        owner: TurnOwner?,
+        context: C,
+    ): TurnSession = turnCalls.reopenChild(store, parentId, childId, stored, expected, owner, context)
+
+    /** Runs child [session], a new one with [message] or one it continues, as a turn without a conversation. */
+    internal suspend fun runChild(session: TurnSession, message: String, context: C): AgentResult {
+        val input = if (session.restored == null) message else session.restoredInput().first
+        return loop.run(input, null, context, structured = null, emit = null, runIdOverride = session.durable.runId, turn = session)
     }
 
     @ExperimentalKaitApi

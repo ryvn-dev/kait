@@ -8,6 +8,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallRequest
+import dev.ryvn.kait.ToolResult
 
 /** Whether a call's failures come back as tool results the model reads, or are thrown to the caller. */
 internal enum class ToolFailureMode { Return, Throw }
@@ -40,6 +41,12 @@ internal sealed interface ToolDispatch {
 
     /** As a turn's recorded write, whose start [onHandler] records under a lease when the handler is entered. */
     class Recorded(val onHandler: suspend (ToolCallRequest) -> LeaseDeadline) : ToolDispatch
+
+    /**
+     * To a child agent, which [delegate] runs or reads back as a child run in place of the tool's handler, once and
+     * with no retry; what it throws reaches the turn unchanged.
+     */
+    class Child(val delegate: suspend (ToolCallRequest) -> ToolResult) : ToolDispatch
 }
 
 /**

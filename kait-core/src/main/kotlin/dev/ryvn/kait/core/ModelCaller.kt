@@ -82,6 +82,8 @@ internal class ModelCaller<C>(
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
             RunBudget.check()
+            // A child run asks its model only while every run above it is still held by this worker.
+            currentCoroutineContext()[ChildAncestry]?.check()
             val run = currentCoroutineContext()[KaitRun] as? LoopRun
             if (run != null && run.providerAttempts.incrementAndGet() > maxProviderAttempts) {
                 throw LimitExceededException(

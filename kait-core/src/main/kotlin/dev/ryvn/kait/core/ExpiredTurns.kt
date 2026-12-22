@@ -5,6 +5,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepRecord
 import kotlinx.serialization.json.JsonObject
@@ -52,14 +53,24 @@ public suspend fun ExecutionStore.finishExpiredTurns(grace: Duration, limit: Int
 private suspend fun ExecutionStore.finishIfExpired(runId: String, cutoff: Instant): Boolean {
     val stored = loadRun(runId) ?: return false
     val state = stored.run.state as? JsonObject ?: return false
+    // A child run ends only through its root run, which resumes it and reads its receipt.
+    if (isChildRunId(runId) && !TurnCheckpoint.isLegacy(state)) return false
     if (stored.run.status != RunStatus.Waiting || !TurnCheckpoint.isTurn(state)) return false
     if (stored.steps.any { it is StepRecord.Started }) return false
     if (stored.approvals.isEmpty() || stored.approvals.any { !it.expiresAt.isBefore(cutoff) }) return false
-    return try {
+    val finish: suspend () -> Unit = {
         saveRun(runId, RunStatus.Finished, TurnCheckpoint.finished(TurnCheckpoint.ownerOf(state)), stored.run.version)
+    }
+    return try {
+        // A delegating turn is leased for good, so it is finished under its lease.
+        if (this is RunLeases && TurnCheckpoint.isLeased(state)) withRunLease(runId) { finish() } else finish()
         true
     } catch (e: ExecutionConflictException) {
-        if (e.reason != ExecutionConflictReason.StaleVersion && e.reason != ExecutionConflictReason.RunFinished) throw e
+        if (e.reason != ExecutionConflictReason.StaleVersion && e.reason != ExecutionConflictReason.RunFinished &&
+            e.reason != ExecutionConflictReason.StepRunning
+        ) {
+            throw e
+        }
         false
     }
 }

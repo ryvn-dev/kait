@@ -12,6 +12,7 @@ import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.PendingApproval
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
@@ -31,6 +32,7 @@ internal class TurnApprovals(
     private val toolsByName: Map<String, Tool>,
     private val inputError: (Tool, JsonObject) -> String?,
     private val pendingApproval: (String, String, String, JsonObject, ApprovalBinding, Instant) -> PendingApproval,
+    private val childApprovals: (String) -> TurnApprovals? = { null },
 ) {
     /**
      * The unfinished run [runId] of [owner] in the execution store: a run the store does not have and one of another
@@ -107,11 +109,29 @@ internal class TurnApprovals(
         return store to stored
     }
 
-    /** True when [approvalId] is an approval of [stored] whose tool's approver rule accepts [approver]. */
+    /**
+     * True when [approvalId] is an approval of [stored] whose tool's approver rule accepts [approver], or the alias of
+     * one of its child run's approvals that the child agent's rule accepts [approver] for.
+     */
     private suspend fun accepted(stored: StoredRun, approvalId: String, approver: String): Boolean {
-        val approval = stored.approvals.firstOrNull { it.approvalId == approvalId } ?: return false
-        val rule = toolsByName[approval.binding.toolName]?.approval ?: return false
-        return rule.accepts(approval, approver)
+        val approval = stored.approvals.firstOrNull { it.approvalId == approvalId }
+        if (approval != null) {
+            val rule = toolsByName[approval.binding.toolName]?.approval ?: return false
+            return rule.accepts(approval, approver)
+        }
+        val link = linkOf(stored) ?: return false
+        val childApprovalId = link.aliases[approvalId] ?: return false
+        val child = childApprovals(link.name) ?: return false
+        val childStored = executionStore?.loadRun(link.childId) ?: return false
+        return child.accepted(childStored, childApprovalId, approver)
+    }
+
+    /** The link of [stored]'s paused child call, when it waits on one; null otherwise. */
+    private fun linkOf(stored: StoredRun): ParentLink? {
+        val state = stored.run.state as? JsonObject ?: return null
+        if (stored.run.status == RunStatus.Finished || !TurnCheckpoint.isTurn(state)) return null
+        val checkpoint = TurnCheckpoint.decode(stored.run.runId, state) as? TurnCheckpoint.Tools ?: return null
+        return checkpoint.link?.takeIf { it.created && it.index !in checkpoint.results }
     }
 
     /**
@@ -119,21 +139,36 @@ internal class TurnApprovals(
      * returns the run as stored after.
      */
     private suspend fun recordDecisions(store: ExecutionStore, runId: String, decisions: List<ApprovalDecision>): StoredRun {
-        decide(store, runId, decisions)
-        // A rejection's message lives only in the memory of the call that got it, so its result is recorded now, as
-        // the resumed turn would record it: a later resume, in any process, reads it back and runs nothing for it.
-        for (decision in decisions) {
-            if (decision.approved) continue
-            val approval = store.loadApproval(runId, decision.approvalId) ?: continue
-            if (approval.state != ApprovalState.Denied || approval.decidedBy != decision.decidedBy) continue
-            val current = store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
-            if (current.stepRecord(approval.binding.step) != null) continue
-            store.failStep(
-                runId, approval.binding.step,
-                rejectedPayload(denialText(approval.approvalId, decision.message)), current.run.version,
-            )
-        }
+        for (record in prepare(store, runId, decisions, recordRejections = true)) record()
         return store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+    }
+
+    /**
+     * Records the denial of each rejection of [decisions] at once: a rejection's message lives only in the memory of
+     * the call that got it, so its result is recorded now, as the resumed turn would record it, and a later resume, in
+     * any process, reads it back and runs nothing for it. A leased run records it under its lease.
+     */
+    private suspend fun recordRejections(store: ExecutionStore, runId: String, decisions: List<ApprovalDecision>) {
+        if (decisions.all { it.approved }) return
+        underLease(store, runId) {
+            for (decision in decisions) {
+                if (decision.approved) continue
+                val approval = store.loadApproval(runId, decision.approvalId) ?: continue
+                if (approval.state != ApprovalState.Denied || approval.decidedBy != decision.decidedBy) continue
+                val current = store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+                if (current.stepRecord(approval.binding.step) != null) continue
+                store.failStep(
+                    runId, approval.binding.step,
+                    rejectedPayload(denialText(approval.approvalId, decision.message)), current.run.version,
+                )
+            }
+        }
+    }
+
+    /** Runs [block] under the lease of run [runId] when the run is leased, a root or child of a delegation; else as is. */
+    private suspend fun <T> underLease(store: ExecutionStore, runId: String, block: suspend () -> T): T {
+        val state = store.loadRun(runId)?.run?.state
+        return if (store is RunLeases && state != null && TurnCheckpoint.isLeased(state)) store.withRunLease(runId) { block() } else block()
     }
 
     /**
@@ -153,6 +188,17 @@ internal class TurnApprovals(
             }
             pendingApproval(approval.approvalId, call.id, call.name, call.arguments, approval.binding, approval.expiresAt)
                 .withReference(store.approvalReference(runId, approval.approvalId))
+        } + childPending(store, checkpoint)
+    }
+
+    /** The approvals the child run that [checkpoint] waits on still waits for, each under the alias its parent shows. */
+    private suspend fun childPending(store: ExecutionStore, checkpoint: TurnCheckpoint.Tools): List<PendingApproval> {
+        val link = checkpoint.link?.takeIf { it.created && it.index !in checkpoint.results } ?: return emptyList()
+        val child = childApprovals(link.name) ?: return emptyList()
+        val childStored = store.loadRun(link.childId)?.takeIf { it.run.status != RunStatus.Finished } ?: return emptyList()
+        val aliasOf = link.aliases.entries.associate { (alias, approvalId) -> approvalId to alias }
+        return child.stillPending(link.childId, store, childStored).mapNotNull { pending ->
+            aliasOf[pending.approvalId]?.let(pending::withApprovalId)
         }
     }
 
@@ -168,6 +214,56 @@ internal class TurnApprovals(
         runId: String,
         decisions: List<ApprovalDecision>,
     ): Map<String, TurnCheckpoint.Rejection> {
+        for (record in prepare(store, runId, decisions, recordRejections = false)) record()
+        return decisions.mapNotNull { decision ->
+            decision.message?.let { decision.approvalId to TurnCheckpoint.Rejection(decision.decidedBy, it) }
+        }.toMap()
+    }
+
+    /**
+     * Checks [decisions] for run [runId] as [decide] does and returns the steps that record them, in order, without
+     * recording any: a decision under the alias of a paused child run's approval is checked by the child agent, for
+     * the child's approval, and its rejection is recorded on the child at once. [recordRejections] adds the recording
+     * of the run's own rejections.
+     */
+    private suspend fun prepare(
+        store: ExecutionStore,
+        runId: String,
+        decisions: List<ApprovalDecision>,
+        recordRejections: Boolean,
+    ): List<suspend () -> Unit> {
+        val link = store.loadRun(runId)?.let(::linkOf)
+        val aliased = decisions.filter { link != null && it.approvalId in link.aliases }
+        val own = decisions.filter { decision -> aliased.none { it === decision } }
+        val steps = ArrayList<suspend () -> Unit>()
+        steps += prepareOwn(store, runId, own)
+        if (recordRejections) steps += { recordRejections(store, runId, own) }
+        if (link != null && aliased.isNotEmpty()) {
+            val child = childApprovals(link.name) ?: throw changedSetup(
+                runId, "its paused call is to child agent '${link.name}', which this agent does not have",
+            )
+            val forChild = aliased.map { it.forApproval(link.aliases.getValue(it.approvalId)) }
+            val childSteps = asParent(runId, link) { child.prepare(store, link.childId, forChild, recordRejections = true) }
+            steps += childSteps.map { record -> suspend { asParent(runId, link) { record() } } }
+        }
+        return steps
+    }
+
+    /** Runs [block] on the child run of [link], its conflicts shown as run [runId]'s, under the approval's alias. */
+    private suspend fun <T> asParent(runId: String, link: ParentLink, block: suspend () -> T): T =
+        try {
+            block()
+        } catch (e: ExecutionConflictException) {
+            val alias = link.aliases.entries.firstOrNull { it.value == e.approvalId }?.key
+            throw ExecutionConflictException(runId, e.reason, approvalId = alias).also { it.addSuppressed(e) }
+        }
+
+    /** The checks of [decide] for the run's own approvals, and the steps that record the decisions once all passed. */
+    private suspend fun prepareOwn(
+        store: ExecutionStore,
+        runId: String,
+        decisions: List<ApprovalDecision>,
+    ): List<suspend () -> Unit> {
         fun same(recorded: ApprovalRecord?, decision: ApprovalDecision, edit: JsonObject?): Boolean =
             recorded != null && recorded.decidedBy == decision.decidedBy && recorded.editedArguments == edit &&
                 recorded.state == if (decision.approved) ApprovalState.Approved else ApprovalState.Denied
@@ -194,30 +290,37 @@ internal class TurnApprovals(
             if (refused != null) throw ExecutionConflictException(runId, refused, approvalId = decision.approvalId)
             Triple(decision, declared, edit)
         }
-        for ((decision, declared, edit) in checked) {
-            try {
-                if (edit == null) {
-                    store.decideApproval(runId, decision.approvalId, decision.approved, decision.decidedBy) { pending, by ->
-                        declared.accepts(pending, by)
-                    }
-                } else {
-                    val pending = store.loadApproval(runId, decision.approvalId)
-                    if (pending?.state == ApprovalState.Pending && !declared.accepts(pending, decision.decidedBy)) {
-                        throw ExecutionConflictException(runId, ExecutionConflictReason.ApproverRefused, approvalId = decision.approvalId)
-                    }
-                    store.approveWithArguments(runId, decision.approvalId, edit, decision.decidedBy)
+        return checked.map { (decision, declared, edit) -> suspend { recordOne(store, runId, decision, declared, edit) } }
+    }
+
+    /** Records one checked [decision]; the same decision recorded before counts as applied. */
+    private suspend fun recordOne(
+        store: ExecutionStore,
+        runId: String,
+        decision: ApprovalDecision,
+        declared: ToolApproval<*, *>,
+        edit: JsonObject?,
+    ) {
+        fun same(recorded: ApprovalRecord?): Boolean =
+            recorded != null && recorded.decidedBy == decision.decidedBy && recorded.editedArguments == edit &&
+                recorded.state == if (decision.approved) ApprovalState.Approved else ApprovalState.Denied
+        try {
+            if (edit == null) {
+                store.decideApproval(runId, decision.approvalId, decision.approved, decision.decidedBy) { pending, by ->
+                    declared.accepts(pending, by)
                 }
-            } catch (e: ExecutionConflictException) {
-                if (e.reason != ExecutionConflictReason.ApprovalDecided ||
-                    !same(store.loadApproval(runId, decision.approvalId), decision, edit)
-                ) {
-                    throw e
+            } else {
+                val pending = store.loadApproval(runId, decision.approvalId)
+                if (pending?.state == ApprovalState.Pending && !declared.accepts(pending, decision.decidedBy)) {
+                    throw ExecutionConflictException(runId, ExecutionConflictReason.ApproverRefused, approvalId = decision.approvalId)
                 }
+                store.approveWithArguments(runId, decision.approvalId, edit, decision.decidedBy)
+            }
+        } catch (e: ExecutionConflictException) {
+            if (e.reason != ExecutionConflictReason.ApprovalDecided || !same(store.loadApproval(runId, decision.approvalId))) {
+                throw e
             }
         }
-        return decisions.mapNotNull { decision ->
-            decision.message?.let { decision.approvalId to TurnCheckpoint.Rejection(decision.decidedBy, it) }
-        }.toMap()
     }
 
     /**
@@ -250,6 +353,16 @@ internal class TurnApprovals(
  * which an earlier version may have started under such an id.
  */
 internal fun childOnly(runId: String, stored: StoredRun): Boolean = isChildRunId(runId) && !TurnCheckpoint.isLegacy(stored.run.state)
+
+/** This decision for approval [approvalId] instead: the same verdict, decider, message and arguments. */
+private fun ApprovalDecision.forApproval(approvalId: String): ApprovalDecision {
+    val edited = arguments
+    return when {
+        !approved -> ApprovalDecision.reject(approvalId, decidedBy, message ?: "Rejected.")
+        edited != null -> ApprovalDecision.approve(approvalId, decidedBy, edited)
+        else -> ApprovalDecision.approve(approvalId, decidedBy)
+    }
+}
 
 internal fun noTurnStore(call: String): KaitConfigurationException = KaitConfigurationException(
     "KAIT-E220",

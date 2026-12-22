@@ -32,6 +32,7 @@ internal class TurnTools<C>(
     private val failures: ToolFailureMode,
     private val runTimeout: Duration?,
     private val pendingApproval: (String, String, String, JsonObject, ApprovalBinding, Instant) -> PendingApproval,
+    private val childCalls: ChildCalls<C>? = null,
 ) {
     /**
      * Runs the tool calls of one model step of a turn, after [known] ones, which already have a result. When a call
@@ -42,7 +43,8 @@ internal class TurnTools<C>(
      * approvals are put on [turn], and the return is null. Then the writes run in call order, and nothing pauses again:
      * an approved write runs under its approval, a rejected or expired one gets its result, one whose binding changed
      * since, as after an earlier write of the step, is refused, and every other write runs recorded, so a resumed turn
-     * reads its result back.
+     * reads its result back. A step that calls a child agent goes to [ChildCalls], with the [link] the turn saved
+     * for that call before it stopped.
      */
     suspend fun execute(
         turn: TurnSession,
@@ -53,8 +55,12 @@ internal class TurnTools<C>(
         step: Int,
         known: Map<Int, ToolResult>,
         settled: Map<Int, ApprovalBinding>,
-        checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint,
+        link: ParentLink?,
+        checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint.Tools,
     ): List<ToolResult>? {
+        if (childCalls != null && calls.any { childCalls.delegates(it.name) }) {
+            return childCalls.execute(turn, calls, context, emit, visible, step, known, link, checkpoint)
+        }
         val results = known.mapValues { (index, result) -> result.withToolCallId(calls[index].id) }.toMutableMap()
         val bindings = settled.toMutableMap()
         val unannounced = mutableSetOf<Int>()

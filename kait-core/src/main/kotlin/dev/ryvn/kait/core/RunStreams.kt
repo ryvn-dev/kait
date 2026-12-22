@@ -27,7 +27,7 @@ internal class RunStreams<C>(
         conversationId: String?,
         context: C,
         newRunId: () -> String,
-        turn: TurnSession? = null,
+        turn: StreamedTurn? = null,
         onResult: ((AgentResult) -> Unit)? = null,
     ): Flow<AgentEvent> = flow {
         val deadline = currentCoroutineContext()[RunDeadline]
@@ -40,21 +40,33 @@ internal class RunStreams<C>(
                 val stamper = AgentEventStamper(streamRunId)
                 val producer = launch {
                     try {
-                        val result = loop.run(
-                            message,
-                            conversationId,
-                            context,
-                            structured = null,
-                            emit = { event ->
-                                val startsWrite = event is AgentEvent.ToolStarted && toolsByName[event.name]?.writes == true
-                                val taken = if (startsWrite) CompletableDeferred<Unit>() else null
-                                events.send(StreamDelivery(stamper.stamp(event), taken))
-                                taken?.await()
-                            },
-                            runIdOverride = streamRunId,
-                            holdsDeadline = false,
-                            turn = turn,
-                        )
+                        val run: suspend (String, String?, TurnSession?) -> AgentResult = { input, conversation, session ->
+                            loop.run(
+                                input,
+                                conversation,
+                                context,
+                                structured = null,
+                                emit = { event ->
+                                    val startsWrite = event is AgentEvent.ToolStarted && toolsByName[event.name]?.writes == true
+                                    val taken = if (startsWrite) CompletableDeferred<Unit>() else null
+                                    events.send(StreamDelivery(stamper.stamp(event), taken))
+                                    taken?.await()
+                                },
+                                runIdOverride = streamRunId,
+                                holdsDeadline = false,
+                                turn = session,
+                            )
+                        }
+                        // A turn is opened here, in the coroutine that runs it, under its run's lease when it has one.
+                        val result = if (turn == null) {
+                            run(message, conversationId, null)
+                        } else {
+                            turn.lease {
+                                val (session, input) = turn.open()
+                                turn.session = session
+                                run(input.first, input.second, session)
+                            }
+                        }
                         onResult?.invoke(result)
                         events.send(
                             StreamDelivery(
@@ -91,6 +103,18 @@ internal class RunStreams<C>(
             held?.dispose()
         }
     }
+}
+
+/**
+ * A turn a stream runs: [open] starts or loads its session, with the message and conversation it runs with, and
+ * [lease] runs the turn under its run's lease when it has one. [session] is the session once opened.
+ */
+internal class StreamedTurn(
+    val lease: suspend (suspend () -> AgentResult) -> AgentResult,
+    val open: suspend () -> Pair<TurnSession, Pair<String, String?>>,
+) {
+    @Volatile
+    var session: TurnSession? = null
 }
 
 /**

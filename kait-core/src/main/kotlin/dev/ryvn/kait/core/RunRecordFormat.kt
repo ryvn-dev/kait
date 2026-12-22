@@ -41,6 +41,7 @@ private val fieldTypes: Map<String, FieldType> = linkedMapOf(
     "approval" to FieldType.ApprovalAlias,
     "call" to FieldType.Uuid,
     "traversal" to FieldType.Uuid,
+    "childRecordId" to FieldType.Uuid,
     "version" to FieldType.Count,
     "epoch" to FieldType.Count,
     "step" to FieldType.Count,
@@ -102,6 +103,8 @@ private val eventKinds: Map<String, EventKind> = mapOf(
     "lease.lost" to storeKind("epoch"),
     "lease.released" to storeKind("epoch"),
     "error.raised" to EventKind(setOf("code"), setOf("op", "call")),
+    "child.linked" to EventKind(setOf("op", "childRecordId")),
+    "child.returned" to EventKind(setOf("op", "childRecordId")),
 )
 
 /**

@@ -61,6 +61,7 @@ internal class RunLoop<C>(
     private val toolBatch: ToolBatch<C>,
     private val turnTools: TurnTools<C>,
     private val modelCaller: ModelCaller<C>,
+    private val childNames: Set<String> = emptySet(),
 ) {
     private val model: ChatModel = spec.model
     private val checkpointer: Checkpointer? = spec.checkpointer
@@ -227,7 +228,7 @@ internal class RunLoop<C>(
             visible: Set<String>?,
             results: Map<Int, ToolResult>,
             bindings: Map<Int, ApprovalBinding>,
-        ): TurnCheckpoint {
+        ): TurnCheckpoint.Tools {
             countModelCalls()
             val totals = tokens.get()
             val run = loopRun
@@ -296,7 +297,7 @@ internal class RunLoop<C>(
             }
             if (resumed != null) {
                 val toolResults = turnTools.execute(
-                    session!!, resumed.calls, context, emit, resumed.visibleTools, step, resumed.results, resumed.bindings,
+                    session!!, resumed.calls, context, emit, resumed.visibleTools, step, resumed.results, resumed.bindings, resumed.link,
                 ) { results, bindings -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results, bindings) }
                 if (toolResults == null) {
                     paused = true
@@ -525,7 +526,7 @@ internal class RunLoop<C>(
                 } else if (session != null) {
                     val visible = visibleTools.get()
                     session.save(toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap()), RunStatus.Running)
-                    turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap()) { results, bindings ->
+                    turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap(), null) { results, bindings ->
                         toolsCheckpoint(toolCalls, visible, results, bindings)
                     }
                 } else {
@@ -533,6 +534,8 @@ internal class RunLoop<C>(
                     toolCalls.firstOrNull { toolsByName[it.name]?.approval != null }?.let {
                         throw approvalNeededError(it.name, "invoke and stream")
                     }
+                    // Nor when one hands work to a child agent, whose run only a turn keeps.
+                    toolCalls.firstOrNull { it.name in childNames }?.let { throw outsideTurn(it.name) }
                     toolBatch.executeTools(toolCalls, context, emit, visibleTools.get(), step)
                 }
                 if (toolResults == null) {
@@ -620,7 +623,16 @@ internal class RunLoop<C>(
         }
         if (session != null && (ended == null || !keepsTurn(ended))) {
             try {
-                session.finish()
+                session.finish(
+                    session.lineage.child?.let {
+                        val charge = ChildCharge(run?.providerAttemptCount() ?: 0, tokens.get().input, tokens.get().output)
+                        if (ended == null) {
+                            ChildReceipt(completed = true, committedResult?.text ?: "", null, charge)
+                        } else {
+                            ChildReceipt(completed = false, "", recordCode(ended), charge)
+                        }
+                    },
+                )
             } catch (e: Throwable) {
                 if (isFatal(e)) throw e
                 if (ended != null) ended.addSuppressed(e) else afterFailure = e

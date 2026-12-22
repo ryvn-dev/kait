@@ -93,6 +93,16 @@ internal class ParentLink(
 
 /** Provider attempts and tokens of a child run, as counted against its ancestors. */
 internal class ChildCharge(val attempts: Int, val inputTokens: Long, val outputTokens: Long) {
+    /** The higher of this and [other] in each count: what is counted once both were seen. */
+    fun atLeast(other: ChildCharge): ChildCharge =
+        ChildCharge(maxOf(attempts, other.attempts), maxOf(inputTokens, other.inputTokens), maxOf(outputTokens, other.outputTokens))
+
+    /** What [now] adds to this, never less than nothing in any count. */
+    fun upTo(now: ChildCharge): ChildCharge =
+        ChildCharge(
+            maxOf(0, now.attempts - attempts), maxOf(0, now.inputTokens - inputTokens), maxOf(0, now.outputTokens - outputTokens),
+        )
+
     companion object {
         val NONE: ChildCharge = ChildCharge(0, 0, 0)
     }

@@ -9,42 +9,41 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.TurnOwner
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
- * The turns kept in [executionStore], runs that can pause for a person: [startTurn] creates one, and [resumeTurn]
- * loads a paused one through [turnApprovals], checks that it resumes only as it paused and records the decisions passed.
+ * The turns kept in [executionStore], runs that can pause for a person: [checkStart] and [openTurn] create one, and
+ * [resumeTurn] loads a paused one through [turnApprovals], checks that it resumes only as it paused and records the
+ * decisions passed. An agent that [delegates] to child agents runs each of its turns under the run's lease.
  */
 internal class TurnCalls<C>(
     private val executionStore: ExecutionStore?,
     private val checkpointer: Checkpointer?,
     private val toolsByName: Map<String, Tool>,
     private val turnApprovals: TurnApprovals,
+    private val delegates: Boolean = false,
 ) {
-    /** Creates run [runId] in the execution store for a new turn; a run id used before is a store conflict. */
-    suspend fun startTurn(
-        message: String,
-        conversationId: String?,
-        runId: String,
-        owner: TurnOwner?,
-        call: String,
-    ): TurnSession {
+    /** Checks that a new turn [runId] may start, before anything is written or leased, and returns its store. */
+    fun checkStart(conversationId: String?, runId: String, owner: TurnOwner?, call: String): ExecutionStore {
         require(runId.isNotBlank()) {
             "$call needs a non-blank runId: pass a stable id for the turn, such as one derived from the request, to resume it by."
         }
         val store = executionStore ?: throw noTurnStore(call)
         // Only the runtime starts a child run, from its parent's call: a public call never names one.
         if (isChildRunId(runId)) throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
-        if (owner == null && toolsByName.values.any { it.approval != null }) {
+        if (owner == null && (delegates || toolsByName.values.any { it.approval != null })) {
+            val why = if (delegates) "hands work to a child agent, whose run is kept for the same owner" else "has a tool declared with requireApproval"
             throw KaitConfigurationException(
                 "KAIT-E222",
-                "$call needs the turn's owner, because this agent has a tool declared with requireApproval, so " +
-                    "nothing ran. Pass owner = TurnOwner(principal, tenant) built from the authenticated session (never " +
-                    "from a request body); resume then continues the turn only for the same owner.",
+                "$call needs the turn's owner, because this agent $why, so nothing ran. Pass owner = " +
+                    "TurnOwner(principal, tenant) built from the authenticated session (never from a request body); " +
+                    "resume then continues the turn only for the same owner.",
             )
         }
         if (conversationId != null && checkpointer == null) {
@@ -55,12 +54,39 @@ internal class TurnCalls<C>(
                     "conversationId = null for a stateless run.",
             )
         }
+        return store
+    }
+
+    /**
+     * Creates turn [runId] in [store], started with [message], as [lineage] places it; under the run's lease when it is
+     * leased, so the run is leased for good.
+     */
+    suspend fun openTurn(
+        store: ExecutionStore,
+        message: String,
+        conversationId: String?,
+        runId: String,
+        owner: TurnOwner?,
+        lineage: TurnLineage,
+    ): TurnSession {
         val durable = DurableRunState(store, runId, currentCoroutineContext())
         durable.version = durable.store.saveRun(
-            runId, RunStatus.Running, TurnCheckpoint.encode(TurnCheckpoint.Started(message, conversationId), owner),
+            runId, RunStatus.Running, TurnCheckpoint.encode(TurnCheckpoint.Started(message, conversationId), owner, lineage),
             RunSnapshot.NO_VERSION,
         )
-        return TurnSession(durable, null, owner)
+        return TurnSession(durable, null, owner, lineage = lineage)
+    }
+
+    /** True when a new turn of this agent runs under its run's lease: it delegates and its store keeps leases. */
+    fun leasesNewTurns(): Boolean = delegates && executionStore is RunLeases
+
+    /**
+     * Checks that [owner] may resume run [runId], as [resumeTurn] does first, and returns whether the run is leased,
+     * so its resume runs under its lease.
+     */
+    suspend fun leasedRun(runId: String, owner: TurnOwner?, call: String): Boolean {
+        val (store, stored) = turnApprovals.ownedRun(runId, owner, call)
+        return store is RunLeases && TurnCheckpoint.isLeased(stored.run.state)
     }
 
     /**
@@ -78,12 +104,37 @@ internal class TurnCalls<C>(
         val (store, stored) = turnApprovals.ownedRun(runId, owner, call)
         val durable = DurableRunState(store, runId, currentCoroutineContext())
         durable.version = stored.run.version
-        val checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
+        val decoded = TurnCheckpoint.decodeTurn(runId, stored.run.state)
+        val checkpoint = decoded.checkpoint
         requireSameTools(toolsByName, runId, checkpoint)
         requireSameHistory(checkpointer, runId, checkpoint)
         requireSettledBindings(toolsByName, runId, checkpoint, context, stored)
         val rejections = turnApprovals.decide(store, runId, decisions)
-        return TurnSession(durable, checkpoint, owner, rejections)
+        return TurnSession(durable, checkpoint, owner, rejections, decoded.lineage)
+    }
+
+    /**
+     * Loads child run [childId] of parent [parentId], as [stored] holds it, to continue under its lease in [store]:
+     * KAIT-E221 when it was linked to another call than [expected] or paused under another setup of this agent.
+     */
+    suspend fun reopenChild(
+        store: ExecutionStore,
+        parentId: String,
+        childId: String,
+        stored: StoredRun,
+        expected: ChildLink,
+        owner: TurnOwner?,
+        context: C,
+    ): TurnSession {
+        val decoded = TurnCheckpoint.decodeTurn(childId, stored.run.state)
+        if (!expected.sameAs(decoded.lineage.child)) {
+            throw changedSetup(parentId, "child run of agent '${expected.name}' was linked to another call or agent setup")
+        }
+        requireSameTools(toolsByName, childId, decoded.checkpoint)
+        requireSettledBindings(toolsByName, childId, decoded.checkpoint, context, stored)
+        val durable = DurableRunState(store, childId, currentCoroutineContext())
+        durable.version = stored.run.version
+        return TurnSession(durable, decoded.checkpoint, owner, lineage = decoded.lineage)
     }
 }
 

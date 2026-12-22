@@ -18,6 +18,7 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.canonicalArgumentsHash
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -27,6 +28,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
@@ -203,7 +205,7 @@ internal sealed interface TurnCheckpoint {
             }
         }
 
-        private fun unreadable(runId: String, why: String, cause: Throwable? = null): KaitConfigurationException =
+        fun unreadable(runId: String, why: String, cause: Throwable? = null): KaitConfigurationException =
             KaitConfigurationException(
                 "KAIT-E138",
                 "Run '$runId' has turn state this version cannot read ($why), so nothing was recorded and no tool ran; " +
@@ -384,6 +386,13 @@ internal sealed interface TurnCheckpoint {
         /** True when [state] is a turn's, of any format. */
         fun isTurn(state: JsonObject): Boolean = "kaitTurn" in state
 
+        /** True when [state] is a turn's state in format 3 that runs only under a run lease; read leniently. */
+        fun isLeased(state: JsonElement): Boolean {
+            val fields = state as? JsonObject ?: return false
+            return (fields["kaitTurn"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull == FORMAT &&
+                (fields["leased"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
+        }
+
         /** True when [state] is a turn's state in format 2, which the previous version wrote. */
         fun isLegacy(state: JsonElement): Boolean =
             ((state as? JsonObject)?.get("kaitTurn") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull == LEGACY_FORMAT
@@ -434,8 +443,12 @@ internal class TurnSession(
     @Volatile
     var paused: List<PendingApproval>? = null
 
-    /** Saves [checkpoint] as the run's state with [status], at the version this call holds. */
+    /**
+     * Saves [checkpoint] as the run's state with [status], at the version this call holds; in a child run, only while
+     * every run above it is still held.
+     */
     suspend fun save(checkpoint: TurnCheckpoint, status: RunStatus) {
+        currentCoroutineContext()[ChildAncestry]?.check()
         durable.mutex.withLock {
             durable.loadOrCreate()
             durable.version = durable.store.saveRun(
@@ -449,6 +462,7 @@ internal class TurnSession(
      * keeps the [receipt] its parent reads, written in the same save.
      */
     suspend fun finish(receipt: ChildReceipt? = null) {
+        currentCoroutineContext()[ChildAncestry]?.check()
         durable.mutex.withLock {
             durable.loadOrCreate()
             durable.version = durable.store.saveRun(
