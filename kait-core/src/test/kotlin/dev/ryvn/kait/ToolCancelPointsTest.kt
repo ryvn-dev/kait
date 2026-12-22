@@ -374,7 +374,7 @@ class ToolCancelPointsTest {
         val TIMED_OUT = lines(
             "started refund",
             "finished refund Unknown error=true: Error: Timed out after 1s (virtual time)",
-            "failed KaitTimeoutException: KAIT-E103: Agent run timed out after 1s while tool 'refund' was still running (toolCallTimeout in createAgent { } bounds each attempt of a tool, as does a time limit inside the tool). Raise timeout in createAgent { timeout = ... }, set timeout = null to disable it, or shorten the task.",
+            "failed KaitTimeoutException: KAIT-E103: Agent run timed out after 1s while tool 'refund' was still running (toolCallTimeout in createAgent { } bounds each attempt of a tool, as does a time limit inside the tool). A write was cut off, so its outcome is unknown and it may have taken effect: tool 'refund' with idempotency key 'refund:x'. Do not repeat it under another key; ask the other system by its idempotency key first. Raise timeout in createAgent { timeout = ... }, set timeout = null to disable it, or shorten the task.",
         )
 
         val PORT_WRITE = lines(

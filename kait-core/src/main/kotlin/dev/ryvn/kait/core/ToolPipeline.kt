@@ -263,7 +263,7 @@ internal class ToolPipeline<C>(
         val produced = try {
             ToolResult(
                 call.id,
-                whileRunning(toolRunning(call.name)) {
+                whileRunning(toolRunning(call.name), if (tool.writes) runningWrite(input, gate) else null) {
                     withinLease(lease, gate) {
                         executeWithRetry(
                             gate, admitted,
@@ -359,6 +359,13 @@ internal class ToolPipeline<C>(
         frame.returned = produced
         frame.executed.set(produced.outcome)
         return produced
+    }
+
+    /** The write [gate] lets through, with the step that records it: its own, or the durable step it runs in. */
+    private suspend fun runningWrite(input: ToolInvocation<C>, gate: ToolCallRequest): RunningWrite {
+        val around = currentCoroutineContext()[DurableStepElement]
+        val runId = if (input.recordedAs == null && around != null) around.state.runId else gate.runId
+        return RunningWrite(gate.name, gate.idempotencyKey, runId, input.recordedAs ?: around?.step)
     }
 
     /**
