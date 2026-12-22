@@ -27,8 +27,37 @@ internal class TurnCalls<C>(
     private val checkpointer: Checkpointer?,
     private val toolsByName: Map<String, Tool>,
     private val turnApprovals: TurnApprovals,
-    private val delegates: Boolean = false,
+    private val children: Map<String, LoopAgent<C>> = emptyMap(),
 ) {
+    private val delegates: Boolean get() = children.isNotEmpty()
+
+    /**
+     * KAIT-E221 unless the delegation [checkpoint] of run [runId] stopped in is the one this agent makes now: its child
+     * agent exists with the tools the link is bound to, and so does each child run below it that is still open, checked
+     * before anything is recorded or run.
+     */
+    suspend fun requireSameChildren(store: ExecutionStore, runId: String, checkpoint: TurnCheckpoint, owner: TurnOwner?, context: C) {
+        val paused = checkpoint as? TurnCheckpoint.Tools ?: return
+        val link = paused.link?.takeIf { it.index !in paused.results } ?: return
+        val child = children[link.name]
+            ?: throw changedSetup(runId, "its call ${link.index} is to child agent '${link.name}', which this agent does not have")
+        val message = childMessage(paused.calls[link.index].arguments)
+            ?: throw changedSetup(runId, "its call ${link.index} to child agent '${link.name}' has no message")
+        if (childBinding(link.name, message, child.declaredTools, owner) != link.binding) {
+            throw changedSetup(runId, "child agent '${link.name}' has other tools, or acts for another owner, than when its run was linked")
+        }
+        if (!link.created) return
+        val stored = store.loadRun(link.childId)?.takeIf { it.run.status != RunStatus.Finished } ?: return
+        child.requireResumable(store, link.childId, stored, owner, context)
+    }
+
+    /** KAIT-E221 unless this agent can continue child run [childId] as [stored] holds it, and every run below it. */
+    suspend fun requireResumable(store: ExecutionStore, childId: String, stored: StoredRun, owner: TurnOwner?, context: C) {
+        val checkpoint = TurnCheckpoint.decode(childId, stored.run.state)
+        requireSameTools(toolsByName, childId, checkpoint)
+        requireSettledBindings(toolsByName, childId, checkpoint, context, stored)
+        requireSameChildren(store, childId, checkpoint, owner, context)
+    }
     /** Checks that a new turn [runId] may start, before anything is written or leased, and returns its store. */
     fun checkStart(conversationId: String?, runId: String, owner: TurnOwner?, call: String): ExecutionStore {
         require(runId.isNotBlank()) {
@@ -109,6 +138,7 @@ internal class TurnCalls<C>(
         requireSameTools(toolsByName, runId, checkpoint)
         requireSameHistory(checkpointer, runId, checkpoint)
         requireSettledBindings(toolsByName, runId, checkpoint, context, stored)
+        requireSameChildren(store, runId, checkpoint, owner, context)
         val rejections = turnApprovals.decide(store, runId, decisions)
         return TurnSession(durable, checkpoint, owner, rejections, decoded.lineage)
     }

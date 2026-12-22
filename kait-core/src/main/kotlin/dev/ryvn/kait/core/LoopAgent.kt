@@ -67,7 +67,7 @@ internal class LoopAgent<C>(
     private val runStreams = RunStreams(loop, toolsByName)
     private val turnApprovals: TurnApprovals =
         TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval) { name -> children[name]?.turnApprovals }
-    private val turnCalls = TurnCalls<C>(executionStore, checkpointer, toolsByName, turnApprovals, delegates = children.isNotEmpty())
+    private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children)
 
     @ExperimentalKaitApi
     override fun manifest(): JsonObject = spec.manifest(middleware)
@@ -200,6 +200,10 @@ internal class LoopAgent<C>(
         owner: TurnOwner?,
         context: C,
     ): TurnSession = turnCalls.reopenChild(store, parentId, childId, stored, expected, owner, context)
+
+    /** KAIT-E221 unless this agent can continue child run [childId], as [stored] holds it, and every run below it. */
+    internal suspend fun requireResumable(store: ExecutionStore, childId: String, stored: StoredRun, owner: TurnOwner?, context: C) =
+        turnCalls.requireResumable(store, childId, stored, owner, context)
 
     /** Runs child [session], a new one with [message] or one it continues, as a turn without a conversation. */
     internal suspend fun runChild(session: TurnSession, message: String, context: C): AgentResult {
