@@ -140,17 +140,21 @@ This registers two routes:
   `install(Kait)` to send them. `: heartbeat` comment lines are sent every
   15 seconds while waiting (`heartbeatInterval` in `install(Kait)`;
   set it to `null` to disable) so proxies do not kill idle streams.
-  Client disconnect cancels the model call and any running tools.
+  Client disconnect cancels the model call and asks running tools to
+  stop; a handler that blocks, or a request it already sent, can still
+  take effect.
 
 ## Conversation ids are not identity
 
 The thread that history is stored under is derived from the
 authenticated principal, never from the request body. The client's
 `conversationId` only selects a conversation *within* that
-principal: two users sending the same `conversationId` get isolated
-histories, and guessing another user's `conversationId` reveals
-nothing. Omitting `conversationId` is stateless; supplying one requires a
-checkpointer or the run fails with `KAIT-E210`. This is the IDOR-safe shape: do not key history by a
+principal. So when `principalId` comes from your authentication, two
+users sending the same `conversationId` get isolated histories, and
+guessing another user's `conversationId` reveals nothing. Kait
+authenticates nobody: whoever can set the principal reads that
+principal's history. Omitting `conversationId` is stateless; supplying one requires a
+checkpointer or the run fails with `KAIT-E210`. Do not key history by a
 client-supplied id alone, and do not derive `principalId` from a
 request header or body field — return your authenticated principal's
 stable id (user id, tenant + user, API-key id), or `null` when
@@ -185,8 +189,10 @@ or reload before sending again),
 experimental run routes add `execution_conflict`, `run_conflict` and
 `run_cancelled` (409), `event_gap` (410), `not_found` (404) and
 `run_capacity` (503, retryable). The full table, with which types are
-retryable, is in [docs/ktor-errors.md](../ktor-errors.md); once a
-write tool ran in the request, no failure is marked retryable. A 429
+retryable, is in [docs/ktor-errors.md](../ktor-errors.md); on the
+built-in routes, once a write tool ran in the request, no failure is
+marked retryable (a route of your own has to say so itself, see
+[below](#writing-your-own-route)). A 429
 carries `Retry-After` when the provider gave a delay and a 503 always
 does; once a run exists, the body names it in `runId`. On the stream route every run failure,
 also one before any model call, arrives as the same body in the
@@ -358,8 +364,11 @@ fun Route.supportRoutes(agent: SimpleAgent) {
 
 Register it inside `authenticate { supportRoutes(agent) }`. On the
 stream, a failure after the `200` arrives as the terminal `error`
-event, so only the JSON route needs `kaitHttpError`. Request
-validation is yours: the built-in routes also reject a blank
+event, so only the JSON route needs `kaitHttpError`. Neither route
+knows whether a write tool ran, so a rate limit after one is still
+marked retryable: for an agent with write tools, run the agent under a
+`WriteCallRecorder` and answer with `kaitHttpError(error, afterWrite)`.
+Request validation is yours: the built-in routes also reject a blank
 `message` and a `conversationId` over 128 characters.
 
 ## In short
@@ -370,4 +379,4 @@ and register `kaitAgent("/chat")` inside your `authenticate` block.
 You get a JSON endpoint and an SSE streaming endpoint; conversation
 history is namespaced under the authenticated principal, heartbeats
 keep proxies from killing idle streams, and client disconnect
-cancels the model call and running tools.
+cancels the model call and asks running tools to stop.

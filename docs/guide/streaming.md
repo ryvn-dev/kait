@@ -55,8 +55,10 @@ set.
 ## Cancellation
 
 Cancelling the collecting coroutine (for example on client
-disconnect) cancels the model stream and any running tools, and
-no event reaches the cancelled collector afterwards: a running tool
+disconnect) cancels the model stream and asks running tools to stop.
+A handler stops at its next suspension point: one that blocks its
+thread runs on, and a request it already sent can still take effect.
+No event reaches the cancelled collector afterwards: a running tool
 call's `ToolFinished` is not delivered, so treat a write with a
 `ToolStarted` and no `ToolFinished` as `Unknown`. A write tool's
 handler starts only after your collector took its `ToolStarted`, so a

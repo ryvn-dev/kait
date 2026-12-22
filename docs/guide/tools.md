@@ -143,7 +143,9 @@ agent.stream("What is the weather in Oslo?").collect { event ->
 
 A tool that modifies external state is a `writeTool`, and
 its `allow` check is a required parameter with no default, so a
-write tool without a check does not compile:
+`writeTool` without a check does not compile. Which tools write is
+your word: Kait does not catch a write declared with `readTool`,
+where the check is optional.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/writetool/WriteTool.kt -->
 ```kotlin

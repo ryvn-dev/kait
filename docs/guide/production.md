@@ -74,8 +74,10 @@ and timeouts you write yourself: [docs/production.md](../production.md#time-limi
 If the provider truncates output (`finishReason = Length`), plain
 `invoke` returns the partial text with `result.finishReason ==
 FinishReason.Length` — check it before treating the text as complete.
-A tool call truncated mid-flight is not executed; the model gets an
-error result instead.
+The tool calls of a reply that ended with `Length` are not executed;
+the model gets an error result instead. No other finish reason marks a
+reply as cut off, and a call that a strategy of your own builds from a
+cut-off reply runs ([limitations](../limitations.md#tools-and-concurrency)).
 
 ## Production controls
 
@@ -85,7 +87,7 @@ Opt in to each control in the builder; [docs/production.md](../production.md) ha
 - **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops ([details](../production.md#advanced-middleware-hooks)).
 - **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](../production.md#cost-and-content-guardrails)).
 - **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](../production.md#tool-timeouts-output-limits-and-write-checks)).
-- **Run observability:** `listenerMiddleware` reports every model call, tool call, and run end to your `AgentListener`; in an experimental run scope the listener also sees the scope's start and end, under the scope's run id ([details](../production.md#run-observability)). For spans, see [Tracing with OpenTelemetry](tracing.md).
+- **Run observability:** `listenerMiddleware` reports every model call the loop makes, every tool call, and the run's end to your `AgentListener`, but not a model call a tool or middleware makes through `KaitRun.callModel`, such as the summary call; in an experimental run scope the listener also sees the scope's start and end, under the scope's run id ([details](../production.md#run-observability)). For spans, see [Tracing with OpenTelemetry](tracing.md).
 - **Summarization:** `summarizationMiddleware` replaces older history with one summary from a model you pass ([details](../production.md#long-conversations)).
 - **Custom hooks:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`, `afterAgent`, and the observer `onToolRejected` cover anything else ([details](../production.md#advanced-middleware-hooks)).
 
