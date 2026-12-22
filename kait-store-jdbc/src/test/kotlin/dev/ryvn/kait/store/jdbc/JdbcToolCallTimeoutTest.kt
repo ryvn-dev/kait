@@ -168,25 +168,32 @@ abstract class JdbcToolCallTimeoutTest {
         assertEquals(0, events(fresh, "write-timeout").count { it == "retry.scheduled" })
     }
 
-    @Test
-    fun `definiteFailure - a write that fails twice without effect and then lands uses one approval and one key`() = runTest {
+    /** Pauses [runId] for approval, approves it and resumes it; returns how often `allow` ran during the resume. */
+    private suspend fun TestScope.approvedPayment(runId: String, failures: Int): Pair<Turn, Int> {
+        keys.clear()
+        ledger.set(0)
         val agent = agent(store(), ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 10.milliseconds), needsPerson = true) { attempt ->
-            if (attempt < 3) throw ToolException("pay", "the payment service refused the request; nothing was charged")
+            if (attempt <= failures) throw ToolException("pay", "the payment service refused the request; nothing was charged")
             ledger.incrementAndGet()
             "paid"
         }
-        val paused = assertIs<Turn.AwaitingApproval>(agent.start("Pay order 7", Unit, "definite", owner = owner))
+        val paused = assertIs<Turn.AwaitingApproval>(agent.start("Pay order 7", Unit, runId, owner = owner))
         val approval = paused.approvals.single().approvalId
-        val admittedBeforeApproval = admissions.get()
+        val before = admissions.get()
+        val turn = agent.resume(runId, Unit, owner, ApprovalDecision.approve(approval, by = "manager-bob"))
+        return turn to admissions.get() - before
+    }
 
-        val done = assertIs<Turn.Completed>(
-            agent.resume("definite", Unit, owner, ApprovalDecision.approve(approval, by = "manager-bob")),
-        )
+    @Test
+    fun `definiteFailure - a write that fails twice without effect and then lands uses one approval and one key`() = runTest {
+        val (_, allowedOnce) = approvedPayment("definite-once", failures = 0)
+        val (turn, allowedRetried) = approvedPayment("definite", failures = 2)
 
+        val done = assertIs<Turn.Completed>(turn)
         assertEquals("paid", done.result.messages.filterIsInstance<Message.ToolOutput>().single().text)
         assertEquals(1, ledger.get())
         assertEquals(List(3) { "pay:order-7" }, keys)
-        assertEquals(3, admissions.get() - admittedBeforeApproval)
+        assertEquals(allowedOnce + 2, allowedRetried, "each of the two retries is admitted again, once")
         val fresh = store()
         assertIs<StepRecord.Completed>(fresh.loadRun("definite")!!.stepRecord(step))
         val kinds = events(fresh, "definite")

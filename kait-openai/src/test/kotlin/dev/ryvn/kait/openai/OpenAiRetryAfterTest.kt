@@ -13,6 +13,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import java.security.cert.CertificateException
 import java.time.Instant
@@ -144,7 +145,7 @@ class OpenAiRetryAfterTest {
     }
 
     @Test
-    fun `veto - a certificate failure whose text names the key is redacted, keeps its type and is not retried`() = runTest {
+    fun `veto - a certificate failure whose text names the key is redacted, keeps its type and is not retried`() = runBlocking {
         var calls = 0
         val chat = OpenAiChatModel(
             apiKey = "test-key",
