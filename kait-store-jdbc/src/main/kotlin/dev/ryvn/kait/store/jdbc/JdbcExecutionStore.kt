@@ -746,6 +746,9 @@ public class JdbcExecutionStore(
      * runs went: call it again while that is [limit]. A run that is not `Finished` is never touched, whatever its age;
      * finish an abandoned one first, with `finishRun` or `finishExpiredTurns` of kait-core.
      *
+     * A run that was finished over a started step, as `finishRun` does only when told to, goes like any other, and with
+     * it the only record here that the outcome of that step is unknown.
+     *
      * The age is read from the time the database wrote with the last change, not from the `clock` this store was given;
      * on SQLite that time is in whole seconds and a run changed in the second of [before] stays. Two kinds of finished
      * runs stay for now: one whose run lease is still held, and the run of a child agent while the run above it is not
