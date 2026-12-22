@@ -160,8 +160,8 @@ the execution store's `decideApproval`, then continues the turn:
 
 - `ApprovalDecision.approve(approvalId, by)` approves;
   `ApprovalDecision.reject(approvalId, by, message)` rejects, and the
-  model reads, as that call's result, that `by` denied it, followed by
-  `message`.
+  model reads, as that call's result, that the approval was denied,
+  followed by `message`, and never who denied it.
 - `agent.streamResume(runId, context, owner, decisions)` is the streaming
   form: it records the decisions when collected, then sends the
   resumed run's events as `TurnEvent.Progress` and ends with the
@@ -391,7 +391,8 @@ and nothing is recorded. On those routes the tool's `approvers` rule is the only
 check: a principal it refuses gets the same 404 as for a reference
 that names no turn and never sees arguments, and a principal it
 accepts sees the pending approvals it may decide, with arguments.
-Without a rule, anyone holding the reference may see and decide. The
+With a rule that accepts everyone, anyone of the turn's tenant who
+holds the reference may see and decide. The
 owner keeps the listing and the resume; whether the owner may decide
 is the rule's answer too, and an owner it refuses gets 403
 `approver_refused` on the owner's route. Cross-tenant approval is not
@@ -471,7 +472,9 @@ if (run != null && run.status != RunStatus.Finished) {
 With a `JdbcExecutionStore`, delete the run's rows instead, in one
 transaction: `DELETE FROM kait_approvals WHERE run_id = ?`, then the
 same for `kait_steps` and `kait_runs` (`kait_` is the default table
-prefix).
+prefix). The run's lease row and its [run record](stores.md#run-records)
+stay; the record holds none of the turn's text, but its alias table
+holds the run id and the approval ids.
 
 Content parts of your own `ContentPart` types do not survive a pause:
 the history is stored as JSON, and a resumed turn reads such a part

@@ -15,8 +15,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   execution store and resume it later ([approval in the
   loop](approval-in-the-loop.md)); a run scope you write can with the
   experimental `callAfterApproval` (see "Runs and durability").
-- `kait-ktor` has no structured-output HTTP endpoint. Write your own
-  route with `agent.invoke<T>()` (the [Ktor guide](guide/ktor.md#writing-your-own-route) shows one).
+- 0.1.0-alpha.1 has no structured-output HTTP endpoint. The one on
+  `main`, `kaitStructuredOutput`, is experimental: it does not stream,
+  pause for approval or drop a repeated request
+  ([Ktor guide](guide/ktor.md)). Anything else is a route of your own
+  with `agent.invoke<T>()`
+  ([example](guide/ktor.md#writing-your-own-route)).
 - The published artifacts ship two checkpointers: the stable
   `InMemoryCheckpointer`, and the experimental
   `ConversationStoreCheckpointer` with its `InMemoryConversationStore`
@@ -81,8 +85,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   This alpha has no migration from an earlier one: its step
   records carry no binding and are refused, and JDBC execution tables
   of schema version 1 or 2 are refused at `createSchema()` with
-  KAIT-E217. Version 3 tables, written before this change, are refused there
-  too until `migrateSchema()` moves them to version 4.
+  KAIT-E217. Tables of version 3, 4 or 5 are refused there too until
+  `migrateSchema()` moves them to version 6
+  ([stores](stores.md)).
 - A run scope has no conversation history and no checkpointer. Its
   `beforeAgent` and `afterAgent` hooks see no messages and a state
   they return is not used; the `Completed` result they see has empty
@@ -93,6 +98,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `model.stream` calls only: `model.complete` sends no tokens, there
   is no terminal event, and nested runs, `callAfterApproval` and
   `KaitRun.callModel` send nothing to it.
+
+### Unknown outcomes and owners
+
 - Inside a durable step or approval call, a tool that ran but whose
   outcome was not recorded before a crash is an unknown outcome on
   resume; Kait throws KAIT-E126 instead of guessing, and the
@@ -150,6 +158,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   0.1.0-alpha.1 carry no lease, so such a step left started is an
   unknown outcome at once, as before (`ApprovalLeaseTest`,
   `SqliteApprovalResumeTest`, `PostgresApprovalResumeTest`).
+
+### Paused turns and approvals
+
 - The experimental `Tool.admit` route runs a tool's own allow check
   and key only, not `restrictTools` or middleware. A tool declared
   with `requireApproval` is never admitted there: `admit` returns
@@ -219,6 +230,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `clock`, each process reads its own host's clock, and processes on
   different hosts disagree by their clock skew: an approval expires,
   and a lease ends, that much earlier or later in one of them.
+
+### Writes that can run twice
+
 - A store-backed run scope refuses a `WriteRepeat.NewWrite` write
   through its tool port outside `durableStep` (KAIT-E218), because a
   resumed run could give a different write the old write's
@@ -237,6 +251,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   run-scope cases above. Kait passes an idempotency key and does not
   drop repeats itself. See
   [When a write can run twice](production.md#when-a-write-can-run-twice).
+
+### Watched runs and history
+
 - Starting a run once and watching it by id is experimental and
   in-process only (`RunRegistry`, `kaitRuns`). Another process, or
   this one after a restart, does not know the run, so a start there
@@ -377,3 +394,16 @@ runs, durable steps and approvals (`JdbcExecutionStore`). It does not
 manage your domain state, run schema migrations (`createSchema()`
 refuses tables of another shape instead), manage connection pools,
 retention or deletion ([stores.md](stores.md)).
+
+- Deleting a run's rows with SQL leaves its lease row and its run
+  record. The record's private alias table holds the run id, step ids
+  and approval ids, so delete the run's rows in the three
+  `<prefix>run_record_*` tables too when an id says something about a
+  person.
+- `JdbcExecutionStore` numbers a run created again under a deleted
+  run's id from 1 again, so a writer still holding a version of the
+  deleted run can match the new one; delete runs only when no process
+  holds them (`JdbcExecutionStoreContract`).
+- A run record holds at most 100,000 events; a change that would record
+  one more is refused, so finish such a run and go on under a new run
+  id ([stores](stores.md#run-records)).
