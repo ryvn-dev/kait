@@ -16,7 +16,7 @@ test file, so the ledger never claims coverage the tree does not have.
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 150 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 189 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 187 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 196 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 97 |
@@ -29,7 +29,7 @@ adds 98 tests, of which the PostgreSQL ones only run when
 `gradle/run-records-contract` (22 tests: 11 on the store and 11 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 17 tests of
-its own. The whole tree outside `proofs/` holds 2027 `@Test`
+its own. The whole tree outside `proofs/` holds 2036 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -470,6 +470,19 @@ behaviour coverage, not scenario closure.
   step, tool, principal, tenant, approval id or arguments, another
   store's is 404, and a decision through one approval's reference for
   another is 400 (`TurnApproverRoutesTest`).
+  The structured output route answers the registered type with its
+  run id and reported usage and no text, whatever schema the client
+  sends; repairs an invalid reply inside one run with one history
+  save; never calls the model for a rejected request, a missing
+  identity or a failing context resolver; answers a reply that stays
+  invalid 502 `KAIT-E105` without the model text; keeps a timeout or a
+  failing serializer after a write not retryable without running
+  anything twice; sends nothing after a disconnect at any await; and
+  runs a repeated request again, so only a business key keeps one
+  effect (`StructuredOutputRouteTest`). Two routes racing on one
+  JDBC conversation save once and answer the other 409 `KAIT-E124`
+  with one model call each (`SqliteStructuredOutputRaceTest`; the
+  PostgreSQL form only with `KAIT_TEST_POSTGRES_URL`).
 - H: a server's `readOnlyHint` never makes a tool read-only;
   undeclared imported tools are write-gated and deny by default;
   nested schemas survive import and export; a tool removed on the
@@ -548,5 +561,6 @@ becomes a fix; the test flips when the behaviour changes.
   upload runs them first (`requirePostgresSuite`, step 7) and stops
   when any was skipped. The PostgreSQL test of
   `examples/approval-ktor-postgres` is excluded by its build, not
-  skipped, without that variable, and `requirePostgresSuite` does not
-  read it: only `kait-store-jdbc`'s PostgreSQL suite gates a release.
+  skipped, without that variable, and `PostgresStructuredOutputRaceTest`
+  in `kait-ktor` is assumption-skipped; `requirePostgresSuite` reads
+  neither: only `kait-store-jdbc`'s PostgreSQL suite gates a release.
