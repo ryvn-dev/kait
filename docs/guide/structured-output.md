@@ -129,7 +129,8 @@ val checked: Sentiment? = try {
 
 ## When the output stays invalid
 
-When the repair turns run out, `StructuredOutputException` (`KAIT-E105`)
+When the repair turns run out (there is one by default; set
+`structuredRepairAttempts` for more, or 0 for none), `StructuredOutputException` (`KAIT-E105`)
 has `kind = RepairsExhausted`, `attempts` (replies checked), and
 `causeKind` for the last reply: `Parse` (no JSON object, several, or invalid JSON),
 `Schema` (wrong fields or types), `Domain` (your validator's message, also

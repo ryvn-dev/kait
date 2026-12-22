@@ -77,7 +77,8 @@ The fake model asks for the `weather` tool and then answers; between
 the two calls Kait decodes the arguments, runs the tool and sends its
 result back, as it does for a real model. Arguments that are not a JSON object fail
 when the script is built. `model.remainingSteps` is the number of scripted steps no call has taken: assert
-that it is 0 to show that the run used the whole script.
+that it is 0 to show that the run used the whole script. `0.1.0-alpha.1` has neither: there, pass
+`buildJsonObject { put("name", "Oslo") }` as the arguments.
 
 ## A scripted stream
 

@@ -401,6 +401,11 @@ if (turn is Turn.AwaitingApproval) {
 val answer = (turn as Turn.Completed).result.text
 ```
 
+A `checkpointer` keeps the conversation; an `executionStore` keeps a
+paused or recoverable run. Approval and
+[delegation](delegation.md) need only the second. Add a checkpointer
+when a later turn should remember this one.
+
 An approval lets one call run once: that run, step, tool and
 arguments, for that principal, tenant and domain version, before its
 expiry, decided by someone the `approvers` rule accepts. A write whose

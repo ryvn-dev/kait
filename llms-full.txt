@@ -326,6 +326,7 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 - docs/guide/testing.md — FakeModel tests: scripted replies, tool calls, streams, errors
 - docs/guide/models.md — OpenAI, the Responses API, Ollama and other compatible servers, reasoningEffort, extraBody, live endpoint check
 - docs/guide/production.md — defaults table, time limits and retries, what a call returns, production controls
+- docs/guide/delegation.md — an agent as a tool with the experimental childAgent: when to use it, resuming, limits
 - docs/guide/tracing.md — experimental openTelemetryListener: the spans, their attributes, what is never exported
 - docs/guide/why.md — design, when to use Kait and when not to, status, roadmap
 - docs/errors.md — every KAIT-E code, its meaning (from DESIGN.md) and what to do

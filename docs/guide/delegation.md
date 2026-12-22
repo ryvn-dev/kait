@@ -1,8 +1,9 @@
 # Delegating to another agent
 
 Experimental. With `childAgent`, the model of one agent can hand a task to another agent, as one tool call. The other
-agent works on it as a run of its own, with its own instructions, model and tools, and its answer is the call's result.
-A turn that stops half way is resumed with both runs as they were, and a write the child already made is not made again.
+agent works on it as a run of its own, with its own instructions, model and tools, and its answer is the call's result:
+an agent as a tool. A turn that stops half way is resumed with both runs as they were, and a write the child already
+made is not made again.
 
 <!-- snippet: examples/child-agent/src/main/kotlin/dev/ryvn/kait/examples/delegation/Delegation.kt#parent -->
 ```kotlin
@@ -82,6 +83,10 @@ class ScriptedDelegationTest {
     }
 }
 ```
+
+A `checkpointer` keeps the conversation; an `executionStore` keeps a paused or recoverable run. Delegation and
+[approval](tools.md#approval-by-a-person-experimental) need only the second. Add a checkpointer to the parent when a
+later turn should remember this one ([memory](memory.md)).
 
 ## When to use it
 
