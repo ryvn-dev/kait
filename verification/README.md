@@ -311,6 +311,13 @@ of `callAfterApproval` and progress (liveness) are not modelled.
 | D6 | A started step is reconciled only after the lease that started it ended. |
 | D7 | Every accepted write compared the run version the writer read, and the version only grows. |
 
+The model has no retry inside a step: it describes a step with the
+default `retry = ToolRetryPolicy.Never`. A step declared with
+`ToolRetryPolicy.Transient` may enter its block again within its one
+recorded start, on the author's word that the block is safe to repeat,
+so D3 does not describe such a step; tests cover that path
+(`DurableStepRetryTest`), the model does not.
+
 Results, TLC 1.8.0 with 6 workers; the full record is
 `evidence/durable-step.json`:
 
