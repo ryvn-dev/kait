@@ -473,9 +473,9 @@ On resume, `loadRun(runId)` returns every step's record:
   `failStep`. Get that wrong and the owner's effect can still happen
   after your record; the owner's own record then fails with
   KAIT-E126 and yours stays, so the key is what lets the other system
-  deduplicate a retry. For a step that `durableStep` started, record
-  the payloads it reads, shown in that section;
-  its intent holds the step id, the version and the `boundTo` hash of
+  deduplicate a retry. For a step Kait started, `reconcileCompleted`
+  and `reconcileFailed`, shown in that section, record the payloads it
+  reads. The intent of a `durableStep` holds the step id, the version and the `boundTo` hash of
   the step's input, not your key, so ask by the key your own code
   sent. `StoredRun.outcomeUnknown` lists these steps.
   `startedAt` is when the store recorded the start, read from the
@@ -635,9 +635,11 @@ What is not guaranteed:
   throws `ExecutionConflictException` (`StepRunning`); after it,
   `StepOutcomeUnknown`. Ask the other
   system with the idempotency key, then record what it says with
-  `completeStep` or `failStep`; the next call returns that record as
-  the tool result, a success for `completeStep` and a failure for
-  `failStep`. Its text is the `text` of a `{"v":1,"text":"..."}`
+  `reconcileCompleted` or `reconcileFailed`
+  ([Reconciling a started step](durable-steps.md#reconciling-a-started-step));
+  the next call returns that record as the tool result. A record you
+  write by hand is a success for `completeStep` and a failure for
+  `failStep`; its text is the `text` of a `{"v":1,"text":"..."}`
   object, the content of a JSON string, or else the payload's JSON,
   so a payload of any shape is read.
 - When two processes resume one run at once, one runs the tool and

@@ -101,6 +101,13 @@ behaviour.
   that was done without its result. `JdbcExecutionStore` throws it for
   SQLState class 08, 57P01 to 57P05 and `SQLTransientConnectionException`.
   A turn it ends keeps its state for a resume.
+- `reconcileCompleted(runId, step, result)` and `reconcileFailed(runId,
+  step, reason)`, experimental extensions of `ExecutionStore` in
+  kait-core: record what the other system says a started step did, in the
+  form the runtime itself records and reads, for a durable step or a tool
+  call that runs after approval. They refuse a step that is not started
+  and one your own code started, and a leased run needs its lease, as
+  `completeStep` and `failStep` do.
 - `finishRun(runId)`, an experimental extension of `ExecutionStore` in
   kait-core: marks a run whose scopes are done finished, at the version it
   read, again when another writer changed the run meanwhile. It refuses a

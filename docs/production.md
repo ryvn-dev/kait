@@ -819,7 +819,7 @@ elsewhere. A run created inside `withRunLease` (experimental,
 worker at a time, and a later lease never enters a step an earlier
 one left started. A
 recovery job that reconciles such a step (asks the other system,
-finds nothing yet, records `failStep`) wins the record, the owner's
+finds nothing yet, records it as failed) wins the record, the owner's
 effect happens anyway, and the owner's `completeStep` fails with
 KAIT-E126. Run recovery only by the numbered procedure in
 [Reconciling a started step](durable-steps.md#reconciling-a-started-step):

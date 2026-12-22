@@ -10,12 +10,12 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.core.finishRun
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.core.reconcileFailed
 import dev.ryvn.kait.runScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.put
 import java.time.Clock
 import java.time.Duration
 
@@ -71,24 +71,9 @@ suspend fun reconcileBooking(
     if (Duration.between(startedAt, clock.instant()) > longestStep) {
         val confirmation = findBooking() // ask the hotel, by your own idempotency key
         if (confirmation != null) {
-            store.completeStep(
-                "booking-42", step,
-                buildJsonObject {
-                    put("v", 1)
-                    put("result", Json.encodeToJsonElement(confirmation))
-                },
-                stored.run.version,
-            )
+            store.reconcileCompleted("booking-42", step, confirmation)
         } else {
-            store.failStep(
-                "booking-42", step,
-                buildJsonObject {
-                    put("v", 1)
-                    put("type", "NotBooked")
-                    put("message", "the hotel has no booking for this request")
-                },
-                stored.run.version,
-            )
+            store.reconcileFailed("booking-42", step, "the hotel has no booking for this request")
         }
     }
     // endregion

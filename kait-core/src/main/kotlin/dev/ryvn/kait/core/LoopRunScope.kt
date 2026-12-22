@@ -179,13 +179,7 @@ internal class LoopRunScope<C>(
         }
         try {
             state.mutex.withLock {
-                state.completeStep(
-                    key,
-                    buildJsonObject {
-                        put("v", 1)
-                        put("result", encoded)
-                    },
-                )
+                state.completeStep(key, durableResultPayload(encoded))
             }
         } catch (lost: StoreConnectionException) {
             element.noteLeftStarted()
@@ -352,8 +346,8 @@ private fun unknownStepOutcome(
                 else -> "which does not say whether its effect happened"
             } +
             ", so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is " +
-            "reconciled. Ask the other system by your idempotency key, then record what it says with completeStep " +
-            "({\"v\":1,\"result\":<value>}) or failStep. Do not repeat the work under a new step id or version. A block " +
+            "reconciled. Ask the other system by your idempotency key, then record what it says with " +
+            "reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version. A block " +
             "that knows nothing took effect throws ToolException, which records the step as failed.",
         cause,
     )
@@ -367,8 +361,8 @@ private fun unknownWriteInStep(runId: String, step: StepKey, unknown: UnknownEff
         "${unknown.what} '${unknown.name}' outcome is unknown for intent '${unknown.intentId}', in durable step " +
             "'${step.id}' version ${step.version} of run '$runId'. The block ended, but the step was not recorded: it " +
             "stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by " +
-            "intent '${unknown.intentId}', then record what it says with completeStep ({\"v\":1,\"result\":<value>}) " +
-            "or failStep. Do not retry under a new identity.",
+            "intent '${unknown.intentId}', then record what it says with reconcileCompleted or reconcileFailed. Do " +
+            "not retry under a new identity.",
     )
 
 @OptIn(ExperimentalKaitApi::class)
@@ -423,17 +417,13 @@ private fun unencodableResult(
         "${serializer.descriptor.serialName} cannot encode, so no result was recorded. The block ran and its effect " +
         "may have happened, so the step stays started and is not run again (KAIT-E126 on the next call). Make the " +
         "step return a value its serializer encodes, such as a finite number; then check the other system and record " +
-        "what you find with completeStep as {\"v\":1,\"result\":<value>} or with failStep.",
+        "what you find with reconcileCompleted or reconcileFailed.",
     cause,
 )
 
 /** What a durable step records of its block's [definiteFailure] [e]. */
-private fun failurePayload(e: KaitException): JsonObject = buildJsonObject {
-    put("v", 1)
-    put("type", e::class.qualifiedName ?: "Throwable")
-    put("code", e.code)
-    put("message", e.message)
-}
+private fun failurePayload(e: KaitException): JsonObject =
+    durableFailurePayload(e::class.qualifiedName ?: "Throwable", e.code, e.message)
 
 /** The recorded message, or for a failure recorded without one its type, or else the whole record. */
 private fun recordedMessage(error: JsonElement): String {

@@ -17,6 +17,7 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolApproval
+import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.serialization.json.JsonObject
@@ -173,7 +174,7 @@ internal class TurnApprovals(
                 if (approval.state != ApprovalState.Denied || approval.decidedBy != decision.decidedBy) continue
                 val current = store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
                 if (current.stepRecord(approval.binding.step) != null) continue
-                val denial = rejectedPayload(denialText(approval.approvalId, decision.message))
+                val denial = toolStepPayload(ToolCallOutcome.Rejected, denialText(approval.approvalId, decision.message))
                 recordOutcome(runId, approval.binding.step, "failed") {
                     store.failStep(runId, approval.binding.step, denial, current.run.version)
                 }

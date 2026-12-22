@@ -23,7 +23,7 @@ internal suspend fun recordOutcome(runId: String, step: StepKey, outcome: String
         "Step '${step.id}' version ${step.version} of run '$runId' could not be recorded as $outcome: the store lost its " +
             "connection in $tries, so what the step did is recorded nowhere unless loadRun shows it. A step left " +
             "started is never run again. Once the store answers, ask the other system by your idempotency key, then " +
-            "record what it says with completeStep or failStep."
+            "record what it says with reconcileCompleted or reconcileFailed."
     }
 
 /** Records an event of [kind] for run [runId] with [write], repeated while the store loses its connection. */

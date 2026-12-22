@@ -112,6 +112,11 @@ public final class dev/ryvn/kait/core/ModelCallLimitMiddleware : dev/ryvn/kait/A
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/core/ReconcileStepsKt {
+	public static final fun reconcileCompleted (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun reconcileFailed (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/core/RetryMiddleware : dev/ryvn/kait/AgentMiddleware {
 	public fun <init> ()V
 	public synthetic fun <init> (IJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V

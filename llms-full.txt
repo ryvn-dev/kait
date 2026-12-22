@@ -764,20 +764,23 @@ repeat, sending one idempotency key on every attempt. A
 step left started has an unknown outcome and throws
 ExecutionConflictException (KAIT-E126, StepOutcomeUnknown) instead of
 running again — reconcile with the other system, then record the
-outcome with completeStep({"v":1,"result":<value as the serializer
-encodes it>}) or failStep({"v":1,"type":...,"message":...}); never
+outcome with store.reconcileCompleted(runId, StepKey(id, version),
+result) or store.reconcileFailed(runId, step, reason) (kait-core),
+which write the runtime's own record, read the run's version
+themselves, refuse a step that is not started and run inside
+withRunLease for a leased run; never
 retry it under a new step id or version. A Started step may belong to
 a process that is still running it: there is no owner, lease or
 heartbeat. Reconcile by this procedure: 1. know the owner is gone, or
 see that StepRecord.Started.startedAt (the store's clock; null from a
 store that does not record it) is older than a bound you choose that
 exceeds your longest step; 2. ask the other system by your idempotency
-key; 3. record completeStep or failStep at the run's current version
+key; 3. record reconcileCompleted or reconcileFailed
 (KAIT-E126 there: reload and start again); 4. if the owner was alive
 after all, its effect can still happen after your record, its own
 record fails with KAIT-E126 and yours stays, so only the idempotency
 key lets the other system deduplicate a retry. A recorded result that is
-not in that shape or does not decode is KaitConfigurationException
+not {"v":1,"result":<value>} or does not decode is KaitConfigurationException
 KAIT-E132, and the block is not run again. Cancellation or timeout
 mid-block, or an unknown-outcome exception (KAIT-E123) from it, leaves
 the step started; so does any write Kait runs in the block's coroutines

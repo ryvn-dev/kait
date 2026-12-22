@@ -82,8 +82,8 @@ and checks the binding above, then acts on the stored record for
   message; the block does not run again. A Failed record means one of
   two things: the block threw an exception that says nothing took
   effect ([When the block throws](#when-the-block-throws)), or someone
-  recorded a failure with `failStep` (an operator reconciling the
-  step). Kait takes that word and cannot check it. Before you run the
+  recorded a failure with `reconcileFailed` or `failStep` (an operator
+  reconciling the step). Kait takes that word and cannot check it. Before you run the
   work again under a new step id or version, ask the other system by
   your idempotency key whether it happened.
 - **Started**: a previous attempt recorded its intent but no
@@ -316,8 +316,8 @@ first wins, and the other's record attempt fails with KAIT-E126.
 A step `callAfterApproval` started is the exception: its intent
 carries `owner` and `leaseUntil`, and its owner calls the tool only
 before `leaseUntil` on the store's time and cancels the handler
-there, though not what the tool already started elsewhere. Kait does
-not enforce that lease on your own `completeStep` or `failStep`, so
+there, though not what the tool already started elsewhere. Outside a
+run lease Kait does not enforce that lease on what you record, so
 reconcile such a step only once `ExecutionStore.now()` has passed
 `leaseUntil` ([The approval lease](stores.md#the-approval-lease)).
 Reconcile a started step like this:
@@ -332,12 +332,18 @@ Reconcile a started step like this:
    way works. Otherwise leave the step and look again later.
 2. Ask the other system what happened, by the idempotency key you
    sent it.
-3. Record what you confirmed with the store run's current version.
-   Record a result in the shape `durableStep` reads, and the next
-   `durableStep` call returns it; record a failure with `failStep`,
-   and it rethrows `DurableStepFailedException` with your message.
-   KAIT-E126 here means another writer recorded first: load the run
-   and start again at 1.
+3. Record what you confirmed, with the two extensions of
+   `ExecutionStore` in `dev.ryvn.kait.core`. After
+   `reconcileCompleted(runId, step, result)` the next `durableStep` call
+   returns `result`, so pass the step's own result type; after
+   `reconcileFailed(runId, step, reason)` it throws
+   `DurableStepFailedException` with `reason`. For a step of a tool call
+   that runs after approval, the next call gets them as the tool's
+   result or failure. They write the record the runtime itself writes,
+   and only for a step that is still started: KAIT-E126 here means
+   another writer recorded first, so load the run and start again at 1.
+   A store connection lost meanwhile is tried again as for the
+   runtime's own records (`ReconcileStepsTest`).
 4. Know what happens if step 1 was wrong and the owner was alive.
    Its effect can still happen after you recorded a result. Its own
    record attempt then fails with KAIT-E126 (`StaleVersion`, outcome
@@ -362,24 +368,9 @@ val startedAt = started.startedAt ?: return // no start time: reconcile only onc
 if (Duration.between(startedAt, clock.instant()) > longestStep) {
     val confirmation = findBooking() // ask the hotel, by your own idempotency key
     if (confirmation != null) {
-        store.completeStep(
-            "booking-42", step,
-            buildJsonObject {
-                put("v", 1)
-                put("result", Json.encodeToJsonElement(confirmation))
-            },
-            stored.run.version,
-        )
+        store.reconcileCompleted("booking-42", step, confirmation)
     } else {
-        store.failStep(
-            "booking-42", step,
-            buildJsonObject {
-                put("v", 1)
-                put("type", "NotBooked")
-                put("message", "the hotel has no booking for this request")
-            },
-            stored.run.version,
-        )
+        store.reconcileFailed("booking-42", step, "the hotel has no booking for this request")
     }
 }
 ```
@@ -439,7 +430,7 @@ val booked = store.withRunLease("booking-42") {
 
 To reconcile a step another lease left started, take the lease and
 record what the other system confirmed, by your idempotency key,
-with `completeStep` or `failStep` inside it, as in steps 2 and 3 of
+with `reconcileCompleted` or `reconcileFailed` inside it, as in steps 2 and 3 of
 [Reconciling a started step](#reconciling-a-started-step). The lease
 answers step 1: the lease that started the step ended before yours
 began. For a step `callAfterApproval` started, the store refuses the
@@ -593,6 +584,8 @@ explicitly. `durableStep` records:
 | result (`completeStep`) | `{"v":1,"result":<the result as the step's serializer encodes it>}` |
 | failure (`failStep`) | `{"v":1,"type":<exception class>,"code":<its KAIT-E code>,"message":<its message>}` |
 
+`reconcileCompleted` records the same result, and `reconcileFailed` the
+same failure with the type `Reconciled` and no code.
 Only the exceptions that say nothing took effect are recorded
 ([When the block throws](#when-the-block-throws)), so the message is
 one you or Kait wrote, never a driver's or a client library's, which

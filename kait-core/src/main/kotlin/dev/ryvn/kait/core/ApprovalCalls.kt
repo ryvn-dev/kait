@@ -69,13 +69,6 @@ internal val APPROVAL_LEASE_MARGIN: Duration = 30.seconds
 internal fun denialText(approvalId: String, message: String?): String =
     "Error: tool call denied: approval '$approvalId' was denied" + (message?.let { ": $it" } ?: "")
 
-/** A step's failure record in Kait's own shape for a call refused with [text], which a resumed run reads as Rejected. */
-internal fun rejectedPayload(text: String): JsonObject = buildJsonObject {
-    put("v", 1)
-    put("outcome", ToolCallOutcome.Rejected.name.lowercase())
-    put("text", text)
-}
-
 /** The approval a call runs under and the execution store's clock, for a tool that admits only with its approval in hand. */
 internal class HeldApproval(val approval: ApprovalRecord, val now: suspend () -> Instant)
 
@@ -492,7 +485,7 @@ internal class ApprovalCalls(
     ): Decision {
         withStatus(state, stored, RunStatus.Running)
         val text = denialText(approval.approvalId, message)
-        state.failStep(step, rejectedPayload(text))
+        state.failStep(step, toolStepPayload(ToolCallOutcome.Rejected, text))
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
         )
@@ -501,7 +494,7 @@ internal class ApprovalCalls(
     /** Records that the call was refused with [text] without running, so that a resumed turn reads the same refusal. */
     private suspend fun refuse(state: DurableRunState, stored: StoredRun, step: StepKey, callId: String, text: String): Decision {
         withStatus(state, stored, RunStatus.Running)
-        state.failStep(step, outcomeOf(ToolCallOutcome.Rejected, text))
+        state.failStep(step, toolStepPayload(ToolCallOutcome.Rejected, text))
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
         )
@@ -515,7 +508,7 @@ internal class ApprovalCalls(
     }
 
     private suspend fun record(state: DurableRunState, step: StepKey, result: ToolResult) {
-        val payload = outcomeOf(result.outcome, result.text)
+        val payload = toolStepPayload(result.outcome, result.text)
         when (result.outcome) {
             ToolCallOutcome.Completed -> state.completeStep(step, payload)
             ToolCallOutcome.Failed, ToolCallOutcome.Rejected -> state.failStep(step, payload)
@@ -583,11 +576,5 @@ internal class ApprovalCalls(
         val running = intent?.get("owner") != null && leaseUntil != null && state.store.now().isBefore(leaseUntil)
         val reason = if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown
         return ExecutionConflictException(state.runId, reason, step = record.step)
-    }
-
-    private fun outcomeOf(outcome: ToolCallOutcome, text: String): JsonObject = buildJsonObject {
-        put("v", 1)
-        put("outcome", outcome.name.lowercase())
-        put("text", text)
     }
 }

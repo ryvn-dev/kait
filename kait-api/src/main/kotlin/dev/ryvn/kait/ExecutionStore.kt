@@ -797,8 +797,8 @@ private fun conflictMessage(
         ExecutionConflictReason.StepOutcomeUnknown ->
             "$stepName has a recorded intent but no outcome, so its call may already have happened; it is not started " +
                 "again. Do not retry it under a new step id or version, which would repeat the call. Check with the " +
-                "system it called, then record what you confirmed with completeStep or failStep; for a durableStep, " +
-                "completeStep takes {\"v\":1,\"result\":<value>} with the value its serializer encodes."
+                "system it called, then record what you confirmed with completeStep or failStep; for a step Kait " +
+                "started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it."
         ExecutionConflictReason.StepCompleted ->
             "$stepName already completed with a recorded result; this change was not applied. Use the stored result " +
                 "from loadRun, or use a new step id or version for new work."
