@@ -314,6 +314,15 @@ behaviour.
   `String` handler; and `readTool(name, description) { -> text }` for
   a tool that takes no arguments, with an object schema that has no
   properties.
+- `kaitStructuredOutput(agent, output, path = "/structured-output")`
+  in `kait-ktor`, and an overload with `context` for an `Agent<C>`: a
+  `POST` route that takes the chat request and answers one value of
+  the type the server registered, as `{"value": ..., "runId": "...",
+  "usage": {...}}`, with `usage` left out when the run recorded no
+  tokens. A reply still invalid after the run's repairs is 502
+  `structured_output` (`KAIT-E105`) with no model text; other failures
+  answer as the chat route does, never retryable once a write tool
+  ran, and every answer is `Cache-Control: no-store`.
 
 ### Changed
 - Tool retries back off exponentially (stable API behaviour): before
