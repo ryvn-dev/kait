@@ -20,7 +20,9 @@ import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
@@ -188,8 +190,7 @@ internal class ChildCalls<C>(
             pipeline.execute(invocation)
         } catch (e: Throwable) {
             val end = ended.get()
-            // A child's failure stops the turn as the child threw it, whatever a middleware made of it.
-            if (end is ChildEnd.Kept && e !== end.error && !isFatal(e)) throw end.error.also { it.addSuppressed(e) }
+            if (end is ChildEnd.Kept && !isFatal(e)) throw stopOf(call, end.error, e)
             val receipt = (end as? ChildEnd.Returned)?.receipt
             if (receipt != null && !receipt.completed && !keepsTurn(e)) {
                 try {
@@ -209,7 +210,7 @@ internal class ChildCalls<C>(
                 }
                 listOf(result)
             }
-            is ChildEnd.Kept -> throw end.error
+            is ChildEnd.Kept -> throw stopOf(call, end.error, null)
             is ChildEnd.Paused -> {
                 val linked = current ?: throw IllegalStateException("A paused child call has its link.")
                 val aliases = linked.aliases.toMutableMap()
@@ -231,6 +232,24 @@ internal class ChildCalls<C>(
                 listOf(result)
             }
         }
+    }
+
+    /**
+     * What stops a turn whose child stopped with [error] and stays open, when the call threw [thrown] or a middleware
+     * answered it: [error], as the child threw it. A middleware's own time limit around the call cancels the child
+     * without cancelling the run, so there the run stops with what the middleware threw, or says so itself.
+     */
+    private suspend fun stopOf(call: ToolCall, error: Throwable, thrown: Throwable?): Throwable {
+        if (error is CancellationException && currentCoroutineContext().isActive) {
+            return thrown?.takeIf { it !is CancellationException } ?: ToolException(
+                call.name,
+                "Agent '${call.name}' was cancelled around its call while the run was still active, by a time limit of a " +
+                    "middleware, say. Its run keeps its state: resume this run to continue it.",
+                error,
+            )
+        }
+        if (thrown != null && thrown !== error) error.addSuppressed(thrown)
+        return error
     }
 
     /** The parent's result of [call] from [receipt]: the child's answer, or its failure's code. */
@@ -311,6 +330,7 @@ internal class ChildCalls<C>(
                     }
                 }
                 session.above = tally
+                session.childEvents = turn.childEvents
                 val ran = try {
                     child.runChild(session, message, context)
                 } catch (e: Throwable) {

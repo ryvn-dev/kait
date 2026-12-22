@@ -210,10 +210,15 @@ internal class LoopAgent<C>(
     internal suspend fun requireResumable(store: ExecutionStore, childId: String, stored: StoredRun, owner: TurnOwner?, context: C) =
         turnCalls.requireResumable(store, childId, stored, owner, context)
 
-    /** Runs child [session], a new one with [message] or one it continues, as a turn without a conversation. */
+    /**
+     * Runs child [session], a new one with [message] or one it continues, as a turn without a conversation; its events
+     * go where the session says, without a `Completed`: the parent's stream ends with the root's turn alone.
+     */
     internal suspend fun runChild(session: TurnSession, message: String, context: C): AgentResult {
         val input = if (session.restored == null) message else session.restoredInput().first
-        return loop.run(input, null, context, structured = null, emit = null, runIdOverride = session.durable.runId, turn = session)
+        val runId = session.durable.runId
+        val emit = session.childEvents?.of(runId, toolsByName)
+        return loop.run(input, null, context, structured = null, emit = emit, runIdOverride = runId, turn = session)
     }
 
     @ExperimentalKaitApi

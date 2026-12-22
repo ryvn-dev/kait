@@ -38,6 +38,14 @@ internal class RunStreams<C>(
                 val producerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
                 val streamRunId = newRunId()
                 val stamper = AgentEventStamper(streamRunId)
+
+                /** Sends the events [stamps] numbers, in order; a write of [tools] starts once the collector took its start. */
+                fun sender(stamps: AgentEventStamper, tools: Map<String, Tool>): suspend (AgentEvent) -> Unit = { event ->
+                    val startsWrite = event is AgentEvent.ToolStarted && tools[event.name]?.writes == true
+                    val taken = if (startsWrite) CompletableDeferred<Unit>() else null
+                    events.send(StreamDelivery(stamps.stamp(event), taken))
+                    taken?.await()
+                }
                 val producer = launch {
                     try {
                         val run: suspend (String, String?, TurnSession?) -> AgentResult = { input, conversation, session ->
@@ -46,12 +54,7 @@ internal class RunStreams<C>(
                                 conversation,
                                 context,
                                 structured = null,
-                                emit = { event ->
-                                    val startsWrite = event is AgentEvent.ToolStarted && toolsByName[event.name]?.writes == true
-                                    val taken = if (startsWrite) CompletableDeferred<Unit>() else null
-                                    events.send(StreamDelivery(stamper.stamp(event), taken))
-                                    taken?.await()
-                                },
+                                emit = sender(stamper, toolsByName),
                                 runIdOverride = streamRunId,
                                 holdsDeadline = false,
                                 turn = session,
@@ -64,6 +67,8 @@ internal class RunStreams<C>(
                             turn.lease {
                                 val (session, input) = turn.open()
                                 turn.session = session
+                                // Each child run's events go out in the same stream, under its own run id and numbers.
+                                session.childEvents = ChildEvents { runId, tools -> sender(AgentEventStamper(runId), tools) }
                                 run(input.first, input.second, session)
                             }
                         }
@@ -115,6 +120,11 @@ internal class StreamedTurn(
 ) {
     @Volatile
     var session: TurnSession? = null
+}
+
+/** Where the events of a streamed turn's child runs go: [of] is what the child run of an id with these tools sends to. */
+internal fun interface ChildEvents {
+    fun of(runId: String, tools: Map<String, Tool>): suspend (AgentEvent) -> Unit
 }
 
 /**

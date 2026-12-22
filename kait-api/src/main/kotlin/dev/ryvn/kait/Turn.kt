@@ -11,9 +11,12 @@ import java.time.Instant
  */
 @ExperimentalKaitApi
 public sealed interface TurnEvent {
-    /** One event of the run while it goes on: tokens and tool events, as [Agent.stream] sends them, but no `Completed`. */
+    /**
+     * One event of the run while it goes on: tokens and tool events, as [Agent.stream] sends them, but no `Completed`.
+     * The events of a child agent's run come in the same flow, under the child run's own [AgentEvent.runId] and numbers.
+     */
     public class Progress internal constructor(
-        /** The run's event. */
+        /** The event, of the run or of a child agent's run below it. */
         public val event: AgentEvent,
     ) : TurnEvent {
         override fun equals(other: Any?): Boolean = other is Progress && event == other.event

@@ -467,6 +467,10 @@ internal class TurnSession(
     @Volatile
     var above: ChildTally? = null
 
+    /** Where this turn's child runs, at any depth, send their events; null for a turn that is not streamed. */
+    @Volatile
+    var childEvents: ChildEvents? = null
+
     /**
      * Saves [checkpoint] as the run's state with [status], at the version this call holds; in a child run, only while
      * every run above it is still held.
