@@ -127,6 +127,8 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   take `approval = { toolName -> requireApproval(...) or null }`, whose
   functions read the arguments as a JsonObject, for the writes a person
   approves (null asks no one; a read with one is refused, KAIT-E211);
+  a result's image, audio and resource blocks reach the model only as
+  one line for each kind, such as `[image/png content not shown]`;
   `Server.kaitTools(context) { ... }` exports gated Kait tools to an
   MCP server. Official MCP Kotlin SDK underneath; transport/OAuth are
   the application's.

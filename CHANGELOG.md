@@ -865,6 +865,13 @@ behaviour.
 
 ### Fixed
 
+- An imported MCP tool no longer gives the model an empty success when
+  its result holds only an image, audio or a resource. Each kind of
+  block Kait leaves out adds one line to what the model reads, in
+  order, such as `[image/png content not shown]` or `[resource content
+  not shown]`, beside any text or structured content. The content
+  itself is still not forwarded. An error result with no text says so
+  and names what it held.
 - `openAi(...)` reads `Retry-After` strictly and to the millisecond
   (stable API): whole seconds in ASCII digits, or an HTTP date in any
   of its three forms on a real calendar day in GMT, rounded up to the

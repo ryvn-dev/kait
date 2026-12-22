@@ -478,7 +478,15 @@ hex SHA-256 of the tool's operation id, so the run id never reaches
 the server) in the `tools/call` request's `_meta` under
 `dev.ryvn.kait/idempotencyKey`, a Kait convention and not part of MCP,
 so the server deduplicates a repeated write only if it reads that
-key; read calls send none. Export works the other way:
+key; read calls send none.
+
+The model reads a result's text blocks, or its structured content when
+there is no text. Kait does not forward images, audio or resources: for
+each kind it leaves out, the text ends with a line such as
+`[image/png content not shown]` or `[resource content not shown]`, so
+the model never takes a result it cannot see for an empty one.
+
+Export works the other way:
 `server.kaitTools(context) { readTool(...); writeTool(...) }`
 registers the same gated tools on an MCP `Server`, and a denied
 write returns an MCP error result without executing. A tool that

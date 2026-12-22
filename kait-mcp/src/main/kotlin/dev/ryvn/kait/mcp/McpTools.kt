@@ -14,12 +14,17 @@ import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.WriteRepeat
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.server.Server
+import io.modelcontextprotocol.kotlin.sdk.types.AudioContent
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequestParams
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
+import io.modelcontextprotocol.kotlin.sdk.types.ContentBlock
+import io.modelcontextprotocol.kotlin.sdk.types.EmbeddedResource
+import io.modelcontextprotocol.kotlin.sdk.types.ImageContent
 import io.modelcontextprotocol.kotlin.sdk.types.ListToolsRequest
 import io.modelcontextprotocol.kotlin.sdk.types.PaginatedRequestParams
 import io.modelcontextprotocol.kotlin.sdk.types.RequestMeta
+import io.modelcontextprotocol.kotlin.sdk.types.ResourceLink
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CancellationException
@@ -230,16 +235,10 @@ private fun <C> register(
         val parameters = remote.inputSchema.toJsonSchema()
         val call: suspend (JsonObject, C, String) -> String = { arguments, _, key ->
             val result = caller.callTool(remote.name, arguments, idempotencyKey = if (writes) sentKey(key) else null)
-            val text = result.content.filterIsInstance<TextContent>()
-                .joinToString("\n") { it.text }
-                .ifBlank { result.structuredContent?.toString() ?: "" }
             if (result.isError == true) {
-                throw ToolException(
-                    remote.name,
-                    text.ifBlank { "MCP tool '${remote.name}' reported an error." },
-                )
+                throw ToolException(remote.name, result.modelText(ifNone = "MCP tool '${remote.name}' reported an error."))
             }
-            text
+            result.modelText()
         }
         val asked = approval?.invoke(builder, remote.name)
         if (writes) {
@@ -258,6 +257,28 @@ private fun <C> register(
     }
     return builder.build()
 }
+
+/**
+ * What the model reads of this result: its text blocks, or its structured content when they are blank, or [ifNone], and
+ * then one line for each kind of block that is not text, in the order they came, so that a dropped block shows.
+ */
+private fun CallToolResult.modelText(ifNone: String = ""): String {
+    val text = content.filterIsInstance<TextContent>().joinToString("\n") { it.text }
+        .ifBlank { structuredContent?.toString().orEmpty() }
+        .ifBlank { ifNone }
+    val dropped = content.filter { it !is TextContent }.map { "[${it.kind()} content not shown]" }.distinct()
+    return (listOf(text).filter { it.isNotEmpty() || dropped.isEmpty() } + dropped).joinToString("\n")
+}
+
+private fun ContentBlock.kind(): String = when (this) {
+    is ImageContent -> mimeType.takeIf(MEDIA_TYPE::matches) ?: "image"
+    is AudioContent -> mimeType.takeIf(MEDIA_TYPE::matches) ?: "audio"
+    is EmbeddedResource, is ResourceLink -> "resource"
+    else -> type.value
+}
+
+// The server chose the text, so only what looks like a media type is repeated to the model.
+private val MEDIA_TYPE = Regex("[A-Za-z0-9.+-]{1,64}/[A-Za-z0-9.+-]{1,64}")
 
 private inline fun importing(name: String, register: () -> Unit) {
     try {

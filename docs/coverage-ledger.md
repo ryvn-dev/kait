@@ -577,7 +577,9 @@ behaviour coverage, not scenario closure.
   pinned write denied by default (`PinnedMcpToolsTest`); an imported
   write with an approval pauses the turn with the arguments the model
   sent and reaches the server once, after the approval
-  (`McpApprovalTest`).
+  (`McpApprovalTest`); a result's image, audio and resource blocks are
+  named to the model, one line for each kind, without their content
+  (`McpDroppedContentTest`).
 - I: `FakeModel` consumes its script in order, records requests, and
   fails loudly when exhausted, naming the model call by its position;
   scripted steps compare by value; tool-call arguments written as JSON

@@ -316,6 +316,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   reported `Failed`, on the server's word, so the model may call it
   again under a new key; only a call that throws (a lost connection,
   say) is `Unknown` (`McpImportEdgeTest`).
+- An imported MCP tool gives the model text only. An image, audio or
+  resource block of a result is left out, and the text says so with one
+  line for each kind, such as `[image/png content not shown]`; the
+  content itself reaches neither the model nor your code
+  (`McpDroppedContentTest`).
 - A listener records a call that threw by its exception: when a
   middleware registered inside the listener throws after a write
   completed, the record says `Failed` while `ToolFinished` says
