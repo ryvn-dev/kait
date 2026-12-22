@@ -201,12 +201,5 @@ private fun Span.failed(errorType: String) {
 private fun errorType(error: Throwable): String =
     (error as? KaitException)?.code?.takeIf(FIXED_NAME::matches) ?: error.javaClass.name
 
-private fun toolErrorType(call: ToolCallRecord): String? {
-    call.error?.let { return errorType(it) }
-    return when {
-        !call.isError || call.outcome == ToolCallOutcome.Cancelled -> null
-        // A middleware turned a completed call's result into an error; the convention's fallback for an unnamed one.
-        call.outcome == ToolCallOutcome.Completed -> "_OTHER"
-        else -> call.outcome.name
-    }
-}
+private fun toolErrorType(call: ToolCallRecord): String? =
+    call.error?.let(::errorType) ?: call.outcome.name.takeIf { call.isError && call.outcome != ToolCallOutcome.Cancelled }
