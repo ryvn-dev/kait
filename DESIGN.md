@@ -385,7 +385,11 @@ every other artifact has its own subpackage
   throws is classified the same way: `ToolException`, a gate denial and
   a configuration error say nothing took effect and record the step
   Failed; any other exception leaves it Started and becomes `KAIT-E123`
-  with that exception as its cause. A transient
+  with that exception as its cause. `durableStep(retry =
+  ToolRetryPolicy.Transient())` runs the block again after such an
+  exception, inside the one Started record and with a tool's waits; the
+  step stays Started when the last attempt still fails that way or an
+  earlier one did. A transient
   retry policy resends such a write only when the tool derives its
   idempotency key from the call, always with that same key, and the call ends
   `Unknown` if the last attempt still fails that way, or if it throws

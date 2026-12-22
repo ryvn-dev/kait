@@ -149,6 +149,62 @@ public abstract class KaitRunScope<C> {
     ): T = durableStep(id, version, JsonPrimitive(boundTo), serializer<T>(), block)
 
     /**
+     * Experimental: [durableStep] that may run [block] again when it fails without saying whether its effect happened,
+     * the failures that otherwise leave the step started at once. By passing [ToolRetryPolicy.Transient] you say
+     * [block] is safe to repeat, as a write tool does with its key function: send the same idempotency key on every
+     * attempt. Every attempt runs inside the one recorded start, so nothing is recorded between them, and one that
+     * returns completes the step.
+     *
+     * A failure that says nothing took effect ([ToolException], a denial, a configuration error) is never retried;
+     * neither is a cancellation, a [KaitException] with outcome `UnknownOutcome`, a failure caused by a protocol or
+     * certificate error, or any failure after a write in [block] ended unknown. A write of a nested run that completed
+     * under [WriteRepeat.NewWrite] stops the retries too, since the next attempt would send another key. The waits are
+     * those of a tool's retry; one that would outlive the run is not started, and under a run lease each retry first
+     * checks the lease.
+     * After the last attempt the step stays started and this call throws [UnknownToolOutcomeException] (KAIT-E123)
+     * with the last failure as its cause and the earlier ones suppressed into that; so it does when a later attempt
+     * says nothing took effect, because an earlier one may have. A run scope that cannot retry throws
+     * UnsupportedOperationException for anything but [ToolRetryPolicy.Never], before anything runs.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun <T> durableStep(
+        id: String,
+        version: Int,
+        boundTo: JsonElement,
+        serializer: KSerializer<T>,
+        retry: ToolRetryPolicy,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T {
+        if (retry != ToolRetryPolicy.Never) {
+            throw UnsupportedOperationException(
+                "This run scope cannot retry a durable step, so step '$id' was not started; call durableStep on a run " +
+                    "scope from Kait's runtime, or without a retry policy.",
+            )
+        }
+        return durableStep(id, version, boundTo, serializer, block)
+    }
+
+    /** Experimental durable step with [retry] and the serializer for [T] inferred; see the serializer overload. */
+    @ExperimentalKaitApi
+    public suspend inline fun <reified T> durableStep(
+        id: String,
+        version: Int,
+        boundTo: JsonElement,
+        retry: ToolRetryPolicy,
+        noinline block: suspend KaitRunScope<C>.() -> T,
+    ): T = durableStep(id, version, boundTo, serializer<T>(), retry, block)
+
+    /** Experimental durable step with [retry], bound to the string [boundTo]; see the serializer overload. */
+    @ExperimentalKaitApi
+    public suspend inline fun <reified T> durableStep(
+        id: String,
+        version: Int,
+        boundTo: String,
+        retry: ToolRetryPolicy,
+        noinline block: suspend KaitRunScope<C>.() -> T,
+    ): T = durableStep(id, version, JsonPrimitive(boundTo), serializer<T>(), retry, block)
+
+    /**
      * Experimental: calls tool [toolName] with [arguments] as durable step [id] at [version], only once a person approved
      * exactly this call. Each call first runs the tool's allow check and the agent's restrictions with this scope's
      * context, so authority comes from the current process, never from the store; a rejection there is returned and

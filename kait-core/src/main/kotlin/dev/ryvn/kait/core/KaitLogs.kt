@@ -1,8 +1,11 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -11,6 +14,7 @@ import kotlin.time.Duration
 
 private val retryLog: Logger = LoggerFactory.getLogger(RetryMiddleware::class.java)
 private val toolLog: Logger = LoggerFactory.getLogger("dev.ryvn.kait.core.ToolCalls")
+private val stepLog: Logger = LoggerFactory.getLogger("dev.ryvn.kait.core.DurableSteps")
 
 private val Throwable.kaitCode: String? get() = (this as? KaitException)?.code
 
@@ -72,6 +76,29 @@ internal fun logToolRetriesExhausted(runId: String?, tool: String, error: Throwa
         .addRequestId(error)
         .setCause(error)
         .log("A tool call failed on every attempt")
+}
+
+internal fun logStepRetry(runId: String, step: StepKey, error: Throwable, attempt: Int, wait: Duration) {
+    stepLog.atDebug()
+        .addKeyValue("runId", runId)
+        .addKeyValue("step", step.id)
+        .addKeyValue("version", step.version)
+        .addKeyValue("code", error.kaitCode)
+        .addKeyValue("error", error::class.java.name)
+        .addKeyValue("attempt", attempt)
+        .addKeyValue("delayMillis", wait.inWholeMilliseconds)
+        .log("Running the block of a durable step again")
+}
+
+internal fun logStepRetriesExhausted(runId: String, step: StepKey, error: Throwable, attempts: Int) {
+    stepLog.atWarn()
+        .addKeyValue("runId", runId)
+        .addKeyValue("step", step.id)
+        .addKeyValue("version", step.version)
+        .addKeyValue("code", error.kaitCode)
+        .addKeyValue("attempts", attempts)
+        .setCause(error)
+        .log("The block of a durable step failed on every attempt; the step stays started")
 }
 
 /**

@@ -31,6 +31,7 @@ import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolPort
 import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
@@ -40,7 +41,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -105,6 +108,16 @@ internal class LoopRunScope<C>(
         boundTo: JsonElement,
         serializer: KSerializer<T>,
         block: suspend KaitRunScope<C>.() -> T,
+    ): T = durableStep(id, version, boundTo, serializer, ToolRetryPolicy.Never, block)
+
+    @ExperimentalKaitApi
+    override suspend fun <T> durableStep(
+        id: String,
+        version: Int,
+        boundTo: JsonElement,
+        serializer: KSerializer<T>,
+        retry: ToolRetryPolicy,
+        block: suspend KaitRunScope<C>.() -> T,
     ): T {
         val state = durable ?: throw KaitConfigurationException(
             "KAIT-E210",
@@ -140,7 +153,7 @@ internal class LoopRunScope<C>(
         }
         try {
             state.checkLease()
-            return runStarted(state, key, serializer, block)
+            return runStarted(state, key, serializer, retry, block)
         } finally {
             state.leave(key)
         }
@@ -151,43 +164,11 @@ internal class LoopRunScope<C>(
         state: DurableRunState,
         key: StepKey,
         serializer: KSerializer<T>,
+        retry: ToolRetryPolicy,
         block: suspend KaitRunScope<C>.() -> T,
     ): T {
         val element = DurableStepElement(state, key, currentCoroutineContext()[DurableStepElement])
-        val result = try {
-            withContext(element) { block() }
-        } catch (e: Throwable) {
-            if (isFatal(e) || (e is CancellationException && !currentCoroutineContext().isActive)) throw e
-            if (e is KaitException && e.outcome == RunOutcome.UnknownOutcome) {
-                element.noteLeftStarted()
-                throw e
-            }
-            state.recorder?.stepThrew(key, e)
-            element.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it).apply { addSuppressed(e) } }
-            val failure = definiteFailure(e)
-            if (failure == null || element.landedWrite != null) {
-                element.noteLeftStarted()
-                throw unknownStepOutcome(state.runId, key, e, element.landedWrite)
-            }
-            val lost = try {
-                state.leaseFailure()
-            } catch (cancelled: CancellationException) {
-                cancelled.addSuppressed(e)
-                throw cancelled
-            }
-            if (lost != null) {
-                e.addSuppressed(lost)
-                throw e
-            }
-            try {
-                state.mutex.withLock {
-                    state.version = state.store.failStep(state.runId, key, failurePayload(failure), state.version)
-                }
-            } catch (storeFailure: Throwable) {
-                e.addSuppressed(storeFailure)
-            }
-            throw e
-        }
+        val result = attemptBlock(state, key, element, retry, block)
         element.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it) }
         val encoded = try {
             Json.encodeToJsonElement(serializer, result)
@@ -206,6 +187,84 @@ internal class LoopRunScope<C>(
             )
         }
         return result
+    }
+
+    /** Runs the block of step [key] until an attempt returns, or until [retry] or the failure ends it as [blockFailed] says. */
+    private suspend fun <T> attemptBlock(
+        state: DurableRunState,
+        key: StepKey,
+        element: DurableStepElement,
+        retry: ToolRetryPolicy,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T {
+        val policy = retry as? ToolRetryPolicy.Transient
+        val attempts = ToolAttempts(policy?.maxAttempts ?: 1)
+        val earlier = mutableListOf<Throwable>()
+        while (true) {
+            val attempt = attempts.enter()
+            val failure = try {
+                return withContext(element) { block() }
+            } catch (e: Throwable) {
+                if (isFatal(e) || (e is CancellationException && !currentCoroutineContext().isActive)) throw e
+                e
+            }
+            val repeatable = policy != null && mayRepeat(failure, element)
+            val wait = policy?.takeIf { repeatable && attempts.remaining() }?.let { toolRetryDelay(it.initialBackoff, attempt) }
+            if (wait == null || outlivesRun(wait)) {
+                if (repeatable) logStepRetriesExhausted(state.runId, key, failure, attempt)
+                blockFailed(state, key, element, failure.after(earlier), afterOpenAttempt = earlier.isNotEmpty())
+            }
+            logStepRetry(state.runId, key, failure, attempt, wait)
+            earlier += failure
+            delay(wait)
+            state.leaseFailure()?.let { lost ->
+                element.noteLeftStarted()
+                throw unknownStepOutcome(state.runId, key, lost.after(earlier), element.landedWrite, afterOpenAttempt = true)
+            }
+        }
+    }
+
+    /**
+     * Throws what the caller of step [key] gets for its block's last [failure]. The step is recorded failed only when the
+     * failure says nothing took effect and nothing else says it may have: no write in the block completed or ended
+     * unknown, and no earlier attempt failed without saying so ([afterOpenAttempt]). Otherwise it stays started.
+     */
+    private suspend fun blockFailed(
+        state: DurableRunState,
+        key: StepKey,
+        element: DurableStepElement,
+        failure: Throwable,
+        afterOpenAttempt: Boolean,
+    ): Nothing {
+        if (failure is KaitException && failure.outcome == RunOutcome.UnknownOutcome) {
+            element.noteLeftStarted()
+            throw failure
+        }
+        state.recorder?.stepThrew(key, failure)
+        element.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it).apply { addSuppressed(failure) } }
+        val definite = definiteFailure(failure)
+        if (definite == null || element.landedWrite != null || afterOpenAttempt) {
+            element.noteLeftStarted()
+            throw unknownStepOutcome(state.runId, key, failure, element.landedWrite, afterOpenAttempt && definite != null)
+        }
+        val lost = try {
+            state.leaseFailure()
+        } catch (cancelled: CancellationException) {
+            cancelled.addSuppressed(failure)
+            throw cancelled
+        }
+        if (lost != null) {
+            failure.addSuppressed(lost)
+            throw failure
+        }
+        try {
+            state.mutex.withLock {
+                state.version = state.store.failStep(state.runId, key, failurePayload(definite), state.version)
+            }
+        } catch (storeFailure: Throwable) {
+            failure.addSuppressed(storeFailure)
+        }
+        throw failure
     }
 
     @ExperimentalKaitApi
@@ -257,13 +316,38 @@ internal fun durableStepIntent(id: String, version: Int, bound: String): JsonObj
 private fun definiteFailure(e: Throwable): KaitException? =
     if (e is ToolException || e is ToolDeniedException || e is KaitConfigurationException) e else null
 
-/** KAIT-E123 for a step whose block threw [cause], which leaves its effect open, or threw it after [landedWrite] completed. */
-private fun unknownStepOutcome(runId: String, step: StepKey, cause: Throwable, landedWrite: String?): UnknownToolOutcomeException =
+/**
+ * Whether a durable step's block that failed with [error] may run again under its retry policy: the failure leaves the
+ * effect open and another attempt could end otherwise, no write in the block ended unknown, and none completed under a
+ * key the next attempt would not send again.
+ */
+private fun mayRepeat(error: Throwable, element: DurableStepElement): Boolean =
+    definiteFailure(error) == null &&
+        !(error is KaitException && error.outcome == RunOutcome.UnknownOutcome) &&
+        (error !is CancellationException || error is TimeoutCancellationException) &&
+        attemptRetryable(error) &&
+        element.unknownWrite == null && !element.newKeyWrite
+
+/**
+ * KAIT-E123 for a step whose block threw [cause], which leaves its effect open, or threw it after [landedWrite]
+ * completed or after an earlier attempt that left it open ([afterOpenAttempt]).
+ */
+private fun unknownStepOutcome(
+    runId: String,
+    step: StepKey,
+    cause: Throwable,
+    landedWrite: String?,
+    afterOpenAttempt: Boolean,
+): UnknownToolOutcomeException =
     UnknownToolOutcomeException(
         step.id, stepIntentId(runId, step),
         "Durable step '${step.id}' version ${step.version} of run '$runId' failed with " +
             "${cause::class.qualifiedName ?: "a Throwable"} " +
-            (landedWrite?.let { "after its write tool '$it' completed" } ?: "which does not say whether its effect happened") +
+            when {
+                landedWrite != null -> "after its write tool '$landedWrite' completed"
+                afterOpenAttempt -> "after an earlier attempt that did not say whether its effect happened"
+                else -> "which does not say whether its effect happened"
+            } +
             ", so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is " +
             "reconciled. Ask the other system by your idempotency key, then record what it says with completeStep " +
             "({\"v\":1,\"result\":<value>}) or failStep. Do not repeat the work under a new step id or version. A block " +
@@ -379,11 +463,18 @@ internal class DurableStepElement(
     /** The tool name of the first write in this step, nested runs and steps included, that completed. */
     val landedWrite: String? get() = firstLanded.get()
 
+    /** Whether a write completed under a key made of another run's id, which a repeat of the block would not send again. */
+    @Volatile
+    var newKeyWrite: Boolean = false
+        private set
+
     fun noteUnknownWrite(toolName: String, key: String): Unit = noteUnknown(UnknownEffect("Tool", toolName, key))
 
-    fun noteLandedWrite(toolName: String) {
+    /** Notes the completed write [toolName] and its [key], which its tool's key function made when it is [declared]. */
+    fun noteLandedWrite(toolName: String, key: String, declared: Boolean) {
         firstLanded.compareAndSet(null, toolName)
-        enclosing?.noteLandedWrite(toolName)
+        if (!declared && !key.startsWith("${OperationId.part(state.runId)}:")) newKeyWrite = true
+        enclosing?.noteLandedWrite(toolName, key, declared)
     }
 
     /** Notes on the enclosing step that this one stays started, so a block that catches its failure cannot complete. */

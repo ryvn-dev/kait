@@ -756,7 +756,11 @@ someone recorded a failure; Kait cannot check either). A block that
 throws anything else (an IOException, its own timeout, a failed model
 call) leaves the step started and the call throws
 UnknownToolOutcomeException (KAIT-E123) with that exception as its
-cause: throw ToolException where you know nothing took effect. A
+cause: throw ToolException where you know nothing took effect. With
+retry = ToolRetryPolicy.Transient() (default: one attempt) such a
+failure runs the block again inside the one recorded start, with a
+tool's attempts and waits: pass it only for a block that is safe to
+repeat, sending one idempotency key on every attempt. A
 step left started has an unknown outcome and throws
 ExecutionConflictException (KAIT-E126, StepOutcomeUnknown) instead of
 running again — reconcile with the other system, then record the

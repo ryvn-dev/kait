@@ -8,6 +8,7 @@ import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.runScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -33,6 +34,23 @@ suspend fun bookOnce(
     return agent.runScope(store, "booking-42") {
         durableStep<BookingConfirmation>("book-room", 1, boundTo = Json.encodeToJsonElement(request)) {
             bookRoom()
+        }
+    }
+    // endregion
+}
+
+suspend fun bookWithRetry(
+    agent: SimpleAgent,
+    store: ExecutionStore,
+    request: RoomRequest,
+    bookRoom: suspend (idempotencyKey: String) -> BookingConfirmation,
+): BookingConfirmation {
+    // region step-retry
+    return agent.runScope(store, "booking-42") {
+        durableStep<BookingConfirmation>(
+            "book-room", 1, boundTo = Json.encodeToJsonElement(request), retry = ToolRetryPolicy.Transient(),
+        ) {
+            bookRoom("booking-42") // the same idempotency key on every attempt
         }
     }
     // endregion

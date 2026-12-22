@@ -87,6 +87,12 @@ behaviour.
 - Turn format 3 of the run state, for the points above. Format 2 is
   still read; a build that knows only format 2 refuses format 3 with
   KAIT-E138.
+- `durableStep(retry = ToolRetryPolicy.Transient())`: runs the block
+  again, inside the one recorded start, after a failure that leaves its
+  effect open, with a tool's attempts and waits. Pass it only for a block
+  that is safe to repeat. A failure that says nothing took effect is not
+  retried, a wait that would outlive the run is not started, and the run
+  lease is checked before each attempt.
 - `finishExpiredTurns` finishes a turn that waits for a child agent's
   approval together with the runs below it.
 - `verification/`: a third TLA+ model, of one delegation under two run

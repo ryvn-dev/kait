@@ -16,6 +16,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import java.io.IOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -53,6 +54,20 @@ class DurableReconcileTest {
             bookOnce(agent, store, request) { error("an unknown booking must not be made again") }
         }
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
+    }
+
+    @Test
+    fun `a booking whose first answer was lost is asked for again under the same key`() = runTest {
+        val keys = mutableListOf<String>()
+
+        val confirmation = bookWithRetry(agent, store, request) { key ->
+            keys += key
+            if (keys.size == 1) throw IOException("connection reset")
+            BookingConfirmation("H-42")
+        }
+
+        assertEquals(BookingConfirmation("H-42"), confirmation)
+        assertEquals(listOf("booking-42", "booking-42"), keys)
     }
 
     @Test

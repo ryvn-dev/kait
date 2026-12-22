@@ -417,10 +417,11 @@ internal class ToolPipeline<C>(
         val step = currentCoroutineContext()[DurableStepElement]
         if (step == null || !frame.tool.writes) return
         val toolName = frame.input.call.name
+        val sent = frame.approved?.request ?: request
         if (unknown) {
-            step.noteUnknownWrite(toolName, frame.approved?.request?.idempotencyKey ?: request.idempotencyKey)
+            step.noteUnknownWrite(toolName, sent.idempotencyKey)
         } else if (frame.executed.get() == ToolCallOutcome.Completed) {
-            step.noteLandedWrite(toolName)
+            step.noteLandedWrite(toolName, sent.idempotencyKey, declared = sent.declaredIdempotencyKey != null)
         }
     }
 

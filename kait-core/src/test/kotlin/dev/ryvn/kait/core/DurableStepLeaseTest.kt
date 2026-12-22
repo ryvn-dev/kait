@@ -9,6 +9,8 @@ import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolRetryPolicy
+import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
@@ -18,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -110,7 +113,7 @@ class DurableStepLeaseTest {
     private val confirmed = buildJsonObject { put("v", 1); put("result", "charged at the bank") }
 
     @Test
-    fun `a lost lease cancels the step, leaves it started and the caller gets KAIT-E126`() = runBlocking {
+    fun `a lost lease cancels the step, leaves it started and the caller gets KAIT-E126`() = runBlocking<Unit> {
         val store = store(watchdogMillis = 300, renewMillis = 60_000)
         val lost = assertFailsWith<ExecutionConflictException> {
             store.withRunLease("lost") {
@@ -122,6 +125,28 @@ class DurableStepLeaseTest {
         assertEquals(ExecutionConflictReason.StaleVersion, lost.reason)
         assertNull(lost.expectedVersion)
         assertIs<StepRecord.Started>(store.loadRun("lost")!!.stepRecord(StepKey("wait", 1)))
+    }
+
+    @Test
+    fun `a lease lost between two attempts of a retried step ends the retries and leaves it started`() = runBlocking<Unit> {
+        val store = store()
+        val policy = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 1.milliseconds)
+        val unknown = assertFailsWith<UnknownToolOutcomeException> {
+            store.withRunLease("retry") {
+                agent.runScope(store, "retry", Unit) {
+                    durableStep<String>("charge", 1, boundTo = "charge", retry = policy) {
+                        calls.incrementAndGet()
+                        store.endLease("retry")
+                        throw IOException("reset")
+                    }
+                }
+            }
+        }
+        val lost = assertIs<ExecutionConflictException>(unknown.cause)
+        assertEquals(ExecutionConflictReason.StaleVersion, lost.reason)
+        assertIs<IOException>(lost.suppressed.single())
+        assertEquals(1, calls.get())
+        assertIs<StepRecord.Started>(store.loadRun("retry")!!.stepRecord(StepKey("charge", 1)))
     }
 
     @Test

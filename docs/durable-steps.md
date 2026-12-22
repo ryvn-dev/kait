@@ -133,6 +133,47 @@ tool completed inside the block before it threw, the step stays
 Started whatever the exception says, because that write did take
 effect.
 
+### Retrying the block
+
+By default a block runs once. Where it is safe to repeat, let it run
+again after a failure that leaves its effect open:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#step-retry -->
+```kotlin
+return agent.runScope(store, "booking-42") {
+    durableStep<BookingConfirmation>(
+        "book-room", 1, boundTo = Json.encodeToJsonElement(request), retry = ToolRetryPolicy.Transient(),
+    ) {
+        bookRoom("booking-42") // the same idempotency key on every attempt
+    }
+}
+```
+
+It is the `ToolRetryPolicy` of a tool, with the same waits: 3 attempts,
+the first retry after 100 to 200 ms, each later window twice as long,
+at most 5 seconds. Passing `Transient` says that repeating the block
+does no harm, as a write tool's key function does for its calls.
+
+- All attempts run inside the one recorded start. An attempt that
+  returns completes the step; nothing is recorded between attempts.
+- Only the failures that would leave the step started at once are
+  retried. `ToolException` and the other failures that say nothing took
+  effect are not, and neither is a cancellation.
+- When the attempts run out, the step stays Started and the call throws
+  KAIT-E123 with the last failure as its cause and the earlier ones
+  suppressed into it. It does so too when a later attempt throws
+  `ToolException`: the earlier one may have taken effect.
+- A wait that would outlive the run's `timeout` is not started, and
+  under a [run lease](#run-leases) the lease is checked before each
+  attempt.
+- A write tool in the block that ended with an unknown outcome stops the
+  retries. So does a `WriteRepeat.NewWrite` write that completed in a
+  nested `invoke`, whose key is made of that run's random id: give such
+  a tool a key function.
+- The run record shows the last attempt's failure only; each retry is
+  logged at DEBUG and the last failure at WARN
+  ([logs](production.md#telemetry-and-logs)).
+
 The step also sees every write Kait runs inside its block, not only
 the calls through its own `tools` port: writes of a nested
 `agent.invoke`, `agent.stream` or structured `invoke<T>` (of this
@@ -188,7 +229,8 @@ scope holds one run version and every write names it. If another
 writer changed the run in between, the write records nothing and
 throws `ExecutionConflictException` (KAIT-E126, reason
 `StaleVersion`). Kait never retries that conflict for you, and never
-re-runs a block whose outcome it cannot prove. (The JDBC store does
+runs a block again whose outcome it does not know, unless you gave the
+step a [retry policy](#retrying-the-block). (The JDBC store does
 re-run its own SQL when the database aborts the transaction for
 contention; no block runs in between. See
 [docs/stores.md](stores.md#runs-and-versions).) A child scope
@@ -465,7 +507,7 @@ tool call, the same for its attempts and retries:
 | `tool.moved` | `op`, `call`, `traversal`, `from`, `event`, `to`; `outcome` when it ended | the call moves through its states, as in [tool operation states](tool-operation-states.md); `HandlerCalled` is recorded before the handler runs |
 | `tool.replayed`, `tool.substituted` | `op`, `call`, `outcome` | a recorded result is returned without the handler, or middleware answered without it |
 | `child.linked`, `child.returned` | `op`, `childRecordId` | a call was given a [child agent's](guide/delegation.md) run, before that run starts; the child's answer became the call's result |
-| `error.raised` | `code`, `op` | a durable step's block threw |
+| `error.raised` | `code`, `op` | a durable step's block threw, on its last attempt |
 | `run.returned`, `run.failed`, `run.cancelled` | `version`; `code` when failed or cancelled | the turn or scope returned, failed or was cancelled |
 
 A plain read tool call adds six events and a model call four. When an
