@@ -5,7 +5,6 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolDecision
-import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -20,6 +19,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCMessage
 import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCRequest
 import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCResponse
 import io.modelcontextprotocol.kotlin.sdk.types.ListToolsResult
+import io.modelcontextprotocol.kotlin.sdk.types.McpException
 import io.modelcontextprotocol.kotlin.sdk.types.RPCError
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
@@ -233,7 +233,7 @@ class PinnedMcpToolsTest {
             mapOf(null to ListToolsResult(tools = listOf(remote("search", "abc")), nextCursor = "2"), "2" to null),
         )
 
-        assertFailsWith<ToolException> { pinnedMcpTools<Unit>(connected(server), mapOf("search" to ABC_PIN)) }
+        assertFailsWith<McpException> { pinnedMcpTools<Unit>(connected(server), mapOf("search" to ABC_PIN)) }
 
         assertEquals(listOf(null, "2"), server.cursors)
     }
