@@ -1067,6 +1067,19 @@ public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
 	public static fun values ()[Ldev/ryvn/kait/RunOutcome;
 }
 
+public abstract interface class dev/ryvn/kait/RunRecords : dev/ryvn/kait/ExecutionStore {
+	public abstract fun appendRunEvent (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun runRecord (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/RunRecords$DefaultImpls {
+	public static fun approvalByReference (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun approvalReference (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun approveWithArguments (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun decideApproval (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun listApprovals (Ldev/ryvn/kait/RunRecords;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/RunRegistry {
 	public synthetic fun <init> (Ldev/ryvn/kait/Agent;Lkotlinx/coroutines/CoroutineScope;IJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ldev/ryvn/kait/Agent;Lkotlinx/coroutines/CoroutineScope;IJILkotlin/jvm/internal/DefaultConstructorMarker;)V
