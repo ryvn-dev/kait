@@ -40,6 +40,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
+import java.util.UUID
 
 /**
  * What a turn keeps in its run's state between calls of start and resume, as format 3 of the run snapshot's opaque
@@ -246,7 +247,7 @@ internal sealed interface TurnCheckpoint {
                     TurnProgress.decode(fields),
                     text("text") ?: throw IllegalArgumentException("text is missing"),
                     FinishReason.valueOf(text("finishReason") ?: throw IllegalArgumentException("finishReason is missing")),
-                    fields.getValue("cleanup").jsonPrimitive.also { require(!it.isString) { "cleanup is not true or false" } }.boolean,
+                    flag(fields, "cleanup"),
                 ).also { require(it.progress.conversationId != null) { "it saves a conversation it does not name" } }
                 phase == "tools" -> {
                     val calls = Json.decodeFromJsonElement(toolCallList, fields.getValue("calls"))
@@ -299,7 +300,7 @@ internal sealed interface TurnCheckpoint {
             }
 
         private fun decodeLineage(fields: JsonObject): TurnLineage {
-            val leased = fields.getValue("leased").jsonPrimitive.also { require(!it.isString) { "leased is not true or false" } }.boolean
+            val leased = flag(fields, "leased")
             val child = fields.getValue("child").takeUnless { it is JsonNull }?.jsonObject?.let(::decodeChild)
             require(child == null || leased) { "a child run is always leased" }
             return TurnLineage(leased, child)
@@ -325,7 +326,11 @@ internal sealed interface TurnCheckpoint {
             put("name", link.name)
             put("binding", link.binding)
             put("childId", link.childId)
+            put("call", link.ids.call)
+            put("traversal", link.ids.traversal)
             put("created", link.created)
+            put("recordId", link.recordId)
+            put("returned", link.returned)
             put("aliases", buildJsonObject { for ((alias, approvalId) in link.aliases.toSortedMap()) put(alias, approvalId) })
             put("charged", encodeCharge(link.charged))
         }
@@ -338,7 +343,10 @@ internal sealed interface TurnCheckpoint {
                 name = text(fields, "name"),
                 binding = text(fields, "binding"),
                 childId = childId,
-                created = fields.getValue("created").jsonPrimitive.also { require(!it.isString) { "created is not true or false" } }.boolean,
+                ids = CallIds(uuid(fields, "call"), uuid(fields, "traversal")),
+                created = flag(fields, "created"),
+                recordId = if (fields.getValue("recordId") is JsonNull) null else uuid(fields, "recordId"),
+                returned = flag(fields, "returned"),
                 aliases = fields.getValue("aliases").jsonObject.mapValues { (_, value) ->
                     value.jsonPrimitive.also { require(it.isString) { "an alias does not name an approval" } }.content
                 },
@@ -376,6 +384,12 @@ internal sealed interface TurnCheckpoint {
 
         private fun text(fields: JsonObject, key: String): String =
             fields.getValue(key).jsonPrimitive.also { require(it.isString) { "$key is not text" } }.content
+
+        private fun flag(fields: JsonObject, key: String): Boolean =
+            fields.getValue(key).jsonPrimitive.also { require(!it.isString) { "$key is not true or false" } }.boolean
+
+        private fun uuid(fields: JsonObject, key: String): String =
+            text(fields, key).also { require(UUID.fromString(it).toString() == it) { "$key is not a lowercase UUID" } }
 
         private fun count(fields: JsonObject, key: String): Int =
             fields.getValue(key).jsonPrimitive.also { require(!it.isString) { "$key is not a number" } }.int

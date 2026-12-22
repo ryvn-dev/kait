@@ -61,8 +61,16 @@ internal class RunRecorder(
 
     private val enabled: Boolean get() = !finished && created()
 
-    /** Records event [kind] with [fields] (nulls left out) and, for a call or step, its private source key [op]. */
-    suspend fun append(kind: String, fields: List<Pair<String, Any?>>, op: String? = null) {
+    /**
+     * Records event [kind] with [fields] (nulls left out) and, for a call or step, its private source key [op]. An
+     * event given its own [eventId] is recorded once, however often it is appended again.
+     */
+    suspend fun append(
+        kind: String,
+        fields: List<Pair<String, Any?>>,
+        op: String? = null,
+        eventId: String = UUID.randomUUID().toString(),
+    ) {
         if (!enabled) return
         val data = LinkedHashMap<String, JsonElement>()
         fields.forEach { (key, value) ->
@@ -83,7 +91,7 @@ internal class RunRecorder(
             ),
         )
         try {
-            withContext(leaseContext) { records.appendRunEvent(runId, UUID.randomUUID().toString(), event) }
+            withContext(leaseContext) { records.appendRunEvent(runId, eventId, event) }
         } catch (e: ExecutionConflictException) {
             // A finished run's record takes no event; what still runs after the finish is only read back.
             if (e.reason != ExecutionConflictReason.RunFinished) throw e
@@ -127,17 +135,40 @@ internal class RunRecorder(
     }
 }
 
+/** The ids a tool call has in its run's record: the [call], and its [traversal] of the transition table. */
+internal class CallIds(val call: String = UUID.randomUUID().toString(), val traversal: String = UUID.randomUUID().toString()) {
+    /** The id of this call's one event of [kind], the same whenever a resume records it again. */
+    fun eventId(kind: String): String = UUID.nameUUIDFromBytes("$traversal:$kind".toByteArray()).toString()
+}
+
 /**
  * The events of one managed tool call under [op], the private source key of its step or operation: its proposal,
  * each move of its [ToolOperation] after the move was made, and its attempts. Once an event of the call was not
  * recorded, none of its later events is, so the record never shows a move from a state it did not reach.
  */
-internal class ToolTrace(private val recorder: RunRecorder, private val op: String, private val write: Boolean) {
-    private val call = UUID.randomUUID().toString()
-    private val traversal = UUID.randomUUID().toString()
+internal class ToolTrace(
+    private val recorder: RunRecorder,
+    private val op: String,
+    private val write: Boolean,
+    private val ids: CallIds = CallIds(),
+) {
+    private val call get() = ids.call
+    private val traversal get() = ids.traversal
 
     @Volatile
     private var broken = false
+
+    /** Leaves the rest of the call to be recorded elsewhere, by [ended]: this trace records nothing more of it. */
+    fun handOver() {
+        broken = true
+    }
+
+    /** Records the end of a call handed over while Executing, with [outcome]; once, however often a resume repeats it. */
+    suspend fun ended(outcome: ToolCallOutcome) {
+        val event = endedWith(outcome)
+        val move = OperationMove(OperationState.Executing, event, transition(OperationState.Executing, event))
+        recorder.append("tool.moved", listOf("call" to call) + moveFields(move), op, ids.eventId("tool.moved"))
+    }
 
     // Only the tool.* events name the operation; attempts and retries name the call alone.
     private fun opOf(kind: String): String? = op.takeIf { kind.startsWith("tool.") }

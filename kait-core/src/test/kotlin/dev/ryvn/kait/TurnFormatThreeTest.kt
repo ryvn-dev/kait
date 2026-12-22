@@ -98,7 +98,11 @@ class TurnFormatThreeTest {
             put("name", "stock")
             put("binding", "b")
             put("childId", "kait:child:v1:00")
+            put("call", "11111111-1111-4111-8111-111111111111")
+            put("traversal", "22222222-2222-4222-8222-222222222222")
             put("created", false)
+            put("recordId", JsonNull)
+            put("returned", false)
             put("aliases", buildJsonObject { })
             put("charged", buildJsonObject { put("attempts", 0); put("inputTokens", 0); put("outputTokens", 0) })
         }
@@ -110,6 +114,8 @@ class TurnFormatThreeTest {
             "a link past the calls" to { it["link"] = JsonObject(link + ("index" to JsonPrimitive(4))) },
             "a link to a run that is no child" to { it["link"] = JsonObject(link + ("childId" to JsonPrimitive("r9"))) },
             "a link without its charge" to { it["link"] = JsonObject(link - "charged") },
+            "a link without its call's id" to { it["link"] = JsonObject(link - "call") },
+            "a link whose traversal is no UUID" to { it["link"] = JsonObject(link + ("traversal" to JsonPrimitive("t1"))) },
             "a child of an unleased run" to {
                 it["child"] = buildJsonObject {
                     put("parentId", "root")

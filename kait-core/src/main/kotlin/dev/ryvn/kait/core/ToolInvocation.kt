@@ -44,9 +44,11 @@ internal sealed interface ToolDispatch {
 
     /**
      * To a child agent, which [delegate] runs or reads back as a child run in place of the tool's handler, once and
-     * with no retry; what it throws reaches the turn unchanged.
+     * with no retry; what it throws reaches the turn unchanged. The run's record shows the call under [ids] until it
+     * reaches the child, and from there on, and for a call a resume makes again ([resumed]), [delegate]'s side records
+     * the call's end, since the child may outlast this call of the turn.
      */
-    class Child(val delegate: suspend (ToolCallRequest) -> ToolResult) : ToolDispatch
+    class Child(val ids: CallIds, val resumed: Boolean, val delegate: suspend (ToolCallRequest) -> ToolResult) : ToolDispatch
 }
 
 /**

@@ -71,24 +71,39 @@ internal class ChildLink(
 
 /**
  * The parent side of a delegation, kept in the parent's checkpoint of the step: the call at [index] delegates to child
- * agent [name] under [binding] in run [childId], [created] once the child run exists, with the [aliases] its paused
- * approvals are shown under (alias to the child's approval id), and [charged], what of the child's provider attempts
- * and tokens the parent already counted.
+ * agent [name] under [binding] in run [childId], [created] once the child run exists and [returned] once the call's
+ * result is what the child returned, with the [aliases] its paused approvals are shown under (alias to the child's
+ * approval id), and [charged], what of the child's provider attempts and tokens the parent already counted. The run's
+ * record shows the call as one, under [ids], however many resumes it takes, and names the child by [recordId], the id
+ * of the child's own record; null when the store keeps no records.
  */
 internal class ParentLink(
     val index: Int,
     val name: String,
     val binding: String,
     val childId: String,
-    val created: Boolean,
-    val aliases: Map<String, String>,
-    val charged: ChildCharge,
+    val ids: CallIds,
+    val created: Boolean = false,
+    val recordId: String? = null,
+    val returned: Boolean = false,
+    val aliases: Map<String, String> = emptyMap(),
+    val charged: ChildCharge = ChildCharge.NONE,
 ) {
-    fun withCreated(): ParentLink = ParentLink(index, name, binding, childId, true, aliases, charged)
+    private fun with(
+        created: Boolean = this.created,
+        recordId: String? = this.recordId,
+        returned: Boolean = this.returned,
+        aliases: Map<String, String> = this.aliases,
+        charged: ChildCharge = this.charged,
+    ): ParentLink = ParentLink(index, name, binding, childId, ids, created, recordId, returned, aliases, charged)
 
-    fun withAliases(aliases: Map<String, String>): ParentLink = ParentLink(index, name, binding, childId, created, aliases, charged)
+    fun withCreated(recordId: String?): ParentLink = with(created = true, recordId = recordId)
 
-    fun withCharged(charged: ChildCharge): ParentLink = ParentLink(index, name, binding, childId, created, aliases, charged)
+    fun withReturned(): ParentLink = with(returned = true)
+
+    fun withAliases(aliases: Map<String, String>): ParentLink = with(aliases = aliases)
+
+    fun withCharged(charged: ChildCharge): ParentLink = with(charged = charged)
 }
 
 /** Provider attempts and tokens of a child run, as counted against its ancestors. */

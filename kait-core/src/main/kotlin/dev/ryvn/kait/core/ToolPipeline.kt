@@ -98,7 +98,13 @@ internal class ToolPipeline<C>(
         val tool = known
             ?: return toolError(call, "Unknown tool '${call.name}'.", input.emit, input.throwsErrors)
         input.emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
-        val trace = recorder?.let { ToolTrace(it, input.recordSource, tool.writes) }
+        val delegation = input.dispatch as? ToolDispatch.Child
+        val trace = when {
+            recorder == null || delegation?.resumed == true -> null
+            // The call is shown as no write of this run: what the child writes, and whether it may be lost, is in the child's record.
+            delegation != null -> ToolTrace(recorder, input.recordSource, write = false, delegation.ids)
+            else -> ToolTrace(recorder, input.recordSource, tool.writes)
+        }
         trace?.proposed()
         val frame = CallFrame(input, tool, trace)
         validate(frame)?.let { return it }
@@ -225,6 +231,7 @@ internal class ToolPipeline<C>(
         (input.dispatch as? ToolDispatch.Child)?.let { child ->
             if (!frame.operation.startHandler()) throw moreThanOnce()
             frame.trace?.moved(frame.operation)
+            frame.trace?.handOver()
             if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
             return child.delegate(gate).withToolCallId(call.id).also { frame.executed.set(it.outcome) }
         }
