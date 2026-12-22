@@ -64,6 +64,10 @@ internal class ToolPipeline<C>(
         val handlerEntered = AtomicBoolean(false)
         val executed = AtomicReference<ToolCallOutcome?>(null)
 
+        /** What the handler returned, with the text the middleware that returned since gave it; null until it returned. */
+        @Volatile
+        var returned: ToolResult? = null
+
         /** Gives what the model reads for a handler that failed or was denied, also when the call throws instead. */
         @Volatile
         var failed: (() -> ToolResult)? = null
@@ -172,7 +176,10 @@ internal class ToolPipeline<C>(
         }
         for (mw in middleware.asReversed()) {
             val next = handler
-            handler = { req -> settleToolResult(mw.wrapToolCall(req, frame.input.context, next), frame.executed.get(), tool.writes) }
+            handler = { req ->
+                settleToolResult(mw.wrapToolCall(req, frame.input.context, next), frame.executed.get(), tool.writes)
+                    .also { if (frame.executed.get() != null) frame.returned = it }
+            }
         }
         return handler
     }
@@ -342,6 +349,7 @@ internal class ToolPipeline<C>(
             reportToolFailure(gate.runId, call.name, e, retriesLogged)
             failed()
         }
+        frame.returned = produced
         frame.executed.set(produced.outcome)
         return produced
     }
@@ -445,8 +453,9 @@ internal class ToolPipeline<C>(
 
     /**
      * Ends a call that threw [e] and rethrows it: moves the operation to the end [e] means, sends the call's
-     * ToolFinished even under cancellation, notes a write that ended unknown, records the failure of a recorded write
-     * whose handler said nothing took effect, and records a port write that a cancellation interrupted after it started.
+     * ToolFinished even under cancellation, notes a write that ended unknown, records the end of a recorded write whose
+     * handler completed or said nothing took effect, and records a port write that a cancellation interrupted after it
+     * started.
      */
     private suspend fun settleThrown(frame: CallFrame<C>, request: ToolCallRequest, e: Throwable): Nothing {
         val input = frame.input
@@ -473,7 +482,12 @@ internal class ToolPipeline<C>(
         }
         val started = frame.approved
         noteWrite(frame, request, unknown = outcome == ToolCallOutcome.Unknown && handlerCalled)
-        if (outcome == ToolCallOutcome.Failed || outcome == ToolCallOutcome.Rejected) recordFailed(frame, e)
+        when (outcome) {
+            ToolCallOutcome.Failed, ToolCallOutcome.Rejected -> recordEnd(frame, outcome, e)
+            // Only a throw out of the middleware: a call whose own end the run's record did not take stays started.
+            ToolCallOutcome.Completed -> if (handlerCalled) recordEnd(frame, outcome, e)
+            ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> Unit
+        }
         if (input.recordsInterruptedWrite && e is CancellationException && tool.writes && started != null) {
             val unknown = UnknownToolOutcomeException(call.name, started.request.idempotencyKey, cause = e)
             currentCoroutineContext()[InterruptedWriteRecorder]?.record(
@@ -487,15 +501,17 @@ internal class ToolPipeline<C>(
     }
 
     /**
-     * Records the end of a write whose handler failed or was denied, with the text the model would have read, before
-     * the call throws [failure]. When the store does not take it, the step stays started and [failure] holds why.
+     * Records that a call's handler ended with [outcome], completed, failed or denied, with the text the model would
+     * have read, before the call throws [failure]. When the store does not take it, the step stays started and
+     * [failure] holds why. A handler that was never reached records nothing.
      */
-    private suspend fun recordFailed(frame: CallFrame<C>, failure: Throwable) {
+    private suspend fun recordEnd(frame: CallFrame<C>, outcome: ToolCallOutcome, failure: Throwable) {
         val record = frame.atFailure ?: frame.input.onFailure ?: return
-        val result = frame.failed ?: return
+        val returned = frame.returned?.takeIf { it.outcome == outcome }
+        val failed = frame.failed
         try {
-            val failed = result()
-            record(frame.notice?.let { failed.withText(it + failed.text) } ?: failed)
+            val result = returned ?: failed?.invoke() ?: return
+            record(frame.notice?.let { result.withText(it + result.text) } ?: result)
         } catch (unrecorded: Throwable) {
             if (isFatal(unrecorded)) throw unrecorded
             failure.addSuppressed(unrecorded)

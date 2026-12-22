@@ -38,8 +38,8 @@ import kotlin.time.toKotlinDuration
 /**
  * What an approval call decided after the gate: [event] moves the call, and a [result] ends it without running the
  * tool. [atHandler] runs where the handler is called, after every middleware, records that the call is executing and
- * returns the lease the handler runs under. [atFailure] records the failure of a call whose handler said nothing took
- * effect, when the call throws instead of returning it.
+ * returns the lease the handler runs under. [atFailure] records the end of a call whose handler completed, or said
+ * nothing took effect, when the call throws instead of returning it.
  */
 internal class ApprovalStep(
     val event: OperationEvent?,
@@ -218,7 +218,7 @@ internal class ApprovalCalls(
      * result is read back for [call]'s id, a start without an end is StepRunning while its owner's lease is live and
      * StepOutcomeUnknown after it. [run] runs the call and calls its hook where the handler is called, which records
      * the start with this process as owner and [lease] as bound, and returns the lease the handler runs under. The other
-     * hook records the failure of a call that throws though its handler said nothing took effect.
+     * hook records the end of a call that throws though its handler completed or said nothing took effect.
      */
     suspend fun recordedWrite(
         state: DurableRunState,

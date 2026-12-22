@@ -13,13 +13,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
 import java.io.IOException
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -201,30 +205,166 @@ class UnsettledTurnTest {
         }
     }
 
+    /** Runs the rest of the chain inside [wrap], which may break before or after it. */
+    private fun around(wrap: suspend (suspend () -> ToolResult) -> ToolResult) = object : AgentMiddleware<Unit> {
+        override suspend fun wrapToolCall(
+            request: ToolCallRequest,
+            context: Unit,
+            handler: suspend (ToolCallRequest) -> ToolResult,
+        ): ToolResult = wrap { handler(request) }
+    }
+
+    /** Starts a turn and, when its payment waits for a person, resumes it approved; what it threw, or null. */
+    private suspend fun failureOf(paying: Agent<Unit>, runId: String): Throwable? = runCatching {
+        val turn = paying.start("Pay", Unit, runId, owner = owner)
+        if (turn is Turn.AwaitingApproval) {
+            paying.resume(runId, Unit, owner, ApprovalDecision.approve(turn.approvals.single().approvalId, by = "manager-bob"))
+        }
+    }.exceptionOrNull()
+
+    private fun assertRecordAgrees(runId: String, outcome: ToolCallOutcome, uncertain: Int) = runBlocking {
+        val record = store.runRecord(runId)
+        val ends = record["events"]!!.jsonArray.mapNotNull { (it.jsonObject["outcome"] as? JsonPrimitive)?.contentOrNull }
+        assertTrue(outcome.name in ends, "$runId: $record")
+        assertEquals(uncertain, record["summary"]!!.jsonObject["uncertain"]!!.jsonArray.size, "$runId: $record")
+    }
+
     @Test
-    fun `a write that completed under a middleware that throws after it stays started and the turn stays open`() = runBlocking {
-        for (throwing in listOf(false, true)) {
-            val runId = "r-$throwing"
-            var broken = true
-            val breaking = object : AgentMiddleware<Unit> {
-                override suspend fun wrapToolCall(
-                    request: ToolCallRequest,
-                    context: Unit,
-                    handler: suspend (ToolCallRequest) -> ToolResult,
-                ): ToolResult = handler(request).also { if (broken) throw IllegalStateException("the audit log is down") }
-            }
+    fun `a write that completed under a middleware that throws after it is recorded completed and the turn ends`() = runBlocking {
+        val breaks = mapOf<String, suspend (suspend () -> ToolResult) -> ToolResult>(
+            "throws" to { handler ->
+                handler()
+                throw IllegalStateException("the audit log is down")
+            },
+            "calls twice" to { handler ->
+                handler()
+                handler()
+            },
+        )
+        for ((name, wrap) in breaks) for (approval in listOf(false, true)) for (throwing in listOf(false, true)) {
+            val runId = "$name-$approval-$throwing"
             payments = 0
-            val paying = agent(throwing = throwing, around = breaking) { "paid" }
+            read.clear()
 
-            val conflict = assertUnsettled(runCatching { paying.start("Pay", Unit, runId, owner = null) }.exceptionOrNull(), runId)
+            val thrown = failureOf(agent(throwing = throwing, approval = approval, around = around(wrap)) { "paid" }, runId)
 
-            assertEquals("the audit log is down", conflict.suppressed.single().message)
-            assertEquals(RunStatus.Running, stored(runId).run.status)
+            if (name == "throws") assertEquals("the audit log is down", assertIs<IllegalStateException>(thrown, runId).message)
+            else assertEquals("KAIT-E120", assertIs<KaitConfigurationException>(thrown, runId).code)
+            val completed = assertIs<StepRecord.Completed>(stored(runId).stepRecord(step), runId)
+            assertEquals(JsonPrimitive("paid"), completed.result.jsonObject["text"], runId)
+            assertEquals(RunStatus.Finished, stored(runId).run.status, runId)
+            assertRecordAgrees(runId, ToolCallOutcome.Completed, uncertain = 0)
+            assertEquals(1, payments, runId)
+            assertEquals(emptyList(), read, runId)
+        }
+    }
+
+    @Test
+    fun `a turn kept open by a middleware that failed after a completed write reads the write back on resume`() = runBlocking {
+        for (approval in listOf(false, true)) {
+            val runId = "r-$approval"
+            var broken = true
+            payments = 0
+            val paying = agent(
+                approval = approval,
+                around = around { handler -> handler().also { if (broken) throw ProviderException(503, "the audit service is busy") } },
+            ) { "paid" }
+
+            assertIs<ProviderException>(failureOf(paying, runId))
+
+            assertIs<StepRecord.Completed>(stored(runId).stepRecord(step), runId)
+            assertEquals(RunStatus.Running, stored(runId).run.status, runId)
             broken = false
-            store.reconcileCompleted(runId, step, "paid order-7")
-            assertIs<Turn.Completed>(paying.resume(runId, Unit, owner = null))
-            assertEquals("paid order-7", read.last())
-            assertEquals(1, payments)
+            assertIs<Turn.Completed>(paying.resume(runId, Unit, owner))
+            assertEquals("paid", read.last(), runId)
+            assertEquals(1, payments, runId)
+        }
+    }
+
+    @Test
+    fun `a middleware that throws after others returned leaves the text they gave the completed write`() = runBlocking {
+        val redacting = around { handler -> handler().let { it.withText(it.text.replace("4111", "****")) } }
+        val paying = createAgent<Unit> {
+            model = payingModel()
+            executionStore = store
+            middleware {
+                use(around { handler -> handler().also { throw IllegalStateException("the audit log is down") } })
+                use(redacting)
+            }
+            tools {
+                writeTool<Payment>(
+                    "pay", "Pays an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> "pay:${input.order}" },
+                ) { _, _, _ -> "paid with 4111" }
+            }
+        }
+
+        assertIs<IllegalStateException>(failureOf(paying, "r1"))
+
+        assertEquals(JsonPrimitive("paid with ****"), assertIs<StepRecord.Completed>(stored().stepRecord(step)).result.jsonObject["text"])
+    }
+
+    @Test
+    fun `a middleware that throws before the handler, or after a write with an unknown outcome, records nothing as done`() = runBlocking {
+        for (approval in listOf(false, true)) {
+            payments = 0
+            val before = agent(approval = approval, around = around { throw IllegalStateException("the audit log is down") }) { "paid" }
+            assertIs<IllegalStateException>(failureOf(before, "before-$approval"))
+            assertEquals(null, stored("before-$approval").stepRecord(step))
+            assertEquals(0, payments)
+
+            val after = agent(
+                approval = approval,
+                around = around { handler -> handler().also { throw IllegalStateException("the audit log is down") } },
+            ) { throw IOException("connection reset") }
+            assertUnsettled(failureOf(after, "after-$approval"), "after-$approval")
+            assertIs<StepRecord.Started>(stored("after-$approval").stepRecord(step))
+            assertEquals(RunStatus.Running, stored("after-$approval").run.status)
+            assertRecordAgrees("after-$approval", ToolCallOutcome.Unknown, uncertain = 1)
+        }
+    }
+
+    @Test
+    fun `a completed write the store does not take under a middleware that throws leaves the step started and the turn open`() = runBlocking {
+        val failing = object : ExecutionStore by store {
+            override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long =
+                throw IllegalStateException("the database is down")
+        }
+        val paying = agent(
+            around = around { handler -> handler().also { throw IllegalStateException("the audit log is down") } }, saved = failing,
+        ) { "paid" }
+
+        val conflict = assertUnsettled(failureOf(paying, "r1"))
+
+        assertEquals("the audit log is down", conflict.suppressed.single().message)
+        assertEquals("the database is down", conflict.suppressed.single().suppressed.single().message)
+        assertIs<StepRecord.Started>(stored().stepRecord(step))
+        assertEquals(RunStatus.Running, stored().run.status)
+    }
+
+    @Test
+    fun `an approved call of a run scope is recorded with the end its handler came to when the call throws`() = runBlocking {
+        val cases = mapOf<String, Pair<AgentMiddleware<Unit>?, () -> String>>(
+            "completed" to (around { handler -> handler().also { throw IllegalStateException("the audit log is down") } } to { "paid" }),
+            "failed" to (null to { throw KaitConfigurationException("KAIT-E299", "no account is configured") }),
+        )
+        for ((name, case) in cases) {
+            val paying = agent(approval = true, around = case.first, pay = case.second)
+            suspend fun attempt(): ApprovalCall = paying.runScope(store, name, Unit) {
+                callAfterApproval(
+                    id = "pay", version = 1, toolName = "pay", arguments = buildJsonObject { put("order", "order-7") },
+                    principal = "alice", tenant = "acme", domainVersion = "order@1", expiresAt = Instant.now().plusSeconds(3_600),
+                )
+            }
+            val waiting = assertIs<ApprovalCall.Waiting>(attempt())
+            store.decideApproval(name, waiting.approval.approvalId, approved = true, decidedBy = "manager-bob")
+            payments = 0
+
+            assertTrue(runCatching { attempt() }.isFailure, name)
+
+            val replayed = assertIs<ApprovalCall.Done>(attempt(), name).result
+            assertEquals(name, replayed.outcome.name.lowercase())
+            assertEquals(emptyList(), stored(name).outcomeUnknown, name)
+            assertEquals(1, payments, name)
         }
     }
 

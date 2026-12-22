@@ -41,7 +41,7 @@ internal sealed interface ToolDispatch {
 
     /**
      * As a turn's recorded write, whose start [onHandler] records under a lease when the handler is entered, and whose
-     * failure [onFailure] records when the handler said nothing took effect and the call throws. With
+     * end [onFailure] records when the handler completed, or said nothing took effect, and the call throws. With
      * [unasked], the turn keeps that its tool's `onlyWhen` needed no person for the call, so it runs without an approval.
      */
     class Recorded(
