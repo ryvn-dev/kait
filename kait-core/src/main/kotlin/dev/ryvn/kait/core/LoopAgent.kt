@@ -155,9 +155,9 @@ internal class LoopAgent<C>(
 
     @ExperimentalKaitApi
     override fun streamResume(runId: String, context: C, owner: TurnOwner?, vararg decisions: ApprovalDecision): Flow<TurnEvent> = flow {
-        val leased = turnCalls.leasedRun(runId, owner, "streamResume")
-        val turn = StreamedTurn({ body -> underLease(runId, leased, body) }) {
-            turnCalls.resumeTurn(runId, context, owner, decisions.toList(), "streamResume").let { it to it.restoredInput() }
+        val owned = turnCalls.ownedTurn(runId, owner, "streamResume")
+        val turn = StreamedTurn({ body -> underLease(runId, owned.leased, body) }) {
+            turnCalls.resumeTurn(owned, runId, context, owner, decisions.toList(), "streamResume").let { it to it.restoredInput() }
         }
         streamTurnOf(runId, turn, context)
     }
@@ -174,9 +174,9 @@ internal class LoopAgent<C>(
 
     @ExperimentalKaitApi
     override suspend fun resume(runId: String, context: C, owner: TurnOwner?, vararg decisions: ApprovalDecision): Turn {
-        val leased = turnCalls.leasedRun(runId, owner, "resume")
-        return underLease(runId, leased) {
-            val turn = turnCalls.resumeTurn(runId, context, owner, decisions.toList(), "resume")
+        val owned = turnCalls.ownedTurn(runId, owner, "resume")
+        return underLease(runId, owned.leased) {
+            val turn = turnCalls.resumeTurn(owned, runId, context, owner, decisions.toList(), "resume")
             val (message, conversationId) = turn.restoredInput()
             turnOf(turn, loop.run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
         }

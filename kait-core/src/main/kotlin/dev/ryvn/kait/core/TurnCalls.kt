@@ -110,28 +110,32 @@ internal class TurnCalls<C>(
     /** True when a new turn of this agent runs under its run's lease: it delegates and its store keeps leases. */
     fun leasesNewTurns(): Boolean = delegates && executionStore is RunLeases
 
+    /** A run its owner may resume, [stored] as it was read; [leased] says that its resume runs under its lease. */
+    class OwnedTurn(val store: ExecutionStore, val stored: StoredRun, val leased: Boolean)
+
     /**
-     * Checks that [owner] may resume run [runId], as [resumeTurn] does first, and returns whether the run is leased,
-     * so its resume runs under its lease.
+     * Loads run [runId] for [owner] to resume. A run the store does not have and one of another owner get the same
+     * `RunNotFound` conflict, before anything else is read from it.
      */
-    suspend fun leasedRun(runId: String, owner: TurnOwner?, call: String): Boolean {
+    suspend fun ownedTurn(runId: String, owner: TurnOwner?, call: String): OwnedTurn {
         val (store, stored) = turnApprovals.ownedRun(runId, owner, call)
-        return store is RunLeases && TurnCheckpoint.isLeased(stored.run.state)
+        return OwnedTurn(store, stored, store is RunLeases && TurnCheckpoint.isLeased(stored.run.state))
     }
 
     /**
-     * Loads paused run [runId] of [owner], checks this agent can resume it, records [decisions], and returns its
-     * session; nothing is recorded when a check fails. A run the store does not have and one of another owner get the
-     * same `RunNotFound` conflict, before anything else is read from it.
+     * Checks this agent can resume [turn], run [runId] of [owner], records [decisions], and returns its session;
+     * nothing is recorded when a check fails. A leased turn is read again, now that its lease is held.
      */
     suspend fun resumeTurn(
+        turn: OwnedTurn,
         runId: String,
         context: C,
         owner: TurnOwner?,
         decisions: List<ApprovalDecision>,
         call: String,
     ): TurnSession {
-        val (store, stored) = turnApprovals.ownedRun(runId, owner, call)
+        val store = turn.store
+        val stored = if (turn.leased) turnApprovals.ownedRun(runId, owner, call).second else turn.stored
         val durable = DurableRunState(store, runId, currentCoroutineContext())
         durable.version = stored.run.version
         val decoded = TurnCheckpoint.decodeTurn(runId, stored.run.state)
