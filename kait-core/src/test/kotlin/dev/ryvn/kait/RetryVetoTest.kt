@@ -1,8 +1,13 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
@@ -19,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -60,6 +66,25 @@ class RetryVetoTest {
                 assertEquals(0L, waited, "$name as ${cause::class.simpleName}")
             }
         }
+    }
+
+    @Test
+    fun `veto - a 503 after the model streamed a visible token makes one attempt and no wait`() = runTest {
+        var calls = 0
+        val model = object : ChatModel {
+            override suspend fun complete(request: ModelRequest): ModelResponse = error("unused")
+
+            override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+                calls++
+                emit(ModelChunk(textDelta = "Hel"))
+                throw providerFailure(503, "overloaded", Duration.ZERO)
+            }
+        }
+        val started = testScheduler.currentTime
+        val error = assertFailsWith<ProviderException> { createAgent { this.model = model }.stream("hi").toList() }
+        assertEquals(503, error.statusCode)
+        assertEquals(1, calls)
+        assertEquals(0L, testScheduler.currentTime - started)
     }
 
     @Test
