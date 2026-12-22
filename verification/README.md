@@ -1,10 +1,12 @@
 # Verification
 
-Two TLA+ models, as designed for Kait 0.2, checked with the TLC model
+Three TLA+ models, as designed for Kait 0.2, checked with the TLC model
 checker: one managed tool operation with human approval
-(`tla/ToolOperation.tla`, the sections below), and the durable steps
+(`tla/ToolOperation.tla`, the sections below), the durable steps
 of one run under a run lease (`tla/DurableStep.tla`,
-[Durable steps under a run lease](#durable-steps-under-a-run-lease)).
+[Durable steps under a run lease](#durable-steps-under-a-run-lease)),
+and one run that hands a task to a child run (`tla/ChildRun.tla`,
+[A child run under two leases](#a-child-run-under-two-leases)).
 
 Evidence label for everything in this folder:
 
@@ -336,6 +338,80 @@ Results, TLC 1.8.0 with 6 workers; the full record is
 | DM8 | store writes do not compare the run version the worker read | D7 |
 | DM9 | a block's outcome is recorded without checking that its lease is still live | D2 |
 
+## A child run under two leases
+
+`tla/ChildRun.tla` models one call of a child agent: a root run links
+itself to a child run, creates it, and the child asks its model, waits
+for a person before each of its writes, enters the writes and finishes
+with a receipt, whose text the root saves as the call's result.
+Workers take the root's lease and then the child's, crash at any step,
+lose a lease, and take over from each other. Before the child asks its
+model, starts a write or saves its state, the worker checks that it
+still holds the root's lease; the check and the write are two steps,
+because they concern two runs. A person decides a child's approval
+through the alias the root shows. The full list of idealisations is
+at the top of the model. Among them: every store write is made by the
+holder of its run's lease, so the compare-and-set on the run version,
+which the durable step model has, is left out; one level of
+delegation; an approval never expires and is never rejected; and
+external effects are not state, so the properties count entries into a
+write's handler and never effects. Progress (liveness) is not
+modelled.
+
+| Bound | `ChildRun.cfg` | `ChildRunLarge.cfg` |
+|---|---|---|
+| Workers | 2 | 3 |
+| Child ids | 2: the derived one, and one a mutant may name | 2 |
+| Writes of the child | 2, each needing a person | 2 |
+| Answers of the child | 2 | 2 |
+| Lease life (ticks) | 2 | 2 |
+| Clock | 0 to 3 | 0 to 4 |
+| Lease epochs of each run | at most 4 | at most 5 |
+| Crashes | at most 1 | at most 2 |
+| Model attempts of the child | at most 4 | at most 5 |
+
+| Id | Claim |
+|---|---|
+| C1 | A delegation never has more than one child run, whatever crashes and takeovers happen. |
+| C2 | A worker whose lease of the root ended makes at most the one guarded child write it had already checked. |
+| C3 | A child's write is entered at most once, whatever crashes and takeovers happen. |
+| C4 | The link to the child never names another run once it is saved. |
+| C5 | The root's result of the call is the receipt of its finished child. |
+| C6 | No attempt a child sent is ever given back: the child counts every one, and the root what the child counted. |
+| C7 | A child's write starts only under the approval that was requested for it and decided through the root. |
+
+C2 is weaker than D2 of the durable step model on purpose. The root's
+lease and the child's write are in two rows, and the design does not
+read one while it writes the other, so a write already checked may
+land after the root's lease ended (the witness LateWrite, 8 states).
+That write is still made under the child's own live lease, so C3
+holds, and the next one is refused.
+
+Results, TLC 1.8.0 with 6 workers; the full record is
+`evidence/child-run.json`:
+
+- **Base model:** no violation of C1 to C7 or the type invariant;
+  219,434 distinct states, depth 55, about 3 seconds. At the larger
+  bounds: no violation, 5,305,845 distinct states, depth 63, about 41
+  seconds.
+- **Reachability:** TLC finds a behaviour to the whole delegation (43
+  states), to a delegation that finishes after a crash inside the
+  child (48) and after a crash between the receipt and the root's
+  result (47), to a worker that lost the root's lease while it held
+  the child's (7), to a checked write that lands after it (8), and to
+  a write a crash left started (19).
+- **Mutants:** 7 of 7 caught, each by its own target property.
+
+| Mutant | Defect | Caught by |
+|---|---|---|
+| CM1 | a resumed root links its call to a child id of its own making | C4 |
+| CM2 | the child writes without checking the lease of the root above it | C2 |
+| CM3 | the root saves the call's result before its child finished with a receipt | C5 |
+| CM4 | a child resumed after a crash counts its model attempts from zero | C6 |
+| CM5 | a write starts under an approval decided for another write of the child | C7 |
+| CM6 | a write a crash left started is started and entered again | C3 |
+| CM7 | a resumed root that did not record its child as created links the call to a new one | C1 |
+
 ## How to run
 
 Needs Docker and curl. From the repository root:
@@ -358,7 +434,12 @@ minutes with `TLC_HEAP=6g`, and writes `evidence/durable-step.json`:
     verification/run.sh durable mutants
     verification/run.sh durable evidence
 
-`./gradlew correctnessReport`, part of `preflight`, reads both
+So does the child run suite, which takes about 2 minutes and writes
+`evidence/child-run.json`:
+
+    verification/run.sh child
+
+`./gradlew correctnessReport`, part of `preflight`, reads the three
 evidence files and `suites.json` and writes
 `build/reports/correctness.md`: it fails when a property, witness or
 mutant the manifest lists is missing, failed or not caught, when the

@@ -1,0 +1,38 @@
+{
+  "subject": "One delegation of a root run to a child run under both runs' leases: link, creation, model attempts, approvals through the root, writes, receipt and takeover, 0.2 target design",
+  "evidence_label": "Model-checked within the stated bounds, against a model of the design; not yet tied to the implementation",
+  "implementation_conformance": "none yet",
+  "date": "2026-12-22T14:01:11Z",
+  "model": {"files": ["verification/tla/ChildRun.tla", "verification/tla/ChildRun.cfg", "verification/tla/ChildRunLarge.cfg", "verification/tla/child-mutants/"], "commit": "uncommitted", "modified_since_commit": true},
+  "inputs": [{"path": "verification/tla/ChildRun.cfg", "sha256": "f0308673a74273c1f760061cfa874abb22ad89ccde4c225629b4fafe640af589"}, {"path": "verification/tla/ChildRun.tla", "sha256": "e633b213a36131529d89c691fca82345ba9270f9829771709ec7b854c786afb4"}, {"path": "verification/tla/ChildRunLarge.cfg", "sha256": "43d3d4d0332ebe14621958f798c5dcb99aa4d6a3dada5468b3a8718d365df5e4"}, {"path": "verification/tla/child-mutants/CM1_RegenerateId.tla", "sha256": "c58cb65487b7e8c086e733a06960a4f36254a001892b88c2c3bc392599ad7ddc"}, {"path": "verification/tla/child-mutants/CM2_SkipAncestor.tla", "sha256": "79d22e9c31bf75482c08f50a7a856907d68f34ae5c93a0b271b48330b30704ad"}, {"path": "verification/tla/child-mutants/CM3_ResultBeforeReceipt.tla", "sha256": "01bb25bf31122d7a9c219ba0dd2619e059ac2b8dbd743b060fcf504787ba9f98"}, {"path": "verification/tla/child-mutants/CM4_ResetAttempts.tla", "sha256": "cdc467bbc19a21fc905404769b7f75544ec9df6c95baaeb40f7535bee2efb21b"}, {"path": "verification/tla/child-mutants/CM5_CrossBindApproval.tla", "sha256": "00c6751417bcbec973cf9f3d0bc05d779e4026881067d405af26309a4cc56fff"}, {"path": "verification/tla/child-mutants/CM6_RestartStarted.tla", "sha256": "443fe027334974df10fe502919869bb8ef870824db93b2bec8567a4109e236c8"}, {"path": "verification/tla/child-mutants/CM7_RelinkUnrecorded.tla", "sha256": "187bee2e480ba52cdb4077f862fb52903d5813449fd25100f8b1b88ebfdc03c1"}],
+  "tool": {"name": "TLC", "version": "2026.12.16.022133 (rev: 7c00e6c)", "release": "v1.8.0", "jar": "tla2tools.jar", "sha256": "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7", "image": "eclipse-temurin:21-jdk", "workers": 6},
+  "bounds_note": "reachability, findings and mutants use the base_run bounds",
+  "assumptions": [],
+  "base_run": {"config": "verification/tla/ChildRun.cfg", "bounds": {"Workers": "{w1, w2}", "Root": "root", "Ids": "{c1, c2}", "DerivedId": "c1", "Calls": "2", "Texts": "{t1, t2}", "TTL": "2", "MaxClock": "3", "MaxGen": "4", "MaxCrashes": "1", "MaxAttempts": "4"}, "result": "PASS", "distinct_states": 219434, "states_generated": 596464, "depth": 55, "tlc_time": "02s", "wall_seconds": 3, "heap": "default", "checks": "TypeOK, C1 to C7"},
+  "large_run": {"config": "verification/tla/ChildRunLarge.cfg", "bounds": {"Workers": "{w1, w2, w3}", "Root": "root", "Ids": "{c1, c2}", "DerivedId": "c1", "Calls": "2", "Texts": "{t1, t2}", "TTL": "2", "MaxClock": "4", "MaxGen": "5", "MaxCrashes": "2", "MaxAttempts": "5"}, "result": "PASS", "distinct_states": 5305845, "states_generated": 17395458, "depth": 63, "tlc_time": "41s", "wall_seconds": 41, "heap": "default", "checks": "TypeOK, C1 to C7"},
+  "properties": [
+    {"id": "C1", "name": "C1_OneChild", "claim": "a delegation never has more than one child run, whatever crashes and takeovers happen.", "result": "no violation within the bounds", "mutants_caught": ["CM7"]},
+    {"id": "C2", "name": "C2_AncestorFence", "claim": "a worker whose lease of the root ended makes at most the one guarded child write it had already checked.", "result": "no violation within the bounds", "mutants_caught": ["CM2"]},
+    {"id": "C3", "name": "C3_AtMostOneEntry", "claim": "a child's write is entered at most once, whatever crashes and takeovers happen.", "result": "no violation within the bounds", "mutants_caught": ["CM6"]},
+    {"id": "C4", "name": "C4_LinkImmutable", "claim": "the link to the child never names another run once it is saved.", "result": "no violation within the bounds", "mutants_caught": ["CM1"]},
+    {"id": "C5", "name": "C5_ResultHasReceipt", "claim": "the root's result of the call is the receipt of its finished child.", "result": "no violation within the bounds", "mutants_caught": ["CM3"]},
+    {"id": "C6", "name": "C6_AttemptsKept", "claim": "no attempt a child sent is ever given back: the child counts every one, and the root what the child counted.", "result": "no violation within the bounds", "mutants_caught": ["CM4"]},
+    {"id": "C7", "name": "C7_OwnApproval", "claim": "a child's write starts only under the approval that was requested for it and decided through the root.", "result": "no violation within the bounds", "mutants_caught": ["CM5"]}
+  ],
+  "reachability": [{"target": "Finish", "result": "reached", "trace_states": 43}, {"target": "CrashBeforeReceipt", "result": "reached", "trace_states": 48}, {"target": "CrashAfterReceipt", "result": "reached", "trace_states": 47}, {"target": "StaleParent", "result": "reached", "trace_states": 7}, {"target": "LateWrite", "result": "reached", "trace_states": 8}, {"target": "UnknownWrite", "result": "reached", "trace_states": 19}],
+  "findings": [
+
+  ],
+  "mutants": [
+    {"id": "CM1", "module": "CM1_RegenerateId", "defect": "a resumed root links its call to a child id of its own making", "target": "C4_LinkImmutable", "result": "caught", "trace_states": 4, "distinct_states": 81, "control": null},
+    {"id": "CM2", "module": "CM2_SkipAncestor", "defect": "the child writes without checking the lease of the root above it", "target": "C2_AncestorFence", "result": "caught", "trace_states": 10, "distinct_states": 3357, "control": null},
+    {"id": "CM3", "module": "CM3_ResultBeforeReceipt", "defect": "the root saves the call's result before its child finished with a receipt", "target": "C5_ResultHasReceipt", "result": "caught", "trace_states": 7, "distinct_states": 484, "control": null},
+    {"id": "CM4", "module": "CM4_ResetAttempts", "defect": "a child resumed after a crash counts its model attempts from zero", "target": "C6_AttemptsKept", "result": "caught", "trace_states": 16, "distinct_states": 22652, "control": null},
+    {"id": "CM5", "module": "CM5_CrossBindApproval", "defect": "a write starts under an approval decided for another write of the child", "target": "C7_OwnApproval", "result": "caught", "trace_states": 28, "distinct_states": 130414, "control": null},
+    {"id": "CM6", "module": "CM6_RestartStarted", "defect": "a write a crash left started is started and entered again", "target": "C3_AtMostOneEntry", "result": "caught", "trace_states": 25, "distinct_states": 102876, "control": null},
+    {"id": "CM7", "module": "CM7_RelinkUnrecorded", "defect": "a resumed root that did not record its child as created links the call to a new one", "target": "C1_OneChild", "result": "caught", "trace_states": 12, "distinct_states": 13058, "control": null}
+  ],
+  "mutants_caught": 7,
+  "mutants_missed": [],
+  "overall": "PASS"
+}
