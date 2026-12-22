@@ -225,11 +225,54 @@ To serve several agents from one application, pass the agent at the
 route instead: `kaitAgent(supportAgent, path = "/support")` or
 `kaitAgent(billingAgent, context = { call -> context }, path = "/billing")`. The
 installed `principalId` and heartbeat settings apply to every route.
-Structured output over HTTP is your own route calling
-`agent.invoke<MyType>(message, conversationId)` with the client's id
-namespaced under the authenticated principal, for example by the
-experimental `conversationIdFor(principal, conversationId)` (below);
-there is no separate structured-output endpoint in v0.1.
+For a typed answer instead of text, see the next section.
+
+## One typed value
+
+The experimental `kaitStructuredOutput` serves an agent at one `POST`
+route that answers with a value of the type the server registered:
+
+<!-- snippet: kait-ktor/src/test/kotlin/dev/ryvn/kait/ktor/StructuredOutputRouteTest.kt#structured-output-route -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.StructuredOutput
+import dev.ryvn.kait.ktor.kaitStructuredOutput
+import io.ktor.server.routing.Route
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Order(val id: Int, val status: String)
+
+fun Route.orderLookup(agent: SimpleAgent) {
+    kaitStructuredOutput(agent, StructuredOutput(Order.serializer()), path = "/orders/lookup")
+}
+```
+
+The request is the chat request; the answer carries the value, the
+run id and, when the run recorded tokens, its usage:
+
+```bash
+curl -s http://localhost:8080/orders/lookup -H 'Content-Type: application/json' \
+  -d '{"message": "Find order 7", "conversationId": "c1"}'
+# {"value":{"id":7,"status":"shipped"},"runId":"...","usage":{"inputTokens":12,"outputTokens":3}}
+```
+
+- Register it inside your `authenticate { }` block, after
+  `install(Kait)`. The path defaults to `/structured-output`; for an
+  `Agent<C>`, pass `context = { call -> ... }`, resolved once per
+  accepted request.
+- The server alone picks the type: a client cannot send a schema or a
+  serializer, and unknown request fields are ignored. Repairs of an
+  invalid reply happen inside the run (`structuredRepairAttempts`).
+- A reply still invalid after them is `502` `structured_output`
+  (`KAIT-E105`, not retryable), and no failure body carries model
+  text. The other failures answer as `POST /chat` does, never retryable
+  once a write tool ran; every answer is `Cache-Control: no-store`.
+- The route does not stream, resume approvals or deduplicate requests:
+  a repeated `POST` is a new run, so give writes a business key.
 
 ## Writing your own route
 

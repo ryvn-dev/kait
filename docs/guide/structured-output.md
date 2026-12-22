@@ -103,5 +103,6 @@ what plain `invoke` throws. `invoke<T>` returns only `T`;
 `invokeStructured<T>(...)` (same arguments) returns
 a `StructuredResult` (`value`, `usage`, `runId`) when you need the run's usage.
 
-Over HTTP, structured output is a route you write yourself; see [Ktor](ktor.md#typed-context-and-multiple-agents).
+Over HTTP, the experimental `kaitStructuredOutput` route answers one
+value of the type the server registered; see [Ktor](ktor.md#one-typed-value).
 [`examples/structured-output`](../../examples/structured-output) is a complete app.
