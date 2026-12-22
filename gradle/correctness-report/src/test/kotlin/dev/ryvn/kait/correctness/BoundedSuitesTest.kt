@@ -9,11 +9,11 @@ class BoundedSuitesTest {
     private val root: Path = Path.of(System.getProperty("kait.repository") ?: error("kait.repository is not set; run through Gradle"))
 
     @Test
-    fun `both committed suites pass the report checks`() {
+    fun `the committed suites pass the report checks`() {
         val outcome = generate(root)
         assertEquals(emptyList(), outcome.diagnostics)
         val report = outcome.markdown
-        assertEquals(2, Regex("\\*\\*Checked within stated bounds\\.\\*\\*").findAll(report).count())
+        assertEquals(3, Regex("\\*\\*Checked within stated bounds\\.\\*\\*").findAll(report).count())
     }
 
     @Test
@@ -36,5 +36,17 @@ class BoundedSuitesTest {
         (1..9).forEach { assertTrue("| DM$it |" in durable, "missing DM$it") }
         assertTrue("9 of 9 mutants caught" in durable)
         assertTrue("model inputs matches the files in the repository" in durable)
+    }
+
+    @Test
+    fun `the child run suite reports every property and mutant with input digests`() {
+        val report = generate(root).markdown
+        val start = report.indexOf("## One delegation of a root run")
+        val end = report.indexOf("\n## ", start + 1).let { if (it < 0) report.length else it }
+        val child = report.substring(start, end)
+        (1..7).forEach { assertTrue("| C$it |" in child, "missing C$it") }
+        (1..7).forEach { assertTrue("| CM$it |" in child, "missing CM$it") }
+        assertTrue("7 of 7 mutants caught" in child)
+        assertTrue("model inputs matches the files in the repository" in child)
     }
 }
