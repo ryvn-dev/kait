@@ -2,7 +2,7 @@
 # Throwaway credentials only; every port is bound to 127.0.0.1.
 # Usage: docker compose -f integration/compose.yaml up -d postgres17
 # Then:  KAIT_TEST_POSTGRES_URL="jdbc:postgresql://127.0.0.1:55417/kait_test?user=kait&password=kait-test-only" \
-#        ./gradlew :kait-store-jdbc:test
+#        ./gradlew :kait-store-jdbc:test :kait-ktor:test --tests '*Postgres*'
 services:
   postgres15:
     image: postgres:15.10-alpine

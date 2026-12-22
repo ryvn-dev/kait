@@ -9,8 +9,14 @@ written in `compose.yaml`; never reuse them outside a test machine.
 ```sh
 docker compose -f integration/compose.yaml up -d postgres17
 KAIT_TEST_POSTGRES_URL="jdbc:postgresql://127.0.0.1:55417/kait_test?user=kait&password=kait-test-only" \
-./gradlew :kait-store-jdbc:test
+./gradlew :kait-store-jdbc:test :kait-ktor:test --tests '*Postgres*'
 ```
+
+`:kait-ktor:test` adds the race of two servers on one stored
+conversation (`PostgresStructuredOutputRaceTest`); it lives there
+because kait-store-jdbc does not depend on the routes. The filter
+applies to `:kait-ktor:test` only, whose other tests use no
+PostgreSQL.
 
 Ports: PostgreSQL 15 on 55415, 16 on 55416, 17 on 55417, 18 on
 55418. Tests are skipped with a stated assumption when
