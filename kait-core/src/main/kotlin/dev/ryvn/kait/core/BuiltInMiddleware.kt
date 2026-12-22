@@ -19,8 +19,6 @@ import kotlin.time.Duration.Companion.seconds
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
-import kotlin.math.min
-import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -85,11 +83,11 @@ public class RetryMiddleware<C>(
                     throw e
                 }
                 lastError = e
-                val wait = backoff(e, attempt)
+                val hint = retryHint(e)
+                val wait = if (hint != null) minOf(hint, maxRetryAfter) else retryDelay(initialBackoff, maxBackoff, attempt + 1)
                 logModelRetry(runId, e, attempt + 1, wait)
-                val hinted = (e as? RateLimitException)?.retryAfter?.let { it > Duration.ZERO } == true
                 try {
-                    trace?.retryScheduled(wait, if (hinted) "header" else "policy", e)
+                    trace?.retryScheduled(wait, if (hint != null) "header" else "policy", e)
                 } catch (failure: Throwable) {
                     failure.addSuppressed(e)
                     throw failure
@@ -102,15 +100,7 @@ public class RetryMiddleware<C>(
 
     private fun isRetryable(e: Exception): Boolean = if (e is KaitTimeoutException) e.perModelCall else transientProvider(e)
 
-    private fun backoff(e: Exception, attempt: Int): Duration {
-        val retryAfter = (e as? RateLimitException)?.retryAfter
-        if (retryAfter != null && retryAfter > Duration.ZERO) {
-            return minOf(retryAfter, maxRetryAfter)
-        }
-        val exponential = initialBackoff.inWholeMilliseconds shl min(attempt, 10)
-        val capped = min(exponential, maxBackoff.inWholeMilliseconds)
-        return (capped / 2 + Random.nextLong(capped / 2 + 1)).milliseconds
-    }
+    private fun retryHint(e: Exception): Duration? = (e as? RateLimitException)?.retryAfter?.takeIf { it > Duration.ZERO }
 }
 
 /** Creates retry middleware with the given bounds; a negative count or cap, or a zero or negative backoff, fails with KAIT-E214. */

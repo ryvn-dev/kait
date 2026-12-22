@@ -35,8 +35,8 @@ internal class ToolAttempts(val limit: Int) {
 }
 
 /**
- * Runs [admitted], retrying under [ToolRetryPolicy.Transient] with a linear backoff of `initialBackoff * attempt`
- * and no jitter. Every attempt reuses the gate's idempotency key. A write retries only when its tool declares a
+ * Runs [admitted], retrying under [ToolRetryPolicy.Transient] after a [toolRetryDelay]: from `initialBackoff`,
+ * doubling, jittered and capped. Every attempt reuses the gate's idempotency key. A write retries only when its tool declares a
  * key; without one it runs once. Denials, configuration errors, argument errors, an [UnknownToolOutcomeException]
  * the handler throws itself, cancellation and fatal JVM errors are never retried. A write that ends in anything
  * other than a [ToolException] is [UnknownToolOutcomeException] (KAIT-E123): it started, so it may have taken
@@ -93,7 +93,7 @@ internal suspend fun executeWithRetry(
                 throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
             }
             if (e !is ToolException) mayHaveLanded = true
-            val wait = policy.initialBackoff * attempt
+            val wait = toolRetryDelay(policy.initialBackoff, attempt)
             logToolRetry(request.runId, request.name, e, attempt, wait)
             try {
                 trace?.retryScheduled(attempt, wait, e)

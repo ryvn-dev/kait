@@ -18,7 +18,7 @@ public sealed interface ToolRetryPolicy {
     public data object Never : ToolRetryPolicy
 
     /**
-     * Retry failures up to [maxAttempts] with linear backoff, reusing the call's idempotency key on every attempt.
+     * Retry failures up to [maxAttempts] with jittered exponential backoff, reusing the call's idempotency key on every attempt.
      * A write tool needs a key function for this policy, not [WriteRepeat.NewWrite] (KAIT-E209). Denials, configuration errors,
      * argument errors, an [UnknownToolOutcomeException] the handler throws, cancellation and fatal JVM errors
      * are never retried. A write whose last attempt failed with anything but a [ToolException], or whose earlier
@@ -29,8 +29,9 @@ public sealed interface ToolRetryPolicy {
         /** Maximum attempts including the first; default 3. A value of 1 or less throws IllegalArgumentException. */
         public val maxAttempts: Int = 3,
         /**
-         * Backoff unit; default 200 milliseconds. The wait before retry n (from 1) is `initialBackoff * n`, so it
-         * grows linearly, with no jitter. The waits count against the run timeout.
+         * First retry delay before jitter; default 200 milliseconds. The delay doubles with each retry up to 5 seconds,
+         * or up to this value when it is longer, and each wait is drawn evenly from the upper half of that window,
+         * so the first is 100 to 200 milliseconds by default. The waits count against the run timeout.
          */
         public val initialBackoff: Duration = 200.milliseconds,
     ) : ToolRetryPolicy {

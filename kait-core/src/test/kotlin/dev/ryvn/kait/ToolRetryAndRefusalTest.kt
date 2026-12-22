@@ -394,7 +394,7 @@ class ToolRetryAndRefusalTest {
     }
 
     @Test
-    fun `tool retry backoff is linear in the attempt number without jitter`() = runTest {
+    fun `tool retry backoff doubles from the first wait with equal jitter`() = runTest {
         var attempts = 0
         val agent = createAgent {
             model = FakeModel.ofSteps(
@@ -411,7 +411,8 @@ class ToolRetryAndRefusalTest {
         val start = testScheduler.currentTime
         agent.invoke("x")
         assertEquals(4, attempts)
-        assertEquals(6_000L, testScheduler.currentTime - start)
+        val waited = testScheduler.currentTime - start
+        assertTrue(waited in 3_500L..7_000L, "waited $waited ms for windows of 1 s, 2 s and 4 s")
     }
 
     @Test
