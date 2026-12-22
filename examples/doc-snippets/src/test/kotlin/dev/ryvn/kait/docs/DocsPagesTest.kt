@@ -32,6 +32,17 @@ class DocsPagesTest {
     }
 
     @Test
+    fun `the KDoc of KaitConfigurationException names every code the errors page gives it`() {
+        val source = page("kait-api/src/main/kotlin/dev/ryvn/kait/Errors.kt").readText()
+        val kdoc = source.substringBefore("public class KaitConfigurationException(").substringAfterLast("/**")
+        val missing = tableRows(page("docs/errors.md"), "| KAIT-E")
+            .filter { "KaitConfigurationException" in it[1] }
+            .map { it[0].removePrefix("KAIT-") }
+            .filterNot { it in kdoc }
+        assertTrue(missing.isEmpty(), "KaitConfigurationException's KDoc must name $missing")
+    }
+
+    @Test
     fun `every relative link in the README, docs and llms files resolves, anchors included`() {
         val pages = listOf("README.md", "AGENTS.md", "llms.txt", "llms-full.txt", "examples/README.md").map(::page) +
             page("docs").walkTopDown().filter { it.isFile && it.extension == "md" }.sorted()

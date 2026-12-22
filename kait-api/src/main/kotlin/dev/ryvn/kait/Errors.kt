@@ -245,18 +245,27 @@ public class AnswerRejectedException(
 )
 
 /**
- * Invalid configuration or API misuse (outcome `ConfigurationError`); [code] names the specific rule: KAIT-E118 to
- * E120, E122 and E125 for misuse during a run (blank idempotency key, a call changed after the gate, a handler called
- * twice, reask misuse, `callModel` after the run or a run scope port called after the scope or from a coroutine
- * outside it), KAIT-E207 and E209 to E214 and E216 for setup rejected before it
- * runs (schema root, tool retry under `WriteRepeat.NewWrite`, history without a checkpointer, external write without
- * allow or an idempotency key choice, unsendable content part, tool name, retry settings, agent builder settings),
- * KAIT-E215 for a run scope operation id reused for a different call, KAIT-E218 for a write declared with
- * `WriteRepeat.NewWrite` called outside a durable step through the tool port of a run scope with an execution store,
- * KAIT-E135 for a tool that needs a person's approval reached by a call that cannot pause, KAIT-E219 for turns on a
- * runtime that does not run them, KAIT-E221 for a turn resumed under another agent setup than it paused under, KAIT-E222 for a turn started without the owner its agent needs, KAIT-E220 for a turn call of an agent without an execution store, KAIT-E137 to KAIT-E139 for a resume of a run no turn started, of turn state that cannot be read, or with a decision for an approval the run does not have, KAIT-E132 for a durable step whose recorded result cannot be read or whose result cannot be
- * encoded, and KAIT-E133 for a durable step whose record is bound to other input than the call's `boundTo`. See the
- * error table in DESIGN.md.
+ * Invalid configuration or API misuse (outcome `ConfigurationError`); [code] names the rule, and docs/errors.md has a
+ * row for each with what to do:
+ *
+ * - Misuse during a run: KAIT-E118 (blank idempotency key), E119 (a call changed after the gate), E120 (a handler
+ *   called twice), E122 (reask misuse), E125 (`callModel` or a run scope port outside its run), E134 (an admitted call
+ *   executed twice), E215 (an operation id reused for a different call), E218 (a `WriteRepeat.NewWrite` tool called
+ *   outside a durable step of a scope with a store).
+ * - Durable steps: E132 (a recorded result that cannot be read, or a result that cannot be encoded), E133 (a record
+ *   bound to other input than the call's `boundTo`).
+ * - Turns and approvals: E135 (a tool that needs a person's approval reached by a call that cannot pause), E137 (a
+ *   resume of a run no turn started), E138 (turn state that cannot be read), E139 (a decision for an approval the run
+ *   does not have), E140 and E142 (changed arguments the approval cannot take, or over the argument limits), E219 (a
+ *   runtime without turns), E220 (no execution store), E221 (resumed under another agent setup), E222 (no owner), E223
+ *   (a store that does not record changed arguments).
+ * - Setup rejected before it runs: E207 (schema root), E209 (a transient retry under `WriteRepeat.NewWrite`), E210
+ *   (history without a checkpointer, or a durable call without a store), E211 (external write without `allow` or an
+ *   idempotency key choice), E212 (unsendable content part), E213 (tool name), E214 (retry settings), E216 (agent
+ *   builder settings), E224 and E225 (OpenAI base URL and key), E226 (kait-ktor install and routes), E229 (pinned MCP
+ *   tools).
+ * - Stored data: E217 (tables or rows a JDBC store cannot read), E227 (conversation versions it cannot trust), E228 (a
+ *   run record it cannot write or read).
  */
 public class KaitConfigurationException(
     override val code: String,
