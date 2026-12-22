@@ -4,9 +4,11 @@ import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.DurableStepFailedException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.ModelChunk
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
@@ -50,6 +52,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -542,5 +545,78 @@ abstract class RunRecordsRuntimeContract {
         assertEquals("returned", text(summary(record), "status"))
         assertEquals("done", text(summary(record), "next"))
         if (record.toString().contains("Plan it.")) fail<Unit>("the record shows a prompt")
+    }
+
+    @Test
+    fun `a run that failed with a failed step says inspect, and running it again gets that step's failure`() = runBlocking {
+        val store = runtimeStore()
+        val agent = agent(store, FakeModel.ofSteps(), approve = false)
+        suspend fun order(then: Throwable?): String = agent.runScope(store, "declined", Unit) {
+            val paid = runCatching { durableStep<String>("pay", 1, boundTo = "pay") { throw ToolException("pay", "declined") } }
+            if (then != null) throw then
+            paid.getOrThrow()
+        }
+
+        assertTrue(runCatching { order(ProviderException(503, "overloaded")) }.exceptionOrNull() is ProviderException)
+
+        val failed = summary(store.runRecord("declined"))
+        assertEquals("failed", text(failed, "status"))
+        assertEquals("KAIT-E301", text(failed, "lastCode"))
+        assertEquals("inspect", text(failed, "next"))
+        val again = runCatching { order(null) }.exceptionOrNull()
+        assertTrue(again is DurableStepFailedException, again.toString())
+        assertEquals("inspect", text(summary(store.runRecord("declined")), "next"))
+    }
+
+    @Test
+    fun `a step whose block left its effect open is uncertain and says reconcile`() = runBlocking {
+        val store = runtimeStore()
+        val agent = agent(store, FakeModel.ofSteps(), approve = false)
+
+        val thrown = runCatching {
+            agent.runScope(store, "open", Unit) { durableStep<String>("pay", 1, boundTo = "pay") { throw IOException("reset") } }
+        }.exceptionOrNull()
+
+        assertEquals("KAIT-E123", (thrown as? KaitException)?.code, thrown.toString())
+        val open = summary(store.runRecord("open"))
+        assertEquals("incomplete", text(open, "status"))
+        assertEquals("reconcile", text(open, "next"))
+        assertEquals(1, open["uncertain"]!!.jsonArray.size)
+    }
+
+    @Test
+    fun `a failed write call or a denied approval answers a resume, so a run that then failed still says resume`() = runBlocking {
+        val store = runtimeStore()
+        val declining = createAgent<Unit> {
+            model = FakeModel.ofSteps(book(), FakeStep.error(ProviderException(503, "overloaded")), FakeStep.reply("Not booked."))
+            maxRetries = 0
+            executionStore = store
+            tools {
+                writeTool<RecordedBooking>(
+                    "book_hotel", "Books the hotel.",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { booking, _ -> "book:${booking.hotel}" },
+                ) { _, _, _ -> throw ToolException("book_hotel", "the hotel is full") }
+            }
+        }
+        assertTrue(runCatching { declining.start("Book", Unit, "full", owner = owner) }.isFailure)
+        assertEquals("resume", text(summary(store.runRecord("full")), "next"))
+        assertTrue(declining.resume("full", Unit, owner) is Turn.Completed)
+
+        val agent = agent(store, FakeModel.ofSteps())
+        suspend fun pay(fail: Boolean): ApprovalCall = agent.runScope(store, "refused", Unit) {
+            val call = callAfterApproval(
+                "pay", 1, "book_hotel", buildJsonObject { put("hotel", "Grand") }, "sam", "acme", "rates@1",
+                Instant.now().plusSeconds(1800),
+            )
+            if (fail) throw ProviderException(503, "overloaded")
+            call
+        }
+        val waiting = pay(fail = false) as ApprovalCall.Waiting
+        store.decideApproval("refused", waiting.approval.approvalId, false, "manager-ann")
+        assertTrue(runCatching { pay(fail = true) }.exceptionOrNull() is ProviderException)
+        assertEquals("resume", text(summary(store.runRecord("refused")), "next"))
+        assertTrue(pay(fail = false) is ApprovalCall.Done)
+        assertEquals(0, bookings.get())
     }
 }

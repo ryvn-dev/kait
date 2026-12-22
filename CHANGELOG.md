@@ -136,7 +136,9 @@ behaviour.
   whose summary comes first, the status, the last failure's code, the
   writes that may have landed (`uncertain`) and the next thing to do
   (`reconcile`, `wait`, `inspect`, `decide`, `resume` or `done`),
-  followed by the run's events in sequence order. The store records
+  followed by the run's events in sequence order. A run that failed
+  after a durable step was recorded failed says `inspect`, not `resume`:
+  running it again throws that step's KAIT-E127. The store records
   each change it makes (run saved, step started and ended, approval
   requested, decided and used, lease taken, lost and given up) in the
   same write as the change; a finished run's record is sealed. Events

@@ -485,7 +485,11 @@ in this order of precedence:
 - `inspect`: the record cannot tell what is safe, because the run was
   written before its store kept records or failed with a code that
   running it again repeats, so read the events and that code's row in
-  [errors](errors.md) before you act.
+  [errors](errors.md) before you act. The same goes for a run that
+  failed after one of its durable steps was recorded failed, whatever
+  the code: running it again throws that step's KAIT-E127 without
+  running the block. A failed write call of a turn and a denied approval
+  do not count: a resume reads those back as the tool's result.
 - `decide`: the run waits for a person, so decide its pending approval
   (`decide`, or `decideApproval` on the store) and then resume it.
 - `resume`: nothing is uncertain and the run did not finish, so run it

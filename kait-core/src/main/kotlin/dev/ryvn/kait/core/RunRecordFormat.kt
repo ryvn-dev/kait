@@ -356,13 +356,14 @@ internal class RunRecordReplay(
     val sealed: Boolean,
     val open: Boolean,
     val failedWith: String?,
+    val stepFailed: Boolean,
     val waiting: Boolean,
 ) {
     /**
      * The summary: [uncertain] writes first (reconcile, or wait while their work may be live), then a finished run
      * (done), live work (wait), missing coverage (inspect), work no segment ended (resume), a pending approval (decide), a
-     * failed segment (resume, or inspect for a failure running again repeats), a run waiting (resume), and otherwise a
-     * segment that returned (done).
+     * failed segment (resume, or inspect for a failure running again repeats: its code, or a durable step recorded failed,
+     * [stepFailed]), a run waiting (resume), and otherwise a segment that returned (done).
      */
     fun summary(live: RecordLiveness): JsonObject {
         val liveWork = live.leaseLive || live.stepLeaseLive
@@ -374,7 +375,7 @@ internal class RunRecordReplay(
             coverage != COVERAGE_FROM_CREATION -> "incomplete" to "inspect"
             open -> "incomplete" to "resume"
             live.awaitingDecision -> "paused" to "decide"
-            failure != null -> "failed" to if (failure in resumableCodes) "resume" else "inspect"
+            failure != null -> "failed" to if (failure in resumableCodes && !stepFailed) "resume" else "inspect"
             waiting -> "paused" to "resume"
             else -> "returned" to "done"
         }
@@ -424,6 +425,9 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
     val calls = HashMap<String, CallTrack>()
     val ops = LinkedHashMap<String, OpTrack>()
     val startedSteps = HashSet<String>()
+    val failedSteps = HashSet<String>()
+    // A failed write call or a denied approval is read back as a tool result, so running again goes on after it.
+    val toolOps = HashSet<String>()
     val approvals = HashMap<String, String>()
     var lastCode: String? = null
     var sealed = false
@@ -488,6 +492,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
                 val traversal = field("traversal")!!
                 val call = field("call")!!
                 if (traversal in traversals || call in calls) bad("proposes a call or traversal again")
+                toolOps += field("op")!!
                 traversals[traversal] = Traversal(field("op")!!, call, (fields["write"] as JsonPrimitive).booleanOrNull == true)
                 calls[call] = CallTrack("tool")
             }
@@ -507,6 +512,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
             "tool.replayed" -> {
                 val call = field("call")!!
                 if (call in calls) bad("replays into a call that already started")
+                toolOps += field("op")!!
                 calls[call] = CallTrack("tool").also { it.ended = true }
             }
             "tool.substituted" -> {
@@ -540,9 +546,13 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
                     stepOpen = true
                 }
             }
-            "step.completed", "step.failed" -> ops[field("op")!!]?.let {
-                it.stepped = true
-                it.stepOpen = false
+            "step.completed", "step.failed" -> {
+                val op = field("op")!!
+                if (kindName == "step.failed") failedSteps += op
+                ops[op]?.let {
+                    it.stepped = true
+                    it.stepOpen = false
+                }
             }
             "lease.acquired", "lease.lost", "lease.released" -> work = false
             "error.raised" -> {
@@ -566,6 +576,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
         sealed = sealed,
         open = !sealed && workSinceExit,
         failedWith = failedWith,
+        stepFailed = (failedSteps - toolOps).isNotEmpty(),
         waiting = waiting,
     )
 }
