@@ -431,7 +431,11 @@ A turn answers `{"runId", "status": "awaiting_approval", "approvals":
 "finishReason", "usage"}`. On the owner's routes `arguments` is null
 unless the plugin's `exposeToolPayloads` is set, as for tool payloads
 over SSE; the approver routes always show an accepted approver the
-arguments, since deciding needs them.
+arguments, since deciding needs them. Their items carry two more
+fields, which no owner's answer has: `requestedBy`, the authenticated
+principal the turn belongs to (null for a turn your own code started
+under a run id that `runIdFor` or `turnRunIdFor` did not make), and
+`domainVersion`, the version the approval is bound to.
 
 Identity comes only from the plugin's `principalId`, and the tenant
 from its experimental `tenantOf`, never from the request body: the
@@ -468,7 +472,8 @@ body that names another approval of the turn is 400 `bad_request`
 and nothing is recorded. On those routes the tool's `approvers` rule is the only
 check: a principal it refuses gets the same 404 as for a reference
 that names no turn and never sees arguments, and a principal it
-accepts sees the pending approvals it may decide, with arguments.
+accepts sees the pending approvals it may decide, with arguments, who
+requested them and their domain version.
 With a rule that accepts everyone, anyone of the turn's tenant who
 holds the reference may see and decide. The
 owner keeps the listing and the resume; whether the owner may decide

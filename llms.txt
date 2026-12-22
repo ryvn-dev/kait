@@ -378,7 +378,8 @@ approve changed arguments of a tool declared `editable`, 422
 is 409 `run_finished`), `POST /turns/{runId}/resume`
 (+ `/stream`) for the owner; `GET /approvals/{approvalRef}` and `POST
 /approvals/{approvalRef}/decisions` for an approver, addressed by the
-`approvalRef` each pending approval carries: a decider of another
+`approvalRef` each pending approval carries, whose items add
+`requestedBy` (the turn's principal) and `domainVersion`: a decider of another
 tenant gets the same 404 as a missing turn before the tool's approver
 rule is asked (no cross-tenant approval), and so does a principal the
 rule refuses, no arguments; a decision decides only the approval the

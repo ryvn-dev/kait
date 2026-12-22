@@ -339,7 +339,9 @@ behaviour.
   names (400 for a body naming another) and is not opaque (its run id
   names the owner's principal, tenant and run id). The owner's answers
   carry each approval's arguments only with `exposeToolPayloads`,
-  null otherwise; an accepted approver always sees them; a principal the
+  null otherwise; an accepted approver always sees them, with
+  `requestedBy`, the turn's principal, and `domainVersion`, which no
+  other answer carries; a principal the
   approver rule refuses gets the same 404 as for a missing turn and
   never sees arguments, and so does a decider whose tenant differs from the
   turn's, before the rule is asked: cross-tenant approval is not
@@ -350,7 +352,8 @@ behaviour.
   namespaced under tenant and principal (`turnRunIdFor`), so another
   principal's or tenant's turn is 404 with the same body as a missing
   one. Conflicts map by reason (404 `not_found`, 403
-  `approver_refused` on the owner's route, 409 `run_finished`,
+  `approver_refused` on the owner's route, 409 `run_finished`, which
+  says to read the conversation before sending the message again,
   `approval_expired`, `approval_decided`, `step_running`,
   `unknown_outcome`), and `kaitHttpError` maps KAIT-E139 to 404
   `approval_not_found`.

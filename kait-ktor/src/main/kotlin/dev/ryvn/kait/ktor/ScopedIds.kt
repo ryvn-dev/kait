@@ -24,12 +24,25 @@ internal object ScopedIds {
      */
     fun inTenantOf(id: String, tenant: String?): Boolean {
         if (!id.startsWith(TENANT_PREFIX)) return tenant == null
-        val rest = id.removePrefix(TENANT_PREFIX)
-        val length = rest.substringBefore(':', "").toIntOrNull() ?: return false
-        val named = rest.substringAfter(':', "")
-        if (length <= 0 || named.length <= length || named[length] != ':') return false
-        return named.substring(0, length) == tenant
+        val (named, _) = splitNamed(id.removePrefix(TENANT_PREFIX)) ?: return false
+        return named == tenant
     }
 
+    /** The principal [id] was scoped under by [ofPrincipal], in a tenant or not; null for any other id. */
+    fun principalOf(id: String): String? {
+        val scoped = if (id.startsWith(TENANT_PREFIX)) splitNamed(id.removePrefix(TENANT_PREFIX))?.second else id
+        if (scoped == null || !scoped.startsWith(PREFIX)) return null
+        return splitNamed(scoped.removePrefix(PREFIX))?.first
+    }
+
+    /** The name and the rest of `<length>:<name>:<rest>`, or null when [text] is not of that form. */
+    private fun splitNamed(text: String): Pair<String, String>? {
+        val length = text.substringBefore(':', "").toIntOrNull() ?: return null
+        val named = text.substringAfter(':', "")
+        if (length <= 0 || named.length <= length || named[length] != ':') return null
+        return named.substring(0, length) to named.substring(length + 1)
+    }
+
+    private const val PREFIX = "kait:"
     private const val TENANT_PREFIX = "kait:t"
 }

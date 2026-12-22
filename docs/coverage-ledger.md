@@ -529,7 +529,8 @@ behaviour coverage, not scenario closure.
   route; a `by` in the decision body is ignored and a decider the rule
   refuses gets 403 with nothing recorded; a rejection's message reaches
   the model on a later resume request; a second resume of a finished
-  turn is 409 `run_finished` and runs nothing; a request without a
+  turn is 409 `run_finished`, says to read the conversation before
+  sending again, and runs nothing; a request without a
   principal is 401 with `allowAnonymous` set; and the documented
   turn conflict table matches the mapping, none retryable after a write
   (`TurnRoutesTest`, `KtorErrorTableTest`). A rate limit or run timeout
@@ -552,7 +553,9 @@ behaviour coverage, not scenario closure.
   the `approvalRef` is the store's reference, which reveals no run id,
   step, tool, principal, tenant, approval id or arguments, another
   store's is 404, and a decision through one approval's reference for
-  another is 400 (`TurnApproverRoutesTest`).
+  another is 400; an accepted approver's items carry `requestedBy` and
+  `domainVersion`, and no answer to the owner or an outsider does
+  (`TurnApproverRoutesTest`).
   The structured output route answers the registered type with its
   run id and reported usage and no text, whatever schema the client
   sends; repairs an invalid reply inside one run with one history

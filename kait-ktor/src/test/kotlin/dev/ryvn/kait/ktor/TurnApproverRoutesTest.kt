@@ -225,6 +225,57 @@ class TurnApproverRoutesTest {
     }
 
     @Test
+    fun `an accepted approver sees who requested each call and its domain version, on the list and after a decision`() = testApplication {
+        val desk = PayoutDesk(invoices = listOf("inv-7", "inv-8"))
+        payoutApp(desk, tenants = true)
+        val started = client.call("/turns/pay-1", "clerk-ann", """{"message":"Pay both invoices."}""", tenant = "acme").json()
+        val first = started.getValue("approvals").jsonArray.first().jsonObject
+
+        val listed = client.call("/approvals/${first.text("approvalRef")}", "manager-bob", tenant = "acme", get = true).json()
+        val left = client.call(
+            "/approvals/${first.text("approvalRef")}/decisions", "manager-bob", tenant = "acme",
+            body = """{"approvalId":"${first.text("approvalId")}","decision":"approve"}""",
+        ).json()
+
+        assertEquals(2, listed.getValue("approvals").jsonArray.size)
+        assertEquals(1, left.getValue("approvals").jsonArray.size)
+        for (item in listed.getValue("approvals").jsonArray + left.getValue("approvals").jsonArray) {
+            assertEquals("clerk-ann", item.jsonObject.text("requestedBy"))
+            assertEquals("invoices@1", item.jsonObject.text("domainVersion"))
+        }
+    }
+
+    @Test
+    fun `no answer to the owner or an outsider carries who requested a call or its domain version`() = testApplication {
+        val desk = PayoutDesk(invoices = listOf("inv-7", "inv-8"))
+        payoutApp(desk, exposePayloads = true)
+        val started = client.call("/turns/pay-1", "clerk-ann", """{"message":"Pay both invoices."}""")
+        val first = started.json().getValue("approvals").jsonArray.first().jsonObject
+        val ref = first.text("approvalRef")
+        val decision = """{"approvalId":"${first.text("approvalId")}","decision":"approve"}"""
+
+        val outsider = listOf(
+            client.call("/approvals/$ref", "mallory", get = true),
+            client.call("/approvals/$ref/decisions", "mallory", decision),
+            client.call("/turns/pay-1/approvals", "mallory", get = true),
+        )
+        val owner = listOf(
+            started,
+            client.call("/turns/pay-1/approvals", "clerk-ann", get = true),
+            client.call("/turns/pay-1/resume", "clerk-ann"),
+            client.call("/turns/pay-1/resume/stream", "clerk-ann"),
+            client.call("/turns/pay-2/stream", "clerk-ann", """{"message":"Pay both invoices."}"""),
+        )
+
+        outsider.forEach { assertEquals(HttpStatusCode.NotFound, it.status) }
+        owner.forEach { assertTrue("approvalRef" in it.bodyAsText(), it.bodyAsText()) }
+        for (response in outsider + owner) {
+            val body = response.bodyAsText()
+            listOf("requestedBy", "domainVersion", "invoices@1", "clerk-ann").forEach { assertFalse(it in body, "$it in $body") }
+        }
+    }
+
+    @Test
     fun `the requester may not approve under a rule that requires someone else, on either route, and the approval stays pending`() = testApplication {
         val desk = PayoutDesk()
         payoutApp(desk)

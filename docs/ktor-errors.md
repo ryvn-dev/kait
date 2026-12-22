@@ -126,8 +126,11 @@ can succeed (`TurnRoutesRetryableTest`):
 
 `RunNotFound` is both a turn that does not exist and another
 principal's turn: the body is the same, so a caller cannot learn
-that a run id is in use. `StepRunning` is the one retryable
-conflict: another request holds the lease of a write of this turn,
+that a run id is in use. `RunFinished` says that the turn may have
+done its work, and to read the conversation before sending the
+message again: a client that lost the first answer and starts a new
+turn with the same message could repeat a write. `StepRunning` is
+the one retryable conflict: another request holds the lease of a write of this turn,
 and a later resume never runs that write again; it answers with the
 write's result once recorded, or `unknown_outcome` once the lease
 ended. After a write ran in the same request, it is not retryable

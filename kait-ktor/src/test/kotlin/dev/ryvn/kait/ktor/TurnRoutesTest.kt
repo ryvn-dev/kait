@@ -342,6 +342,11 @@ class TurnRoutesTest {
         val error = second.json().getValue("error").jsonObject
         assertEquals("run_finished", error.text("type"))
         assertEquals("false", error.text("retryable"))
+        assertEquals(
+            "This turn has finished and was not run again. It may have done its work, so read the conversation before " +
+                "sending the message again.",
+            error.text("message"),
+        )
         assertEquals(listOf("hotel-1"), desk.bookings)
         val listed = client.get("/turns/trip-1/approvals") { header("X-User", "alice") }
         assertEquals(HttpStatusCode.Conflict, listed.status)

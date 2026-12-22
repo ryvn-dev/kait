@@ -67,7 +67,8 @@ import kotlinx.serialization.json.put
  * approval ([PendingApproval.reference]), a random token that reveals nothing about the approval, its run or its owner;
  * with a store that issues none it is null, and the approver routes answer 404:
  * - `GET [approvalsPath]/{approvalRef}` lists the turn's pending approvals the tool's approver rule accepts the
- *   principal for, always with their arguments, which deciding needs.
+ *   principal for, always with what deciding needs: their arguments, `requestedBy`, the principal the turn belongs to
+ *   (null for a run id [turnRunIdFor] or [runIdFor] did not make), and `domainVersion`.
  * - `POST [approvalsPath]/{approvalRef}/decisions` records one decision, with the same body as the owner's, for the
  *   approval the reference names only: a body that names another is 400 and records nothing.
  *
@@ -196,7 +197,7 @@ private class TurnRoutes<C>(
             val (status, error) = approverHttpError(e)
             return call.respondFailure(e, status, error, runId)
         }
-        call.respondApprovals(null, pending, arguments = true)
+        call.respondApproverApprovals(runId, pending)
     }
 
     suspend fun approverDecide(call: ApplicationCall) {
@@ -223,7 +224,7 @@ private class TurnRoutes<C>(
             val (status, error) = approverHttpError(e)
             return call.respondFailure(e, status, error, runId)
         }
-        call.respondApprovals(null, pending, arguments = true)
+        call.respondApproverApprovals(runId, pending)
     }
 
     suspend fun decide(call: ApplicationCall) {
@@ -384,24 +385,41 @@ private fun approverHttpError(error: Throwable): Pair<HttpStatusCode, KaitErrorR
         turnHttpError(error, afterWrite = false)
     }
 
-/**
- * A turn's approvals; the owner's answer names the client's [clientRunId] and carries [arguments] as the
- * plugin's `exposeToolPayloads` says, an approver's names no run and always carries them, since deciding needs them.
- */
+/** A turn's approvals for its owner, with [arguments] as the plugin's `exposeToolPayloads` says. */
 private suspend fun ApplicationCall.respondApprovals(
-    clientRunId: String?,
+    clientRunId: String,
     approvals: List<PendingApproval>,
     arguments: Boolean,
-) {
-    respondText(
-        buildJsonObject {
-            clientRunId?.let { put("runId", it) }
-            put("approvals", approvalsJson(approvals, arguments))
-        }.toString(),
-        ContentType.Application.Json,
-        HttpStatusCode.OK,
-    )
-}
+) = respondJson(
+    buildJsonObject {
+        put("runId", clientRunId)
+        put("approvals", approvalsJson(approvals, arguments))
+    },
+)
+
+/**
+ * The approvals of run [runId] for an approver its tools' rules accepted: no run id, always the arguments, and who
+ * asked for the call and the version it is about, which no other route answers.
+ */
+private suspend fun ApplicationCall.respondApproverApprovals(runId: String, approvals: List<PendingApproval>) = respondJson(
+    buildJsonObject {
+        put(
+            "approvals",
+            buildJsonArray {
+                for (approval in approvals) {
+                    val extra = buildJsonObject {
+                        put("requestedBy", ScopedIds.principalOf(runId))
+                        put("domainVersion", approval.binding.domainVersion)
+                    }
+                    add(JsonObject(approvalJson(approval, arguments = true) + extra))
+                }
+            },
+        )
+    },
+)
+
+private suspend fun ApplicationCall.respondJson(body: JsonObject) =
+    respondText(body.toString(), ContentType.Application.Json, HttpStatusCode.OK)
 
 private fun turnJson(clientRunId: String, turn: Turn, arguments: Boolean): JsonObject = when (turn) {
     is Turn.Completed -> buildJsonObject {
@@ -419,19 +437,16 @@ private fun turnJson(clientRunId: String, turn: Turn, arguments: Boolean): JsonO
 }
 
 /** [approvals] as the turn routes answer them, with each call's arguments when [arguments], otherwise null. */
-private fun approvalsJson(approvals: List<PendingApproval>, arguments: Boolean): JsonArray = buildJsonArray {
-    for (approval in approvals) {
-        add(
-            buildJsonObject {
-                put("approvalId", approval.approvalId)
-                put("toolCallId", approval.toolCallId)
-                put("toolName", approval.toolName)
-                put("arguments", if (arguments) approval.arguments else JsonNull)
-                put("expiresAt", approval.expiresAt.toString())
-                put("approvalRef", approval.reference)
-            },
-        )
-    }
+private fun approvalsJson(approvals: List<PendingApproval>, arguments: Boolean): JsonArray =
+    JsonArray(approvals.map { approvalJson(it, arguments) })
+
+private fun approvalJson(approval: PendingApproval, arguments: Boolean): JsonObject = buildJsonObject {
+    put("approvalId", approval.approvalId)
+    put("toolCallId", approval.toolCallId)
+    put("toolName", approval.toolName)
+    put("arguments", if (arguments) approval.arguments else JsonNull)
+    put("expiresAt", approval.expiresAt.toString())
+    put("approvalRef", approval.reference)
 }
 
 private const val decisionExample =
@@ -520,7 +535,9 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
     )
     ExecutionConflictReason.RunFinished -> TurnConflict(
         HttpStatusCode.Conflict, "run_finished",
-        "This turn has finished and was not run again. Start a new turn with a new run id.", retryable = false,
+        "This turn has finished and was not run again. It may have done its work, so read the conversation before " +
+            "sending the message again.",
+        retryable = false,
     )
     ExecutionConflictReason.ApprovalExpired -> TurnConflict(
         HttpStatusCode.Conflict, "approval_expired",

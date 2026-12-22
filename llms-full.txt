@@ -597,7 +597,11 @@ whose tenant differs from the turn's gets the same 404 as a missing
 turn before the tool's approver rule is asked (cross-tenant approval
 is not supported), and so does a principal the rule refuses; neither
 sees arguments. A decision there decides only the approval its
-approvalRef names (400 for a body naming another). The approvalRef is
+approvalRef names (400 for a body naming another). An accepted
+approver's items also carry requestedBy, the turn's principal (null for
+a run id runIdFor or turnRunIdFor did not make), and domainVersion; the
+owner's do not. A finished turn is 409 run_finished: read the
+conversation before sending the message again. The approvalRef is
 PendingApproval.reference, a random token the execution store issued
 (ExecutionStore.approvalReference / approvalByReference,
 agent.approvalByReference), revealing no run, tool, arguments or

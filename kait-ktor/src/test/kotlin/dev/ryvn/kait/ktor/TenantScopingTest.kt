@@ -157,6 +157,14 @@ class TenantScopingTest {
                 assertFalse(ScopedIds.inTenantOf(scoped, tenant + "x"), scoped)
             }
         }
+        for (principal in listOf("42", "a:b", "kait:t4:acme", "clerk-ann@acme.example")) {
+            val id = ScopedIds.ofPrincipal(principal, "r:1")
+            assertEquals(principal, ScopedIds.principalOf(id))
+            assertEquals(principal, ScopedIds.principalOf(ScopedIds.inTenant("ac:me", id)))
+        }
+        for (other in listOf(ScopedIds.ofAnonymous("r1"), "r1", "kait:", "kait:9:ann:r1", "kait:0::r1", "kait:t4:acme:r1", "kait:tx:acme:id")) {
+            assertEquals(null, ScopedIds.principalOf(other), other)
+        }
         for (malformed in listOf("kait:t", "kait:tx:acme:id", "kait:t0::id", "kait:t9:acme:id", "kait:t4:acmeid")) {
             assertFalse(ScopedIds.inTenantOf(malformed, "acme"), malformed)
             assertFalse(ScopedIds.inTenantOf(malformed, null), malformed)
