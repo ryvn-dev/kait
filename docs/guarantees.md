@@ -570,6 +570,41 @@ to a tool's declaration are not detected: its description, approver
 rule, lease, `allow` check, expiry or handler can change between pause
 and resume, and the resumed turn uses the new ones.
 
+### A resumed turn finds its child run and never repeats the child's write
+
+**Guarantee.** A call of a [child agent](guide/delegation.md) has one
+child run. A resume after a stop between any two store writes finds that
+run by the link the parent recorded before it started: it goes on in it,
+or reads the answer it returned, and never runs again a write the child
+recorded as started. A process whose lease on any run above the child
+ended cannot settle the child, and an approval of the child is decided
+once, through the root run.
+
+**Enforcement boundary.** `kait-core`,
+[`ChildRuns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildRuns.kt):
+`childRunId()` derives the child's id from the parent's run, step and
+call;
+[`ChildCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildCalls.kt):
+`ChildAncestry` checks the lease of every run above before the child
+saves its state, sends a model request or starts a tool's handler;
+[`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
+the parent's state keeps the link, and the child's finished state keeps
+its answer.
+
+**Verification boundary.** `ChildAgentTest`, `ChildAgentFailureTest`,
+`ChildAgentApprovalTest`, `ChildAgentLimitsTest`, and over SQLite and
+PostgreSQL `JdbcChildAgentTest`. The design has a TLA+ model
+(`verification/tla/ChildRun.tla`) checked within stated bounds; the
+model is not tied to this code.
+
+**Evidence level.** Tested.
+
+**Outside the guarantee.** The check of the runs above is not one step
+with the child's write: a parent that loses its lease right after it can
+still see that one write land, once, in the child's run. A child whose
+run was deleted is not started again, and the turn cannot be resumed.
+What the child's tools do in other systems is as for any write.
+
 ## Errors and HTTP
 
 ### The JSON and SSE routes never say retryable after a write ran

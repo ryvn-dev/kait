@@ -76,7 +76,9 @@ Explicit non-goals (at least before 1.0):
 - No multi-agent orchestration runtime or graph workflows. Several
   agents compose as plain Kotlin (one agent's `invoke` inside a
   strategy, a tool or `async`); Kait adds no scheduler or graph for
-  that.
+  that. The one built-in form is a tool call: with the experimental
+  `childAgent` a model hands a task to another agent within its turn,
+  and both runs are resumed together.
 - No vector database of our own.
 - No fifty integrations. Few and polished beats many and shallow.
 
@@ -312,7 +314,7 @@ every other artifact has its own subpackage
   | KAIT-E103 | Run timeout, or one model call over `modelCallTimeout` (`KaitTimeoutException`; `perModelCall` tells them apart) |
   | KAIT-E104 | Tool failure (`ToolException`) |
   | KAIT-E105 | Structured output invalid (`StructuredOutputException`) |
-  | KAIT-E106 | Checkpoint save failure (`CheckpointException`) |
+  | KAIT-E106 | Checkpoint save failure, or `resume` of a turn whose answer exists but which stopped where its history save or its `afterAgent` hooks may already have happened (`CheckpointException`) |
   | KAIT-E107 | Cleanup timeout (`CleanupTimeoutException`) |
   | KAIT-E111 | Run budget reached (`BudgetExceededException`) |
   | KAIT-E112 | Guardrail tripwire (`GuardrailTripwireException`) |
@@ -336,7 +338,7 @@ every other artifact has its own subpackage
   | KAIT-E132 | Durable step's recorded result is not `{"v":1,"result":...}` or does not decode with the step's serializer; not returned and the step not run again, correct the record (`KaitConfigurationException`, experimental) |
   | KAIT-E133 | Durable step's record is bound to other input than this call's `boundTo`, or has no binding (an earlier alpha's or a hand-written record); the block not run and no recorded result returned, use a new step id, version or run id for new input (`KaitConfigurationException`, experimental) |
   | KAIT-E134 | `ToolAdmission.Admitted.execute` called a second time; the handler not run again, call `Tool.admit` again to retry (`KaitConfigurationException`, experimental) |
-  | KAIT-E135 | A tool declared with `requireApproval` reached by a call that cannot pause for a person: `invoke` or `stream` (before any tool of the step runs), a run scope's tool port, `ManagedTool.call` or `asUnmanagedPort` (its result); not run, use `start` and `resume`, or `callAfterApproval` in a run scope (`KaitConfigurationException`, experimental) |
+  | KAIT-E135 | A tool declared with `requireApproval` reached by a call that cannot pause for a person: `invoke` or `stream` (before any tool of the step runs), a run scope's tool port, `ManagedTool.call` or `asUnmanagedPort` (its result); or a `childAgent` called by `invoke`, `stream` or a run scope's tool port, or beside another call of its step (its result); not run, use `start` and `resume`, or `callAfterApproval` in a run scope (`KaitConfigurationException`, experimental) |
   | KAIT-E137 | `resume` or `streamResume` of a run no turn started (a run scope's run, say); nothing recorded or run (`KaitConfigurationException`, experimental) |
   | KAIT-E138 | `resume` or `streamResume` of a turn whose state this version cannot read: damaged, or written in another format; nothing recorded or run, the run cannot be resumed (`KaitConfigurationException`, experimental) |
   | KAIT-E139 | A decision passed to `resume` or `streamResume` for an approval the run does not have; none of the call's decisions recorded, nothing run (`KaitConfigurationException`, experimental) |
@@ -351,13 +353,13 @@ every other artifact has its own subpackage
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
   | KAIT-E214 | Retry backoff (`initialBackoff`, `maxBackoff`) zero or negative, or `maxRetries` or `maxRetryAfter` negative; retry middleware not built (`KaitConfigurationException`) |
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
-  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, or a `requireApproval` `expiresIn` or `lease` that is not positive and finite; nothing built (`KaitConfigurationException`) |
+  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
   | KAIT-E217 | `createSchema()` or `migrateSchema()` of a JDBC store found a table without the columns this version reads and writes (or, for the conversation tables, without `conversation_id` as its key), a schema marker with another version, a run lease table already there before the move to version 5 or a run record table before the move to version 6, a run lease row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is over 56 characters; nothing created or changed (`KaitConfigurationException`, kait-store-jdbc, experimental) |
   | KAIT-E218 | Write tool declared with `repeat = WriteRepeat.NewWrite` called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, pass a key function or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
-  | KAIT-E219 | `start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them; nothing run (`KaitConfigurationException`, experimental) |
+  | KAIT-E219 | `start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, or a `childAgent` given an agent that `createAgent { }` did not build; nothing run (`KaitConfigurationException`, experimental) |
   | KAIT-E220 | `start`, `resume`, `streamTurn` or `streamResume` of an agent without an execution store; nothing run, set `executionStore` (`KaitConfigurationException`, experimental) |
-  | KAIT-E221 | `resume` under another agent setup than the turn paused under: a paused call's tool missing or declared otherwise (schema, write flag, approval), or a decision for a tool not declared with `requireApproval`; nothing recorded or run, resume with the agent that started the turn (`KaitConfigurationException`, experimental) |
-  | KAIT-E222 | `start` or `streamTurn` without an owner, of an agent with a tool declared with `requireApproval`; nothing run, pass `owner = TurnOwner(principal, tenant)` from the authenticated session (`KaitConfigurationException`, experimental) |
+  | KAIT-E221 | `resume` under another agent setup than the turn paused under: a paused call's tool missing or declared otherwise (schema, write flag, approval), a child agent whose tools changed, or a decision for a tool not declared with `requireApproval`; nothing recorded or run, resume with the agent that started the turn (`KaitConfigurationException`, experimental) |
+  | KAIT-E222 | `start` or `streamTurn` without an owner, of an agent with a tool declared with `requireApproval` or a child agent; nothing run, pass `owner = TurnOwner(principal, tenant)` from the authenticated session (`KaitConfigurationException`, experimental) |
   | KAIT-E223 | An execution store that does not record an approval with changed arguments (the default `approveWithArguments`); nothing decided (`KaitConfigurationException`, experimental) |
   | KAIT-E224 | `openAi(...)` or `OpenAiChatModel` with an `apiKey` and a plain `http` `baseUrl` to a host other than this machine (`localhost` or a loopback address), which would send the key unencrypted, unless the experimental `openAi(..., allowKeyOverHttp = true)` opts in; thrown at construction, nothing sent (`KaitConfigurationException`) |
   | KAIT-E225 | `openAi(...)` or `OpenAiChatModel` with a null or blank `apiKey` for OpenAI's own host, `api.openai.com`, which needs a key; thrown at construction, nothing sent. Other base URLs need no key (`KaitConfigurationException`) |

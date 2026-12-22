@@ -32,6 +32,42 @@ behaviour.
   import with `KaitConfigurationException` (KAIT-E229), whose message
   never quotes the server's text. A pin allows no call: an imported
   write still asks `allow`, which denies by default.
+- `childAgent(name, agent, description, allow)` in `createAgent { }`: the
+  model hands a task to another agent as one tool call of a turn. The
+  child is a run of its own in the same execution store, under its own
+  run lease and only while every run above it holds its lease. A resumed
+  turn finds the same child, reads its answer once it returned, and does
+  not run a write it recorded again. A child waiting for a person pauses
+  the whole turn, and its approvals are shown and decided through the
+  root run. `streamTurn` sends the child's events under the child's run
+  id. The parent's time limit, `maxProviderAttempts` and
+  `budgetMiddleware` hold over the child. Called alone in its step, at
+  most 8 deep, only from `start`, `resume` and their streaming forms. A
+  run record links the two runs with `child.linked` and
+  `child.returned`. The child's answer text stays in its run until that
+  run is removed. See docs/guide/delegation.md and
+  `examples/child-agent`.
+- A turn whose provider refused the credentials (KAIT-E301 with 401 or
+  403) keeps its state, like one stopped by a rate limit: fix them and
+  `resume`. The request is sent again with the same messages, without
+  another `beforeAgent` or `beforeModel`, and is never retried by itself.
+  Every provider attempt is recorded before it is sent, so
+  `maxProviderAttempts` holds over the resumes of a turn.
+- A turn with a conversation that stopped after its answer was accepted
+  saves the conversation once on `resume` and asks the model nothing.
+  Where the save may already have landed the resume fails with
+  KAIT-E124, or with KAIT-E106 under a checkpointer without
+  compare-and-set, and a turn that stopped in its `afterAgent` hooks
+  gives its answer in KAIT-E106 and runs no hook twice.
+- Turn format 3 of the run state, for the points above. Format 2 is
+  still read; a build that knows only format 2 refuses format 3 with
+  KAIT-E138.
+- `finishExpiredTurns` finishes a turn that waits for a child agent's
+  approval together with the runs below it.
+- `verification/`: a third TLA+ model, of one delegation under two run
+  leases (seven properties, seven mutants), checked with TLC within
+  stated bounds, run with `verification/run.sh child`. It describes the
+  design, not the Kotlin code.
 - `toolCallTimeout` in `createAgent { }`: a bound on each run of a
   tool's handler, each retry with its own; the policy gate, approval,
   the wait for a slot and the waits between retries do not count.
@@ -87,9 +123,9 @@ behaviour.
 - `verification/`: a second TLA+ model, of durable steps under a run
   lease (seven properties, nine mutants), checked with TLC within
   stated bounds, run with `verification/run.sh durable`. The
-  `correctnessReport` Gradle task, part of `preflight`, checks both
-  suites' evidence against `verification/suites.json` and writes
-  `build/reports/correctness.md`. Both models describe the design,
+  `correctnessReport` Gradle task, part of `preflight`, checks every
+  suite's evidence against `verification/suites.json` and writes
+  `build/reports/correctness.md`. The model describes the design,
   not the Kotlin code.
 - docs/threat-model.md with its details page, and docs/architecture.md
   with the module graph written from the build. New Gradle tasks, part
@@ -127,7 +163,7 @@ behaviour.
   `ToolApproval` and `Tool.approval`. See
   docs/approval-in-the-loop.md.
   - The turn's history, the step's calls and the results it already
-    has are kept in the run's state (turn format 2), and every write
+    has are kept in the run's state, and every write
     of the turn is a step record, so a fresh agent over the same store
     resumes it and a write whose start was recorded is never run again
     (`StepRunning` while its owner's lease is live,

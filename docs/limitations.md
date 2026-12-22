@@ -7,7 +7,8 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 
 ## Scope
 
-- There is no retrieval (RAG) and no multi-agent coordination.
+- There is no retrieval (RAG) and no multi-agent coordination beyond a
+  model calling one [child agent](guide/delegation.md) at a time.
 - In `invoke` and `stream`, tool approval is a synchronous decision
   inside the run: they cannot pause for a human, and refuse a step
   that calls a tool declared with `requireApproval` (KAIT-E135). The
@@ -181,9 +182,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   the experimental `kaitTurns` routes a decider whose `tenantOf`
   tenant differs from the turn's gets 404 before the approver rule is
   asked, and nothing opens it (`TurnApproverRoutesTest`). Not yet: a
-  manifest flag for tools that need a person, a nested agent pausing
-  the turn that called it, and resuming a turn whose call failed to
-  completion. An approval
+  manifest flag for tools that need a person, and an agent your own tool
+  calls with `invoke` pausing the turn that called it (a child agent
+  does, below). An approval
   authorises one start of its one call (the attempts of that start
   follow the tool's retry policy): there is no "always allow" decision,
   and the approver can change the arguments only of a tool declared
@@ -326,9 +327,18 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `KaitRun.callModel` skips every `wrapModelCall` middleware, so the
   guardrails, listeners and `budgetMiddleware`'s pre-call check never
   see it (`CallModelBypassTest`).
-- There are no runtime-owned child runs and no ownership policy for
-  them; only child work the caller starts and owns is cancelled with
-  its parent (`ChildRunCancellationTest`).
+- A [child agent](guide/delegation.md) (experimental) is called alone in
+  its model step, at most 8 deep, and only in a turn: no parallel
+  children, no child that outlives its parent's turn, and no hand-over
+  of the conversation. Its answer stays in its run until that run is
+  removed. That every run above still holds its lease is checked before
+  a child's write starts, not in one step with it: when the parent loses
+  its lease in between, that one write can still land, recorded once in
+  the child's run (`ChildAgentTest`, `JdbcChildAgentTest`). A parent's
+  `modelCallLimitMiddleware` and `toolCallLimitMiddleware` do not count
+  the child's calls.
+- Child work your own code starts is cancelled with its parent
+  (`ChildRunCancellationTest`); there are no detached child runs.
 - A child run scope (experimental) keys tool calls by the root scope's operation ids
   (`runId:step:index`, `runId:<step id>@<version>:step:index` inside
   `durableStep`), not by its own run id, so two child scopes

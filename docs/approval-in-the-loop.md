@@ -139,13 +139,17 @@ not asked about again.
 
 If an approval is pending, `start` returns `Turn.AwaitingApproval`
 with the run id and every pending approval of the step, in call order:
-its id, tool call id, tool name, arguments, binding and expiry.
+its id, tool call id, tool name, arguments, binding and expiry. An
+approval a [child agent](guide/delegation.md#when-the-child-needs-a-person)
+waits for is shown and decided through the root run in the same way,
+under an id of the root run that stands for it.
 
 `streamTurn(message, context, runId, conversationId, owner)` is the
 streaming form: the run's events as `TurnEvent.Progress`, then the
 `Turn`, the last item, instead of `AgentEvent.Completed`. As in
 `stream`, a write's handler starts only after the collector took its
-`ToolStarted`.
+`ToolStarted`. Events of a [child agent](guide/delegation.md#streaming)
+carry the child's run id; the `Turn` is the root run's.
 
 `invoke` and `stream` never pause: a step that calls a tool needing a
 person fails with KAIT-E135, whose message names `start`, before any
@@ -325,6 +329,11 @@ come back to, as other runtimes time out a task nobody completes, call
   application's scheduler, as often as it needs, from one process or
   several; each turn is finished once. Choose `grace` as how long a
   person may still come back to an expired turn and resume it.
+- A turn that waits for a [child agent's](guide/delegation.md)
+  approval is finished with every run below it, under the same rule
+  over all their approvals, the root run first; the ids returned are
+  the root's. A run left waiting below a finished root is finished by
+  the next call.
 - It never finishes a run that is not a turn, such as one
   `callAfterApproval` waits in, a turn being resumed, or one with a
   started call whose outcome is unknown: reconcile that one first
@@ -410,10 +419,11 @@ requester and an approver.
 The turn's run is kept in the agent's execution store under the run
 id: `start` creates it (a run id used before fails with
 `ExecutionConflictException`), and the run's opaque state holds the
-turn's checkpoint, format 2, with the turn's owner:
+turn's checkpoint, format 3, with the turn's owner:
 
-- before the first step that calls tools, the message and conversation
-  id;
+- until the first model request, the message and conversation id;
+- before each provider attempt, the request's messages as they are
+  sent, system messages included, with that attempt already counted;
 - from the moment a step's tool calls are known, the history up to
   that step (including a rejected answer and its `reask` feedback, which
   stay out of saved history), the step's calls, the results of the
@@ -425,7 +435,36 @@ turn's checkpoint, format 2, with the turn's owner:
   usage, provider attempts and those two limits apply to the whole
   turn, not to each call of `start` and `resume`. Other counters a
   middleware keeps with `KaitRun.counter(name)` start from zero on a
-  resume.
+  resume;
+- while a step's call works through a [child
+  agent](guide/delegation.md), the link to the child's run: its run id,
+  the tool and call, how the approvals it waits for are named in this
+  run, and what of its usage is already charged here;
+- for a turn with a conversation, once its answer was accepted, the
+  answer, and whether the conversation was saved.
+
+A turn that stopped goes on from the last of these. After a failed
+model request a resume sends the same messages again without another
+`beforeAgent` or `beforeModel`. Tools are not kept with the request:
+they are the resuming agent's own. State in format 2, which earlier
+builds wrote, is still read, and its next save is in format 3; a build
+that knows only format 2 refuses format 3 with KAIT-E138.
+
+A turn with a conversation that stopped while it saved it does not ask
+the model again. If the conversation is still at the version the turn
+loaded, the answer is saved, once; if it moved, the save may have
+landed before the stop, so the resume fails with KAIT-E124 and saves
+nothing. A checkpointer without compare-and-set cannot tell the two
+apart, so there the resume fails with KAIT-E106 and saves nothing. A
+turn that stopped while its `afterAgent` hooks ran, with its
+conversation saved, also gives KAIT-E106 with the answer in
+`exception.result`: the hooks do not run twice. KAIT-E106 ends the
+turn.
+
+A turn without a conversation, the run of a child agent included, has no
+such step: its answer is recorded only when the run is finished. If it
+stops before that, a resume asks the model for the last answer again and
+runs its `afterAgent` hooks again.
 
 Each call's approval is an approval record of the run, and each write
 of the turn is a step record, `tool-call:<step>:<index>` version 0,
@@ -440,15 +479,25 @@ only when the turn completes, as `invoke` saves it.
 While a turn is paused, its run's state holds the turn's history (the
 user's message included), the step's calls with their arguments, the
 results the step already has and the owner, as plain JSON in the
-execution store. The step records hold each write's result text, or
+execution store. Between model requests, and after a failure that keeps
+the turn, the state holds the messages of the last request in the same
+way. The step records hold each write's result text, or
 its failure or denial text, which carries the rejection's message; the approval records hold each binding, with the
 arguments as a hash, and who decided. Kait encrypts none of it.
 
 When the turn completes or fails for good, its run is marked
 `Finished` and its state is replaced by `kaitTurn`, `phase` and the
-owner only, after `afterAgent` returned. Failing for good is any
-failure but a cancellation or timeout, a provider failure that can
-pass (a rate limit, KAIT-E302, or KAIT-E301 with no status or a 5xx),
+owner only, after `afterAgent` returned. The run of a [child
+agent](guide/delegation.md) also keeps the answer it returned, as plain
+text, with its usage and attempts, because the parent's resume reads it
+there. That text stays, also after the root run finished, until the
+application removes the child's run, so treat it as sensitive as the
+conversation.
+
+Failing for good is any failure but a cancellation or timeout, a
+provider failure that can pass (a rate limit, KAIT-E302, or KAIT-E301
+with no status or a 5xx), credentials the provider refused (KAIT-E301
+with 401 or 403, never retried by itself: fix them, then resume),
 `ExecutionConflictException` (KAIT-E126), an unknown write outcome
 (KAIT-E123) or a conversation that moved on (KAIT-E124): after those
 the run keeps its state, for a resume, a reconciler or the
@@ -474,7 +523,10 @@ transaction: `DELETE FROM kait_approvals WHERE run_id = ?`, then the
 same for `kait_steps` and `kait_runs` (`kait_` is the default table
 prefix). The run's lease row and its [run record](stores.md#run-records)
 stay; the record holds none of the turn's text, but its alias table
-holds the run id and the approval ids.
+holds the run id and the approval ids. A child agent's run has rows of
+its own: its run id starts with `kait:child:`, and `child.parentId` in
+its state is the run above it. Delete those with the root's, or its
+answer text stays.
 
 Content parts of your own `ContentPart` types do not survive a pause:
 the history is stored as JSON, and a resumed turn reads such a part
@@ -547,13 +599,11 @@ finished in the execution store after `afterAgent` returned, as
   included; the `kaitTurns` decision routes answer 400 for any other
   and record nothing.
 - Not yet: a flag in the agent manifest for the tools that need
-  a person; a nested agent (an agent called from a tool) pausing the
-  turn that called it, whose own `invoke` refuses such a tool with
-  KAIT-E135; and resuming a turn whose call was cancelled or refused
-  by the store to completion: its run keeps its state and its step
-  records keep a write from running twice, but `resume` is designed
-  and tested for a turn paused for a person, and after a rate limit
-  or a run timeout (`TurnRoutesRetryableTest`).
+  a person; and an agent your own tool calls with `invoke` pausing the
+  turn that called it: its `invoke` refuses a tool that needs a person
+  with KAIT-E135. A [child agent](guide/delegation.md) does pause it.
+- `resume` alone does not complete a turn that stopped while a write
+  ran: the write is never run again, so reconcile it first.
 - There is no structured-output form of `start`.
 - Kait runs no background work: expired turns stay until the
   application calls `finishExpiredTurns`.

@@ -444,6 +444,7 @@ tool call, the same for its attempts and retries:
 | `tool.proposed` | `op`, `call`, `traversal`, `write` | the model's tool call reaches the agent |
 | `tool.moved` | `op`, `call`, `traversal`, `from`, `event`, `to`; `outcome` when it ended | the call moves through its states, as in [tool operation states](tool-operation-states.md); `HandlerCalled` is recorded before the handler runs |
 | `tool.replayed`, `tool.substituted` | `op`, `call`, `outcome` | a recorded result is returned without the handler, or middleware answered without it |
+| `child.linked`, `child.returned` | `op`, `childRecordId` | a call was given a [child agent's](guide/delegation.md) run, before that run starts; the child's answer became the call's result |
 | `error.raised` | `code`, `op` | a durable step's block threw |
 | `run.returned`, `run.failed`, `run.cancelled` | `version`; `code` when failed or cancelled | the turn or scope returned, failed or was cancelled |
 
@@ -454,7 +455,11 @@ written the call ends with KAIT-E123, since the write may have
 landed. Not recorded: model calls a `runScope` makes before its run
 exists, the step and index of a tool call, and anything an agent
 called inside a tool does, which goes to that agent's own record when
-its run keeps one.
+its run keeps one. A child agent's run has its own record, whose
+`recordId` is the `childRecordId` of the events above; neither record
+holds the other's run id or the child's text. While the child waits for
+a person the root's summary says `paused` and `resume`, and the child's
+says `decide`: decide through the root run all the same.
 
 A record holds no model text, prompt, tool name, argument, result,
 user, principal, exception message or lease nonce, and no run,

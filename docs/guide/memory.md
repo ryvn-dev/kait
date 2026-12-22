@@ -41,6 +41,10 @@ parallel. Waiting for a busy thread counts toward the invoke
 Kait throws `CheckpointException` with the finished answer attached
 as `exception.result` instead of silently losing it.
 
+A turn (`start`, `resume`) that stopped while it saved its history keeps
+its answer, and `resume` saves it if the conversation has not moved. See
+[what is stored](../approval-in-the-loop.md#what-is-stored).
+
 Per-thread serialization is per agent instance: two agent instances
 serving one thread race on the same history. The stale save fails
 with `ConversationVersionConflictException` (KAIT-E124) instead of
