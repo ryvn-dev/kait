@@ -50,6 +50,7 @@ on and what it leaves out.
 - [The lease is the handler's deadline](guarantees.md#the-lease-is-the-handlers-deadline)
 - [A recorded result is replayed only under its own binding](guarantees.md#a-recorded-result-is-replayed-only-under-its-own-binding)
 - [A paused turn resumes only with the same owner, tool shape and call binding](guarantees.md#a-paused-turn-resumes-only-with-the-same-owner-tool-shape-and-call-binding)
+- [A resumed turn finds its child run and never repeats the child's write](guarantees.md#a-resumed-turn-finds-its-child-run-and-never-repeats-the-childs-write)
 - [The JSON and SSE routes never say retryable after a write ran](guarantees.md#the-json-and-sse-routes-never-say-retryable-after-a-write-ran)
 - [The turn routes never say retryable after a write ran](guarantees.md#the-turn-routes-never-say-retryable-after-a-write-ran)
 - [A timeout is reported by the bound that owns it](guarantees.md#a-timeout-is-reported-by-the-bound-that-owns-it)

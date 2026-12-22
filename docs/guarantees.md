@@ -597,7 +597,8 @@ PostgreSQL `JdbcChildAgentTest`. The design has a TLA+ model
 ([ChildRun.tla](../verification/tla/ChildRun.tla)) checked within
 stated bounds; the model is not tied to this code.
 
-**Evidence level.** Tested.
+**Evidence level.** Tested; rests on: store compare-and-set, store
+clock.
 
 **Outside the guarantee.** The check of the runs above is not one step
 with the child's write: a parent that loses its lease right after it can

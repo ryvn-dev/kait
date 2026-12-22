@@ -257,5 +257,7 @@ Tests whose class name starts with `Postgres` run only when
 
 ## Not yet covered here
 
-- **Child agents:** not covered by this page yet.
+- **Child agents:** the guarantee is listed in
+  [threat-model.md](threat-model.md#what-the-runtime-guarantees); this
+  page has no section on them yet.
 - **Pinned MCP tools:** not covered by this page yet.
