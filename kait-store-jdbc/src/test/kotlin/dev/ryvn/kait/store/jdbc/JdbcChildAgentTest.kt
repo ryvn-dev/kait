@@ -48,6 +48,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
@@ -55,6 +56,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
@@ -338,6 +340,25 @@ abstract class JdbcChildAgentTest {
         assertEquals(4, turn.result.providerAttempts)
         assertEquals(2, childRequests.get())
         assertEquals(listOf("lamp"), reserved)
+    }
+
+    @Test
+    fun `a finished child's run is deleted only once the run above it finished`(): Unit = runBlocking {
+        val failing = RootSavesFail(process(), "r1")
+        onChildModel = { if (reserved.isNotEmpty()) failing.down = true }
+        assertFailsWith<IllegalStateException> {
+            parent(failing).start("Reserve", context = "alice", runId = "r1", owner = owner)
+        }
+        assertEquals(RunStatus.Finished, process().loadRun(child)!!.run.status)
+        val later = Instant.now().plusSeconds(3_600)
+
+        assertEquals(0, process().deleteFinishedRuns(later, 10))
+
+        assertIs<Turn.Completed>(parent(process()).resume("r1", "alice", owner))
+        assertEquals(listOf("lamp"), reserved)
+        assertEquals(2, process().deleteFinishedRuns(later, 10))
+        assertNull(process().loadRun(child))
+        assertNull(process().loadRun("r1"))
     }
 
     @Test

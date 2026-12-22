@@ -324,7 +324,9 @@ and have callers load again.
   `createSchema()` refuses tables of another shape instead of changing
   them; `migrateSchema()` moves only the schema version before this
   one.
-- Pools, retention, deletion. Bring your own `DataSource`; delete or
+- Pools and retention. Bring your own `DataSource`, and delete finished
+  runs from a job of your own
+  ([Deleting finished runs](#deleting-finished-runs)); delete or
   expire conversation rows with SQL. Delete from the conversation
   table only: the high-water row keeps the conversation's last version
   so that a conversation created again continues from it, and deleting
@@ -1089,6 +1091,47 @@ INSERT INTO kait_run_record_heads (run_id, record_id, next_seq, coverage, sealed
 UPDATE kait_schema SET version = 6 WHERE name = 'execution' AND version = 5;
 ```
 
+### Deleting finished runs
+
+`JdbcExecutionStore` keeps every run until you delete it. `deleteFinishedRuns`
+removes the finished runs last changed before an instant, the oldest
+change first and at most `limit` in one transaction, each with its
+steps, approvals, lease row and [run record](#run-records), and returns
+how many went. Run it from a job of your own and call it again while it
+returns `limit`:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/jdbc/DeleteFinishedRuns.kt#delete-finished-runs -->
+```kotlin
+val before = Instant.now().minus(Duration.ofDays(30)) // longer than a client may retry a run id
+do {
+    val deleted = store.deleteFinishedRuns(before, limit = 500)
+} while (deleted == 500)
+```
+
+- A run that is `Running` or `Waiting` is never touched, whatever its
+  age. Finish an abandoned one first: a turn whose approvals expired
+  with `finishExpiredTurns`, any other run with
+  [`finishRun`](durable-steps.md#finishing-a-run).
+- A deleted run id is a new run to the next `start` or `runScope`: its
+  steps run again, and its versions start from 1. The step records are
+  what keeps work from running twice, so choose an instant further back
+  than the last retry or resume with a run's id can come, and never
+  delete a run a process still holds.
+- A finished run stays while its run lease is held. The run of a [child
+  agent](guide/delegation.md) stays until the run above it is finished,
+  because a resume of that run still reads the child's answer; a later
+  call deletes both.
+- The age is `updated_at`, the database's time of the run's last change,
+  also in a store given a `clock`. On SQLite it is in whole seconds, and
+  a run changed in the second of the instant stays.
+- Each call reads the finished runs by age. Kait creates no index for
+  it; with many runs add one:
+  `CREATE INDEX kait_runs_finished ON kait_runs (updated_at, run_id) WHERE status = 'finished'`.
+
+`InMemoryExecutionStore` has no such function: it evicts finished runs
+itself. Tested on SQLite and PostgreSQL in `SqliteFinishedRunsTest` and
+`PostgresFinishedRunsTest`.
+
 ### Run leases
 
 Experimental. `JdbcExecutionStore` and `InMemoryExecutionStore`
@@ -1159,9 +1202,10 @@ and the events below its `next_seq` in one repeatable read on
 PostgreSQL, so a reader sees a committed prefix and never an event of
 a change still running.
 
-The rows stay as long as the run's rows do; nothing deletes them. A
-run created again under the id of a run deleted with SQL replaces the
-old record. A record holds at most 100,000 events: a change that would
+The rows stay as long as the run's rows do, and
+[`deleteFinishedRuns`](#deleting-finished-runs) deletes them with the
+run. A run created again under the id of a run deleted with SQL replaces
+the old record. A record holds at most 100,000 events: a change that would
 record one more is refused with `IllegalStateException`, and the run
 should be finished and continued under a new run id. The in-memory
 store keeps a record with its run, under the same lock, and drops it

@@ -527,26 +527,24 @@ already ran answers from its record and does not run again. The approval and ste
 always stay, as the run's record of what was decided and done.
 
 A turn that is never resumed stays as it is until the application
-deletes it; `ExecutionStore` has no delete. To drop an abandoned turn's
-history and arguments, finish it: `finishRun` keeps only the turn's
-owner in its state, and a later `resume` gets `RunFinished`. A turn with
-a write whose outcome is unknown is refused, so that you reconcile it
-first:
+finishes it. To drop an abandoned turn's history and arguments, finish
+it: `finishRun` keeps only the turn's owner in its state, and a later
+`resume` gets `RunFinished`. A turn with a write whose outcome is
+unknown is refused, so that you reconcile it first:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/AbandonTurn.kt#abandon-turn -->
 ```kotlin
 store.finishRun(runId)
 ```
 
-With a `JdbcExecutionStore`, delete the run's rows instead, in one
-transaction: `DELETE FROM kait_approvals WHERE run_id = ?`, then the
-same for `kait_steps` and `kait_runs` (`kait_` is the default table
-prefix). The run's lease row and its [run record](stores.md#run-records)
-stay; the record holds none of the turn's text, but its alias table
-holds the run id and the approval ids. A child agent's run has rows of
-its own: its run id starts with `kait:child:`, and `child.parentId` in
-its state is the run above it. Delete those with the root's, or its
-answer text stays.
+The step results, the approvals and the run record stay with the
+finished run. With a `JdbcExecutionStore`, a job of yours deletes them
+with [`deleteFinishedRuns`](stores.md#deleting-finished-runs) once the
+run is old enough. A child agent's run is a run of its own, whose id
+starts with `kait:child:` and whose state names the run above it as
+`child.parentId`: a finished one goes the same way once the run above it
+is finished, and one still waiting has to be finished first, or its
+history stays.
 
 Content parts of your own `ContentPart` types do not survive a pause:
 the history is stored as JSON, and a resumed turn reads such a part

@@ -33,6 +33,7 @@ public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/R
 	public final fun createSchema (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun deleteFinishedRuns (Ljava/time/Instant;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun failStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDialect ()Ldev/ryvn/kait/store/jdbc/JdbcDialect;
 	public final fun getSchema ()Ljava/util/List;

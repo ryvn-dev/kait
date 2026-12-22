@@ -101,6 +101,12 @@ behaviour.
   that was done without its result. `JdbcExecutionStore` throws it for
   SQLState class 08, 57P01 to 57P05 and `SQLTransientConnectionException`.
   A turn it ends keeps its state for a resume.
+- `JdbcExecutionStore.deleteFinishedRuns(before, limit)`, experimental:
+  deletes finished runs last changed before an instant, oldest first and
+  at most `limit` in one transaction, with their steps, approvals, lease
+  rows and run records, and returns how many went. A run that is not
+  finished is never touched; a finished run stays while its lease is held
+  or while the run above a child agent's run is not finished.
 - `reconcileCompleted(runId, step, result)` and `reconcileFailed(runId,
   step, reason)`, experimental extensions of `ExecutionStore` in
   kait-core: record what the other system says a started step did, in the

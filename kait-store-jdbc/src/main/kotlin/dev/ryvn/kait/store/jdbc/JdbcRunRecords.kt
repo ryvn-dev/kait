@@ -94,10 +94,13 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
 
     /** Opens the record of a run this transaction created, replacing one left by a run of the same id deleted with SQL. */
     fun open(connection: Connection, runId: String, created: RunEventInput, atMs: Long) {
-        if (connection.rows(headExistsSql, runId) { 1 }.isNotEmpty()) dropRecordSql.forEach { connection.change(it, runId) }
+        if (connection.rows(headExistsSql, runId) { 1 }.isNotEmpty()) drop(connection, runId)
         connection.change(insertHeadSql, runId, UUID.randomUUID().toString())
         record(connection, runId, listOf(created), atMs)
     }
+
+    /** Deletes the record of [runId], its events and its aliases. */
+    fun drop(connection: Connection, runId: String) = dropRecordSql.forEach { connection.change(it, runId) }
 
     /** Locks the head of [runId], last of the rows this transaction locks; null when the run has none. */
     fun lock(connection: Connection, runId: String): Head? {

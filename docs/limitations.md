@@ -405,14 +405,18 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 conversation history (`JdbcConversationStore`) and execution state:
 runs, durable steps and approvals (`JdbcExecutionStore`). It does not
 manage your domain state, run schema migrations (`createSchema()`
-refuses tables of another shape instead), manage connection pools,
-retention or deletion ([stores.md](stores.md)).
+refuses tables of another shape instead), manage connection pools or
+delete anything by itself ([stores.md](stores.md)).
 
-- Deleting a run's rows with SQL leaves its lease row and its run
-  record. The record's private alias table holds the run id, step ids
-  and approval ids, so delete the run's rows in the three
+- Finished runs stay until a job of yours calls `deleteFinishedRuns`
+  ([stores](stores.md#deleting-finished-runs)), which deletes every row
+  of a run, and it never touches a run that is not finished. Deleting a
+  run's rows with SQL instead leaves its lease row and its run record.
+  The record's private alias table holds the run id, step ids and
+  approval ids, so delete the run's rows in the three
   `<prefix>run_record_*` tables too when an id says something about a
-  person.
+  person. Conversations have no such function: delete their rows with
+  SQL.
 - `JdbcExecutionStore` numbers a run created again under a deleted
   run's id from 1 again, so a writer still holding a version of the
   deleted run can match the new one; delete runs only when no process

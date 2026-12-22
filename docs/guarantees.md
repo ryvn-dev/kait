@@ -834,9 +834,10 @@ Kait relies on these and does not check them.
   one lowered together with its conversation is not noticed.
 - **The JDBC execution store reuses run versions after a SQL delete.**
   `JdbcExecutionStore` numbers a run from 1 again when its rows were
-  deleted with SQL and the run is saved again. A scope that already
-  read the run gets `RunNotFound` instead of creating it again, but a
-  writer that never reads it again can match a version of the new run
+  deleted, with SQL or by `deleteFinishedRuns`, and the run is saved
+  again. A scope that already read the run gets `RunNotFound` instead of
+  creating it again, but a writer that never reads it again can match a
+  version of the new run
   (`JdbcExecutionStoreContract` pins this as current behaviour); not
   reusing them would need a schema change. Delete runs only when no
   process holds them.

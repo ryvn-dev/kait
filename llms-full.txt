@@ -801,7 +801,11 @@ shows it, so reconcile it. A run scope never finishes its run: call
 store.finishRun(runId) (kait-core) once no scope of it follows, inside
 withRunLease for a leased run; a finished run is left as it is, and a
 run with a started step is refused with KAIT-E126 unless
-evenWithStartedSteps = true. StepKey(id, version) is the identity: bump
+evenWithStartedSteps = true. JdbcExecutionStore.deleteFinishedRuns(
+before, limit) deletes finished runs last changed before an instant
+with all their rows, at most limit per call, and returns how many went;
+a deleted run id is a new run to the next start or runScope.
+StepKey(id, version) is the identity: bump
 the version when the step means something new, knowing a bumped
 version has no record and runs again. It does not make the external
 call idempotent, resume arbitrary Kotlin code, or finish the run.

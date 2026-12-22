@@ -68,6 +68,8 @@ import javax.sql.DataSource
  * the head in its own transaction, locking the head last, so the change and its events commit or roll back together.
  * The rows stay as long as the run's rows do; a record holds at most 100,000 events, and a change that would record
  * one more is refused with [IllegalStateException].
+ *
+ * Nothing is deleted by itself: call [deleteFinishedRuns] from a job of your own to remove old finished runs.
  */
 @ExperimentalKaitApi
 public class JdbcExecutionStore(
@@ -95,6 +97,9 @@ public class JdbcExecutionStore(
     }
 
     private class RunRow(val version: Long, val status: RunStatus, val payload: String)
+
+    /** A finished run old enough to delete: [changedAt] as its column holds it, and the state of a child run. */
+    private class FinishedRow(val runId: String, val changedAt: Any, val childPayload: String?)
 
     private class LeaseRow(
         val leased: Boolean,
@@ -332,6 +337,15 @@ public class JdbcExecutionStore(
     private val observeLeaseSql = "UPDATE $leases SET last_ms = ? WHERE run_id = ? AND last_ms < ?"
     private val releaseLeaseSql = "UPDATE $leases SET nonce = NULL WHERE run_id = ? AND nonce = ? AND epoch = ?"
     private val markCreatedSql = "UPDATE $leases SET created = 1 WHERE run_id = ?"
+    private fun finishedSql(after: String) =
+        "SELECT run_id, updated_at, CASE WHEN run_id LIKE '$CHILD_RUN_PREFIX%' THEN payload END FROM $runs " +
+            "WHERE status = '$RUN_FINISHED' AND updated_at < ?$after ORDER BY updated_at, run_id LIMIT ?"
+    private val finishedFirstSql = finishedSql("")
+    private val finishedAfterSql = finishedSql(" AND (updated_at, run_id) > (?, ?)")
+    private val deleteFinishedSql = "DELETE FROM $runs WHERE run_id = ? AND status = '$RUN_FINISHED' AND updated_at < ?"
+    private val deleteStepsSql = "DELETE FROM $steps WHERE run_id = ?"
+    private val deleteApprovalsSql = "DELETE FROM $approvals WHERE run_id = ?"
+    private val deleteLeaseSql = "DELETE FROM $leases WHERE run_id = ?"
     private val countRunsSql = "SELECT count(*) FROM $runs"
     private val countLeasesSql = "SELECT count(*) FROM $leases"
     private val selectRunForDecisionSql =
@@ -714,6 +728,88 @@ public class JdbcExecutionStore(
                 val now = timeOn(connection)
                 connection.query(sql, *parameters.toTypedArray()) { row -> approvalOf(row.getString(7), row).toRecord(now) }
             }
+        }
+    }
+
+    /**
+     * Deletes the runs that are `Finished` and last changed before [before], the oldest change first and at most
+     * [limit] of them, each with its steps, approvals, lease row and run record, in one transaction. Returns how many
+     * runs went: call it again while that is [limit]. A run that is not `Finished` is never touched, whatever its age;
+     * finish an abandoned one first, with `finishRun` or `finishExpiredTurns` of kait-core.
+     *
+     * The age is read from the time the database wrote with the last change, not from the `clock` this store was given;
+     * on SQLite that time is in whole seconds and a run changed in the second of [before] stays. Two kinds of finished
+     * runs stay for now: one whose run lease is still held, and the run of a child agent while the run above it is not
+     * finished, because that run still reads its answer.
+     *
+     * Deleting removes what keeps work from running twice: a deleted run id is a new run to the next `start` or
+     * `runScope`, numbered from version 1 again. Choose [before] further back than the last retry or resume of a run
+     * can come. A database failure throws the driver's [SQLException], and then nothing was deleted.
+     */
+    public suspend fun deleteFinishedRuns(before: Instant, limit: Int): Int {
+        require(limit > 0) { "limit must be positive; got $limit." }
+        val cutoff = changedBefore(before)
+        return withContext(dispatcher) {
+            transactions.run { connection ->
+                // On SQLite a write comes first, so the transaction never upgrades a read lock.
+                if (dialect == JdbcDialect.Sqlite) connection.update(lockLeaseSql, "")
+                deleteOldest(connection, cutoff, limit)
+            }
+        }
+    }
+
+    /** Deletes up to [limit] finished runs changed before [cutoff], reading on past the ones that have to stay. */
+    private fun deleteOldest(connection: Connection, cutoff: Any, limit: Int): Int {
+        var deleted = 0
+        var page = connection.query(finishedFirstSql, cutoff, limit, read = ::finishedOf)
+        while (true) {
+            for (run in page) {
+                if (deleted < limit && deleteFinished(connection, run, cutoff)) deleted++
+            }
+            if (deleted == limit || page.size < limit) return deleted
+            val last = page.last()
+            page = connection.query(finishedAfterSql, cutoff, last.changedAt, last.runId, limit, read = ::finishedOf)
+        }
+    }
+
+    /** Deletes every row of [run], locked in the order a change locks them; false when the run has to stay. */
+    private fun deleteFinished(connection: Connection, run: FinishedRow, cutoff: Any): Boolean {
+        val lease = readLease(connection, run.runId)
+        if (lease?.nonce != null && maxOf(lease.lastMs, leaseTime(connection)) < lease.untilMs) return false
+        if (awaitedByParent(connection, run)) return false
+        if (connection.update(deleteFinishedSql, run.runId, cutoff) != 1) return false
+        connection.update(deleteStepsSql, run.runId)
+        connection.update(deleteApprovalsSql, run.runId)
+        records.drop(connection, run.runId)
+        connection.update(deleteLeaseSql, run.runId)
+        return true
+    }
+
+    /** Whether [run] is a child agent's run whose parent is stored and not finished: a resume still reads it. */
+    private fun awaitedByParent(connection: Connection, run: FinishedRow): Boolean {
+        if (run.childPayload == null) return false
+        val state = decodeRunPayload(runs, run.runId, run.childPayload) as? JsonObject
+        val child = state?.get("child") as? JsonObject
+        val parentId = (child?.get("parentId") as? JsonPrimitive)?.content ?: return false
+        val parent = connection.query(selectStatusSql, parentId) { it.getString(1) }.singleOrNull()
+        return parent != null && parent != RUN_FINISHED
+    }
+
+    private fun finishedOf(row: ResultSet): FinishedRow = FinishedRow(
+        runId = row.getString(1),
+        changedAt = when (dialect) {
+            JdbcDialect.Sqlite -> row.getString(2)
+            JdbcDialect.PostgreSql -> row.getObject(2, OffsetDateTime::class.java)
+        },
+        childPayload = row.getString(3),
+    )
+
+    /** [before] as `updated_at` holds it, within the years both databases can compare. */
+    private fun changedBefore(before: Instant): Any {
+        val at = before.coerceIn(earliestChange, latestChange)
+        return when (dialect) {
+            JdbcDialect.Sqlite -> sqliteSecond.format(at)
+            JdbcDialect.PostgreSql -> at.atOffset(ZoneOffset.UTC)
         }
     }
 
@@ -1121,6 +1217,9 @@ private const val SCHEMA_COMPONENT = "execution"
 
 private const val UNFINISHED = "status IN ('running', 'waiting')"
 
+/** How the runtime starts the run id of a child agent's run. */
+private const val CHILD_RUN_PREFIX = "kait:child:"
+
 /** Versions [JdbcExecutionStore.migrateSchema] moves to the current one. */
 private val migrations: Map<Int, String> = mapOf(3 to "migrateSchema()", 4 to "migrateSchema()", 5 to "migrateSchema()")
 
@@ -1150,6 +1249,14 @@ private fun newReference(): String {
 
 private val sqliteTimestamp: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneOffset.UTC)
+
+/** What SQLite's `CURRENT_TIMESTAMP` writes, in whole seconds. */
+private val sqliteSecond: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
+
+private val earliestChange: Instant = Instant.parse("0001-01-01T00:00:00Z")
+
+private val latestChange: Instant = Instant.parse("9999-12-31T23:59:59Z")
 
 private val sqliteTimestampReader: DateTimeFormatter = DateTimeFormatterBuilder()
     .appendPattern("yyyy-MM-dd HH:mm:ss")
