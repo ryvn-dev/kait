@@ -10,8 +10,6 @@ import kotlinx.serialization.serializer
 import java.time.Clock
 import java.time.Instant
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -62,8 +60,8 @@ public class AgentBuilder<C> internal constructor() {
      * so only the run timeout bounds it. Approval, waiting for a slot and the waits between retries do not count. One
      * that runs over fails with ToolTimeoutException (KAIT-E113) and what it returns later is dropped: a read retries
      * under its tool's `ToolRetryPolicy.Transient`, a write retries with the same idempotency key only under it, and
-     * any other write ends as UnknownToolOutcomeException (KAIT-E123). Must be at least 1 millisecond and at most
-     * 24 hours (else KAIT-E216).
+     * any other write ends as UnknownToolOutcomeException (KAIT-E123). A tool declared with its own `timeout` uses
+     * that instead. Must be at least 1 millisecond and at most 24 hours (else KAIT-E216).
      */
     @ExperimentalKaitApi
     public var toolCallTimeout: Duration? = null
@@ -182,7 +180,7 @@ public class AgentBuilder<C> internal constructor() {
         requirePositiveOrNull("timeout", timeout)
         requirePositiveOrNull("modelCallTimeout", modelCallTimeout)
         toolCallTimeout?.let { limit ->
-            if (limit < 1.milliseconds || limit > 24.hours) {
+            if (outOfToolTimeoutRange(limit)) {
                 invalidSetting(
                     "toolCallTimeout must be from 1 millisecond to 24 hours, or null to leave tool handlers to the run " +
                         "timeout, but was $limit.",

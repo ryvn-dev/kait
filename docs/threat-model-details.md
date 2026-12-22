@@ -63,7 +63,8 @@ and passes every restriction again. A write with a retry policy needs a
 key function, and all attempts send the same key.
 
 The experimental `toolCallTimeout`, off by default, bounds each run of a
-handler, each retry with its own bound. Kait cancels a handler that runs
+handler, each retry with its own bound; a tool declared with its own
+`timeout` uses that instead. Kait cancels a handler that runs
 over and drops whatever it returns later. What it cannot do is take back
 the effect:
 

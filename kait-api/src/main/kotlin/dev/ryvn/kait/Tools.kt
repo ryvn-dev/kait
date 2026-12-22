@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
 import java.time.Instant
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Whether a failed tool call may be retried. */
@@ -147,6 +148,7 @@ public class Tool internal constructor(
     public val retry: ToolRetryPolicy = ToolRetryPolicy.Never,
     /** True when write calls may run in parallel with other parallel writes; default false. */
     public val parallel: Boolean = false,
+    private val declaredTimeout: Any? = null,
     internal val guard: (suspend (JsonObject, Any?) -> KaitException?)? = null,
     internal val idempotencyKeyOf: ((JsonObject, Any?) -> String)? = null,
     internal val approvalInputs: ((JsonObject, Any?) -> ApprovalInputs)? = null,
@@ -160,6 +162,10 @@ public class Tool internal constructor(
     /** Experimental: the person's approval every call of this tool needs before it runs, or null for a tool that needs none. */
     @ExperimentalKaitApi
     public val approval: ToolApproval<*, *>? get() = declaredApproval as ToolApproval<*, *>?
+
+    /** Experimental: the bound on each run of this tool's handler, or null to use the agent's `toolCallTimeout`. */
+    @ExperimentalKaitApi
+    public val timeout: Duration? get() = declaredTimeout as Duration?
 
     /**
      * Experimental: the tool's own allow check and declared idempotency key, as the loop gate runs them; only
@@ -382,8 +388,8 @@ public sealed interface ToolAdmission {
  * agent's restrictTools rules, middleware, budget or timeout. A write
  * declared with [WriteRepeat.NewWrite] gets a new random key on every call, so a
  * retried external write is not deduplicated; give it a key function instead.
- * It does not expose the tool's retry policy or [ToolSpec]: [call] runs the
- * handler once and never retries, and the adapter publishes [name],
+ * It does not expose the tool's retry policy, timeout or [ToolSpec]: [call] runs the
+ * handler once, unbounded, and never retries, and the adapter publishes [name],
  * [description] and [parameters] in its own format.
  */
 @ExperimentalKaitApi
@@ -523,7 +529,9 @@ public class ToolsBuilder<C> public constructor() {
      * Gives the model a tool that reads: when the model calls [name], Kait decodes the arguments into [Input], whose
      * schema the model sees with [description], and sends the handler's text back. The handler receives the input and
      * the run context. [allow] (default none) gates each call like a write's, and [retry] sets the retry policy
-     * (default [ToolRetryPolicy.Never]).
+     * (default [ToolRetryPolicy.Never]). [timeout] bounds each run of this tool's handler in place of the agent's
+     * `toolCallTimeout`, which null leaves in force: 1 millisecond to 24 hours (else KAIT-E216), and a run that goes
+     * over fails with [ToolTimeoutException] (KAIT-E113).
      *
      * If the handler throws, the model reads that the call failed and may call again: a [ToolException]'s own
      * message, or else a fixed text with the tool's name and KAIT-E104 (`toolErrorText` changes it); one WARN line is
@@ -540,9 +548,10 @@ public class ToolsBuilder<C> public constructor() {
         description: String,
         noinline allow: (suspend (Input, C) -> ToolDecision)? = null,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        timeout: Duration? = null,
         noinline handler: suspend (Input, C) -> String,
     ) {
-        registerReadTool(name, description, serializer<Input>(), allow, retry, handler)
+        registerReadTool(name, description, serializer<Input>(), allow, retry, timeout, handler)
     }
 
     /**
@@ -555,20 +564,24 @@ public class ToolsBuilder<C> public constructor() {
         description: String,
         noinline handler: suspend (Input) -> String,
     ) {
-        registerReadTool(name, description, serializer<Input>(), null, ToolRetryPolicy.Never) {
+        registerReadTool(name, description, serializer<Input>(), null, ToolRetryPolicy.Never, null) {
             input, _ -> handler(input)
         }
     }
 
-    /** Registers a read-only tool with schema derived from [Input] and a [retry] policy; the handler receives only the input. */
+    /**
+     * Registers a read-only tool with schema derived from [Input], a [retry] policy and a [timeout] for each run of its
+     * handler; the handler receives only the input.
+     */
     @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> readTool(
         name: String,
         description: String,
-        retry: ToolRetryPolicy,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        timeout: Duration? = null,
         noinline handler: suspend (Input) -> String,
     ) {
-        registerReadTool(name, description, serializer<Input>(), null, retry) {
+        registerReadTool(name, description, serializer<Input>(), null, retry, timeout) {
             input, _ -> handler(input)
         }
     }
@@ -586,10 +599,11 @@ public class ToolsBuilder<C> public constructor() {
         description: String,
         noinline allow: (suspend (Input, C) -> ToolDecision)? = null,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        timeout: Duration? = null,
         noinline handler: suspend (Input, C) -> Output,
     ) {
         val output = serializer<Output>()
-        registerReadTool(name, description, serializer<Input>(), allow, retry) { input, context ->
+        registerReadTool(name, description, serializer<Input>(), allow, retry, timeout) { input, context ->
             encodeToolOutput(output, handler(input, context))
         }
     }
@@ -604,23 +618,27 @@ public class ToolsBuilder<C> public constructor() {
         noinline handler: suspend (Input) -> Output,
     ) {
         val output = serializer<Output>()
-        registerReadTool(name, description, serializer<Input>(), null, ToolRetryPolicy.Never) { input, _ ->
+        registerReadTool(name, description, serializer<Input>(), null, ToolRetryPolicy.Never, null) { input, _ ->
             encodeToolOutput(output, handler(input))
         }
     }
 
-    /** Experimental: [readTool] with a [retry] policy whose handler takes only the input and returns a value Kait encodes. */
+    /**
+     * Experimental: [readTool] with a [retry] policy and a [timeout] whose handler takes only the input and returns a
+     * value Kait encodes.
+     */
     @ExperimentalKaitApi
     @JvmName("readToolValue")
     @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input, reified Output> readTool(
         name: String,
         description: String,
-        retry: ToolRetryPolicy,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        timeout: Duration? = null,
         noinline handler: suspend (Input) -> Output,
     ) {
         val output = serializer<Output>()
-        registerReadTool(name, description, serializer<Input>(), null, retry) { input, _ ->
+        registerReadTool(name, description, serializer<Input>(), null, retry, timeout) { input, _ ->
             encodeToolOutput(output, handler(input))
         }
     }
@@ -635,7 +653,18 @@ public class ToolsBuilder<C> public constructor() {
         description: String,
         handler: suspend () -> String,
     ) {
-        registerReadTool(name, description, NoToolArguments.serializer(), null, ToolRetryPolicy.Never) { _, _ -> handler() }
+        registerReadTool(name, description, NoToolArguments.serializer(), null, ToolRetryPolicy.Never, null) { _, _ -> handler() }
+    }
+
+    /** Experimental: the [readTool] that takes no arguments, with a [timeout] for each run of its handler. */
+    @ExperimentalKaitApi
+    public fun readTool(
+        name: String,
+        description: String,
+        timeout: Duration?,
+        handler: suspend () -> String,
+    ) {
+        registerReadTool(name, description, NoToolArguments.serializer(), null, ToolRetryPolicy.Never, timeout) { _, _ -> handler() }
     }
 
     /**
@@ -647,6 +676,9 @@ public class ToolsBuilder<C> public constructor() {
      * to pass on to the system it writes to: the derived key, the same on every [ToolRetryPolicy.Transient] attempt.
      * There is no handler shape without the key; write `{ input, context, _ -> }` only where the other system
      * cannot take one. Defaults: [retry] [ToolRetryPolicy.Never], and [parallel] false, so each write runs alone.
+     * [timeout] bounds each run of this tool's handler in place of the agent's `toolCallTimeout`, which null leaves in
+     * force: 1 millisecond to 24 hours (else KAIT-E216). A run that goes over may have landed, so it is repeated only
+     * under [ToolRetryPolicy.Transient], with the same key, and otherwise ends unknown (KAIT-E123).
      *
      * [allow] may suspend, for example to ask a person, within the run's timeout. The tool's own check runs first, then
      * each `restrictTools` rule, all before any `wrapToolCall` middleware. The model reads a denial as
@@ -666,10 +698,11 @@ public class ToolsBuilder<C> public constructor() {
         noinline idempotencyKey: (Input, C) -> String,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
+        timeout: Duration? = null,
         noinline handler: suspend (Input, C, String) -> String,
     ) {
         registerWriteTool(
-            name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel, handler,
+            name, description, serializer<Input>(), allow, idempotencyKey, retry, parallel, timeout, handler,
         )
     }
 
@@ -687,9 +720,10 @@ public class ToolsBuilder<C> public constructor() {
         repeat: WriteRepeat,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
+        timeout: Duration? = null,
         noinline handler: suspend (Input, C, String) -> String,
     ) {
-        registerRepeatWriteTool(name, description, serializer<Input>(), allow, repeat, retry, parallel, handler)
+        registerRepeatWriteTool(name, description, serializer<Input>(), allow, repeat, retry, parallel, timeout, handler)
     }
 
     /**
@@ -709,10 +743,11 @@ public class ToolsBuilder<C> public constructor() {
         approval: ToolApproval<Input, C>,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
+        timeout: Duration? = null,
         noinline handler: suspend (Input, C, String) -> String,
     ) {
         registerApprovalWriteTool(
-            name, description, serializer<Input>(), allow, idempotencyKey, approval, retry, parallel, handler,
+            name, description, serializer<Input>(), allow, idempotencyKey, approval, retry, parallel, timeout, handler,
         )
     }
 
@@ -730,10 +765,11 @@ public class ToolsBuilder<C> public constructor() {
         approval: ToolApproval<Input, C>,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
+        timeout: Duration? = null,
         noinline handler: suspend (Input, C, String) -> String,
     ) {
         registerApprovalRepeatWriteTool(
-            name, description, serializer<Input>(), allow, repeat, approval, retry, parallel, handler,
+            name, description, serializer<Input>(), allow, repeat, approval, retry, parallel, timeout, handler,
         )
     }
 
@@ -780,7 +816,7 @@ public class ToolsBuilder<C> public constructor() {
     ): ToolApproval<Input, C> =
         ToolApproval(positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers, editable)
 
-    /** Not for direct use: the public inline [readTool] overloads call it, so it stays in the binary interface. */
+    /** Not for direct use: code compiled before [readTool] took a `timeout` calls it, so it stays in the binary interface. */
     @PublishedApi
     internal fun <Input> registerReadTool(
         name: String,
@@ -790,13 +826,29 @@ public class ToolsBuilder<C> public constructor() {
         retry: ToolRetryPolicy,
         handler: suspend (Input, C) -> String,
     ) {
+        registerReadTool(name, description, serializer, allow, retry, null, handler)
+    }
+
+    /** Not for direct use: the public inline [readTool] overloads call it, so it stays in the binary interface. */
+    @PublishedApi
+    internal fun <Input> registerReadTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: (suspend (Input, C) -> ToolDecision)?,
+        retry: ToolRetryPolicy,
+        timeout: Duration?,
+        handler: suspend (Input, C) -> String,
+    ) {
         checkToolName(name)
         requireUniqueName(name)
+        checkToolTimeout(name, timeout)
         val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
         tools += Tool(
             name, description, schema,
             hasAllow = allow != null,
             retry = retry,
+            declaredTimeout = timeout,
             guard = allow?.let { check ->
                 { arguments, context ->
                     val input = decodeToolInput(name, serializer, arguments)
@@ -819,7 +871,7 @@ public class ToolsBuilder<C> public constructor() {
         }
     }
 
-    /** Not for direct use: the public inline [writeTool] overloads call it, so it stays in the binary interface. */
+    /** Not for direct use: code compiled before [writeTool] took a `timeout` calls it, so it stays in the binary interface. */
     @PublishedApi
     internal fun <Input> registerWriteTool(
         name: String,
@@ -831,7 +883,40 @@ public class ToolsBuilder<C> public constructor() {
         parallel: Boolean,
         handler: suspend (Input, C, String) -> String,
     ) {
-        registerWrite(name, description, serializer, allow, idempotencyKey, null, retry, parallel, handler)
+        registerWrite(name, description, serializer, allow, idempotencyKey, null, retry, parallel, null, handler)
+    }
+
+    /** Not for direct use: the public inline [writeTool] overloads call it, so it stays in the binary interface. */
+    @PublishedApi
+    internal fun <Input> registerWriteTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: suspend (Input, C) -> ToolDecision,
+        idempotencyKey: (Input, C) -> String,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        timeout: Duration?,
+        handler: suspend (Input, C, String) -> String,
+    ) {
+        registerWrite(name, description, serializer, allow, idempotencyKey, null, retry, parallel, timeout, handler)
+    }
+
+    /** Not for direct use: code compiled before [writeTool] took a `timeout` calls it, so it stays in the binary interface. */
+    @PublishedApi
+    @ExperimentalKaitApi
+    internal fun <Input> registerApprovalWriteTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: suspend (Input, C) -> ToolDecision,
+        idempotencyKey: (Input, C) -> String,
+        approval: ToolApproval<Input, C>,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        handler: suspend (Input, C, String) -> String,
+    ) {
+        registerWrite(name, description, serializer, allow, idempotencyKey, approval, retry, parallel, null, handler)
     }
 
     /** Not for direct use: the public inline [writeTool] overload with an approval calls it, so it stays in the binary interface. */
@@ -846,9 +931,25 @@ public class ToolsBuilder<C> public constructor() {
         approval: ToolApproval<Input, C>,
         retry: ToolRetryPolicy,
         parallel: Boolean,
+        timeout: Duration?,
         handler: suspend (Input, C, String) -> String,
     ) {
-        registerWrite(name, description, serializer, allow, idempotencyKey, approval, retry, parallel, handler)
+        registerWrite(name, description, serializer, allow, idempotencyKey, approval, retry, parallel, timeout, handler)
+    }
+
+    /** Not for direct use: code compiled before [writeTool] took a `timeout` calls it, so it stays in the binary interface. */
+    @PublishedApi
+    internal fun <Input> registerRepeatWriteTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: suspend (Input, C) -> ToolDecision,
+        @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        handler: suspend (Input, C, String) -> String,
+    ) {
+        registerWrite(name, description, serializer, allow, null, null, retry, parallel, null, handler)
     }
 
     /** Not for direct use: the public inline [writeTool] overload that takes `repeat` calls it, so it stays in the binary interface. */
@@ -861,9 +962,27 @@ public class ToolsBuilder<C> public constructor() {
         @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
         retry: ToolRetryPolicy,
         parallel: Boolean,
+        timeout: Duration?,
         handler: suspend (Input, C, String) -> String,
     ) {
-        registerWrite(name, description, serializer, allow, null, null, retry, parallel, handler)
+        registerWrite(name, description, serializer, allow, null, null, retry, parallel, timeout, handler)
+    }
+
+    /** Not for direct use: code compiled before [writeTool] took a `timeout` calls it, so it stays in the binary interface. */
+    @PublishedApi
+    @ExperimentalKaitApi
+    internal fun <Input> registerApprovalRepeatWriteTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: suspend (Input, C) -> ToolDecision,
+        @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
+        approval: ToolApproval<Input, C>,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        handler: suspend (Input, C, String) -> String,
+    ) {
+        registerWrite(name, description, serializer, allow, null, approval, retry, parallel, null, handler)
     }
 
     /** Not for direct use: the public inline [writeTool] overload with `repeat` and an approval calls it, so it stays in the binary interface. */
@@ -878,9 +997,10 @@ public class ToolsBuilder<C> public constructor() {
         approval: ToolApproval<Input, C>,
         retry: ToolRetryPolicy,
         parallel: Boolean,
+        timeout: Duration?,
         handler: suspend (Input, C, String) -> String,
     ) {
-        registerWrite(name, description, serializer, allow, null, approval, retry, parallel, handler)
+        registerWrite(name, description, serializer, allow, null, approval, retry, parallel, timeout, handler)
     }
 
     private fun <Input> registerWrite(
@@ -892,10 +1012,12 @@ public class ToolsBuilder<C> public constructor() {
         approval: ToolApproval<Input, C>?,
         retry: ToolRetryPolicy,
         parallel: Boolean,
+        timeout: Duration?,
         handler: suspend (Input, C, String) -> String,
     ) {
         checkToolName(name)
         requireUniqueName(name)
+        checkToolTimeout(name, timeout)
         val keyOf = idempotencyKey
         if (retry is ToolRetryPolicy.Transient && keyOf == null) throw retryRepeatsWrite(name, "input")
         val schema = JsonSchema.objectRoot(serializer.descriptor, "Tool '$name' input")
@@ -909,6 +1031,7 @@ public class ToolsBuilder<C> public constructor() {
                 hasIdempotencyKey = keyOf != null,
                 retry = retry,
                 parallel = parallel,
+                declaredTimeout = timeout,
                 guard = { arguments, context ->
                     val input = decodeToolInput(name, serializer, arguments)
                     @Suppress("UNCHECKED_CAST")
@@ -1106,6 +1229,18 @@ public class ToolsBuilder<C> public constructor() {
                 "the second one was not registered.",
         )
     }
+}
+
+/** True when [limit] is no usable bound on one run of a tool's handler: under 1 millisecond or over 24 hours. */
+internal fun outOfToolTimeoutRange(limit: Duration): Boolean = limit < 1.milliseconds || limit > 24.hours
+
+private fun checkToolTimeout(name: String, timeout: Duration?) {
+    if (timeout == null || !outOfToolTimeoutRange(timeout)) return
+    throw KaitConfigurationException(
+        "KAIT-E216",
+        "Tool '$name' was not registered: its timeout must be from 1 millisecond to 24 hours, or null to use the " +
+            "agent's toolCallTimeout, but was $timeout.",
+    )
 }
 
 private val toolNamePattern = Regex("^[a-zA-Z0-9_-]{1,64}$")

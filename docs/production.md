@@ -32,7 +32,8 @@ exception, not `withTimeout`: `TimeoutCancellationException` is a
 cancellation, and the Ktor routes skip their error mapping.
 
 `toolCallTimeout` (experimental, default none) bounds each run of a
-tool's handler, each retry with its own bound; the policy gate, a
+tool's handler, each retry with its own bound; a tool declared with its
+own `timeout` uses that instead, under the same rules. The policy gate, a
 person's approval, the wait for a slot and the waits between retries do
 not count. A run that goes over is cancelled and fails with
 `ToolTimeoutException` (KAIT-E113), and whatever the handler returns or
@@ -120,7 +121,7 @@ the first registered outermost.
 Tool retries happen inside the tool call, inside every `wrapToolCall`
 layer, so `toolTimeoutMiddleware` is an overall bound on the whole call
 including its retry attempts and backoff, wherever it is listed. The
-experimental `toolCallTimeout` bounds each attempt
+experimental `toolCallTimeout`, or the tool's own `timeout`, bounds each attempt
 ([above](#time-limits-and-retries)). A timed-out read
 ends as an error result and is not retried; a timed-out write ends
 `Unknown` (`ReadToolTimeoutRetryTest`).
@@ -487,7 +488,12 @@ carries `outcome = Unknown`, telling the model not to retry under
 a new identity. Cancellation is cooperative, so
 blocking code must be interruptible, and side effects that already
 happened are not undone. The run `timeout` still bounds the whole
-invoke and surfaces as `KaitTimeoutException`. The output limit
+invoke and surfaces as `KaitTimeoutException`. Name the tools in
+`perTool` as they are registered: middleware cannot see an agent's
+tools when it is built, so an entry that matches no tool is not refused
+there. The first call of a tool without an entry logs one WARN naming
+the entries that match no tool offered to the model or called so far.
+The output limit
 trims the result the model sees after the tool returns, with a
 notice asking for a narrower request; it does not bound what the
 tool fetches, and `onOverflow = ToolOutputOverflow.ErrorResult`
@@ -581,7 +587,7 @@ val retryingAgent = createAgent {
   taken effect.
 - A handler exception is retried, including a `ToolException`, which
   says the attempt had no effect, and an attempt that ran past
-  `toolCallTimeout` (KAIT-E113). A denial, a configuration error,
+  its `toolCallTimeout` or the tool's own `timeout` (KAIT-E113). A denial, a configuration error,
   invalid arguments, an `UnknownToolOutcomeException` the handler
   throws, cancellation (a timeout the handler ran into itself
   included), fatal JVM errors and a failure the provider retry also
@@ -666,6 +672,7 @@ keys:
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |
 | WARN | `dev.ryvn.kait.store.jdbc.JdbcTransactions` | The database aborted a store transaction because of another one, each time |
 | WARN | `dev.ryvn.kait.middleware.ListenerMiddleware` | The first failure of a listener given no `onListenerError` |
+| WARN | `dev.ryvn.kait.middleware.ToolTimeoutMiddleware` | A `perTool` entry matches no tool offered or called so far, once per middleware, at the first call of a tool without an entry |
 | DEBUG | the retry loggers above, `dev.ryvn.kait.openai.OpenAiChatModel` | Each retry, with its attempt and wait |
 
 ### Long conversations

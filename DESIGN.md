@@ -403,7 +403,7 @@ every other artifact has its own subpackage
   `tool`. Agent-wide rules use `restrictTools(name) { ... }`.
   `agent.manifest()` / `agent.manifestJson()` (experimental,
   opt-in) expose the schemaVersion 1 agent manifest (per tool `writes`, `parallel`, `allow`,
-  `idempotencyKey`, `retryMaxAttempts`; top-level `restrictions`
+  `idempotencyKey`, `retryMaxAttempts`, and `timeoutSeconds` when set; top-level `restrictions`
   names in evaluation order; middleware, provider kind, limits)
   for tooling and coding agents.
 - API stability: library modules compile with `explicitApi()`.

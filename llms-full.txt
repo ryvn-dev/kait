@@ -250,7 +250,9 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   `toolCallTimeout` bounds each run of a handler: one that runs over
   fails with KAIT-E113 and its late answer is dropped; a read retries
   under `Transient`, a write only under `Transient` with its key,
-  otherwise it is Unknown (KAIT-E123).
+  otherwise it is Unknown (KAIT-E123). `timeout = 30.seconds` on
+  `readTool`/`writeTool` replaces it for that tool (1 ms to 24 h, else
+  KAIT-E216). The run's `timeout` bounds everything.
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
   never saved to history, and a blank result adds nothing.
@@ -281,7 +283,7 @@ helpers (ContentPart.toJson/contentPartFromJson) and event envelopes,
 ports and gated tools (ModelPort/ToolPort/
 ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
 ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), childAgent
-(in a turn, a model hands a task to another agent), Description, the
+(in a turn, a model hands a task to another agent), Description, Tool.timeout, the
 conversation/execution stores and their types and implementations,
 the run registry, Ktor helpers conversationIdFor/writeAgentSse/
 kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor/turnRunIdFor/tenantOf, the MCP adapter, and openTelemetryListener. Library modules
@@ -509,7 +511,10 @@ ToolTimeoutBehavior.ErrorResult): cancels a slow tool and feeds the
 model an error result; ToolTimeoutBehavior.Throw raises
 ToolTimeoutException. Cancellation is cooperative; effects
 already done are not undone. The run timeout still surfaces as
-KaitTimeoutException. toolOutputLimitMiddleware(maxChars, perTool,
+KaitTimeoutException. A perTool name that matches no tool is not
+refused: the first call of a tool without an entry logs one WARN. To
+bound one tool's handler use timeout = ... on readTool/writeTool.
+toolOutputLimitMiddleware(maxChars, perTool,
 onOverflow = ToolOutputOverflow.Truncate): trims the result the
 model sees, with a notice; ToolOutputOverflow.ErrorResult replaces
 it with an error result. A completed write's over-limit output stays
@@ -866,7 +871,7 @@ choice (a key function or repeat = WriteRepeat.NewWrite) as required parameters;
 ToolDeniedException (KAIT-E114, RunOutcome.Rejected) and never
 execute. The experimental agent.manifestJson() returns the schemaVersion 1 agent
 manifest (kind kait.agent-manifest; per tool writes/allow/
-idempotencyKey/retryMaxAttempts; top-level restrictions).
+idempotencyKey/retryMaxAttempts, and timeoutSeconds when set; top-level restrictions).
 Exceptions: ProviderException(statusCode),
 RateLimitException(retryAfter: Duration?), ToolException,
 MaxStepsExceededException, LimitExceededException,

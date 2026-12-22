@@ -19,6 +19,7 @@ class DocumentedAgentsTest {
             dev.ryvn.kait.docs.guide.models.localAgent,
             dev.ryvn.kait.docs.guide.models.responsesAgent,
             dev.ryvn.kait.docs.guide.models.typedEffortAgent,
+            dev.ryvn.kait.docs.guide.production.agent,
             dev.ryvn.kait.docs.production.hooks.agent,
             dev.ryvn.kait.docs.production.guardrails.agent,
             dev.ryvn.kait.docs.production.tooling.agent,

@@ -12,6 +12,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 
+@OptIn(ExperimentalKaitApi::class)
 internal fun agentManifest(
     providerKind: String,
     tools: List<Tool>,
@@ -47,6 +48,7 @@ internal fun agentManifest(
                         "retryMaxAttempts",
                         (tool.retry as? ToolRetryPolicy.Transient)?.maxAttempts ?: 1,
                     )
+                    tool.timeout?.let { put("timeoutSeconds", seconds(it)) }
                 },
             )
         }

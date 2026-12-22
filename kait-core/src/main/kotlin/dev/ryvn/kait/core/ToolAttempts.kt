@@ -50,7 +50,7 @@ internal class ToolAttempts(val limit: Int) {
  * effect. An admission runs once, so each retry is admitted again by [readmit], the tool's allow check, and then
  * checked by [restrict], the agent's tool restrictions: a retry either denies is not run, and ends the call with
  * that denial, or Unknown for a write whose earlier attempt may have landed. Each attempt runs within [limit], the
- * agent's `toolCallTimeout`, as [withinAttemptLimit] describes.
+ * tool's own timeout or else the agent's `toolCallTimeout`, as [withinAttemptLimit] describes.
  */
 internal suspend fun executeWithRetry(
     request: ToolCallRequest,
@@ -155,7 +155,7 @@ internal suspend fun executeWithRetry(
 internal fun attemptRetryable(error: Throwable): Boolean =
     !(error is ToolException && error.cause is IllegalArgumentException) && !retryVetoed(error)
 
-/** The clock that times each tool attempt against `toolCallTimeout`; tests put a fake one in the coroutine context. */
+/** The clock that times each tool attempt against its limit; tests put a fake one in the coroutine context. */
 internal class ToolAttemptClock(val source: TimeSource) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<ToolAttemptClock>
 }
@@ -192,16 +192,19 @@ internal suspend fun withinAttemptLimit(limit: Duration?, toolName: String, atte
     return returned
 }
 
-private fun timedOutWrite(request: ToolCallRequest, timeout: ToolTimeoutException): UnknownToolOutcomeException =
-    UnknownToolOutcomeException(
+private fun timedOutWrite(request: ToolCallRequest, timeout: ToolTimeoutException): UnknownToolOutcomeException {
+    val own = request.tool.timeout != null
+    return UnknownToolOutcomeException(
         request.name,
         request.idempotencyKey,
-        "Tool '${request.name}' ran past its toolCallTimeout of ${timeout.timeout}, so its outcome is unknown for " +
+        "Tool '${request.name}' ran past its ${if (own) "timeout" else "toolCallTimeout"} of ${timeout.timeout}, so its outcome is unknown for " +
             "intent '${request.idempotencyKey}': it may still land. Do not retry under a new identity; query or " +
             "reconcile intent '${request.idempotencyKey}' first. To have Kait retry a timed-out write, declare an " +
-            "idempotencyKey and ToolRetryPolicy.Transient on the tool, or raise toolCallTimeout.",
+            "idempotencyKey and ToolRetryPolicy.Transient on the tool, or raise " +
+            "${if (own) "the tool's timeout" else "toolCallTimeout"}.",
         timeout,
     )
+}
 
 /**
  * Runs [handler], the handler of a call this process started under [lease], until the lease ends: a handler that

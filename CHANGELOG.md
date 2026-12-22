@@ -20,6 +20,18 @@ behaviour.
   the model reads, for tool arguments and typed answers, nested and
   value classes included. It changes neither encoding nor the schema
   of a class that does not use it.
+- `timeout = 30.seconds` on `readTool` and `writeTool` (no opt-in; on
+  the experimental forms, theirs): a bound on each run of that tool's
+  handler, in place of the agent's `toolCallTimeout` and under its
+  rules, from 1 millisecond to 24 hours (KAIT-E216). `Tool.timeout`
+  carries it to a runtime, and the manifest names it as
+  `timeoutSeconds` on a tool that has one. A handler passed inside the
+  parentheses right after `retry` or `parallel` now needs its name,
+  `handler = ...`; a trailing lambda does not, and compiled callers
+  keep working.
+- `toolTimeoutMiddleware` logs one WARN when a `perTool` name matches no
+  tool offered to the model or called so far, at the first call of a
+  tool without an entry.
 - `kait-otel`, a new optional, unpublished module, with
   `openTelemetryListener(tracer, provider, agentName)`: an
   `AgentListener` for `listenerMiddleware` that reports each run as

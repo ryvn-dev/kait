@@ -10,8 +10,8 @@ public class ToolTimeoutException(
     public val timeout: Duration,
 ) : KaitException(
     "Tool '$toolName' did not finish within $timeout. Make the tool faster or give it more time: " +
-        "toolTimeoutMiddleware(perTool = mapOf(\"$toolName\" to ...)) bounds the whole call, and " +
-        "createAgent { toolCallTimeout = ... } each run of the handler.",
+        "toolTimeoutMiddleware(perTool = mapOf(\"$toolName\" to ...)) bounds the whole call, and the tool's own " +
+        "timeout = ..., or else createAgent { toolCallTimeout = ... }, each run of the handler.",
     outcome = RunOutcome.ToolFailure,
     code = "KAIT-E113",
 )

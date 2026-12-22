@@ -1,12 +1,17 @@
 package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolTimeoutException
 import dev.ryvn.kait.UnknownToolOutcomeException
 import kotlinx.coroutines.withTimeoutOrNull
+import org.slf4j.LoggerFactory
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
 /** What [toolTimeoutMiddleware] does on timeout: `ErrorResult` returns an error result to the model, `Throw` throws `ToolTimeoutException`. */
@@ -19,6 +24,10 @@ public enum class ToolTimeoutBehavior { ErrorResult, Throw }
  * returns an error result with outcome [ToolCallOutcome.Unknown] that names the intent, and
  * [ToolTimeoutBehavior.Throw] throws [UnknownToolOutcomeException] (KAIT-E123) caused by [ToolTimeoutException]. A
  * timed-out read fails, or throws [ToolTimeoutException] (KAIT-E113).
+ *
+ * Middleware cannot see an agent's tools when the agent is built, so a [perTool] name that is no tool of it is not an
+ * error there. The first call of a tool without an entry logs one WARN naming the entries that match no tool offered to
+ * the model or called so far. To bound one tool's handler, prefer `timeout = ...` where the tool is declared.
  */
 public fun <C> toolTimeoutMiddleware(
     timeout: Duration,
@@ -37,12 +46,24 @@ internal class ToolTimeoutMiddleware<C>(
         require(invalid.isEmpty()) { "perTool timeouts must be positive; fix: ${invalid.joinToString()}." }
     }
 
+    private val unmatched: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply { addAll(perTool.keys) }
+    private val warned = AtomicBoolean(false)
+
+    override suspend fun wrapModelCall(
+        request: ModelRequest,
+        context: C,
+        handler: suspend (ModelRequest) -> ModelResponse,
+    ): ModelResponse {
+        if (unmatched.isNotEmpty()) request.tools.forEach { unmatched -= it.name }
+        return handler(request)
+    }
+
     override suspend fun wrapToolCall(
         request: ToolCallRequest,
         context: C,
         handler: suspend (ToolCallRequest) -> ToolResult,
     ): ToolResult {
-        val limit = perTool[request.name] ?: timeout
+        val limit = limitOf(request.name)
         return withTimeoutOrNull(limit) { handler(request) } ?: when (onTimeout) {
             ToolTimeoutBehavior.ErrorResult -> if (request.tool.writes) {
                 ToolResult(
@@ -70,4 +91,20 @@ internal class ToolTimeoutMiddleware<C>(
             }
         }
     }
+
+    private fun limitOf(tool: String): Duration {
+        unmatched -= tool
+        perTool[tool]?.let { return it }
+        val names = unmatched.sorted()
+        if (names.isNotEmpty() && warned.compareAndSet(false, true)) {
+            log.warn(
+                "toolTimeoutMiddleware has a perTool timeout for {}, but no tool of that name was offered to the model or " +
+                    "called so far; '{}' runs under the default timeout of {}. Use the tools' registered names in perTool.",
+                names.joinToString { "'$it'" }, tool, timeout,
+            )
+        }
+        return timeout
+    }
 }
+
+private val log = LoggerFactory.getLogger(ToolTimeoutMiddleware::class.java)

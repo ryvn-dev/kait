@@ -64,6 +64,47 @@ val agent = createAgent {
 }
 ```
 
+### Which limit for a tool
+
+| Limit | What it bounds | Use it for |
+|---|---|---|
+| `timeout` | the whole run, every tool call in it included | every agent; it is on by default |
+| `toolCallTimeout` (experimental) | each run of any tool's handler | one bound for all tools, shorter than `timeout`, so that a hung tool leaves the run time to go on |
+| `timeout` on a `readTool` or `writeTool` | each run of that tool's handler, in place of `toolCallTimeout` | the tool that is slower than the others, or must be faster |
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/production/ToolTimeouts.kt#tool-timeouts -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+import kotlinx.serialization.Serializable
+import kotlin.time.Duration.Companion.seconds
+
+@Serializable
+data class Product(val sku: String)
+
+val agent = createAgent {
+    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    timeout = 60.seconds
+    toolCallTimeout = 5.seconds
+    tools {
+        readTool<Product>("find_product", "Look up a product") { product -> catalog.find(product.sku) }
+        readTool<Product>("sales_report", "Sales of a product this year", timeout = 30.seconds) { product ->
+            catalog.report(product.sku)
+        }
+    }
+}
+```
+
+A tool's own `timeout` follows the rules of `toolCallTimeout`: 1 millisecond to 24 hours (else KAIT-E216), each retry
+with its own bound, and a write that runs over without `Transient` ends as an unknown outcome (KAIT-E123). The agent
+applies it, so a tool exported through `kait-mcp` and called from outside an agent runs without it, and a tool added
+with `externalTool` or taken from an MCP server has none: `toolCallTimeout` bounds that one. To bound a whole
+call with its retries and the waits between them, add
+[`toolTimeoutMiddleware`](../production.md#tool-timeouts-output-limits-and-write-checks).
+
 Which errors are retried, where the retry sits among your middleware,
 and timeouts you write yourself: [docs/production.md](../production.md#time-limits-and-retries).
 

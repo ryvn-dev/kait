@@ -119,7 +119,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `requireApproval`/`ToolApproval`/`childAgent`/`Agent.start`/`resume`/`streamTurn`/
   `streamResume`/`Turn`/`TurnEvent`/`TurnOwner`/`PendingApproval`/
   `ApprovalDecision.approve`/`ApprovalDecision.reject`/
-  `externalTool`/`addAll`), `Description`, the conversation/execution stores and
+  `externalTool`/`addAll`), `Description`, `Tool.timeout`, the conversation/execution stores and
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
   `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter, and

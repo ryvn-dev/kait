@@ -40,6 +40,11 @@ behaviour coverage, not scenario closure.
 - A: `providerFailure` keeps the status, message, cause and the
   provider's wait, zero included, and refuses a negative one
   (`ProviderRetryHintTest`);
+  every `readTool` and `writeTool` form carries its own `timeout`, and
+  one outside 1 millisecond to 24 hours fails with KAIT-E216
+  (`ToolTimeoutDeclarationTest`); `@Description` text reaches a
+  property's schema, nullable and value-class ones too, and two types
+  that differ only in it do not share a schema (`DescriptionTest`);
   the 17 exception classes `ErrorCodesTest` lists carry a stable
   code in their band, and their messages start with that code once;
   the other 7 `KaitException` subclasses
@@ -125,7 +130,9 @@ behaviour coverage, not scenario closure.
   instant, a cancelled caller, a lease ending at the same instant and
   a handler's own timeout all keep their own outcome
   (`ToolCallTimeoutTest`; on SQLite and PostgreSQL
-  `JdbcToolCallTimeoutTest`); a tool's `Transient` policy does not
+  `JdbcToolCallTimeoutTest`); a tool's own `timeout` replaces it for
+  that tool, longer or shorter, with the same outcomes
+  (`ToolOwnTimeoutTest`); a tool's `Transient` policy does not
   retry a protocol, certificate or interrupted-I/O failure
   (`RetryVetoTest`);
   a tool admission runs its handler once and a second execute fails
@@ -408,8 +415,10 @@ behaviour coverage, not scenario closure.
   reconciled before a failed model call is resumed (`TurnRecoveryTest`);
   format 3 of the turn state is pinned and format 2 still read
   (`TurnFormatThreeTest`).
-- E: guardrails trip before any model call on input and never leak
-  the checked text, and in a run scope check the latest user message
+- E: a `perTool` timeout for a name that is no tool logs one WARN
+  naming it, and names that are all tools log nothing
+  (`ToolTimeoutMiddlewareNamesTest`); guardrails trip before any model
+  call on input and never leak the checked text, and in a run scope check the latest user message
   of each model port call; a listener sees a run scope start and end;
   a strategy written only on a run scope's raw ports (streamed draft,
   critique with one tool round, streamed revise) is stopped by the

@@ -188,7 +188,9 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   maxCost, pricing)` (soft ceiling: calls in flight when it is crossed complete, so the overshoot is bounded by the calls in flight, one call when they are sequential; withBudget(...) { ... } shares one ceiling across invokes and runs started in it with the suspending, experimental RunRegistry.start),
   `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
   stream() the output check fires after tokens were delivered),
-  `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`
+  `toolTimeoutMiddleware(timeout)` (the whole call, retries included; a
+  perTool name that matches no tool only logs one WARN),
+  `toolOutputLimitMiddleware(maxChars)`
   (a completed write's over-limit output stays successful, never an error),
   `listenerMiddleware(AgentListener)`,
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no
@@ -288,7 +290,9 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   `toolCallTimeout` bounds each run of a handler: one that runs over
   fails with KAIT-E113 and its late answer is dropped; a read retries
   under `Transient`, a write only under `Transient` with its key,
-  otherwise it is Unknown (KAIT-E123).
+  otherwise it is Unknown (KAIT-E123). `timeout = 30.seconds` on
+  `readTool`/`writeTool` replaces it for that tool (1 ms to 24 h, else
+  KAIT-E216). The run's `timeout` bounds everything.
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
   never saved to history, and a blank result adds nothing.
@@ -388,7 +392,7 @@ helpers (ContentPart.toJson/contentPartFromJson) and event envelopes,
 ports and gated tools (ModelPort/ToolPort/
 ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
 ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), childAgent
-(in a turn, a model hands a task to another agent), Description, the
+(in a turn, a model hands a task to another agent), Description, Tool.timeout, the
 conversation/execution stores and their types and implementations,
 the run registry, the Ktor helpers (conversationIdFor/writeAgentSse/
 kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor/turnRunIdFor/tenantOf), the MCP adapter, and openTelemetryListener. Library modules

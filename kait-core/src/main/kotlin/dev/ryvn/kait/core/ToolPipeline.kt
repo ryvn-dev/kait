@@ -253,7 +253,7 @@ internal class ToolPipeline<C>(
                         restrict = { toolGate.restrictionDenial(gate, context) },
                         exhausted = { retriesLogged = true },
                         trace = frame.trace,
-                        limit = toolCallTimeout,
+                        limit = tool.timeout ?: toolCallTimeout,
                     )
                 },
             )
