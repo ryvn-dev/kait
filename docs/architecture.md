@@ -19,6 +19,7 @@ flowchart TD
     kait_mcp["kait-mcp<br/>experimental, unpublished"]
     kait_middleware["kait-middleware"]
     kait_openai["kait-openai"]
+    kait_otel["kait-otel<br/>experimental, unpublished"]
     kait_store_jdbc["kait-store-jdbc<br/>experimental"]
     kait_test["kait-test"]
     kait --> kait_core
@@ -29,6 +30,7 @@ flowchart TD
     kait_mcp --> kait_api
     kait_middleware --> kait_api
     kait_openai --> kait_api
+    kait_otel --> kait_middleware
     kait_store_jdbc --> kait_api
     kait_test --> kait_api
 ```
