@@ -6,11 +6,13 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.Tool
+import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolsBuilder
+import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.WriteRepeat
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.server.Server
@@ -39,6 +41,7 @@ import kotlinx.serialization.json.JsonUnquotedLiteral
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
+import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -53,6 +56,14 @@ private const val MAX_TOOL_LIST_PAGES = 100
 
 /** Request `_meta` key under which an imported write sends its Kait idempotency key. */
 internal const val IDEMPOTENCY_KEY_META: String = "dev.ryvn.kait/idempotencyKey"
+
+/** The keys [sentKey] makes; an exported write takes no other value as a received key. */
+private val sentKeyForm = Regex("sha256:[0-9a-f]{64}")
+
+/** Result `_meta` key under which an exported write that may have taken effect says [UNKNOWN_OUTCOME]. */
+internal const val OUTCOME_META: String = "dev.ryvn.kait/outcome"
+
+private val UNKNOWN_OUTCOME = JsonPrimitive("unknown")
 
 private class ClientToolCaller(private val client: Client, callTimeout: Duration? = null) : McpToolCaller {
     private val callOptions: RequestOptions? = callTimeout?.let { RequestOptions(timeout = validCallTimeout(it)) }
@@ -144,7 +155,11 @@ private fun validCallTimeout(timeout: Duration): Duration {
  * hash keeps the run id, which can name the user and tenant, from the
  * server, and is the same on every replay. A new run id is a new key, so
  * the server can deduplicate only a replay of the same run, and only if it
- * reads that key. Read calls send none.
+ * reads that key; a tool exported with [kaitTools] does. Read calls send none.
+ * An error result of a write whose `_meta` has `dev.ryvn.kait/outcome` =
+ * `unknown`, as [kaitTools] sends it when the write may have taken effect,
+ * throws [UnknownToolOutcomeException] (KAIT-E123) with the key that was sent
+ * as its `intentId`.
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(
@@ -296,8 +311,10 @@ private fun <C> register(
         val description = remote.effectiveDescription
         val parameters = remote.inputSchema.toJsonSchema()
         val call: suspend (JsonObject, C, String) -> String = { arguments, _, key ->
-            val result = caller.callTool(remote.name, arguments, idempotencyKey = if (writes) sentKey(key) else null)
+            val sent = if (writes) sentKey(key) else null
+            val result = caller.callTool(remote.name, arguments, idempotencyKey = sent)
             if (result.isError == true) {
+                if (sent != null && result.meta?.get(OUTCOME_META) == UNKNOWN_OUTCOME) throw UnknownToolOutcomeException(remote.name, sent)
                 throw ToolException(remote.name, result.modelText(ifNone = "MCP tool '${remote.name}' reported an error."))
             }
             result.modelText()
@@ -363,8 +380,15 @@ private inline fun importing(name: String, register: () -> Unit) {
  * Exports Kait tools defined with the usual [ToolsBuilder] DSL on this MCP
  * [Server], so external MCP clients can call them. Write tools keep their
  * required allow check: a denied call returns an MCP error result and the
- * handler never runs; a write declared with [WriteRepeat.NewWrite] gets a new
- * key on every call. One fixed [context], supplied by your server code
+ * handler never runs. A write declared with [WriteRepeat.NewWrite] gets
+ * `<name>:` and the key the request carries in its `_meta` under
+ * `dev.ryvn.kait/idempotencyKey`, when that is `sha256:` and 64 lowercase hex
+ * digits, the form [mcpTools] sends; without one, or with any other value, it
+ * gets a new key on every call. The caller chooses that key and Kait does not
+ * check it, and all clients of one server share one key space: a client that
+ * sends another's key names the other's write. Where that matters, declare an
+ * `idempotencyKey` function, which always wins over a received key. One fixed
+ * [context], supplied by your server code
  * and never by the remote caller, serves every client and every concurrent
  * call: it does not identify the client, so allow checks cannot tell
  * clients apart through it. An agent's restrictTools rules do not run.
@@ -373,7 +397,9 @@ private inline fun importing(name: String, register: () -> Unit) {
  * `Tool '<name>' failed.`, with the code of a [KaitException] and never its
  * message, which can carry a host, a path or a provider's text; for a write
  * whose handler started, the text says that no result was recorded and that
- * it may have taken effect. Arguments
+ * it may have taken effect, and the result's `_meta` has
+ * `dev.ryvn.kait/outcome` = `unknown`, a Kait convention, not part of MCP,
+ * by which [mcpTools] keeps the write unknown on its side. Arguments
  * over 1048576 characters or 64 levels of nesting are refused (KAIT-E142).
  * Cancellation propagates, and invalid tool registration throws at setup.
  * Each tool's `readOnlyHint` is true for a read tool and false for a write.
@@ -384,16 +410,9 @@ private inline fun importing(name: String, register: () -> Unit) {
 public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
     val builder = ToolsBuilder<C>()
     builder.block()
-    builder.build().firstOrNull { it.approval != null }?.let { tool ->
-        throw KaitConfigurationException(
-            "KAIT-E135",
-            "Tool '${tool.name}' needs a person's approval (declared with requireApproval), and an MCP server cannot " +
-                "pause a call for one, so kaitTools exported no tool. Leave it out of kaitTools and run it in an " +
-                "agent's turn (agent.start and agent.resume), or export it without requireApproval and let its allow " +
-                "check decide.",
-        )
-    }
-    for (tool in builder.buildManaged()) {
+    val tools = builder.build()
+    tools.firstOrNull { it.approval != null }?.let { throw approvalNotExported(it.name) }
+    for (tool in tools) {
         addTool(
             io.modelcontextprotocol.kotlin.sdk.types.Tool(
                 name = tool.name,
@@ -405,29 +424,57 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
             val arguments = request.arguments ?: JsonObject(emptyMap())
             try {
                 CallToolResult(
-                    content = listOf(TextContent(tool.call(arguments, context))),
+                    content = listOf(TextContent(tool.callOnce(arguments, context, request.receivedKey()))),
                     isError = false,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val text = when (e) {
-                    is ToolException, is ToolDeniedException -> e.message
-                    else -> {
-                        val code = (e as? KaitException)?.let { " (${it.code})" }.orEmpty()
-                        // Only these three say that a write took no effect, its check having refused it or its handler.
-                        if (tool.writes && e !is KaitConfigurationException) {
-                            "No result was recorded for this tool call. Tool '${tool.name}' may have taken effect$code."
-                        } else {
-                            "Tool '${tool.name}' failed$code."
-                        }
-                    }
+                val explained = e is ToolException || e is ToolDeniedException
+                // Only these three say that a write took no effect, its check having refused it or its handler.
+                val unknown = tool.writes && !explained && e !is KaitConfigurationException
+                val code = (e as? KaitException)?.let { " (${it.code})" }.orEmpty()
+                val text = when {
+                    explained -> e.message
+                    unknown -> "No result was recorded for this tool call. Tool '${tool.name}' may have taken effect$code."
+                    else -> "Tool '${tool.name}' failed$code."
                 }
-                CallToolResult(content = listOf(TextContent(text ?: "Tool '${tool.name}' failed.")), isError = true)
+                CallToolResult(
+                    content = listOf(TextContent(text ?: "Tool '${tool.name}' failed.")),
+                    isError = true,
+                    meta = if (unknown) buildJsonObject { put(OUTCOME_META, UNKNOWN_OUTCOME) } else null,
+                )
             }
         }
     }
 }
+
+/**
+ * Runs this tool's checks and then its handler once, under the key the tool declares, or for a write without one under
+ * [receivedKey] behind the tool's name, so that one key sent to two tools is two operations; else under a new key.
+ */
+private suspend fun Tool.callOnce(arguments: JsonObject, context: Any?, receivedKey: String?): String =
+    when (val admission = admit(arguments, context)) {
+        is ToolAdmission.Denied -> throw admission.error
+        is ToolAdmission.NeedsApproval -> throw approvalNotExported(name)
+        is ToolAdmission.Admitted -> admission.execute(
+            admission.declaredIdempotencyKey
+                ?: receivedKey?.takeIf { writes }?.let { "$name:$it" }
+                ?: "external:$name:${UUID.randomUUID()}",
+        )
+    }
+
+/** The idempotency key this request carries in the form [sentKey] makes, or null. */
+private fun CallToolRequest.receivedKey(): String? =
+    (meta?.get(IDEMPOTENCY_KEY_META) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(sentKeyForm::matches)
+
+private fun approvalNotExported(toolName: String) = KaitConfigurationException(
+    "KAIT-E135",
+    "Tool '$toolName' needs a person's approval (declared with requireApproval), and an MCP server cannot " +
+        "pause a call for one, so kaitTools exported no tool. Leave it out of kaitTools and run it in an " +
+        "agent's turn (agent.start and agent.resume), or export it without requireApproval and let its allow " +
+        "check decide.",
+)
 
 private fun ToolSchema.toJsonSchema(): JsonObject = buildJsonObject {
     put("type", "object")

@@ -282,3 +282,4 @@ class dev.ryvn.kait.TimeoutDuringCleanupTest = timeout
 class dev.ryvn.kait.WhoCancelledTest = cancellation
 class dev.ryvn.kait.middleware.ListenerTimeoutTest = timeout
 class dev.ryvn.kait.ktor.SseFailureOriginTest = disconnect or truncated stream
+class dev.ryvn.kait.mcp.McpUnknownWriteTest = tool failure
