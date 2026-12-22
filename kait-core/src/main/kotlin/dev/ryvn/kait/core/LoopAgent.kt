@@ -83,6 +83,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 
 internal class LoopAgent<C>(
@@ -308,7 +309,7 @@ internal class LoopAgent<C>(
         val cutOff = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
         val operationIds = OperationIds()
         val coroutines = ScopeCoroutines(id)
-        val durable = executionStore?.let { DurableRunState(it, id) }
+        val durable = executionStore?.let { DurableRunState(it, id, currentCoroutineContext()) }
         val hooks = object : ScopeHooks {
             override suspend fun <R> run(block: suspend () -> R): R = scopeRun(context, step, ::scopeUsage, block)
         }
@@ -342,7 +343,7 @@ internal class LoopAgent<C>(
         )
         val body: suspend () -> T = {
             try {
-                withContext(LoopRun(id, modelCalls, tokens = tokens)) {
+                withContext(LoopRun(id, modelCalls, tokens = tokens) + (durable?.leaseCheck() ?: EmptyCoroutineContext)) {
                     coroutines.open(coroutineContext.job)
                     hooks.run { scope.block() }
                 }
@@ -1336,7 +1337,7 @@ internal class LoopAgent<C>(
         call: String,
     ): TurnSession {
         val (store, stored) = ownedRun(runId, owner, call)
-        val durable = DurableRunState(store, runId)
+        val durable = DurableRunState(store, runId, currentCoroutineContext())
         durable.version = stored.run.version
         val checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
         requireSameTools(runId, checkpoint)
@@ -1591,8 +1592,8 @@ internal class LoopAgent<C>(
                     "conversationId = null for a stateless run.",
             )
         }
-        val durable = DurableRunState(store, runId)
-        durable.version = store.saveRun(
+        val durable = DurableRunState(store, runId, currentCoroutineContext())
+        durable.version = durable.store.saveRun(
             runId, RunStatus.Running, TurnCheckpoint.encode(TurnCheckpoint.Started(message, conversationId), owner),
             RunSnapshot.NO_VERSION,
         )

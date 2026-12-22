@@ -203,6 +203,7 @@ internal class ToolPipeline<C>(
         }
         // An approval call records that it is executing here, after every middleware, so a middleware answer or a
         // throw before this point leaves the approval unused and no step started.
+        currentCoroutineContext()[RunLeaseCheck]?.check()
         val lease = frame.atHandler?.invoke() ?: input.onHandler?.invoke(gate)
         if (!frame.operation.startHandler()) throw moreThanOnce()
         if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)

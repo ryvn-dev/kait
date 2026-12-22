@@ -90,6 +90,11 @@ internal suspend fun executeWithRetry(
                 }
                 throw error
             }
+            try {
+                currentCoroutineContext()[RunLeaseCheck]?.check()
+            } catch (lost: dev.ryvn.kait.ExecutionConflictException) {
+                refused(lost)
+            }
             current = when (val again = readmit()) {
                 is ToolAdmission.Admitted -> restrict()?.let { refused(it) } ?: again
                 is ToolAdmission.Denied -> refused(again.error)

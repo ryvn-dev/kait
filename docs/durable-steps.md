@@ -225,7 +225,8 @@ effect it cannot confirm.
 ## Reconciling a started step
 
 A Started step may belong to a process that is still running its
-block. The store records no owner, lease or heartbeat, so
+block. Unless the run is leased ([Run leases](#run-leases)), the
+store records no owner, lease or heartbeat, so
 `listResumableRuns`, `loadRun` and `StoredRun.outcomeUnknown` show
 a step in progress exactly like one whose process crashed. Kait
 refuses only the late writer: whoever records the step's outcome
@@ -302,6 +303,70 @@ if (Duration.between(startedAt, clock.instant()) > longestStep) {
 }
 ```
 
+## Run leases
+
+Experimental. An execution store that implements `RunLeases`, as
+`InMemoryExecutionStore` and `JdbcExecutionStore` do, lets one
+worker at a time hold a run, so another worker can continue a run
+whose worker stopped without entering a started step again:
+
+<!-- snippet: kait-core/src/test/kotlin/dev/ryvn/kait/core/DurableStepLeaseTest.kt#run-lease -->
+```kotlin
+val booked = store.withRunLease("booking-42") {
+    agent.runScope(store, "booking-42", Unit) {
+        durableStep<String>("book-room", 1, boundTo = "room-7") { "booked room-7" }
+    }
+}
+```
+
+- `withRunLease` takes the run's lease, runs the block and gives the
+  lease up when the block ends. A lease lasts 30 seconds on the
+  store's time and is renewed every 10 seconds while the block runs;
+  both are fixed. While another worker holds a live lease the call
+  throws KAIT-E126 `StepRunning` without a step, and nothing runs.
+- A run created inside a lease is leased for good. Every change to
+  it, from `durableStep`, `callAfterApproval` or your own store
+  call, is accepted only from a coroutine of a live lease of it;
+  anything else gets KAIT-E126 `StaleVersion` with no expected
+  version, even a record identical to one already there. Approval
+  decisions and reads need no lease. A run created outside any lease
+  keeps the behaviour this page describes and cannot be leased; the
+  JDBC store can enrol one only while no worker runs it
+  ([stores](stores.md#run-leases)).
+- Each lease of a run has a number one higher than the last, and a
+  step records the number of the lease it was started under. A step
+  an earlier lease left started is never started or entered again:
+  `durableStep` throws KAIT-E126 `StepOutcomeUnknown` for it, even
+  while a later lease is live. A second call of a step whose block
+  still runs in this process gets `StepRunning` instead.
+- When a renewal is refused, or none succeeded for 29 seconds, the
+  block is cancelled and `withRunLease` throws KAIT-E126
+  `StaleVersion` with the renewal failure as a suppressed exception;
+  a caller that was cancelled itself gets its cancellation. The
+  steps the block started stay started.
+- The runtime checks the lease after it records a step's start and
+  before it enters the block, before it returns a recorded result,
+  and before a managed tool handler runs and before each retry. Call
+  `checkRunLease(runId)` yourself before any other effect that no
+  store write guards. A run scope uses the lease it was opened under
+  for all its store calls, so a scope kept past its lease never
+  borrows a later one.
+- A lease cannot stop a request already sent: a call that left the
+  worker before its lease ended may still land after another worker
+  took over. That is why a later lease reports such a step unknown
+  instead of running it again.
+
+To reconcile a step another lease left started, take the lease and
+record what the other system confirmed, by your idempotency key,
+with `completeStep` or `failStep` inside it, as in steps 2 and 3 of
+[Reconciling a started step](#reconciling-a-started-step). The lease
+answers step 1: the lease that started the step ended before yours
+began. For a step `callAfterApproval` started, the store refuses the
+record with `StepRunning` until the approval lease in its intent
+(`leaseUntil`) ended as well. The bounded model of this design and
+what it checks are in
+[verification/README.md](../verification/README.md).
+
 ## The serializer
 
 The result is stored through a caller-supplied serializer: the
@@ -368,12 +433,13 @@ the new code does not run for that run.
   wins, the other gets KAIT-E126 or, once the winner completed, the
   recorded result. It never merges or re-runs. `TwoProcessTest` in
   kait-store-jdbc checks this with two JVMs.
-- It does not know whether a run's process is alive. There is no
-  owner, lease or heartbeat, so a reconciler that records a result
-  for a step whose owner is still running wins the record, and the
-  owner's effect can still happen after it; the owner then gets
-  KAIT-E126. Follow the procedure in
-  [Reconciling a started step](#reconciling-a-started-step).
+- Outside a run lease it does not know whether a run's process is
+  alive. There is no owner, lease or heartbeat, so a reconciler that
+  records a result for a step whose owner is still running wins the
+  record, and the owner's effect can still happen after it; the
+  owner then gets KAIT-E126. Follow the procedure in
+  [Reconciling a started step](#reconciling-a-started-step), or
+  lease the run ([Run leases](#run-leases)).
 - It does not carry anything else across a restart. A run scope
   records only durable steps and approval calls. In a new process:
   - the budget starts again from zero, because usage and the budget

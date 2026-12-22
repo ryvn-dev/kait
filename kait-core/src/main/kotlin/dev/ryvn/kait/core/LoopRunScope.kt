@@ -18,6 +18,7 @@ import dev.ryvn.kait.ModelChunk
 import dev.ryvn.kait.ModelPort
 import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
@@ -36,6 +37,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -54,7 +56,9 @@ import kotlinx.serialization.json.put
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 
 /** Runs a scope's block between the agent's beforeAgent and afterAgent hooks; a child scope runs its own. */
@@ -114,16 +118,36 @@ internal class LoopRunScope<C>(
                 if (recorded != bound) throw boundToConflict(state.runId, key, recorded, bound)
             }
             when (record) {
-                is StepRecord.Completed -> return recordedResult(state.runId, key, record.result, serializer)
+                is StepRecord.Completed -> {
+                    state.checkLease()
+                    return recordedResult(state.runId, key, record.result, serializer)
+                }
                 is StepRecord.Failed -> throw DurableStepFailedException(state.runId, key, recordedMessage(record.error))
                 is StepRecord.Started -> throw ExecutionConflictException(
-                    state.runId, ExecutionConflictReason.StepOutcomeUnknown,
+                    state.runId,
+                    if (state.inFlight(key)) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown,
                     expectedVersion = state.version, actualVersion = stored.run.version, step = key,
                 )
                 null -> Unit
             }
             state.version = state.store.startStep(state.runId, key, durableStepIntent(id, version, bound), state.version)
+            state.enter(key)
         }
+        try {
+            state.checkLease()
+            return runStarted(state, key, serializer, block)
+        } finally {
+            state.leave(key)
+        }
+    }
+
+    /** Runs the block of step [key], which this scope just started, and records what it ended with when that is known. */
+    private suspend fun <T> runStarted(
+        state: DurableRunState,
+        key: StepKey,
+        serializer: KSerializer<T>,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T {
         val element = DurableStepElement(state, key, currentCoroutineContext()[DurableStepElement])
         val result = try {
             withContext(element) { block() }
@@ -131,6 +155,20 @@ internal class LoopRunScope<C>(
             throw e
         } catch (e: Throwable) {
             if (e is KaitException && e.outcome == RunOutcome.UnknownOutcome) throw e
+            if (isFatal(e)) throw e
+            element.unknownWrite?.let { (toolName, intentId) ->
+                throw unknownWriteInStep(state.runId, key, toolName, intentId).also { it.addSuppressed(e) }
+            }
+            val lost = try {
+                state.leaseFailure()
+            } catch (cancelled: CancellationException) {
+                cancelled.addSuppressed(e)
+                throw cancelled
+            }
+            if (lost != null) {
+                e.addSuppressed(lost)
+                throw e
+            }
             try {
                 state.mutex.withLock {
                     state.version = state.store.failStep(
@@ -402,11 +440,70 @@ internal class ScopeCoroutines(private val runId: String) {
 
 @OptIn(ExperimentalKaitApi::class)
 internal class DurableRunState(
-    val store: ExecutionStore,
+    store: ExecutionStore,
     val runId: String,
+    leaseContext: CoroutineContext = EmptyCoroutineContext,
 ) {
+    /**
+     * The store, whose calls run under [leaseContext] when it has run leases: the context the scope was opened in,
+     * holding the lease it was opened under, so a scope kept past that lease never uses a later one.
+     */
+    val store: ExecutionStore =
+        if (store is RunLeases) LeasedStoreCalls(store, leaseContext.minusKey(Job).minusKey(ContinuationInterceptor)) else store
+
     val mutex: Mutex = Mutex()
     var version: Long = RunSnapshot.NO_VERSION
+
+    private val underlying: ExecutionStore = store
+
+    /**
+     * Checks that this scope may go on with the run: its coroutine is active and, for a store with run leases, the
+     * lease the scope was opened under is live, or the run was created outside any lease.
+     */
+    suspend fun checkLease() {
+        currentCoroutineContext().ensureActive()
+        (store as? RunLeases)?.checkRunLease(runId)
+    }
+
+    /**
+     * Why the scope may not record a step's outcome now: the store's refusal of the lease check, or the failure that
+     * kept the check from running; null when the scope may go on. A cancellation is thrown, not returned.
+     */
+    suspend fun leaseFailure(): Exception? =
+        try {
+            (store as? RunLeases)?.checkRunLease(runId)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
+
+    /** Whether step [key] of this run, in this store, is running in a block of this process now. */
+    fun inFlight(key: StepKey): Boolean = running.containsKey(RunningStep(underlying, runId, key))
+
+    fun enter(key: StepKey) {
+        running.merge(RunningStep(underlying, runId, key), 1, Int::plus)
+    }
+
+    fun leave(key: StepKey) {
+        running.computeIfPresent(RunningStep(underlying, runId, key)) { _, count -> (count - 1).takeIf { it > 0 } }
+    }
+
+    /** The lease check of the run scope's tool calls, for a store with run leases; empty otherwise. */
+    fun leaseCheck(): CoroutineContext = if (store is RunLeases) RunLeaseCheck(this) else EmptyCoroutineContext
+
+    private class RunningStep(val store: ExecutionStore, val runId: String, val step: StepKey) {
+        override fun equals(other: Any?): Boolean =
+            other is RunningStep && other.store === store && other.runId == runId && other.step == step
+
+        override fun hashCode(): Int = (System.identityHashCode(store) * 31 + runId.hashCode()) * 31 + step.hashCode()
+    }
+
+    private companion object {
+        /** Steps whose block runs in this process, by store identity, run and step; a count per nested entry. */
+        val running = java.util.concurrent.ConcurrentHashMap<RunningStep, Int>()
+    }
 
     /** Names this scope as the owner of the approval steps it starts. */
     val owner: String = java.util.UUID.randomUUID().toString()

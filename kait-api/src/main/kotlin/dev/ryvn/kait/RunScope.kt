@@ -79,16 +79,23 @@ public abstract class KaitRunScope<C> {
      * depends on no input to a constant naming that work. A completed step
      * returns the stored result without running [block] again; a failed step
      * rethrows [DurableStepFailedException]; a step left started has an unknown
-     * outcome and throws [ExecutionConflictException] instead of running again.
-     * A started step may still be running in another process: reconcile it only
-     * as [ExecutionStore.listResumableRuns] says. When someone else recorded the
+     * outcome and throws [ExecutionConflictException] (`StepOutcomeUnknown`)
+     * instead of running again, or `StepRunning` while its block still runs in
+     * this process. A started step may still be running in another process:
+     * reconcile it only as [ExecutionStore.listResumableRuns] says, or under a
+     * run lease ([RunLeases]), which checks the lease after recording the start
+     * and before entering [block] or returning a recorded result. When someone else recorded the
      * step's outcome while [block] ran, recording this call's value or failure
      * throws [ExecutionConflictException] (KAIT-E126), though the block's effect
      * happened; the record keeps the other writer's outcome.
      * Any other exception [block] throws is recorded as the step's failure, though
      * Kait does not know whether the block's effect happened: check the other
-     * system, then reconcile. Cancellation mid-block, or a [KaitException] with
-     * outcome `UnknownOutcome` from it, leaves the step started. Every write Kait
+     * system, then reconcile. Cancellation mid-block, a [KaitException] with
+     * outcome `UnknownOutcome` from it, a fatal JVM error, and any exception thrown
+     * once the run lease was lost leave the step started. So does any exception
+     * thrown after a write in the block ended with an unknown outcome; this call
+     * then throws [UnknownToolOutcomeException] as below, with that exception
+     * suppressed. Every write Kait
      * runs in the block's coroutines is noted, whichever agent runs it: through
      * [tools], a nested `invoke`, `stream` or structured call, a nested run scope or
      * durable step, and coroutines the block starts. When one ended with outcome
