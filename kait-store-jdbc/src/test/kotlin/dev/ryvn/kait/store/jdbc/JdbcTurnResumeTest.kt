@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ChatModel
@@ -13,14 +14,18 @@ import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.finishExpiredTurns
+import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.pendingApprovals
 import dev.ryvn.kait.resume
+import dev.ryvn.kait.runScope
 import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.Dispatchers
@@ -205,6 +210,7 @@ abstract class JdbcTurnResumeTest {
                     domainVersion = { _, _ -> "invoice@1" },
                     approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
                     expiresIn = 30.minutes,
+                    editable = true,
                 ),
             ) { arguments, _, _ ->
                 booked += arguments.toString()
@@ -250,6 +256,65 @@ abstract class JdbcTurnResumeTest {
             assertEquals(RunStatus.Finished, process().loadRun(runId)!!.run.status)
         }
         assertEquals(emptyList(), booked.toList())
+    }
+
+    @Test
+    fun `a payment an approver edited in another process runs with the digits the approver wrote`(): Unit = runBlocking {
+        for (amount in AMOUNTS) {
+            booked.clear()
+            val runId = "edited-$amount"
+            val paused = assertIs<Turn.AwaitingApproval>(payingAgent("5").start("Pay it", context = "alice", runId = runId, owner = owner))
+
+            assertIs<Turn.Completed>(
+                payingAgent("5").resume(
+                    runId, "alice", owner,
+                    ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob", arguments = payment(amount)),
+                ),
+            )
+
+            assertEquals(listOf(payment(amount).toString()), booked.toList())
+        }
+    }
+
+    /** One process's part of run [runId]: a payment planned in a durable step, then paid once a person approved it. */
+    private suspend fun payPlanned(runId: String, amount: String): ApprovalCall = payingAgent(amount).runScope(process(), runId, "alice") {
+        val plan = durableStep<JsonObject>("plan", 1, boundTo = "plan") { payment(amount) }
+        callAfterApproval("pay", 1, "pay", plan, "alice", "acme", "invoice@1", Instant.parse("2099-01-05T11:00:00Z"))
+    }
+
+    @Test
+    fun `a payment planned in a durable step is approved once and runs with the digits planned`(): Unit = runBlocking {
+        for (amount in AMOUNTS) {
+            booked.clear()
+            val runId = "planned-$amount"
+            val waiting = assertIs<ApprovalCall.Waiting>(payPlanned(runId, amount))
+            process().decideApproval(runId, waiting.approval.approvalId, approved = true, decidedBy = "manager-bob")
+
+            assertIs<ApprovalCall.Done>(payPlanned(runId, amount), "the approval of $amount was not found again")
+
+            assertEquals(listOf(payment(amount).toString()), booked.toList())
+        }
+    }
+
+    @Test
+    fun `a step reconciled in another process returns the digits it was reconciled with`(): Unit = runBlocking {
+        val plan = StepKey("plan", 1)
+        for (amount in AMOUNTS) {
+            val runId = "reconciled-$amount"
+            runCatching {
+                payingAgent(amount).runScope(process(), runId, "alice") {
+                    durableStep<JsonObject>("plan", 1, boundTo = "plan") { error("connection lost") }
+                }
+            }
+            assertIs<StepRecord.Started>(process().loadRun(runId)!!.stepRecord(plan))
+
+            process().reconcileCompleted(runId, plan, payment(amount))
+
+            val read = payingAgent(amount).runScope(process(), runId, "alice") {
+                durableStep<JsonObject>("plan", 1, boundTo = "plan") { error("a completed step must not run again") }
+            }
+            assertEquals(payment(amount).toString(), read.toString())
+        }
     }
 
     private companion object {

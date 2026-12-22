@@ -111,7 +111,10 @@ public abstract class KaitRunScope<C> {
      * value [serializer] cannot encode throws [KaitConfigurationException]
      * KAIT-E132 and leaves the step started, since its effect may have happened.
      * A recorded result that is not `{"v":1,"result":<value>}` with a value
-     * [serializer] decodes throws KAIT-E132 without running [block]. Requires a
+     * [serializer] decodes throws KAIT-E132 without running [block]. A result that is a
+     * JsonElement is recorded with its numbers as written, 19.90 as 19.90, and so is a [ToolCall]'s
+     * arguments; a JsonElement inside a class of your own is recorded as its serializer writes it, 19.90 as
+     * 19.9, and an approval bound to one spelling does not permit the other. Requires a
      * scope opened with an execution store and a stable run id. A write tool declared
      * with [WriteRepeat.NewWrite] may be called through [tools] only in here. A tool
      * call in here gets the operation id `runId:<id>@<version>:step:index`, so no

@@ -30,9 +30,12 @@ import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonUnquotedLiteral
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
@@ -90,13 +93,23 @@ private class ClientToolCaller(private val client: Client, callTimeout: Duration
             CallToolRequest(
                 CallToolRequestParams(
                     name = name,
-                    arguments = arguments,
+                    arguments = JsonObject(arguments.mapValues { numbersAsWritten(it.value) }),
                     meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
                 ),
             ),
             callOptions,
         )
 }
+
+/** [element] with each number as it was written, so the server gets the 19.90 a person approved and not 19.9. */
+@OptIn(ExperimentalSerializationApi::class)
+private fun numbersAsWritten(element: JsonElement): JsonElement = when (element) {
+    is JsonObject -> JsonObject(element.mapValues { numbersAsWritten(it.value) })
+    is JsonArray -> JsonArray(element.map(::numbersAsWritten))
+    is JsonPrimitive -> if (!element.isString && jsonNumber.matches(element.content)) JsonUnquotedLiteral(element.content) else element
+}
+
+private val jsonNumber = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
 
 private fun validCallTimeout(timeout: Duration): Duration {
     if (timeout >= 1.milliseconds && timeout <= 24.hours) return timeout

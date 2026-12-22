@@ -33,12 +33,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonUnquotedLiteral
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration
@@ -496,7 +500,10 @@ private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) 
     is AgentEvent.ToolStarted -> sseEvent(
         "tool_started",
         kaitJson.encodeToString(
-            ChatToolStartedEvent(id, name, arguments.takeIf { exposeToolPayloads }, runId, eventId, sequence, schemaVersion),
+            ChatToolStartedEvent(
+                id, name, arguments.takeIf { exposeToolPayloads }?.let(::numbersAsWritten) as JsonObject?,
+                runId, eventId, sequence, schemaVersion,
+            ),
         ),
     )
     is AgentEvent.ToolFinished -> sseEvent(
@@ -513,7 +520,7 @@ private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) 
         kaitJson.encodeToString(
             buildJsonObject {
                 put("type", type)
-                put("payload", payload)
+                put("payload", numbersAsWritten(payload))
                 put("runId", runId)
                 put("eventId", eventId)
                 put("sequence", sequence)
@@ -528,6 +535,16 @@ private fun AgentEvent.toSse(exposeToolPayloads: Boolean): String = when (this) 
         ),
     )
 }
+
+/** [element] with each number as it was written, 19.90 as 19.90, where the encoder writes the number it reads as. */
+@OptIn(ExperimentalSerializationApi::class)
+private fun numbersAsWritten(element: JsonElement): JsonElement = when (element) {
+    is JsonObject -> JsonObject(element.mapValues { numbersAsWritten(it.value) })
+    is JsonArray -> JsonArray(element.map(::numbersAsWritten))
+    is JsonPrimitive -> if (!element.isString && jsonNumber.matches(element.content)) JsonUnquotedLiteral(element.content) else element
+}
+
+private val jsonNumber = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
 
 // A run that recorded no tokens did not learn its usage; zeros would claim it was free.
 internal fun Usage.recordedOrNull(): Usage? = takeUnless { it == Usage() }

@@ -12,9 +12,11 @@ import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class SsePayloadGoldenTest {
     private fun events(): List<AgentEvent> {
@@ -68,6 +70,22 @@ class SsePayloadGoldenTest {
             ),
             body.lines().filter { it.startsWith("data: {\"id\"") }.map { it.removePrefix("data: ") },
         )
+    }
+
+    @Test
+    fun `tool arguments and custom payloads are streamed with the digits they were written with`() = runTest {
+        for (amount in listOf("100", "19.9", "19.90", "100.00", "1e2", "0.123456789012345678", "9007199254740993", "123456789012345678901234567890")) {
+            val payment = Json.parseToJsonElement("""{"to":"shop","lines":[{"amount":$amount,"note":"19.90"}],"memo":null}""").jsonObject
+            val stamper = AgentEventStamper("run-1")
+            val events = listOf(AgentEvent.ToolStarted("call_1", "pay", payment), AgentEvent.Custom("acme.quote", payment)).map(stamper::stamp)
+            val chunks = mutableListOf<String>()
+
+            writeAgentSse(events.asFlow(), heartbeatInterval = null, exposeToolPayloads = true) { chunks += it }
+
+            val body = chunks.joinToString("")
+            assertTrue("\"arguments\":$payment," in body, body)
+            assertTrue("\"payload\":$payment," in body, body)
+        }
     }
 
     @Test

@@ -9,7 +9,6 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCallOutcome
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -44,7 +43,7 @@ public suspend fun <T> ExecutionStore.reconcileCompleted(
     serializer: KSerializer<T>,
 ) {
     val started = startedStep(runId, step)
-    val encoded = Json.encodeToJsonElement(serializer, result)
+    val encoded = encodedResult(serializer, result)
     val payload = when (started.kind) {
         StepKind.Durable -> durableResultPayload(encoded)
         StepKind.Tool -> toolStepPayload(ToolCallOutcome.Completed, textOf(encoded))

@@ -172,7 +172,7 @@ internal class LoopRunScope<C>(
         val result = attemptBlock(state, key, element, retry, block)
         element.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it) }
         val encoded = try {
-            Json.encodeToJsonElement(serializer, result)
+            encodedResult(serializer, result)
         } catch (e: Exception) {
             element.noteLeftStarted()
             throw unencodableResult(state.runId, key, serializer, e)

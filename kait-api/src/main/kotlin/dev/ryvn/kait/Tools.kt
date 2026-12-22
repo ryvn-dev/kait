@@ -6,7 +6,11 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonUnquotedLiteral
 import kotlinx.serialization.serializer
 import java.time.Instant
 import kotlin.time.Duration
@@ -1380,7 +1384,22 @@ internal val toolJson: Json = Json {
 /** Not for direct use: the value-returning [ToolsBuilder.readTool] overloads call it, so it stays in the binary interface. */
 @PublishedApi
 internal fun <Output> encodeToolOutput(serializer: KSerializer<Output>, value: Output): String =
-    value as? String ?: toolJson.encodeToString(serializer, value)
+    when (value) {
+        is String -> value
+        // The model may call another tool with a number it reads here, so JSON keeps its numbers as written.
+        is JsonElement -> @Suppress("UNCHECKED_CAST") toolJson.encodeToString(serializer, numbersAsWritten(value) as Output)
+        else -> toolJson.encodeToString(serializer, value)
+    }
+
+/** [element] with each number as it was written, 19.90 as 19.90, where the encoder writes the number it reads as. */
+@OptIn(ExperimentalSerializationApi::class)
+private fun numbersAsWritten(element: JsonElement): JsonElement = when (element) {
+    is JsonObject -> JsonObject(element.mapValues { numbersAsWritten(it.value) })
+    is JsonArray -> JsonArray(element.map(::numbersAsWritten))
+    is JsonPrimitive -> if (!element.isString && jsonNumber.matches(element.content)) JsonUnquotedLiteral(element.content) else element
+}
+
+private val jsonNumber = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
 
 /** The input of a tool that takes no arguments: an object with no properties. */
 @Serializable

@@ -23,6 +23,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCNotification
 import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCRequest
 import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCResponse
 import io.modelcontextprotocol.kotlin.sdk.types.ListToolsResult
+import io.modelcontextprotocol.kotlin.sdk.types.McpJson
 import io.modelcontextprotocol.kotlin.sdk.types.RPCError
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
@@ -33,6 +34,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -180,6 +182,25 @@ class McpPeerTest {
         val peer = ScriptedPeer().apply { closeOnInitialize = true }
         val client = Client(Implementation(name = "kait-test", version = "1.0.0"))
         assertFailsWith<Exception> { client.connect(peer) }
+    }
+
+    @Test
+    fun `an imported write sends the digits its arguments were written with`() = runTest {
+        for (amount in listOf("100", "19.9", "19.90", "100.00", "1e2", "0.123456789012345678", "9007199254740993", "123456789012345678901234567890")) {
+            val peer = ScriptedPeer()
+            val arguments = Json.parseToJsonElement("""{"city":"Taipei","lines":[{"amount":$amount,"note":"19.90"}],"memo":null}""").jsonObject
+            val model = FakeModel.ofSteps(FakeStep.toolCall("book", arguments), FakeStep.reply("done"))
+            val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search"), allow = { _, _, _ -> ToolDecision.Allow })
+
+            createAgent {
+                this.model = model
+                tools { addAll(imported) }
+            }.invoke("go")
+
+            val call = peer.sent.filterIsInstance<JSONRPCRequest>().single { it.method == "tools/call" }
+            val wire = McpJson.encodeToString(JSONRPCMessage.serializer(), call)
+            assertTrue("\"arguments\":$arguments" in wire, wire)
+        }
     }
 
     @Test
