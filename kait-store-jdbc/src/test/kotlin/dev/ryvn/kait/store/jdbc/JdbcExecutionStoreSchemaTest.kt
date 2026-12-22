@@ -41,8 +41,8 @@ class JdbcExecutionStoreSchemaTest {
         assertEquals(null, plain.loadRun("r1"))
         assertEquals(
             listOf(
-                "durable_approvals", "durable_runs", "durable_schema", "durable_steps",
-                "kait_approvals", "kait_runs", "kait_schema", "kait_steps",
+                "durable_approvals", "durable_run_leases", "durable_runs", "durable_schema", "durable_steps",
+                "kait_approvals", "kait_run_leases", "kait_runs", "kait_schema", "kait_steps",
             ),
             tables(),
         )
@@ -60,7 +60,8 @@ class JdbcExecutionStoreSchemaTest {
     fun `postgres schema qualifies tables and keeps the index name unqualified`() {
         val schema = JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql, tablePrefix = "app.kait_").schema
 
-        assertEquals("CREATE INDEX IF NOT EXISTS kait_runs_by_status ON app.kait_runs (status, run_id)", schema[4])
+        assertEquals("CREATE INDEX IF NOT EXISTS kait_runs_by_status ON app.kait_runs (status, run_id)", schema[5])
+        assertTrue(schema[4].startsWith("CREATE TABLE IF NOT EXISTS app.kait_run_leases ("), schema[4])
         assertTrue(schema[0].startsWith("CREATE TABLE IF NOT EXISTS app.kait_runs ("), schema[0])
         assertTrue(schema[0].contains("version BIGINT NOT NULL"), schema[0])
         assertTrue(schema[1].contains("run_version BIGINT NOT NULL"), schema[1])

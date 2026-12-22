@@ -168,6 +168,6 @@ class PostgresLiveOwnerReconcileTest : JdbcLiveOwnerReconcileTest() {
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource()
 
     override fun disposeStorage() {
-        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema").map { tablePrefix + it }.toTypedArray())
+        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases").map { tablePrefix + it }.toTypedArray())
     }
 }

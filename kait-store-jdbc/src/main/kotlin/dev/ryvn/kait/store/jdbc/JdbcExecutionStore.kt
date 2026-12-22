@@ -8,6 +8,7 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -15,6 +16,8 @@ import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -34,8 +37,8 @@ import java.time.temporal.ChronoUnit
 import javax.sql.DataSource
 
 /**
- * [ExecutionStore] in three SQL tables (`<prefix>runs`, `<prefix>steps`, `<prefix>approvals`) and a schema marker
- * (`<prefix>schema`) over plain JDBC. Each change is one transaction that first moves the run row's version with
+ * [ExecutionStore] in four SQL tables (`<prefix>runs`, `<prefix>steps`, `<prefix>approvals`, `<prefix>run_leases`)
+ * and a schema marker (`<prefix>schema`) over plain JDBC. Each change is one transaction that first moves the run row's version with
  * `UPDATE ... WHERE version = ?`, so two connections or processes changing one run are serialized by the database and
  * the loser gets KAIT-E126; a transaction the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY
  * or LOCKED) is run again, store SQL only, at most three times in all, and then also ends in KAIT-E126. A load is one
@@ -45,6 +48,13 @@ import javax.sql.DataSource
  * process over one server reads the server's time, and `SELECT strftime('%Y-%m-%d %H:%M:%f', 'now')` on SQLite, which
  * is the clock of the host running the process. Call [createSchema] at start-up; an invalid [tablePrefix] throws
  * [IllegalArgumentException].
+ *
+ * Its run leases ([RunLeases]) live in `<prefix>run_leases`, one row per run id, and always read the database's time,
+ * `clock_timestamp()` on PostgreSQL and the host's on SQLite, even when [clock] is passed. Every process over one
+ * database sees the same leases. A change to a leased run locks its lease row first, then the run, step and approval
+ * rows, and checks the lease again just before it commits; a renewal waits at most 10 seconds for a lock or a
+ * statement on PostgreSQL. Give the data source a pool whose connection timeout is under 10 seconds, so that a
+ * renewal is not stuck waiting for a connection.
  */
 @ExperimentalKaitApi
 public class JdbcExecutionStore(
@@ -55,7 +65,7 @@ public class JdbcExecutionStore(
     public val tablePrefix: String = "kait_",
     private val clock: Clock? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : ExecutionStore {
+) : RunLeases {
 
     init {
         require(prefixPattern.matches(tablePrefix)) {
@@ -73,6 +83,15 @@ public class JdbcExecutionStore(
 
     private class RunRow(val version: Long, val status: RunStatus, val payload: String)
 
+    private class LeaseRow(
+        val leased: Boolean,
+        val created: Boolean,
+        val epoch: Long,
+        val nonce: String?,
+        val untilMs: Long,
+        val lastMs: Long,
+    )
+
     private class ApprovalRow(
         val approvalId: String,
         val state: ApprovalState,
@@ -86,22 +105,33 @@ public class JdbcExecutionStore(
     private val steps = "${tablePrefix}steps"
     private val approvals = "${tablePrefix}approvals"
     private val marker = "${tablePrefix}schema"
+    private val leases = "${tablePrefix}run_leases"
     private val transactions = JdbcTransactions(dataSource, dialect)
     private val columns = mapOf(
         runs to listOf("run_id", "version", "status", "payload", "updated_at"),
-        steps to listOf("run_id", "step_id", "step_version", "state", "run_version", "payload", "updated_at"),
+        steps to listOf("run_id", "step_id", "step_version", "state", "run_version", "payload", "updated_at", "start_epoch"),
         approvals to listOf("run_id", "approval_id", "state", "run_version", "payload", "decided_by", "decided_at", "updated_at") +
             addedApprovalColumns.keys,
         marker to listOf("name", "version"),
+        leases to listOf("run_id", "mode", "created", "epoch", "nonce", "until_ms", "last_ms"),
     )
 
+    internal var leaseTiming: LeaseTiming = LeaseTiming()
+
     private val createTables: List<String>
+
+    private val createMarker: String
 
     private val afterTables: List<String>
 
     private val approvalIndexes: List<String>
 
     private val migrationFromVersion3: List<String>
+
+    /** What [migrateSchema] runs on version 4 tables, in order, with its checks in between; shown in docs/stores.md. */
+    internal val migrationFromVersion4: List<String>
+
+    private val lockForMigrationSql: String
 
     /**
      * Statements in [dialect], in order: `CREATE TABLE IF NOT EXISTS` for the three tables and the schema marker,
@@ -124,6 +154,12 @@ public class JdbcExecutionStore(
             }
         }
         val statusIndex = index("runs_by_status", "runs", "status, run_id")
+        createMarker = """
+            CREATE TABLE IF NOT EXISTS $marker (
+                name TEXT NOT NULL PRIMARY KEY,
+                version INTEGER NOT NULL
+            )
+        """.trimIndent()
         approvalIndexes = listOf(
             index("approvals_by_reference", "approvals", "reference", unique = true),
             index("approvals_by_expiry", "approvals", "expires_at, run_id, approval_id"),
@@ -147,6 +183,7 @@ public class JdbcExecutionStore(
                 run_version $integer NOT NULL,
                 payload TEXT NOT NULL,
                 updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                start_epoch $integer,
                 PRIMARY KEY (run_id, step_id, step_version)
             )
             """.trimIndent(),
@@ -164,12 +201,8 @@ public class JdbcExecutionStore(
                 PRIMARY KEY (run_id, approval_id)
             )
             """.trimIndent(),
-            """
-            CREATE TABLE IF NOT EXISTS $marker (
-                name TEXT NOT NULL PRIMARY KEY,
-                version INTEGER NOT NULL
-            )
-            """.trimIndent(),
+            createMarker,
+            createLeases(integer, ifNotExists = true),
         )
         afterTables = listOf(statusIndex) + approvalIndexes + listOf(
             "INSERT INTO $marker (name, version) VALUES ('$SCHEMA_COMPONENT', $EXECUTION_SCHEMA_VERSION) " +
@@ -177,7 +210,32 @@ public class JdbcExecutionStore(
         )
         schema = createTables + afterTables
         migrationFromVersion3 = addedApprovalColumns.map { (name, type) -> "ALTER TABLE $approvals ADD COLUMN $name ${type(integer)}" }
+        lockForMigrationSql = when (dialect) {
+            JdbcDialect.PostgreSql -> "LOCK TABLE $runs, $steps, $approvals, $marker IN ACCESS EXCLUSIVE MODE"
+            JdbcDialect.Sqlite -> "UPDATE $marker SET version = version WHERE name = '$SCHEMA_COMPONENT'"
+        }
+        migrationFromVersion4 = listOf(
+            lockForMigrationSql,
+            "ALTER TABLE $steps ADD COLUMN start_epoch $integer",
+            createLeases(integer, ifNotExists = false),
+            "INSERT INTO $leases (run_id, mode, created, epoch, nonce, until_ms, last_ms) " +
+                "SELECT run_id, '$MODE_LEGACY', 1, 0, NULL, 0, 0 FROM $runs",
+            "UPDATE $marker SET version = $EXECUTION_SCHEMA_VERSION WHERE name = '$SCHEMA_COMPONENT' AND version = 4",
+        )
     }
+
+    private fun createLeases(integer: String, ifNotExists: Boolean): String =
+        """
+        CREATE TABLE ${if (ifNotExists) "IF NOT EXISTS " else ""}$leases (
+            run_id TEXT NOT NULL PRIMARY KEY,
+            mode TEXT NOT NULL,
+            created INTEGER NOT NULL,
+            epoch $integer NOT NULL,
+            nonce TEXT,
+            until_ms $integer NOT NULL,
+            last_ms $integer NOT NULL
+        )
+        """.trimIndent()
 
     private val currentTimeSql = when (dialect) {
         JdbcDialect.Sqlite -> "SELECT strftime('%Y-%m-%d %H:%M:%f', 'now')"
@@ -201,10 +259,11 @@ public class JdbcExecutionStore(
     private val selectStepsSql =
         "SELECT step_id, step_version, state, run_version, payload, updated_at FROM $steps WHERE run_id = ? ORDER BY run_version"
     private val selectStepSql =
-        "SELECT step_id, step_version, state, run_version, payload, updated_at FROM $steps WHERE run_id = ? AND step_id = ? AND step_version = ?"
+        "SELECT step_id, step_version, state, run_version, payload, updated_at, start_epoch FROM $steps " +
+            "WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val insertStepSql =
-        "INSERT INTO $steps (run_id, step_id, step_version, state, run_version, payload, updated_at) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO $steps (run_id, step_id, step_version, state, run_version, payload, updated_at, start_epoch) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     private val updateStepSql =
         "UPDATE $steps SET state = ?, run_version = ?, payload = ?, updated_at = CURRENT_TIMESTAMP " +
             "WHERE run_id = ? AND step_id = ? AND step_version = ?"
@@ -217,16 +276,34 @@ public class JdbcExecutionStore(
         "INSERT INTO $approvals (run_id, approval_id, state, run_version, payload, updated_at, reference, tenant, principal, expires_at) " +
             "VALUES (?, ?, 'pending', ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?) " +
             "ON CONFLICT (run_id, approval_id) DO NOTHING"
-    private val selectMarkerForMigrationSql =
-        "SELECT version FROM $marker WHERE name = '$SCHEMA_COMPONENT'" + if (dialect == JdbcDialect.PostgreSql) " FOR UPDATE" else ""
     private val selectApprovalPayloadsSql = "SELECT run_id, approval_id, payload FROM $approvals"
     private val selectReferenceSql = "SELECT reference FROM $approvals WHERE run_id = ? AND approval_id = ?"
     private val selectApprovalByReferenceSql =
         "SELECT approval_id, state, payload, decided_by, decided_at, edited_arguments, run_id FROM $approvals WHERE reference = ?"
     private val fillApprovalSql =
         "UPDATE $approvals SET reference = ?, tenant = ?, principal = ?, expires_at = ? WHERE run_id = ? AND approval_id = ?"
-    private val moveMarkerSql =
-        "UPDATE $marker SET version = $EXECUTION_SCHEMA_VERSION WHERE name = '$SCHEMA_COMPONENT' AND version = 3"
+    private val moveMarkerSql = "UPDATE $marker SET version = ? WHERE name = '$SCHEMA_COMPONENT' AND version = ?"
+    private val leaseTimeSql = when (dialect) {
+        JdbcDialect.Sqlite -> "SELECT strftime('%Y-%m-%d %H:%M:%f', 'now')"
+        JdbcDialect.PostgreSql -> "SELECT clock_timestamp()"
+    }
+    private val reserveLeaseSql =
+        "INSERT INTO $leases (run_id, mode, created, epoch, nonce, until_ms, last_ms) " +
+            "VALUES (?, '$MODE_LEASED', 0, 0, NULL, 0, 0) ON CONFLICT (run_id) DO NOTHING"
+    private val insertLegacyModeSql =
+        "INSERT INTO $leases (run_id, mode, created, epoch, nonce, until_ms, last_ms) " +
+            "VALUES (?, '$MODE_LEGACY', 1, 0, NULL, 0, 0) ON CONFLICT (run_id) DO NOTHING"
+    private val selectLeaseSql =
+        "SELECT mode, created, epoch, nonce, until_ms, last_ms FROM $leases WHERE run_id = ?" +
+            if (dialect == JdbcDialect.PostgreSql) " FOR UPDATE" else ""
+    private val lockLeaseSql = "UPDATE $leases SET last_ms = last_ms WHERE run_id = ?"
+    private val grantLeaseSql = "UPDATE $leases SET epoch = ?, nonce = ?, until_ms = ?, last_ms = ? WHERE run_id = ?"
+    private val renewLeaseSql = "UPDATE $leases SET until_ms = ?, last_ms = ? WHERE run_id = ? AND nonce = ? AND epoch = ?"
+    private val observeLeaseSql = "UPDATE $leases SET last_ms = ? WHERE run_id = ? AND last_ms < ?"
+    private val releaseLeaseSql = "UPDATE $leases SET nonce = NULL WHERE run_id = ? AND nonce = ? AND epoch = ?"
+    private val markCreatedSql = "UPDATE $leases SET created = 1 WHERE run_id = ?"
+    private val countRunsSql = "SELECT count(*) FROM $runs"
+    private val countLeasesSql = "SELECT count(*) FROM $leases"
     private val selectRunForDecisionSql =
         "SELECT status, version FROM $runs WHERE run_id = ?" + if (dialect == JdbcDialect.PostgreSql) " FOR SHARE" else ""
     private val decideApprovalSql =
@@ -244,10 +321,14 @@ public class JdbcExecutionStore(
     public suspend fun createSchema() {
         withContext(dispatcher) {
             transactions.run { connection ->
+                connection.createStatement().use { statement -> statement.execute(createMarker) }
+                if (transactions.recordedVersion(connection, marker, SCHEMA_COMPONENT) != null) {
+                    transactions.checkMarker(
+                        connection, marker, SCHEMA_COMPONENT, EXECUTION_SCHEMA_VERSION, "the execution tables", migrations,
+                    )
+                    transactions.checkTables(connection, columns)
+                }
                 connection.createStatement().use { statement -> createTables.forEach { statement.execute(it) } }
-                transactions.checkRecordedMarker(
-                    connection, marker, SCHEMA_COMPONENT, EXECUTION_SCHEMA_VERSION, "the execution tables", migrations,
-                )
                 transactions.checkTables(connection, columns)
                 connection.createStatement().use { statement -> afterTables.forEach { statement.execute(it) } }
                 transactions.checkMarker(
@@ -258,49 +339,88 @@ public class JdbcExecutionStore(
     }
 
     /**
-     * Moves tables of schema version 3, written before this change, to version 4 in one transaction, keeping every row:
-     * it adds the approval columns version 4 lists approvals by and resolves references with, fills them for the
-     * approvals already stored, each with a new reference, creates their indexes and records version 4. Tables already
-     * at version 4 are left as they are. Call it once, from one process, before [createSchema], which refuses version 3
-     * tables until then; tables of any other version, or without a schema marker, throw [KaitConfigurationException]
-     * KAIT-E217 and nothing is changed. Other failures throw the driver's [SQLException], and nothing is changed either.
+     * Moves tables of schema version 3 or 4, written before this change, to version 5 in one transaction under an
+     * exclusive lock, keeping every row. From version 3 it adds the approval columns version 4 lists approvals by and
+     * resolves references with, fills them for the approvals already stored, each with a new reference, and creates
+     * their indexes. From version 4 it adds the step column that records the lease a step was started under, creates
+     * `<prefix>run_leases` and gives every stored run a row there that marks it as created outside any lease, so it
+     * keeps its behaviour and is never leased; it checks that every run got one, and records version 5 last. Tables
+     * already at version 5 are checked, not changed. Call it once, from one process, with every writer stopped, before
+     * [createSchema], which refuses older tables until then; tables of any other version, or without a schema marker,
+     * throw [KaitConfigurationException] KAIT-E217 and nothing is changed. Other failures throw the driver's
+     * [SQLException], and nothing is changed either.
      */
     public suspend fun migrateSchema() {
         withContext(dispatcher) {
             transactions.run { connection ->
-                val recorded = try {
-                    connection.query(selectMarkerForMigrationSql) { it.getLong(1) }.singleOrNull()
-                } catch (missing: SQLException) {
-                    if (transactions.isContention(missing)) throw missing
-                    null
+                if (!transactions.tableExists(connection, marker) || !transactions.tableExists(connection, runs)) {
+                    throw notMigrated(null)
                 }
-                if (recorded == EXECUTION_SCHEMA_VERSION.toLong()) return@run
-                if (recorded != 3L) {
-                    throw KaitConfigurationException(
-                        "KAIT-E217",
-                        "Table $marker records schema version $recorded for the execution tables; migrateSchema moves " +
-                            "version 3 tables to version $EXECUTION_SCHEMA_VERSION only, and nothing was changed. Use " +
-                            "the kait-store-jdbc version that wrote these tables, or pass another table name or prefix " +
-                            "so that new tables are created.",
-                    )
+                connection.createStatement().use { it.execute(lockForMigrationSql) }
+                when (val recorded = transactions.recordedVersion(connection, marker, SCHEMA_COMPONENT)) {
+                    EXECUTION_SCHEMA_VERSION.toLong() -> transactions.checkTables(connection, columns)
+                    3L, 4L -> {
+                        if (recorded == 3L) migrateFrom3(connection)
+                        migrateFrom4(connection)
+                        transactions.checkTables(connection, columns)
+                    }
+                    else -> throw notMigrated(recorded)
                 }
-                connection.createStatement().use { statement -> migrationFromVersion3.forEach { statement.execute(it) } }
-                val stored = connection.query(selectApprovalPayloadsSql) { row ->
-                    Triple(row.getString(1), row.getString(2), row.getString(3))
-                }
-                stored.forEach { (runId, approvalId, payload) ->
-                    val approval = decodeApprovalPayload(runId, approvalId, payload)
-                    connection.update(
-                        fillApprovalSql, newReference(), approval.binding.tenant, approval.binding.principal,
-                        approval.expiresAt.toEpochMilli(), runId, approvalId,
-                    )
-                }
-                connection.createStatement().use { statement -> approvalIndexes.forEach { statement.execute(it) } }
-                connection.update(moveMarkerSql)
-                transactions.checkTables(connection, columns)
             }
         }
     }
+
+    private fun migrateFrom3(connection: Connection) {
+        connection.createStatement().use { statement -> migrationFromVersion3.forEach { statement.execute(it) } }
+        val stored = connection.query(selectApprovalPayloadsSql) { row ->
+            Triple(row.getString(1), row.getString(2), row.getString(3))
+        }
+        stored.forEach { (runId, approvalId, payload) ->
+            val approval = decodeApprovalPayload(runId, approvalId, payload)
+            connection.update(
+                fillApprovalSql, newReference(), approval.binding.tenant, approval.binding.principal,
+                approval.expiresAt.toEpochMilli(), runId, approvalId,
+            )
+        }
+        connection.createStatement().use { statement -> approvalIndexes.forEach { statement.execute(it) } }
+        if (connection.update(moveMarkerSql, 4, 3) != 1) throw notMigrated(3)
+    }
+
+    private fun migrateFrom4(connection: Connection) {
+        if (transactions.tableExists(connection, leases)) {
+            throw KaitConfigurationException(
+                "KAIT-E217",
+                "Table $leases already exists, but $marker records schema version 4 for the execution tables, so " +
+                    "nothing was changed: its rows were not written by this migration. Drop the table if nothing uses " +
+                    "it and call migrateSchema again, or pass another table prefix.",
+            )
+        }
+        connection.createStatement().use { statement -> migrationFromVersion4.subList(1, 4).forEach { statement.execute(it) } }
+        val runCount = connection.query(countRunsSql) { it.getLong(1) }.single()
+        val leaseCount = connection.query(countLeasesSql) { it.getLong(1) }.single()
+        if (runCount != leaseCount) {
+            throw KaitConfigurationException(
+                "KAIT-E217",
+                "Table $leases received $leaseCount rows for $runCount runs while moving the execution tables to " +
+                    "schema version $EXECUTION_SCHEMA_VERSION, so nothing was changed. Check that no process writes the " +
+                    "tables and call migrateSchema again.",
+            )
+        }
+        if (connection.update(migrationFromVersion4.last()) != 1) throw notMigrated(4)
+    }
+
+    private fun notMigrated(recorded: Long?): KaitConfigurationException = KaitConfigurationException(
+        "KAIT-E217",
+        if (recorded == null) {
+            "migrateSchema found no schema marker row for the execution tables in $marker, so nothing was changed. " +
+                "Call createSchema to create the tables, or pass the table prefix they were created with."
+        } else {
+            "Table $marker records schema version $recorded for the execution tables; migrateSchema moves version 3 " +
+                "and 4 tables to version $EXECUTION_SCHEMA_VERSION only, and nothing was changed. Use the " +
+                "kait-store-jdbc version that wrote these tables, or pass another table name or prefix so that new " +
+                "tables are created."
+        },
+    )
 
     override suspend fun loadRun(runId: String): StoredRun? {
         return withContext(dispatcher) {
@@ -338,14 +458,23 @@ public class JdbcExecutionStore(
         }
         val payload = encodeRunPayload(state)
         val next = expectedVersion + 1
+        val lease = leaseOf(this, runId)
         return withContext(dispatcher) {
             transactions.run(contended = { contention(runId, expectedVersion, it) }) { connection ->
+                if (expectedVersion == RunSnapshot.NO_VERSION) connection.update(insertLegacyModeSql, runId)
+                val row = guard(connection, runId, lease)
                 val written = if (expectedVersion == RunSnapshot.NO_VERSION) {
-                    connection.update(insertRunSql, runId, next, runStatusColumn(status), payload)
+                    if (row != null && row.leased && row.created && readRun(connection, runId) == null) {
+                        throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound, expectedVersion, RunSnapshot.NO_VERSION)
+                    }
+                    connection.update(insertRunSql, runId, next, runStatusColumn(status), payload).also { inserted ->
+                        if (inserted == 1 && row != null && row.leased) connection.update(markCreatedSql, runId)
+                    }
                 } else {
                     connection.update(updateRunSql, next, runStatusColumn(status), payload, runId, expectedVersion)
                 }
                 if (written != 1) throw runConflict(connection, runId, expectedVersion)
+                recheck(connection, runId, row)
                 next
             }
         }
@@ -377,8 +506,10 @@ public class JdbcExecutionStore(
         }
         val payload = encodeApprovalPayload(binding, expiresAt)
         val next = expectedVersion + 1
+        val lease = leaseOf(this, runId)
         return withContext(dispatcher) {
             transactions.run(contended = { contention(runId, expectedVersion, it) }) { connection ->
+                val row = guard(connection, runId, lease)
                 if (connection.update(bumpRunSql, next, runId, expectedVersion) != 1) {
                     throw runConflict(connection, runId, expectedVersion)
                 }
@@ -389,6 +520,7 @@ public class JdbcExecutionStore(
                 if (inserted != 1) {
                     throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExists, approvalId = approvalId)
                 }
+                recheck(connection, runId, row)
                 next
             }
         }
@@ -526,10 +658,14 @@ public class JdbcExecutionStore(
     ): Long {
         requireRecordedVersion(expectedVersion)
         val next = expectedVersion + 1
+        val lease = leaseOf(this, runId)
         return withContext(dispatcher) {
             transactions.run(contended = { contention(runId, expectedVersion, it) }) { connection ->
+                val row = guard(connection, runId, lease)
                 val moved = connection.update(bumpRunSql, next, runId, expectedVersion) == 1
-                val existing = connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) }.singleOrNull()
+                val found = connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) to it.getObject(7)?.let { _ -> it.getLong(7) } }
+                    .singleOrNull()
+                val existing = found?.first
                 if (existing != null && repeats(existing, change, payload)) {
                     connection.rollback()
                     return@run existing.runVersion
@@ -539,6 +675,10 @@ public class JdbcExecutionStore(
                     null -> Unit
                     is StepRecord.Started -> if (change == StepChange.Start) {
                         throw ExecutionConflictException(runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
+                    } else if (row != null && row.leased && found.second != lease?.grant?.epoch &&
+                        approvalLeaseLive(existing, leaseTime(connection))
+                    ) {
+                        throw ExecutionConflictException(runId, ExecutionConflictReason.StepRunning, step = step)
                     }
                     is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
                     is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
@@ -550,13 +690,155 @@ public class JdbcExecutionStore(
                 }
                 val stored = encodeStepPayload(record)
                 if (existing == null) {
-                    connection.update(insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored, timestampParameter(timeOn(connection)))
+                    val startEpoch: Any = if (row != null && row.leased) checkNotNull(lease).grant.epoch else NullInteger
+                    connection.update(
+                        insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored,
+                        timestampParameter(timeOn(connection)), startEpoch,
+                    )
                 } else {
                     connection.update(updateStepSql, stepStateColumn(record), next, stored, runId, step.id, step.version)
                 }
+                recheck(connection, runId, row)
                 next
             }
         }
+    }
+
+    override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T =
+        runUnderLease(this, runId, leaseTiming, { acquire(it) }, { renew(it) }, { release(it) }, block)
+
+    override suspend fun checkRunLease(runId: String) {
+        currentCoroutineContext().ensureActive()
+        val lease = leaseOf(this, runId)
+        if (lease != null) {
+            if (!lease.live) throw noLiveLease(runId)
+            withContext(dispatcher) { transactions.run { connection -> guard(connection, runId, lease) } }
+            return
+        }
+        val leased = withContext(dispatcher) {
+            transactions.run { connection ->
+                connection.query("SELECT mode FROM $leases WHERE run_id = ?", runId) { it.getString(1) }.singleOrNull()
+            }
+        }
+        if (leased != null && leased != MODE_LEGACY) throw noLiveLease(runId)
+    }
+
+    private suspend fun acquire(runId: String): LeaseGrant = withContext(dispatcher) {
+        transactions.run(contended = { throw leaseHeld(runId).apply { addSuppressed(it) } }) { connection ->
+            boundRenewal(connection)
+            val reserved = connection.update(reserveLeaseSql, runId) == 1
+            val row = readLease(connection, runId) ?: throw SQLException("Table $leases lost the row of run '$runId' while it was locked.")
+            val run = readRun(connection, runId)
+            if (reserved && run != null) throw noLiveLease(runId)
+            if (!row.leased) throw noLiveLease(runId)
+            if (row.created && run == null) throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+            if (run?.status == RunStatus.Finished) throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished)
+            val now = observe(connection, runId, row)
+            if (row.nonce != null && now < row.untilMs) throw leaseHeld(runId)
+            val epoch = checked(runId) { Math.addExact(row.epoch, 1L) }
+            val nonce = java.util.UUID.randomUUID().toString()
+            connection.update(grantLeaseSql, epoch, nonce, checked(runId) { Math.addExact(now, leaseTiming.ttlMillis) }, now, runId)
+            LeaseGrant(runId, epoch, nonce)
+        }
+    }
+
+    private suspend fun renew(grant: LeaseGrant): Unit = withContext(dispatcher) {
+        transactions.run { connection ->
+            boundRenewal(connection)
+            val row = readLease(connection, grant.runId)
+            if (row == null || row.nonce != grant.nonce || row.epoch != grant.epoch) throw noLiveLease(grant.runId)
+            val now = observe(connection, grant.runId, row)
+            if (now >= row.untilMs) throw noLiveLease(grant.runId)
+            val until = checked(grant.runId) { Math.addExact(now, leaseTiming.ttlMillis) }
+            if (connection.update(renewLeaseSql, until, now, grant.runId, grant.nonce, grant.epoch) != 1) throw noLiveLease(grant.runId)
+        }
+    }
+
+    private suspend fun release(grant: LeaseGrant): Unit = withContext(dispatcher) {
+        transactions.run { connection -> connection.update(releaseLeaseSql, grant.runId, grant.nonce, grant.epoch) }
+    }
+
+    /**
+     * Locks [runId]'s lease row, first in every change, and checks that a coroutine holding [lease] may change the
+     * run: returns the row, or null for an id without one, which no lease ever reserved.
+     */
+    private fun guard(connection: Connection, runId: String, lease: RunLeaseElement?): LeaseRow? {
+        val row = readLease(connection, runId) ?: return null
+        if (!row.leased) return row
+        if (lease == null || !lease.active || row.nonce != lease.grant.nonce || row.epoch != lease.grant.epoch) {
+            throw noLiveLease(runId)
+        }
+        if (observe(connection, runId, row) >= row.untilMs) throw noLiveLease(runId)
+        return row
+    }
+
+    /** Checks a leased run's lease again on the database's time just before the change commits; the change rolls back if it ended. */
+    private fun recheck(connection: Connection, runId: String, row: LeaseRow?) {
+        if (row == null || !row.leased) return
+        if (observe(connection, runId, row) >= row.untilMs) throw noLiveLease(runId)
+    }
+
+    /** Locks and reads [runId]'s lease row; on SQLite a write comes first, so the transaction never upgrades a read lock. */
+    private fun readLease(connection: Connection, runId: String): LeaseRow? {
+        if (dialect == JdbcDialect.Sqlite) connection.update(lockLeaseSql, runId)
+        return connection.query(selectLeaseSql, runId) { r ->
+            LeaseRow(
+                leased = when (val mode = r.getString(1)) {
+                    MODE_LEASED -> true
+                    MODE_LEGACY -> false
+                    else -> throw KaitConfigurationException(
+                        "KAIT-E217",
+                        "Table $leases holds mode '$mode' for run '$runId', which no store wrote; nothing was changed. " +
+                            "Set it to '$MODE_LEGACY' or '$MODE_LEASED'.",
+                    )
+                },
+                created = r.getInt(2) != 0,
+                epoch = r.getLong(3),
+                nonce = r.getString(4),
+                untilMs = r.getLong(5),
+                lastMs = r.getLong(6),
+            )
+        }.singleOrNull()
+    }
+
+    /** The database's time in milliseconds, never earlier than the row's last observed time, which it moves up. */
+    private fun observe(connection: Connection, runId: String, row: LeaseRow): Long {
+        val now = maxOf(row.lastMs, leaseTime(connection))
+        connection.update(observeLeaseSql, now, runId, now)
+        return now
+    }
+
+    /** The database's own time, read after the locks taken so far, floored to the millisecond; [clock] is not used. */
+    private fun leaseTime(connection: Connection): Long =
+        (connection.query(leaseTimeSql) { timestampOf(it, 1) }.singleOrNull()
+            ?: throw SQLException("The database returned no readable time for: $leaseTimeSql")).toEpochMilli()
+
+    /** On PostgreSQL, bounds how long a lease transaction waits for a lock or a statement. */
+    private fun boundRenewal(connection: Connection) {
+        if (dialect != JdbcDialect.PostgreSql) return
+        val bound = leaseTiming.renewEvery.inWholeMilliseconds.coerceAtLeast(100)
+        connection.createStatement().use { statement ->
+            statement.execute("SET LOCAL lock_timeout = '${bound}ms'")
+            statement.execute("SET LOCAL statement_timeout = '${bound}ms'")
+        }
+    }
+
+    private inline fun checked(runId: String, block: () -> Long): Long = try {
+        block()
+    } catch (overflow: ArithmeticException) {
+        throw KaitConfigurationException(
+            "KAIT-E217",
+            "Table $leases holds a lease number or time for run '$runId' too large to move on, which no store " +
+                "wrote; nothing was changed. Correct the row by hand.",
+            overflow,
+        )
+    }
+
+    /** Whether the approval lease in a started step's intent has not ended at [nowMs], so its call may still run. */
+    private fun approvalLeaseLive(step: StepRecord, nowMs: Long): Boolean {
+        val until = ((step.intent as? JsonObject)?.get("leaseUntil") as? kotlinx.serialization.json.JsonPrimitive)
+            ?.takeIf { it.isString }?.content ?: return false
+        return runCatching { nowMs < Instant.parse(until).toEpochMilli() }.getOrDefault(true)
     }
 
     private fun repeats(existing: StepRecord, change: StepChange, payload: JsonElement): Boolean = when (change) {
@@ -635,6 +917,9 @@ public class JdbcExecutionStore(
     }
 }
 
+/** A SQL NULL bound to an integer column, which PostgreSQL does not accept as a text NULL. */
+private object NullInteger
+
 private fun Connection.update(sql: String, vararg parameters: Any?): Int =
     prepareStatement(sql).use { statement ->
         statement.bind(parameters)
@@ -657,6 +942,7 @@ private fun java.sql.PreparedStatement.bind(parameters: Array<out Any?>) {
             is Long -> setLong(index + 1, value)
             is Int -> setInt(index + 1, value)
             is OffsetDateTime -> setObject(index + 1, value)
+            NullInteger -> setNull(index + 1, Types.BIGINT)
             else -> throw IllegalArgumentException("Unsupported SQL parameter type ${value::class}.")
         }
     }
@@ -665,7 +951,13 @@ private fun java.sql.PreparedStatement.bind(parameters: Array<out Any?>) {
 private const val SCHEMA_COMPONENT = "execution"
 
 /** Versions [JdbcExecutionStore.migrateSchema] moves to the current one. */
-private val migrations: Map<Int, String> = mapOf(3 to "migrateSchema()")
+private val migrations: Map<Int, String> = mapOf(3 to "migrateSchema()", 4 to "migrateSchema()")
+
+/** A run created outside any lease, which keeps its behaviour and is never leased. */
+private const val MODE_LEGACY = "legacy"
+
+/** A run created under a lease, or an id a lease reserved, which only a live lease may change. */
+private const val MODE_LEASED = "leased"
 
 /** Columns schema version 4 added to the approvals table, by name, with their type for the dialect's integer type. */
 private val addedApprovalColumns: Map<String, (String) -> String> = linkedMapOf(

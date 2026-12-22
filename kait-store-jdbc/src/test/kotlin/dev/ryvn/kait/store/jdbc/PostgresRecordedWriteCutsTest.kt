@@ -18,7 +18,7 @@ class PostgresRecordedWriteCutsTest : JdbcRecordedWriteCutsTest() {
 
     override fun disposeStorage() {
         PostgresTestDatabase.dropTables(
-            *listOf("runs", "steps", "approvals", "schema").map { tablePrefix + it }.toTypedArray(),
+            *listOf("runs", "steps", "approvals", "schema", "run_leases").map { tablePrefix + it }.toTypedArray(),
             conversationTable,
             conversationTable + "_hwm",
             conversationTable + "_schema",

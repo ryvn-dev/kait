@@ -1,0 +1,202 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.store.jdbc
+
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunSnapshot
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.leases.RunLeasesContract
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.jupiter.api.Test
+import org.sqlite.SQLiteDataSource
+import java.io.File
+import java.nio.file.Files
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.sql.DataSource
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+
+/** [RunLeasesContract] on a JDBC store, plus what only the SQL tables show: migration, the database clock and locks. */
+abstract class JdbcRunLeasesContract : RunLeasesContract() {
+    protected abstract val dialect: JdbcDialect
+
+    protected abstract val tablePrefix: String
+
+    protected abstract fun newDataSource(): DataSource
+
+    protected open fun prepareStorage() {}
+
+    private var timing = LeaseTiming()
+
+    private fun store(source: DataSource = newDataSource(), clock: Clock? = null) =
+        JdbcExecutionStore(source, dialect, tablePrefix, clock).also { it.leaseTiming = timing }
+
+    override fun leasedStore(ttlMillis: Long, renewMillis: Long, watchdogMillis: Long): RunLeases {
+        prepareStorage()
+        timing = LeaseTiming(ttlMillis, renewMillis.milliseconds, watchdogMillis.milliseconds)
+        return store().also { runBlocking { it.createSchema() } }
+    }
+
+    override fun secondStore(): RunLeases = store()
+
+    override fun leaseEpoch(runId: String): Long? =
+        query("SELECT epoch FROM ${tablePrefix}run_leases WHERE run_id = '$runId'").singleOrNull()?.toLong()
+
+    override fun leaseNonce(runId: String): String? =
+        query("SELECT nonce FROM ${tablePrefix}run_leases WHERE run_id = '$runId'").singleOrNull()
+
+    override fun expireLease(runId: String) = execute("UPDATE ${tablePrefix}run_leases SET until_ms = 0 WHERE run_id = '$runId'")
+
+    @Test
+    fun `a lease reads the database's time even when the store has a clock`() = runBlocking {
+        val leased = leasedStore(60_000, 10_000, 59_000)
+        val skewed = store(clock = Clock.fixed(Instant.parse("2001-01-01T00:00:00Z"), ZoneOffset.UTC))
+        skewed.withRunLease("clock") { skewed.saveRun("clock", RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION) }
+        val until = query("SELECT until_ms FROM ${tablePrefix}run_leases WHERE run_id = 'clock'").single()!!.toLong()
+        assertTrue(until > Instant.now().toEpochMilli() + 50_000, "until_ms $until is not 60 s past the database's time")
+        leased.checkRunLease("never-saved")
+    }
+
+    @Test
+    fun `a change that waited past the lease end on the database's time rolls back`() = runBlocking {
+        leasedStore(ttlMillis = 400, renewMillis = 60_000, watchdogMillis = 60_000)
+        val inside = CountDownLatch(1)
+        val wait = CountDownLatch(1)
+        val watched = WatchedDataSource(newDataSource()).apply {
+            before = { _, sql ->
+                if (sql.startsWith("UPDATE ${tablePrefix}runs SET version = ?, updated_at")) {
+                    inside.countDown()
+                    wait.await(5, TimeUnit.SECONDS)
+                }
+            }
+        }
+        val slow = store(watched.dataSource)
+        val result = slow.withRunLease("wait") {
+            coroutineScope {
+                val v = slow.saveRun("wait", RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
+                val change = async(Dispatchers.IO) { runCatching { slow.startStep("wait", StepKey("s", 1), JsonPrimitive("s"), v) } }
+                if (!inside.await(5, TimeUnit.SECONDS)) throw AssertionError("startStep never reached the run update", change.await().exceptionOrNull())
+                delay(600)
+                wait.countDown()
+                change.await().exceptionOrNull() to v
+            }
+        }
+        val (failure, before) = result
+        assertTrue(failure is ExecutionConflictException && failure.reason == ExecutionConflictReason.StaleVersion, "got $failure")
+        val stored = slow.loadRun("wait")!!
+        assertEquals(before, stored.run.version)
+        assertEquals(emptyList<StepRecord>(), stored.steps)
+    }
+
+    @Test
+    fun `migrateSchema keeps version 4 runs as they were and an enrolled run never enters a step started before`() = runBlocking {
+        val current = leasedStore(60_000, 10_000, 59_000) as JdbcExecutionStore
+        var v = current.saveRun("old", RunStatus.Running, JsonPrimitive("state"), RunSnapshot.NO_VERSION)
+        v = current.startStep("old", StepKey("done", 1), JsonPrimitive("intent"), v)
+        v = current.completeStep("old", StepKey("done", 1), JsonPrimitive("result"), v)
+        v = current.startStep("old", StepKey("open", 1), JsonPrimitive("intent"), v)
+        current.saveRun("enrolled", RunStatus.Running, JsonPrimitive("state"), RunSnapshot.NO_VERSION).let { e ->
+            current.startStep("enrolled", StepKey("charge", 1), JsonPrimitive("intent"), e)
+        }
+        val before = current.loadRun("old")!!
+        execute("DROP TABLE ${tablePrefix}run_leases")
+        execute("ALTER TABLE ${tablePrefix}steps DROP COLUMN start_epoch")
+        execute("UPDATE ${tablePrefix}schema SET version = 4 WHERE name = 'execution'")
+        val refused = assertFailsWith<KaitConfigurationException> { store().createSchema() }
+        assertTrue(refused.message!!.contains("records schema version 4") && refused.message!!.contains("migrateSchema"), refused.message)
+
+        store().migrateSchema()
+        store().migrateSchema()
+        val migrated = store().also { it.createSchema() }
+        assertEquals(listOf("5"), query("SELECT version FROM ${tablePrefix}schema"))
+        val after = migrated.loadRun("old")!!
+        assertEquals(before.run.version, after.run.version)
+        assertEquals(before.steps.map { it::class to it.runVersion }, after.steps.map { it::class to it.runVersion })
+        migrated.saveRun("old", RunStatus.Running, JsonPrimitive("moved on"), v)
+        assertEquals(
+            ExecutionConflictReason.StaleVersion,
+            assertFailsWith<ExecutionConflictException> { migrated.withRunLease("old") { } }.reason,
+        )
+
+        execute("UPDATE ${tablePrefix}run_leases SET mode = 'leased', epoch = 0 WHERE run_id = 'enrolled'")
+        migrated.withRunLease("enrolled") {
+            val stored = migrated.loadRun("enrolled")!!
+            val unknown = assertFailsWith<ExecutionConflictException> {
+                migrated.startStep("enrolled", StepKey("charge", 1), JsonPrimitive("intent"), stored.run.version)
+            }
+            assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
+        }
+        assertEquals(1L, leaseEpoch("enrolled"))
+    }
+
+    @Test
+    fun `migrateSchema refuses a run lease table it did not write and changes nothing`() = runBlocking {
+        leasedStore(60_000, 10_000, 59_000)
+        execute("ALTER TABLE ${tablePrefix}steps DROP COLUMN start_epoch")
+        execute("UPDATE ${tablePrefix}schema SET version = 4 WHERE name = 'execution'")
+        val refused = assertFailsWith<KaitConfigurationException> { store().migrateSchema() }
+        assertEquals("KAIT-E217", refused.code)
+        assertTrue(refused.message!!.contains("${tablePrefix}run_leases already exists"), refused.message)
+        assertEquals(listOf("4"), query("SELECT version FROM ${tablePrefix}schema"))
+    }
+
+    protected fun execute(sql: String) {
+        newDataSource().connection.use { connection -> connection.createStatement().use { it.executeUpdate(sql) } }
+    }
+
+    protected fun query(sql: String): List<String?> =
+        newDataSource().connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery(sql).use { row -> buildList { while (row.next()) add(row.getString(1)) } }
+            }
+        }
+}
+
+class SqliteRunLeasesTest : JdbcRunLeasesContract() {
+    private val directory: File = Files.createTempDirectory("kait-sqlite-leases").toFile()
+
+    override val dialect: JdbcDialect = JdbcDialect.Sqlite
+
+    override val tablePrefix: String = "kait_"
+
+    override fun newDataSource(): DataSource =
+        SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "leases.db").path}" }
+
+    override fun dispose() {
+        directory.deleteRecursively()
+    }
+}
+
+class PostgresRunLeasesTest : JdbcRunLeasesContract() {
+    override val dialect: JdbcDialect = JdbcDialect.PostgreSql
+
+    override val tablePrefix: String = PostgresTestDatabase.uniqueName("kait_l") + "_"
+
+    override fun prepareStorage() {
+        PostgresTestDatabase.assumeAvailable("the PostgreSQL run lease contract")
+    }
+
+    override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource()
+
+    override fun dispose() {
+        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases").map { tablePrefix + it }.toTypedArray())
+    }
+}

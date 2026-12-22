@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.store.jdbc
 
+import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
@@ -19,18 +20,37 @@ import kotlinx.serialization.json.put
 import org.sqlite.SQLiteDataSource
 import java.sql.SQLException
 import javax.sql.DataSource
+import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable
 internal data class Booking(val room: String)
 
-/** What each process does per run; the hanging modes record their effect and then block until they are killed. */
-internal enum class TwoProcessMode(val toolName: String?, val hangs: Boolean, val createsRuns: Boolean) {
+/**
+ * What each process does per run; the hanging modes record their effect and then block until they are killed. The
+ * leased modes run under a short run lease; [cut] names the point a leased hanging mode blocks at, after recording a
+ * `mark:<cut>` row.
+ */
+internal enum class TwoProcessMode(
+    val toolName: String?,
+    val hangs: Boolean,
+    val createsRuns: Boolean,
+    val leased: Boolean = false,
+    val cut: String? = null,
+) {
     Durable(toolName = null, hangs = false, createsRuns = false),
     Create(toolName = null, hangs = false, createsRuns = true),
     Tool(toolName = "book", hangs = false, createsRuns = true),
     HangDurable(toolName = null, hangs = true, createsRuns = true),
     HangKeyedTool(toolName = "book_keyed", hangs = true, createsRuns = true),
+    LeasedRace(toolName = null, hangs = false, createsRuns = true, leased = true),
+    CutAfterAcquire(toolName = null, hangs = true, createsRuns = true, leased = true, cut = "acquired"),
+    CutAfterStart(toolName = null, hangs = true, createsRuns = true, leased = true, cut = "started"),
+    CutAfterEffect(toolName = null, hangs = true, createsRuns = true, leased = true, cut = "effect"),
+    CutAfterOutcome(toolName = null, hangs = true, createsRuns = true, leased = true, cut = "outcome"),
 }
+
+/** The lease timing of the leased modes: short, so a killed process's lease ends within seconds. */
+internal val twoProcessLeaseTiming = LeaseTiming(2_000, 500.milliseconds, 1_900.milliseconds)
 
 /** The test's own tables next to the store's: one row per effect, per process at the barrier, and per outcome. */
 internal class TwoProcessTables(private val source: DataSource, private val prefix: String) {
@@ -150,6 +170,7 @@ object TwoProcessChild {
         val source = twoProcessSource(dialect, argv[1])
         val tables = TwoProcessTables(source, prefix)
         val store = JdbcExecutionStore(source, dialect, prefix)
+        if (mode.leased) store.leaseTiming = twoProcessLeaseTiming
         val hang = { if (mode.hangs) Thread.sleep(HANG_MILLIS) }
         val agent = bookingAgent { room, key ->
             tables.effect(room, proc, key)
@@ -160,18 +181,44 @@ object TwoProcessChild {
                 val runId = "${mode.name}-$index"
                 if (!mode.hangs) tables.barrier(runId, proc)
                 val outcome = try {
-                    bookOnce(agent, store, runId, mode.toolName) {
-                        tables.effect(runId, proc, "durable")
-                        hang()
+                    if (mode.leased) leasedOnce(store, agent, tables, runId, proc, mode) else {
+                        bookOnce(agent, store, runId, mode.toolName) {
+                            tables.effect(runId, proc, "durable")
+                            hang()
+                        }
                     }
                     "ok"
                 } catch (failure: Exception) {
-                    outcomeLabel(failure)
+                    if (mode.leased && failure is ExecutionConflictException) "${failure.code} ${failure.reason}" else outcomeLabel(failure)
                 }
                 tables.outcome(runId, proc, outcome)
             }
         }
     }
 
+    private suspend fun leasedOnce(store: JdbcExecutionStore, agent: SimpleAgent, tables: TwoProcessTables, runId: String, proc: String, mode: TwoProcessMode) {
+        fun cut(at: String) {
+            if (mode.cut != at) return
+            tables.effect(runId, proc, "mark:$at")
+            Thread.sleep(HANG_MILLIS)
+        }
+        store.withRunLease(runId) {
+            cut("acquired")
+            agent.runScope(store, runId) {
+                durableStep<String>("book", 1, boundTo = "book") {
+                    cut("started")
+                    tables.effect(runId, proc, "durable")
+                    cut("effect")
+                    if (mode == TwoProcessMode.LeasedRace) Thread.sleep(RACE_HOLD_MILLIS)
+                    "ok"
+                }
+            }
+            cut("outcome")
+        }
+    }
+
     private const val HANG_MILLIS = 600_000L
+
+    /** How long a leased race's winner holds the lease after its effect, so the other process finds it live. */
+    private const val RACE_HOLD_MILLIS = 300L
 }

@@ -362,12 +362,14 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
   "an approval of a finished run cannot be decided and stays
   pending"). `listResumableRuns(limit, afterRunId)` pages through the
   others by run id. A listed run may still be running in another
-  process: the store records no owner, lease or heartbeat (an
-  approval step's intent carries a lease; see
+  process: unless the run is leased ([Run leases](#run-leases)), the
+  store records no owner, lease or heartbeat (an approval step's
+  intent carries a lease; see
   [The approval lease](#the-approval-lease)). Do not
   resume or reconcile one until you know its process is gone, or its
   started steps are older than your longest step
-  ([Reconciling a started step](durable-steps.md#reconciling-a-started-step)).
+  ([Reconciling a started step](durable-steps.md#reconciling-a-started-step)),
+  or take its run lease first.
 - The database can abort a change because of another transaction:
   PostgreSQL under repeatable read or serializable (SQLState `40001`,
   or `40P01` for a deadlock), and SQLite when another connection keeps
@@ -416,8 +418,8 @@ On resume, `loadRun(runId)` returns every step's record:
   the other system by your key before you make the call again.
 - `StepRecord.Started`: outcome unknown. The call may or may not
   have happened, and the process that started the step may still be
-  running it: the store records no owner, so a step in progress and
-  one whose process crashed look the same. `startStep` on it throws
+  running it: outside a run lease the store records no owner, so a
+  step in progress and one whose process crashed look the same. `startStep` on it throws
   (`StepOutcomeUnknown`), so a fresh start can never overwrite it.
   Reconcile it by the numbered procedure in
   [Reconciling a started step](durable-steps.md#reconciling-a-started-step):
@@ -696,15 +698,17 @@ out.
 
 ### Execution schema
 
-Three tables, `<prefix>runs`, `<prefix>steps` and
-`<prefix>approvals`, and a schema marker, `<prefix>schema`. The
+Four tables, `<prefix>runs`, `<prefix>steps`, `<prefix>approvals`
+and `<prefix>run_leases`, and a schema marker, `<prefix>schema`. The
 default prefix is `kait_`; pass `tablePrefix` for another one or a
 schema-qualified one such as `app.kait_`. Call `createSchema()` at
 start-up: it runs the statements below in one transaction and checks
 the tables ([Schema checks](#schema-checks)). To manage them
 yourself, take them from `store.schema`, and still call
 `createSchema()`. Each change is one transaction that starts with an
-`UPDATE ... WHERE version = ?` on the run row.
+`UPDATE ... WHERE version = ?` on the run row; a change to a leased
+run first locks its row in `<prefix>run_leases`
+([Run leases](#run-leases)).
 
 SQLite:
 
@@ -725,6 +729,7 @@ CREATE TABLE IF NOT EXISTS kait_steps (
     run_version INTEGER NOT NULL,
     payload TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    start_epoch INTEGER,
     PRIMARY KEY (run_id, step_id, step_version)
 );
 
@@ -750,13 +755,23 @@ CREATE TABLE IF NOT EXISTS kait_schema (
     version INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS kait_run_leases (
+    run_id TEXT NOT NULL PRIMARY KEY,
+    mode TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    epoch INTEGER NOT NULL,
+    nonce TEXT,
+    until_ms INTEGER NOT NULL,
+    last_ms INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
 
 CREATE INDEX IF NOT EXISTS kait_approvals_by_expiry ON kait_approvals (expires_at, run_id, approval_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 4) ON CONFLICT (name) DO NOTHING;
+INSERT INTO kait_schema (name, version) VALUES ('execution', 5) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -778,6 +793,7 @@ CREATE TABLE IF NOT EXISTS kait_steps (
     run_version BIGINT NOT NULL,
     payload TEXT NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    start_epoch BIGINT,
     PRIMARY KEY (run_id, step_id, step_version)
 );
 
@@ -803,23 +819,125 @@ CREATE TABLE IF NOT EXISTS kait_schema (
     version INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS kait_run_leases (
+    run_id TEXT NOT NULL PRIMARY KEY,
+    mode TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    epoch BIGINT NOT NULL,
+    nonce TEXT,
+    until_ms BIGINT NOT NULL,
+    last_ms BIGINT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
 
 CREATE INDEX IF NOT EXISTS kait_approvals_by_expiry ON kait_approvals (expires_at, run_id, approval_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 4) ON CONFLICT (name) DO NOTHING;
+INSERT INTO kait_schema (name, version) VALUES ('execution', 5) ON CONFLICT (name) DO NOTHING;
 ```
+
+### Moving version 4 execution tables
+
+Version 5 adds the run lease table. `migrateSchema()` runs these
+statements in one transaction, checks between them that the lease
+table did not exist before and that it got exactly one row per run,
+and moves the marker last; any failure rolls everything back. Every
+stored run gets a row that marks it as created outside any lease, so
+it keeps its behaviour and is never leased.
+
+SQLite:
+
+```sql
+UPDATE kait_schema SET version = version WHERE name = 'execution';
+
+ALTER TABLE kait_steps ADD COLUMN start_epoch INTEGER;
+
+CREATE TABLE kait_run_leases (
+    run_id TEXT NOT NULL PRIMARY KEY,
+    mode TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    epoch INTEGER NOT NULL,
+    nonce TEXT,
+    until_ms INTEGER NOT NULL,
+    last_ms INTEGER NOT NULL
+);
+
+INSERT INTO kait_run_leases (run_id, mode, created, epoch, nonce, until_ms, last_ms) SELECT run_id, 'legacy', 1, 0, NULL, 0, 0 FROM kait_runs;
+
+UPDATE kait_schema SET version = 5 WHERE name = 'execution' AND version = 4;
+```
+
+PostgreSQL:
+
+```sql
+LOCK TABLE kait_runs, kait_steps, kait_approvals, kait_schema IN ACCESS EXCLUSIVE MODE;
+
+ALTER TABLE kait_steps ADD COLUMN start_epoch BIGINT;
+
+CREATE TABLE kait_run_leases (
+    run_id TEXT NOT NULL PRIMARY KEY,
+    mode TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    epoch BIGINT NOT NULL,
+    nonce TEXT,
+    until_ms BIGINT NOT NULL,
+    last_ms BIGINT NOT NULL
+);
+
+INSERT INTO kait_run_leases (run_id, mode, created, epoch, nonce, until_ms, last_ms) SELECT run_id, 'legacy', 1, 0, NULL, 0, 0 FROM kait_runs;
+
+UPDATE kait_schema SET version = 5 WHERE name = 'execution' AND version = 4;
+```
+
+### Run leases
+
+Experimental. `JdbcExecutionStore` and `InMemoryExecutionStore`
+implement `RunLeases` ([durable steps](durable-steps.md#run-leases)).
+In the JDBC store every run id has one row in `<prefix>run_leases`:
+
+| Column | Holds |
+|---|---|
+| `mode` | `legacy` for a run created outside any lease, which keeps the behaviour of an execution store and is never leased; `leased` for a run created inside a lease, or an id a lease reserved before the run was created |
+| `created` | 1 once the run row was created; a leased id whose run row is gone is never leased or created again (`RunNotFound`) |
+| `epoch` | the number of the last lease, one higher for each; kept when a lease ends |
+| `nonce` | a random value of the live lease, null when none; it never leaves the store and the worker holding it, and no message or log names it |
+| `until_ms` | the end of the lease, in milliseconds on the database's time; the lease has ended when that time is reached |
+| `last_ms` | the latest database time any lease operation read for this run; time read later is never taken as earlier |
+
+Lease operations read the database's time, `clock_timestamp()` on
+PostgreSQL (the time when it is read, after the locks, unlike
+`CURRENT_TIMESTAMP`) and the host's time on SQLite, also when the
+store was given a `clock`. A change to a leased run locks the lease
+row first, then the run, step and approval rows, checks the lease
+before anything else, including an identical repeat, and checks the
+time again just before it commits: a change that waited past the end
+of its lease rolls back. Taking, renewing and giving up a lease never
+change the run's version. On PostgreSQL a lease transaction waits at
+most 10 seconds for a lock or a statement; give the data source a pool
+whose connection timeout is below 10 seconds as well.
+
+A run created outside any lease cannot be leased while workers may
+run it: two workers, one checking leases and one not, would share it.
+To enrol such runs, stop every worker, then change their rows:
+
+```text
+UPDATE kait_run_leases SET mode = 'leased', epoch = 0 WHERE run_id = ?
+```
+
+A step such a run left started has no lease number, so every later
+lease reports it unknown; it is never entered again. Approval steps
+keep the lease in their intent.
 
 ## Schema checks
 
 Both stores write their marker row, `('conversation', 2)` or
-`('execution', 4)`, once. Within the same transaction `createSchema()`
+`('execution', 5)`, once. Within the same transaction `createSchema()`
 checks three things:
 
 - The marker row says this release's schema version: 2 for the
-  conversation tables, 4 for the execution tables. Conversation
+  conversation tables, 5 for the execution tables. Conversation
   version 2 adds the high-water table. Execution version 2
   is the first whose durable step intents carry a `boundTo` hash
   ([docs/durable-steps.md](durable-steps.md#binding-a-step-to-its-input));
@@ -827,9 +945,12 @@ checks three things:
   that requested each approval, which orders a run's approvals as
   `callAfterApproval` reads them; version 4 adds the approval columns
   `reference`, `edited_arguments`, `tenant`, `principal` and
-  `expires_at`, with an index on the reference and one on the expiry.
-  Conversation tables that say 1 and execution tables that say 1, 2
-  or 3 are refused. The conversation store creates its tables only
+  `expires_at`, with an index on the reference and one on the expiry;
+  version 5 adds the `<prefix>run_leases` table and the steps column
+  `start_epoch` ([Run leases](#run-leases)).
+  Conversation tables that say 1 and execution tables that say 1, 2,
+  3 or 4 are refused. With an execution marker row, `createSchema()`
+  checks the marker and the tables before it runs any statement. The conversation store creates its tables only
   when there is no marker row, and then refuses a conversation table
   that is already there: the versions of conversations deleted from
   it are unknown. With a marker row it creates nothing, so a missing
@@ -851,15 +972,19 @@ or indexes.
 Conversation tables of version 1 have a migration,
 `JdbcConversationStore.migrateSchema()`; see
 [Moving version 1 tables](#moving-version-1-tables). Execution tables
-of version 3, written before this change, have one too:
+of version 3 or 4, written before this change, have one too:
 `JdbcExecutionStore.migrateSchema()`, which the KAIT-E217 for them
-names. Call it once, from one process, before `createSchema()`. In
-one transaction it adds the five columns, fills them for the
-approvals already stored (tenant, principal and expiry from the
-stored approval, and a new reference for each), creates the two
-indexes and moves the marker to 4; every run, step and approval stays
-as it was. Tables already at version 4 are left alone, so calling it
-again does nothing. It runs Kotlin, not only SQL, because each
+names. Call it once, from one process, with every writer stopped,
+before `createSchema()`. In one transaction, under an exclusive lock,
+it moves version 3 tables to version 4: it adds the five approval
+columns, fills them for the approvals already stored (tenant,
+principal and expiry from the stored approval, and a new reference
+for each), creates the two indexes and moves the marker to 4. It then
+moves version 4 tables to version 5 with the statements in
+[Moving version 4 execution tables](#moving-version-4-execution-tables).
+Every run, step and approval stays as it was. Tables already at
+version 5 are checked and left alone, so calling it again does
+nothing. It runs Kotlin, not only SQL, because each
 reference comes from a secure random source: a migration tool that
 manages your other tables cannot run it from `store.schema`. Execution
 tables of version 1 or 2 have no migration: change them yourself, or

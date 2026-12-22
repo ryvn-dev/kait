@@ -11,6 +11,7 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -55,7 +56,7 @@ abstract class TwoProcessTest {
     fun dropTables() {
         if (dialect == JdbcDialect.PostgreSql && PostgresTestDatabase.databaseUrl != null) {
             tables.drop()
-            PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema").map { prefix + it }.toTypedArray())
+            PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases").map { prefix + it }.toTypedArray())
         }
         directory.deleteRecursively()
     }
@@ -113,6 +114,84 @@ abstract class TwoProcessTest {
         assertEquals(2, effects.size, "effects: $effects")
         assertEquals(listOf("booking:$runId"), effects.distinct(), "keys: $effects")
     }
+
+    @Test
+    fun `two processes leasing the same run at once run its step once, the other finds the lease held or the result recorded`() {
+        race(TwoProcessMode.LeasedRace).forEach { (runId, effects, outcomes) ->
+            assertEquals(listOf("durable"), effects, "effects of $runId")
+            assertEquals(2, outcomes.size, "outcomes of $runId: $outcomes")
+            assertTrue("ok" in outcomes, "no process finished $runId: $outcomes")
+            assertTrue(outcomes.all { it == "ok" || it == "KAIT-E126 StepRunning" }, "outcomes of $runId: $outcomes")
+            val leases = outcomes.count { it == "ok" }.toLong()
+            assertEquals(leases.toString(), leaseRow(runId).first, "lease numbers of $runId after $outcomes")
+        }
+    }
+
+    @Test
+    fun `a leased process killed at each cut is followed by one that runs an absent step once and never a started one`() {
+        // Per cut: effects before the resumer, the resumer's outcome, effects after it.
+        val expected = mapOf(
+            TwoProcessMode.CutAfterAcquire to Triple(0, "ok", 1),
+            TwoProcessMode.CutAfterStart to Triple(0, "KAIT-E126 StepOutcomeUnknown", 0),
+            TwoProcessMode.CutAfterEffect to Triple(1, "KAIT-E126 StepOutcomeUnknown", 1),
+            TwoProcessMode.CutAfterOutcome to Triple(1, "ok", 1),
+        )
+        expected.forEach { (mode, expectation) ->
+            val (before, outcome, after) = expectation
+            val runId = killAtMark(mode)
+            assertEquals(before, tables.effects(runId).count { it == "durable" }, "effects of $runId before the resumer")
+            assertEquals(outcome, resumeUnderLease(runId), "resumer of $runId")
+            assertEquals(after, tables.effects(runId).count { it == "durable" }, "effects of $runId after the resumer")
+            assertEquals("2", leaseRow(runId).first, "lease number of $runId")
+        }
+    }
+
+    /** Runs the durable step of [runId] in a new lease once the killed process's lease ended; its outcome label. */
+    private fun resumeUnderLease(runId: String): String = runBlocking {
+        val store = newStore().also { it.leaseTiming = twoProcessLeaseTiming }
+        val agent = resumingAgent()
+        val deadline = System.nanoTime() + 30_000_000_000L
+        var outcome: String? = null
+        while (outcome == null) {
+            outcome = try {
+                store.withRunLease(runId) {
+                    agent.runScope(store, runId) { durableStep<String>("book", 1, boundTo = "book") { tables.effect(runId, "resumer", "durable"); "ok" } }
+                }
+            } catch (e: ExecutionConflictException) {
+                if (e.reason == ExecutionConflictReason.StepRunning && e.step == null && System.nanoTime() < deadline) {
+                    kotlinx.coroutines.delay(200)
+                    null
+                } else {
+                    "${e.code} ${e.reason}"
+                }
+            }
+        }
+        outcome
+    }
+
+    private fun killAtMark(mode: TwoProcessMode): String {
+        val runId = "${mode.name}-0"
+        val (process, log) = child("p1", 1, mode)
+        try {
+            tables.await("mark ${mode.cut} of $runId in the child (log: ${log.path})") {
+                "mark:${mode.cut}" in tables.effects(runId) || !process.isAlive
+            }
+            assertTrue(process.isAlive, "the child exited before it was killed: ${log.readText().takeLast(LOG_TAIL)}")
+            process.destroyForcibly()
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS), "the killed child did not exit within 30 s")
+        } finally {
+            process.destroyForcibly()
+        }
+        return runId
+    }
+
+    private fun leaseRow(runId: String): Pair<String, String?> =
+        twoProcessSource(dialect, sqliteFile).connection.use { connection ->
+            connection.prepareStatement("SELECT epoch, mode FROM ${prefix}run_leases WHERE run_id = ?").use { statement ->
+                statement.setString(1, runId)
+                statement.executeQuery().use { row -> check(row.next()) { "no lease row for $runId" }; row.getString(1) to row.getString(2) }
+            }
+        }
 
     private data class RunResult(val runId: String, val effects: List<String>, val outcomes: List<String>)
 

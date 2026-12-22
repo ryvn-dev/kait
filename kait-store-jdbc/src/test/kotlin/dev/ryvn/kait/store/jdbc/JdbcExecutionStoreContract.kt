@@ -213,12 +213,12 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
 
-        assertEquals(listOf("execution" to "4"), rows("SELECT name, version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("execution" to "5"), rows("SELECT name, version FROM ${tablePrefix}schema"))
     }
 
     @Test
     fun `createSchema refuses a table that lacks a column this store writes and creates nothing`(): Unit = runBlocking {
-        listOf("runs", "steps", "approvals", "schema").forEach { execute("DROP TABLE IF EXISTS $tablePrefix$it") }
+        listOf("runs", "steps", "approvals", "schema", "run_leases").forEach { execute("DROP TABLE IF EXISTS $tablePrefix$it") }
         execute(
             "CREATE TABLE ${tablePrefix}runs (run_id TEXT NOT NULL PRIMARY KEY, version BIGINT NOT NULL, " +
                 "status TEXT NOT NULL, payload TEXT NOT NULL)",
@@ -250,7 +250,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
     }
 
     @Test
-    fun `createSchema refuses version 3 tables and names migrateSchema, which moves them to version 4 with their rows`(): Unit = runBlocking {
+    fun `createSchema refuses version 3 tables and names migrateSchema, which moves them to version 5 with their rows`(): Unit = runBlocking {
         val expiresAt = Instant.parse("2026-01-05T09:10:00.123Z")
         createVersion3Tables()
         execute("INSERT INTO ${tablePrefix}runs (run_id, version, status, payload) VALUES ('r1', 3, 'waiting', '{\"format\":1,\"state\":{\"label\":\"paused\"}}')")
@@ -274,7 +274,8 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         migrating.migrateSchema()
         migrating.createSchema()
 
-        assertEquals(listOf("execution" to "4"), rows("SELECT name, version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("execution" to "5"), rows("SELECT name, version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("legacy" to "1"), rows("SELECT mode, created FROM ${tablePrefix}run_leases WHERE run_id = 'r1'"))
         val loaded = migrating.loadRun("r1")!!
         assertEquals(3, loaded.run.version)
         assertEquals(listOf(StepKey("search", 1)), loaded.steps.map { it.step })
@@ -328,7 +329,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
 
     @Test
     fun `createSchema refuses a version 2 approvals table, which has no request order, and creates nothing`(): Unit = runBlocking {
-        listOf("runs", "steps", "approvals", "schema").forEach { execute("DROP TABLE IF EXISTS $tablePrefix$it") }
+        listOf("runs", "steps", "approvals", "schema", "run_leases").forEach { execute("DROP TABLE IF EXISTS $tablePrefix$it") }
         execute(
             "CREATE TABLE ${tablePrefix}approvals (run_id TEXT NOT NULL, approval_id TEXT NOT NULL, state TEXT NOT NULL, " +
                 "payload TEXT NOT NULL, decided_by TEXT, decided_at TEXT, " +
@@ -355,7 +356,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
     private fun createVersion3Tables() {
         val integer = if (dialect == JdbcDialect.Sqlite) "INTEGER" else "BIGINT"
         val timestamp = if (dialect == JdbcDialect.Sqlite) "TEXT" else "TIMESTAMP WITH TIME ZONE"
-        listOf("runs", "steps", "approvals", "schema").forEach { execute("DROP TABLE IF EXISTS $tablePrefix$it") }
+        listOf("runs", "steps", "approvals", "schema", "run_leases").forEach { execute("DROP TABLE IF EXISTS $tablePrefix$it") }
         execute(
             "CREATE TABLE ${tablePrefix}runs (run_id TEXT NOT NULL PRIMARY KEY, version $integer NOT NULL, status TEXT NOT NULL, " +
                 "payload TEXT NOT NULL, updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP)",
