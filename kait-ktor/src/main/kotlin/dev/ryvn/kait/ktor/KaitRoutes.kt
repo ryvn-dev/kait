@@ -29,6 +29,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -409,7 +411,7 @@ internal suspend fun ApplicationCall.respondAgentSse(
     }
 }
 
-/** Writes [flow] as SSE (`token`, `tool_started`, `tool_finished`, `custom`, `completed`, a terminal `error` event on flow failure, heartbeats when [heartbeatInterval] is positive, null disables them); [write] is called serially, write IOExceptions and cancellation propagate, and tool payloads stay hidden unless [exposeToolPayloads]. */
+/** Writes [flow] as SSE (`token`, `tool_started`, `tool_finished`, `custom`, `completed`, a terminal `error` event on flow failure, heartbeats when [heartbeatInterval] is positive, null disables them); [write] is called serially, whatever it throws and cancellation propagate, and tool payloads stay hidden unless [exposeToolPayloads]. */
 @ExperimentalKaitApi
 public suspend fun writeAgentSse(
     flow: Flow<AgentEvent>,
@@ -443,7 +445,7 @@ internal suspend fun writeSse(
  * Writes [flow] as SSE, each item as [render] makes it, with heartbeats and a terminal `error` event, whose body
  * [errorOf] makes from the failure and whether a write ran, when the flow fails; the failure is logged by
  * [logServerFault] with the run id [runIdOf] read from the last item written, or [runId] before any, and the body names
- * [errorRunId], or without one that same run id.
+ * [errorRunId], or without one that same run id. What [write] throws is the client leaving: it propagates.
  */
 internal suspend fun <T> writeSseOf(
     flow: Flow<T>,
@@ -471,26 +473,22 @@ internal suspend fun <T> writeSseOf(
         var lastRunId = runId
         try {
             withContext(writes.recorder) {
-                flow.collect { item ->
+                flow.map { item ->
                     lastRunId = runIdOf(item)?.ifEmpty { null } ?: lastRunId
-                    writeLocked(render(item))
-                }
+                    render(item)
+                }.catch { e ->
+                    // The run's failures only: what writeLocked throws in collect never reaches this block.
+                    if (e is CancellationException || e !is Exception) throw e
+                    val (status, body) = errorOf(e, writes.called)
+                    logServerFault(e, status, body, lastRunId)
+                    emit(sseEvent("error", kaitJson.encodeToString(body.inRun(errorRunId ?: lastRunId))))
+                }.collect { writeLocked(it) }
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (isWriteFailure(e)) throw e
-            val (status, body) = errorOf(e, writes.called)
-            logServerFault(e, status, body, lastRunId)
-            writeLocked(sseEvent("error", kaitJson.encodeToString(body.inRun(errorRunId ?: lastRunId))))
         } finally {
             heartbeat?.cancel()
         }
     }
 }
-
-private fun isWriteFailure(e: Exception): Boolean =
-    e is java.io.IOException || e::class.simpleName == "ClosedWriteChannelException"
 
 internal fun AgentEvent.toSse(exposeToolPayloads: Boolean, eventIds: Boolean): String =
     if (eventIds) "id: $sequence\n" + toSse(exposeToolPayloads) else toSse(exposeToolPayloads)
