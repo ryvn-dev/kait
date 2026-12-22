@@ -29,6 +29,9 @@ behaviour.
   parentheses right after `retry` or `parallel` now needs its name,
   `handler = ...`; a trailing lambda does not, and compiled callers
   keep working.
+- `createAgent(model) { ... }` and `createAgent<Ctx>(model) { ... }`
+  take the model as an argument, for a function that a test calls with
+  a `FakeModel`; a `model` set in the block replaces it.
 - `kait-test`: `FakeStep.toolCall("weather", """{"city":"Oslo"}""")`
   takes a scripted call's arguments as JSON text, and throws while the
   script is built when the text is not a JSON object;

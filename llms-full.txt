@@ -158,6 +158,8 @@ Where the most used names are imported from. Experimental names need `@file:OptI
 - `createAgent { model; systemPrompt; tools { }; middleware { };
   checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; maxRetries = 3; maxProviderAttempts = 64;
   maxParallelTools = 8 }`
+- `createAgent(model) { ... }` and `createAgent<Ctx>(model) { ... }` take
+  the model as an argument; a `model` set in the block wins.
 - `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
   the per-run context; `agent.invoke(message, context, conversationId)`.
 - `agent.invoke(message, conversationId?)` returns `AgentResult` (`text`,

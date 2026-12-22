@@ -86,7 +86,9 @@ public final class dev/ryvn/kait/core/KaitRuntime : dev/ryvn/kait/AgentRuntime {
 }
 
 public final class dev/ryvn/kait/core/KaitRuntimeKt {
+	public static final fun createAgent (Ldev/ryvn/kait/ChatModel;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/SimpleAgent;
 	public static final fun createAgent (Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/SimpleAgent;
+	public static final fun createAgentWithContext (Ldev/ryvn/kait/ChatModel;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/Agent;
 	public static final fun createAgentWithContext (Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/Agent;
 }
 

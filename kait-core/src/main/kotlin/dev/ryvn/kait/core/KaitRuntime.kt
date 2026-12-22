@@ -6,6 +6,7 @@ import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentBuilder
 import dev.ryvn.kait.AgentRuntime
 import dev.ryvn.kait.AgentSpec
+import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.createAgent
@@ -41,6 +42,12 @@ public fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent {
     return agent
 }
 
+/** [createAgent] with the [model] as an argument; a `model` set in the block replaces it. */
+public fun createAgent(model: ChatModel, block: AgentBuilder<Unit>.() -> Unit): SimpleAgent = createAgent {
+    this.model = model
+    block()
+}
+
 /** The agent each [SimpleAgent] of [createAgent] forwards to, so a parent can run it as a child; held weakly by key. */
 private val simpleAgents: MutableMap<SimpleAgent, LoopAgent<Unit>> = Collections.synchronizedMap(WeakHashMap())
 
@@ -51,3 +58,10 @@ internal fun simpleAgentDelegate(agent: SimpleAgent): LoopAgent<Unit>? = simpleA
 @JvmName("createAgentWithContext")
 public fun <C> createAgent(block: AgentBuilder<C>.() -> Unit): Agent<C> =
     KaitRuntime.createAgent<C>(block)
+
+/** [createAgent] with typed context [C] and the [model] as an argument; a `model` set in the block replaces it. */
+@JvmName("createAgentWithContext")
+public fun <C> createAgent(model: ChatModel, block: AgentBuilder<C>.() -> Unit): Agent<C> = createAgent<C> {
+    this.model = model
+    block()
+}

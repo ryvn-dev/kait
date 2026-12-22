@@ -30,7 +30,7 @@ adds 111 tests, of which the PostgreSQL ones only run when
 `gradle/run-records-contract` (22 tests: 11 on the store and 11 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2209 `@Test`
+its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2212 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -70,7 +70,9 @@ behaviour coverage, not scenario closure.
   key choice fails with KAIT-E211 and one retried under
   `repeat = WriteRepeat.NewWrite` with KAIT-E209, and a write declared
   with `WriteRepeat.NewWrite` derives no key at admission.
-- B: the loop bounds steps, provider attempts, retries and timeouts,
+- B: `createAgent(model) { }` builds what setting `model` in the block
+  does, with and without a typed context (`CreateAgentWithModelTest`);
+  the loop bounds steps, provider attempts, retries and timeouts,
   and only the bound that created a timeout reports it as KAIT-E103:
   an inner or a caller's `withTimeout` passes through unchanged
   (`DeadlineOwnershipTest`); each retry waits within the upper half of

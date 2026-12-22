@@ -45,6 +45,20 @@ val localAgent = createAgent {
 }
 ```
 
+Where the model comes from outside, pass it as an argument; a test can then call the same function with a
+[`FakeModel`](testing.md). `createAgent<Ctx>(model) { }` is the form with a typed context, and a `model` set inside
+the block replaces the argument:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/models/Models.kt#model-argument -->
+```kotlin
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.core.createAgent
+
+fun translator(model: ChatModel) = createAgent(model) {
+    systemPrompt = "Translate the message to English."
+}
+```
+
 The Responses API, for a key that grants only it:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/models/Models.kt#responses -->
