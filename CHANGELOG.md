@@ -873,6 +873,9 @@ behaviour.
   more events, `InterruptedWriteRecorder` and a listener told of a
   failure each get 10 seconds, and running over is suppressed into the
   failure.
+- A run scope with many child coroutines no longer walks all of them on
+  each call to find out whether the caller belongs to it: it walks from
+  the caller up.
 
 ## [0.1.0-alpha.1] - 2026-12-21
 

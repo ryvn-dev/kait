@@ -34,6 +34,7 @@ import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -437,7 +438,8 @@ internal class ScopeCoroutines(private val runId: String) {
         )
     }
 
-    private fun Job.isAncestorOf(job: Job): Boolean = children.any { it === job || it.isAncestorOf(job) }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun Job.isAncestorOf(job: Job): Boolean = generateSequence(job.parent) { it.parent }.any { it === this }
 }
 
 @OptIn(ExperimentalKaitApi::class)
