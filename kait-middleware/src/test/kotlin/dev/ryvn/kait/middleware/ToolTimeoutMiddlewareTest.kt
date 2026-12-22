@@ -27,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,6 +53,23 @@ class ToolTimeoutMiddlewareTest {
         }
         agent.invoke("go")
         assertEquals(Message.ToolOutput("call_1", "pong-A", isError = false, toolName = "lookup"), lastToolResult(model))
+    }
+
+    @Test
+    fun `an infinite perTool timeout leaves that tool to the run's own timeout`() = runTest {
+        val model = lookupThenReply()
+        val agent = createAgent {
+            this.model = model
+            tools {
+                readTool<CityInput>("lookup", "Lookup") {
+                    delay(60_000)
+                    "pong"
+                }
+            }
+            middleware { use(toolTimeoutMiddleware(1.seconds, perTool = mapOf("lookup" to Duration.INFINITE))) }
+        }
+        agent.invoke("go")
+        assertEquals("pong", lastToolResult(model).text)
     }
 
     @Test

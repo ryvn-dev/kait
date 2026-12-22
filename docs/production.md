@@ -119,8 +119,9 @@ the first registered outermost.
 
 Tool retries happen inside the tool call, inside every `wrapToolCall`
 layer, so `toolTimeoutMiddleware` is an overall bound on the whole call
-including its retry attempts and backoff, wherever it is listed: no
-middleware ordering gives per-attempt timeouts today. A timed-out read
+including its retry attempts and backoff, wherever it is listed. The
+experimental `toolCallTimeout` bounds each attempt
+([above](#time-limits-and-retries)). A timed-out read
 ends as an error result and is not retried; a timed-out write ends
 `Unknown` (`ReadToolTimeoutRetryTest`).
 

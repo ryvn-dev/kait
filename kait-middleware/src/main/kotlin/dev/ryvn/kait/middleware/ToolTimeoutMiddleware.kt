@@ -14,10 +14,11 @@ public enum class ToolTimeoutBehavior { ErrorResult, Throw }
 
 /**
  * Bounds each tool call by [timeout] ([perTool] overrides by tool name), defaulting to an error result the model can
- * react to; a timeout that is not positive throws IllegalArgumentException. A timed-out write may still have taken
- * effect, so its outcome is `Unknown`: [ToolTimeoutBehavior.ErrorResult] returns an error result with outcome
- * [ToolCallOutcome.Unknown] that names the intent, and [ToolTimeoutBehavior.Throw] throws [UnknownToolOutcomeException]
- * (KAIT-E123) caused by [ToolTimeoutException]. A timed-out read fails, or throws [ToolTimeoutException] (KAIT-E113).
+ * react to; `Duration.INFINITE` sets no bound, and a timeout that is not positive throws IllegalArgumentException.
+ * A timed-out write may still have taken effect, so its outcome is `Unknown`: [ToolTimeoutBehavior.ErrorResult]
+ * returns an error result with outcome [ToolCallOutcome.Unknown] that names the intent, and
+ * [ToolTimeoutBehavior.Throw] throws [UnknownToolOutcomeException] (KAIT-E123) caused by [ToolTimeoutException]. A
+ * timed-out read fails, or throws [ToolTimeoutException] (KAIT-E113).
  */
 public fun <C> toolTimeoutMiddleware(
     timeout: Duration,
