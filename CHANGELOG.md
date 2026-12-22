@@ -734,6 +734,9 @@ behaviour.
   them, and the model reads why (KAIT-E142). A run scope's tool port,
   `Tool.admit`, `Server.kaitTools` and `ApprovalDecision.approve`
   (experimental) refuse them too.
+- `Server.kaitTools` (experimental) answers a failure that is not a
+  denial or a `ToolException` with the tool name and the code of a Kait
+  exception, not with its message.
 
 ### Fixed
 

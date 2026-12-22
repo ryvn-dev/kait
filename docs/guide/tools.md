@@ -386,7 +386,10 @@ so the server deduplicates a repeated write only if it reads that
 key; read calls send none. Export works the other way:
 `server.kaitTools(context) { readTool(...); writeTool(...) }`
 registers the same gated tools on an MCP `Server`, and a denied
-write returns an MCP error result without executing. An exported
+write returns an MCP error result without executing. A tool that
+throws a `ToolException` answers with its message; any other failure
+answers only that the tool failed, with the code of a Kait
+exception. An exported
 write declared with `WriteRepeat.NewWrite` gets a new key on every
 MCP call, so declare a derived key when clients may retry.
 Transport setup, OAuth, and tenant scoping stay with your application

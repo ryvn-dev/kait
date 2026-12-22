@@ -249,9 +249,11 @@ private inline fun importing(name: String, register: () -> Unit) {
  * and never by the remote caller, serves every client and every concurrent
  * call: it does not identify the client, so allow checks cannot tell
  * clients apart through it. An agent's restrictTools rules do not run.
- * A failure thrown as a [KaitException] (a denial, [ToolException]) returns
- * its message as an MCP error result; any other exception returns the fixed
- * text `Tool '<name>' failed.`, so its message never reaches the client.
+ * A denial and a [ToolException] return their message as an MCP error
+ * result. Any other exception returns the fixed text
+ * `Tool '<name>' failed.`, with the code of a [KaitException] and never its
+ * message, which can carry a host, a path or a provider's text. Arguments
+ * over 1048576 characters or 64 levels of nesting are refused (KAIT-E142).
  * Cancellation propagates, and invalid tool registration throws at setup.
  */
 @ExperimentalKaitApi
@@ -274,10 +276,13 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
                 )
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: KaitException) {
-                CallToolResult(content = listOf(TextContent(e.message ?: "Tool '${tool.name}' failed.")), isError = true)
             } catch (e: Exception) {
-                CallToolResult(content = listOf(TextContent("Tool '${tool.name}' failed.")), isError = true)
+                val text = when (e) {
+                    is ToolException, is ToolDeniedException -> e.message
+                    is KaitException -> "Tool '${tool.name}' failed (${e.code})."
+                    else -> null
+                }
+                CallToolResult(content = listOf(TextContent(text ?: "Tool '${tool.name}' failed.")), isError = true)
             }
         }
     }

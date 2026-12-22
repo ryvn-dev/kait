@@ -1,6 +1,7 @@
 package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
@@ -15,18 +16,20 @@ import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
+import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import java.lang.reflect.Proxy
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
 @OptIn(ExperimentalKaitApi::class)
 class McpImportExportEdgeTest {
@@ -161,5 +164,32 @@ class McpImportExportEdgeTest {
         )
         assertEquals(true, result.isError)
         assertEquals("KAIT-E104: text must not be empty", (result.content.single() as TextContent).text)
+    }
+
+    @Test
+    fun `an exported tool that fails with another Kait exception answers its code without its message`() = runTest {
+        val server = server()
+        server.kaitTools(Unit) {
+            readTool<EchoInput>("echo", "Echo") { throw ProviderException(500, "upstream llm-7.internal said no") }
+        }
+        val result = server.tools.getValue("echo").handler(connection(), CallToolRequest(CallToolRequestParams("echo", null)))
+        assertEquals(true, result.isError)
+        assertEquals("Tool 'echo' failed (KAIT-E301).", (result.content.single() as TextContent).text)
+    }
+
+    @Test
+    fun `an exported tool refuses arguments nested deeper than 64 levels`() = runTest {
+        var runs = 0
+        val server = server()
+        server.kaitTools(Unit) {
+            readTool<EchoInput>("echo", "Echo") { runs++; "echo" }
+        }
+        var deep: JsonElement = JsonPrimitive(1)
+        repeat(10_000) { deep = JsonObject(mapOf("text" to deep)) }
+        val result = server.tools.getValue("echo")
+            .handler(connection(), CallToolRequest(CallToolRequestParams("echo", deep as JsonObject)))
+        assertEquals(true, result.isError)
+        assertTrue("KAIT-E142" in (result.content.single() as TextContent).text)
+        assertEquals(0, runs)
     }
 }
