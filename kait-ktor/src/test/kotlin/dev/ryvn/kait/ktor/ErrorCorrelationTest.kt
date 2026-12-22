@@ -159,10 +159,12 @@ class ErrorCorrelationTest {
         }
 
         assertEquals(HttpStatusCode.Accepted, client.send("/runs/r1").status)
-        val full = client.send("/runs/r2")
+        val refused = List(40) { client.send("/runs/r2") }
+        val full = refused.first()
 
-        assertEquals(HttpStatusCode.ServiceUnavailable, full.status)
-        assertEquals("1", full.headers[HttpHeaders.RetryAfter])
+        assertTrue(refused.all { it.status == HttpStatusCode.ServiceUnavailable })
+        val waits = refused.map { it.headers[HttpHeaders.RetryAfter]?.toInt() }.toSet()
+        assertTrue(waits.all { it in 1..5 } && waits.size > 1, "refused clients come back spread over seconds; got $waits")
         assertFalse("runId" in errorOf(full.bodyAsText()), full.bodyAsText())
     }
 }

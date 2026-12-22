@@ -746,6 +746,9 @@ behaviour.
   exception, not with its message.
 - The agent manifest writes a timeout with a fraction of a second as
   one, such as `0.5`; before, 500 milliseconds read as `0`.
+- A 503 of the Ktor run routes (experimental) sends a `Retry-After` of 1
+  to 5 seconds, drawn for each answer, so that clients refused together
+  do not come back together; before, always 1.
 - `RunRegistry` (experimental) refuses an infinite `retention`, which
   kept every finished run until `maxRuns`.
 

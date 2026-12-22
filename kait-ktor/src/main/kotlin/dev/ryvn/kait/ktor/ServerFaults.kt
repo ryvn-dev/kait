@@ -7,6 +7,7 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.header
 import org.slf4j.LoggerFactory
 import kotlin.math.ceil
+import kotlin.random.Random
 import kotlin.time.DurationUnit
 
 private val log = LoggerFactory.getLogger("dev.ryvn.kait.ktor.KaitRoutes")
@@ -59,13 +60,14 @@ internal fun KaitErrorResponse.inRun(runId: String?): KaitErrorResponse =
 
 /**
  * The `Retry-After` seconds of a [status] answer: for a 429 the provider's delay rounded up to whole seconds, none when
- * it gave none; for a 503, whose capacity frees as runs finish, 1.
+ * it gave none; for a 503, whose capacity frees as runs finish, 1 to 5 drawn evenly, so that clients refused together
+ * do not come back together.
  */
 internal fun retryAfterOf(failure: Throwable, status: HttpStatusCode): String? = when (status) {
     HttpStatusCode.TooManyRequests -> (failure as? RateLimitException)?.retryAfter
         ?.toDouble(DurationUnit.SECONDS)
         ?.takeIf { it.isFinite() }
         ?.let { ceil(it).toLong().coerceAtLeast(1).toString() }
-    HttpStatusCode.ServiceUnavailable -> "1"
+    HttpStatusCode.ServiceUnavailable -> Random.nextInt(1, 6).toString()
     else -> null
 }

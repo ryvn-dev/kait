@@ -53,8 +53,8 @@ not retryable, because sending it again fails the same way.
 A 429 carries a `Retry-After` header with the provider's delay
 (`RateLimitException.retryAfter`) rounded up to whole seconds, and
 none when the provider gave none; then clients use their own backoff.
-A 503 carries `Retry-After: 1`, since a held run frees capacity when it
-finishes. The SSE `error` event, sent in a 200 response, has no header.
+A 503 carries a `Retry-After` of 1 to 5 seconds, drawn for each answer
+so that clients refused together do not come back together. The SSE `error` event, sent in a 200 response, has no header.
 
 Once a run exists, the error body also names it in the experimental
 `runId` field, as the route's other answers name it: the run id from
