@@ -71,6 +71,10 @@ behaviour.
   turn without a condition on the tool is refused with KAIT-E221. New
   `ToolApproval.conditional`; new protected `Agent.needsPerson` and
   `Agent.admitUnasked` for runtimes.
+- Docs: what a new message does to a turn that waits for a person, and
+  the `pendingApprovals` check to make before it
+  (docs/approval-in-the-loop.md); how to check a tool's result with
+  `wrapToolCall` before the model reads it (docs/guide/tools.md).
 - Approval for tools Kait does not declare itself: `externalTool(...,
   approval = requireApproval(...))` for a write, and `mcpTools(client,
   ..., approval = { toolName -> requireApproval(...) })` and the same on
@@ -336,8 +340,9 @@ behaviour.
   /approvals/{approvalRef}` and `POST
   /approvals/{approvalRef}/decisions`, addressed by the `approvalRef`
   each pending approval carries, which decides only the approval it
-  names (400 for a body naming another) and is not opaque (its run id
-  names the owner's principal, tenant and run id). The owner's answers
+  names (400 for a body naming another) and is a random token the
+  execution store issued, which names no run, tenant or principal. The
+  owner's answers
   carry each approval's arguments only with `exposeToolPayloads`,
   null otherwise; an accepted approver always sees them, with
   `requestedBy`, the turn's principal, and `domainVersion`, which no

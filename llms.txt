@@ -388,7 +388,10 @@ token the execution store issued (`PendingApproval.reference`), and an
 unknown or another store's is the same 404. Owner (`turnOwnerFor(principal, tenant)`) and decider come
 from `principalId` and experimental `tenantOf` only, never the body;
 no principal -> 401 even with allowAnonymous; another principal's or
-tenant's turn -> 404 like a missing one. See docs/approval-in-the-loop.md.
+tenant's turn -> 404 like a missing one. A new message on a conversation
+whose turn still waits makes that turn's resume fail with KAIT-E124: call
+`agent.pendingApprovals(runId, owner)` before `invoke` or `start`. See
+docs/approval-in-the-loop.md.
 Experimental opt-in (`@OptIn(ExperimentalKaitApi::class)`, may change
 before 1.0): the runtime seam (AgentSpec/AgentRuntime/KaitRuntime/
 AgentCalls, subclassing Agent), maxReasks/streamOnlyAcceptedText/clock, reask,
@@ -443,7 +446,7 @@ roadmap.
 
 - README.md — first program with its build file, first tool, streaming, testing without a key
 - docs/README.md — index of the guides and reference pages
-- docs/guide/tools.md — read tools (no-argument, one-argument, value-returning), seeing a failing tool, write tools, the allow check, idempotency keys, a booking agent, approval by a person, MCP tools
+- docs/guide/tools.md — read tools (no-argument, one-argument, value-returning), seeing a failing tool, checking a result before the model reads it, write tools, the allow check, idempotency keys, a booking agent, approval by a person, MCP tools
 - docs/guide/structured-output.md — invoke<T>(), how the reply is checked, validators, StructuredOutputException
 - docs/guide/memory.md — conversation memory, concurrent calls on one conversation, typed per-request context
 - docs/guide/streaming.md — AgentEvent types, failures from the flow, cancellation

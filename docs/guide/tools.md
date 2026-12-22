@@ -167,6 +167,40 @@ agent.stream("What is the weather in Oslo?").collect { event ->
 - in `listenerMiddleware`, whose `AgentListener` hears about every tool call
   ([run observability](../production.md#run-observability)).
 
+## Check a result before the model reads it
+
+A tool can succeed and still return something the model should not
+use. A `wrapToolCall` middleware runs around the tool, so it sees the
+result first and can return another one:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/CheckedResult.kt#checked-result -->
+```kotlin
+tools {
+    readTool<City, Forecast>("forecast", "Tomorrow's forecast for a city") { city -> forecastFor(city.name) }
+}
+middleware {
+    wrapToolCall { request, handler ->
+        val result = handler(request)
+        if (request.name != "forecast" || result.isError) return@wrapToolCall result
+        val forecast = Json.decodeFromString<Forecast>(result.text)
+        if (forecast.highCelsius in -60..60) {
+            result
+        } else {
+            ToolResult(result.toolCallId, "Error: the forecast is not plausible. Say that there is none.", isError = true)
+        }
+    }
+}
+```
+
+`result.text` is what the model would read; for a tool with a typed
+result it is that result as JSON. An error returned for a read takes
+the place of the answer, and the run goes on.
+
+A write has already run when its result gets here. The middleware can
+change the text the model reads, never the write's outcome or its
+error flag, so check a write's input in
+[`allow`](#the-check-that-runs-first) instead, before it runs.
+
 ## A write tool
 
 A tool that modifies external state is a `writeTool`, and

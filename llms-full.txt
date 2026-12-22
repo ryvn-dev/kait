@@ -328,7 +328,7 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 
 - README.md — first program with its build file, first tool, streaming, testing without a key
 - docs/README.md — index of the guides and reference pages
-- docs/guide/tools.md — read tools (no-argument, one-argument, value-returning), seeing a failing tool, write tools, the allow check, idempotency keys, a booking agent, approval by a person, MCP tools
+- docs/guide/tools.md — read tools (no-argument, one-argument, value-returning), seeing a failing tool, checking a result before the model reads it, write tools, the allow check, idempotency keys, a booking agent, approval by a person, MCP tools
 - docs/guide/structured-output.md — invoke<T>(), how the reply is checked, validators, StructuredOutputException
 - docs/guide/memory.md — conversation memory, concurrent calls on one conversation, typed per-request context
 - docs/guide/streaming.md — AgentEvent types, failures from the flow, cancellation
@@ -459,7 +459,10 @@ nothing runs and its result stands. Once the handler ran, the runtime
 owns the outcome: middleware may change the text, but Unknown stays
 Unknown and a write keeps the outcome it ran with (error flag
 following it) in ToolFinished, durable steps, approval calls and the
-result; only a read's error flag and outcome may change. On
+result; only a read's error flag and outcome may change. To check a
+read's result before the model reads it, call the handler and return
+ToolResult(result.toolCallId, "Error: ...", isError = true) in its
+place; check a write's input in allow instead. On
 Agent<C>, the second positional invoke argument is the context, which
 has no default, and the third the conversation id:
 invoke(message, ctx, conversationId).
@@ -611,6 +614,12 @@ store that issues none gives approvalRef null. The owner
 principalId and experimental tenantOf only; a request without them is
 401 even with allowAnonymous, and another principal's or tenant's turn
 is 404 like a missing one.
+A new message on the conversation of a turn that still waits moves the
+conversation on, so that turn's resume fails with KAIT-E124 before it
+records or runs anything and its approval stays pending until it
+expires. Before invoke or start with the next message, call
+agent.pendingApprovals(waitingRunId, owner): not empty, hold the
+message back; empty, resume the waiting turn first.
 A started write runs only until its lease ends (requireApproval lease,
 default the run timeout plus 30 seconds), on the store's time read
 when it starts: then its handler is cancelled, retries included, and

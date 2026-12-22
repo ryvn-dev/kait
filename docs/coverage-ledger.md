@@ -605,7 +605,12 @@ behaviour coverage, not scenario closure.
   and has the approver approve and the requester resume it in another
   over the same SQLite file with one booking, books nothing on a rejection whose
   message reaches the model, and answers a resume before the decision
-  with the same pending approval (`ApprovalServiceTest`); the same
+  with the same pending approval (`ApprovalServiceTest`); the approval
+  page's check holds a new message back until the waiting turn is
+  decided and finished, and without it that turn's resume fails with
+  KAIT-E124 and its approval stays pending (`TurnApprovalTest` of the
+  doc snippets); the tools guide's result check replaces an implausible
+  read before the model reads it (`CheckedResultTest`); the same
   restart scenario over PostgreSQL (`PostgresApprovalServiceTest`)
   runs only with `KAIT_TEST_POSTGRES_URL`. The README's first test
   (`HelloAgentTest`, 1 test) runs on `FakeModel`; `DocsPagesTest`

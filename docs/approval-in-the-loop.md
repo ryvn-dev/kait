@@ -361,6 +361,38 @@ id and one of its approval ids; a missing run, a missing approval and
 a decider the rule refuses are the same `RunNotFound`, and nothing is
 recorded.
 
+## A new message while a call waits
+
+A paused turn has saved nothing to its conversation. A new message on
+the same conversation, with `invoke`, `stream` or another `start`, is
+answered as if the paused turn had not been asked, and moves the
+conversation on. The waiting turn cannot go on after that: `resume`
+throws `ConversationVersionConflictException` (KAIT-E124) before it
+records a decision or runs a tool, and does so each time. Its approval
+stays pending until it expires, so a person can still be asked about a
+call that will not run. With a `LastWriterWins` checkpointer nothing
+is refused, and the resumed turn's history replaces the newer
+messages.
+
+Kait does not check for this. Keep the run id of a turn that paused
+with its conversation, and ask `pendingApprovals` before you call
+`invoke` or `start` with the next message:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/NextMessage.kt#next-message -->
+```kotlin
+// waitingRun is the run id your application kept when the conversation's last turn paused, or null.
+if (waitingRun != null) {
+    if (agent.pendingApprovals(waitingRun, owner).isNotEmpty()) return null // tell the user what still waits
+    // Every approval is decided or has expired: finish that turn first. It can pause again.
+    if (agent.resume(waitingRun, staff, owner) is Turn.AwaitingApproval) return null
+}
+return agent.start(message, staff, runId, conversationId, owner)
+```
+
+Of two messages that pass the check at the same time, one still ends
+in KAIT-E124. When the new message matters more than the waiting call,
+reject the call and resume its turn first.
+
 ## Expired and abandoned approvals
 
 A turn waits for a person until someone resumes it. To find what

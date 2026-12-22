@@ -2,10 +2,19 @@
 
 package dev.ryvn.kait.docs.readme.approval
 
+import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.decide
+import dev.ryvn.kait.pendingApprovals
+import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -14,9 +23,74 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.minutes
 
 class TurnApprovalTest {
+    private val owner = TurnOwner(principal = "sam", tenant = "acme")
+    private val booked = mutableListOf<String>()
+
+    /** An agent with a conversation, whose first reply books the Grand and whose later ones are [replies]. */
+    private fun bookingAgent(vararg replies: String): Agent<Staff> = createAgent<Staff> {
+        val booking = FakeStep.toolCall("book_hotel", buildJsonObject { put("hotel", "Grand"); put("nights", 2) })
+        model = FakeModel(listOf(booking) + replies.map { FakeStep.reply(it) })
+        executionStore = InMemoryExecutionStore()
+        checkpointer = InMemoryCheckpointer()
+        tools {
+            writeTool<HotelBooking>(
+                "book_hotel",
+                "Books the hotel.",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}" },
+                approval = requireApproval(
+                    principal = { _, staff -> staff.user },
+                    tenant = { _, _ -> "acme" },
+                    domainVersion = { _, _ -> "rate-card@7" },
+                    approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+                    expiresIn = 30.minutes,
+                ),
+            ) { booking, _, key ->
+                booked += key
+                "booked ${booking.hotel}"
+            }
+        }
+    }
+
+    @Test
+    fun `the page's check holds a new message back until the waiting turn is decided and finished`() = runBlocking {
+        val agent = bookingAgent("Booked the Grand.", "Breakfast is at 7.")
+        val sam = Staff("sam")
+        val paused = assertIs<Turn.AwaitingApproval>(agent.start("Book the Grand", sam, "order-1", "chat-1", owner))
+
+        val held = nextMessage(agent, sam, owner, "chat-1", waitingRun = "order-1", runId = "order-2", message = "When is breakfast?")
+        agent.decide("order-1", owner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-ann"))
+        val answered = nextMessage(agent, sam, owner, "chat-1", waitingRun = "order-1", runId = "order-2", message = "When is breakfast?")
+
+        assertNull(held)
+        assertEquals("Breakfast is at 7.", assertIs<Turn.Completed>(answered).result.text)
+        assertEquals(listOf("book:sam:Grand"), booked)
+    }
+
+    @Test
+    fun `without the check the waiting turn cannot resume and its approval stays pending, as the page says`() = runBlocking {
+        val agent = bookingAgent("Breakfast is at 7.")
+        val sam = Staff("sam")
+        val paused = assertIs<Turn.AwaitingApproval>(agent.start("Book the Grand", sam, "order-1", "chat-1", owner))
+        val approval = paused.approvals.single().approvalId
+
+        agent.invoke("When is breakfast?", sam, "chat-1")
+
+        repeat(2) {
+            assertFailsWith<ConversationVersionConflictException> {
+                agent.resume("order-1", sam, owner, ApprovalDecision.approve(approval, by = "manager-ann"))
+            }
+        }
+        assertEquals(listOf(approval), agent.pendingApprovals("order-1", owner).map { it.approvalId })
+        assertEquals(emptyList(), booked)
+    }
+
     @Test
     fun `the README turn pauses for the manager and books once approved`() = runBlocking {
         val model = FakeModel(
@@ -40,7 +114,6 @@ class TurnApprovalTest {
             ),
         )
         val store = InMemoryExecutionStore()
-        val owner = TurnOwner(principal = "sam", tenant = "acme")
 
         val short = longStaysNeedAManager(booking(2), store).start("Book it", Staff("sam"), "short", owner = owner)
         val long = longStaysNeedAManager(booking(7), store).start("Book it", Staff("sam"), "long", owner = owner)
