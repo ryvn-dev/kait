@@ -409,8 +409,26 @@ internal sealed interface TurnCheckpoint {
             put("text", receipt.text)
             put("code", receipt.code)
             put("charge", encodeCharge(receipt.charge))
+            receipt.writes?.let { writes ->
+                put(
+                    "writes",
+                    buildJsonArray {
+                        for (write in writes) {
+                            add(
+                                buildJsonObject {
+                                    put("runId", write.runId)
+                                    put("tool", write.tool)
+                                    put("step", write.step)
+                                    put("outcome", write.outcome.name)
+                                },
+                            )
+                        }
+                    },
+                )
+            }
         }
 
+        /** The receipt in [fields]; one written before receipts named the child's writes is read without them. */
         private fun decodeReceipt(fields: JsonObject): ChildReceipt {
             require(count(fields, "v") == 1) { "the receipt is not of version 1" }
             val completed = when (text(fields, "outcome")) {
@@ -419,7 +437,13 @@ internal sealed interface TurnCheckpoint {
                 else -> throw IllegalArgumentException("the receipt's outcome is neither completed nor failed")
             }
             val code = fields["code"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.also { require(it.isString) { "code is not text" } }?.content
-            return ChildReceipt(completed, text(fields, "text"), code, decodeCharge(fields.getValue("charge").jsonObject))
+            val writes = fields["writes"]?.jsonArray?.map { value ->
+                val write = value.jsonObject
+                ChildWrite(
+                    text(write, "runId"), text(write, "tool"), text(write, "step"), ToolCallOutcome.valueOf(text(write, "outcome")),
+                )
+            }
+            return ChildReceipt(completed, text(fields, "text"), code, decodeCharge(fields.getValue("charge").jsonObject), writes)
         }
 
         private fun text(fields: JsonObject, key: String): String =
@@ -460,6 +484,10 @@ internal sealed interface TurnCheckpoint {
 
         /** The child run the turn [state] is of waits for; null when it delegated nothing; read leniently. */
         fun childOf(state: JsonElement): String? = textAt(state, "link", "childId")
+
+        /** The model step the turn [state] is of came to; -1 when it reached none; read leniently. */
+        fun stepOf(state: JsonElement): Int =
+            ((state as? JsonObject)?.get("step") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: -1
 
         private fun textAt(state: JsonElement, link: String, key: String): String? =
             (((state as? JsonObject)?.get(link) as? JsonObject)?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -518,6 +546,13 @@ internal class TurnSession(
     @Volatile
     var unsettled: Boolean = false
 
+    /**
+     * The checkpoint a child agent call of this turn was saved with once it had its result, which a turn that stays at
+     * that step keeps: it names the child and holds the result, so a resume reads both and runs nothing again.
+     */
+    @Volatile
+    var delegated: TurnCheckpoint.Tools? = null
+
     /** Counts what this child run spends against the runs above it; null for a root run. */
     @Volatile
     var above: ChildTally? = null
@@ -566,6 +601,14 @@ internal class TurnSession(
             else -> conflict.apply { addSuppressed(failure) }
         }
     }
+
+    /**
+     * The writes this turn started that took effect or may have, those of the runs below it included, for the receipt
+     * it leaves its parent; [lastStep] is the last of its model steps that may have delegated, -1 when none could.
+     */
+    suspend fun writes(lastStep: Int): List<ChildWrite> =
+        durable.store.writesOf(durable.mutex.withLock { durable.loadOrCreate() }, lastStep)
+            .filter { it.outcome != ToolCallOutcome.Failed }
 
     /**
      * Marks the run finished: its answer was returned and its history saved; it cannot be resumed again. A child run

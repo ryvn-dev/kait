@@ -8,6 +8,7 @@ import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunStatus
@@ -597,11 +598,16 @@ internal class ApprovalCalls(
      * started it, is unknown at once.
      */
     private suspend fun startedConflict(state: DurableRunState, record: StepRecord.Started): ExecutionConflictException {
-        val intent = record.intent as? JsonObject
-        val leaseUntil = (intent?.get("leaseUntil") as? JsonPrimitive)?.takeIf { it.isString }?.content
-            ?.let { runCatching { Instant.parse(it) }.getOrNull() }
-        val running = intent?.get("owner") != null && leaseUntil != null && state.store.now().isBefore(leaseUntil)
+        val running = ownerMayRun(state.store, record)
         val reason = if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown
         return ExecutionConflictException(state.runId, reason, step = record.step)
     }
+}
+
+/** True while the lease started step [record] recorded is live at the time of [store], so its owner may be running it. */
+internal suspend fun ownerMayRun(store: ExecutionStore, record: StepRecord.Started): Boolean {
+    val intent = record.intent as? JsonObject
+    val leaseUntil = (intent?.get("leaseUntil") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    return intent?.get("owner") != null && leaseUntil != null && store.now().isBefore(leaseUntil)
 }

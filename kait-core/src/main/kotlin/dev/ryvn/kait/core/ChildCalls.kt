@@ -15,11 +15,14 @@ import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.UnknownToolOutcomeException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -149,6 +152,7 @@ internal class ChildCalls<C>(
             return calls.mapIndexed { index, call -> known[index]?.withToolCallId(call.id) ?: pipeline.toolError(call, refusal, emit) }
         }
         val call = calls.single()
+        turn.delegated = null
         known[0]?.let { result ->
             // The turn stopped after it saved the result: what its record still misses of the call is added first.
             link?.let { recordEnd(turn, step, it, result.outcome) }
@@ -180,7 +184,7 @@ internal class ChildCalls<C>(
                 turn.childOpen = end is ChildEnd.Paused
                 ended.set(end)
                 when (end) {
-                    is ChildEnd.Returned -> resultOf(call, end.receipt)
+                    is ChildEnd.Returned -> resultOf(parentId, step, call, end.receipt)
                     is ChildEnd.Paused -> ToolResult(call.id, "Waiting for a person's approval.")
                     is ChildEnd.Kept -> throw end.error
                 }
@@ -191,10 +195,17 @@ internal class ChildCalls<C>(
         } catch (e: Throwable) {
             val end = ended.get()
             if (end is ChildEnd.Kept && !isFatal(e)) throw stopOf(call, end.error, e)
+            if (end == null && link != null && !isFatal(e) && !keepsTurn(e)) {
+                try {
+                    writesBelow(turn, link)
+                } catch (open: Exception) {
+                    throw open.apply { addSuppressed(e) }
+                }
+            }
             val receipt = (end as? ChildEnd.Returned)?.receipt
             if (receipt != null && !receipt.completed && !keepsTurn(e)) {
                 try {
-                    recordEnd(turn, step, current!!.withReturned(), ToolCallOutcome.Failed)
+                    recordEnd(turn, step, current!!.withReturned(), outcomeOf(receipt))
                 } catch (unrecorded: Exception) {
                     e.addSuppressed(unrecorded)
                 }
@@ -204,11 +215,19 @@ internal class ChildCalls<C>(
         return when (val end = ended.get()) {
             // The gate refused the call, or a middleware answered it: no child was entered.
             null -> {
-                link?.let { settled ->
-                    turn.save(checkpoint(mapOf(0 to result), emptyMap()).withLink(settled), RunStatus.Running)
-                    recordEnd(turn, step, settled, result.outcome)
-                }
-                listOf(result)
+                val told = link?.let { settled ->
+                    // A resume made the call again: what its child wrote before stands, whatever the call is told now.
+                    val wrote = writesBelow(turn, settled).takeIf { it.isNotEmpty() }
+                    val told = wrote?.let {
+                        result.withText("${result.text} The task was given before and is not finished. ${whatWasWritten(call.name, it)}")
+                            .withIsError(true).withOutcome(ToolCallOutcome.Unknown)
+                    } ?: result
+                    turn.save(checkpoint(mapOf(0 to told), emptyMap()).withLink(settled), RunStatus.Running)
+                    recordEnd(turn, step, settled, told.outcome)
+                    told
+                } ?: result
+                turn.delegated = checkpoint(mapOf(0 to told), emptyMap()).withLink(link)
+                listOf(told)
             }
             is ChildEnd.Kept -> throw stopOf(call, end.error, null)
             is ChildEnd.Paused -> {
@@ -227,7 +246,9 @@ internal class ChildCalls<C>(
             is ChildEnd.Returned -> {
                 val linked = current ?: throw IllegalStateException("A returned child call has its link.")
                 val settled = linked.withCharged(tally.charged).withReturned()
-                turn.save(checkpoint(mapOf(0 to result), emptyMap()).withLink(settled), RunStatus.Running)
+                val answered = checkpoint(mapOf(0 to result), emptyMap()).withLink(settled)
+                turn.save(answered, RunStatus.Running)
+                turn.delegated = answered
                 recordEnd(turn, step, settled, result.outcome)
                 listOf(result)
             }
@@ -252,12 +273,76 @@ internal class ChildCalls<C>(
         return error
     }
 
-    /** The parent's result of [call] from [receipt]: the child's answer, or its failure's code. */
-    private fun resultOf(call: ToolCall, receipt: ChildReceipt): ToolResult {
-        if (receipt.completed) return ToolResult(call.id, receipt.text)
-        val text = "Agent '${call.name}' could not finish the task (${receipt.code ?: "OTHER"}); nothing more of it will run."
-        if (failures == ToolFailureMode.Throw) throw ToolException(call.name, text)
-        return ToolResult(call.id, "Error: $text", isError = true).withOutcome(ToolCallOutcome.Failed)
+    /**
+     * How a delegation that returned [receipt] ended. A child that failed after a write of it took effect did part of
+     * its task, and one that left a write without a known outcome may have, so the call's outcome is unknown then.
+     */
+    private fun outcomeOf(receipt: ChildReceipt): ToolCallOutcome {
+        val writes = receipt.writes.orEmpty()
+        return when {
+            writes.any { it.outcome == ToolCallOutcome.Unknown } -> ToolCallOutcome.Unknown
+            receipt.completed -> ToolCallOutcome.Completed
+            writes.isNotEmpty() -> ToolCallOutcome.Unknown
+            else -> ToolCallOutcome.Failed
+        }
+    }
+
+    /**
+     * The parent's result of [call], call 0 of model step [step] of run [parentId], from [receipt]: the child's answer,
+     * or its failure's code, with the names of the write tools that took effect or may have.
+     */
+    private fun resultOf(parentId: String, step: Int, call: ToolCall, receipt: ChildReceipt): ToolResult {
+        val outcome = outcomeOf(receipt)
+        if (outcome == ToolCallOutcome.Completed) return ToolResult(call.id, receipt.text)
+        val failed = "Agent '${call.name}' could not finish the task (${receipt.code ?: "OTHER"})"
+        val text = when {
+            outcome == ToolCallOutcome.Failed -> "$failed; nothing more of it will run."
+            receipt.completed -> "Agent '${call.name}' answered: ${receipt.text}\n${whatWasWritten(call.name, receipt.writes.orEmpty())}"
+            else -> "$failed. ${whatWasWritten(call.name, receipt.writes.orEmpty())}"
+        }
+        if (failures == ToolFailureMode.Throw) {
+            if (outcome == ToolCallOutcome.Failed) throw ToolException(call.name, text)
+            throw UnknownToolOutcomeException(
+                call.name, operationIdFor(parentId, step, 0),
+                "$text The turn stays open, and a resume reads the same: check what was done, then end its root run with finishRun.",
+            )
+        }
+        return ToolResult(call.id, "Error: $text", isError = true).withOutcome(outcome)
+    }
+
+    /** What the parent's model reads of the [writes] behind an unfinished task it gave agent [name]: names of tools alone. */
+    private fun whatWasWritten(name: String, writes: List<ChildWrite>): String {
+        fun tools(outcome: ToolCallOutcome) =
+            writes.filter { it.outcome == outcome }.map { "'${it.tool}'" }.distinct().joinToString(", ").ifEmpty { null }
+        return listOfNotNull(
+            tools(ToolCallOutcome.Completed)?.let { "Of its write tools, these took effect: $it." },
+            tools(ToolCallOutcome.Unknown)?.let { "No result was recorded for these write tools, which may have taken effect: $it." },
+            "The outcome of the task as a whole is unknown. Do not give '$name' this task again: that would be new work, " +
+                "which can repeat those writes. Check what was done first.",
+        ).joinToString(" ")
+    }
+
+    /**
+     * The writes that took effect under the child of [link], a call the resumed [turn] made again without reaching the
+     * child. While one of them has no known outcome the turn does not go on over it: it stays open, with KAIT-E126
+     * naming the run and the step (`StepRunning`, or `StepOutcomeUnknown` to reconcile), as when the child is resumed.
+     */
+    private suspend fun writesBelow(turn: TurnSession, link: ParentLink): List<ChildWrite> {
+        // Set until the writes were read, so a store that fails here keeps the turn too.
+        turn.childOpen = true
+        val writes = store.loadRun(link.childId)?.let { child ->
+            store.writesOf(child, if (children.getValue(link.name).lastDelegatingStep < 0) -1 else TurnCheckpoint.stepOf(child.run.state))
+        }.orEmpty()
+        writes.firstOrNull { it.outcome == ToolCallOutcome.Unknown }?.let { open ->
+            val step = StepKey(open.step, 0)
+            val record = store.loadRun(open.runId)?.stepRecord(step) as? StepRecord.Started
+            val running = record != null && ownerMayRun(store, record)
+            throw ExecutionConflictException(
+                open.runId, if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown, step = step,
+            )
+        }
+        turn.childOpen = false
+        return writes.filter { it.outcome == ToolCallOutcome.Completed }
     }
 
     /**
@@ -306,8 +391,14 @@ internal class ChildCalls<C>(
             record(turn, "child.linked", step, current)
         }
         /** The end of a child that finished as [finished] holds it, with everything it spent counted. */
-        fun returned(finished: StoredRun): ChildEnd {
-            val receipt = receiptOf(parentId, childId, finished, expected)
+        suspend fun returned(finished: StoredRun): ChildEnd {
+            val read = receiptOf(parentId, childId, finished, expected)
+            val receipt = if (read.writes != null) {
+                read
+            } else {
+                val writes = store.writesOf(finished, child.lastDelegatingStep).filter { it.outcome != ToolCallOutcome.Failed }
+                ChildReceipt(read.completed, read.text, read.code, read.charge, writes)
+            }
             tally.count(receipt.charge)
             return ChildEnd.Returned(receipt)
         }

@@ -2,9 +2,16 @@
 
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
+import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.TurnOwner
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 
@@ -125,14 +132,53 @@ internal class ChildCharge(val attempts: Int, val inputTokens: Long, val outputT
 
 /**
  * What a finished child run returned to its parent, kept in its finished state: [completed] with the answer [text],
- * or failed with [code] and the [text] the parent's model reads, with the child's own usage and provider attempts.
+ * or failed with [code] and the [text] the parent's model reads, with the child's own usage and provider attempts, and
+ * the [writes] of it and of the runs below it that took effect or may have; null in a receipt written before it named
+ * them, when they are read from the child's steps instead.
  */
 internal class ChildReceipt(
     val completed: Boolean,
     val text: String,
     val code: String?,
     val charge: ChildCharge,
+    val writes: List<ChildWrite>? = null,
 )
+
+/**
+ * A write step [step] of child run [runId], a call of tool [tool], as its record says: Completed when it took effect,
+ * Unknown when it was started and may have, Failed when it did not. It never holds the call's arguments or key.
+ */
+internal class ChildWrite(val runId: String, val tool: String, val step: String, val outcome: ToolCallOutcome)
+
+/**
+ * The write steps of this run's tool calls, whatever they came to. A refused or denied call never started, so its step
+ * has no intent and is none.
+ */
+private fun StoredRun.ownWrites(): List<ChildWrite> = steps.mapNotNull { record ->
+    val tool = ((record.intent as? JsonObject)?.get("tool") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@mapNotNull null
+    val outcome = when (record) {
+        is StepRecord.Started -> ToolCallOutcome.Unknown
+        is StepRecord.Completed -> ToolCallOutcome.Completed
+        is StepRecord.Failed -> ToolCallOutcome.Failed
+    }
+    ChildWrite(run.runId, tool, record.step.id, outcome)
+}
+
+/**
+ * The writes of turn [stored], then those of the child runs its model steps up to [lastStep] delegated to, at any
+ * depth: a finished child's from its receipt, and any other's, or those of a receipt that does not name them, from its
+ * steps. A turn whose agent has no child agents is read with [lastStep] -1, which loads no other run.
+ */
+internal suspend fun ExecutionStore.writesOf(stored: StoredRun, lastStep: Int): List<ChildWrite> {
+    val writes = stored.ownWrites().toMutableList()
+    for (step in 0..lastStep) {
+        val below = loadRun(childRunId(stored.run.runId, step, 0)) ?: continue
+        val finished = below.run.status == RunStatus.Finished
+        val receipt = if (finished) TurnCheckpoint.finishedChild(below.run.runId, below.run.state)?.second else null
+        writes += receipt?.writes ?: writesOf(below, if (finished) lastStep else TurnCheckpoint.stepOf(below.run.state))
+    }
+    return writes
+}
 
 /** Where a turn sits: [leased] runs only under a run lease, and [child] is its link when it is a child run. */
 internal class TurnLineage(val leased: Boolean, val child: ChildLink?) {

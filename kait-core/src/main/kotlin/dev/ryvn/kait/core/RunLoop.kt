@@ -248,10 +248,13 @@ internal class RunLoop<C>(
             progress(), calls, visible, results, calls.map { declarationOf(toolsByName[it.name]) }, bindings, unasked = unasked,
         )
 
-        /** [entered], the checkpoint of a step, when a write among its [results] has an unknown outcome; a child call never has. */
-        fun unsettledIn(entered: TurnCheckpoint.Tools, results: List<ToolResult>?): TurnCheckpoint.Tools? = entered.takeIf {
-            results.orEmpty().any { it.outcome == ToolCallOutcome.Unknown } && entered.calls.none { it.name in childNames }
-        }
+        /**
+         * The checkpoint of a step entered with [entered], when a write among its [results] has an unknown outcome; that
+         * of a child agent call holds the call's result, since its child has ended and is only read back.
+         */
+        fun unsettledIn(entered: TurnCheckpoint.Tools, results: List<ToolResult>?): TurnCheckpoint.Tools? =
+            (if (entered.calls.any { it.name in childNames }) session?.delegated ?: entered else entered)
+                .takeIf { results.orEmpty().any { it.outcome == ToolCallOutcome.Unknown } }
 
         /** What the turn is saved as before each attempt of a model call sent with [prefix], under the counts so far. */
         fun modelCheckpoint(limits: Map<String, Int>, prefix: List<Message>): TurnCheckpoint {
@@ -648,17 +651,20 @@ internal class RunLoop<C>(
         val open = session != null &&
             (session.unsettled || ended != null && (keepsTurn(ended) || storeFailures.caused(ended) || session.childOpen))
         if (session != null && !open) {
-            val receipt = session.lineage.child?.let {
-                val charge = ChildCharge(run?.providerAttemptCount() ?: 0, tokens.get().input, tokens.get().output)
-                if (ended == null) {
-                    ChildReceipt(completed = true, finalText, null, charge)
-                } else {
-                    ChildReceipt(completed = false, "", recordCode(ended), charge)
-                }
-            }
+            suspend fun finish() = session.finish(
+                session.lineage.child?.let {
+                    val charge = ChildCharge(run?.providerAttemptCount() ?: 0, tokens.get().input, tokens.get().output)
+                    val writes = session.writes(if (childNames.isEmpty()) -1 else step)
+                    if (ended == null) {
+                        ChildReceipt(completed = true, finalText, null, charge, writes)
+                    } else {
+                        ChildReceipt(completed = false, "", recordCode(ended), charge, writes)
+                    }
+                },
+            )
             try {
                 // Once the conversation holds the answer, a cancellation no longer keeps the turn from ending.
-                if (saved) withContext(NonCancellable) { session.finish(receipt) } else session.finish(receipt)
+                if (saved) withContext(NonCancellable) { finish() } else finish()
             } catch (e: Throwable) {
                 if (isFatal(e)) throw e
                 if (ended != null) {

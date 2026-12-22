@@ -53,6 +53,9 @@ internal class LoopAgent<C>(
     /** How many child agents deep this agent's delegations go: 0 for an agent without child agents. */
     internal val height: Int = children.values.maxOfOrNull { it.height + 1 } ?: 0
 
+    /** The last model step at which a turn of this agent can have delegated: -1 for an agent without child agents. */
+    internal val lastDelegatingStep: Int = if (children.isEmpty()) -1 else spec.maxSteps - 1
+
     /** This agent's tools as declared, which a parent's link to a child run of it is bound to. */
     internal val declaredTools: Collection<Tool> get() = tools
 
