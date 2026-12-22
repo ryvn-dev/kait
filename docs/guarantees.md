@@ -502,7 +502,7 @@ decision is recorded or any tool runs.
 (KAIT-E221) or a moved conversation (KAIT-E124), and
 `requireSettledBindings()` refuses a changed binding
 (`ApprovalBindingMismatch`), all inside `resumeTurn()` of
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt).
+[`TurnCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnCalls.kt).
 
 **Verification boundary.** `TurnOwnerTest`, `TurnChangedAgentTest`,
 `TurnConversationTest`, `TurnStepBindingsTest`, `TurnDecisionsTest`.

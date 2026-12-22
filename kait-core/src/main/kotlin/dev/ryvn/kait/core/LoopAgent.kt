@@ -13,11 +13,8 @@ import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.PendingApproval
-import dev.ryvn.kait.RunSnapshot
-import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StructuredOutput
 import dev.ryvn.kait.StructuredResult
 import dev.ryvn.kait.Tool
@@ -25,7 +22,6 @@ import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -56,6 +52,7 @@ internal class LoopAgent<C>(
     private val runStreams = RunStreams(loop, toolsByName)
     private val executionStore: ExecutionStore? = spec.executionStore
     private val turnApprovals = TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval)
+    private val turnCalls = TurnCalls<C>(executionStore, checkpointer, toolsByName, turnApprovals)
 
     @ExperimentalKaitApi
     override fun manifest(): JsonObject = spec.manifest(middleware)
@@ -112,7 +109,7 @@ internal class LoopAgent<C>(
 
     @ExperimentalKaitApi
     override suspend fun start(message: String, context: C, runId: String, conversationId: String?, owner: TurnOwner?): Turn {
-        val turn = startTurn(message, conversationId, runId, owner, "start")
+        val turn = turnCalls.startTurn(message, conversationId, runId, owner, "start")
         return turnOf(turn, loop.run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
     }
 
@@ -124,13 +121,13 @@ internal class LoopAgent<C>(
         conversationId: String?,
         owner: TurnOwner?,
     ): Flow<TurnEvent> = flow {
-        val turn = startTurn(message, conversationId, runId, owner, "streamTurn")
+        val turn = turnCalls.startTurn(message, conversationId, runId, owner, "streamTurn")
         streamTurnOf(turn, message, conversationId, context)
     }
 
     @ExperimentalKaitApi
     override fun streamResume(runId: String, context: C, owner: TurnOwner?, vararg decisions: ApprovalDecision): Flow<TurnEvent> = flow {
-        val turn = resumeTurn(runId, context, owner, decisions.toList(), "streamResume")
+        val turn = turnCalls.resumeTurn(runId, context, owner, decisions.toList(), "streamResume")
         val (message, conversationId) = turn.restoredInput()
         streamTurnOf(turn, message, conversationId, context)
     }
@@ -145,39 +142,9 @@ internal class LoopAgent<C>(
 
     @ExperimentalKaitApi
     override suspend fun resume(runId: String, context: C, owner: TurnOwner?, vararg decisions: ApprovalDecision): Turn {
-        val turn = resumeTurn(runId, context, owner, decisions.toList(), "resume")
+        val turn = turnCalls.resumeTurn(runId, context, owner, decisions.toList(), "resume")
         val (message, conversationId) = turn.restoredInput()
         return turnOf(turn, loop.run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
-    }
-
-    /** The message and conversation the turn of [this] session was started with. */
-    private fun TurnSession.restoredInput(): Pair<String, String?> = when (val checkpoint = restored) {
-        is TurnCheckpoint.Started -> checkpoint.message to checkpoint.conversationId
-        is TurnCheckpoint.Tools -> "" to checkpoint.conversationId
-        null -> throw IllegalStateException("A resumed turn has the checkpoint it was resumed from.")
-    }
-
-    /**
-     * Loads paused run [runId] of [owner], checks this agent can resume it, records [decisions], and returns its
-     * session; nothing is recorded when a check fails. A run the store does not have and one of another owner get the
-     * same `RunNotFound` conflict, before anything else is read from it.
-     */
-    private suspend fun resumeTurn(
-        runId: String,
-        context: C,
-        owner: TurnOwner?,
-        decisions: List<ApprovalDecision>,
-        call: String,
-    ): TurnSession {
-        val (store, stored) = turnApprovals.ownedRun(runId, owner, call)
-        val durable = DurableRunState(store, runId, currentCoroutineContext())
-        durable.version = stored.run.version
-        val checkpoint = TurnCheckpoint.decode(runId, stored.run.state)
-        requireSameTools(toolsByName, runId, checkpoint)
-        requireSameHistory(checkpointer, runId, checkpoint)
-        requireSettledBindings(toolsByName, runId, checkpoint, context, stored)
-        val rejections = turnApprovals.decide(store, runId, decisions)
-        return TurnSession(durable, checkpoint, owner, rejections)
     }
 
     @ExperimentalKaitApi
@@ -198,42 +165,6 @@ internal class LoopAgent<C>(
     @ExperimentalKaitApi
     override suspend fun decideAsApprover(runId: String, vararg decisions: ApprovalDecision): List<PendingApproval> =
         turnApprovals.decideAsApprover(runId, decisions)
-
-    /** Creates run [runId] in the execution store for a new turn; a run id used before is a store conflict. */
-    private suspend fun startTurn(
-        message: String,
-        conversationId: String?,
-        runId: String,
-        owner: TurnOwner?,
-        call: String,
-    ): TurnSession {
-        require(runId.isNotBlank()) {
-            "$call needs a non-blank runId: pass a stable id for the turn, such as one derived from the request, to resume it by."
-        }
-        val store = executionStore ?: throw noTurnStore(call)
-        if (owner == null && toolsByName.values.any { it.approval != null }) {
-            throw KaitConfigurationException(
-                "KAIT-E222",
-                "$call needs the turn's owner, because this agent has a tool declared with requireApproval, so " +
-                    "nothing ran. Pass owner = TurnOwner(principal, tenant) built from the authenticated session (never " +
-                    "from a request body); resume then continues the turn only for the same owner.",
-            )
-        }
-        if (conversationId != null && checkpointer == null) {
-            throw KaitConfigurationException(
-                "KAIT-E210",
-                "conversationId '$conversationId' was passed but no checkpointer is configured, so history would " +
-                    "silently be lost. Set checkpointer = InMemoryCheckpointer() in createAgent { }, or pass " +
-                    "conversationId = null for a stateless run.",
-            )
-        }
-        val durable = DurableRunState(store, runId, currentCoroutineContext())
-        durable.version = durable.store.saveRun(
-            runId, RunStatus.Running, TurnCheckpoint.encode(TurnCheckpoint.Started(message, conversationId), owner),
-            RunSnapshot.NO_VERSION,
-        )
-        return TurnSession(durable, null, owner)
-    }
 
     private fun turnOf(turn: TurnSession, result: AgentResult): Turn =
         turn.paused?.let { awaitingApproval(turn.durable.runId, it) } ?: completedTurn(result)
