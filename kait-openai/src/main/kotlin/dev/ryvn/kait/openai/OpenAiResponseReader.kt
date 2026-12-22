@@ -1,5 +1,6 @@
 package dev.ryvn.kait.openai
 
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
@@ -10,7 +11,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
 
 /** Reads a Chat Completions or Responses reply into a [ModelResponse]; an unreadable one throws through [errors]. */
 internal class OpenAiResponseReader(
@@ -149,31 +149,9 @@ internal class OpenAiResponseReader(
         return if (refusals.isEmpty()) null else refusals.joinToString("")
     }
 
-    fun toolCall(id: String, name: String, rawArguments: String?): ToolCall {
-        if (rawArguments.isNullOrBlank()) {
-            return ToolCall(
-                id,
-                name,
-                buildJsonObject { },
-                argumentsError = "provider sent missing or blank JSON arguments " +
-                    "for tool '$name'",
-            )
-        }
-        argumentsOverLimit(rawArguments)?.let { return ToolCall(id, name, buildJsonObject { }, argumentsError = it) }
-        val parsed = runCatching { json.parseToJsonElement(rawArguments) }.getOrNull()
-        val arguments = parsed as? JsonObject
-        return if (arguments != null) {
-            ToolCall(id, name, arguments)
-        } else {
-            ToolCall(
-                id,
-                name,
-                buildJsonObject { },
-                argumentsError = "provider sent malformed or non-object JSON " +
-                    "arguments (length ${rawArguments.length} chars)",
-            )
-        }
-    }
+    @OptIn(ExperimentalKaitApi::class)
+    fun toolCall(id: String, name: String, rawArguments: String?): ToolCall =
+        ToolCall(id, name, JsonObject(emptyMap())).withArguments(rawArguments.orEmpty())
 
     // Usage missing either count, or with one that is not a non-negative integer, is unknown: budgets then estimate.
     fun parseUsage(usage: JsonObject?, inputKey: String, outputKey: String): Usage? {

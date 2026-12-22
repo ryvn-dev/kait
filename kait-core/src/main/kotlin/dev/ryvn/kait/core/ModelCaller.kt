@@ -114,7 +114,7 @@ internal class ModelCaller<C>(
             beforeSend?.invoke()
             val bound = modelCallTimeout
             val send: suspend () -> ModelResponse = {
-                if (emit != null) {
+                val answer = if (emit != null) {
                     collectStream(req, emit, bound)
                 } else if (bound == null) {
                     req.model.complete(req)
@@ -122,6 +122,7 @@ internal class ModelCaller<C>(
                     withTimeoutOrNull(bound) { req.model.complete(req) }
                         ?: throw KaitTimeoutException(bound, perModelCall = true)
                 }
+                withinArgumentLimits(answer)
             }
             val answered = trace?.attempt(send) ?: send()
             val response = run?.above?.estimated(answered, req.messages) ?: answered
@@ -244,4 +245,12 @@ internal class ModelCaller<C>(
         }
         response to (providerUsage ?: response.usage ?: Usage())
     }
+}
+
+/** [answer] with each tool call held to the argument limits, before the run records, hashes or stores the call. */
+private fun withinArgumentLimits(answer: ModelResponse): ModelResponse {
+    val calls = answer.message.toolCalls
+    val held = calls.map { it.withinArgumentLimits() }
+    // Compared by identity: equality would walk the arguments the limit is there for.
+    return if (calls.indices.all { calls[it] === held[it] }) answer else answer.withMessage(answer.message.withToolCalls(held))
 }

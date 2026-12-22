@@ -385,6 +385,10 @@ behaviour.
   ran, and every answer is `Cache-Control: no-store`.
 - `openAi(...)` returns an `AutoCloseable` model, so `use { }` closes
   the client Kait created (stable API).
+- Experimental `ToolCall.withArguments(json: String)`, for model
+  adapters: the arguments parsed from the text a provider sent, or
+  `argumentsError` when it cannot be used; and
+  `ToolCall.withinArgumentLimits()`, for agent runtimes.
 
 ### Changed
 - Tool retries back off exponentially (stable API behaviour): before
@@ -724,6 +728,12 @@ behaviour.
   WARN line; before, a long history was sent whole and could overflow
   the context window of the summary model. An experimental overload
   takes `maxSummaryInputTokens`.
+- Tool-call arguments over 1048576 characters or 64 levels of nesting
+  are refused for every model, not only `openAi(...)` (stable API
+  behaviour): the tool does not run, the history keeps the call without
+  them, and the model reads why (KAIT-E142). A run scope's tool port,
+  `Tool.admit`, `Server.kaitTools` and `ApprovalDecision.approve`
+  (experimental) refuse them too.
 
 ### Fixed
 

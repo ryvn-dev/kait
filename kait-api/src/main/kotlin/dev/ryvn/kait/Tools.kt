@@ -166,10 +166,13 @@ public class Tool internal constructor(
      * [ToolAdmission.Admitted] can run the handler. The agent's restrictTools rules are not part of it, and a key
      * the tool does not declare is left to the caller. A tool declared with an [approval] is never admitted here:
      * once its checks pass it returns [ToolAdmission.NeedsApproval], which runs nothing until it is given an approval
-     * that permits exactly this call.
+     * that permits exactly this call. Arguments over 1048576 characters or 64 levels of nesting are denied (KAIT-E142).
      */
     @ExperimentalKaitApi
     public suspend fun admit(arguments: JsonObject, context: Any?): ToolAdmission {
+        argumentsOverLimit(arguments)?.let {
+            return ToolAdmission.Denied(ToolException(name, "Tool '$name' was not run: the call has $it. Send smaller arguments."))
+        }
         try {
             guard?.invoke(arguments, context)?.let { return ToolAdmission.Denied(it) }
         } catch (e: kotlinx.coroutines.CancellationException) {

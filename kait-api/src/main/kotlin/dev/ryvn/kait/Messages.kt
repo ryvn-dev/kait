@@ -133,6 +133,22 @@ public class ToolCall(
     /** Returns a copy with [arguments] replaced. */
     public fun withArguments(arguments: JsonObject): ToolCall = ToolCall(id, name, arguments, argumentsError)
 
+    /**
+     * Experimental, for model adapters: a copy with the arguments parsed from [json], the text a provider sent. Text
+     * that is blank, no JSON object, over 1048576 characters or nested deeper than 64 levels (KAIT-E142) leaves them
+     * empty and sets [argumentsError], so the tool does not run and the model reads why.
+     */
+    @ExperimentalKaitApi
+    public fun withArguments(json: String): ToolCall = parsedArguments(this, json)
+
+    /**
+     * Experimental, for agent runtimes: this call when its [arguments] hold at most 1048576 characters and 64 levels of
+     * nesting, else a copy with none and [argumentsError] set (KAIT-E142). Kait asks this of every call any model makes.
+     */
+    @ExperimentalKaitApi
+    public fun withinArgumentLimits(): ToolCall =
+        argumentsOverLimit(arguments)?.let { ToolCall(id, name, JsonObject(emptyMap()), "the model sent $it") } ?: this
+
     /** Returns a copy with [argumentsError] replaced. */
     public fun withArgumentsError(argumentsError: String?): ToolCall = ToolCall(id, name, arguments, argumentsError)
 

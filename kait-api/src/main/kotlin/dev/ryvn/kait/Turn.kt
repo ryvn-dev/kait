@@ -201,11 +201,15 @@ public class ApprovalDecision internal constructor(
          * approver changed them, never who. Only a tool declared with `requireApproval(..., editable = true)` takes it, and [arguments]
          * must decode as the tool's input; otherwise KaitConfigurationException KAIT-E140 and nothing is recorded.
          * Arguments equal to the requested ones are a plain approval. A blank id or principal throws
-         * IllegalArgumentException.
+         * IllegalArgumentException, and [arguments] over 1048576 characters or nested deeper than 64 levels
+         * KaitConfigurationException KAIT-E142.
          */
         @ExperimentalKaitApi
         public fun approve(approvalId: String, by: String, arguments: JsonObject): ApprovalDecision {
             requireDecider(approvalId, by)
+            argumentsOverLimit(arguments)?.let {
+                throw KaitConfigurationException("KAIT-E142", "The decision was not made: it has $it. Send smaller arguments.")
+            }
             return ApprovalDecision(approvalId, approved = true, decidedBy = by, message = null, arguments = arguments)
         }
 

@@ -94,7 +94,8 @@ internal class RunScopes<C>(
                     tokens.updateAndGet { it + spent }
                 }
             },
-            tools = managedToolPort(toolSpecs, coroutines) { call, callStep, index ->
+            tools = managedToolPort(toolSpecs, coroutines) { requested, callStep, index ->
+                val call = requested.withinArgumentLimits()
                 val inStep = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state === durable }
                 val operationId = OperationId.ToolCall(id, callStep, index, inStep?.step).encoded
                 operationIds.claim(operationId, call)
