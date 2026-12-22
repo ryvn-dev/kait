@@ -369,6 +369,48 @@ class UnsettledTurnTest {
     }
 
     @Test
+    fun `every thrown definite failure of a write leaves a failed step, a finished run and nothing to reconcile`() = runBlocking {
+        val failures = mapOf(
+            "tool" to (ToolCallOutcome.Failed to { ToolException("pay", "the card was refused") }),
+            "denied" to (ToolCallOutcome.Rejected to { ToolDeniedException("pay", "over the limit") }),
+            "configuration" to (ToolCallOutcome.Failed to { KaitConfigurationException("KAIT-E299", "no account is configured") }),
+        )
+        for ((name, failure) in failures) for (approval in listOf(false, true)) for (throwing in listOf(false, true)) {
+            if (!throwing && name != "configuration") continue
+            val runId = "$name-$approval-$throwing"
+            val (outcome, thrown) = failure
+
+            assertEquals(thrown()::class, failureOf(agent(throwing = throwing, approval = approval) { throw thrown() }, runId)?.let { it::class }, runId)
+
+            assertIs<StepRecord.Failed>(stored(runId).stepRecord(step), runId)
+            assertEquals(RunStatus.Finished, stored(runId).run.status, runId)
+            assertEquals(emptyList(), stored(runId).outcomeUnknown, runId)
+            assertRecordAgrees(runId, outcome, uncertain = 0)
+        }
+    }
+
+    @Test
+    fun `a definite failure of a tool call in a durable step leaves no started step in the run`() = runBlocking {
+        val booked = StepKey("book", 1)
+        for (throwing in listOf(false, true)) {
+            suspend fun book(runId: String, failure: () -> Throwable) = agent(throwing = throwing) { throw failure() }.runScope(store, runId, Unit) {
+                durableStep<String>("book", 1, boundTo = "order-7") {
+                    tools.call(ToolCall("c1", "pay", buildJsonObject { put("order", "order-7") }), 0, 0).outcome.name
+                }
+            }
+            assertFailsWith<KaitConfigurationException> {
+                book("configuration-$throwing") { KaitConfigurationException("KAIT-E299", "no account is configured") }
+            }
+            assertIs<StepRecord.Failed>(stored("configuration-$throwing").stepRecord(booked))
+
+            // The port gives the block the failure as a result, whatever throwOnToolError says, and the block goes on.
+            assertEquals("Failed", book("tool-$throwing") { ToolException("pay", "the card was refused") })
+            assertIs<StepRecord.Completed>(stored("tool-$throwing").stepRecord(booked))
+            for (runId in listOf("configuration-$throwing", "tool-$throwing")) assertEquals(emptyList(), stored(runId).outcomeUnknown, runId)
+        }
+    }
+
+    @Test
     fun `a definite failure the store does not take leaves the step started and the turn open`() = runBlocking {
         var down = true
         val failing = object : ExecutionStore by store {
