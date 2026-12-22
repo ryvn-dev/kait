@@ -661,7 +661,11 @@ public class ApprovalRecord private constructor(
 /** Why an [ExecutionStore] change was refused. */
 @ExperimentalKaitApi
 public enum class ExecutionConflictReason {
-    /** The expected version is not the stored version of the run; 0 when the run was never saved. */
+    /**
+     * The expected version is not the stored version of the run; 0 when the run was never saved. Without an expected
+     * version: the change came from no live lease of a run a [RunLeases] store leases, or a lease of a run created
+     * outside any lease was asked for.
+     */
     StaleVersion,
 
     /** The run is finished and is never changed again. */
@@ -696,7 +700,8 @@ public enum class ExecutionConflictReason {
 
     /**
      * The step was started by a process whose lease on it has not ended, so its call may still be running there; it is
-     * not started again and its outcome is not reported unknown before the lease ends.
+     * not started again and its outcome is not reported unknown before the lease ends. Without a step: another worker
+     * holds a live lease of the run ([RunLeases]).
      */
     StepRunning,
 
@@ -721,7 +726,7 @@ public class ExecutionConflictException(
     public val runId: String,
     /** Why it was refused. */
     public val reason: ExecutionConflictReason,
-    /** Version the change expected; null for approval decisions, which do not use the run version. */
+    /** Version the change expected; null for approval decisions, which do not use the run version, and for run lease refusals. */
     public val expectedVersion: Long? = null,
     /** Version found in the store; null when not read. */
     public val actualVersion: Long? = null,
@@ -753,10 +758,16 @@ private fun conflictMessage(
 ): String {
     val stepName = step?.let { "Step '${it.id}' version ${it.version} of run '$runId'" } ?: "A step of run '$runId'"
     return when (reason) {
-        ExecutionConflictReason.StaleVersion ->
+        ExecutionConflictReason.StaleVersion -> if (expectedVersion == null && actualVersion == null) {
+            "Run '$runId' was not changed: this coroutine holds no live lease of it from this store. The lease ended, " +
+                "was lost or taken over by another worker, the code runs outside withRunLease, or the run was created " +
+                "outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what " +
+                "the store holds; a step a lost lease started stays started until it is reconciled."
+        } else {
             "Run '$runId' is at version $actualVersion (0 when it was never saved), not the expected version " +
                 "$expectedVersion: another writer changed it first and this change was not applied. Load the run and " +
                 "decide again from what it holds; never repeat a step whose outcome you cannot see."
+        }
         ExecutionConflictReason.RunFinished ->
             "Run '$runId' is finished and is never changed again; this change was not applied. Use a new run id for new work."
         ExecutionConflictReason.StepOutcomeUnknown ->
@@ -787,10 +798,15 @@ private fun conflictMessage(
                 "binding (principal, tenant, domain version or arguments) is not this call's now; no record was returned, " +
                 "nothing was recorded and the tool did not run. A step id and version are one approved call: use a new " +
                 "step id, version or run id for this one, or start the turn again on current data."
-        ExecutionConflictReason.StepRunning ->
-            "$stepName was started by another process whose lease on it has not ended, so its call may still be " +
-                "running there; it was not started again and nothing was written. Resume the run after the lease in " +
-                "the step's intent (leaseUntil) has passed: by then the step is recorded, or its outcome is unknown."
+        ExecutionConflictReason.StepRunning -> if (step == null) {
+            "Run '$runId' is held by another worker whose run lease has not ended; nothing was run or written. Try " +
+                "again later: a lease ends at most 30 seconds after its worker stops renewing it."
+        } else {
+            "$stepName was started by a call still running in this process, or by another process whose lease on " +
+                "it has not ended, so its call may still be running; it was not started again and nothing was written. " +
+                "Resume the run after that call ended or the lease in the step's intent (leaseUntil) has passed: by " +
+                "then the step is recorded, or its outcome is unknown."
+        }
         ExecutionConflictReason.RunNotFound ->
             "No run '$runId' for this owner in the execution store, so nothing was resumed or recorded. Resume with " +
                 "the run id start returned and the owner it was started for, taken from the authenticated session, " +
