@@ -1,0 +1,103 @@
+# Architecture
+
+Which modules there are, which depends on which, and the path one
+approved write takes through them.
+
+## Modules
+
+An arrow means "its main code depends on". The graph is written from the
+build by `./gradlew updateArchitecture`; `./gradlew checkArchitecture`
+fails when it is stale.
+
+<!-- module-graph:start -->
+```mermaid
+flowchart TD
+    kait["kait"]
+    kait_api["kait-api"]
+    kait_core["kait-core"]
+    kait_ktor["kait-ktor"]
+    kait_mcp["kait-mcp<br/>experimental, unpublished"]
+    kait_middleware["kait-middleware"]
+    kait_openai["kait-openai"]
+    kait_store_jdbc["kait-store-jdbc<br/>experimental"]
+    kait_test["kait-test"]
+    kait --> kait_core
+    kait --> kait_middleware
+    kait --> kait_openai
+    kait_core --> kait_api
+    kait_ktor --> kait_api
+    kait_mcp --> kait_api
+    kait_middleware --> kait_api
+    kait_openai --> kait_api
+    kait_store_jdbc --> kait_api
+    kait_test --> kait_api
+```
+<!-- module-graph:end -->
+
+- `kait-api` holds the contracts: agents, tools, messages, events,
+  stores, errors. A library that offers tools needs only this one.
+- `kait-core` is the runtime behind `createAgent`: the loop, the gate,
+  retries, budgets, call limits, durable steps and the in-memory stores.
+- `kait-middleware` adds guardrails, listeners, summaries, tool
+  timeouts and output limits; `kait-openai` is the model client;
+  `kait-ktor` the HTTP routes; `kait-store-jdbc` the SQLite and
+  PostgreSQL stores; `kait-mcp` imports tools from MCP servers and
+  offers yours to MCP clients; `kait-test` has `FakeModel` and the
+  execution store contract.
+- `kait` is the one dependency most applications name.
+
+What is published and what is experimental is in
+[compatibility](compatibility.md#modules).
+
+## One approved write
+
+A turn started with `start` whose model asks for a tool declared with
+`requireApproval`. The turn pauses, a person approves, and `resume` runs
+the call. The version check of the store is what lets only one process
+start it.
+
+```mermaid
+sequenceDiagram
+    participant M as Model
+    participant R as Runtime
+    participant S as Execution store
+    participant P as Approver
+    participant H as Tool handler
+    M->>R: asks for the write
+    R->>R: enforcePolicyGate(): allow, then restrictions
+    R->>S: requestApproval()
+    Note over R,S: the turn is paused, nothing has run
+    P->>S: approves, through decideApproval()
+    Note over R: resume reads the approval and asks the gate again
+    R->>R: admitWith(): approved, same call, not expired
+    R->>S: startStep(): owner, lease, idempotency key
+    Note over R,S: refused when another process moved the run first
+    R->>H: withinLease(), executeWithRetry()
+    H-->>R: result, error or no answer
+    alt completed
+        R->>S: completeStep()
+    else failed, nothing happened
+        R->>S: failStep()
+    else may have happened
+        Note over R,S: the step stays started and the outcome is unknown
+    end
+    R-->>M: the tool result
+```
+
+| Step | Function | File |
+|---|---|---|
+| Gate | `enforcePolicyGate()`, `admitWith()` | [`ToolGate.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt) |
+| Approval | `requestApproval()`, `decideApproval()` | [`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
+| Store start | `startStep()` | [`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
+| Handler | `withinLease()`, `executeWithRetry()` | [`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt) |
+| Store end | `completeStep()`, `failStep()` | [`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
+
+`ApprovalCalls.kt` in `kait-core` joins these steps for one call. The
+diagram is drawn by hand; `checkArchitecture` checks that each function
+it names is still declared in the file beside it, not that the order is
+right.
+
+Every state a call can be in, and every move between them, is in
+[tool call states](tool-operation-states.md). What each step promises is
+in [guarantees](guarantees.md), and what it relies on in the
+[threat model](threat-model.md).
