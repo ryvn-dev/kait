@@ -161,8 +161,9 @@ class OpenAiRetryAfterTest {
         )
         val error = assertFailsWith<ProviderException> { createAgent { model = chat }.invoke("hi") }
         assertEquals(1, calls)
-        val handshake = assertIs<SSLHandshakeException>(error.cause)
-        val certificate = assertIs<CertificateException>(handshake.cause)
-        assertFalse("test-key" in handshake.message.orEmpty() + certificate.message.orEmpty())
+        val causes = generateSequence(error.cause) { it.cause }.toList()
+        assertIs<SSLHandshakeException>(causes.first())
+        assertTrue(causes.any { it is CertificateException }, causes.toString())
+        assertFalse(causes.any { "test-key" in it.message.orEmpty() }, causes.toString())
     }
 }
