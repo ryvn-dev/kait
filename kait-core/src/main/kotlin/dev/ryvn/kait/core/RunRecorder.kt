@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** How long a failure path waits for its event to be recorded before it gives up on it. */
-private val QUIET_BOUND: Duration = 5.seconds
+internal val QUIET_BOUND: Duration = 5.seconds
 
 /** The code a run record shows for [error]: its Kait code, TIMEOUT, CANCELLED, or OTHER, never its message. */
 internal fun recordCode(error: Throwable): String = when (error) {
@@ -110,10 +110,16 @@ internal class RunRecorder(
      * [append] on a failure path: it runs under cancellation, for at most [QUIET_BOUND], and a failure to record is
      * added to [primary] as suppressed, never thrown. Returns false when the event was not recorded.
      */
-    suspend fun appendQuietly(primary: Throwable?, kind: String, fields: List<Pair<String, Any?>>, op: String? = null): Boolean {
+    suspend fun appendQuietly(
+        primary: Throwable?,
+        kind: String,
+        fields: List<Pair<String, Any?>>,
+        op: String? = null,
+        eventId: String = UUID.randomUUID().toString(),
+    ): Boolean {
         if (!enabled) return true
         return try {
-            withContext(NonCancellable) { withTimeoutOrNull(QUIET_BOUND) { append(kind, fields, op) } } != null
+            withContext(NonCancellable) { withTimeoutOrNull(QUIET_BOUND) { append(kind, fields, op, eventId) } } != null
         } catch (e: Throwable) {
             if (isFatal(e)) throw e
             primary?.addSuppressed(e)

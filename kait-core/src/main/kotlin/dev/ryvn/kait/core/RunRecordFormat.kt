@@ -33,7 +33,10 @@ private const val COVERAGE_GAP: String = "gap"
 /** The most events one run's record holds; past it a change that would record one is refused. */
 internal const val MAX_RUN_EVENTS: Long = 100_000L
 
-private enum class FieldType { Count, Positive, Flag, Uuid, OpAlias, ApprovalAlias, KeyAlias, Code, Status, Target, Source, State, Event, Outcome }
+private enum class FieldType {
+    Count, Positive, Flag, Uuid, OpAlias, ApprovalAlias, KeyAlias, Code, Status, Target, Source, State, Event, Outcome, ChildRun, Tool,
+    ChildStep,
+}
 
 /** Every field an event may carry, with what it holds, in the order a record shows them. */
 private val fieldTypes: Map<String, FieldType> = linkedMapOf(
@@ -44,6 +47,9 @@ private val fieldTypes: Map<String, FieldType> = linkedMapOf(
     "call" to FieldType.Uuid,
     "traversal" to FieldType.Uuid,
     "childRecordId" to FieldType.Uuid,
+    "childRun" to FieldType.ChildRun,
+    "tool" to FieldType.Tool,
+    "childStep" to FieldType.ChildStep,
     "version" to FieldType.Count,
     "epoch" to FieldType.Count,
     "step" to FieldType.Count,
@@ -110,6 +116,7 @@ private val eventKinds: Map<String, EventKind> = mapOf(
     "error.raised" to EventKind(setOf("code"), setOf("op", "call")),
     "child.linked" to EventKind(setOf("op", "childRecordId")),
     "child.returned" to EventKind(setOf("op", "childRecordId")),
+    "child.write" to EventKind(setOf("op", "childRecordId", "childRun", "tool", "childStep", "outcome")),
 )
 
 /**
@@ -153,6 +160,12 @@ private val codeWords: Set<String> = setOf("CANCELLED", "TIMEOUT", "OTHER")
 private val uuidText = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 private val digits = Regex("[0-9]{1,19}")
+
+private val childRunText = Regex("kait:child:v1:[0-9a-f]{64}")
+
+private val toolNameText = Regex("[a-zA-Z0-9_-]{1,64}")
+
+private val childStepText = Regex("tool-call:[0-9]{1,10}:[0-9]{1,10}")
 
 /** Codes of a failure that running the run again may get past: a cancellation, a timeout, a provider or store conflict. */
 private val resumableCodes: Set<String> =
@@ -270,6 +283,9 @@ private fun fits(type: FieldType, value: JsonElement): Boolean {
         FieldType.State -> word() in recordedStates
         FieldType.Event -> word() in recordedEvents
         FieldType.Outcome -> word() in outcomes
+        FieldType.ChildRun -> word()?.let(childRunText::matches) == true
+        FieldType.Tool -> word()?.let(toolNameText::matches) == true
+        FieldType.ChildStep -> word()?.let(childStepText::matches) == true
     }
 }
 
@@ -288,6 +304,9 @@ private fun describe(type: FieldType): String = when (type) {
     FieldType.State -> "a state of transition table $RUN_RECORD_TABLE"
     FieldType.Event -> "an event of transition table $RUN_RECORD_TABLE"
     FieldType.Outcome -> "Completed, Failed, Rejected, Unknown or Cancelled"
+    FieldType.ChildRun -> "the id of a child run"
+    FieldType.Tool -> "a tool name"
+    FieldType.ChildStep -> "the step id of a turn's tool call"
 }
 
 /** The payload a store keeps for [input] once its alias fields are mapped to [aliases]: kind first, then fields in order. */
@@ -365,12 +384,14 @@ internal class RunRecordReplay(
     val failedWith: String?,
     val stepFailed: Boolean,
     val waiting: Boolean,
+    val childWrites: List<JsonObject> = emptyList(),
 ) {
     /**
      * The summary: [uncertain] writes first (reconcile, or wait while their work may be live), then a finished run
      * (done), live work (wait), missing coverage (inspect), work no segment ended (resume), a pending approval (decide), a
      * failed segment (resume, or inspect for a failure running again repeats: its code, or a durable step recorded failed,
-     * [stepFailed]), a run waiting (resume), and otherwise a segment that returned (done).
+     * [stepFailed]), a run waiting (resume), and otherwise a segment that returned (done). [uncertain] names a call to a
+     * child agent while a write below it is; [childWrites] then says which run, tool and step to reconcile.
      */
     fun summary(live: RecordLiveness): JsonObject {
         val liveWork = live.leaseLive || live.stepLeaseLive
@@ -391,6 +412,7 @@ internal class RunRecordReplay(
         summary["lastCode"] = lastCode?.let(::JsonPrimitive) ?: JsonNull
         summary["next"] = JsonPrimitive(next)
         summary["uncertain"] = JsonArray(uncertain.map(::JsonPrimitive))
+        if (childWrites.isNotEmpty()) summary["childWrites"] = JsonArray(childWrites)
         return JsonObject(summary)
     }
 }
@@ -410,6 +432,7 @@ private class CallTrack(val target: String) {
 private class OpTrack(val firstStart: Long) {
     var stepped = false
     var stepOpen = false
+    val childWrites = HashSet<String>()
 }
 
 /**
@@ -439,6 +462,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
     // A failed write call or a denied approval is read back as a tool result, so running again goes on after it.
     val toolOps = HashSet<String>()
     val approvals = HashMap<String, String>()
+    val openChildWrites = LinkedHashMap<String, JsonObject>()
     var lastCode: String? = null
     var sealed = false
     var workSinceExit = false
@@ -571,6 +595,20 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
                 }
                 openWrites.removeIf { it.within == op }
             }
+            "child.write" -> {
+                // The last event of a write tells: Unknown while it may have landed, then what it was reconciled to.
+                val write = field("childRun") + " " + field("childStep")
+                val track = ops.getOrPut(field("op")!!) { OpTrack(seq) }
+                if (field("outcome") == "Unknown") {
+                    track.childWrites += write
+                    openChildWrites[write] = JsonObject(
+                        linkedMapOf("runId" to fields["childRun"]!!, "tool" to fields["tool"]!!, "step" to fields["childStep"]!!),
+                    )
+                } else {
+                    track.childWrites -= write
+                    openChildWrites -= write
+                }
+            }
             "lease.acquired", "lease.lost", "lease.released" -> work = false
             "error.raised" -> {
                 val call = field("call")
@@ -584,7 +622,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
     if (through != events.size - 1L) unreadable("through is ${record["through"]}, not the last of its ${events.size} sequences")
     val openCalls = openWrites.mapTo(HashSet()) { it.op }
     val uncertain = ops.entries
-        .filter { (alias, op) -> if (op.stepped) op.stepOpen else alias in openCalls }
+        .filter { (alias, op) -> if (op.stepped) op.stepOpen else alias in openCalls || op.childWrites.isNotEmpty() }
         .sortedBy { it.value.firstStart }
         .map { it.key }
     return RunRecordReplay(
@@ -596,6 +634,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
         failedWith = failedWith,
         stepFailed = (failedSteps - toolOps).isNotEmpty(),
         waiting = waiting,
+        childWrites = openChildWrites.values.toList(),
     )
 }
 

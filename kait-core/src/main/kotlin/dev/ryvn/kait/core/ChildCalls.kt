@@ -24,9 +24,11 @@ import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.UnknownToolOutcomeException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
@@ -179,6 +181,7 @@ internal class ChildCalls<C>(
                     // Set first, so whatever a middleware makes of the failure, the turn keeps the child it left open.
                     turn.childOpen = true
                     ended.set(ChildEnd.Kept(e))
+                    if (!isFatal(e)) current?.let { recordOpenWrites(turn, step, it, e) }
                     throw e
                 }
                 turn.childOpen = end is ChildEnd.Paused
@@ -197,14 +200,17 @@ internal class ChildCalls<C>(
             if (end is ChildEnd.Kept && !isFatal(e)) throw stopOf(call, end.error, e)
             if (end == null && link != null && !isFatal(e) && !keepsTurn(e)) {
                 try {
-                    writesBelow(turn, link)
+                    writesBelow(turn, step, link)
                 } catch (open: Exception) {
                     throw open.apply { addSuppressed(e) }
                 }
             }
             val receipt = (end as? ChildEnd.Returned)?.receipt
+            // A turn that stays open over the failure reads the child again, and its call has not ended yet.
+            if (receipt != null && keepsTurn(e)) recordQuietly(turn, step, current!!, writesToTell(receipt), e)
             if (receipt != null && !receipt.completed && !keepsTurn(e)) {
                 try {
+                    recordWrites(turn, step, current!!, writesToTell(receipt))
                     recordEnd(turn, step, current!!.withReturned(), outcomeOf(receipt))
                 } catch (unrecorded: Exception) {
                     e.addSuppressed(unrecorded)
@@ -217,7 +223,7 @@ internal class ChildCalls<C>(
             null -> {
                 val told = link?.let { settled ->
                     // A resume made the call again: what its child wrote before stands, whatever the call is told now.
-                    val wrote = writesBelow(turn, settled).takeIf { it.isNotEmpty() }
+                    val wrote = writesBelow(turn, step, settled).takeIf { it.isNotEmpty() }
                     val told = wrote?.let {
                         result.withText("${result.text} The task was given before and is not finished. ${whatWasWritten(call.name, it)}")
                             .withIsError(true).withOutcome(ToolCallOutcome.Unknown)
@@ -249,6 +255,7 @@ internal class ChildCalls<C>(
                 val answered = checkpoint(mapOf(0 to result), emptyMap()).withLink(settled)
                 turn.save(answered, RunStatus.Running)
                 turn.delegated = answered
+                recordWrites(turn, step, settled, writesToTell(end.receipt))
                 recordEnd(turn, step, settled, result.outcome)
                 listOf(result)
             }
@@ -327,18 +334,17 @@ internal class ChildCalls<C>(
      * child. While one of them has no known outcome the turn does not go on over it: it stays open, with KAIT-E126
      * naming the run and the step (`StepRunning`, or `StepOutcomeUnknown` to reconcile), as when the child is resumed.
      */
-    private suspend fun writesBelow(turn: TurnSession, link: ParentLink): List<ChildWrite> {
+    private suspend fun writesBelow(turn: TurnSession, step: Int, link: ParentLink): List<ChildWrite> {
         // Set until the writes were read, so a store that fails here keeps the turn too.
         turn.childOpen = true
-        val writes = store.loadRun(link.childId)?.let { child ->
-            store.writesOf(child, if (children.getValue(link.name).lastDelegatingStep < 0) -1 else TurnCheckpoint.stepOf(child.run.state))
-        }.orEmpty()
+        val writes = store.loadRun(link.childId)?.let { writesUnder(children.getValue(link.name), it) }.orEmpty()
+        recordWrites(turn, step, link, writes)
         writes.firstOrNull { it.outcome == ToolCallOutcome.Unknown }?.let { open ->
-            val step = StepKey(open.step, 0)
-            val record = store.loadRun(open.runId)?.stepRecord(step) as? StepRecord.Started
+            val written = StepKey(open.step, 0)
+            val record = store.loadRun(open.runId)?.stepRecord(written) as? StepRecord.Started
             val running = record != null && ownerMayRun(store, record)
             throw ExecutionConflictException(
-                open.runId, if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown, step = step,
+                open.runId, if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown, step = written,
             )
         }
         turn.childOpen = false
@@ -416,8 +422,12 @@ internal class ChildCalls<C>(
                         child.openChild(store, childId, message, turn.owner, TurnLineage(leased = true, expected)).also { linked() }
                     }
                     stored.run.status == RunStatus.Finished -> return@withRunLease returned(stored)
-                    else -> child.reopenChild(store, parentId, childId, stored, expected, turn.owner, context).also {
-                        if (!current.created) linked()
+                    else -> {
+                        // What was reconciled since the turn stopped is recorded before anything goes on after it.
+                        recordWrites(turn, step, current, writesUnder(child, stored).filter { it.outcome != ToolCallOutcome.Unknown })
+                        child.reopenChild(store, parentId, childId, stored, expected, turn.owner, context).also {
+                            if (!current.created) linked()
+                        }
                     }
                 }
                 session.above = tally
@@ -451,8 +461,59 @@ internal class ChildCalls<C>(
         return receipt
     }
 
+    /** The writes of open child run [stored] of agent [child] and of the runs below it. */
+    private suspend fun writesUnder(child: LoopAgent<C>, stored: StoredRun): List<ChildWrite> =
+        store.writesOf(stored, if (child.lastDelegatingStep < 0) -1 else TurnCheckpoint.stepOf(stored.run.state))
+
+    /** The writes of [receipt] the parent's record names: all of a child that failed, and any without a known outcome. */
+    private fun writesToTell(receipt: ChildReceipt): List<ChildWrite> =
+        receipt.writes.orEmpty().filter { !receipt.completed || it.outcome == ToolCallOutcome.Unknown }
+
+    /** The `child.write` event of [write], under the call of [link]: its fields and the id it is recorded once under. */
+    private fun eventOf(link: ParentLink, recordId: String, write: ChildWrite): Pair<List<Pair<String, Any?>>, String> =
+        listOf(
+            "childRecordId" to recordId, "childRun" to write.runId, "tool" to write.tool, "childStep" to write.step,
+            "outcome" to write.outcome.name,
+        ) to link.ids.eventId("child.write:${write.runId}:${write.step}:${write.outcome}")
+
     /**
-     * Records [kind] in the parent's record: the call's operation and the child's record id, never the child's run id;
+     * Records each of [writes], under the child of [link], in the parent's record with the run, tool and step that find
+     * it: Unknown while it has to be reconciled in that run, then what it came to. Each is recorded once.
+     */
+    private suspend fun recordWrites(turn: TurnSession, step: Int, link: ParentLink, writes: List<ChildWrite>) {
+        val recorder = turn.durable.recorder ?: return
+        for (write in writes) {
+            val (fields, eventId) = eventOf(link, link.recordId ?: return, write)
+            recorder.append("child.write", fields, sourceOf(turn, step), eventId)
+        }
+    }
+
+    /** [recordWrites] on the way of failure [failure], whose place no failure to record takes. */
+    private suspend fun recordQuietly(turn: TurnSession, step: Int, link: ParentLink, writes: List<ChildWrite>, failure: Throwable) {
+        val recorder = turn.durable.recorder ?: return
+        for (write in writes) {
+            val (fields, eventId) = eventOf(link, link.recordId ?: return, write)
+            if (!recorder.appendQuietly(failure, "child.write", fields, sourceOf(turn, step), eventId)) return
+        }
+    }
+
+    /** Records the writes without a known outcome that the child of [link] stopped with, as it stopped with [failure]. */
+    private suspend fun recordOpenWrites(turn: TurnSession, step: Int, link: ParentLink, failure: Throwable) {
+        if (turn.durable.recorder == null || !link.created) return
+        val open = try {
+            withContext(NonCancellable) {
+                withTimeoutOrNull(QUIET_BOUND) { store.loadRun(link.childId)?.let { writesUnder(children.getValue(link.name), it) } }
+            }
+        } catch (unread: Throwable) {
+            if (isFatal(unread)) throw unread
+            if (unread !== failure) failure.addSuppressed(unread)
+            return
+        }
+        recordQuietly(turn, step, link, open.orEmpty().filter { it.outcome == ToolCallOutcome.Unknown }, failure)
+    }
+
+    /**
+     * Records [kind] in the parent's record: the call's operation and the child's record id;
      * once per call, however often a resume repeats it.
      */
     private suspend fun record(turn: TurnSession, kind: String, step: Int, link: ParentLink) {

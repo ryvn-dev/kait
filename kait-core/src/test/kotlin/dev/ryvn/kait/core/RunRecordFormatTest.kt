@@ -309,4 +309,32 @@ class RunRecordFormatTest {
         }
         assertEquals(listOf("o3", "o1"), uncertain(started, call(1, within = "o3")))
     }
+
+    @Test
+    fun `a child's write is uncertain from its unknown outcome until a later event says what it came to`() {
+        val run = childRunId("run-1", 0, 0)
+        val childRecord = UUID.randomUUID().toString()
+        fun wrote(outcome: String, step: String = "tool-call:0:0") = event(
+            "child.write", "op" to "o1", "childRecordId" to childRecord, "childRun" to run, "tool" to "reserve", "childStep" to step,
+            "outcome" to outcome,
+        )
+        val linked = event("child.linked", "op" to "o1", "childRecordId" to childRecord)
+        val failed = event("run.failed", "version" to 3, "code" to "KAIT-E126")
+
+        // A record written before child writes were recorded reads as it did.
+        assertEquals("resume", summary(record(created, linked, failed)).text("next"))
+        assertNull(summary(record(created, linked, failed))["childWrites"])
+        val open = summary(record(created, linked, wrote("Unknown"), wrote("Unknown", "tool-call:1:0"), wrote("Completed"), failed))
+        assertEquals("reconcile", open.text("next"))
+        assertEquals(JsonArray(listOf(JsonPrimitive("o1"))), open["uncertain"])
+        assertEquals("tool-call:1:0", (open["childWrites"] as JsonArray).single().jsonObject.text("step"))
+        val live = summary(record(created, linked, wrote("Unknown"), failed), RecordLiveness(true, false, false))
+        assertEquals("wait", live.text("next"))
+        assertEquals("resume", summary(record(created, linked, wrote("Unknown"), wrote("Failed"), failed)).text("next"))
+        for ((field, bad) in listOf("childRun" to "customer-7", "tool" to "reserve the lamp", "childStep" to "charge-card")) {
+            val event = JsonObject(wrote("Unknown") + (field to JsonPrimitive(bad)))
+            val message = refused(record(created, linked, event)).message!!
+            assertTrue(field in message && bad !in message, message)
+        }
+    }
 }

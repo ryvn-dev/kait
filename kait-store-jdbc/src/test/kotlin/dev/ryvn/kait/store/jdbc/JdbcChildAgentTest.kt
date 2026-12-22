@@ -26,6 +26,7 @@ import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.core.ConversationStoreCheckpointer
 import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.pendingApprovals
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
@@ -42,12 +43,16 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
+import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -322,6 +327,38 @@ abstract class JdbcChildAgentTest {
                 assertEquals(1, entered.get(), where)
             }
         }
+
+    @Test
+    fun `the root's record names its child's unknown write until it is reconciled and the root resumed`(): Unit = runBlocking {
+        onReserve = { throw java.io.IOException("connection reset") }
+        // An hour ago by its clock, so the write's own lease has ended by the database's time.
+        val earlier = JdbcExecutionStore(newDataSource(), dialect, tablePrefix, Clock.offset(Clock.systemUTC(), java.time.Duration.ofHours(-1)))
+        assertFailsWith<ExecutionConflictException> { parent(earlier).start("Reserve", context = "alice", runId = "r1", owner = owner) }
+        suspend fun summary() = process().runRecord("r1")["summary"]!!.jsonObject
+
+        val open = summary()
+        val named = open["childWrites"]!!.jsonArray.single().jsonObject
+        assertEquals("reconcile", open["next"]!!.jsonPrimitive.content)
+        assertEquals(listOf(child, "reserve", "tool-call:0:0"), listOf("runId", "tool", "step").map { named[it]!!.jsonPrimitive.content })
+
+        val store = process()
+        store.withRunLease(child) { store.reconcileCompleted(child, StepKey("tool-call:0:0", 0), "the lamp") }
+        val turn = assertIs<Turn.Completed>(parent(process()).resume("r1", "alice", owner))
+
+        assertEquals("parent got: reserved the lamp", turn.result.text)
+        assertEquals("done", summary()["next"]!!.jsonPrimitive.content)
+        assertEquals(null, summary()["childWrites"])
+    }
+
+    @Test
+    fun `a child that failed after its write tells the parent of it from its stored receipt`(): Unit = runBlocking {
+        onChildModel = { if (reserved.isNotEmpty()) throw ProviderException(400, "bad request") }
+
+        val turn = assertIs<Turn.Completed>(parent(process()).start("Reserve", context = "alice", runId = "r1", owner = owner))
+
+        assertTrue("took effect: 'reserve'" in turn.result.text, turn.result.text)
+        assertEquals("done", process().runRecord("r1")["summary"]!!.jsonObject["next"]!!.jsonPrimitive.content)
+    }
 
     @Test
     fun `a child's receipt read by two processes is charged once and gives no attempt back`(): Unit = runBlocking {

@@ -9,10 +9,16 @@ import dev.ryvn.kait.core.TurnCheckpoint
 import dev.ryvn.kait.core.childRunId
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
@@ -22,7 +28,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** What a parent's model and its caller learn of the writes of a child that did not finish its task. */
+/** What a parent's model, its caller and its record learn of the writes of a child that did not finish its task. */
 class ChildUnsettledWritesTest {
     private val alice = Customer("alice")
     private val child: String = childRunId("r1", 0, 0)
@@ -34,11 +40,22 @@ class ChildUnsettledWritesTest {
     private fun parent(over: ExecutionStore = store, configure: AgentBuilder<Customer>.() -> Unit = {}) =
         shop.parent(over, shop.child(over), configure = configure)
 
+    /** A parent over a middle agent over the agent that reserves. */
+    private fun root() = shop.parent(store, shop.parent(store, shop.child(store)))
+
     private fun rejectedAfterTheWrite() {
         shop.onChildModel = { if (shop.reserved.isNotEmpty()) throw ProviderException(400, "secret provider text") }
     }
 
     private suspend fun status(runId: String): RunStatus? = store.loadRun(runId)?.run?.status
+
+    private suspend fun summary(runId: String): JsonObject = store.runRecord(runId)["summary"]!!.jsonObject
+
+    private fun JsonObject.next(): String = this["next"]!!.jsonPrimitive.content
+
+    private suspend fun childWrites(runId: String): List<List<String>> =
+        store.runRecord(runId)["events"]!!.jsonArray.map { it.jsonObject }.filter { it["kind"] == JsonPrimitive("child.write") }
+            .map { event -> listOf("childRun", "tool", "childStep", "outcome").map { event[it]!!.jsonPrimitive.content } }
 
     private fun output(turn: Turn): Message.ToolOutput =
         assertIs<Turn.Completed>(turn).result.messages.filterIsInstance<Message.ToolOutput>().last()
@@ -73,6 +90,7 @@ class ChildUnsettledWritesTest {
         val finished = events.mapNotNull { (it as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished }.single { it.name == "stock" }
         assertEquals(ToolCallOutcome.Failed, finished.outcome)
         assertTrue("nothing more of it will run" in output(events.last() as Turn).text)
+        assertEquals(emptyList(), childWrites("r1"))
     }
 
     @Test
@@ -141,6 +159,9 @@ class ChildUnsettledWritesTest {
             assertEquals(RunStatus.Running, status("r1"))
         }
         assertEquals(listOf("lamp"), shop.reserved)
+        // The caller decides: the write is known, and running the turn again reads the same.
+        assertEquals("inspect", summary("r1").next())
+        assertEquals(listOf(listOf(child, "reserve", step.id, "Completed")), childWrites("r1"))
     }
 
     @Test
@@ -181,11 +202,13 @@ class ChildUnsettledWritesTest {
 
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown to child, open.reason to open.runId)
         assertEquals(RunStatus.Running, status("r1"))
+        assertEquals("reconcile", summary("r1").next())
         // It took effect: the refusal says so.
         store.withRunLease(child) { store.reconcileCompleted(child, step, "the lamp") }
         val read = output(refusing().resume("r1", alice, aliceOwner)).text
         assertTrue("no longer" in read, read)
         assertTold(read)
+        assertEquals("done", summary("r1").next())
     }
 
     /** [store] as a version that kept no writes in a receipt saved to it. */
@@ -233,5 +256,81 @@ class ChildUnsettledWritesTest {
 
         assertTrue(read.isError)
         assertTrue("reserved the lamp" in read.text && "may have taken effect: 'reserve'" in read.text, read.text)
+        assertEquals("reconcile", summary("r1").next())
+    }
+
+    @Test
+    fun `the parent's record points to the child's unknown write until it is reconciled and the parent resumed`() = runBlocking {
+        shop.onReserve = { throw IOException("connection reset") }
+        repeat(3) { attempt ->
+            assertFailsWith<ExecutionConflictException> {
+                if (attempt == 0) parent().start("Reserve", alice, "r1", owner = aliceOwner) else parent().resume("r1", alice, aliceOwner)
+            }
+            val open = summary("r1")
+            assertEquals("incomplete" to "reconcile", open["status"]!!.jsonPrimitive.content to open.next())
+            assertEquals(1, open["uncertain"]!!.jsonArray.size)
+            val named = open["childWrites"]!!.jsonArray.single().jsonObject
+            assertEquals(listOf(child, "reserve", step.id), listOf("runId", "tool", "step").map { named[it]!!.jsonPrimitive.content })
+        }
+        assertEquals(listOf(listOf(child, "reserve", step.id, "Unknown")), childWrites("r1"))
+        clock.set(at("12:00"))
+        assertEquals("reconcile", summary(child).next())
+        store.withRunLease(child) { store.reconcileCompleted(child, step, "the lamp") }
+
+        // Resumed, the child gets past the write and stops for another reason: nothing is left to reconcile.
+        var down = true
+        shop.onChildModel = { if (down) throw ProviderException(503, "unavailable") }
+        assertFailsWith<ProviderException> { parent().resume("r1", alice, aliceOwner) }
+        val later = summary("r1")
+        assertEquals(0, later["uncertain"]!!.jsonArray.size)
+        assertEquals(null, later["childWrites"])
+        assertTrue(later.next() != "reconcile" && later.next() != "done", later.toString())
+
+        down = false
+        assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
+        assertEquals("done", summary("r1").next())
+        assertTrue("lamp" !in store.runRecord("r1").toString())
+    }
+
+    @Test
+    fun `a child cancelled in its write is named in its parent's record at once`() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        shop.onReserve = {
+            entered.complete(Unit)
+            awaitCancellation()
+        }
+        val running = launch { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+        entered.await()
+        running.cancelAndJoin()
+
+        assertEquals("reconcile", summary("r1").next())
+        assertEquals(listOf(listOf(child, "reserve", step.id, "Unknown")), childWrites("r1"))
+    }
+
+    @Test
+    fun `an unknown write two agents down is named in every record above it`() = runBlocking {
+        shop.onReserve = { throw IOException("connection reset") }
+        val grandchild = childRunId(child, 0, 0)
+
+        assertFailsWith<ExecutionConflictException> { root().start("Reserve", alice, "r1", owner = aliceOwner) }
+
+        for (above in listOf("r1", child)) {
+            assertEquals("reconcile", summary(above).next(), above)
+            assertEquals(listOf(listOf(grandchild, "reserve", step.id, "Unknown")), childWrites(above), above)
+        }
+        clock.set(at("12:00"))
+        store.withRunLease(grandchild) { store.reconcileCompleted(grandchild, step, "the lamp") }
+        assertIs<Turn.Completed>(root().resume("r1", alice, aliceOwner))
+        for (above in listOf("r1", child)) assertEquals("done", summary(above).next(), above)
+    }
+
+    @Test
+    fun `the record of a parent whose child failed names the write that took effect`() = runBlocking {
+        rejectedAfterTheWrite()
+
+        parent().start("Reserve", alice, "r1", owner = aliceOwner)
+
+        assertEquals(listOf(listOf(child, "reserve", step.id, "Completed")), childWrites("r1"))
+        assertEquals("done", summary("r1").next())
     }
 }
