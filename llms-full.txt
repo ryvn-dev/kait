@@ -683,9 +683,9 @@ are stripped from saved history. Truncated output
 
 Overloads: on createAgent { }, invoke<T>(message: String,
 conversationId: String? = null, validator: (T) -> String? =
-{ null }): T. On Agent<C>, invoke<T>(message, conversationId:
-String? = null, context: C, validator); without a conversation id,
-pass context = ... by name. The validator is not suspend: null accepts, a string
+{ null }): T. On Agent<C>, invoke<T>(message, context: C,
+conversationId: String? = null, validator): the context second, the
+conversation id third. The validator is not suspend: null accepts, a string
 feeds the correction turn, a throw counts as a schema failure.
 When the turns run out it throws StructuredOutputException
 (KAIT-E105, RunOutcome.InvalidOutput): kind = RepairsExhausted,
@@ -697,7 +697,8 @@ invokeStructured<T>(same arguments) returns StructuredResult (value, usage, runI
 
 ### Streaming
 
-agent.stream(message, conversationId?, context?) returns
+agent.stream(message, conversationId?), or on Agent<C>
+agent.stream(message, context, conversationId?), returns
 Flow<AgentEvent>: Token(text), ToolStarted(id, name, arguments),
 ToolFinished(id, name, result, isError, outcome), Completed(text,
 usage, finishReason); every event carries the experimental (opt-in)

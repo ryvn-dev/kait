@@ -68,7 +68,18 @@ provider max output tokens or shorten the prompt.
 | Agent | Overloads |
 |---|---|
 | `createAgent { }` | `invoke<T>(message: String, conversationId: String? = null, validator: (T) -> String? = { null }): T` |
-| `createAgent<C> { }` | `invoke<T>(message, conversationId: String? = null, context: C, validator)`; without a conversation id, pass `context = ...` by name |
+| `createAgent<C> { }` | `invoke<T>(message: String, context: C, conversationId: String? = null, validator: (T) -> String? = { null }): T` |
+
+On `createAgent<C> { }` the context is the second argument and the conversation id the third, as in plain `invoke`. A
+`String` context in the wrong place still compiles, so name the arguments when in doubt:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/structured/ContextOrder.kt#context-order -->
+```kotlin
+// agent comes from createAgent<String> { }; its context is the tenant's name
+val sentiment = agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'", "acme", "chat-42") { s ->
+    if (s.score in 0.0..1.0) null else "score must be between 0 and 1"
+}
+```
 
 ## Your own rules
 

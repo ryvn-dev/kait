@@ -165,8 +165,8 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   it cannot, and a concurrent turn can be lost.
 - Structured output: `invoke<T>(message, conversationId: String? =
   null, validator: (T) -> String? = { null }): T` on `createAgent { }`;
-  `invoke<T>(message, conversationId = null, context, validator)` on
-  `Agent<C>` (name `context =` when you omit the conversation id). The validator is
+  `invoke<T>(message, context, conversationId = null, validator)` on
+  `Agent<C>` (context second, conversation id third). The validator is
   not suspend; null accepts, a string feeds the repair turn, a throw
   counts as a schema failure. The JSON object may sit in prose or a
   fence; decoding is strict, unknown keys included; the first brace group
