@@ -228,9 +228,9 @@ internal class ApprovalInputs(val principal: String, val tenant: String, val dom
 
 /**
  * Experimental: how a write tool's calls are approved by a person, declared with `requireApproval(...)` and passed to
- * `writeTool(..., approval = ...)` or `externalTool(..., approval = ...)`. A call of such a tool runs only after an approval of exactly that call: the
- * same run, tool call, tool, arguments, principal, tenant and domain version; with `onlyWhen`, a turn asks only for the
- * calls the condition is true for. Only Kait creates it.
+ * `writeTool(..., approval = ...)` or `externalTool(..., approval = ...)`. A call of such a tool runs only after an
+ * approval of exactly that call: the same run, tool call, tool, arguments, principal, tenant and domain version; with
+ * `onlyWhen`, a turn asks only for the calls the condition is true for. Only Kait creates it.
  */
 @ExperimentalKaitApi
 public class ToolApproval<Input, C> internal constructor(
