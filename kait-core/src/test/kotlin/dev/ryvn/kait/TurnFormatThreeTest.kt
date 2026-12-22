@@ -34,21 +34,23 @@ class TurnFormatThreeTest {
         store.saveRun("r1", stored.status, JsonObject(stored.state.jsonObject.toMutableMap().also(change)), stored.version)
     }
 
-    /** The paused state as an earlier version wrote it: format 2, without the fields formats 3 and 4 added. */
+    /** The paused state as an earlier version wrote it: format 2, without the fields formats 3 to 5 added. */
     private suspend fun asFormatTwo() = rewrite {
         it["kaitTurn"] = JsonPrimitive(2)
         it.remove("leased")
         it.remove("child")
         it.remove("link")
         it.remove("unasked")
+        it.remove("messageIds")
+        it["historySize"] = JsonPrimitive(0)
     }
 
     @Test
-    fun `a new turn writes format 4, unleased, with no child and no link`() = runBlocking {
+    fun `a new turn writes format 5, unleased, with no child and no link`() = runBlocking {
         paused(TurnScript(calls(book("c1"))))
 
         val written = state()
-        assertEquals(JsonPrimitive(4), written["kaitTurn"])
+        assertEquals(JsonPrimitive(5), written["kaitTurn"])
         assertEquals(JsonPrimitive(false), written["leased"])
         assertEquals(JsonNull, written["child"])
         assertEquals(JsonNull, written["link"])
@@ -127,7 +129,7 @@ class TurnFormatThreeTest {
                     put("depth", 1)
                 }
             },
-            "a format 5" to { it["kaitTurn"] = JsonPrimitive(5) },
+            "a format 6" to { it["kaitTurn"] = JsonPrimitive(6) },
             "a format in text" to { it["kaitTurn"] = JsonPrimitive("3") },
         )
         for ((what, change) in damages) {

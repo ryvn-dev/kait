@@ -31,9 +31,10 @@ internal class TurnProgress(
     val conversationMode: String?,
     val conversationVersion: Long?,
     val messages: List<Message>,
-    /** Indexes in [messages] of the ones an accepted answer replaces: a rejected answer and its feedback. */
+    /** The id of each of [messages], which it keeps when a hook makes the history shorter. */
+    val messageIds: List<Int>,
+    /** The ids of the messages an accepted answer replaces: a rejected answer and its feedback. */
     val discarded: List<Int>,
-    val historySize: Int,
     val step: Int,
     val reasksUsed: Int,
     val inputTokens: Long,
@@ -46,7 +47,7 @@ internal class TurnProgress(
 ) {
     /** This progress with what the turn spent since: [inputTokens], [outputTokens] and [providerAttempts] so far. */
     fun withSpent(inputTokens: Long, outputTokens: Long, providerAttempts: Int): TurnProgress = TurnProgress(
-        conversationId, conversationMode, conversationVersion, messages, discarded, historySize, step, reasksUsed,
+        conversationId, conversationMode, conversationVersion, messages, messageIds, discarded, step, reasksUsed,
         inputTokens, outputTokens, completedToolCalls, providerAttempts, limitCounts,
     )
 
@@ -56,8 +57,8 @@ internal class TurnProgress(
         into.put("conversationMode", conversationMode)
         into.put("conversationVersion", conversationVersion)
         into.put("messages", encodeMessages(messages))
+        into.put("messageIds", buildJsonArray { messageIds.forEach { add(JsonPrimitive(it)) } })
         into.put("discarded", buildJsonArray { discarded.forEach { add(JsonPrimitive(it)) } })
-        into.put("historySize", historySize)
         into.put("step", step)
         into.put("reasksUsed", reasksUsed)
         into.put("inputTokens", inputTokens)
@@ -74,8 +75,11 @@ internal class TurnProgress(
 
         fun decodeMessages(value: JsonElement): List<Message> = Json.decodeFromJsonElement(messageList, value)
 
-        /** Reads the progress in checkpoint [fields], throwing on any field missing, of the wrong type or out of range. */
-        fun decode(fields: JsonObject): TurnProgress {
+        /**
+         * Reads the progress in checkpoint [fields], throwing on any field missing, of the wrong type or out of range.
+         * Without [hasMessageIds], as before format 5, a message's id is its position, by which `discarded` named it.
+         */
+        fun decode(fields: JsonObject, hasMessageIds: Boolean): TurnProgress {
             fun text(key: String): String? = when (val value = fields[key]) {
                 null, JsonNull -> null
                 is JsonPrimitive -> value.takeIf { it.isString }?.content ?: throw IllegalArgumentException("$key is not text")
@@ -83,15 +87,17 @@ internal class TurnProgress(
             }
             fun int(key: String): Int = fields.getValue(key).jsonPrimitive.int.also { require(it >= 0) { "$key is negative" } }
             val messages = decodeMessages(fields.getValue("messages"))
+            val messageIds = if (hasMessageIds) fields.getValue("messageIds").jsonArray.map { it.jsonPrimitive.int } else messages.indices.toList()
+            require(messageIds.size == messages.size && messageIds.toSet().size == messages.size) { "messageIds do not match the messages" }
             return TurnProgress(
                 conversationId = text("conversationId"),
                 conversationMode = text("conversationMode"),
                 conversationVersion = fields["conversationVersion"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.long,
                 messages = messages,
+                messageIds = messageIds,
                 discarded = fields.getValue("discarded").jsonArray.map { value ->
-                    value.jsonPrimitive.int.also { require(it in messages.indices) { "discarded message $it is not in the history" } }
+                    value.jsonPrimitive.int.also { require(it in messageIds) { "discarded message $it is not in the history" } }
                 },
-                historySize = int("historySize").also { require(it <= messages.size) { "historySize is past the history" } },
                 step = int("step"),
                 reasksUsed = int("reasksUsed"),
                 inputTokens = fields.getValue("inputTokens").jsonPrimitive.long,

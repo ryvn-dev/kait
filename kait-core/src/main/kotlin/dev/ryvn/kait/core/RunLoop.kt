@@ -182,23 +182,14 @@ internal class RunLoop<C>(
         outcome: RunOutcome<AgentResult>,
         session: TurnSession? = null,
     ): AgentResult {
-        val messages = ArrayList<Message>()
+        val messages = RunMessages()
         val tokens = (currentCoroutineContext()[KaitRun] as? LoopRun)?.tokens ?: AtomicReference(TokenTotals())
         fun usage(): Usage = tokens.get().usage
         var step = 0
         var repairsUsed = 0
         var reasksUsed = 0
-        val discarded = mutableListOf<Message>()
-        var repairStartMessage: Message? = null
+        var inRepair = false
         val completedToolCalls = mutableListOf<String>()
-        var historySize = 0
-
-        fun visibleMessages(extraDiscarded: Message? = null): List<Message> =
-            messages.filterIndexed { index, message ->
-                message !== extraDiscarded &&
-                    discarded.none { it === message } &&
-                    !(index >= historySize && discarded.any { it == message })
-            }
 
         fun countModelCalls() {
             val drained = modelCalls.drain()
@@ -210,12 +201,9 @@ internal class RunLoop<C>(
             return AgentState(java.util.Collections.unmodifiableList(messages.toList()), step, usage())
         }
 
-        fun adopt(state: AgentState, previous: AgentState) {
+        fun adopt(state: AgentState, previous: AgentState, replace: (List<Message>) -> Unit = messages::replace) {
             countModelCalls()
-            if (state.messages !== previous.messages) {
-                messages.clear()
-                messages.addAll(state.messages)
-            }
+            if (state.messages !== previous.messages) replace(state.messages)
             tokens.updateAndGet { it.atLeast(state.usage) }
         }
 
@@ -243,8 +231,7 @@ internal class RunLoop<C>(
             val totals = tokens.get()
             return TurnProgress(
                 conversationId, conversationId?.let { historyMode(checkpointer) }, loadedVersion, messages.toList(),
-                discarded.map { gone -> messages.indexOfFirst { it === gone } }.filter { it >= 0 },
-                historySize, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(),
+                messages.ids, messages.discardedIds, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(),
                 providerAttempts = loopRun?.providerAttemptCount() ?: 0,
                 limitCounts = limits,
             )
@@ -278,7 +265,7 @@ internal class RunLoop<C>(
                 .filter { (_, result) -> result.outcome != ToolCallOutcome.Rejected }
                 .map { (call, _) -> call.name }
             for ((call, toolResult) in toolCalls.zip(toolResults)) {
-                messages.add(
+                messages.append(
                     Message.ToolOutput(
                         toolCallId = toolResult.toolCallId,
                         text = toolResult.text,
@@ -305,8 +292,7 @@ internal class RunLoop<C>(
             }
             if (restored != null) {
                 val progress = restored.progress
-                messages.addAll(progress.messages)
-                historySize = progress.historySize
+                messages.restore(progress.messages, progress.messageIds, progress.discarded)
                 step = progress.step
                 reasksUsed = progress.reasksUsed
                 completedToolCalls += progress.completedToolCalls
@@ -314,13 +300,11 @@ internal class RunLoop<C>(
                 // Limits count the whole turn: the counts before it stopped go on, whichever process resumes it.
                 loopRun?.providerAttempts?.set(progress.providerAttempts)
                 for ((key, name) in limitCounters(middleware)) loopRun?.counter(name)?.set(progress.limitCounts[key] ?: 0)
-                discarded += progress.discarded.mapNotNull { messages.getOrNull(it) }
                 loadedVersion = progress.conversationVersion
                 versionedStore = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store
             } else {
-                messages.addAll(history)
-                historySize = history.size
-                messages.add(Message.User(message))
+                history.forEach(messages::append)
+                messages.append(Message.User(message))
             }
             // A turn's beforeAgent runs once, before its first model request; a resume after it continues the same turn.
             if (restored == null) {
@@ -350,27 +334,20 @@ internal class RunLoop<C>(
                 if (step >= maxSteps) {
                     countModelCalls()
                     throw MaxStepsExceededException(
-                        maxSteps, usage(), visibleMessages(), completedToolCalls.toList(),
+                        maxSteps, usage(), messages.visible, completedToolCalls.toList(),
                     )
                 }
                 val again = prepared.also { prepared = null }
                 for (mw in if (again == null) middleware else emptyList()) {
                     countModelCalls()
                     val before = AgentState(
-                        java.util.Collections.unmodifiableList(visibleMessages()),
+                        java.util.Collections.unmodifiableList(messages.visible),
                         step,
                         usage(),
                     )
-                    val newerThan = discarded.map { it to visibleAfter(messages, discarded, it) }
-                    adopt(mw.beforeModel(before, context), before)
-                    for ((discardedMessage, newer) in newerThan) {
-                        if (messages.none { it === discardedMessage }) {
-                            messages.add(positionBefore(messages, discarded, newer), discardedMessage)
-                        }
-                    }
+                    adopt(mw.beforeModel(before, context), before, messages::replaceVisible)
                 }
 
-                val inRepair = repairStartMessage != null
                 val prefix = again?.prefix ?: modelCaller.systemMessages(structured?.schema, context, snapshot())
                 val request = ModelRequest(
                     model = model,
@@ -402,7 +379,7 @@ internal class RunLoop<C>(
                             "complete typed answer.",
                     )
                 }
-                messages.add(response.message)
+                messages.append(response.message)
                 val spent = providerUsage ?: response.usage ?: Usage()
                 tokens.updateAndGet { it + spent }
                 val preHookMessages = messages.toList()
@@ -443,17 +420,14 @@ internal class RunLoop<C>(
                     if (reasksUsed >= maxReasks) {
                         throw AnswerRejectedException(
                             feedback, reasksUsed + 1,
-                            visibleMessages(effectiveMessage),
+                            messages.visible.filter { it !== effectiveMessage },
                         )
                     }
                     reasksUsed++
                     val notExecuted = notExecuted(toolCalls)
                     val ask = Message.User(feedback)
-                    messages.addAll(notExecuted)
-                    messages.add(ask)
-                    discarded += effectiveMessage
-                    discarded += notExecuted
-                    discarded += ask
+                    (notExecuted + ask).forEach(messages::append)
+                    (notExecuted + ask + effectiveMessage).forEach(messages::discard)
                     step++
                     continue
                 }
@@ -468,7 +442,7 @@ internal class RunLoop<C>(
                 ) {
                     emit(AgentEvent.Token(effectiveMessage.text))
                 }
-                if (toolCalls.isEmpty() || repairStartMessage != null ||
+                if (toolCalls.isEmpty() || inRepair ||
                     (structured != null && response.finishReason == FinishReason.Length)
                 ) {
                     val validation = when {
@@ -486,34 +460,7 @@ internal class RunLoop<C>(
                     }
                     val validationError = validation?.error
                     if (validationError == null) {
-                        for (discardedMessage in discarded) {
-                            var index = messages.indexOfLast { it === discardedMessage }
-                            if (index < 0) {
-                                index = messages.indices.lastOrNull { i ->
-                                    i >= historySize && messages[i] == discardedMessage
-                                } ?: -1
-                            }
-                            if (index >= historySize && messages[index] !== effectiveMessage) {
-                                messages.removeAt(index)
-                            }
-                        }
-                        val startMessage = repairStartMessage
-                        if (startMessage != null) {
-                            val finalIndex = messages.indices.lastOrNull { i ->
-                                i >= historySize && messages[i] === effectiveMessage
-                            } ?: messages.indices.lastOrNull { i ->
-                                i >= historySize && messages[i] == effectiveMessage
-                            } ?: -1
-                            var start = messages.indexOfFirst { it === startMessage }
-                            if (start < 0) {
-                                start = messages.indices.firstOrNull { i ->
-                                    i >= historySize && messages[i] == startMessage
-                                } ?: -1
-                            }
-                            if (start >= historySize && finalIndex > start) {
-                                messages.subList(start, finalIndex).clear()
-                            }
-                        }
+                        messages.removeDiscarded(effectiveMessage)
                         result = AgentResult(
                             text = effectiveMessage.text,
                             messages = messages.toList(),
@@ -549,20 +496,18 @@ internal class RunLoop<C>(
                         )
                     }
                     repairsUsed++
-                    if (repairStartMessage == null) {
-                        repairStartMessage = effectiveMessage
-                    }
+                    inRepair = true
                     val repairPrompt = Message.User(repairMessage(validation))
-                    messages.add(repairPrompt)
-                    discarded += effectiveMessage
-                    discarded += repairPrompt
+                    messages.append(repairPrompt)
+                    messages.discard(effectiveMessage)
+                    messages.discard(repairPrompt)
                     continue
                 }
 
                 if (step >= maxSteps - 1 && response.finishReason != FinishReason.Length) {
                     countModelCalls()
                     throw MaxStepsExceededException(
-                        maxSteps, usage(), visibleMessages(), completedToolCalls.toList(),
+                        maxSteps, usage(), messages.visible, completedToolCalls.toList(),
                     )
                 }
                 unsettled = null

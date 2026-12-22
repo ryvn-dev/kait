@@ -229,13 +229,15 @@ class ConditionalApprovalTest {
         rewrite {
             it["kaitTurn"] = JsonPrimitive(3)
             it.remove("unasked")
+            it.remove("messageIds")
+            it["historySize"] = JsonPrimitive(0)
         }
 
         assertIs<Turn.AwaitingApproval>(agent(script).resume("r1", alice, aliceOwner))
         val written = store.loadRun("r1")!!.run.state.jsonObject
         val done = agent(script).resume("r1", alice, aliceOwner, ApprovalDecision.approve(waiting.approvalId, by = "manager-bob"))
 
-        assertEquals(JsonPrimitive(4), written["kaitTurn"])
+        assertEquals(JsonPrimitive(5), written["kaitTurn"])
         assertEquals("booked for 200", outputs(done).single().text)
         assertEquals(emptyList(), asked)
     }

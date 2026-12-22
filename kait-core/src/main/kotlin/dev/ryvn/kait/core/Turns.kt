@@ -46,12 +46,12 @@ import kotlinx.serialization.json.put
 import java.util.UUID
 
 /**
- * What a turn keeps in its run's state between calls of start and resume, as format 4 of the run snapshot's opaque
+ * What a turn keeps in its run's state between calls of start and resume, as format 5 of the run snapshot's opaque
  * JSON: [Started] until its first model request, [Model] from each provider attempt on, [Tools] from the moment a
  * step's tool calls are known until the next request, with the step's calls and the results of the calls that already
  * have one, and [Committing] once its answer was accepted and its conversation is being saved. Earlier formats are read
- * as they were written: format 3 without the calls that needed no person, format 2 also without a lease, a child or a
- * link, and only as [Started] and [Tools].
+ * as they were written: format 4 without message ids, format 3 also without the calls that needed no person, format 2
+ * also without a lease, a child or a link, and only as [Started] and [Tools].
  */
 internal sealed interface TurnCheckpoint {
     class Started(
@@ -118,8 +118,14 @@ internal sealed interface TurnCheckpoint {
     class Rejection(val by: String, val message: String)
 
     companion object {
-        private const val FORMAT = 4
+        private const val FORMAT = 5
         private const val LEGACY_FORMAT = 2
+
+        /** The first format that names the calls which needed no person. */
+        private const val UNASKED_FORMAT = 4
+
+        /** The first format that names each message by an id. */
+        private const val MESSAGE_IDS_FORMAT = 5
 
         /** The formats that name a turn's lease, child and link. */
         private val linkedFormats = LEGACY_FORMAT + 1..FORMAT
@@ -255,13 +261,14 @@ internal sealed interface TurnCheckpoint {
                 is JsonPrimitive -> value.takeIf { it.isString }?.content ?: throw IllegalArgumentException("$key is not text")
                 else -> throw IllegalArgumentException("$key is not text")
             }
+            fun progress() = TurnProgress.decode(fields, hasMessageIds = format >= MESSAGE_IDS_FORMAT)
             val phase = text("phase")
             return when {
                 phase == "started" -> Started(text("message") ?: throw IllegalArgumentException("message is missing"), text("conversationId"))
                 phase == "model" && format != LEGACY_FORMAT ->
-                    Model(TurnProgress.decode(fields), TurnProgress.decodeMessages(fields.getValue("prefix")))
+                    Model(progress(), TurnProgress.decodeMessages(fields.getValue("prefix")))
                 phase == "committing" && format != LEGACY_FORMAT -> Committing(
-                    TurnProgress.decode(fields),
+                    progress(),
                     text("text") ?: throw IllegalArgumentException("text is missing"),
                     FinishReason.valueOf(text("finishReason") ?: throw IllegalArgumentException("finishReason is missing")),
                     flag(fields, "cleanup"),
@@ -274,7 +281,7 @@ internal sealed interface TurnCheckpoint {
                     }
                     require(declarations.size == calls.size) { "declarations do not match the calls" }
                     Tools(
-                        progress = TurnProgress.decode(fields),
+                        progress = progress(),
                         calls = calls,
                         visibleTools = fields["visibleTools"]?.takeUnless { it is JsonNull }?.jsonArray?.map { it.jsonPrimitive.content }?.toSet(),
                         results = fields.getValue("results").jsonObject.entries.associate { (key, value) ->
@@ -294,7 +301,7 @@ internal sealed interface TurnCheckpoint {
                                 require(link.index in calls.indices) { "the link names call ${link.index}, which is not one of the step's" }
                             }
                         },
-                        unasked = if (format < FORMAT) {
+                        unasked = if (format < UNASKED_FORMAT) {
                             emptySet()
                         } else {
                             fields.getValue("unasked").jsonArray.map { value ->
