@@ -64,6 +64,7 @@ internal suspend fun executeWithRetry(
     val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
         ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
     val attempts = ToolAttempts(policy?.maxAttempts ?: 1)
+    val earlier = mutableListOf<Throwable>()
     var mayHaveLanded = false
     var current = admitted
     // A write whose earlier attempt may have landed has an unknown outcome when its record fails; otherwise the
@@ -92,7 +93,9 @@ internal suspend fun executeWithRetry(
                 throw e
             }
             val retryable = attemptRetryable(e)
-            if (policy == null || !retryable || !attempts.remaining()) {
+            val wait = policy?.takeIf { retryable && attempts.remaining() }?.let { toolRetryDelay(it.initialBackoff, attempt) }
+            if (wait == null || outlivesRun(wait)) {
+                e.after(earlier)
                 if (policy != null && retryable) {
                     logToolRetriesExhausted(request.runId, request.name, e, attempt)
                     trace?.retryAbandoned(attempt, e)
@@ -104,13 +107,13 @@ internal suspend fun executeWithRetry(
                 throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
             }
             if (e !is ToolException) mayHaveLanded = true
-            val wait = toolRetryDelay(policy.initialBackoff, attempt)
             logToolRetry(request.runId, request.name, e, attempt, wait)
             try {
                 trace?.retryScheduled(attempt, wait, e)
             } catch (failure: Throwable) {
                 throw unrecorded(failure).also { it.addSuppressed(e) }
             }
+            earlier += e
             delay(wait)
             fun refused(error: KaitException): Nothing {
                 if (request.tool.writes && mayHaveLanded) {

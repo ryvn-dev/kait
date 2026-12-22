@@ -285,7 +285,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   invoke including structured repair, surfacing as
   `KaitTimeoutException`; optional `modelCallTimeout` bounds each
   provider attempt (`exception.perModelCall`), at most
-  `maxRetries + 1` attempts per round; 3 retries on 429/5xx/network with
+  `maxRetries + 1` attempts per round; 3 retries on 408/409/429/5xx/network with
   jittered backoff; maxSteps 8 rounds). The default provider HTTP
   client has no request timeout, only a 10 s connect limit and a
   10 min limit on a silent connection, so the invoke timeout

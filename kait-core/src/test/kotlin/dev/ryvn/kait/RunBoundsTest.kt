@@ -78,26 +78,17 @@ class RunBoundsTest {
     }
 
     @Test
-    fun retryAfterIsCapped() = runTest {
+    fun retryAfterOverTheCapIsNotRetried() = runTest {
         var attempts = 0
-        val middleware = retryMiddleware<Unit>(
-            maxRetries = 1,
-            maxRetryAfter = 1.milliseconds,
-        )
-        val request = ModelRequest(
-            model = FakeModel.scripted("ok"),
-            messages = emptyList(),
-        )
-            .withTools(emptyList())
-            .withStep(0)
-        val response = middleware.wrapModelCall(request, Unit) {
-            attempts++
-            if (attempts == 1) {
+        val middleware = retryMiddleware<Unit>(maxRetries = 1, maxRetryAfter = 1.milliseconds)
+        val request = ModelRequest(model = FakeModel.scripted("ok"), messages = emptyList())
+        val error = assertFailsWith<RateLimitException> {
+            middleware.wrapModelCall(request, Unit) {
+                attempts++
                 throw RateLimitException(3600.seconds, "slow down")
             }
-            ModelResponse(Message.Assistant("ok"), Usage(), FinishReason.Stop)
         }
-        assertEquals("ok", response.message.text)
-        assertEquals(2, attempts)
+        assertEquals(3600.seconds, error.retryAfter)
+        assertEquals(1, attempts)
     }
 }

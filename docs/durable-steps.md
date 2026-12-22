@@ -440,7 +440,7 @@ tool call, the same for its attempts and retries:
 |---|---|---|
 | `model.started`, `model.completed`, `model.failed` | `call`, `step`; token counts when completed, `code` when failed | a model call starts and ends, its retries included |
 | `attempt.started`, `attempt.completed`, `attempt.failed` | `call`, `attempt`, `target` (`model` or `tool`); `durationMs` when ended; `code` and HTTP `status` when failed | one provider request or one handler run starts and ends |
-| `retry.scheduled`, `retry.abandoned` | `call`, `attempt`; `delayMs`, `source` (`policy`, or `header` for a provider's retry hint) and `code` when scheduled | a failed attempt is retried after a wait, or the retries ran out |
+| `retry.scheduled`, `retry.abandoned` | `call`, `attempt`; `delayMs`, `source` (`policy`, or `header` for a provider's retry hint) and `code` when scheduled | a failed attempt is retried after a wait, or it is not: the retries ran out, or the wait was over `maxRetryAfter` or the run's end |
 | `tool.proposed` | `op`, `call`, `traversal`, `write` | the model's tool call reaches the agent |
 | `tool.moved` | `op`, `call`, `traversal`, `from`, `event`, `to`; `outcome` when it ended | the call moves through its states, as in [tool operation states](tool-operation-states.md); `HandlerCalled` is recorded before the handler runs |
 | `tool.replayed`, `tool.substituted` | `op`, `call`, `outcome` | a recorded result is returned without the handler, or middleware answered without it |

@@ -53,6 +53,8 @@ class FailurePolicyParityTest {
         "provider without status" to ProviderException(null, "no response"),
         "provider 500" to ProviderException(500, "server error"),
         "provider 600" to ProviderException(600, "unexpected status"),
+        "provider 408" to ProviderException(408, "request timeout"),
+        "provider 409" to ProviderException(409, "conflict"),
         "provider 400" to ProviderException(400, "bad request"),
         "provider 401" to ProviderException(401, "invalid api key"),
         "provider 403" to ProviderException(403, "forbidden"),

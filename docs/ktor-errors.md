@@ -43,7 +43,8 @@ Explicit mappings by KAIT code:
 | KAIT-E301 | 502 | provider_error | depends |
 | KAIT-E302 | 429 | rate_limited | true |
 
-`KAIT-E301` is retryable when the provider status is absent or 5xx;
+`KAIT-E301` is retryable when the provider status is absent, 408, 409
+or 5xx;
 otherwise it is not retryable, the same rule `maxRetries` follows. A
 rate limit is `KAIT-E302`; an HTTP 429 that `openAi(...)` reads as an
 exhausted quota (`insufficient_quota`) is `KAIT-E301` with status 429,
@@ -103,7 +104,7 @@ can succeed (`TurnRoutesRetryableTest`):
 - A failure of a start request (`POST /turns/{runId}` or its stream)
   is not retryable, because the run now exists and starting it again
   conflicts. A failure after which the turn kept its state (a rate
-  limit, a provider failure with no status or a 5xx, a timeout) says
+  limit, a provider failure with no status, 408, 409 or a 5xx, a timeout) says
   to resume the turn instead; the resume goes on from the recorded
   state.
 - On a resume request, such a failure keeps its `true`: repeating the

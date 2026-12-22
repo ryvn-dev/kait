@@ -197,7 +197,7 @@ public class ModelChunk private constructor(
  * Provider interface: complete and stream model calls. What an implementation must honour:
  * - a failed call throws [ProviderException] (KAIT-E301), with a null `statusCode` when no response arrived, and a
  *   rate limit throws [RateLimitException] (KAIT-E302); the built-in retry repeats only those two (rate limits, and
- *   provider failures with no status or a 5xx status), so any other exception ends the call;
+ *   provider failures with no status, 408, 409 or a 5xx status), so any other exception ends the call;
  * - a refusal goes in [ModelResponse.refusal] or [ModelChunk.refusalDelta], never in the text; the agent turns it into
  *   [ModelRefusalException];
  * - usage is reported when the provider gives it, and null usage counts as zero tokens;

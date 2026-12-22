@@ -24,37 +24,40 @@ import kotlin.time.Duration.Companion.milliseconds
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
+private const val BACKOFF_FIX = "Pass a positive duration such as 200.milliseconds, or maxRetries = 0 to turn retries off."
+
 /** Retries retryable provider failures with jittered exponential backoff, or after the wait the provider asked for. */
 public class RetryMiddleware<C>(
     /** Maximum retries after the first attempt; default 3, must not be negative (else KAIT-E214). */
     public val maxRetries: Int = 3,
-    /** First retry delay before jitter; default 200 milliseconds, must be positive (else KAIT-E214). */
+    /** First retry delay before jitter; default 200 milliseconds, must be positive and finite (else KAIT-E214). */
     public val initialBackoff: Duration = 200.milliseconds,
-    /** Cap on retry delay; default 5 seconds, must be positive (else KAIT-E214). */
+    /** Cap on retry delay; default 5 seconds, must be finite and at least [initialBackoff] (else KAIT-E214). */
     public val maxBackoff: Duration = 5.seconds,
-    /** Cap on a provider's retry-after wait, which replaces the backoff, zero included; default 60 seconds, must not be negative (else KAIT-E214). */
+    /**
+     * Longest wait the provider may ask for, which replaces the backoff, zero included; default 60 seconds, must be
+     * positive and finite (else KAIT-E214). A failure that asks for more is thrown at once, not retried early.
+     */
     public val maxRetryAfter: Duration = 60.seconds,
 ) : AgentMiddleware<C> {
     init {
         if (maxRetries < 0) {
             invalid("Retry maxRetries must not be negative, but was $maxRetries", "Pass 0 to turn retries off.")
         }
-        if (maxRetryAfter < Duration.ZERO) {
+        requirePositive("maxRetryAfter", maxRetryAfter, "Pass a cap such as 60.seconds.")
+        requirePositive("initialBackoff", initialBackoff, BACKOFF_FIX)
+        requirePositive("maxBackoff", maxBackoff, BACKOFF_FIX)
+        if (maxBackoff < initialBackoff) {
             invalid(
-                "Retry maxRetryAfter must not be negative, but was $maxRetryAfter",
-                "Pass a cap such as 60.seconds.",
+                "Retry maxBackoff must be at least initialBackoff, but $maxBackoff is less than $initialBackoff",
+                "Raise maxBackoff, or lower initialBackoff.",
             )
         }
-        requirePositiveBackoff("initialBackoff", initialBackoff)
-        requirePositiveBackoff("maxBackoff", maxBackoff)
     }
 
-    private fun requirePositiveBackoff(name: String, value: Duration) {
-        if (value > Duration.ZERO) return
-        invalid(
-            "Retry $name must be positive, but was $value",
-            "Pass a positive duration such as 200.milliseconds, or maxRetries = 0 to turn retries off.",
-        )
+    private fun requirePositive(name: String, value: Duration, fix: String) {
+        if (value.isPositive() && value.isFinite()) return
+        invalid("Retry $name must be positive and finite, but was $value", fix)
     }
 
     private fun invalid(problem: String, fix: String): Nothing =
@@ -65,38 +68,43 @@ public class RetryMiddleware<C>(
         context: C,
         handler: suspend (ModelRequest) -> ModelResponse,
     ): ModelResponse {
-        var lastError: Exception? = null
-        repeat(maxRetries + 1) { attempt ->
+        val earlier = mutableListOf<Exception>()
+        while (true) {
             try {
                 return handler(request)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val emitted = currentCoroutineContext()[StreamEmission]?.emitted?.get() == true
-                if (emitted || !isRetryable(e)) throw e
+                if (emitted || !isRetryable(e)) throw e.after(earlier)
+                val attempt = earlier.size + 1
                 val runId = currentCoroutineContext()[KaitRun]?.runId
                 val trace = currentCoroutineContext()[ModelCallTrace]?.trace
-                if (attempt == maxRetries) {
+                if (attempt > maxRetries) {
                     if (maxRetries > 0) {
-                        logModelRetriesExhausted(runId, e, maxRetries + 1)
+                        logModelRetriesExhausted(runId, e, attempt)
                         trace?.retryAbandoned(e)
                     }
-                    throw e
+                    throw e.after(earlier)
                 }
-                lastError = e
                 val hint = retryHint(e)
-                val wait = if (hint != null) minOf(hint, maxRetryAfter) else retryDelay(initialBackoff, maxBackoff, attempt + 1)
-                logModelRetry(runId, e, attempt + 1, wait)
+                val wait = hint ?: retryDelay(initialBackoff, maxBackoff, attempt)
+                if ((hint != null && hint > maxRetryAfter) || outlivesRun(wait)) {
+                    logModelRetrySkipped(runId, e, attempt, wait)
+                    trace?.retryAbandoned(e)
+                    throw e.after(earlier)
+                }
+                logModelRetry(runId, e, attempt, wait)
                 try {
                     trace?.retryScheduled(wait, if (hint != null) "header" else "policy", e)
                 } catch (failure: Throwable) {
                     failure.addSuppressed(e)
                     throw failure
                 }
+                earlier += e
                 delay(wait)
             }
         }
-        throw lastError!!
     }
 
     private fun isRetryable(e: Exception): Boolean =
@@ -111,7 +119,10 @@ public class RetryMiddleware<C>(
     }?.takeUnless { it.isNegative() }
 }
 
-/** Creates retry middleware with the given bounds; a negative count or cap, or a zero or negative backoff, fails with KAIT-E214. */
+/**
+ * Creates retry middleware with the given bounds; a negative count, a wait that is not positive and finite, or a
+ * [maxBackoff] under [initialBackoff], fails with KAIT-E214.
+ */
 public fun <C> retryMiddleware(
     maxRetries: Int = 3,
     initialBackoff: Duration = 200.milliseconds,

@@ -281,11 +281,12 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   `modelCallTimeout` to bound each provider request (on a stream, the
   wait for each next chunk, not collector time; retried like a
   network failure, then `KaitTimeoutException` with `perModelCall`).
-- Retries: `RateLimitException` (429) and `ProviderException` with 5xx
-  or no status, never one caused by a protocol, certificate or
-  interrupted-I/O failure; each waits the provider's Retry-After up to
-  60 s, 0 included, or else jittered backoff doubling from 200 ms to
-  5 s; up to `maxRetries + 1`
+- Retries: `RateLimitException` (429) and `ProviderException` with 408,
+  409, 5xx or no status, never one caused by a protocol, certificate or
+  interrupted-I/O failure or an unreadable reply; each waits the
+  provider's retry-after-ms or Retry-After, 0 included, or else jittered
+  backoff doubling from 200 ms to 5 s; a wait over 60 s or past the
+  run's end is not started and the provider's error is thrown; up to `maxRetries + 1`
   provider requests per model call. The built-in retry is the
   innermost `wrapModelCall`, so hooks and listeners see one model
   call. Set `maxRetries = 0` when you own the retry loop.

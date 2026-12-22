@@ -53,7 +53,6 @@ import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -311,7 +310,7 @@ abstract class RunRecordsRuntimeContract {
         assertEquals("resume", text(summary(modelCut), "next"))
 
         val atRetry = launch(Dispatchers.Default) {
-            agent(store, FakeModel.ofSteps(lookup(), FakeStep.reply("Found.")), lookupFails = 1, lookupWait = 1.hours)
+            agent(store, FakeModel.ofSteps(lookup(), FakeStep.reply("Found.")), lookupFails = 1, lookupWait = 1.minutes)
                 .start("Find a hotel", Unit, "cut-retry", owner = owner)
         }
         // The run is created when the turn starts; until then its record is not found.

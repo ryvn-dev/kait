@@ -279,14 +279,16 @@ class ToolCallTimeoutTest {
     }
 
     @Test
-    fun `cancelMatrix - a run timeout during the wait after a timed-out attempt starts no other attempt`() = runTest {
+    fun `cancelMatrix - a wait the run timeout would cut after a timed-out attempt is not started`() = runTest {
         var attempts = 0
         val agent = reads(
             retry = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 1.seconds),
             runTimeout = 500.milliseconds,
         ) { attempts = it; delay(1.seconds); "never" }
-        assertFailsWith<KaitTimeoutException> { onTestClock { agent.invoke("go") } }
+        val result = onTestClock { agent.invoke("go") }
         assertEquals(1, attempts)
+        assertTrue("KAIT-E113" in result.toolOutput().text, result.toolOutput().text)
+        assertTrue(testScheduler.currentTime < 500, "${testScheduler.currentTime}")
     }
 
     @Test

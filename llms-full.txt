@@ -239,8 +239,8 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   never saved to history, and a blank result adds nothing.
 - Defaults are production-shaped and overridable in one line:
   bounded steps, 120 s whole-run timeout, 3 retries on
-  429/5xx/network with jittered backoff, parallel tool calls with
-  order preserved. See Time limits and retries below.
+  408/409/429/5xx/network with jittered backoff, parallel tool calls
+  with order preserved. See Time limits and retries below.
 
 ## Roadmap status
 
@@ -803,16 +803,19 @@ TimeoutCancellationException is a CancellationException, is not
 retried, and leaves invoke as a cancellation.
 
 Retries (maxRetries = 3): RateLimitException (429) and
-ProviderException with a 5xx status or no status (network failure,
-unreadable response); never other 4xx, an OpenAI 429 for an exhausted
+ProviderException with status 408, 409 or 5xx, or none (no response, a
+dropped stream, a reply without an answer); never other 4xx, an OpenAI 429 for an exhausted
 quota (insufficient_quota, a ProviderException with status 429),
 cancellation, a stream after its first chunk, or a failure caused by
-a protocol, certificate or interrupted-I/O failure. Up to maxRetries + 1
+a protocol, certificate or interrupted-I/O failure, which includes a
+2xx reply openAi(...) cannot read. Up to maxRetries + 1
 provider requests per model call; each retry waits the provider's
-Retry-After (RateLimitException.retryAfter, or the experimental
-ProviderException.retryAfter) up to 60 s, 0 included, or else a
+retry-after-ms or Retry-After (RateLimitException.retryAfter, or the
+experimental ProviderException.retryAfter), 0 included, or else a
 jittered time from the upper half of a window doubling from 200 ms to
-at most 5 s; maxProviderAttempts caps requests per run
+at most 5 s; a wait over 60 s (maxRetryAfter) or past the run's end is
+not started, and the provider's error is thrown at once with the earlier
+failures suppressed; maxProviderAttempts caps requests per run
 (including experimental KaitRun.callModel requests such as the summary call). The
 built-in retry is the innermost wrapModelCall, so user hooks,
 modelCallLimitMiddleware and listenerMiddleware see one call (one

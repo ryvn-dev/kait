@@ -13,7 +13,8 @@ one line in the builder:
 |---|---|---|
 | `maxSteps` (model-call rounds per run) | 8 | `maxSteps = 20` |
 | `timeout` (whole invoke, incl. structured repair) | 120 seconds | `timeout = 30.seconds`, or `null` to disable |
-| `maxRetries` (429 / 5xx / network; jittered backoff doubling from 200 ms to 5 s, or the provider's `Retry-After` up to 60 s) | 3 | `maxRetries = 0` to disable |
+| `maxRetries` (408 / 409 / 429 / 5xx / network; jittered backoff doubling from 200 ms to 5 s, or the provider's `Retry-After`) | 3 | `maxRetries = 0` to disable |
+| Longest `Retry-After` waited for; a longer one ends the call at once | 60 seconds | `middleware { use(retryMiddleware(maxRetryAfter = 90.seconds)) }` |
 | `maxParallelTools` (concurrent reads / parallel writes per step, order preserved; writes serial by default) | 8 | `maxParallelTools = 1` for sequential reads; `parallel = true` on a write tool to overlap writes |
 | `structuredRepairAttempts` (in-loop JSON repair turns) | 1 | `structuredRepairAttempts = 0` to disable |
 | `maxReasks` (experimental; answers `afterModel` may reject per run) | 2 | `maxReasks = 0` to disable |
@@ -23,16 +24,22 @@ one line in the builder:
 | `modelCallTimeout` (each provider request, retries included) | none | `modelCallTimeout = 20.seconds` |
 | `toolCallTimeout` (experimental; each run of a tool's handler, each retry with its own bound) | none | `toolCallTimeout = 10.seconds` |
 | `ToolRetryPolicy.Transient` waits (per tool, between attempts) | 100 to 200 ms, doubling, at most 5 s | `initialBackoff = 500.milliseconds` |
-
 | `openAi(...)` connect limit / silence on an open connection | 10 seconds / 10 minutes | your own `httpClient`; `modelCallTimeout` for a shorter bound |
 | `openAi(...)` reply size / one stream event / error body | 32 MiB / 16 MiB / 1 MiB, then KAIT-E301 | fixed |
+| Arguments of one tool call | 1 MiB and 64 levels of nesting, then KAIT-E142 and the tool does not run | fixed |
+| `install(Kait)` request body (experimental) | 1 MiB, then 413 | `maxRequestBytes` |
+| `install(Kait)` chat message (experimental) | 100000 characters, then 413 | `maxMessageChars` |
+| `summarizationMiddleware` history in one summary request | `triggerTokens` | `maxSummaryInputTokens` (experimental) |
+
 ## Time limits and retries
 
 `timeout` bounds the whole run (model calls, retries, tools, structured
 repair) and throws `KaitTimeoutException` on expiry; `modelCallTimeout`
 bounds each provider request, and one that runs over is retried;
-`maxRetries` retries 429, 5xx, and network failures with jittered backoff,
-or after the wait the provider named in `Retry-After`;
+`maxRetries` retries 408, 409, 429, 5xx, and network failures with jittered
+backoff, or after the wait the provider named in `Retry-After`; a wait
+over 60 seconds, or longer than the run has left, ends the call at once
+with the provider's error;
 an OpenAI 429 for an exhausted quota (`insufficient_quota`) is a
 `ProviderException` and is not retried, and neither is a protocol,
 certificate or interrupted-I/O failure. `toolCallTimeout`

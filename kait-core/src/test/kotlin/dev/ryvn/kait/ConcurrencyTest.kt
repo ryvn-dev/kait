@@ -142,8 +142,7 @@ class ConcurrencyTest {
             }
         }
         val error = assertFailsWith<ProviderException> { agent.invoke("Hi") }
-        assertEquals(1, error.suppressed.size)
-        assertEquals("cleanup failed", error.suppressed.single().message)
+        assertEquals(listOf("cleanup failed"), error.suppressed.filterNot { it is ProviderException }.map { it.message })
     }
 
     @Test

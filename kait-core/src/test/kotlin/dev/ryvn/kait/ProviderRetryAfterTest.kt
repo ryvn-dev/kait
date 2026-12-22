@@ -59,10 +59,20 @@ class ProviderRetryAfterTest {
     }
 
     @Test
-    fun `hint - a longer wait than maxRetryAfter waits maxRetryAfter`() = runTest {
-        val run = run(providerFailure(503, "overloaded", 90.minutes))
-        assertEquals(2, run.attempts)
-        assertEquals(60_000L, run.waited)
+    fun `hint - a longer wait than maxRetryAfter is not retried and the failure still names the wait`() = runTest {
+        for (failure in listOf(providerFailure(503, "overloaded", 90.minutes), RateLimitException(61.seconds))) {
+            val run = run(failure, runTimeout = null)
+            assertEquals(1, run.attempts, failure.toString())
+            assertEquals(0L, run.waited, failure.toString())
+            assertEquals(failure, run.error)
+        }
+        assertEquals(2, run(RateLimitException(60.seconds), runTimeout = null).attempts)
+    }
+
+    @Test
+    fun `status - a request timeout and a conflict are retried like a 5xx, and other 4xx are not`() = runTest {
+        for (status in listOf(408, 409, 500, 503)) assertEquals(2, run(ProviderException(status, "try again")).attempts, "$status")
+        for (status in listOf(400, 404, 410, 422)) assertEquals(1, run(ProviderException(status, "no")).attempts, "$status")
     }
 
     @Test
@@ -82,12 +92,12 @@ class ProviderRetryAfterTest {
     }
 
     @Test
-    fun `hint - a wait past the end of the run starts no second attempt`() = runTest {
+    fun `hint - a wait past the end of the run is not started and the provider error is thrown`() = runTest {
         for (runTimeout in listOf(1.seconds, 3.seconds)) {
             val run = run(providerFailure(503, "overloaded", 3.seconds), runTimeout)
             assertEquals(1, run.attempts, "run timeout $runTimeout")
-            assertEquals(runTimeout.inWholeMilliseconds, run.waited)
-            assertEquals(false, assertIs<KaitTimeoutException>(run.error).perModelCall)
+            assertEquals(0L, run.waited)
+            assertEquals(503, assertIs<ProviderException>(run.error).statusCode)
         }
     }
 

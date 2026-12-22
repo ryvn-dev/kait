@@ -18,9 +18,13 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import javax.net.ssl.SSLPeerUnverifiedException
 
-/** A provider failure that can pass: a rate limit, or a provider error with no status or one of 500 or more. */
+/**
+ * A provider failure that can pass: a rate limit, or a provider error with no status, a request timeout (408), a
+ * conflict (409) or a status of 500 or more, the statuses the official OpenAI clients retry.
+ */
 internal fun transientProvider(error: Throwable): Boolean =
-    error is RateLimitException || (error is ProviderException && error.statusCode.let { it == null || it >= 500 })
+    error is RateLimitException ||
+        (error is ProviderException && error.statusCode.let { it == null || it == 408 || it == 409 || it >= 500 })
 
 /**
  * A provider's refusal of the credentials (401) or of their rights (403), before any response was accepted: the same
@@ -59,6 +63,11 @@ internal fun retryVetoed(error: Throwable): Boolean {
         current = current.cause
     }
     return false
+}
+
+/** This failure, the last, with those of the [earlier] attempts suppressed into it: each once, and never itself. */
+internal fun <T : Throwable> T.after(earlier: List<Throwable>): T = apply {
+    for (error in earlier) if (error !== this && suppressed.none { it === error }) addSuppressed(error)
 }
 
 /**

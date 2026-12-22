@@ -57,15 +57,15 @@ public sealed class KaitException(
 )
 
 /**
- * Provider call failed (KAIT-E301). Retried, and marked retryable by the Ktor routes, when [statusCode] is null or
- * 5xx. Any other status is not: `openAi(...)` reports an HTTP 429 for an exhausted quota (`insufficient_quota`) as
+ * Provider call failed (KAIT-E301). Retried, and marked retryable by the Ktor routes, when [statusCode] is null, 408,
+ * 409 or 5xx. Any other status is not: `openAi(...)` reports an HTTP 429 for an exhausted quota (`insufficient_quota`) as
  * this exception with status 429, because retrying fails the same way; other 429s are [RateLimitException]. A
  * provider adapter that read a `Retry-After` header builds it with [providerFailure].
  */
 public class ProviderException(
     /**
-     * HTTP status from the provider. Null when no response arrived, or when a response that had already started
-     * (status 200) carried an error the provider marks as transient. An error carried in a 200 response that will fail
+     * HTTP status from the provider. Null when no response arrived, when the reply could not be read, or when a
+     * response that had already started (status 200) carried an error the provider marks as transient. An error carried in a 200 response that will fail
      * the same way again, such as an invalid key or too long a prompt, keeps that 200, so it is not retried.
      */
     public val statusCode: Int?,
@@ -76,8 +76,9 @@ public class ProviderException(
 
     /**
      * Experimental: how long the provider asked to wait before the next request, read from its `Retry-After` header,
-     * or null when it named no wait. Only [providerFailure] sets it. The built-in retry waits this long, at most its
-     * `maxRetryAfter`, before retrying a failure it retries anyway; the wait never makes another status retryable.
+     * or null when it named no wait. Only [providerFailure] sets it. The built-in retry waits this long before retrying
+     * a failure it retries anyway, and does not retry when it is over its `maxRetryAfter` or would outlive the run;
+     * the wait never makes another status retryable.
      */
     @ExperimentalKaitApi
     public val retryAfter: Duration? get() = retryHint

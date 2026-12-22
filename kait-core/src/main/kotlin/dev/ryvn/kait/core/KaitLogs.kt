@@ -30,6 +30,17 @@ internal fun logModelRetriesExhausted(runId: String?, error: Throwable, attempts
         .log("A model call failed on every attempt")
 }
 
+/** A retry not made: its wait is over `maxRetryAfter`, or would end after the run. */
+internal fun logModelRetrySkipped(runId: String?, error: Throwable, attempts: Int, wait: Duration) {
+    retryLog.atWarn()
+        .addKeyValue("runId", runId)
+        .addKeyValue("code", error.kaitCode)
+        .addKeyValue("attempts", attempts)
+        .addKeyValue("delayMillis", wait.inWholeMilliseconds)
+        .setCause(error)
+        .log("Not retrying a failed model call: the wait is over maxRetryAfter or would outlive the run")
+}
+
 internal fun logToolRetry(runId: String?, tool: String, error: Throwable, attempt: Int, wait: Duration) {
     toolLog.atDebug()
         .addKeyValue("runId", runId)

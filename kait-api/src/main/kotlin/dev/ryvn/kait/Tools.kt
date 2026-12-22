@@ -31,7 +31,8 @@ public sealed interface ToolRetryPolicy {
         /**
          * First retry delay before jitter; default 200 milliseconds. The delay doubles with each retry up to 5 seconds,
          * or up to this value when it is longer, and each wait is drawn evenly from the upper half of that window,
-         * so the first is 100 to 200 milliseconds by default. The waits count against the run timeout.
+         * so the first is 100 to 200 milliseconds by default. A wait that would outlive the run is not started: the call
+         * ends with its last failure. Must be positive and finite (else KAIT-E214).
          */
         public val initialBackoff: Duration = 200.milliseconds,
     ) : ToolRetryPolicy {
@@ -40,12 +41,19 @@ public sealed interface ToolRetryPolicy {
                 "ToolRetryPolicy.Transient maxAttempts must exceed 1; " +
                     "use ToolRetryPolicy.Never for a single attempt."
             }
+            if (!initialBackoff.isPositive() || initialBackoff.isInfinite()) {
+                throw KaitConfigurationException(
+                    "KAIT-E214",
+                    "ToolRetryPolicy.Transient initialBackoff must be positive and finite, but was $initialBackoff, so the " +
+                        "policy was not built. Pass a first wait such as 200.milliseconds.",
+                )
+            }
         }
 
         /** Returns a copy with [maxAttempts] replaced; 1 or less throws IllegalArgumentException. */
         public fun withMaxAttempts(maxAttempts: Int): Transient = Transient(maxAttempts, initialBackoff)
 
-        /** Returns a copy with [initialBackoff] replaced. */
+        /** Returns a copy with [initialBackoff] replaced; one that is not positive and finite fails with KAIT-E214. */
         public fun withInitialBackoff(initialBackoff: Duration): Transient = Transient(maxAttempts, initialBackoff)
 
         override fun equals(other: Any?): Boolean =

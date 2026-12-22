@@ -351,7 +351,7 @@ every other artifact has its own subpackage
   | KAIT-E211 | External side-effecting tool registered without allow or without an idempotency key choice (`KaitConfigurationException`) |
   | KAIT-E212 | Content part the provider cannot send; refused instead of dropped (`KaitConfigurationException`) |
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
-  | KAIT-E214 | Retry backoff (`initialBackoff`, `maxBackoff`) zero or negative, or `maxRetries` or `maxRetryAfter` negative; retry middleware not built (`KaitConfigurationException`) |
+  | KAIT-E214 | Retry setting rejected: `initialBackoff`, `maxBackoff` or `maxRetryAfter` not positive and finite, `maxBackoff` under `initialBackoff`, or `maxRetries` negative; the retry middleware or `ToolRetryPolicy.Transient` was not built (`KaitConfigurationException`) |
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
   | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
   | KAIT-E217 | `createSchema()` or `migrateSchema()` of a JDBC store found a table without the columns this version reads and writes (or, for the conversation tables, without `conversation_id` as its key), a schema marker with another version, a run lease table already there before the move to version 5 or a run record table before the move to version 6, a run lease row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is over 56 characters; or a store read a stored row whose payload format, fields or state it does not know; nothing created or changed (`KaitConfigurationException`, kait-store-jdbc, experimental) |
@@ -646,7 +646,7 @@ but every breaking change lands in the CHANGELOG.
   modules and never leak into core types.
 - Production-safe defaults, visible and overridable in one line:
   boundedness on by default (maxSteps 8, timeout 120 s, retries 3
-  on 429/5xx/network with jittered backoff, maxParallelTools 8),
+  on 408/409/429/5xx/network with jittered backoff, maxParallelTools 8),
   documented in one table (docs/guide/production.md).
 - Memory is history-only for v0.1/v0.2: `Checkpointer` load/save of
   message history, written once per completed run. Conversation

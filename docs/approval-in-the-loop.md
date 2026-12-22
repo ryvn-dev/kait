@@ -498,7 +498,7 @@ conversation.
 
 Failing for good is any failure but a cancellation or timeout, a
 provider failure that can pass (a rate limit, KAIT-E302, or KAIT-E301
-with no status or a 5xx), credentials the provider refused (KAIT-E301
+with no status, 408, 409 or a 5xx), credentials the provider refused (KAIT-E301
 with 401 or 403, never retried by itself: fix them, then resume),
 `ExecutionConflictException` (KAIT-E126), an unknown write outcome
 (KAIT-E123) or a conversation that moved on (KAIT-E124): after those

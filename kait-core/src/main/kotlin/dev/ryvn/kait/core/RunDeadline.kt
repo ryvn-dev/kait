@@ -18,6 +18,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * One deadline shared by everything inside a run scope. On expiry the runs nested in the scope are
@@ -99,6 +101,23 @@ internal class RunDeadline(
     }
 }
 
+/** When the innermost time limit around this coroutine ends: a retry whose wait would end later is not worth waiting for. */
+internal class RunEnds(val at: TimeMark) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<RunEnds>
+}
+
+/** The [RunEnds] of a run given [limit] from now, or the enclosing one when that comes first. */
+private suspend fun runEnds(limit: Duration): RunEnds {
+    val context = currentCoroutineContext()
+    val enclosing = context[RunEnds]
+    if (enclosing != null && -enclosing.at.elapsedNow() <= limit) return enclosing
+    return RunEnds((context[ToolAttemptClock]?.source ?: TimeSource.Monotonic).markNow() + limit)
+}
+
+/** True when a wait of [wait] from now ends when the run's time limit does or later; false for a run without one. */
+internal suspend fun outlivesRun(wait: Duration): Boolean =
+    currentCoroutineContext()[RunEnds]?.let { wait >= -it.at.elapsedNow() } ?: false
+
 /**
  * A run's own timeout. Only its expiry becomes [KaitTimeoutException]: a timeout of the caller or inside the run
  * cancels the run with someone else's [TimeoutCancellationException], which passes through unchanged.
@@ -113,7 +132,7 @@ internal class RunTimeout(private val limit: Duration) {
     suspend fun bound(block: suspend () -> AgentResult): AgentResult {
         caller = currentCoroutineContext()[Job]
         started = true
-        return withTimeoutOrNull(limit) { block() } ?: throw KaitTimeoutException(limit)
+        return withTimeoutOrNull(limit) { withContext(runEnds(limit)) { block() } } ?: throw KaitTimeoutException(limit)
     }
 
     /** True in the run when this timeout cancelled it: the run is cancelled while the coroutine that bounded it is not. */
@@ -144,7 +163,7 @@ internal suspend fun <T> withRunDeadline(timeout: Duration?, block: suspend () -
                     }
                 }
                 try {
-                    withContext(own) { block() }
+                    withContext(if (timeout == null) own else own + runEnds(timeout)) { block() }
                 } finally {
                     timer?.cancel()
                 }

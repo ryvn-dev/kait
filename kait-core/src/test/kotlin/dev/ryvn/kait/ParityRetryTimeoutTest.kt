@@ -26,12 +26,12 @@ private data class ParityRetryInput(val item: String)
 class ParityRetryTimeoutTest {
 
     @Test
-    fun `a rate limit waits the provider retry-after hint capped before the next attempt`() = runTest {
+    fun `a rate limit waits the provider retry-after hint before the next attempt`() = runTest {
         var attempts = 0
         val agent = createAgent {
             model = FakeModel {
                 attempts++
-                if (attempts == 1) throw RateLimitException(retryAfter = 90.seconds)
+                if (attempts == 1) throw RateLimitException(retryAfter = 45.seconds)
                 ModelResponse(Message.Assistant("ok"), Usage(3, 2), FinishReason.Stop)
             }
         }
@@ -39,7 +39,7 @@ class ParityRetryTimeoutTest {
         val result = agent.invoke("go")
         assertEquals("ok", result.text)
         assertEquals(2, attempts)
-        assertEquals(60_000, currentTime - started)
+        assertEquals(45_000, currentTime - started)
         assertEquals(2, result.providerAttempts)
         assertEquals(Usage(3, 2), result.usage)
         assertEquals(1, result.messages.count { it is Message.Assistant })
@@ -104,7 +104,7 @@ class ParityRetryTimeoutTest {
     }
 
     @Test
-    fun `the run timeout expiring during backoff ends the run as a timeout`() = runTest {
+    fun `a wait the run timeout would cut is not started and the run ends with the provider error`() = runTest {
         var attempts = 0
         val agent = createAgent {
             timeout = 1.seconds
@@ -113,9 +113,10 @@ class ParityRetryTimeoutTest {
                 throw RateLimitException(retryAfter = 30.seconds)
             }
         }
-        val error = assertFailsWith<KaitTimeoutException> { agent.invoke("go") }
+        val error = assertFailsWith<RateLimitException> { agent.invoke("go") }
         assertEquals(1, attempts)
-        assertTrue(!error.perModelCall)
+        assertEquals(30.seconds, error.retryAfter)
+        assertEquals(0, currentTime)
     }
 
     @Test

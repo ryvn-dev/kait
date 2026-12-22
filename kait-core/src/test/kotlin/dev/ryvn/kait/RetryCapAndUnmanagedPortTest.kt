@@ -88,21 +88,21 @@ class RetryCapAndUnmanagedPortTest {
     fun `maxBackoff caps the exponential delay`() = runTest {
         var attempts = 0
         val middleware = retryMiddleware<Unit>(
-            maxRetries = 1,
-            initialBackoff = 10.seconds,
+            maxRetries = 3,
+            initialBackoff = 60.milliseconds,
             maxBackoff = 100.milliseconds,
         )
         val request = ModelRequest(model = FakeModel.scripted("ok"), messages = emptyList())
         val startedAt = currentTime
         val response = middleware.wrapModelCall(request, Unit) {
             attempts++
-            if (attempts == 1) throw ProviderException(500, "boom")
+            if (attempts < 4) throw ProviderException(500, "boom")
             ModelResponse(Message.Assistant("ok"), Usage(), FinishReason.Stop)
         }
         assertEquals("ok", response.message.text)
-        assertEquals(2, attempts)
+        assertEquals(4, attempts)
         val elapsed = currentTime - startedAt
-        assertTrue(elapsed in 50..100, "elapsed ${elapsed}ms")
+        assertTrue(elapsed in 130..260, "elapsed ${elapsed}ms")
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

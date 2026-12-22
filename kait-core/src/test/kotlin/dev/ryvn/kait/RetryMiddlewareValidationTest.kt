@@ -28,14 +28,33 @@ class RetryMiddlewareValidationTest {
     }
 
     @Test
-    fun `defect to fix - an initial backoff above the cap and an unvalidated tool backoff are accepted today`() {
-        val capped = RetryMiddleware<Unit>(initialBackoff = 10.seconds, maxBackoff = 1.seconds)
-        assertEquals(10.seconds, capped.initialBackoff)
-        assertEquals(1.seconds, capped.maxBackoff)
+    fun `a cap under the first wait, a zero hint cap and an endless wait are rejected with KAIT-E214`() {
+        val builds = listOf<Pair<String, () -> Any>>(
+            "maxBackoff" to { RetryMiddleware<Unit>(initialBackoff = 10.seconds, maxBackoff = 1.seconds) },
+            "maxBackoff" to { retryMiddleware<Unit>(initialBackoff = 10.seconds) },
+            "maxRetryAfter" to { RetryMiddleware<Unit>(maxRetryAfter = Duration.ZERO) },
+            "maxRetryAfter" to { RetryMiddleware<Unit>(maxRetryAfter = Duration.INFINITE) },
+            "initialBackoff" to { RetryMiddleware<Unit>(initialBackoff = Duration.INFINITE, maxBackoff = Duration.INFINITE) },
+            "maxBackoff" to { RetryMiddleware<Unit>(maxBackoff = Duration.INFINITE) },
+        )
+        for ((name, build) in builds) {
+            val error = assertFailsWith<KaitConfigurationException>(name) { build() }
+            assertEquals("KAIT-E214", error.code)
+            assertTrue(name in error.message.orEmpty(), error.message.orEmpty())
+        }
+        val equal = RetryMiddleware<Unit>(initialBackoff = 1.seconds, maxBackoff = 1.seconds)
+        assertEquals(equal.initialBackoff, equal.maxBackoff)
+    }
 
-        assertEquals((-1).seconds, ToolRetryPolicy.Transient(initialBackoff = (-1).seconds).initialBackoff)
-        assertEquals(Duration.ZERO, ToolRetryPolicy.Transient(initialBackoff = Duration.ZERO).initialBackoff)
-        assertEquals((-1).seconds, ToolRetryPolicy.Transient().withInitialBackoff((-1).seconds).initialBackoff)
+    @Test
+    fun `a tool backoff that is not positive and finite is rejected with KAIT-E214`() {
+        for (wait in listOf(Duration.ZERO, (-1).seconds, Duration.INFINITE)) {
+            for (build in listOf({ ToolRetryPolicy.Transient(initialBackoff = wait) }, { ToolRetryPolicy.Transient().withInitialBackoff(wait) })) {
+                val error = assertFailsWith<KaitConfigurationException>("$wait") { build() }
+                assertEquals("KAIT-E214", error.code)
+                assertTrue("initialBackoff" in error.message.orEmpty(), error.message.orEmpty())
+            }
+        }
     }
 
     @Test

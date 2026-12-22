@@ -698,6 +698,18 @@ behaviour.
   own. The message of a failed call names the provider's request id when
   it sent one, and a log line of `dev.ryvn.kait.openai` does (INFO
   refused, DEBUG answered).
+- Retries, stable API behaviour: a `ProviderException` with status 408
+  or 409 is retried like a 5xx, and the Ktor routes call it retryable. A
+  wait the provider asks for over `maxRetryAfter` (60 s) ends the call
+  at once with the provider's error; before, the request was sent again
+  after 60 s, sooner than asked. A wait that would outlive the run ends
+  the call at once too, with the last failure in place of
+  `KaitTimeoutException`; the same holds for a tool's retries.
+- `retryMiddleware(...)`, stable API behaviour: a `maxBackoff` under
+  `initialBackoff`, a `maxRetryAfter` of zero and an infinite wait are
+  rejected with KAIT-E214, and so is a `ToolRetryPolicy.Transient` whose
+  `initialBackoff` is not positive and finite. Raise `maxBackoff`
+  together with an `initialBackoff` over 5 seconds.
 
 ### Fixed
 
