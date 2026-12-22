@@ -52,7 +52,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -61,7 +63,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -308,11 +314,14 @@ class OpenTelemetryListenerTest {
             recorder.reset()
             ends.set(0)
             val runs = List(2) { BareRun("same-id") }
+            // A job counts as complete before its handlers ran, so wait for one registered after the listener's.
+            val handled = CountDownLatch(2)
             coroutineScope {
                 for (run in runs) {
                     val started = CompletableDeferred<Unit>()
                     launch(Dispatchers.Default + run) {
                         middleware.beforeAgent(state, Unit)
+                        currentCoroutineContext().job.invokeOnCompletion { handled.countDown() }
                         started.complete(Unit)
                     }
                     launch(Dispatchers.Default + run) {
@@ -321,6 +330,7 @@ class OpenTelemetryListenerTest {
                     }
                 }
             }
+            assertTrue(handled.await(10, TimeUnit.SECONDS), "round $round")
             assertEquals(2, recorder.named(RUN_SPAN).size, "round $round")
             assertEquals(2, ends.get(), "round $round")
             assertEquals(0, recorder.openSpans, "round $round")
@@ -357,11 +367,24 @@ class OpenTelemetryListenerTest {
             repeat(3) { middleware.afterAgent(state, completed, Unit) }
         }
         middleware.beforeAgent(state, Unit)
-        withContext(NonCancellable) { launch(NonCancellable + run) { middleware.beforeAgent(state, Unit) }.join() }
 
         assertEquals(1, recorder.named(RUN_SPAN).size)
         assertNull(recorder.named(RUN_SPAN).single().attributeMap["kait.segment.incomplete"])
         assertEquals(0, recorder.openSpans)
+    }
+
+    @Test
+    fun `a run started on a job that never completes gets no span that nobody would end`() {
+        val run = BareRun("r1")
+        val middleware = listening()
+        val start: suspend () -> AgentState = { middleware.beforeAgent(AgentState(emptyList()), Unit) }
+
+        var result: Result<AgentState>? = null
+        start.startCoroutine(Continuation(NonCancellable + run) { result = it })
+
+        assertTrue(result!!.isSuccess)
+        assertEquals(0, recorder.openSpans)
+        assertTrue(run.attributes.isEmpty())
     }
 
     private fun approvalAgent(model: ChatModel, store: InMemoryExecutionStore, listener: AgentMiddleware<Unit>, bookings: AtomicInteger) = createAgent {
