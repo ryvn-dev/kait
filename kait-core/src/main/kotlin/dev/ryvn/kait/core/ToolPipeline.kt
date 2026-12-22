@@ -19,6 +19,7 @@ import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.ToolTimeoutException
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.WriteCallRecorder
 import kotlinx.coroutines.CancellationException
@@ -30,6 +31,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration
 
 /**
  * Runs one tool call of an agent from the model's request to its result: the checks before the gate, the gate, the
@@ -45,6 +47,7 @@ internal class ToolPipeline<C>(
     private val throwOnToolError: Boolean = spec.throwOnToolError
     private val toolErrorText: (String, Throwable) -> String = spec.toolErrorText
     private val onToolError: ((String, Throwable) -> Unit)? = spec.onToolError
+    private val toolCallTimeout: Duration? = spec.toolCallTimeout
     private val toolGate = ToolGate(spec.restrictions, approve)
 
     /**
@@ -234,6 +237,7 @@ internal class ToolPipeline<C>(
                         restrict = { toolGate.restrictionDenial(gate, context) },
                         exhausted = { retriesLogged = true },
                         trace = frame.trace,
+                        limit = toolCallTimeout,
                     )
                 },
             )
@@ -288,6 +292,14 @@ internal class ToolPipeline<C>(
             if (throwErrors) throw e
             ToolResult(call.id, "Error: tool call denied: ${e.reason}", isError = true)
                 .withOutcome(ToolCallOutcome.Rejected)
+        } catch (e: ToolTimeoutException) {
+            if (throwErrors) throw e
+            reportToolFailure(gate.runId, call.name, e, retriesLogged)
+            ToolResult(
+                call.id,
+                "Error: Tool '${call.name}' timed out after ${e.timeout} (KAIT-E113). Retry with a narrower request.",
+                isError = true,
+            )
         } catch (e: Throwable) {
             if (isFatal(e)) throw e
             if (throwErrors) {

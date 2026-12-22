@@ -10,6 +10,8 @@ import kotlinx.serialization.serializer
 import java.time.Clock
 import java.time.Instant
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -54,6 +56,17 @@ public class AgentBuilder<C> internal constructor() {
 
     /** Per-provider-attempt timeout; default null, so only the run timeout bounds a call. */
     public var modelCallTimeout: Duration? = null
+
+    /**
+     * Experimental: the longest each run of a tool's handler may take, retries each getting their own; default null,
+     * so only the run timeout bounds it. Approval, waiting for a slot and the waits between retries do not count. One
+     * that runs over fails with ToolTimeoutException (KAIT-E113) and what it returns later is dropped: a read retries
+     * under its tool's `ToolRetryPolicy.Transient`, a write retries with the same idempotency key only under it, and
+     * any other write ends as UnknownToolOutcomeException (KAIT-E123). Must be at least 1 millisecond and at most
+     * 24 hours (else KAIT-E216).
+     */
+    @ExperimentalKaitApi
+    public var toolCallTimeout: Duration? = null
 
     /**
      * Retries of one model call on retryable provider failures, after its first attempt; default 3, so one call makes
@@ -168,6 +181,14 @@ public class AgentBuilder<C> internal constructor() {
         }
         requirePositiveOrNull("timeout", timeout)
         requirePositiveOrNull("modelCallTimeout", modelCallTimeout)
+        toolCallTimeout?.let { limit ->
+            if (limit < 1.milliseconds || limit > 24.hours) {
+                invalidSetting(
+                    "toolCallTimeout must be from 1 millisecond to 24 hours, or null to leave tool handlers to the run " +
+                        "timeout, but was $limit.",
+                )
+            }
+        }
         requirePositiveOrNull("cleanupTimeout", cleanupTimeout)
         val middleware = middlewareBuilder.middleware.toList()
         val tools = toolsBuilder.tools + middleware.flatMap { it.tools }
@@ -193,6 +214,7 @@ public class AgentBuilder<C> internal constructor() {
             maxParallelTools = maxParallelTools,
             timeout = timeout,
             modelCallTimeout = modelCallTimeout,
+            toolCallTimeout = toolCallTimeout,
             maxRetries = maxRetries,
             maxProviderAttempts = maxProviderAttempts,
             temperature = temperature,
@@ -241,6 +263,9 @@ public class AgentSpec<C> internal constructor(
     public val timeout: Duration?,
     /** Per-provider-attempt timeout, or null. */
     public val modelCallTimeout: Duration?,
+    /** Experimental: the bound on each run of a tool's handler, or null; see [AgentBuilder.toolCallTimeout]. */
+    @ExperimentalKaitApi
+    public val toolCallTimeout: Duration?,
     /** Retries of one model call on retryable provider failures, after its first attempt. */
     public val maxRetries: Int,
     /** Cap on provider attempts across the whole run, retries included. */

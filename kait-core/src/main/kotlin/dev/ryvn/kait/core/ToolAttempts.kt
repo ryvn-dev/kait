@@ -16,9 +16,14 @@ import dev.ryvn.kait.UnknownToolOutcomeException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
  * The attempts of one logical tool call: at most [limit], which is 1 unless the call may retry under a
@@ -45,7 +50,8 @@ internal class ToolAttempts(val limit: Int) {
  * other than a [ToolException] is [UnknownToolOutcomeException] (KAIT-E123): it started, so it may have taken
  * effect. An admission runs once, so each retry is admitted again by [readmit], the tool's allow check, and then
  * checked by [restrict], the agent's tool restrictions: a retry either denies is not run, and ends the call with
- * that denial, or Unknown for a write whose earlier attempt may have landed.
+ * that denial, or Unknown for a write whose earlier attempt may have landed. Each attempt runs within [limit], the
+ * agent's `toolCallTimeout`, as [withinAttemptLimit] describes.
  */
 internal suspend fun executeWithRetry(
     request: ToolCallRequest,
@@ -54,6 +60,7 @@ internal suspend fun executeWithRetry(
     restrict: suspend () -> ToolDeniedException?,
     exhausted: () -> Unit,
     trace: ToolTrace? = null,
+    limit: Duration? = null,
 ): String {
     val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
         ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
@@ -76,7 +83,8 @@ internal suspend fun executeWithRetry(
             throw unrecorded(e)
         }
         val returned: String? = try {
-            current.execute(request.idempotencyKey)
+            val running = current
+            withinAttemptLimit(limit, request.name) { running.execute(request.idempotencyKey) }
         } catch (e: Throwable) {
             if (started != null) trace?.attemptFailed(attempt, started, e)
             if (e is CancellationException || e is UnknownToolOutcomeException || e is ToolDeniedException ||
@@ -93,6 +101,7 @@ internal suspend fun executeWithRetry(
                 }
                 // A ToolException says only that its own attempt did nothing; an earlier attempt may have landed.
                 if (!request.tool.writes || (e is ToolException && !mayHaveLanded)) throw e
+                if (e is ToolTimeoutException) throw timedOutWrite(request, e)
                 throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
             }
             if (e !is ToolException) mayHaveLanded = true
@@ -151,6 +160,54 @@ internal fun attemptRetryable(error: Throwable): Boolean = when {
     error is KaitException -> transientProvider(error)
     else -> true
 }
+
+/** The clock that times each tool attempt against `toolCallTimeout`; tests put a fake one in the coroutine context. */
+internal class ToolAttemptClock(val source: TimeSource) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ToolAttemptClock>
+}
+
+/**
+ * Runs [attempt], one run of tool [toolName]'s handler, within [limit], or unbounded when it is null. Past the limit
+ * the attempt is cancelled and fails with [ToolTimeoutException] (KAIT-E113), and whatever it returns or throws from
+ * then on is dropped, a handler that blocked without suspending included. A cancellation of the caller, such as the
+ * run timeout, the caller's own cancellation or a lost lease, is never turned into the timeout, and neither is a
+ * timeout the handler ran into itself.
+ */
+internal suspend fun withinAttemptLimit(limit: Duration?, toolName: String, attempt: suspend () -> String): String {
+    if (limit == null) return attempt()
+    val caller = currentCoroutineContext()
+    val started = (caller[ToolAttemptClock]?.source ?: TimeSource.Monotonic).markNow()
+    val cut = AtomicBoolean(false)
+    fun over(): Boolean = cut.get() || started.elapsedNow() >= limit
+    val returned = try {
+        withTimeoutOrNull(limit) {
+            try {
+                attempt()
+            } finally {
+                if (!isActive && caller.isActive) cut.set(true)
+            }
+        }
+    } catch (e: Throwable) {
+        if (isFatal(e)) throw e
+        caller.ensureActive()
+        if (!over()) throw e
+        throw ToolTimeoutException(toolName, limit).apply { addSuppressed(e) }
+    }
+    caller.ensureActive()
+    if (returned == null || over()) throw ToolTimeoutException(toolName, limit)
+    return returned
+}
+
+private fun timedOutWrite(request: ToolCallRequest, timeout: ToolTimeoutException): UnknownToolOutcomeException =
+    UnknownToolOutcomeException(
+        request.name,
+        request.idempotencyKey,
+        "Tool '${request.name}' ran past its toolCallTimeout of ${timeout.timeout}, so its outcome is unknown for " +
+            "intent '${request.idempotencyKey}': it may still land. Do not retry under a new identity; query or " +
+            "reconcile intent '${request.idempotencyKey}' first. To have Kait retry a timed-out write, declare an " +
+            "idempotencyKey and ToolRetryPolicy.Transient on the tool, or raise toolCallTimeout.",
+        timeout,
+    )
 
 /**
  * Runs [handler], the handler of a call this process started under [lease], until the lease ends: a handler that
