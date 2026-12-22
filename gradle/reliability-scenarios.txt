@@ -129,6 +129,7 @@ class dev.ryvn.kait.ExecutionPortTest = matched only
 class dev.ryvn.kait.ModelPortStreamTest = matched only
 class dev.ryvn.kait.AgentRuntimeTest = matched only
 class dev.ryvn.kait.mcp.McpPeerTest = approval/guardrail/budget
+class dev.ryvn.kait.mcp.PinnedMcpToolsTest = approval/guardrail/budget
 class dev.ryvn.kait.test.FakeModelBehaviourTest = matched only
 class dev.ryvn.kait.test.ContractSeededDefectTest = version conflict
 class dev.ryvn.kait.test.CheckpointerContractTest = version conflict
