@@ -4,6 +4,8 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.Checkpointer
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
@@ -35,6 +37,8 @@ internal class TurnCalls<C>(
             "$call needs a non-blank runId: pass a stable id for the turn, such as one derived from the request, to resume it by."
         }
         val store = executionStore ?: throw noTurnStore(call)
+        // Only the runtime starts a child run, from its parent's call: a public call never names one.
+        if (isChildRunId(runId)) throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
         if (owner == null && toolsByName.values.any { it.approval != null }) {
             throw KaitConfigurationException(
                 "KAIT-E222",

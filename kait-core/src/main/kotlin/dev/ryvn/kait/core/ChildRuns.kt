@@ -1,0 +1,117 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Tool
+import dev.ryvn.kait.TurnOwner
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+
+/** The prefix of every child run id; a run id with it is never started or resumed through the public calls. */
+internal const val CHILD_RUN_PREFIX: String = "kait:child:"
+
+/** The deepest a child may sit below its root run, which is at depth 0. */
+internal const val MAX_CHILD_DEPTH: Int = 8
+
+/** True when [runId] is in the form only the runtime gives a child run. */
+internal fun isChildRunId(runId: String): Boolean = runId.startsWith(CHILD_RUN_PREFIX)
+
+/**
+ * The id of the child run that call [index] of model step [step] of run [parentId] delegates to: derived from that
+ * call's place alone, so a resumed parent finds the same child, never from the provider's call id or the arguments.
+ */
+internal fun childRunId(parentId: String, step: Int, index: Int): String =
+    CHILD_RUN_PREFIX + "v1:" + sha256Hex(parentId, step.toString(), index.toString())
+
+/**
+ * What the child of one call is bound to: the child agent's [name], the [message] it was given, its tools as declared
+ * ([declarationOf], sorted by tool name) and the [owner] it acts for. A resume under any other binding is refused.
+ */
+internal fun childBinding(name: String, message: String, tools: Collection<Tool>, owner: TurnOwner?): String {
+    val declarations = tools.sortedBy { it.name }.map { "${it.name}=${declarationOf(it)}" }
+    return sha256Hex(
+        name, message, declarations.size.toString(), *declarations.toTypedArray(),
+        owner?.principal ?: "", owner?.tenant ?: "",
+    )
+}
+
+/** Lowercase hex SHA-256 of [parts], each as its UTF-8 bytes after their length as 4 big-endian bytes. */
+internal fun sha256Hex(vararg parts: String): String {
+    val bytes = ByteArrayOutputStream()
+    for (part in parts) {
+        val utf8 = part.toByteArray(Charsets.UTF_8)
+        bytes.write(utf8.size ushr 24)
+        bytes.write(utf8.size ushr 16)
+        bytes.write(utf8.size ushr 8)
+        bytes.write(utf8.size)
+        bytes.write(utf8)
+    }
+    return MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()).joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * The child side of a delegation: call [index] of model step [step] of run [parentId] gave child agent [name] work
+ * under [binding], at [depth] below the root. The child run keeps it, and its parent's link must name the same.
+ */
+internal class ChildLink(
+    val parentId: String,
+    val step: Int,
+    val index: Int,
+    val name: String,
+    val binding: String,
+    val depth: Int,
+) {
+    val childId: String get() = childRunId(parentId, step, index)
+
+    fun sameAs(other: ChildLink?): Boolean =
+        other != null && other.parentId == parentId && other.step == step && other.index == index && other.name == name &&
+            other.binding == binding && other.depth == depth
+}
+
+/**
+ * The parent side of a delegation, kept in the parent's checkpoint of the step: the call at [index] delegates to child
+ * agent [name] under [binding] in run [childId], [created] once the child run exists, with the [aliases] its paused
+ * approvals are shown under (alias to the child's approval id), and [charged], what of the child's provider attempts
+ * and tokens the parent already counted.
+ */
+internal class ParentLink(
+    val index: Int,
+    val name: String,
+    val binding: String,
+    val childId: String,
+    val created: Boolean,
+    val aliases: Map<String, String>,
+    val charged: ChildCharge,
+) {
+    fun withCreated(): ParentLink = ParentLink(index, name, binding, childId, true, aliases, charged)
+
+    fun withAliases(aliases: Map<String, String>): ParentLink = ParentLink(index, name, binding, childId, created, aliases, charged)
+
+    fun withCharged(charged: ChildCharge): ParentLink = ParentLink(index, name, binding, childId, created, aliases, charged)
+}
+
+/** Provider attempts and tokens of a child run, as counted against its ancestors. */
+internal class ChildCharge(val attempts: Int, val inputTokens: Long, val outputTokens: Long) {
+    companion object {
+        val NONE: ChildCharge = ChildCharge(0, 0, 0)
+    }
+}
+
+/**
+ * What a finished child run returned to its parent, kept in its finished state: [completed] with the answer [text],
+ * or failed with [code] and the [text] the parent's model reads, with the child's own usage and provider attempts.
+ */
+internal class ChildReceipt(
+    val completed: Boolean,
+    val text: String,
+    val code: String?,
+    val charge: ChildCharge,
+)
+
+/** Where a turn sits: [leased] runs only under a run lease, and [child] is its link when it is a child run. */
+internal class TurnLineage(val leased: Boolean, val child: ChildLink?) {
+    companion object {
+        val PLAIN: TurnLineage = TurnLineage(false, null)
+    }
+}

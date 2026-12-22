@@ -40,7 +40,7 @@ internal class TurnApprovals(
         require(runId.isNotBlank()) { "$call needs the run id that start returned in Turn.AwaitingApproval.runId." }
         val store = executionStore ?: throw noTurnStore(call)
         val stored = store.loadRun(runId)
-        if (stored == null || TurnCheckpoint.ownerOf(stored.run.state) != owner) {
+        if (stored == null || TurnCheckpoint.ownerOf(stored.run.state) != owner || childOnly(runId, stored)) {
             throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
         }
         if (stored.run.status == RunStatus.Finished) {
@@ -96,7 +96,7 @@ internal class TurnApprovals(
         require(approver.isNotBlank()) { "$call needs the principal of the person deciding, such as their user id." }
         val store = executionStore ?: throw noTurnStore(call)
         val stored = store.loadRun(runId)
-        if (stored == null || TurnCheckpoint.ownerOf(stored.run.state) == null ||
+        if (stored == null || TurnCheckpoint.ownerOf(stored.run.state) == null || childOnly(runId, stored) ||
             approvalIds.isEmpty() || !approvalIds.all { accepted(stored, it, approver) }
         ) {
             throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
@@ -244,6 +244,12 @@ internal class TurnApprovals(
         )
     }
 }
+
+/**
+ * True when run [runId] is reachable only through its root run: a child run's id, unless it names a format 2 turn,
+ * which an earlier version may have started under such an id.
+ */
+internal fun childOnly(runId: String, stored: StoredRun): Boolean = isChildRunId(runId) && !TurnCheckpoint.isLegacy(stored.run.state)
 
 internal fun noTurnStore(call: String): KaitConfigurationException = KaitConfigurationException(
     "KAIT-E220",

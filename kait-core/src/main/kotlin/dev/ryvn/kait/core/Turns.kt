@@ -38,9 +38,10 @@ import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 
 /**
- * What a turn keeps in its run's state between calls of start and resume, as format 2 of the run snapshot's opaque
+ * What a turn keeps in its run's state between calls of start and resume, as format 3 of the run snapshot's opaque
  * JSON: [Started] before the first model step that calls a tool, [Tools] from the moment a step's tool calls are known
- * until the next one, with the step's history, calls and the results of the calls that already have one.
+ * until the next one, with the step's history, calls and the results of the calls that already have one. Format 2,
+ * which the previous version wrote, is read as it was written: no lease, no child and no link.
  */
 internal sealed interface TurnCheckpoint {
     class Started(
@@ -72,7 +73,15 @@ internal sealed interface TurnCheckpoint {
         val providerAttempts: Int = 0,
         /** The counts of the agent's limit middleware so far, by [limitCounters] key. */
         val limitCounts: Map<String, Int> = emptyMap(),
-    ) : TurnCheckpoint
+        /** The child run the step's only call delegates to, once the call reached it; null for any other step. */
+        val link: ParentLink? = null,
+    ) : TurnCheckpoint {
+        fun withLink(link: ParentLink?): Tools = Tools(
+            conversationId, conversationMode, conversationVersion, messages, discarded, historySize, step, reasksUsed,
+            inputTokens, outputTokens, completedToolCalls, calls, visibleTools, results, declarations, bindings,
+            providerAttempts, limitCounts, link,
+        )
+    }
 
     /**
      * A rejection's [message] as [by] gave it to resume; the model reads it only when the approval was denied by [by].
@@ -81,13 +90,16 @@ internal sealed interface TurnCheckpoint {
     class Rejection(val by: String, val message: String)
 
     companion object {
-        private const val FORMAT = 2
+        private const val FORMAT = 3
+        private const val LEGACY_FORMAT = 2
         private val messageList = ListSerializer(Message.serializer())
         private val toolCallList = ListSerializer(ToolCall.serializer())
 
-        fun encode(checkpoint: TurnCheckpoint, owner: TurnOwner?): JsonObject = buildJsonObject {
+        fun encode(checkpoint: TurnCheckpoint, owner: TurnOwner?, lineage: TurnLineage = TurnLineage.PLAIN): JsonObject = buildJsonObject {
             put("kaitTurn", FORMAT)
             put("owner", encodeOwner(owner))
+            put("leased", lineage.leased)
+            put("child", lineage.child?.let(::encodeChild) ?: JsonNull)
             when (checkpoint) {
                 is Started -> {
                     put("phase", "started")
@@ -140,6 +152,7 @@ internal sealed interface TurnCheckpoint {
                     )
                     put("providerAttempts", checkpoint.providerAttempts)
                     put("limitCounts", buildJsonObject { for ((key, count) in checkpoint.limitCounts.toSortedMap()) put(key, count) })
+                    put("link", checkpoint.link?.let(::encodeLink) ?: JsonNull)
                 }
             }
         }
@@ -148,7 +161,10 @@ internal sealed interface TurnCheckpoint {
          * The checkpoint in [state]: KAIT-E137 for state no turn wrote, KAIT-E138 for a turn's state this version cannot
          * read, damaged or of another format; never another exception.
          */
-        fun decode(runId: String, state: JsonElement): TurnCheckpoint {
+        fun decode(runId: String, state: JsonElement): TurnCheckpoint = decodeTurn(runId, state).checkpoint
+
+        /** The checkpoint in [state] with where the turn sits, as [decode] reads it and with the same errors. */
+        fun decodeTurn(runId: String, state: JsonElement): DecodedTurn {
             val fields = state as? JsonObject
             if (fields == null || "kaitTurn" !in fields) {
                 throw KaitConfigurationException(
@@ -158,11 +174,30 @@ internal sealed interface TurnCheckpoint {
                         "your own code wrote with runScope.",
                 )
             }
-            if ((fields["kaitTurn"] as? JsonPrimitive)?.intOrNull != FORMAT) {
-                throw unreadable(runId, "it is in turn format ${fields["kaitTurn"]}, and this version reads format $FORMAT")
+            val format = (fields["kaitTurn"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+            if (format != FORMAT && format != LEGACY_FORMAT) {
+                throw unreadable(
+                    runId, "it is in turn format ${fields["kaitTurn"]}, and this version reads formats $LEGACY_FORMAT and $FORMAT",
+                )
             }
             return try {
-                strictDecode(fields)
+                val lineage = if (format == LEGACY_FORMAT) TurnLineage.PLAIN else decodeLineage(fields)
+                DecodedTurn(strictDecode(fields, format), lineage)
+            } catch (e: RuntimeException) {
+                throw unreadable(runId, e.message ?: e::class.simpleName ?: "it is damaged", e)
+            }
+        }
+
+        /**
+         * The child link and receipt kept in the finished state of a child run; null for any other state. KAIT-E138
+         * when the state names a child but cannot be read.
+         */
+        fun finishedChild(runId: String, state: JsonElement): Pair<ChildLink, ChildReceipt>? {
+            val fields = state as? JsonObject ?: return null
+            if ((fields["kaitTurn"] as? JsonPrimitive)?.intOrNull != FORMAT || fields["child"].let { it == null || it is JsonNull }) return null
+            return try {
+                require((fields["phase"] as? JsonPrimitive)?.content == "finished") { "its phase is not finished" }
+                decodeChild(fields.getValue("child").jsonObject) to decodeReceipt(fields.getValue("receipt").jsonObject)
             } catch (e: RuntimeException) {
                 throw unreadable(runId, e.message ?: e::class.simpleName ?: "it is damaged", e)
             }
@@ -178,8 +213,11 @@ internal sealed interface TurnCheckpoint {
                 cause,
             )
 
-        /** Decodes [fields] of this format, throwing on any field that is missing, of the wrong type or out of range. */
-        private fun strictDecode(fields: JsonObject): TurnCheckpoint {
+        /**
+         * Decodes [fields] of [format], throwing on any field that is missing, of the wrong type or out of range. Format
+         * 2 has no link; format 3 must name one, or null.
+         */
+        private fun strictDecode(fields: JsonObject, format: Int): TurnCheckpoint {
             fun text(key: String): String? = when (val value = fields[key]) {
                 null, JsonNull -> null
                 is JsonPrimitive -> value.takeIf { it.isString }?.content ?: throw IllegalArgumentException("$key is not text")
@@ -227,21 +265,128 @@ internal sealed interface TurnCheckpoint {
                         limitCounts = fields.getValue("limitCounts").jsonObject.mapValues { (_, value) ->
                             value.jsonPrimitive.int.also { require(it >= 0) { "a limit count is negative" } }
                         },
+                        link = if (format == LEGACY_FORMAT) {
+                            null
+                        } else {
+                            fields.getValue("link").takeUnless { it is JsonNull }?.jsonObject?.let(::decodeLink)?.also { link ->
+                                require(link.index in calls.indices) { "the link names call ${link.index}, which is not one of the step's" }
+                            }
+                        },
                     )
                 }
                 else -> throw IllegalArgumentException("its phase is '${text("phase")}'")
             }
         }
 
-        /** The run's state once its turn ended: no history, calls or arguments, only who owned it. */
-        fun finished(owner: TurnOwner?): JsonObject = buildJsonObject {
-            put("kaitTurn", FORMAT)
-            put("owner", encodeOwner(owner))
-            put("phase", "finished")
+        /**
+         * The run's state once its turn ended: no history, calls or arguments, only who owned it; a child run keeps its
+         * link and the [receipt] its parent reads.
+         */
+        fun finished(owner: TurnOwner?, lineage: TurnLineage = TurnLineage.PLAIN, receipt: ChildReceipt? = null): JsonObject =
+            buildJsonObject {
+                put("kaitTurn", FORMAT)
+                put("owner", encodeOwner(owner))
+                put("phase", "finished")
+                val child = lineage.child
+                if (child != null) {
+                    put("child", encodeChild(child))
+                    put("receipt", encodeReceipt(receipt ?: throw IllegalStateException("A finished child run keeps its receipt.")))
+                }
+            }
+
+        private fun decodeLineage(fields: JsonObject): TurnLineage {
+            val leased = fields.getValue("leased").jsonPrimitive.also { require(!it.isString) { "leased is not true or false" } }.boolean
+            val child = fields.getValue("child").takeUnless { it is JsonNull }?.jsonObject?.let(::decodeChild)
+            require(child == null || leased) { "a child run is always leased" }
+            return TurnLineage(leased, child)
         }
+
+        private fun encodeChild(child: ChildLink): JsonObject = buildJsonObject {
+            put("parentId", child.parentId)
+            put("step", child.step)
+            put("index", child.index)
+            put("name", child.name)
+            put("binding", child.binding)
+            put("depth", child.depth)
+        }
+
+        private fun decodeChild(fields: JsonObject): ChildLink {
+            val depth = count(fields, "depth")
+            require(depth in 1..MAX_CHILD_DEPTH) { "the child depth $depth is not from 1 to $MAX_CHILD_DEPTH" }
+            return ChildLink(text(fields, "parentId"), count(fields, "step"), count(fields, "index"), text(fields, "name"), text(fields, "binding"), depth)
+        }
+
+        private fun encodeLink(link: ParentLink): JsonObject = buildJsonObject {
+            put("index", link.index)
+            put("name", link.name)
+            put("binding", link.binding)
+            put("childId", link.childId)
+            put("created", link.created)
+            put("aliases", buildJsonObject { for ((alias, approvalId) in link.aliases.toSortedMap()) put(alias, approvalId) })
+            put("charged", encodeCharge(link.charged))
+        }
+
+        private fun decodeLink(fields: JsonObject): ParentLink {
+            val childId = text(fields, "childId")
+            require(isChildRunId(childId)) { "the link names run '$childId', which is no child run" }
+            return ParentLink(
+                index = count(fields, "index"),
+                name = text(fields, "name"),
+                binding = text(fields, "binding"),
+                childId = childId,
+                created = fields.getValue("created").jsonPrimitive.also { require(!it.isString) { "created is not true or false" } }.boolean,
+                aliases = fields.getValue("aliases").jsonObject.mapValues { (_, value) ->
+                    value.jsonPrimitive.also { require(it.isString) { "an alias does not name an approval" } }.content
+                },
+                charged = decodeCharge(fields.getValue("charged").jsonObject),
+            )
+        }
+
+        private fun encodeCharge(charge: ChildCharge): JsonObject = buildJsonObject {
+            put("attempts", charge.attempts)
+            put("inputTokens", charge.inputTokens)
+            put("outputTokens", charge.outputTokens)
+        }
+
+        private fun decodeCharge(fields: JsonObject): ChildCharge =
+            ChildCharge(count(fields, "attempts"), countLong(fields, "inputTokens"), countLong(fields, "outputTokens"))
+
+        private fun encodeReceipt(receipt: ChildReceipt): JsonObject = buildJsonObject {
+            put("v", 1)
+            put("outcome", if (receipt.completed) "completed" else "failed")
+            put("text", receipt.text)
+            put("code", receipt.code)
+            put("charge", encodeCharge(receipt.charge))
+        }
+
+        private fun decodeReceipt(fields: JsonObject): ChildReceipt {
+            require(count(fields, "v") == 1) { "the receipt is not of version 1" }
+            val completed = when (text(fields, "outcome")) {
+                "completed" -> true
+                "failed" -> false
+                else -> throw IllegalArgumentException("the receipt's outcome is neither completed nor failed")
+            }
+            val code = fields["code"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.also { require(it.isString) { "code is not text" } }?.content
+            return ChildReceipt(completed, text(fields, "text"), code, decodeCharge(fields.getValue("charge").jsonObject))
+        }
+
+        private fun text(fields: JsonObject, key: String): String =
+            fields.getValue(key).jsonPrimitive.also { require(it.isString) { "$key is not text" } }.content
+
+        private fun count(fields: JsonObject, key: String): Int =
+            fields.getValue(key).jsonPrimitive.also { require(!it.isString) { "$key is not a number" } }.int
+                .also { require(it >= 0) { "$key is negative" } }
+
+        private fun countLong(fields: JsonObject, key: String): Long =
+            fields.getValue(key).jsonPrimitive.also { require(!it.isString) { "$key is not a number" } }.long
+                .also { require(it >= 0) { "$key is negative" } }
 
         /** True when [state] is a turn's, of any format. */
         fun isTurn(state: JsonObject): Boolean = "kaitTurn" in state
+
+        /** True when [state] is a turn's state in format 2, which the previous version wrote. */
+        fun isLegacy(state: JsonElement): Boolean =
+            ((state as? JsonObject)?.get("kaitTurn") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull == LEGACY_FORMAT
 
         /** The owner a turn's [state] was started for; null when it names none Kait can read, or is no turn's state. */
         fun ownerOf(state: JsonElement): TurnOwner? {
@@ -284,6 +429,7 @@ internal class TurnSession(
     val restored: TurnCheckpoint?,
     val owner: TurnOwner?,
     val rejections: Map<String, TurnCheckpoint.Rejection> = emptyMap(),
+    val lineage: TurnLineage = TurnLineage.PLAIN,
 ) {
     @Volatile
     var paused: List<PendingApproval>? = null
@@ -292,21 +438,29 @@ internal class TurnSession(
     suspend fun save(checkpoint: TurnCheckpoint, status: RunStatus) {
         durable.mutex.withLock {
             durable.loadOrCreate()
-            durable.version = durable.store.saveRun(durable.runId, status, TurnCheckpoint.encode(checkpoint, owner), durable.version)
+            durable.version = durable.store.saveRun(
+                durable.runId, status, TurnCheckpoint.encode(checkpoint, owner, lineage), durable.version,
+            )
         }
     }
 
-    /** Marks the run finished: its answer was returned and its history saved; it cannot be resumed again. */
-    suspend fun finish() {
+    /**
+     * Marks the run finished: its answer was returned and its history saved; it cannot be resumed again. A child run
+     * keeps the [receipt] its parent reads, written in the same save.
+     */
+    suspend fun finish(receipt: ChildReceipt? = null) {
         durable.mutex.withLock {
             durable.loadOrCreate()
             durable.version = durable.store.saveRun(
-                durable.runId, RunStatus.Finished, TurnCheckpoint.finished(owner), durable.version,
+                durable.runId, RunStatus.Finished, TurnCheckpoint.finished(owner, lineage, receipt), durable.version,
             )
             durable.recorder?.finished = true
         }
     }
 }
+
+/** A turn's checkpoint as read from its run's state, with where the turn sits. */
+internal class DecodedTurn(val checkpoint: TurnCheckpoint, val lineage: TurnLineage)
 
 /**
  * The per-run counter of each built-in limit middleware in [middleware], by a key that names its position, so a turn
