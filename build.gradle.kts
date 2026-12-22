@@ -403,6 +403,30 @@ tasks.register<JavaExec>("releaseGuard") {
     outputs.upToDateWhen { false }
 }
 
+val correctnessReportClasspath = configurations.create("correctnessReportClasspath") {
+    isCanBeConsumed = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+    }
+}
+dependencies { correctnessReportClasspath(project(":correctness-report")) }
+
+tasks.register<JavaExec>("correctnessReport") {
+    group = "verification"
+    description = "Writes build/reports/correctness.md from the model-checking evidence that verification/suites.json names; fails, after writing a report that lists the problems, if an evidence file is missing, incomplete, failing or older than its model. Runs no model checker."
+    classpath = correctnessReportClasspath
+    mainClass.set("dev.ryvn.kait.correctness.CorrectnessReportKt")
+    val output = layout.buildDirectory.file("reports/correctness.md")
+    args(rootDir.path, output.get().asFile.path)
+    workingDir = rootDir
+    inputs.file("verification/suites.json").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("verification/evidence").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("verification/tla").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(output)
+}
+
 tasks.register("requirePostgresSuite") {
     group = "publishing"
     description = "Runs the kait-store-jdbc tests and fails unless its PostgreSQL tests ran with none skipped (KAIT_TEST_POSTGRES_URL set); every Central upload task runs it first. Not part of preflight."
@@ -441,7 +465,7 @@ apply(from = "gradle/release-rehearsal.gradle.kts")
 
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware and kait-store-jdbc dependency budgets, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the module manifest, the consumer Kotlin floor stated in the docs, and the release rehearsal (rehearseRelease): local publish, artifact and POM checks, pinned module names, a consumer smoke test, the quickstart compiled with the oldest supported consumer Kotlin, a toy runtime built on kait-api alone, and a Maven-style consumer on the class path and the module path."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware and kait-store-jdbc dependency budgets, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the module manifest, the consumer Kotlin floor stated in the docs, the correctness report of the committed model-checking evidence (correctnessReport), and the release rehearsal (rehearseRelease): local publish, artifact and POM checks, pinned module names, a consumer smoke test, the quickstart compiled with the oldest supported consumer Kotlin, a toy runtime built on kait-api alone, and a Maven-style consumer on the class path and the module path."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
     dependsOn(":kait-api:checkCoreBudget")
@@ -454,6 +478,7 @@ tasks.register("preflight") {
     dependsOn("checkDocSnippets")
     dependsOn("checkModuleManifest")
     dependsOn("checkKotlinFloor")
+    dependsOn("correctnessReport")
     dependsOn("rehearseRelease")
     // Runs after the report tasks of the same invocation, so the PostgreSQL line below is the last thing it prints.
     mustRunAfter("scorecard", "reliabilityTable")

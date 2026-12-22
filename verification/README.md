@@ -1,7 +1,10 @@
 # Verification
 
-A TLA+ model of one managed tool operation with human approval, as
-designed for Kait 0.2, checked with the TLC model checker.
+Two TLA+ models, as designed for Kait 0.2, checked with the TLC model
+checker: one managed tool operation with human approval
+(`tla/ToolOperation.tla`, the sections below), and the durable steps
+of one run under a run lease (`tla/DurableStep.tla`,
+[Durable steps under a run lease](#durable-steps-under-a-run-lease)).
 
 Evidence label for everything in this folder:
 
@@ -267,6 +270,72 @@ and is cancelled, and p1 records Unknown. The cancelled call's effect
 lands afterwards. The lease plays no part: the owner's own Unknown is
 already wrong when cancelling does not stop the effect.
 
+## Durable steps under a run lease
+
+`tla/DurableStep.tla` models the durable steps of one run while
+workers take turns holding its run lease: acquire, renewal, release
+and expiry of the lease; the start of a step with the lease's number
+(epoch), the check of the lease before the block is entered, and the
+recorded outcome; replay of a recorded outcome, compared by binding
+first; and an operator who reconciles a started step under a fresh
+lease. Workers crash at any step and lose their memory and their
+lease, never the store. One clock, the store's, only moves forward.
+The full list of idealisations is at the top of the model; among
+them, external effects are not state: an entered block may cause its
+effect at any later time, also after its worker crashed or lost the
+lease, so the properties count entries into a block, which the
+runtime controls, and never effects. The worker's local watchdog,
+clocks that disagree, the reservation of a run id, the approval lease
+of `callAfterApproval` and progress (liveness) are not modelled.
+
+| Bound | `DurableStep.cfg` | `DurableStepLarge.cfg` |
+|---|---|---|
+| Workers | 2 | 3 |
+| Steps | 1 | 2 |
+| Bindings per step | 2 | 2 |
+| Lease life (ticks) | 2 | 2 |
+| Clock | 0 to 4 | 0 to 6 |
+| Lease epochs | at most 2 | at most 3 |
+| Crashes | at most 1 | at most 2 |
+| Run versions (writes) | at most 4 | at most 8 |
+
+| Id | Claim |
+|---|---|
+| D1 | At most one worker holds a live lease, and a lease that ended, by expiry, release or replacement, is never live again. |
+| D2 | Every accepted write was made under the lease the store's lease row holds, while it was live. |
+| D3 | A step's block is entered at most once, whatever crashes and takeovers happen. |
+| D4 | A Completed or Failed step never changes again. |
+| D5 | A recorded outcome is handed only to a call with the binding it was recorded for. |
+| D6 | A started step is reconciled only after the lease that started it ended. |
+| D7 | Every accepted write compared the run version the writer read, and the version only grows. |
+
+Results, TLC 1.8.0 with 6 workers; the full record is
+`evidence/durable-step.json`:
+
+- **Base model:** no violation of D1 to D7 or the type invariant;
+  53,437 distinct states, depth 17, about 1 second. At the larger
+  bounds: no violation, 145,643,461 distinct states, depth 27, 24
+  minutes with `TLC_HEAP=6g`. TLC estimates the chance that two
+  distinct states shared a fingerprint at 7.7E-11 for the base run and
+  6.8E-4 for the larger one (from the actual fingerprints).
+- **Reachability:** TLC finds a behaviour to a takeover before a step
+  started (5 states), a crash after the block was entered (5), a
+  reconciliation (6), a rejected write of an ended lease (5), a replay
+  (8), and to a step Started (3), Completed (7) and Failed (5).
+- **Mutants:** 9 of 9 caught, each by its own target property.
+
+| Mutant | Defect | Caught by |
+|---|---|---|
+| DM1 | acquire ignores a live lease, so two workers hold the run at once | D1 |
+| DM2 | the start records no epoch, so a step reads as started by an earlier lease | D6 |
+| DM3 | a renewal at the lease end extends it, although equality expires | D1 |
+| DM4 | a step an earlier lease left Started is started and entered again | D3 |
+| DM5 | reconciliation also overwrites a Completed or Failed step | D4 |
+| DM6 | a recorded outcome is replayed whatever binding the call has | D5 |
+| DM7 | an operator reconciles without a fresh lease, while the starting lease may be live | D6 |
+| DM8 | store writes do not compare the run version the worker read | D7 |
+| DM9 | a block's outcome is recorded without checking that its lease is still live | D2 |
+
 ## How to run
 
 Needs Docker and curl. From the repository root:
@@ -278,6 +347,23 @@ Needs Docker and curl. From the repository root:
     verification/run.sh findings   # each finding still reproduces
     verification/run.sh mutants    # every mutant is caught by its target; control runs find nothing
     verification/run.sh evidence   # rewrite the evidence file from the last run's logs
+
+The durable step suite takes the suite name first and the same
+commands after it; `run.sh durable` runs all of them, about 25
+minutes with `TLC_HEAP=6g`, and writes `evidence/durable-step.json`:
+
+    verification/run.sh durable base
+    verification/run.sh durable large
+    verification/run.sh durable reach
+    verification/run.sh durable mutants
+    verification/run.sh durable evidence
+
+`./gradlew correctnessReport`, part of `preflight`, reads both
+evidence files and `suites.json` and writes
+`build/reports/correctness.md`: it fails when a property, witness or
+mutant the manifest lists is missing, failed or not caught, when the
+model changed since the evidence was written, or when an input's
+SHA-256 no longer matches the one the evidence recorded.
 
 TLC runs with 6 worker threads, the most `run.sh` allows
 (`TLC_WORKERS` may lower it). `TLC_HEAP=6g` gives TLC a 6 GB heap,
