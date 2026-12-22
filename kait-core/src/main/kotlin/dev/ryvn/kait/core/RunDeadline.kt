@@ -26,6 +26,7 @@ import kotlin.time.TimeSource
  * cancelled first and report their own timeout; the scope body is cancelled once the last of them returned.
  */
 internal class RunDeadline(
+    enclosingCalls: RunningCalls?,
     private val cancelBody: (CancellationException) -> Unit,
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<RunDeadline>
@@ -38,8 +39,13 @@ internal class RunDeadline(
     private var expiry: Expiry? = null
     private var bodyCancelled = false
 
-    /** The timeout that expired this deadline, or null while it has not expired. */
-    val expiredAfter: Duration? get() = synchronized(this) { expiry?.timeout }
+    /** What runs under this deadline; the scope body carries it in its context. */
+    val calls = RunningCalls(enclosingCalls) { expired }
+
+    val expired: Boolean get() = synchronized(this) { expiry != null }
+
+    /** The timeout that expired this deadline, naming what it cut off, or null while it has not expired. */
+    fun timeout(): KaitTimeoutException? = synchronized(this) { expiry?.timeout }?.let(calls::timeout)
 
     /** Calls [onExpiry] when the deadline expires and keeps the scope body running until the handle is disposed. */
     fun hold(onExpiry: (TimeoutCancellationException, Duration) -> Unit): DisposableHandle {
@@ -95,9 +101,8 @@ internal class RunDeadline(
 
     /** [KaitTimeoutException] when this deadline expired and the caller is still active, else [failure] itself. */
     suspend fun timedOut(failure: TimeoutCancellationException): Throwable {
-        val after = expiredAfter ?: return failure
         if (!currentCoroutineContext().isActive) return failure
-        return KaitTimeoutException(after)
+        return timeout() ?: failure
     }
 }
 
@@ -127,22 +132,31 @@ internal class RunTimeout(private val limit: Duration) {
     private var caller: Job? = null
 
     @Volatile
-    private var started = false
+    private var calls: RunningCalls? = null
 
     suspend fun bound(block: suspend () -> AgentResult): AgentResult {
-        caller = currentCoroutineContext()[Job]
-        started = true
-        return withTimeoutOrNull(limit) { withContext(runEnds(limit)) { block() } } ?: throw KaitTimeoutException(limit)
+        val outer = currentCoroutineContext()
+        caller = outer[Job]
+        return withTimeoutOrNull(limit) {
+            val run = coroutineContext.job
+            val running = RunningCalls(outer[RunningCalls]) { !run.isActive }
+            calls = running
+            withContext(running + runEnds(limit)) { block() }
+        } ?: throw timeout()
     }
+
+    /** This timeout as the run reports it, naming what it cut off. */
+    fun timeout(): KaitTimeoutException = calls?.timeout(limit) ?: KaitTimeoutException(limit)
 
     /** True in the run when this timeout cancelled it: the run is cancelled while the coroutine that bounded it is not. */
     suspend fun expired(): Boolean =
-        started && !currentCoroutineContext().isActive && caller?.isActive != false
+        calls != null && !currentCoroutineContext().isActive && caller?.isActive != false
 }
 
 /** Runs [block] under one deadline: [timeout] when set, and the enclosing run deadline when there is one. */
 internal suspend fun <T> withRunDeadline(timeout: Duration?, block: suspend () -> T): T {
-    val enclosing = currentCoroutineContext()[RunDeadline]
+    val outer = currentCoroutineContext()
+    val enclosing = outer[RunDeadline]
     if (timeout == null && enclosing == null) return block()
     var deadline: RunDeadline? = null
     var fromEnclosing: DisposableHandle? = null
@@ -150,7 +164,7 @@ internal suspend fun <T> withRunDeadline(timeout: Duration?, block: suspend () -
         return try {
             coroutineScope {
                 val body = coroutineContext.job
-                val own = RunDeadline { cause -> body.cancel(cause) }
+                val own = RunDeadline(outer[RunningCalls]) { cause -> body.cancel(cause) }
                 deadline = own
                 fromEnclosing = enclosing?.hold(own::expire)
                 val timer = timeout?.let { limit ->
@@ -163,7 +177,8 @@ internal suspend fun <T> withRunDeadline(timeout: Duration?, block: suspend () -
                     }
                 }
                 try {
-                    withContext(if (timeout == null) own else own + runEnds(timeout)) { block() }
+                    val limits = own + own.calls
+                    withContext(if (timeout == null) limits else limits + runEnds(timeout)) { block() }
                 } finally {
                     timer?.cancel()
                 }

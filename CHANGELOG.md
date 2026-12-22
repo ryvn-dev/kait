@@ -468,6 +468,13 @@ behaviour.
   model can call: "Unknown tool 'x'. Tools you can call: a, b.", from
   that model request, in its order, at most 50 names and then how many
   more. A tool hidden from the model is not named.
+- The message of the run timeout (`KaitTimeoutException`, KAIT-E103)
+  says what it cut off: a model call, with `modelCallTimeout` as the
+  limit that bounds it alone, or a tool by its name, with
+  `toolCallTimeout`. It names no argument and no message. Of several
+  calls running at once it names the first one started; with none
+  running, the message is as before.
+  `KaitTimeoutException.withStillRunning`, experimental, builds it.
 - `durableStep` records a block's failure only when it says nothing took
   effect, the rule a write tool follows: `ToolException`,
   `ToolDeniedException` or `KaitConfigurationException`. Any other

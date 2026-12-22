@@ -124,7 +124,7 @@ internal class ModelCaller<C>(
                 }
                 withinArgumentLimits(answer)
             }
-            val answered = trace?.attempt(send) ?: send()
+            val answered = whileRunning(MODEL_CALL_RUNNING) { trace?.attempt(send) ?: send() }
             val response = run?.above?.estimated(answered, req.messages) ?: answered
             response.usage?.let { reported ->
                 lastProviderUsage.set(reported)

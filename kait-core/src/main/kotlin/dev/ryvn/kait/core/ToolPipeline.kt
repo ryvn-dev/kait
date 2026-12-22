@@ -246,15 +246,19 @@ internal class ToolPipeline<C>(
         val produced = try {
             ToolResult(
                 call.id,
-                withinLease(lease, gate) {
-                    executeWithRetry(
-                        gate, admitted,
-                        readmit = { toolGate.admitWith(tool.admit(admitted.arguments, context), heldAt, call.name) },
-                        restrict = { toolGate.restrictionDenial(gate, context) },
-                        exhausted = { retriesLogged = true },
-                        trace = frame.trace,
-                        limit = tool.timeout ?: toolCallTimeout,
-                    )
+                whileRunning(toolRunning(call.name)) {
+                    withinLease(lease, gate) {
+                        executeWithRetry(
+                            gate, admitted,
+                            readmit = {
+                                toolGate.admitWith(tool.admit(admitted.arguments, context), heldAt, call.name)
+                            },
+                            restrict = { toolGate.restrictionDenial(gate, context) },
+                            exhausted = { retriesLogged = true },
+                            trace = frame.trace,
+                            limit = tool.timeout ?: toolCallTimeout,
+                        )
+                    }
                 },
             )
         } catch (e: CancellationException) {

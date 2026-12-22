@@ -266,6 +266,7 @@ class dev.ryvn.kait.ToolCallTimeoutTest = timeout
 class dev.ryvn.kait.ToolOwnTimeoutTest = timeout
 class dev.ryvn.kait.ToolTimeoutDeclarationTest = timeout
 class dev.ryvn.kait.middleware.ToolTimeoutMiddlewareNamesTest = timeout
+class dev.ryvn.kait.RunTimeoutInFlightTest = timeout
 class dev.ryvn.kait.store.jdbc.SqliteToolCallTimeoutTest = timeout
 class dev.ryvn.kait.store.jdbc.PostgresToolCallTimeoutTest = timeout
 class dev.ryvn.kait.ktor.ToolCallTimeoutHttpTest = timeout

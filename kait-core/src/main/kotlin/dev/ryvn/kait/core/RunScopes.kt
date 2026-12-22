@@ -16,7 +16,6 @@ import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.KaitRunScope
-import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
 import dev.ryvn.kait.ModelPortRequest
@@ -160,7 +159,7 @@ internal class RunScopes<C>(
             failure = e
         }
         val coroutine = currentCoroutineContext()
-        val expiredAfter = coroutine[RunDeadline]?.expiredAfter
+        val timeout = coroutine[RunDeadline]?.timeout()
         val run = coroutine[KaitRun]
         val end = when {
             failure == null -> RunEnd.Completed(
@@ -168,8 +167,7 @@ internal class RunScopes<C>(
                     .withRunId(run?.runId ?: "")
                     .withProviderAttempts(run?.providerAttemptCount() ?: 0),
             )
-            failure is TimeoutCancellationException && expiredAfter != null && !coroutine.isActive ->
-                RunEnd.Failed(KaitTimeoutException(expiredAfter))
+            failure is TimeoutCancellationException && timeout != null && !coroutine.isActive -> RunEnd.Failed(timeout)
             failure is CancellationException -> RunEnd.Cancelled
             else -> RunEnd.Failed(failure)
         }

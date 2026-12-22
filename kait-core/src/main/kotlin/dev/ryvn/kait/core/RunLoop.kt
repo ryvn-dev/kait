@@ -20,7 +20,6 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRun
-import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.MaxStepsExceededException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRefusalException
@@ -605,9 +604,11 @@ internal class RunLoop<C>(
                 .withRunId(run?.runId ?: "")
                 .withProviderAttempts(run?.providerAttemptCount() ?: 0)
         }
-        val deadlineExpiredAfter = currentCoroutineContext()[RunDeadline]?.expiredAfter
-        val timedOut = failure is TimeoutCancellationException &&
-            (runTimeout?.expired() == true || deadlineExpiredAfter != null) && !currentCoroutineContext().isActive
+        val timedOut = if (failure is TimeoutCancellationException && !currentCoroutineContext().isActive) {
+            currentCoroutineContext()[RunDeadline]?.timeout() ?: runTimeout?.takeIf { it.expired() }?.timeout()
+        } else {
+            null
+        }
         var commitFailure: Throwable? = null
         var committedResult: AgentResult? = null
         var saved = false
@@ -666,7 +667,7 @@ internal class RunLoop<C>(
         val end: RunEnd = when {
             commitFailure != null -> RunEnd.Failed(commitFailure)
             failure == null -> RunEnd.Completed(committedResult!!)
-            timedOut -> RunEnd.Failed(KaitTimeoutException(deadlineExpiredAfter ?: timeout!!))
+            timedOut != null -> RunEnd.Failed(timedOut)
             failure is CancellationException -> RunEnd.Cancelled
             else -> RunEnd.Failed(failure)
         }
@@ -679,7 +680,7 @@ internal class RunLoop<C>(
         // reconciled keeps them, and so does one whose child run is still open.
         val ended = failure ?: commitFailure ?: afterFailure ?: blanked
         session?.durable?.let { durable ->
-            durable.recorder?.exit(durable.version, if (timedOut) KaitTimeoutException(deadlineExpiredAfter ?: timeout!!) else ended)
+            durable.recorder?.exit(durable.version, timedOut ?: ended)
         }
         if (session != null && (ended == null || (!keepsTurn(ended) && !session.childOpen))) {
             val receipt = session.lineage.child?.let {

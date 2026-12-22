@@ -234,28 +234,48 @@ public class CheckpointException(
 ) : KaitException(message, cause, RunOutcome.CheckpointFailure, "KAIT-E106")
 
 /** Run or single model call timed out (KAIT-E103); [perModelCall] tells which. */
-public class KaitTimeoutException(
+public class KaitTimeoutException private constructor(
+    message: String,
     /** Timeout bound that was exceeded. */
     public val timeout: Duration,
-    cause: Throwable? = null,
+    cause: Throwable?,
     /** True when modelCallTimeout fired, false for the whole-run timeout; default false. */
-    public val perModelCall: Boolean = false,
-) : KaitException(
-    if (perModelCall) {
-        "Model call timed out after $timeout (modelCallTimeout bounds " +
-            "each provider request, or the wait for each stream chunk on " +
-            "a stream; retries are separate attempts). Raise it in createAgent " +
-            "{ modelCallTimeout = ... }; it also bounds calls made through " +
-            "KaitRun.callModel, such as the summary call. Set it to null to " +
-            "bound only the whole run, or reduce retries."
-    } else {
-        "Agent run timed out after $timeout. Raise timeout in createAgent " +
-            "{ timeout = ... }, set timeout = null to disable it, or shorten the task."
-    },
-    cause,
-    RunOutcome.BudgetExceeded,
-    "KAIT-E103",
-)
+    public val perModelCall: Boolean,
+) : KaitException(message, cause, RunOutcome.BudgetExceeded, "KAIT-E103") {
+    /** The run's [timeout], or with [perModelCall] one model call's. */
+    public constructor(timeout: Duration, cause: Throwable? = null, perModelCall: Boolean = false) : this(
+        if (perModelCall) {
+            "Model call timed out after $timeout (modelCallTimeout bounds " +
+                "each provider request, or the wait for each stream chunk on " +
+                "a stream; retries are separate attempts). Raise it in createAgent " +
+                "{ modelCallTimeout = ... }; it also bounds calls made through " +
+                "KaitRun.callModel, such as the summary call. Set it to null to " +
+                "bound only the whole run, or reduce retries."
+        } else {
+            runTimeoutMessage(timeout, "")
+        },
+        timeout,
+        cause,
+        perModelCall,
+    )
+
+    /**
+     * Experimental: a copy of this whole-run timeout whose message says what it cut off. [stillRunning] is a clause
+     * such as "tool 'find_hotel' was still running" that names the call and its own time limit, never its arguments.
+     * The timeout of a single model call is returned as it is.
+     */
+    @ExperimentalKaitApi
+    public fun withStillRunning(stillRunning: String): KaitTimeoutException =
+        if (perModelCall) {
+            this
+        } else {
+            KaitTimeoutException(runTimeoutMessage(timeout, " while $stillRunning"), timeout, cause, perModelCall)
+        }
+}
+
+private fun runTimeoutMessage(timeout: Duration, circumstance: String): String =
+    "Agent run timed out after $timeout$circumstance. Raise timeout in createAgent " +
+        "{ timeout = ... }, set timeout = null to disable it, or shorten the task."
 
 /** afterModel rejected the answer and reasks ran out (KAIT-E121). */
 public class AnswerRejectedException(
