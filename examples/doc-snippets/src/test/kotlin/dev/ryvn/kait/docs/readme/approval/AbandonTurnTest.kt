@@ -16,18 +16,18 @@ import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.minutes
 
 class AbandonTurnTest {
     @Test
-    fun `an abandoned turn keeps no state, and a later resume gets RunNotFound and books nothing`() = runBlocking {
+    fun `an abandoned turn keeps only its owner, and a later resume gets RunFinished and books nothing`() = runBlocking {
         val bookings = mutableListOf<String>()
         val store = InMemoryExecutionStore()
         val agent = createAgent<Staff> {
@@ -63,9 +63,9 @@ class AbandonTurnTest {
 
         val run = store.loadRun("order-7")!!.run
         assertEquals(RunStatus.Finished, run.status)
-        assertEquals(JsonObject(emptyMap()), run.state)
+        assertFalse("Grand" in run.state.toString(), run.state.toString())
         val error = assertFailsWith<ExecutionConflictException> { agent.resume("order-7", Staff("sam"), owner) }
-        assertEquals(ExecutionConflictReason.RunNotFound, error.reason)
+        assertEquals(ExecutionConflictReason.RunFinished, error.reason)
         assertEquals(emptyList(), bookings)
     }
 }

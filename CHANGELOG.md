@@ -101,6 +101,12 @@ behaviour.
   that was done without its result. `JdbcExecutionStore` throws it for
   SQLState class 08, 57P01 to 57P05 and `SQLTransientConnectionException`.
   A turn it ends keeps its state for a resume.
+- `finishRun(runId)`, an experimental extension of `ExecutionStore` in
+  kait-core: marks a run whose scopes are done finished, at the version it
+  read, again when another writer changed the run meanwhile. It refuses a
+  run with a started step unless `evenWithStartedSteps = true`, does
+  nothing to a finished run, and works inside `withRunLease`. Of a turn
+  it keeps only the owner.
 - `finishExpiredTurns` finishes a turn that waits for a child agent's
   approval together with the runs below it.
 - `verification/`: a third TLA+ model, of one delegation under two run

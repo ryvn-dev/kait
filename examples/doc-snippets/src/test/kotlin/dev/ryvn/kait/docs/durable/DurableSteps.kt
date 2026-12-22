@@ -9,6 +9,7 @@ import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolRetryPolicy
+import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.runScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -90,6 +91,12 @@ suspend fun reconcileBooking(
             )
         }
     }
+    // endregion
+}
+
+suspend fun finishBooking(store: ExecutionStore, runId: String) {
+    // region finish-run
+    store.finishRun(runId)
     // endregion
 }
 

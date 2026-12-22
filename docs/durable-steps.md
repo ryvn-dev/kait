@@ -448,6 +448,27 @@ record with `StepRunning` until the approval lease in its intent
 what it checks are in
 [verification/README.md](../verification/README.md).
 
+## Finishing a run
+
+A run scope leaves its run `Running`, so `listResumableRuns` keeps
+listing it until you finish it, once its last scope returned:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#finish-run -->
+```kotlin
+store.finishRun(runId)
+```
+
+`finishRun` (in `dev.ryvn.kait.core`) saves the run `Finished` at the
+version it read and reads it again when another writer changed it
+meanwhile, five times in all; then it throws that conflict (KAIT-E126,
+`StaleVersion`). The state, the steps and the approvals stay readable.
+A finished run is left as it is, so a job may call it again. A run with
+a started step is refused with `StepOutcomeUnknown` and the step's name,
+because a finished run takes no record of what that step did: reconcile
+it first, or pass `evenWithStartedSteps = true` to give up on ever
+recording it. Finish a leased run inside `withRunLease`; outside one it
+is refused at once. Tested in `FinishRunTest`.
+
 ## What happened to this run?
 
 Experimental. A store that implements `RunRecords`, as
@@ -617,13 +638,15 @@ the new code does not run for that run.
   survive; your function re-enters from the top and must reach the
   same steps with the same ids. Keep step ids stable and independent
   of loop order that can change between attempts.
-- It does not finish the run. A scope whose run id the store does
-  not know creates the run as `Running` with the state `{}`; after
-  that the state is yours, and durable steps never read or change it
-  (`DurableStepTest`). Marking the run `Finished` is a store
-  operation you drive yourself; `callAfterApproval` only switches
-  the status between `Running` and `Waiting` and keeps its approvals
-  beside the state ([stores.md](stores.md)).
+- It does not finish the run, because it cannot know that no other
+  scope of the run follows. Call `store.finishRun(runId)` when your
+  strategy is done ([Finishing a run](#finishing-a-run)). A scope
+  whose run id the store does not know creates the run as `Running`
+  with the state `{}`; after that the state is yours, and durable
+  steps never read or change it (`DurableStepTest`).
+  `callAfterApproval` only switches the status between `Running` and
+  `Waiting` and keeps its approvals beside the state
+  ([stores.md](stores.md)).
 - It does not coordinate two scopes racing the same step in
   different processes beyond the store's version check: one writer
   wins, the other gets KAIT-E126 or, once the winner completed, the

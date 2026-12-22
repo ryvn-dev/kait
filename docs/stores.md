@@ -664,9 +664,10 @@ What is not guaranteed:
   read that clock; processes that each read their own host's clock
   disagree by their skew, which moves expiry and lease ends by that
   much.
-- Kait never marks the run finished, so `listResumableRuns` keeps
-  listing it. When your strategy is done, `loadRun` it and
-  `saveRun(runId, RunStatus.Finished, state, version)`.
+- Kait never marks the run finished by itself, so `listResumableRuns`
+  keeps listing it. When your strategy is done, call
+  `store.finishRun(runId)`
+  ([Finishing a run](durable-steps.md#finishing-a-run)).
 - Tool outcomes are returned, not thrown, whatever `throwOnToolError`
   says. Give `durableStep` and `callAfterApproval` different step ids.
 

@@ -528,15 +528,14 @@ always stay, as the run's record of what was decided and done.
 
 A turn that is never resumed stays as it is until the application
 deletes it; `ExecutionStore` has no delete. To drop an abandoned turn's
-history and arguments, mark it finished with an empty state; a later
-`resume` then gets `RunNotFound`:
+history and arguments, finish it: `finishRun` keeps only the turn's
+owner in its state, and a later `resume` gets `RunFinished`. A turn with
+a write whose outcome is unknown is refused, so that you reconcile it
+first:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/AbandonTurn.kt#abandon-turn -->
 ```kotlin
-val run = store.loadRun(runId)?.run
-if (run != null && run.status != RunStatus.Finished) {
-    store.saveRun(runId, RunStatus.Finished, JsonObject(emptyMap()), run.version)
-}
+store.finishRun(runId)
 ```
 
 With a `JdbcExecutionStore`, delete the run's rows instead, in one
