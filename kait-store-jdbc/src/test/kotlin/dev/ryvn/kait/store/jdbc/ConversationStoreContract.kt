@@ -14,10 +14,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -187,6 +189,17 @@ abstract class ConversationStoreContract {
             assertEquals(winnerVersion, conflict.actualVersion)
         }
         assertEquals(VersionedConversation(listOf(Message.User(winnerText)), winnerVersion), store.load("c1"))
+    }
+
+    @Test
+    fun `a tool call's arguments come back with their numbers as the model wrote them`() = runTest {
+        val written = """{"amount":19.90,"rate":0.123456789012345678,"lines":[100.00,1e2,{"id":123456789012345678901234567890}],"count":2}"""
+        val call = ToolCall("call_1", "pay", Json.parseToJsonElement(written).jsonObject)
+
+        store.save("c1", listOf(Message.Assistant("", listOf(call))), 0)
+
+        val loaded = assertIs<Message.Assistant>(store.load("c1").messages.single())
+        assertEquals(written, loaded.toolCalls.single().arguments.toString())
     }
 
     private fun everyMessageKind(): List<Message> = listOf(

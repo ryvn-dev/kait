@@ -11,7 +11,12 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonUnquotedLiteral
 
 internal const val PAYLOAD_FORMAT: Int = 1
 
@@ -73,12 +78,21 @@ internal fun decodePayload(conversationId: String, payload: String, table: Strin
     }
 }
 
+/** These arguments with each number encoded as it was written, not as the Long or Double it reads as. */
+private fun JsonObject.asWritten(): JsonObject = JsonObject(mapValues { asWritten(it.value) })
+
+private fun asWritten(element: JsonElement): JsonElement = when (element) {
+    is JsonObject -> element.asWritten()
+    is JsonArray -> JsonArray(element.map(::asWritten))
+    is JsonPrimitive -> if (element.isString || element is JsonNull) element else JsonUnquotedLiteral(element.content)
+}
+
 private fun Message.toStored(): StoredMessage = when (this) {
     is Message.System -> StoredMessage.System(text)
     is Message.User -> StoredMessage.User(text, parts.map { it.toJson() })
     is Message.Assistant -> StoredMessage.Assistant(
         text,
-        toolCalls.map { StoredToolCall(it.id, it.name, it.arguments, it.argumentsError) },
+        toolCalls.map { StoredToolCall(it.id, it.name, it.arguments.asWritten(), it.argumentsError) },
         parts.map { it.toJson() },
     )
     is Message.ToolOutput -> StoredMessage.ToolResult(toolCallId, text, isError, toolName)
