@@ -10,6 +10,7 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.PendingApproval
+import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
@@ -540,11 +541,13 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
 
 /**
  * Whether the turn that failed with [error] kept its state, so a resume goes on from it; any other failure finished
- * the turn, as the agent runtime decides. A cancellation never gets here: the routes rethrow it before mapping.
+ * the turn, as the agent runtime decides. A cancellation never gets here: the routes rethrow it before mapping. A
+ * provider's 401 or 403 keeps the turn for a resume once the credentials are fixed, and is never retryable.
  */
 internal fun keepsTurn(error: Throwable): Boolean =
     error is KaitTimeoutException || error is ExecutionConflictException || error is UnknownToolOutcomeException ||
-        error is ConversationVersionConflictException || transientProvider(error)
+        error is ConversationVersionConflictException || transientProvider(error) ||
+        (error is ProviderException && (error.statusCode == 401 || error.statusCode == 403))
 
 /**
  * The turn routes' answer to [error]: [kaitHttpError] with an [ExecutionConflictException] mapped by its reason, marked

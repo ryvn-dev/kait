@@ -54,6 +54,8 @@ class FailurePolicyParityTest {
         "provider 500" to ProviderException(500, "server error"),
         "provider 600" to ProviderException(600, "unexpected status"),
         "provider 400" to ProviderException(400, "bad request"),
+        "provider 401" to ProviderException(401, "invalid api key"),
+        "provider 403" to ProviderException(403, "forbidden"),
         "quota 429" to ProviderException(429, "insufficient_quota"),
         "suppressed timeout" to ProviderException(400, "bad request").apply { addSuppressed(KaitTimeoutException(5.seconds)) },
         "plain failure" to IllegalStateException("boom"),

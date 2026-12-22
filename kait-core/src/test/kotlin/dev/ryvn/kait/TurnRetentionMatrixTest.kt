@@ -38,6 +38,8 @@ class TurnRetentionMatrixTest {
         "provider 500" to ProviderException(500, "server error"),
         "provider 600" to ProviderException(600, "unexpected status"),
         "provider 400" to ProviderException(400, "bad request"),
+        "provider 401" to ProviderException(401, "invalid api key"),
+        "provider 403" to ProviderException(403, "forbidden"),
         "quota 429" to ProviderException(429, "insufficient_quota"),
         "suppressed timeout" to ProviderException(400, "bad request").apply { addSuppressed(KaitTimeoutException(5.seconds)) },
         "plain failure" to IllegalStateException("boom"),
@@ -45,7 +47,7 @@ class TurnRetentionMatrixTest {
 
     private val retained = setOf(
         "cancellation", "run timeout", "model call timeout", "store conflict", "unknown write", "conversation moved",
-        "rate limit", "provider without status", "provider 500", "provider 600",
+        "rate limit", "provider without status", "provider 500", "provider 600", "provider 401", "provider 403",
     )
 
     /** The coroutines library may rethrow a copy of an exception it can construct again, so the class and message identify it. */

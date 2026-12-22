@@ -23,15 +23,24 @@ internal fun transientProvider(error: Throwable): Boolean =
     error is RateLimitException || (error is ProviderException && error.statusCode.let { it == null || it >= 500 })
 
 /**
+ * A provider's refusal of the credentials (401) or of their rights (403), before any response was accepted: the same
+ * request can succeed once the credentials are fixed, but sending it again now cannot, so it is never retried.
+ */
+internal fun credentialsRefused(error: Throwable): Boolean =
+    error is ProviderException && (error.statusCode == 401 || error.statusCode == 403)
+
+/**
  * True when a turn that failed with [error] keeps its state for a resume, a reconciler or the application: a
  * cancellation or timeout, a refused store change (KAIT-E126), a write whose outcome is unknown (KAIT-E123), a
- * conversation that moved on (KAIT-E124) or a [transientProvider] failure. Any other failure finishes the turn.
- * kait-ktor keeps a copy for its error bodies, without the cancellation its routes rethrow first; its
- * FailurePolicyParityTest runs both over the same failures.
+ * conversation that moved on (KAIT-E124), a [transientProvider] failure, or [credentialsRefused], which a resume
+ * after the credentials are fixed goes on from. Any other failure finishes the turn. kait-ktor keeps a copy for its
+ * error bodies, without the cancellation its routes rethrow first; its FailurePolicyParityTest runs both over the
+ * same failures.
  */
 internal fun keepsTurn(error: Throwable): Boolean =
     error is CancellationException || error is KaitTimeoutException || error is ExecutionConflictException ||
-        error is UnknownToolOutcomeException || error is ConversationVersionConflictException || transientProvider(error)
+        error is UnknownToolOutcomeException || error is ConversationVersionConflictException || transientProvider(error) ||
+        credentialsRefused(error)
 
 /**
  * True when [error], or any cause of it, is a failure that sending the same request again does not fix: an HTTP
