@@ -1,0 +1,40 @@
+{
+  "subject": "Durable steps of one run under a run lease: acquire, renewal, release, start, entry, outcome, reconciliation and replay, 0.2 target design",
+  "evidence_label": "Model-checked within the stated bounds, against a model of the design; not yet tied to the implementation",
+  "implementation_conformance": "none yet",
+  "date": "2026-12-22T09:12:26Z",
+  "model": {"files": ["verification/tla/DurableStep.tla", "verification/tla/DurableStep.cfg", "verification/tla/DurableStepLarge.cfg", "verification/tla/durable-mutants/"], "commit": "e443dd983f881de170339e78ccb4cb5d755d246a", "modified_since_commit": false},
+  "inputs": [{"path": "verification/tla/DurableStep.cfg", "sha256": "28d8ec0f6c510d5f63066595ab7c43ee67996bfd458e6a665d39ab6256aa75d8"}, {"path": "verification/tla/DurableStep.tla", "sha256": "9a87bcdacef75f06743ec81de2a9ac94ecbe93b190d82db979cb508bc07efcd4"}, {"path": "verification/tla/DurableStepLarge.cfg", "sha256": "9193007d4b88e0821ac042e3b88d68be59601bf713d2bc95a7dff7e24196b78b"}, {"path": "verification/tla/durable-mutants/DM1_DualGrant.tla", "sha256": "ade530914f16deeb0b62264600d31fb7487255549c09355a1c021f62b81ca207"}, {"path": "verification/tla/durable-mutants/DM2_MissingEpoch.tla", "sha256": "1518a202b8a14b4edda0a4cc3e075082112375dd61b9d1f31dab4b67bb8a262e"}, {"path": "verification/tla/durable-mutants/DM3_RenewAtEquality.tla", "sha256": "c6533e34ffa84ed26539a7221ec78948f874c3506e410bc4799d495188b090d1"}, {"path": "verification/tla/durable-mutants/DM4_RestartStarted.tla", "sha256": "1954e0d6a10a848e2c23b2ee66bd05bca9147815284ed58a83f196a6076f927b"}, {"path": "verification/tla/durable-mutants/DM5_OverwriteTerminal.tla", "sha256": "bbb34c1e5052a6ddf458d7e955fea1491ae41a1bb78ffa3c8fc0b29f749d7d8c"}, {"path": "verification/tla/durable-mutants/DM6_IgnoreBinding.tla", "sha256": "5eff3a5c7ec2f9cb8f02acba69b3267b83d6d3676e46363eeb0495f98472eb08"}, {"path": "verification/tla/durable-mutants/DM7_ReconcileLive.tla", "sha256": "c49a64d1217146d8493d48e662f27322fd0d8dbb7074d517825153efdfa4c0c5"}, {"path": "verification/tla/durable-mutants/DM8_SkipCas.tla", "sha256": "fb04c4e7a5d41fd9274cce6b88a74ec9626a033c0b10ee96b47958b07d095aba"}, {"path": "verification/tla/durable-mutants/DM9_LateCompletion.tla", "sha256": "eef079b778367d7cf8a571d779e27315681740c51adf1d03111ddaae7356fbe1"}],
+  "tool": {"name": "TLC", "version": "2026.12.16.022133 (rev: 7c00e6c)", "release": "v1.8.0", "jar": "tla2tools.jar", "sha256": "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7", "image": "eclipse-temurin:21-jdk", "workers": 6},
+  "bounds_note": "reachability, findings and mutants use the base_run bounds",
+  "assumptions": [],
+  "base_run": {"config": "verification/tla/DurableStep.cfg", "bounds": {"Workers": "{w1, w2}", "Steps": "{s1}", "Bindings": "{b1, b2}", "TTL": "2", "MaxClock": "4", "MaxGen": "2", "MaxCrashes": "1", "MaxVersion": "4"}, "result": "PASS", "distinct_states": 53437, "states_generated": 185431, "depth": 17, "tlc_time": "00s", "wall_seconds": 1, "heap": "default", "checks": "TypeOK, D1 to D7"},
+  "large_run": {"config": "verification/tla/DurableStepLarge.cfg", "bounds": {"Workers": "{w1, w2, w3}", "Steps": "{s1, s2}", "Bindings": "{b1, b2}", "TTL": "2", "MaxClock": "6", "MaxGen": "3", "MaxCrashes": "2", "MaxVersion": "8"}, "result": "PASS", "distinct_states": 145643461, "states_generated": 972507157, "depth": 27, "tlc_time": "23min 48s", "wall_seconds": 1430, "heap": "6g", "checks": "TypeOK, D1 to D7"},
+  "properties": [
+    {"id": "D1", "name": "D1_SingleCurrentGrant", "claim": "at most one worker holds a live grant, and an epoch that ended, by expiry, release or replacement, is never live again.", "result": "no violation within the bounds", "mutants_caught": ["DM1", "DM3"]},
+    {"id": "D2", "name": "D2_WritesOnlyUnderLiveGrant", "claim": "every accepted write was made under the grant the store's lease row holds, while it was live.", "result": "no violation within the bounds", "mutants_caught": ["DM9"]},
+    {"id": "D3", "name": "D3_AtMostOneEntry", "claim": "a step's block is entered at most once, whatever crashes and takeovers happen.", "result": "no violation within the bounds", "mutants_caught": ["DM4"]},
+    {"id": "D4", "name": "D4_TerminalImmutable", "claim": "a Completed or Failed step never changes again.", "result": "no violation within the bounds", "mutants_caught": ["DM5"]},
+    {"id": "D5", "name": "D5_ReplayMatchesBinding", "claim": "a recorded outcome is handed only to a call with the binding it was recorded for.", "result": "no violation within the bounds", "mutants_caught": ["DM6"]},
+    {"id": "D6", "name": "D6_NoPrematureReconcile", "claim": "a started step is reconciled only after the grant that started it ended.", "result": "no violation within the bounds", "mutants_caught": ["DM2", "DM7"]},
+    {"id": "D7", "name": "D7_VersionCas", "claim": "every accepted write compared the run version the writer read, and the version only grows.", "result": "no violation within the bounds", "mutants_caught": ["DM8"]}
+  ],
+  "reachability": [{"target": "TakeoverBeforeStart", "result": "reached", "trace_states": 5}, {"target": "CrashAfterEntry", "result": "reached", "trace_states": 5}, {"target": "Reconciliation", "result": "reached", "trace_states": 6}, {"target": "StaleRejection", "result": "reached", "trace_states": 5}, {"target": "Replay", "result": "reached", "trace_states": 8}, {"target": "Started", "result": "reached", "trace_states": 3}, {"target": "Completed", "result": "reached", "trace_states": 7}, {"target": "Failed", "result": "reached", "trace_states": 5}],
+  "findings": [
+
+  ],
+  "mutants": [
+    {"id": "DM1", "module": "DM1_DualGrant", "defect": "acquire ignores a live lease, so two workers hold the run at once", "target": "D1_SingleCurrentGrant", "result": "caught", "trace_states": 3, "distinct_states": 78, "control": null},
+    {"id": "DM2", "module": "DM2_MissingEpoch", "defect": "the start records no epoch, so a step reads as started by an earlier grant", "target": "D6_NoPrematureReconcile", "result": "caught", "trace_states": 5, "distinct_states": 285, "control": null},
+    {"id": "DM3", "module": "DM3_RenewAtEquality", "defect": "a renewal at the lease end extends it, although equality expires", "target": "D1_SingleCurrentGrant", "result": "caught", "trace_states": 6, "distinct_states": 399, "control": null},
+    {"id": "DM4", "module": "DM4_RestartStarted", "defect": "a step an earlier grant left Started is started and entered again", "target": "D3_AtMostOneEntry", "result": "caught", "trace_states": 8, "distinct_states": 2509, "control": null},
+    {"id": "DM5", "module": "DM5_OverwriteTerminal", "defect": "reconciliation also overwrites a Completed or Failed step", "target": "D4_TerminalImmutable", "result": "caught", "trace_states": 7, "distinct_states": 1177, "control": null},
+    {"id": "DM6", "module": "DM6_IgnoreBinding", "defect": "a recorded outcome is replayed whatever binding the call has", "target": "D5_ReplayMatchesBinding", "result": "caught", "trace_states": 8, "distinct_states": 590, "control": null},
+    {"id": "DM7", "module": "DM7_ReconcileLive", "defect": "an operator reconciles a started step without a fresh grant, while the starting grant may be live", "target": "D6_NoPrematureReconcile", "result": "caught", "trace_states": 5, "distinct_states": 257, "control": null},
+    {"id": "DM8", "module": "DM8_SkipCas", "defect": "store writes do not compare the run version the worker read", "target": "D7_VersionCas", "result": "caught", "trace_states": 6, "distinct_states": 569, "control": null},
+    {"id": "DM9", "module": "DM9_LateCompletion", "defect": "a block's outcome is recorded by its starting grant without checking that the grant is still live", "target": "D2_WritesOnlyUnderLiveGrant", "result": "caught", "trace_states": 9, "distinct_states": 1152, "control": null}
+  ],
+  "mutants_caught": 9,
+  "mutants_missed": [],
+  "overall": "PASS"
+}
