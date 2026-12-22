@@ -79,8 +79,83 @@ The fake model asks for the `weather` tool and then answers; between
 the two calls Kait decodes the arguments, runs the tool and sends its
 result back, as it does for a real model.
 
-`FakeModel` can also script tool calls, streaming chunks, and errors, so the
-full agent loop — middleware included — is testable offline.
+## A scripted stream
+
+`FakeStep.replyChunks` streams an answer in exactly the chunks you give; `FakeStep.reply` streams it word by word:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/testing/ScriptedStreamTest.kt -->
+```kotlin
+import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ScriptedStreamTest {
+    @Test
+    fun `the answer arrives in the scripted chunks`() = runBlocking {
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.replyChunks("It is ", "sunny ", "in Oslo."))
+        }
+
+        val events = agent.stream("What is the weather in Oslo?").toList()
+
+        assertEquals(listOf("It is ", "sunny ", "in Oslo."), events.filterIsInstance<AgentEvent.Token>().map { it.text })
+        assertEquals("It is sunny in Oslo.", events.filterIsInstance<AgentEvent.Completed>().single().text)
+    }
+}
+```
+
+## A scripted error, and what the agent sent
+
+`FakeStep.error` throws the exception you give it, so a test can show what your agent does when the provider fails.
+`requests` on the fake model holds every request the agent sent, in order, failed ones included, with the messages and
+tools of each:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/testing/ScriptedErrorTest.kt -->
+```kotlin
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class ScriptedErrorTest {
+    @Test
+    fun `an unavailable provider is asked again with the same message`() = runBlocking {
+        val fake = FakeModel.ofSteps(
+            FakeStep.error(ProviderException(503, "unavailable")),
+            FakeStep.reply("Hello."),
+        )
+        val agent = createAgent { model = fake }
+
+        assertEquals("Hello.", agent.invoke("Hi").text)
+
+        val asked = fake.requests.map { request -> request.messages.filterIsInstance<Message.User>().last().text }
+        assertEquals(listOf("Hi", "Hi"), asked)
+    }
+
+    @Test
+    fun `a request the provider rejects fails the call`() = runBlocking {
+        val fake = FakeModel.ofSteps(FakeStep.error(ProviderException(400, "bad request")))
+        val agent = createAgent { model = fake }
+
+        val error = assertFailsWith<ProviderException> { agent.invoke("Hi") }
+
+        assertEquals(400, error.statusCode)
+        assertEquals(1, fake.requests.size)
+    }
+}
+```
+
+Scripted steps go through the full agent loop, middleware included.
 [`examples/fake-model-testing`](../../examples/fake-model-testing) tests an agent offline: tool loop, tool error,
 provider failure, streaming events.
 
