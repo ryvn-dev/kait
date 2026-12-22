@@ -646,6 +646,11 @@ cancellation: a model call it cuts off is recorded as failed, with
 the `TimeoutCancellationException` as its error, and `onRunEnd` and
 `afterAgent` see `RunEnd.Failed` with a `KaitTimeoutException`.
 
+To send runs, model calls and tool calls to OpenTelemetry as spans
+without content, pass `openTelemetryListener` (experimental,
+unpublished `kait-otel`) to `listenerMiddleware`: see
+[Tracing with OpenTelemetry](guide/tracing.md).
+
 Kait also logs through the SLF4J API, with no binding of its own, so
 the lines go wherever the application's logging sends them. Each line
 names the run id when it is known and the KAIT code when there is

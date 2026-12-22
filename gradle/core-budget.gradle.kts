@@ -163,7 +163,7 @@ fun Project.runtimeDependencyBudget(taskName: String, allowed: Set<String>, rule
 
         val check = tasks.register(taskName) {
             group = "verification"
-            description = "Fails when $moduleName gains a runtime dependency other than kait-api, the core dependency budget and the SLF4J API."
+            description = "Checks the runtime classpath: $rule"
             inputs.property("runtimeArtifacts", runtimeArtifacts.map { artifacts -> artifacts.map { describe(it).second }.sorted() })
             inputs.property("budget", allowed.sorted())
             doLast {
@@ -202,6 +202,17 @@ project(":kait-store-jdbc") {
         middlewareDependencyBudget,
         "kait-store-jdbc may depend only on kait-api, the core dependency budget and the SLF4J API; javax.sql comes from the JDK.",
         "Keep JDBC drivers such as org.xerial:sqlite-jdbc and org.postgresql:postgresql in testImplementation; the application adds the one it runs.",
+    )
+}
+
+// Instrumentation depends on the OpenTelemetry API alone; the SDK, the exporter and their setup are the application's.
+project(":kait-otel") {
+    runtimeDependencyBudget(
+        "checkOpenTelemetryBudget",
+        middlewareDependencyBudget + "project :kait-middleware" +
+            setOf("api", "context", "common").map { "io.opentelemetry:opentelemetry-$it" },
+        "kait-otel may depend only on kait-middleware, its dependency budget and the OpenTelemetry API (api, context, common).",
+        "Keep the OpenTelemetry SDK, exporters and autoconfiguration in testImplementation; the application adds the ones it runs.",
     )
 }
 

@@ -85,7 +85,7 @@ Opt in to each control in the builder; [docs/production.md](../production.md) ha
 - **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops ([details](../production.md#advanced-middleware-hooks)).
 - **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](../production.md#cost-and-content-guardrails)).
 - **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](../production.md#tool-timeouts-output-limits-and-write-checks)).
-- **Run observability:** `listenerMiddleware` reports every model call, tool call, and run end to your `AgentListener`; in an experimental run scope the listener also sees the scope's start and end, under the scope's run id ([details](../production.md#run-observability)).
+- **Run observability:** `listenerMiddleware` reports every model call, tool call, and run end to your `AgentListener`; in an experimental run scope the listener also sees the scope's start and end, under the scope's run id ([details](../production.md#run-observability)). For spans, see [Tracing with OpenTelemetry](tracing.md).
 - **Summarization:** `summarizationMiddleware` replaces older history with one summary from a model you pass ([details](../production.md#long-conversations)).
 - **Custom hooks:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`, `afterAgent`, and the observer `onToolRejected` cover anything else ([details](../production.md#advanced-middleware-hooks)).
 

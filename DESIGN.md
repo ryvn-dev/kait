@@ -243,6 +243,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-ktor` | Ktor plugin, `/chat` JSON and SSE routes | kait-api, Ktor server |
 | `kait-test` | `FakeModel`: scripted replies, tool calls, streaming, errors | kait-api |
 | `kait-mcp` | Experimental MCP adapter: import and export gated tools | kait-api, MCP Kotlin SDK |
+| `kait-otel` | Experimental listener: runs, model calls and tool calls as OpenTelemetry spans without content | kait-middleware, OpenTelemetry API (no SDK or exporter) |
 | `kait-store-jdbc` | Experimental JDBC conversation and execution stores (SQLite, PostgreSQL) | kait-api |
 | `examples/` | live-test and benchmark runners (not published) | — |
 
@@ -251,11 +252,11 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 `kait-ktor` / `kait-test` / `kait-store-jdbc` (`gradle/modules.txt` is
 the checked list; `kait-store-jdbc` is experimental and not yet on
 Maven Central, since 0.1.0-alpha.1 does not include it, and `kait-mcp`
-stays experimental and unpublished for the alpha). Package:
+and `kait-otel` stay experimental and unpublished for the alpha). Package:
 `dev.ryvn.kait` for kait-api, `dev.ryvn.kait.core` for the runtime;
 every other artifact has its own subpackage
 (`dev.ryvn.kait.middleware`, `.openai`, `.ktor`, `.test`,
-`.store.jdbc`), so no two jars share a package.
+`.store.jdbc`, `.mcp`, `.otel`), so no two jars share a package.
 
 ### In scope
 
@@ -437,7 +438,8 @@ every other artifact has its own subpackage
   (`RunRegistry`, `RunStartConflictException`,
   `RunEventGapException`, `RunCancelledException`); the Ktor helpers
   (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`, `kaitRuns`,
-  `runIdFor`); and the MCP adapter (`mcpTools`, `Server.kaitTools`).
+  `runIdFor`); the MCP adapter (`mcpTools`, `pinnedMcpTools`,
+  `Server.kaitTools`); and `openTelemetryListener` in kait-otel.
   Everything else is stable and graduates only by removing the
   annotation in a release note.
 - Ktor: `install(Kait) { agent = ...; principalId = ... }` +
@@ -470,8 +472,9 @@ every other artifact has its own subpackage
   pause and resume in a run scope (`callAfterApproval`) and in the
   built-in loop (`start`, `decide`, `resume`), durable steps, SQLite
   and PostgreSQL stores for conversations and execution state
-  (kait-store-jdbc, not yet on Maven Central), and an MCP tool bridge
-  (kait-mcp, unpublished).
+  (kait-store-jdbc, not yet on Maven Central), an MCP tool bridge
+  (kait-mcp, unpublished), and an OpenTelemetry listener (kait-otel,
+  unpublished).
 - Planned, not in 0.2.0-alpha.1: Anthropic and Gemini providers;
   PII-redaction middleware.
 - v0.3: minimal RAG — embeddings, chunking, vector store interface
@@ -599,6 +602,7 @@ kait/
 ├── kait-ktor/
 ├── kait-test/
 ├── kait-mcp/          experimental, unpublished
+├── kait-otel/         experimental, unpublished
 ├── kait-store-jdbc/   experimental, published from the next release
 ├── examples/          thirteen example projects
 ├── proofs/

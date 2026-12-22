@@ -159,6 +159,7 @@ agent.stream("Write a haiku about Kotlin.").collect { event ->
 | `kait-openai` | OpenAI provider: Chat Completions (OpenAI-compatible servers) and Responses API modes |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history; turn routes (`kaitTurns`) and run observation routes (`kaitRuns`), both opt-in and subject to change before 1.0 |
 | `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
+| `kait-otel` | Experimental OpenTelemetry listener: one span per run, model call and tool call, without prompts, arguments or results; depends on the OpenTelemetry API only. Experimental and unpublished for the alpha; not in the default `kait` artifact ([tracing](docs/guide/tracing.md)) |
 | `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL) for conversations and for turns that pause for a person, so a paused turn resumes after a restart. Not in the default `kait` artifact; bring your own JDBC driver. Not yet on Maven Central: 0.1.0-alpha.1 does not include it, the next release publishes it ([stores](docs/stores.md)) |
 | `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |
 

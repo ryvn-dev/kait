@@ -1,0 +1,82 @@
+# Tracing with OpenTelemetry
+
+`kait-otel` (experimental) reports each run to an OpenTelemetry
+`Tracer` as spans that carry no content. It is not published: use it
+from this repository with `implementation(project(":kait-otel"))`. It
+brings the OpenTelemetry API only; your application sets up the SDK
+and the exporter.
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tracing/Tracing.kt#traced-agent -->
+```kotlin
+import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.middleware.listenerMiddleware
+import dev.ryvn.kait.otel.openTelemetryListener
+import io.opentelemetry.api.OpenTelemetry
+
+@OptIn(ExperimentalKaitApi::class)
+fun tracedAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = createAgent {
+    this.model = model
+    middleware {
+        // First, so that it wraps the middleware below it.
+        use(
+            listenerMiddleware(
+                openTelemetryListener(
+                    tracer = openTelemetry.getTracer("booking-service"),
+                    provider = "openai",
+                    agentName = "booking-agent",
+                ),
+            ),
+        )
+    }
+}
+```
+
+`provider` and `agentName` name spans, so they are fixed names of 1 to
+128 ASCII letters, digits, `_`, `.` or `-`, never a user's text or an
+id.
+
+## What you see
+
+| Span | Kind | One per | Attributes |
+|---|---|---|---|
+| `invoke_agent booking-agent` | INTERNAL | run | `gen_ai.operation.name`, `gen_ai.agent.name` |
+| `chat` | CLIENT | model call, its retries inside it | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` when the provider reports usage, `kait.provider.attempts` |
+| `execute_tool search_hotels` | INTERNAL | tool call that passed its check | `gen_ai.operation.name`, `gen_ai.tool.name`, `kait.tool.outcome` |
+
+`chat` and `execute_tool` are children of the run's span. A failure
+sets the span's status to ERROR and `error.type` to the
+[KAIT code](../errors.md), the exception's class name, or the outcome
+of a tool call that returned an error result. A cancelled run keeps
+the status unset. The `gen_ai` names follow the OpenTelemetry semantic
+conventions for generative AI, which are still in development, so they
+may change; the model's name is not reported.
+
+## What is never exported
+
+Prompts, replies, tool arguments and results, error messages, and run,
+conversation and tool call ids. Tool names are exported, so if you
+[import tools](tools.md#mcp-tools-experimental) from an MCP server you
+do not control, wrap the listener and skip `onToolCall` for names you
+did not choose.
+
+## What to expect
+
+- The run's span starts under the OpenTelemetry context that is
+  current where you call the agent, so it joins your request's trace.
+  It is not made current: spans your tools start, and agents they
+  call, are not its children.
+- A tool call refused before it runs (an unknown tool, arguments that
+  do not parse, a denied `allow` check) has no span.
+- Child spans are written when the call ends, from its measured
+  duration, so their times are approximate.
+- A run that [pauses for approval](../approval-in-the-loop.md) ends
+  its span at the pause with `kait.segment.incomplete = true`. The
+  resumed part has no run span; its calls are reported under the
+  context current then.
+- The listener only observes. A tracer that throws does not change the
+  run (see [run observability](../production.md#run-observability)),
+  and spans an exporter loses are lost: do not use them as an audit
+  record.

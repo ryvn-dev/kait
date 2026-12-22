@@ -19,6 +19,7 @@ dependencies {
     testImplementation(project(":kait-ktor"))
     testImplementation(project(":kait-test"))
     testImplementation(project(":kait-mcp"))
+    testImplementation(project(":kait-otel"))
     testImplementation(project(":kait-store-jdbc"))
     testImplementation(libs.ktor.server.auth)
     testImplementation(libs.ktor.server.cio)

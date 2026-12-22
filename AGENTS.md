@@ -83,6 +83,10 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   imported tools are read-only only when declared in code, others
   write-gated deny-by-default. Experimental and unpublished for the
   alpha, not in the default artifact.
+- `kait-otel`: experimental `openTelemetryListener` for
+  `listenerMiddleware`; OpenTelemetry API only on the main classpath
+  (`checkOpenTelemetryBudget`), never content in a span. Experimental
+  and unpublished for the alpha, not in the default artifact.
 - `kait-store-jdbc`: experimental JDBC conversation and execution
   stores, SQLite/PostgreSQL, published with the other modules from
   the next release (not yet on Maven Central: 0.1.0-alpha.1 does not
@@ -116,8 +120,8 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `externalTool`/`addAll`), the conversation/execution stores and
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
-  `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), and the MCP adapter. Do not add new
-  public API without explicit visibility and return types.
+  `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter, and
+  `openTelemetryListener`. Do not add new public API without explicit visibility and return types.
 - A public type that may gain fields is a plain class, not a data
   class: value `equals`, `hashCode` and `toString`, a constructor with
   only the base fields, a `withX(...)` for each of its properties

@@ -14,6 +14,7 @@ One task each, in the order most projects need them:
 - [Testing](guide/testing.md): offline tests with `FakeModel`
 - [Models](guide/models.md): OpenAI, the Responses API, Ollama and other compatible servers
 - [Production](guide/production.md): defaults, time limits, retries, budgets, guardrails
+- [Tracing with OpenTelemetry](guide/tracing.md): one span per run, model call and tool call, without content (experimental)
 - [Why Kait, and when not to use it](guide/why.md): the design, the status and the roadmap
 
 ## Reference

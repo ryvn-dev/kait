@@ -115,7 +115,8 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   Responses-only keys. `baseUrl` includes the version path
   (default `https://api.openai.com/v1`).
 - `kait-test`: `FakeModel` scripted model for offline tests.
-- `kait-mcp` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-mcp` dependency for the alpha): `mcpTools(client, expose, readOnly, allow)` imports MCP tools (read-only only when declared in code; others write-gated, deny by default), `tools { addAll(imported) }`; `Server.kaitTools(context) { ... }` exports gated Kait tools to an MCP server. Official MCP Kotlin SDK underneath; transport/OAuth are the application's.
+- `kait-mcp` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-mcp` dependency for the alpha): `mcpTools(client, expose, readOnly, allow)` imports MCP tools (read-only only when declared in code; others write-gated, deny by default), `pinnedMcpTools(client, pins, readOnly, allow)` imports only the tools whose description still matches the SHA-256 a person reviewed (KAIT-E229), `tools { addAll(imported) }`; `Server.kaitTools(context) { ... }` exports gated Kait tools to an MCP server. Official MCP Kotlin SDK underneath; transport/OAuth are the application's.
+- `kait-otel` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-otel` dependency for the alpha): `listenerMiddleware(openTelemetryListener(tracer, provider, agentName))` reports runs (`invoke_agent`), model calls (`chat`) and tool calls (`execute_tool`) as OpenTelemetry spans without prompts, arguments, results, ids or error messages. OpenTelemetry API only; the SDK and exporter are the application's.
 - `kait-store-jdbc` (experimental, opt-in, not in default artifact; not yet on Maven Central: 0.1.0-alpha.1 does not include it and the next release publishes it, so do not generate a `kait-store-jdbc` dependency on 0.1.0-alpha.1; the JDBC driver is the application's own dependency): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run; `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` stores runs, durable steps and approvals behind the experimental `ExecutionStore` port. Call `createSchema()` on either store at start-up: it refuses tables of another shape with KAIT-E217.
 - `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
   conversation history. Package `dev.ryvn.kait.ktor`.
@@ -359,7 +360,7 @@ ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
 ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), the
 conversation/execution stores and their types and implementations,
 the run registry, the Ktor helpers (conversationIdFor/writeAgentSse/
-kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor/turnRunIdFor/tenantOf), and the MCP adapter. Library modules
+kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor/turnRunIdFor/tenantOf), the MCP adapter, and openTelemetryListener. Library modules
 compile with explicitApi(); everything else is the stable surface.
 
 ## Roadmap status
@@ -407,6 +408,7 @@ roadmap.
 - docs/guide/testing.md — FakeModel tests: scripted replies, tool calls, streams, errors
 - docs/guide/models.md — OpenAI, the Responses API, Ollama and other compatible servers, reasoningEffort, extraBody, live endpoint check
 - docs/guide/production.md — defaults table, time limits and retries, what a call returns, production controls
+- docs/guide/tracing.md — experimental openTelemetryListener: the spans, their attributes, what is never exported
 - docs/guide/why.md — design, when to use Kait and when not to, status, roadmap
 - docs/errors.md — every KAIT-E code, its meaning (from DESIGN.md) and what to do
 - docs/production.md — reference: retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
