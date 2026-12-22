@@ -47,13 +47,14 @@ public final class dev/ryvn/kait/core/InMemoryConversationStore : dev/ryvn/kait/
 	public fun save (Ljava/lang/String;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/ExecutionStore {
+public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/RunLeases {
 	public fun <init> ()V
 	public fun <init> (IIILjava/time/Clock;)V
 	public synthetic fun <init> (IIILjava/time/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalReference (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approveWithArguments (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun checkRunLease (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -69,6 +70,7 @@ public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/Exe
 	public fun requestApproval (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun saveRun (Ljava/lang/String;Ldev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun startStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun withRunLease (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/core/KaitRuntime : dev/ryvn/kait/AgentRuntime {
