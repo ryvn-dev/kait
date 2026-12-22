@@ -154,10 +154,18 @@ fun Application.approvalService(agent: Agent<Guest>) {
     }
 }
 
-/** The JDBC URL's data source and dialect: PostgreSQL for `jdbc:postgresql:`, SQLite otherwise. */
+/**
+ * The JDBC URL's data source and dialect: PostgreSQL for `jdbc:postgresql:`, SQLite otherwise. A server that stops
+ * answering ends a call after 30 seconds, unless the URL sets its own `socketTimeout`. In production put a connection
+ * pool in front of it: this data source opens a connection per transaction.
+ */
 fun databaseFor(url: String): Pair<DataSource, JdbcDialect> =
     if (url.startsWith("jdbc:postgresql:")) {
-        PGSimpleDataSource().apply { setURL(url) } to JdbcDialect.PostgreSql
+        val dataSource = PGSimpleDataSource().apply {
+            socketTimeout = 30
+            setURL(url)
+        }
+        dataSource to JdbcDialect.PostgreSql
     } else {
         SQLiteDataSource().apply { this.url = url } to JdbcDialect.Sqlite
     }

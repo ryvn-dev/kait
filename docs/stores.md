@@ -36,6 +36,28 @@ include it, and it is first published with the next release, under
 that release's version. Until then, build it from this repository
 (`./gradlew :kait-store-jdbc:publishToMavenLocal`).
 
+### Connections and timeouts
+
+A store takes one connection per transaction and gives it back, so in
+a service pass a pooled `DataSource`: `PGSimpleDataSource` opens a new
+connection each time. A JDBC call blocks a thread, and cancelling a
+coroutine does not interrupt it, so the timeouts of the pool and the
+driver are the ones that end a call to a database that stopped
+answering. Kait does not set them. Set these for PostgreSQL:
+
+| Setting | Default | Set it to |
+|---|---|---|
+| Pool wait for a connection (HikariCP `connectionTimeout`) | 30 s | below 10 s, so a run lease is renewed or lost in time ([Run leases](#run-leases)) |
+| Pool size (HikariCP `maximumPoolSize`) | 10 | the number of store calls you want in the database at once, below the server's `max_connections` over all instances |
+| Connection age (HikariCP `maxLifetime`) | 30 min | shorter than any limit of the database, proxy or load balancer in between |
+| `connectTimeout` of the driver, in seconds | 10 | keep it |
+| `socketTimeout` of the driver, in seconds | 0, no limit | longer than your slowest statement, such as 30; with 0 a dead connection holds its thread for as long as the operating system lets it |
+| `tcpKeepAlive` of the driver | false | true, when a firewall drops idle connections |
+
+On SQLite the one that matters is the busy timeout, `busy_timeout` or
+`SQLiteDataSource.setBusyTimeout`: how long a write waits for another
+connection's lock before the store counts it as contention.
+
 ## Use it with an agent
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/jdbc/JdbcStore.kt#sqlite -->
@@ -699,6 +721,13 @@ out.
 - A cancelled `saveRun` or `requestApproval` that committed makes
   its retry conflict with `StaleVersion` or `ApprovalExists`.
 
+The index `<prefix>runs_unfinished` covers the page of runs to
+resume, so its cost follows the page and not the finished runs behind
+it. A database `createSchema()` prepared before this index existed
+gets it at the next start-up (building it blocks writes to the runs
+table meanwhile) and no longer needs `<prefix>runs_by_status`; drop
+that one when you like.
+
 ### Execution schema
 
 Seven tables, `<prefix>runs`, `<prefix>steps`, `<prefix>approvals`,
@@ -721,13 +750,6 @@ CREATE TABLE IF NOT EXISTS kait_runs (
     run_id TEXT NOT NULL PRIMARY KEY,
     version INTEGER NOT NULL,
     status TEXT NOT NULL,
-The index `<prefix>runs_unfinished` covers the page of runs to
-resume, so its cost follows the page and not the finished runs behind
-it. A database `createSchema()` prepared before this index existed
-gets it at the next start-up (building it blocks writes to the runs
-table meanwhile) and no longer needs `<prefix>runs_by_status`; drop
-that one when you like.
-
     payload TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

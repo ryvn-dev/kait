@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.examples.approvalktor
 
+import dev.ryvn.kait.ExperimentalKaitApi
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -7,6 +10,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import org.postgresql.ds.PGSimpleDataSource
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -27,6 +31,14 @@ class ApprovalServiceTest {
     @Test
     fun `a turn paused in one process is approved and resumed in another, and books once`() {
         pauseRestartApproveResume(database)
+    }
+
+    @Test
+    fun `a PostgreSQL call is bounded by a socket timeout the URL can set`() {
+        fun socketTimeoutOf(url: String): Int = (databaseFor(url).first as PGSimpleDataSource).socketTimeout
+
+        assertEquals(30, socketTimeoutOf("jdbc:postgresql://localhost:5432/kait"))
+        assertEquals(5, socketTimeoutOf("jdbc:postgresql://localhost:5432/kait?socketTimeout=5"))
     }
 
     @Test
