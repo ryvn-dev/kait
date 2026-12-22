@@ -64,9 +64,12 @@ fun checkGuarantees(root: File): CheckOutcome {
     }
     val named = entries.flatMap { it.testClasses }.toSet()
     val resting = entries.count { "rests on:" in it.level }
+    // Only Postgres classes may skip; any other skipped test is one of the problems.
+    val skipped = named.flatMap(classes::runnable).toSet().count { (results[it]?.skipped ?: 0) > 0 }
+    val except = if (skipped == 0) "" else ", except Postgres classes that skipped tests: $skipped (set KAIT_TEST_POSTGRES_URL to run them)"
     return CheckOutcome(
         problems,
-        "Guarantees: ${entries.size} entries name ${named.size} test classes, all run in the last test results; " +
+        "Guarantees: ${entries.size} entries name ${named.size} test classes, all run in the last test results$except; " +
             "$resting entries name the premises they rest on.",
     )
 }

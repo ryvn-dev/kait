@@ -37,6 +37,7 @@ class DocsChecksTest {
         testSource("GateTest")
         result("GateTest", tests = 3)
         assertEquals(emptyList(), checkGuarantees(root).problems)
+        assertContains(checkGuarantees(root).summary, "1 test classes, all run in the last test results;")
     }
 
     @Test
@@ -64,6 +65,7 @@ class DocsChecksTest {
         assertContains(checkGuarantees(root).single(), "none of its test classes ran a test")
         result("SqliteStoreTest", tests = 4)
         assertEquals(emptyList(), checkGuarantees(root).problems)
+        assertContains(checkGuarantees(root).summary, "except Postgres classes that skipped tests: 1 (set KAIT_TEST_POSTGRES_URL")
         result("SqliteStoreTest", tests = 4, skipped = 1)
         assertContains(checkGuarantees(root).single(), "SqliteStoreTest skipped 1 of 4")
     }
