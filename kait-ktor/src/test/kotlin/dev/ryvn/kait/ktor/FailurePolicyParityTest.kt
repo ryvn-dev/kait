@@ -110,6 +110,18 @@ class FailurePolicyParityTest {
     }
 
     @Test
+    fun `no route tells a client to repeat a request whose store failed`() {
+        val failure = StoreConnectionException("turn", null, "The database failed while run 'turn' was changed.", IOException("reset"))
+        for (onStart in listOf(false, true)) for (afterWrite in listOf(false, true)) {
+            val (status, body) = turnHttpError(failure, afterWrite, onStart)
+            assertEquals(500, status.value)
+            assertEquals(false, body.error.retryable)
+            assertEquals("KAIT-E143", body.error.code)
+            assertEquals(false, listOf("retry", "again").any { it in body.error.message.lowercase() }, body.error.message)
+        }
+    }
+
+    @Test
     fun `a cancellation keeps the turn in the runtime and is never mapped by the routes`() = runTest {
         val cancelled = CancellationException("cut")
 

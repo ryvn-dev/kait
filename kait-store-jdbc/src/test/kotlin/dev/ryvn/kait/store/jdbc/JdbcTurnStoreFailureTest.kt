@@ -4,6 +4,8 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
@@ -142,8 +144,41 @@ abstract class JdbcTurnStoreFailureTest {
                 assertEquals(recorded, named.step, name)
                 assertEquals(failure().sqlState, assertIs<SQLException>(named.cause, name).sqlState, name)
                 assertEquals(kind == "connection lost", "connection was lost" in named.message!!, named.message)
+                // Only the calls that change nothing when repeated may say so.
+                val repeatable = name in setOf("completeStep", "failStep", "appendRunEvent")
+                val changes = name in setOf("saveRun", "startStep", "requestApproval", "decideApproval")
+                assertEquals(repeatable, "Make the same call again" in named.message!!, "$name: ${named.message}")
+                assertEquals(changes, "Load the run before changing it again" in named.message!!, "$name: ${named.message}")
             }
         }
+    }
+
+    @Test
+    fun `a write whose start was committed before the connection was lost is asked for once, runs nothing and is reported unknown`() = runTest {
+        val watched = WatchedDataSource(newDataSource())
+        val starts = AtomicInteger()
+        val commits = AtomicInteger()
+        watched.before = { _, statement -> if (statement.startsWith("INSERT INTO ${tablePrefix}steps")) starts.incrementAndGet() }
+        watched.after = { _, statement ->
+            if (starts.get() == 1 && statement == WatchedDataSource.COMMIT && commits.getAndIncrement() == 0) {
+                throw SQLException("An I/O error occurred while sending to the backend.", "08006")
+            }
+        }
+
+        val thrown = runCatching { agent(store(watched.dataSource)).start("Pay order-7", Unit, "r1", owner = null) }.exceptionOrNull()
+
+        assertIs<StoreConnectionException>(thrown, "$thrown")
+        assertEquals(1, starts.get())
+        assertEquals(0, payments.get())
+        val kept = store(newDataSource())
+        assertIs<StepRecord.Started>(kept.loadRun("r1")!!.stepRecord(step))
+        assertEquals(RunStatus.Running, kept.loadRun("r1")!!.run.status)
+        val running = runCatching { agent(kept).resume("r1", Unit, owner = null) }.exceptionOrNull()
+        assertEquals(ExecutionConflictReason.StepRunning, assertIs<ExecutionConflictException>(running).reason)
+        val later = store(newDataSource(), Clock.fixed(Instant.now().plusSeconds(3600), ZoneOffset.UTC))
+        val unknown = runCatching { agent(later).resume("r1", Unit, owner = null) }.exceptionOrNull()
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, assertIs<ExecutionConflictException>(unknown).reason)
+        assertEquals(0, payments.get())
     }
 
     @Test

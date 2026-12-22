@@ -45,11 +45,28 @@ import kotlin.time.toKotlinDuration
 internal class ApprovalStep(
     val event: OperationEvent?,
     val result: ToolResult?,
-    val atHandler: (suspend () -> LeaseDeadline)? = null,
+    val atHandler: (suspend (StepStart) -> LeaseDeadline)? = null,
     val atFailure: (suspend (ToolResult) -> Unit)? = null,
     val held: HeldApproval? = null,
     val notice: String? = null,
 )
+
+/**
+ * Whether a call's step may be recorded as started though its handler was never entered: the store was asked to record
+ * the start, and what came back was no refusal that says it recorded none.
+ */
+internal class StepStart {
+    private var asked = false
+
+    /** Marks that the store is asked next to record the start. */
+    fun sent() {
+        asked = true
+    }
+
+    /** True when the start may be recorded after recording it, or reading its lease, ended in [failure]. */
+    fun mayStand(failure: Throwable): Boolean =
+        asked && !(failure is ExecutionConflictException && failure.reason != ExecutionConflictReason.StepOutcomeUnknown)
+}
 
 /**
  * The lease of a call this process started: it ends at [until] on the execution store's time, [left] after the store's
@@ -227,7 +244,7 @@ internal class ApprovalCalls(
         step: StepKey,
         lease: Duration?,
         run: suspend (
-            atHandler: suspend (ToolCallRequest) -> LeaseDeadline,
+            atHandler: suspend (ToolCallRequest, StepStart) -> LeaseDeadline,
             atFailure: suspend (ToolResult) -> Unit,
         ) -> ToolResult,
     ): ToolResult {
@@ -254,9 +271,10 @@ internal class ApprovalCalls(
             }
         }
         var started = false
-        val start: suspend (ToolCallRequest) -> LeaseDeadline = { request ->
+        val start: suspend (ToolCallRequest, StepStart) -> LeaseDeadline = { request, asked ->
             state.mutex.withLock {
                 val leaseUntil = state.store.now().plusMillis((lease ?: defaultLease).inWholeMilliseconds)
+                asked.sent()
                 state.version = state.store.startStep(
                     state.runId, step,
                     buildJsonObject {
@@ -320,9 +338,9 @@ internal class ApprovalCalls(
                     val edited = decided.approval.editedArguments != null
                     ApprovalStep(
                         if (edited) OperationEvent.ApprovalEdited else OperationEvent.ApprovalGranted, null,
-                        atHandler = {
+                        atHandler = { asked ->
                             state.mutex.withLock {
-                                start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease)
+                                start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease, asked)
                             }.also { started = true }
                         },
                         atFailure = { failed -> state.mutex.withLock { record(state, step, failed) } },
@@ -448,6 +466,7 @@ internal class ApprovalCalls(
         approval: ApprovalRecord,
         approvers: ApproverRule?,
         lease: Duration,
+        asked: StepStart,
     ): LeaseDeadline {
         val stored = state.loadOrCreate()
         val now = state.store.now()
@@ -462,6 +481,7 @@ internal class ApprovalCalls(
             )
         }
         val leaseUntil = now.plusMillis(lease.inWholeMilliseconds)
+        asked.sent()
         state.version = state.store.startStep(
             state.runId, step,
             buildJsonObject {

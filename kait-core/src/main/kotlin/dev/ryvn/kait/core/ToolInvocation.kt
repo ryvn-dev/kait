@@ -46,7 +46,7 @@ internal sealed interface ToolDispatch {
      */
     class Recorded(
         val unasked: Boolean,
-        val onHandler: suspend (ToolCallRequest) -> LeaseDeadline,
+        val onHandler: suspend (ToolCallRequest, StepStart) -> LeaseDeadline,
         val onFailure: suspend (ToolResult) -> Unit,
     ) : ToolDispatch
 
@@ -90,7 +90,7 @@ internal class ToolInvocation<C> private constructor(
 
     val beforeRun: (suspend (ToolCallRequest) -> ApprovalStep)? get() = (dispatch as? ToolDispatch.Approval)?.beforeRun
 
-    val onHandler: (suspend (ToolCallRequest) -> LeaseDeadline)? get() = (dispatch as? ToolDispatch.Recorded)?.onHandler
+    val onHandler: (suspend (ToolCallRequest, StepStart) -> LeaseDeadline)? get() = (dispatch as? ToolDispatch.Recorded)?.onHandler
 
     val onFailure: (suspend (ToolResult) -> Unit)? get() = (dispatch as? ToolDispatch.Recorded)?.onFailure
 

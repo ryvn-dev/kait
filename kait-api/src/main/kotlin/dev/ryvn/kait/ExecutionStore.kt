@@ -756,7 +756,9 @@ public class ExecutionConflictException(
  * The runtime makes a call that changes nothing when it is repeated again, three tries in all with the waits of a
  * tool's retry: [ExecutionStore.completeStep], [ExecutionStore.failStep] and [RunRecords.appendRunEvent]. When none gets
  * through for the outcome of [step], what the step did is recorded nowhere unless [ExecutionStore.loadRun] shows it, so
- * ask the other system and reconcile the step. A store that throws anything else for its own failure gets one try, and
+ * ask the other system and reconcile the step. Any other call, [ExecutionStore.saveRun] and [ExecutionStore.startStep]
+ * included, it makes once, and so should you: load the run and decide from what it holds. A step whose start failed this
+ * way was not run by the call that got this, and when the load shows it started it is reconciled, never started again. A store that throws anything else for its own failure gets one try, and
  * its turn keeps its state too.
  */
 @ExperimentalKaitApi

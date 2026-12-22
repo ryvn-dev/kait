@@ -57,7 +57,7 @@ internal class ToolPipeline<C>(
     private class CallFrame<C>(val input: ToolInvocation<C>, val tool: Tool, val trace: ToolTrace?) {
         val operation = ToolOperation()
         var approved: GateApproval? = null
-        var atHandler: (suspend () -> LeaseDeadline)? = null
+        var atHandler: (suspend (StepStart) -> LeaseDeadline)? = null
         var held: HeldApproval? = null
         var notice: String? = null
         val handlerClosed = AtomicBoolean(false)
@@ -251,7 +251,14 @@ internal class ToolPipeline<C>(
             if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
             return child.delegate(gate).withToolCallId(call.id).also { frame.executed.set(it.outcome) }
         }
-        val lease = frame.atHandler?.invoke() ?: input.onHandler?.invoke(gate)
+        val start = StepStart()
+        val lease = try {
+            frame.atHandler?.invoke(start) ?: input.onHandler?.invoke(gate, start)
+        } catch (e: Throwable) {
+            // The tool did not run, but its step may be stored as started: until that is read, no end is claimed for it.
+            if (start.mayStand(e)) frame.executed.set(ToolCallOutcome.Unknown)
+            throw e
+        }
         if (!frame.operation.startHandler()) throw moreThanOnce()
         if (tool.writes && input.recordedAs == null) {
             frame.trace?.key = gate.declaredIdempotencyKey?.let { keySource(call.name, it) }
