@@ -107,6 +107,20 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
     }
 
     @Test
+    fun `a leased run deleted with SQL is never leased or created again`() = runBlocking {
+        val store = leasedStore(60_000, 10_000, 59_000)
+        store.withRunLease("gone") { store.saveRun("gone", RunStatus.Running, JsonPrimitive("state"), RunSnapshot.NO_VERSION) }
+        execute("DELETE FROM ${tablePrefix}runs WHERE run_id = 'gone'")
+        val lease = assertFailsWith<ExecutionConflictException> { store.withRunLease("gone") { } }
+        assertEquals(ExecutionConflictReason.RunNotFound, lease.reason)
+        val created = assertFailsWith<ExecutionConflictException> {
+            store.saveRun("gone", RunStatus.Running, JsonPrimitive("again"), RunSnapshot.NO_VERSION)
+        }
+        assertEquals(ExecutionConflictReason.StaleVersion, created.reason)
+        assertEquals(emptyList<String?>(), query("SELECT run_id FROM ${tablePrefix}runs WHERE run_id = 'gone'"))
+    }
+
+    @Test
     fun `migrateSchema keeps version 4 runs as they were and an enrolled run never enters a step started before`() = runBlocking {
         val current = leasedStore(60_000, 10_000, 59_000) as JdbcExecutionStore
         var v = current.saveRun("old", RunStatus.Running, JsonPrimitive("state"), RunSnapshot.NO_VERSION)
