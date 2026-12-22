@@ -195,6 +195,24 @@ internal class ApprovalCalls(
     }
 
     /**
+     * The result the record of [step] gives [call], a call of a turn that needs a person, or null while the step has none.
+     * What a call already did is read, never decided again: the gate is not asked, and the record is compared with the
+     * binding [settled] at the pause, or its approval's without one, and the call's own tool and arguments.
+     */
+    suspend fun recorded(state: DurableRunState, call: ToolCall, step: StepKey, settled: ApprovalBinding?): LoopApproval.Done? {
+        state.mutex.withLock {
+            val stored = state.loadOrCreate()
+            val record = stored.stepRecord(step) ?: return null
+            val approved = settled ?: stored.approvals.lastOrNull { it.binding.step == step }?.binding
+            if (approved != null) {
+                val called = approved.withToolName(call.name).withArgumentsHash(canonicalArgumentsHash(call.arguments))
+                requireBinding(state.runId, stored, record, called)
+            }
+            return LoopApproval.Done(replay(state, record, call.id).also { state.recorder?.replayed(step, it.outcome) })
+        }
+    }
+
+    /**
      * A write of a turn that needs no person, recorded as [step] so a resumed turn never runs it twice: a recorded
      * result is read back for [call]'s id, a start without an end is StepRunning while its owner's lease is live and
      * StepOutcomeUnknown after it. [run] runs the call and calls its hook where the handler is called, which records

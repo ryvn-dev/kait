@@ -177,10 +177,11 @@ internal class TurnTools<C>(
     }
 
     /**
-     * One call of a turn to a tool that needs a person, through the approval runtime. While [settling] the step, it
-     * runs nothing: an approval that permits the call leaves it ready, and a binding that differs from the [settled]
-     * one refuses the step. Once the step's writes run, it never asks for an approval: a call without one that permits
-     * it now, its binding changed since it was settled included, gets a refusal as its result.
+     * One call of a turn to a tool that needs a person, through the approval runtime. A call whose step has a record is
+     * told by it, whatever the tool's own check or binding would say now. While [settling] the step, it runs nothing: an
+     * approval that permits the call leaves it ready, and a binding that differs from the [settled] one refuses the
+     * step. Once the step's writes run, it never asks for an approval: a call without one that permits it now, its
+     * binding changed since it was settled included, gets a refusal as its result.
      */
     private suspend fun approvalCall(
         turn: TurnSession,
@@ -197,6 +198,10 @@ internal class TurnTools<C>(
         val runId = turn.durable.runId
         val operationId = operationIdFor(runId, step, index)
         val declared = tool.approval ?: throw IllegalStateException("Only a tool that needs a person makes an approval call.")
+        val ungated = ApprovalCalls(approvalLease(runTimeout)) { _, _, _ ->
+            throw IllegalStateException("A recorded call is read back without the approval gate.")
+        }
+        ungated.recorded(turn.durable, call, StepKey(turnStepId(step, index), 0), settled)?.let { return it }
         // Refused by the tool's own check: the gate answers it, and no approval is asked for.
         val requested = bindingOf(runId, tool, call, context, step, index)
             ?: return LoopApproval.Done(pipeline.execute(ToolInvocation.loop(call, context, operationId, failures, visible, emit)))
