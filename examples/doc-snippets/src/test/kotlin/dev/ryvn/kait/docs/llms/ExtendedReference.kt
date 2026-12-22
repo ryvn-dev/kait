@@ -163,7 +163,7 @@ suspend fun scriptedWeather() {
     // region testing
     val agent = createAgent {
         model = FakeModel.ofSteps(
-            FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Taipei") }),
+            FakeStep.toolCall("get_weather", """{"city":"Taipei"}"""),
             FakeStep.reply("It is sunny in Taipei."),
         )
         tools { readTool<WeatherInput>("get_weather", "Get weather") { "Sunny" } }
