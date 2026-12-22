@@ -1,0 +1,6 @@
+public final class dev/ryvn/kait/mcp/McpToolsKt {
+	public static final fun kaitTools (Lio/modelcontextprotocol/kotlin/sdk/server/Server;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V
+	public static final fun mcpTools (Lio/modelcontextprotocol/kotlin/sdk/client/Client;Ljava/util/Set;Ljava/util/Set;Lkotlin/jvm/functions/Function4;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun mcpTools$default (Lio/modelcontextprotocol/kotlin/sdk/client/Client;Ljava/util/Set;Ljava/util/Set;Lkotlin/jvm/functions/Function4;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
