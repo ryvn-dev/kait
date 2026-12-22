@@ -39,7 +39,6 @@ class RetryVetoTest {
         "handshake over a certificate" to { SSLHandshakeException("handshake failed").apply { initCause(CertificateException("expired")) } },
         "certificate" to { CertificateException("untrusted root") },
         "interrupted I/O" to { InterruptedIOException("read interrupted") },
-        "thread interruption" to { InterruptedException("interrupted") },
     )
 
     private fun nested(error: Throwable): Throwable = IllegalStateException("wrapped", IOException("transport", error))
@@ -58,7 +57,7 @@ class RetryVetoTest {
     }
 
     @Test
-    fun `veto - a provider failure caused by a protocol, certificate or interruption failure makes one attempt and no wait`() = runTest {
+    fun `veto - a provider failure caused by a protocol, certificate or interrupted I O failure makes one attempt and no wait`() = runTest {
         for ((name, veto) in vetoes()) {
             for (cause in listOf(veto(), nested(veto()))) {
                 val (attempts, waited) = modelAttempts(ProviderException(null, "could not reach the provider", cause))
@@ -118,7 +117,7 @@ class RetryVetoTest {
     }
 
     @Test
-    fun `veto - a tool attempt that failed on a protocol, certificate or interruption failure is not retried`() = runTest {
+    fun `veto - a tool attempt that failed on a protocol, certificate or interrupted I O failure is not retried`() = runTest {
         for ((name, veto) in vetoes()) {
             val shapes = listOf<() -> Throwable>(veto, { nested(veto()) }, { ToolException("lookup", "lookup failed", veto()) })
             for (shape in shapes) {
@@ -130,24 +129,7 @@ class RetryVetoTest {
     }
 
     @Test
-    fun `a tool attempt that failed on a run limit, a run timeout, a client error or a JVM error is not retried`() = runTest {
-        val terminal = listOf<() -> Throwable>(
-            { LimitExceededException("Model call limit of 1 reached for this run.") },
-            { KaitTimeoutException(5.seconds) },
-            { ProviderException(401, "the key was refused") },
-            { ModelRefusalException("no") },
-            { NotImplementedError("not wired") },
-            { AssertionError("bad state") },
-        )
-        for (failure in terminal) {
-            val (attempts, waited) = toolAttempts(failure)
-            assertEquals(1, attempts, failure().toString())
-            assertEquals(0L, waited, failure().toString())
-        }
-    }
-
-    @Test
-    fun `a tool attempt that failed on a passing provider failure, a model call timeout or an I O failure is retried`() = runTest {
+    fun `a tool attempt that failed on a provider failure, a model call timeout or an I O failure is still retried`() = runTest {
         val passing = listOf<() -> Throwable>(
             { ProviderException(503, "overloaded") },
             { RateLimitException() },

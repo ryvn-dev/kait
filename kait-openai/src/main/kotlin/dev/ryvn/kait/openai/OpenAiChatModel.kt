@@ -431,7 +431,6 @@ public class OpenAiChatModel internal constructor(
             is SSLPeerUnverifiedException -> SSLPeerUnverifiedException(message)
             is SSLHandshakeException -> SSLHandshakeException(message)
             is CertificateException -> CertificateException(message)
-            is InterruptedException -> InterruptedException(message)
             else -> return IllegalStateException(message, cause)
         }
         if (cause != null) copy.initCause(cause)

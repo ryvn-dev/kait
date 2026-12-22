@@ -21,7 +21,7 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 97 |
 
-Sections B, C and D share `kait-core/src/test` (983 tests)
+Sections B, C and D share `kait-core/src/test` (982 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 98 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
@@ -29,7 +29,7 @@ adds 98 tests, of which the PostgreSQL ones only run when
 `gradle/run-records-contract` (22 tests: 11 on the store and 11 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 17 tests of
-its own. The whole tree outside `proofs/` holds 2028 `@Test`
+its own. The whole tree outside `proofs/` holds 2027 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -116,7 +116,8 @@ behaviour coverage, not scenario closure.
   a handler's own timeout all keep their own outcome
   (`ToolCallTimeoutTest`; on SQLite and PostgreSQL
   `JdbcToolCallTimeoutTest`); a tool's `Transient` policy does not
-  retry JVM errors, run limits or vetoed failures (`RetryVetoTest`);
+  retry a protocol, certificate or interrupted-I/O failure
+  (`RetryVetoTest`);
   a tool admission runs its handler once and a second execute fails
   with KAIT-E134, and a retry is admitted again and restricted again,
   so an allow check or a restriction that denies stops the retries,

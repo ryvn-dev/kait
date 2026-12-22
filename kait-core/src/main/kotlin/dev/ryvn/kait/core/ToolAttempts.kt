@@ -5,7 +5,6 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
-import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDeniedException
@@ -147,19 +146,11 @@ internal suspend fun executeWithRetry(
 }
 
 /**
- * Whether a failed attempt may run again: a [ToolException] other than an argument error, a [ToolTimeoutException], a
- * provider failure that can pass, a model call over its `modelCallTimeout`, or any other exception that is not a JVM
- * [Error], not [retryVetoed] and not a Kait failure of the run itself, such as a limit, a budget, a run timeout, a
- * conflict or a guardrail, which another attempt would meet again.
+ * Whether a failed attempt may run again: any failure the caller did not already end the call on, such as a
+ * [ToolTimeoutException], except an argument error and a [retryVetoed] one, which another attempt would meet again.
  */
-internal fun attemptRetryable(error: Throwable): Boolean = when {
-    error is Error || retryVetoed(error) -> false
-    error is ToolException -> error.cause !is IllegalArgumentException
-    error is ToolTimeoutException -> true
-    error is KaitTimeoutException -> error.perModelCall
-    error is KaitException -> transientProvider(error)
-    else -> true
-}
+internal fun attemptRetryable(error: Throwable): Boolean =
+    !(error is ToolException && error.cause is IllegalArgumentException) && !retryVetoed(error)
 
 /** The clock that times each tool attempt against `toolCallTimeout`; tests put a fake one in the coroutine context. */
 internal class ToolAttemptClock(val source: TimeSource) : AbstractCoroutineContextElement(Key) {
