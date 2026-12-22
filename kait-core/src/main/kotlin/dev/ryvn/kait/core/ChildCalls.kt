@@ -8,6 +8,9 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.LimitExceededException
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
@@ -26,17 +29,67 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /**
- * The runs above a child run, root first, in [store]: the child asks its model, enters a tool handler and saves its
- * state only while this worker still holds the lease of each of them, so a worker that lost the root cannot settle
- * the child even while it still holds the child's own lease.
+ * The runs above a child run: its parent [runId] in [store], and the runs [above] that one. The child asks its model,
+ * enters a tool handler and saves its state only while this worker still holds the lease of each of them, so a worker
+ * that lost the root cannot settle the child even while it still holds the child's own lease.
  */
-internal class ChildAncestry(private val store: RunLeases, val runIds: List<String>) : AbstractCoroutineContextElement(Key) {
-    /** Throws [ExecutionConflictException] (KAIT-E126, `StaleVersion`) unless every run above holds a live lease. */
+internal class ChildAncestry(
+    private val store: RunLeases,
+    private val runId: String,
+    private val above: ChildAncestry?,
+) : AbstractCoroutineContextElement(Key) {
+    /** Throws [ExecutionConflictException] (KAIT-E126, `StaleVersion`) unless every run above holds a live lease, root first. */
     suspend fun check() {
-        for (runId in runIds) store.checkRunLease(runId)
+        above?.check()
+        store.checkRunLease(runId)
     }
 
     companion object Key : CoroutineContext.Key<ChildAncestry>
+}
+
+/**
+ * What the child run of one call spends, counted against its parent's run [parent] and every run above it as the child
+ * spends it, so the provider attempts and [budgets] of each hold over the whole tree. [charged] is what the parent
+ * counted before; a count only adds what is new, so a child that is resumed or read back is never counted twice.
+ */
+internal class ChildTally(
+    private val parent: LoopRun,
+    private val maxProviderAttempts: Int,
+    private val budgets: List<BudgetMiddleware<*>>,
+    charged: ChildCharge,
+) {
+    /** What of the child the parent counted so far; the parent saves it with its own counts. */
+    @Volatile
+    var charged: ChildCharge = charged
+        private set
+
+    /** Counts what [seen], the child's counts so far, adds to [charged], against the parent and the runs above it. */
+    fun count(seen: ChildCharge) {
+        synchronized(this) {
+            val added = charged.upTo(seen)
+            charged = charged.atLeast(seen)
+            parent.providerAttempts.addAndGet(added.attempts)
+            parent.tokens.updateAndGet { it + TokenTotals(added.inputTokens, added.outputTokens) }
+        }
+        parent.above?.count(parent.spent)
+    }
+
+    /** Throws the limit a run above the child reached, root first, as that run would on its own next model call. */
+    fun check() {
+        parent.above?.check()
+        if (parent.providerAttempts.get() > maxProviderAttempts) {
+            throw LimitExceededException(
+                "Provider attempt limit of $maxProviderAttempts reached for the run that handed this one its work " +
+                    "(child runs and retries included). Raise maxProviderAttempts in createAgent { } of the agent that " +
+                    "delegates, or reduce retries.",
+            )
+        }
+        for (budget in budgets) budget.check(parent.tokens.get())
+    }
+
+    /** [response] to [sent] with the usage a budget above the child counts when the provider reported none. */
+    fun estimated(response: ModelResponse, sent: List<Message>): ModelResponse =
+        budgets.firstOrNull()?.estimated(response, sent) ?: parent.above?.estimated(response, sent) ?: response
 }
 
 /** How a delegation came out, carried beside the pipeline's result so no middleware can turn it into another. */
@@ -44,8 +97,8 @@ private sealed interface ChildEnd {
     /** The child run finished, completed or failed for good, with [receipt]. */
     class Returned(val receipt: ChildReceipt) : ChildEnd
 
-    /** The child run waits for a person on [approvals], having spent [charge] so far. */
-    class Paused(val approvals: List<PendingApproval>, val charge: ChildCharge) : ChildEnd
+    /** The child run waits for a person on [approvals]. */
+    class Paused(val approvals: List<PendingApproval>) : ChildEnd
 
     /** The child run stopped with [error] and keeps its state for a resume; so does its parent. */
     class Kept(val error: Throwable) : ChildEnd
@@ -55,13 +108,16 @@ private sealed interface ChildEnd {
  * The child agent calls of a turn: a model step that calls one of [children] runs that call alone, as a child run in
  * [store] under its own run lease, below the run lease of every run above it. The child's id comes from the call's
  * place, so a resumed parent finds the same child: a child that finished is only read back, one that stopped is
- * resumed, and a write it recorded never runs again. [pipeline] gates the call as any tool call of the parent.
+ * resumed, and a write it recorded never runs again. [pipeline] gates the call as any tool call of the parent, and what
+ * the child spends counts against the parent's [maxProviderAttempts] and [budgets].
  */
 internal class ChildCalls<C>(
     private val children: Map<String, LoopAgent<C>>,
     private val store: RunLeases,
     private val pipeline: ToolPipeline<C>,
     private val failures: ToolFailureMode,
+    private val maxProviderAttempts: Int,
+    private val budgets: List<BudgetMiddleware<*>>,
 ) {
     /** True when [name] is the tool of a child agent. */
     fun delegates(name: String): Boolean = name in children
@@ -100,6 +156,8 @@ internal class ChildCalls<C>(
         val ended = AtomicReference<ChildEnd?>(null)
         val ids = link?.ids ?: CallIds()
         var current = link
+        val run = currentCoroutineContext()[KaitRun] as? LoopRun ?: throw IllegalStateException("A child agent call runs in a turn's run.")
+        val tally = ChildTally(run, maxProviderAttempts, budgets, link?.charged ?: ChildCharge.NONE)
         // A paused call has not finished: its ToolFinished is sent when the resumed child returns.
         val shown: (suspend (AgentEvent) -> Unit)? = emit?.let { send ->
             { event ->
@@ -110,7 +168,7 @@ internal class ChildCalls<C>(
             call, context, operationIdFor(parentId, step, 0), failures, visible, shown,
             ToolDispatch.Child(ids, resumed = link != null) { _ ->
                 val end = try {
-                    delegate(turn, call, context, step, link, ids, { current = it }, checkpoint)
+                    delegate(turn, call, context, step, current, ids, tally, { current = it }, checkpoint)
                 } catch (e: Throwable) {
                     // Set first, so whatever a middleware makes of the failure, the turn keeps the child it left open.
                     turn.childOpen = true
@@ -160,14 +218,14 @@ internal class ChildCalls<C>(
                     val alias = aliasOf[approval.approvalId] ?: UUID.randomUUID().toString().also { aliases[it] = approval.approvalId }
                     approval.withApprovalId(alias)
                 }
-                val waiting = charge(linked.withAliases(aliases), end.charge)
+                val waiting = linked.withAliases(aliases).withCharged(tally.charged)
                 turn.save(checkpoint(emptyMap(), emptyMap()).withLink(waiting), RunStatus.Waiting)
                 turn.paused = approvals
                 null
             }
             is ChildEnd.Returned -> {
                 val linked = current ?: throw IllegalStateException("A returned child call has its link.")
-                val settled = charge(linked, end.receipt.charge).withReturned()
+                val settled = linked.withCharged(tally.charged).withReturned()
                 turn.save(checkpoint(mapOf(0 to result), emptyMap()).withLink(settled), RunStatus.Running)
                 recordEnd(turn, step, settled, result.outcome)
                 listOf(result)
@@ -184,22 +242,10 @@ internal class ChildCalls<C>(
     }
 
     /**
-     * Counts what [seen] of the child adds to what [linked] already counted against this run, and returns the link
-     * with the higher counts, which the caller saves with the run.
-     */
-    private suspend fun charge(linked: ParentLink, seen: ChildCharge): ParentLink {
-        val added = linked.charged.upTo(seen)
-        val run = currentCoroutineContext()[KaitRun] as? LoopRun
-        run?.providerAttempts?.addAndGet(added.attempts)
-        run?.tokens?.updateAndGet { TokenTotals(it.input + added.inputTokens, it.output + added.outputTokens) }
-        return linked.withCharged(linked.charged.atLeast(seen))
-    }
-
-    /**
      * Runs or reads back the child of [call], call 0 of model step [step] of [turn]: links the turn to the child before
      * creating it, creates it once, resumes it when it stopped, and reads a finished one's receipt without running it.
-     * The run's record shows the call under [ids]. [onLink] gets each link saved, which the caller saves again with the
-     * step's end.
+     * The run's record shows the call under [ids], and [tally] counts what the child spends. [onLink] gets each link
+     * saved, which the caller saves again with the step's end.
      */
     private suspend fun delegate(
         turn: TurnSession,
@@ -208,6 +254,7 @@ internal class ChildCalls<C>(
         step: Int,
         link: ParentLink?,
         ids: CallIds,
+        tally: ChildTally,
         onLink: (ParentLink) -> Unit,
         checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint.Tools,
     ): ChildEnd {
@@ -226,7 +273,7 @@ internal class ChildCalls<C>(
                     "child agent's tools or the owner changed",
             )
         }
-        val ancestry = ChildAncestry(store, (currentCoroutineContext()[ChildAncestry]?.runIds ?: emptyList()) + parentId)
+        val ancestry = ChildAncestry(store, parentId, currentCoroutineContext()[ChildAncestry])
         ancestry.check()
         var current = link ?: ParentLink(0, call.name, binding, childId, ids)
         suspend fun save(next: ParentLink) {
@@ -239,10 +286,16 @@ internal class ChildCalls<C>(
             if (!current.created) save(current.withCreated(recordIdOf(childId)))
             record(turn, "child.linked", step, current)
         }
+        /** The end of a child that finished as [finished] holds it, with everything it spent counted. */
+        fun returned(finished: StoredRun): ChildEnd {
+            val receipt = receiptOf(parentId, childId, finished, expected)
+            tally.count(receipt.charge)
+            return ChildEnd.Returned(receipt)
+        }
         if (link == null) save(current) else onLink(current)
         if (current.created) linked()
         // A finished child is only read: the lease of a finished run is refused, and its receipt is what it returned.
-        store.loadRun(childId)?.takeIf { it.run.status == RunStatus.Finished }?.let { return ChildEnd.Returned(receiptOf(parentId, childId, it, expected)) }
+        store.loadRun(childId)?.takeIf { it.run.status == RunStatus.Finished }?.let { return returned(it) }
         return withContext(ancestry) {
             store.withRunLease(childId) {
                 val stored = store.loadRun(childId)
@@ -252,27 +305,27 @@ internal class ChildCalls<C>(
                         if (current.created) throw ExecutionConflictException(childId, ExecutionConflictReason.RunNotFound)
                         child.openChild(store, childId, message, turn.owner, TurnLineage(leased = true, expected)).also { linked() }
                     }
-                    stored.run.status == RunStatus.Finished -> return@withRunLease ChildEnd.Returned(receiptOf(parentId, childId, stored, expected))
+                    stored.run.status == RunStatus.Finished -> return@withRunLease returned(stored)
                     else -> child.reopenChild(store, parentId, childId, stored, expected, turn.owner, context).also {
                         if (!current.created) linked()
                     }
                 }
+                session.above = tally
                 val ran = try {
                     child.runChild(session, message, context)
                 } catch (e: Throwable) {
                     if (isFatal(e) || keepsTurn(e)) throw e
                     // A failure for good finished the child with its receipt, which the parent reads below.
                     val finished = store.loadRun(childId)?.takeIf { it.run.status == RunStatus.Finished } ?: throw e
-                    return@withRunLease ChildEnd.Returned(receiptOf(parentId, childId, finished, expected))
+                    return@withRunLease returned(finished)
                 }
                 session.paused?.let { approvals ->
-                    return@withRunLease ChildEnd.Paused(
-                        approvals, ChildCharge(ran.providerAttempts, ran.usage.inputTokens.toLong(), ran.usage.outputTokens.toLong()),
-                    )
+                    tally.count(ChildCharge(ran.providerAttempts, ran.usage.inputTokens.toLong(), ran.usage.outputTokens.toLong()))
+                    return@withRunLease ChildEnd.Paused(approvals)
                 }
                 val finished = store.loadRun(childId)?.takeIf { it.run.status == RunStatus.Finished }
                     ?: throw IllegalStateException("Child run of agent '${call.name}' returned without finishing.")
-                ChildEnd.Returned(receiptOf(parentId, childId, finished, expected))
+                returned(finished)
             }
         }
     }

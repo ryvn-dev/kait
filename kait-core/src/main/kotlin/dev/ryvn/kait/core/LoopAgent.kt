@@ -59,7 +59,12 @@ internal class LoopAgent<C>(
     private val toolPipeline = ToolPipeline(spec, middleware) { admission, approval, now -> admitApproved(admission, approval, now) }
     private val toolBatch = ToolBatch(toolPipeline, toolsByName, maxParallelTools, toolFailures)
     private val childCalls: ChildCalls<C>? =
-        (executionStore as? RunLeases)?.takeIf { children.isNotEmpty() }?.let { ChildCalls(children, it, toolPipeline, toolFailures) }
+        (executionStore as? RunLeases)?.takeIf { children.isNotEmpty() }?.let { store ->
+            ChildCalls(
+                children, store, toolPipeline, toolFailures, spec.maxProviderAttempts,
+                middleware.filterIsInstance<BudgetMiddleware<*>>(),
+            )
+        }
     private val turnTools = TurnTools(toolPipeline, toolsByName, toolFailures, timeout, ::pendingApproval, childCalls)
     private val modelCaller = ModelCaller(spec, middleware)
     private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller)

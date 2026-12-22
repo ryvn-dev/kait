@@ -463,6 +463,10 @@ internal class TurnSession(
     @Volatile
     var childOpen: Boolean = false
 
+    /** Counts what this child run spends against the runs above it; null for a root run. */
+    @Volatile
+    var above: ChildTally? = null
+
     /**
      * Saves [checkpoint] as the run's state with [status], at the version this call holds; in a child run, only while
      * every run above it is still held.

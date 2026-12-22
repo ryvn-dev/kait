@@ -43,7 +43,13 @@ internal class LoopRun(
     val tokens: AtomicReference<TokenTotals> = AtomicReference(TokenTotals()),
     /** The record of the stored run this run writes, when its store keeps records; null for any other run. */
     val recorder: RunRecorder? = null,
+    /** Counts what a child run spends against the runs above it; null for any other run. */
+    val above: ChildTally? = null,
 ) : KaitRun(runId) {
+    /** What this run spent so far, its own child runs included. */
+    val spent: ChildCharge
+        get() = tokens.get().let { ChildCharge(providerAttempts.get(), it.input, it.output) }
+
     @ExperimentalKaitApi
     override suspend fun callModel(request: ModelRequest): ModelResponse =
         (modelCalls ?: throw RunModelCalls.outsideRun(runId)).call(request, runId)

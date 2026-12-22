@@ -106,6 +106,11 @@ internal class ModelCaller<C>(
                         "in createAgent { } or reduce retries.",
                 )
             }
+            // A child run spends its parents' limits with its own: they are counted and checked before the child asks.
+            run?.above?.let { above ->
+                above.count(run.spent)
+                above.check()
+            }
             beforeSend?.invoke()
             val bound = modelCallTimeout
             val send: suspend () -> ModelResponse = {
@@ -118,12 +123,13 @@ internal class ModelCaller<C>(
                         ?: throw KaitTimeoutException(bound, perModelCall = true)
                 }
             }
-            val response = trace?.attempt(send) ?: send()
+            val answered = trace?.attempt(send) ?: send()
+            val response = run?.above?.estimated(answered, req.messages) ?: answered
             response.usage?.let { reported ->
                 lastProviderUsage.set(reported)
                 providerUsage.updateAndGet { current -> (current ?: Usage()) + reported }
             }
-            RunBudget.charge(budgetedUsage(response.usage, req.messages, response.message, TokenEstimator.Approximate))
+            RunBudget.charge(budgetedUsage(answered.usage, req.messages, answered.message, TokenEstimator.Approximate))
             lastProvider.set(response)
             response
         }

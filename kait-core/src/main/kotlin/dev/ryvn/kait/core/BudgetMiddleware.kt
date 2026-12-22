@@ -58,8 +58,12 @@ internal class BudgetMiddleware<C>(
         context: C,
         handler: suspend (ModelRequest) -> ModelResponse,
     ): ModelResponse {
-        val response = handler(request)
-        val counted = budgetedUsage(response.usage, request.messages, response.message, estimator)
+        return estimated(handler(request), request.messages)
+    }
+
+    /** [response] to [sent] with the usage this budget counts for it: estimated where the provider reported none. */
+    fun estimated(response: ModelResponse, sent: List<Message>): ModelResponse {
+        val counted = budgetedUsage(response.usage, sent, response.message, estimator)
         return if (counted == response.usage) response else response.withUsage(counted)
     }
 
@@ -75,7 +79,11 @@ internal class BudgetMiddleware<C>(
      */
     private suspend fun checkBudget(usage: Usage) {
         val run = currentCoroutineContext()[KaitRun] as? LoopRun
-        val counted = (run?.tokens?.get() ?: TokenTotals()).atLeast(usage)
+        check((run?.tokens?.get() ?: TokenTotals()).atLeast(usage))
+    }
+
+    /** Throws [BudgetExceededException] when [counted], a run's tokens so far, reached a limit. */
+    fun check(counted: TokenTotals) {
         val cost = pricing?.let { counted.cost(it) }
         val tokensReached = maxTokens != null && counted.total >= maxTokens
         val costReached = maxCost != null && cost != null && cost >= maxCost

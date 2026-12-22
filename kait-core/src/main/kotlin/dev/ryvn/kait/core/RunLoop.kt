@@ -155,7 +155,10 @@ internal class RunLoop<C>(
                 runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, turn)
             }
         }
-        val run = LoopRun(runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls, recorder = turn?.durable?.recorder)
+        val run = LoopRun(
+            runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls,
+            recorder = turn?.durable?.recorder, above = turn?.above,
+        )
         val scoped: suspend () -> AgentResult = {
             try {
                 withContext(run) { body() }
