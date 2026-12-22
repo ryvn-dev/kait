@@ -18,6 +18,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @Serializable
@@ -73,9 +74,9 @@ class DurableStepTest {
     @Test fun `failed step rethrows the recorded failure without running again`() = runTest {
         val store = InMemoryExecutionStore()
         var runs = 0
-        assertFailsWith<IllegalStateException> {
+        assertFailsWith<ToolException> {
             agent().runScope(store, "run-3") {
-                durableStep<StepResult>("pay", 1, boundTo = "pay") { runs++; error("declined") }
+                durableStep<StepResult>("pay", 1, boundTo = "pay") { runs++; throw ToolException("pay", "declined") }
             }
         }
         val failure = assertFailsWith<DurableStepFailedException> {
@@ -86,7 +87,7 @@ class DurableStepTest {
         assertEquals("KAIT-E127", failure.code)
         assertEquals("run-3", failure.runId)
         assertEquals(StepKey("pay", 1), failure.step)
-        assertEquals("java.lang.IllegalStateException (its message is not recorded).", failure.recordedMessage)
+        assertEquals("KAIT-E104: declined", failure.recordedMessage)
         assertEquals(1, runs)
     }
 
@@ -101,11 +102,12 @@ class DurableStepTest {
                 agent().runScope(store, "run-text") { durableStep<StepResult>(step, 1, boundTo = step) { throw thrown } }
             }
         }
-        val recorded = store.loadRun("run-text")!!.steps.associate { it.step.id to (it as StepRecord.Failed).error.toString() }
-        assertEquals("""{"v":1,"type":"java.lang.IllegalArgumentException"}""", recorded["private"])
+        val stored = store.loadRun("run-text")!!
+        assertTrue(stored.stepRecord(StepKey("private", 1)) is StepRecord.Started)
+        assertFalse("Ada Lovelace" in stored.steps.toString() + store.runRecord("run-text"), "a record quotes the failure")
         assertEquals(
             """{"v":1,"type":"dev.ryvn.kait.ToolException","code":"KAIT-E104","message":"KAIT-E104: The card was declined."}""",
-            recorded["authored"],
+            (stored.stepRecord(StepKey("authored", 1)) as StepRecord.Failed).error.toString(),
         )
         val replayed = assertFailsWith<DurableStepFailedException> {
             agent().runScope(store, "run-text") { durableStep<StepResult>("authored", 1, boundTo = "authored") { StepResult("paid") } }

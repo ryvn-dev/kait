@@ -433,6 +433,16 @@ behaviour.
   model can call: "Unknown tool 'x'. Tools you can call: a, b.", from
   that model request, in its order, at most 50 names and then how many
   more. A tool hidden from the model is not named.
+- `durableStep` records a block's failure only when it says nothing took
+  effect, the rule a write tool follows: `ToolException`,
+  `ToolDeniedException` or `KaitConfigurationException`. Any other
+  exception, such as an `IOException`, a timeout the block set itself or
+  a failed model call, used to record the step `Failed` for good. It now
+  leaves the step started and throws `UnknownToolOutcomeException`
+  (KAIT-E123) with that exception as its cause, and the run record says
+  `reconcile`. After a write inside the block completed, every exception
+  leaves the step started. Throw `ToolException` from the block where you
+  know nothing happened.
 - Tool retries back off exponentially (stable API behaviour): before
   retry n, `ToolRetryPolicy.Transient` waits a time drawn evenly from
   the upper half of a window that starts at `initialBackoff` and

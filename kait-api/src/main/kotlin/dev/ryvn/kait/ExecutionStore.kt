@@ -77,9 +77,9 @@ public interface ExecutionStore {
 
     /**
      * Records that [step] failed and returns the new version; an identical error already recorded returns the version
-     * that recorded it. `durableStep` calls it when its block threw, without knowing whether the block's effect
-     * happened; an application reconciling a started step calls it when the other system reports no effect. Either
-     * way the record says only that the step failed, never that its effect did not happen: a live owner can still
+     * that recorded it. `durableStep` calls it when its block threw an exception that says nothing took effect, such
+     * as [ToolException]; an application reconciling a started step calls it when the other system reports no effect.
+     * Either way the record holds what the caller said, which Kait cannot check: a live owner can still
      * cause the effect after a reconciler recorded the failure (its own record then fails with KAIT-E126), so
      * reconcile only a step whose owner is gone (see [listResumableRuns]) and ask by the idempotency key before running
      * the work again.
@@ -403,11 +403,11 @@ public sealed class StepRecord {
     }
 
     /**
-     * Recorded failure; final for this step key. It means the step threw or someone recorded a failure; Kait never
-     * claims the effect did not happen. Written by `durableStep` when its block threw, so the effect may or may not
-     * have happened; by `callAfterApproval` when the approver denied the call, which never ran; or by the application
-     * with [ExecutionStore.failStep], which a live owner of the step may have outrun. Ask the other system by the
-     * idempotency key before running the work again.
+     * Recorded failure; final for this step key. Written by `durableStep` when its block threw an exception that says
+     * nothing took effect, such as [ToolException]; by `callAfterApproval` when the approver denied the call, which
+     * never ran, or its tool said nothing took effect; or by the application with [ExecutionStore.failStep], which a
+     * live owner of the step may have outrun. Kait takes that word and cannot check it: ask the other system by the
+     * idempotency key before running the work again. A block that failed any other way leaves the step [Started].
      */
     public class Failed(
         /** The step that failed. */
@@ -780,8 +780,8 @@ private fun conflictMessage(
                 "from loadRun, or use a new step id or version for new work."
         ExecutionConflictReason.StepFailed ->
             "$stepName already failed with a recorded error, which is final; this change was not applied. The step " +
-                "threw or someone recorded a failure, and Kait does not know whether its effect happened: check the " +
-                "other system by your idempotency key before running the work again."
+                "said nothing took effect or someone recorded a failure, and Kait does not know whether its effect " +
+                "happened: check the other system by your idempotency key before running the work again."
         ExecutionConflictReason.ApprovalExists ->
             "Run '$runId' already has approval '$approvalId'; this request was not applied. Use a new approval id."
         ExecutionConflictReason.ApprovalDecided ->

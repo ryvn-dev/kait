@@ -9,6 +9,7 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
@@ -169,7 +170,7 @@ class DurableApprovalTest {
         )
         val flow = flow(db, greedy, payouts)
 
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<ToolException> {
             flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
         }
         assertEquals(null, flow.approval("run-1"))

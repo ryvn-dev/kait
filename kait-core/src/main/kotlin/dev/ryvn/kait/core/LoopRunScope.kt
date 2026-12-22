@@ -27,6 +27,8 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolDeniedException
+import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolPort
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolSpec
@@ -42,6 +44,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -153,14 +156,18 @@ internal class LoopRunScope<C>(
         val element = DurableStepElement(state, key, currentCoroutineContext()[DurableStepElement])
         val result = try {
             withContext(element) { block() }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
-            if (e is KaitException && e.outcome == RunOutcome.UnknownOutcome) throw e
-            if (isFatal(e)) throw e
+            if (isFatal(e) || (e is CancellationException && !currentCoroutineContext().isActive)) throw e
+            if (e is KaitException && e.outcome == RunOutcome.UnknownOutcome) {
+                element.noteLeftStarted()
+                throw e
+            }
             state.recorder?.stepThrew(key, e)
-            element.unknownWrite?.let { (toolName, intentId) ->
-                throw unknownWriteInStep(state.runId, key, toolName, intentId).also { it.addSuppressed(e) }
+            element.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it).apply { addSuppressed(e) } }
+            val failure = definiteFailure(e)
+            if (failure == null || element.landedWrite != null) {
+                element.noteLeftStarted()
+                throw unknownStepOutcome(state.runId, key, e, element.landedWrite)
             }
             val lost = try {
                 state.leaseFailure()
@@ -174,21 +181,18 @@ internal class LoopRunScope<C>(
             }
             try {
                 state.mutex.withLock {
-                    state.version = state.store.failStep(
-                        state.runId, key,
-                        failurePayload(e),
-                        state.version,
-                    )
+                    state.version = state.store.failStep(state.runId, key, failurePayload(failure), state.version)
                 }
             } catch (storeFailure: Throwable) {
                 e.addSuppressed(storeFailure)
             }
             throw e
         }
-        element.unknownWrite?.let { (toolName, intentId) -> throw unknownWriteInStep(state.runId, key, toolName, intentId) }
+        element.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it) }
         val encoded = try {
             Json.encodeToJsonElement(serializer, result)
         } catch (e: Exception) {
+            element.noteLeftStarted()
             throw unencodableResult(state.runId, key, serializer, e)
         }
         state.mutex.withLock {
@@ -246,14 +250,38 @@ internal fun boundToHash(boundTo: JsonElement): String = canonicalArgumentsHash(
 internal fun durableStepIntent(id: String, version: Int, bound: String): JsonObject =
     buildJsonObject { put("step", id); put("version", version); put("boundTo", bound) }
 
-private fun unknownWriteInStep(runId: String, step: StepKey, toolName: String, intentId: String): UnknownToolOutcomeException =
+/**
+ * [e], thrown by a durable step's block, when it says that nothing took effect, by the rule a write tool's handler
+ * follows: a [ToolException], a denial or a configuration error. Null for any other failure, which leaves that open.
+ */
+private fun definiteFailure(e: Throwable): KaitException? =
+    if (e is ToolException || e is ToolDeniedException || e is KaitConfigurationException) e else null
+
+/** KAIT-E123 for a step whose block threw [cause], which leaves its effect open, or threw it after [landedWrite] completed. */
+private fun unknownStepOutcome(runId: String, step: StepKey, cause: Throwable, landedWrite: String?): UnknownToolOutcomeException =
     UnknownToolOutcomeException(
-        toolName, intentId,
-        "Tool '$toolName' outcome is unknown for intent '$intentId', a write in durable step '${step.id}' version " +
-            "${step.version} of run '$runId'. The block returned, but the step was not recorded completed: it stays " +
-            "started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by intent " +
-            "'$intentId', then record what it says with completeStep ({\"v\":1,\"result\":<value>}) or failStep. " +
-            "Do not retry under a new identity.",
+        step.id, stepIntentId(runId, step),
+        "Durable step '${step.id}' version ${step.version} of run '$runId' failed with " +
+            "${cause::class.qualifiedName ?: "a Throwable"} " +
+            (landedWrite?.let { "after its write tool '$it' completed" } ?: "which does not say whether its effect happened") +
+            ", so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is " +
+            "reconciled. Ask the other system by your idempotency key, then record what it says with completeStep " +
+            "({\"v\":1,\"result\":<value>}) or failStep. Do not repeat the work under a new step id or version. A block " +
+            "that knows nothing took effect throws ToolException, which records the step as failed.",
+        cause,
+    )
+
+/** The identity a step whose outcome is unknown is reported under, as an approved call of that step would be. */
+private fun stepIntentId(runId: String, step: StepKey): String = OperationId.ApprovalCall(runId, step).encoded
+
+private fun unknownWriteInStep(runId: String, step: StepKey, unknown: UnknownEffect): UnknownToolOutcomeException =
+    UnknownToolOutcomeException(
+        unknown.name, unknown.intentId,
+        "${unknown.what} '${unknown.name}' outcome is unknown for intent '${unknown.intentId}', in durable step " +
+            "'${step.id}' version ${step.version} of run '$runId'. The block ended, but the step was not recorded: it " +
+            "stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by " +
+            "intent '${unknown.intentId}', then record what it says with completeStep ({\"v\":1,\"result\":<value>}) " +
+            "or failStep. Do not retry under a new identity.",
     )
 
 @OptIn(ExperimentalKaitApi::class)
@@ -312,17 +340,12 @@ private fun unencodableResult(
     cause,
 )
 
-/**
- * What a durable step records of its block's failure [e]: its type, and for a [KaitException] its code and message. The
- * message of any other failure may quote what the block worked on, so it stays with the exception the caller gets.
- */
-private fun failurePayload(e: Throwable): JsonObject = buildJsonObject {
+/** What a durable step records of its block's [definiteFailure] [e]. */
+private fun failurePayload(e: KaitException): JsonObject = buildJsonObject {
     put("v", 1)
     put("type", e::class.qualifiedName ?: "Throwable")
-    if (e is KaitException) {
-        put("code", e.code)
-        put("message", e.message)
-    }
+    put("code", e.code)
+    put("message", e.message)
 }
 
 /** The recorded message, or for a failure recorded without one its type, or else the whole record. */
@@ -346,18 +369,38 @@ internal class DurableStepElement(
     private val enclosing: DurableStepElement?,
 ) : AbstractCoroutineContextElement(Key) {
 
-    private val firstUnknownWrite = java.util.concurrent.atomic.AtomicReference<Pair<String, String>?>(null)
+    private val firstUnknown = AtomicReference<UnknownEffect?>(null)
 
-    /** Tool name and idempotency key of the first write in this step, nested runs and steps included, that ended Unknown. */
-    val unknownWrite: Pair<String, String>? get() = firstUnknownWrite.get()
+    private val firstLanded = AtomicReference<String?>(null)
 
-    fun noteUnknownWrite(toolName: String, key: String) {
-        firstUnknownWrite.compareAndSet(null, toolName to key)
-        enclosing?.noteUnknownWrite(toolName, key)
+    /** The first write or durable step in this step, nested runs included, whose outcome is unknown. */
+    val unknownWrite: UnknownEffect? get() = firstUnknown.get()
+
+    /** The tool name of the first write in this step, nested runs and steps included, that completed. */
+    val landedWrite: String? get() = firstLanded.get()
+
+    fun noteUnknownWrite(toolName: String, key: String): Unit = noteUnknown(UnknownEffect("Tool", toolName, key))
+
+    fun noteLandedWrite(toolName: String) {
+        firstLanded.compareAndSet(null, toolName)
+        enclosing?.noteLandedWrite(toolName)
+    }
+
+    /** Notes on the enclosing step that this one stays started, so a block that catches its failure cannot complete. */
+    fun noteLeftStarted() {
+        enclosing?.noteUnknown(UnknownEffect("Durable step", step.id, stepIntentId(state.runId, step)))
+    }
+
+    private fun noteUnknown(unknown: UnknownEffect) {
+        firstUnknown.compareAndSet(null, unknown)
+        enclosing?.noteUnknown(unknown)
     }
 
     companion object Key : CoroutineContext.Key<DurableStepElement>
 }
+
+/** A write tool's call or a nested durable step ([what]) with an unknown outcome: its [name] and the [intentId] to ask by. */
+internal class UnknownEffect(val what: String, val name: String, val intentId: String)
 
 /**
  * The run scope's model port: [call] sends one request; given a chunk sink it streams, sending text as it arrives

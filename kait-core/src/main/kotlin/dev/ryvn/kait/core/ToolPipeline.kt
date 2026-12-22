@@ -408,12 +408,20 @@ internal class ToolPipeline<C>(
                 call.id, call.name, result.text, result.isError, result.outcome,
             ),
         )
-        if (frame.tool.writes && result.outcome == ToolCallOutcome.Unknown) {
-            currentCoroutineContext()[DurableStepElement]?.noteUnknownWrite(
-                call.name, frame.approved?.request?.idempotencyKey ?: request.idempotencyKey,
-            )
-        }
+        noteWrite(frame, request, unknown = result.outcome == ToolCallOutcome.Unknown)
         return result
+    }
+
+    /** Tells the durable step this call ran in, if any, of a write that ended [unknown] or completed. */
+    private suspend fun noteWrite(frame: CallFrame<C>, request: ToolCallRequest, unknown: Boolean) {
+        val step = currentCoroutineContext()[DurableStepElement]
+        if (step == null || !frame.tool.writes) return
+        val toolName = frame.input.call.name
+        if (unknown) {
+            step.noteUnknownWrite(toolName, frame.approved?.request?.idempotencyKey ?: request.idempotencyKey)
+        } else if (frame.executed.get() == ToolCallOutcome.Completed) {
+            step.noteLandedWrite(toolName)
+        }
     }
 
     /**
@@ -445,11 +453,7 @@ internal class ToolPipeline<C>(
             sendFinished(emit, AgentEvent.ToolFinished(call.id, call.name, text, isError = true, outcome = outcome), e)
         }
         val started = frame.approved
-        if (tool.writes && outcome == ToolCallOutcome.Unknown && handlerCalled) {
-            currentCoroutineContext()[DurableStepElement]?.noteUnknownWrite(
-                call.name, started?.request?.idempotencyKey ?: request.idempotencyKey,
-            )
-        }
+        noteWrite(frame, request, unknown = outcome == ToolCallOutcome.Unknown && handlerCalled)
         if (input.recordsInterruptedWrite && e is CancellationException && tool.writes && started != null) {
             val unknown = UnknownToolOutcomeException(call.name, started.request.idempotencyKey, cause = e)
             currentCoroutineContext()[InterruptedWriteRecorder]?.record(

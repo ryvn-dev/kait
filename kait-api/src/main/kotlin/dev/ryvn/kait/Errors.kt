@@ -343,9 +343,13 @@ public class ModelRefusalException(
     code = "KAIT-E117",
 )
 
-/** A write tool may have taken effect, but no confirmed result arrived (KAIT-E123). */
+/**
+ * A write tool, or the block of a `durableStep`, may have taken effect, but no confirmed result arrived (KAIT-E123).
+ * For a durable step [toolName] is the step's id, [intentId] is `<run id>:<step id>@<version>`, the [cause] is what the
+ * block threw, and the step stays started until it is reconciled.
+ */
 public class UnknownToolOutcomeException(
-    /** Name of the tool involved in this failure. */
+    /** Name of the tool involved in this failure, or the id of the durable step. */
     public val toolName: String,
     /** Stable intent/idempotency identity for reconciliation; never invent a new one to retry. */
     public val intentId: String,
@@ -357,9 +361,9 @@ public class UnknownToolOutcomeException(
 ) : KaitException(message, cause, RunOutcome.UnknownOutcome, "KAIT-E123")
 
 /**
- * A durable step has a recorded failure in the execution store (KAIT-E127), so it is not run again. The block threw,
- * or someone recorded a failure with `ExecutionStore.failStep`; either way Kait does not know whether its effect
- * happened: check the other system by your idempotency key before running the work again.
+ * A durable step has a recorded failure in the execution store (KAIT-E127), so it is not run again. The block said
+ * nothing took effect, or someone recorded a failure with `ExecutionStore.failStep`; Kait cannot check either, so ask
+ * the other system by your idempotency key before running the work again.
  */
 @ExperimentalKaitApi
 public class DurableStepFailedException(
@@ -371,9 +375,9 @@ public class DurableStepFailedException(
     public val recordedMessage: String,
 ) : KaitException(
     "Durable step '${step.id}' version ${step.version} of run '$runId' already failed: $recordedMessage " +
-        "It is not run again. The block threw or someone recorded a failure, and Kait does not know " +
-        "whether its effect happened: check the other system, then reconcile, asking it by your idempotency key " +
-        "before you run the work again.",
+        "It is not run again. The block said nothing took effect or someone recorded a failure, and Kait " +
+        "does not know whether its effect happened: check the other system, then reconcile, asking it by your " +
+        "idempotency key before you run the work again.",
     outcome = RunOutcome.ToolFailure,
     code = "KAIT-E127",
 )

@@ -326,11 +326,11 @@ every other artifact has its own subpackage
   | KAIT-E120 | wrapToolCall called its handler more than once (`KaitConfigurationException`) |
   | KAIT-E121 | Answer rejected by afterModel, maxReasks exhausted (`AnswerRejectedException`) |
   | KAIT-E122 | reask misuse: blank feedback, stale turn, stream without streamOnlyAcceptedText, or appended user message (`KaitConfigurationException`) |
-  | KAIT-E123 | Write outcome unknown; reconcile intent identity before retry (`UnknownToolOutcomeException`) |
+  | KAIT-E123 | Write outcome unknown, or a durable step's block failed without saying whether its effect happened; reconcile intent identity before retry (`UnknownToolOutcomeException`) |
   | KAIT-E124 | Conversation version conflict; stale save rejected, turn not re-run (`ConversationVersionConflictException`) |
   | KAIT-E125 | `KaitRun.callModel`, or a run scope's model or tool port, called after its run ended or from outside the run's coroutines, or a call limit middleware called outside a run; nothing called (`KaitConfigurationException`) |
   | KAIT-E126 | Execution store change refused, an approval expired before it was decided or used, the application's approver rule refused a decider (the approval stays pending), a recorded approval step was asked for under another binding (no result returned), an approval step is still leased to another process (`StepRunning`), another worker holds a live run lease (`StepRunning` without a step), a leased run was changed from outside a live lease of it (`StaleVersion` without an expected version), or `resume` named a run the store does not have or one started for another owner (`RunNotFound`, the same for both); nothing written, reload the run before deciding again; a durable step's owner gets it when a reconciler recorded the step first, though the owner's effect happened (`ExecutionConflictException`) |
-  | KAIT-E127 | Durable step recorded as failed: its block threw or someone recorded a failure, and whether its effect happened is unknown; not run again, so reconcile with the other system before running the work under a new step id or version (`DurableStepFailedException`, experimental) |
+  | KAIT-E127 | Durable step recorded as failed: its block said nothing took effect or someone recorded a failure, and Kait cannot check either; not run again, so ask the other system before running the work under a new step id or version (`DurableStepFailedException`, experimental) |
   | KAIT-E128 | Observer needs run events no longer kept; nothing skipped, the first missing sequence is named (`RunEventGapException`, experimental, outcome `BudgetExceeded`) |
   | KAIT-E129 | Run id already started with a different request; this request not run (`RunStartConflictException`, experimental, outcome `ConfigurationError`) |
   | KAIT-E130 | Run cancelled before it finished; started tools may have taken effect (`RunCancelledException`, experimental, outcome `UnknownOutcome`) |
@@ -381,7 +381,11 @@ every other artifact has its own subpackage
   `durableStep` such a write keeps the step Started even when the
   block returns, whether it went through the scope's tool port or a
   nested run, scope or step in the block's coroutines, and the step
-  throws `KAIT-E123` with that write's key. A transient
+  throws `KAIT-E123` with that write's key. A `durableStep` block that
+  throws is classified the same way: `ToolException`, a gate denial and
+  a configuration error say nothing took effect and record the step
+  Failed; any other exception leaves it Started and becomes `KAIT-E123`
+  with that exception as its cause. A transient
   retry policy resends such a write only when the tool derives its
   idempotency key from the call, always with that same key, and the call ends
   `Unknown` if the last attempt still fails that way, or if it throws

@@ -349,7 +349,9 @@ the JDBC store numbers it from 1 again (see
 
 **Guarantee.** A write whose start was recorded and whose end was
 not, or whose handler may have taken effect before it failed, ends
-`Unknown` (`StepOutcomeUnknown`, KAIT-E123). Once the outcome is
+`Unknown` (`StepOutcomeUnknown`, KAIT-E123). So does a `durableStep`
+whose block failed without saying that nothing took effect: the step
+stays started. Once the outcome is
 `Unknown`, Kait never runs that operation again on its own: no resume,
 retry or second process runs it.
 
@@ -361,14 +363,17 @@ failure is unknown, and `transition()` has no move out of `Unknown`.
 `startedConflict()` answers a started step with no end.
 [`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `executeWithRetry()` stops at an unknown outcome the handler reports.
+[`LoopRunScope.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
+`runStarted()` records a block's failure only when `definiteFailure()`
+finds an exception that says nothing took effect.
 `kait-api`,
 [`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `startStep()` refuses a step that was already started.
 
 **Verification boundary.** `UnknownWriteOutcomeTest`,
 `UnknownToolOutcomeTest`, `DurableStepUnknownWriteTest`,
-`DurableStepTest`, `ApprovalCallTest`, `ApprovalLeaseTest`,
-`ToolOperationTransitionTest`.
+`DurableStepFailureTest`, `DurableStepTest`, `ApprovalCallTest`,
+`ApprovalLeaseTest`, `ToolOperationTransitionTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set, idempotent
 downstream.

@@ -439,14 +439,16 @@ version = store.completeStep("run-7", book, confirmation, version)
    idempotency key you send to the other system in it.
 2. Make the call.
 3. Record `completeStep` with its result, or `failStep` when it
-   failed.
+   failed and you know it had no effect. When you do not know, record
+   nothing: the step stays started, which is what it is.
 
 On resume, `loadRun(runId)` returns every step's record:
 
 - `StepRecord.Completed`: use `result`; never call again.
-- `StepRecord.Failed`: the step threw, or someone recorded a failure
-  with `failStep`. Kait does not claim the call had no effect; ask
-  the other system by your key before you make the call again.
+- `StepRecord.Failed`: someone recorded a failure with `failStep`:
+  your code, or `durableStep` when its block said nothing took effect.
+  Kait cannot check that; ask the other system by your key before you
+  make the call again.
 - `StepRecord.Started`: outcome unknown. The call may or may not
   have happened, and the process that started the step may still be
   running it: outside a run lease the store records no owner, so a

@@ -332,11 +332,11 @@ class DurableStepNestedWriteTest {
         val model = FakeModel.scripted("quoted 10 USD")
         val agent = createAgent { this.model = model }
         val store = InMemoryExecutionStore()
-        assertFailsWith<IllegalStateException> {
+        assertFailsWith<ToolException> {
             agent.runScope(store, "run-quote-failed") {
                 durableStep<String>("quote", 1, boundTo = "order-1") {
                     agent.invoke("Quote order 1")
-                    error("quote rejected by the block")
+                    throw ToolException("quote", "quote rejected by the block")
                 }
             }
         }
@@ -351,11 +351,11 @@ class DurableStepNestedWriteTest {
     }
 
     @Test
-    fun `a transient failure thrown by the block before any effect fails the durable step for good`() = runTest {
+    fun `a transient failure thrown by the block leaves the durable step started until it is reconciled`() = runTest {
         val agent = payments(FakeModel.scripted("unused"))
         val store = InMemoryExecutionStore()
         var attempts = 0
-        assertFailsWith<SocketTimeoutException> {
+        val unknown = assertFailsWith<UnknownToolOutcomeException> {
             agent.runScope(store, "run-s1b") {
                 durableStep<String>("quote", 1, boundTo = "order-1") {
                     attempts++
@@ -363,10 +363,39 @@ class DurableStepNestedWriteTest {
                 }
             }
         }
-        assertIs<StepRecord.Failed>(store.loadRun("run-s1b")!!.stepRecord(StepKey("quote", 1)))
+        assertIs<SocketTimeoutException>(unknown.cause)
+        assertIs<StepRecord.Started>(store.loadRun("run-s1b")!!.stepRecord(StepKey("quote", 1)))
+
+        val resumed = assertFailsWith<ExecutionConflictException> {
+            agent.runScope(store, "run-s1b") {
+                durableStep<String>("quote", 1, boundTo = "order-1") {
+                    attempts++
+                    "quote-ok"
+                }
+            }
+        }
+
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, resumed.reason)
+        assertEquals(1, attempts)
+    }
+
+    @Test
+    fun `a failure that says nothing took effect fails the durable step for good`() = runTest {
+        val agent = payments(FakeModel.scripted("unused"))
+        val store = InMemoryExecutionStore()
+        var attempts = 0
+        assertFailsWith<ToolException> {
+            agent.runScope(store, "run-s1c") {
+                durableStep<String>("quote", 1, boundTo = "order-1") {
+                    attempts++
+                    throw ToolException("quote", "the carrier does not quote this order")
+                }
+            }
+        }
+        assertIs<StepRecord.Failed>(store.loadRun("run-s1c")!!.stepRecord(StepKey("quote", 1)))
 
         val resumed = assertFailsWith<DurableStepFailedException> {
-            agent.runScope(store, "run-s1b") {
+            agent.runScope(store, "run-s1c") {
                 durableStep<String>("quote", 1, boundTo = "order-1") {
                     attempts++
                     "quote-ok"

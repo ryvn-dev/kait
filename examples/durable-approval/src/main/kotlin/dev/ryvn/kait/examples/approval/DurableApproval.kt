@@ -13,6 +13,7 @@ import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.runScope
@@ -87,13 +88,16 @@ class DurablePayouts(
                     """"amountUsd":${invoice.amountUsd},"memo":"<short memo>"}"""
                 val reply = model.complete(ModelPortRequest(listOf(Message.User(prompt)))).message.text
                 Json.decodeFromString<PayoutDraft>(reply).also { proposed ->
-                    require(
-                        proposed.invoiceId == invoice.id &&
-                            proposed.payee == invoice.payee &&
-                            proposed.amountUsd == invoice.amountUsd,
-                    ) {
-                        "model draft $proposed does not match invoice $invoice; " +
-                            "nothing was sent for approval. Use a new run id for a corrected proposal."
+                    val matches = proposed.invoiceId == invoice.id &&
+                        proposed.payee == invoice.payee &&
+                        proposed.amountUsd == invoice.amountUsd
+                    // ToolException says nothing took effect, so the step is recorded failed and not left open.
+                    if (!matches) {
+                        throw ToolException(
+                            "draft-payout",
+                            "The model's draft does not match invoice ${invoice.id}; nothing was sent for approval. " +
+                                "Use a new run id for a corrected proposal.",
+                        )
                     }
                 }
             }

@@ -79,16 +79,13 @@ and checks the binding above, then acts on the stored record for
   again either.
 - **Failed**: the recorded failure is rethrown as
   `DurableStepFailedException` (KAIT-E127) with the recorded
-  message; the block does not run again. A Failed record means one
-  thing: the block threw, or someone recorded a failure with
-  `failStep` (an operator reconciling the step). Kait never claims
-  the effect did not happen, and does not know whether it did. Any
-  exception the block throws is recorded this way, except a Kait
-  exception whose outcome is `UnknownOutcome` (below) and
-  cancellation, so a socket timeout thrown after the other system
-  acted is recorded as Failed too. Before you run the work again
-  under a new step id or version, ask the other system by your
-  idempotency key whether it happened.
+  message; the block does not run again. A Failed record means one of
+  two things: the block threw an exception that says nothing took
+  effect ([When the block throws](#when-the-block-throws)), or someone
+  recorded a failure with `failStep` (an operator reconciling the
+  step). Kait takes that word and cannot check it. Before you run the
+  work again under a new step id or version, ask the other system by
+  your idempotency key whether it happened.
 - **Started**: a previous attempt recorded its intent but no
   outcome. The outcome is unknown — the external effect may or may
   not have happened — so the call throws
@@ -106,12 +103,35 @@ and checks the binding above, then acts on the stored record for
   the step is left Started, which is the unknown case above — never
   a silent re-run.
 
-A block that throws a Kait exception whose outcome is
-`UnknownOutcome` — `UnknownToolOutcomeException` (KAIT-E123) from a
-write inside the step, for example an agent run with
-`throwOnToolError = true` — is not recorded as failed: the step stays
-Started and the exception is rethrown, because Kait already knows
-that outcome is unknown.
+### When the block throws
+
+What the block throws decides what is recorded, by the rule a write
+tool follows:
+
+| The block throws | Recorded | The caller gets |
+|---|---|---|
+| `ToolException`: your code says nothing took effect | Failed | the same exception |
+| `ToolDeniedException` or `KaitConfigurationException`: Kait refused a call before it ran | Failed | the same exception |
+| anything else: an `IOException`, a timeout of the block's own, a model call that failed, a bug | nothing, the step stays Started | `UnknownToolOutcomeException` (KAIT-E123) with the exception as its cause |
+| a Kait exception whose outcome is `UnknownOutcome`, such as KAIT-E123 from a nested run with `throwOnToolError = true` | nothing, the step stays Started | the same exception |
+| cancellation of the caller, or a fatal JVM error | nothing, the step stays Started | the same exception |
+
+A connection that breaks after the request was sent looks the same
+whether the other system acted or not, so Kait does not guess: the
+step stays Started, the run record lists it as `uncertain`, and the
+next call throws KAIT-E126 until you
+[reconcile it](#reconciling-a-started-step) either way. The KAIT-E123
+names the step as `toolName`, and its `intentId` is
+`<run id>:<step id>@<version>`. Its message names the class of the
+exception, never its text.
+
+So throw `ToolException` where you know nothing happened: the other
+system answered with a refusal, or a check failed before you sent
+anything. That is the one way to have a block's failure recorded and
+the step closed. It holds for the block's own work only: when a write
+tool completed inside the block before it threw, the step stays
+Started whatever the exception says, because that write did take
+effect.
 
 The step also sees every write Kait runs inside its block, not only
 the calls through its own `tools` port: writes of a nested
@@ -129,9 +149,9 @@ write's tool name and idempotency key as `intentId`, whatever
 nested run's exception does not change it. The next call throws
 KAIT-E126 until you reconcile the step by that key
 ([Reconciling a started step](#reconciling-a-started-step)). The
-block cannot complete such a step itself; one that throws after it is
-recorded as Failed, like any other throw (and Failed never claims the
-effect did not happen). `wrapToolCall` middleware
+block cannot close such a step itself: one that throws after the
+write, `ToolException` included, gets the same KAIT-E123 with what it
+threw suppressed. `wrapToolCall` middleware
 cannot hide it either: the outcome is the one the write ran with,
 whatever result a middleware builds from it, so a redacting
 middleware that rebuilds the result with `ToolResult(id, text,
@@ -218,9 +238,9 @@ Cancelling the coroutine while the block runs leaves the step
 Started: no failure is recorded, because cancellation says nothing
 about whether the external effect happened. The next attempt sees
 the unknown-outcome case above. The same applies to a timeout that
-cancels the block. If you need a step to be recorded as failed,
-the block must throw that failure itself, before any external
-effect it cannot confirm.
+cancels the block, the run's or one the block sets itself. If you
+need a step to be recorded as failed, the block must throw a
+`ToolException` itself, once it knows nothing took effect.
 
 ## Reconciling a started step
 
@@ -268,8 +288,7 @@ Reconcile a started step like this:
    `PostgresLiveOwnerReconcileTest`).
 
 A Failed record you write in step 3 says only that you recorded a
-failure; like one `durableStep` writes, it never proves the effect
-did not happen. The snippet applies steps 1 to 3 with a time bound:
+failure: Kait does not check it against the other system. The snippet applies steps 1 to 3 with a time bound:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#reconcile -->
 ```kotlin
@@ -395,7 +414,8 @@ the step that was started and never ended. `next` says what to do,
 in this order of precedence:
 
 - `reconcile`: a write in `uncertain` may have landed, so ask the
-  other system by its idempotency key and record what it says, as in
+  other system by its idempotency key and record what it says, also
+  after a durable step whose block failed with an unknown outcome, as in
   [Reconciling a started step](#reconciling-a-started-step), instead
   of running it again.
 - `wait`: a live run lease or approval lease means a worker may still
@@ -484,12 +504,12 @@ explicitly. `durableStep` records:
 |---|---|
 | intent (`startStep`) | `{"step":<id>,"version":<version>,"boundTo":"sha256:<hex>"}` |
 | result (`completeStep`) | `{"v":1,"result":<the result as the step's serializer encodes it>}` |
-| failure (`failStep`) | `{"v":1,"type":<exception class>}`, and for a Kait exception its `code` and `message` |
+| failure (`failStep`) | `{"v":1,"type":<exception class>,"code":<its KAIT-E code>,"message":<its message>}` |
 
-The message of any other exception is not recorded: a driver or a
-client library may quote a parameter or a response body in it. The
-caller still gets the exception itself; to have a message in the record,
-throw a `ToolException` with text you wrote. A recorded failure is read
+Only the exceptions that say nothing took effect are recorded
+([When the block throws](#when-the-block-throws)), so the message is
+one you or Kait wrote, never a driver's or a client library's, which
+may quote a parameter or a response body. A recorded failure is read
 leniently: its `message` field, else its `type`, else the whole payload. A recorded result is read strictly:
 a payload in another shape, or a result the serializer cannot
 decode, throws KAIT-E132 instead of running the block again, because

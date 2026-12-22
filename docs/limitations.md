@@ -124,8 +124,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   bound longer than your longest step, and keep the idempotency key
   on any retry ([durable-steps.md](durable-steps.md#reconciling-a-started-step),
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
-- A `StepRecord.Failed` means the step threw or someone recorded a
-  failure; Kait never claims the effect did not happen.
+- A `StepRecord.Failed` means the step's block said nothing took effect
+  (`ToolException`, or a refusal by Kait) or someone recorded a
+  failure; Kait takes that word and cannot check it. Any other failure
+  of a block leaves the step started, so an operator has to reconcile
+  it ([durable-steps.md](durable-steps.md#when-the-block-throws)).
 - An approval step started by `callAfterApproval`, and every write of
   a turn of `start` and `resume`, carries an owner and a lease end
   (`owner`, `leaseUntil`) in its intent. Four things follow. First,

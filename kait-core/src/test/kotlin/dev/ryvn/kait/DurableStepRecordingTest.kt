@@ -32,8 +32,6 @@ private data class Booking(val reference: String)
 @Serializable
 private data class PayInput(val id: String)
 
-private class PaymentDeclined(order: String) : IllegalStateException("payment for $order declined")
-
 class DurableStepRecordingTest {
     private fun agent() = createAgent { model = FakeModel.scripted("x") }
 
@@ -181,8 +179,8 @@ class DurableStepRecordingTest {
     @Test
     fun `a store failure while recording a block failure keeps the block failure and suppresses the store failure`() = runTest {
         val store = InMemoryExecutionStore()
-        val declined = PaymentDeclined("o-7")
-        val thrown = assertFailsWith<PaymentDeclined> {
+        val declined = ToolException("pay", "payment for o-7 declined")
+        val thrown = assertFailsWith<ToolException> {
             agent().runScope(store, "run-s") {
                 durableStep<String>("pay", 1, boundTo = "pay") {
                     val current = store.loadRun("run-s")!!.run
@@ -199,12 +197,12 @@ class DurableStepRecordingTest {
     }
 
     @Test
-    fun `a block that throws is recorded failed and the failure says its effect is unknown`() = runTest {
+    fun `a block that says nothing took effect is recorded failed, and the failure says Kait does not know`() = runTest {
         val store = InMemoryExecutionStore()
         var runs = 0
-        assertFailsWith<IOException> {
+        assertFailsWith<ToolException> {
             agent().runScope(store, "run-t") {
-                durableStep<String>("charge", 1, boundTo = "charge") { runs++; throw IOException("read timed out after the charge was sent") }
+                durableStep<String>("charge", 1, boundTo = "charge") { runs++; throw ToolException("charge", "the card was declined") }
             }
         }
         assertIs<StepRecord.Failed>(store.loadRun("run-t")!!.stepRecord(StepKey("charge", 1)))
@@ -213,8 +211,7 @@ class DurableStepRecordingTest {
         }
         assertEquals(1, runs)
         val message = failure.message!!
-        assertTrue("java.io.IOException" in message, message)
-        assertFalse("read timed out after the charge was sent" in message, message)
+        assertTrue("the card was declined" in message, message)
         assertTrue("does not know whether its effect happened" in message, message)
         assertTrue("check the other system" in message, message)
         assertFalse("new step id" in message, message)

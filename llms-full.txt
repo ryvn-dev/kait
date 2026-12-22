@@ -750,8 +750,13 @@ confirmed result (through the caller's serializer) or failure. A
 completed step returns the stored result without running the block,
 across scopes and processes sharing the store; a failed step rethrows
 DurableStepFailedException (KAIT-E127) with the recorded message (a
-Failed record means the block threw or someone recorded a failure;
-Kait never claims the effect did not happen); a
+Failed record means the block said nothing took effect, by throwing
+ToolException, ToolDeniedException or KaitConfigurationException, or
+someone recorded a failure; Kait cannot check either). A block that
+throws anything else (an IOException, its own timeout, a failed model
+call) leaves the step started and the call throws
+UnknownToolOutcomeException (KAIT-E123) with that exception as its
+cause: throw ToolException where you know nothing took effect. A
 step left started has an unknown outcome and throws
 ExecutionConflictException (KAIT-E126, StepOutcomeUnknown) instead of
 running again — reconcile with the other system, then record the
