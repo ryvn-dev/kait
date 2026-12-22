@@ -1,0 +1,547 @@
+package dev.ryvn.kait.records
+
+import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ApprovalCall
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ModelChunk
+import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RunRecords
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.ToolRetryPolicy
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.retryMiddleware
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.runScope
+import dev.ryvn.kait.start
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.Test
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+@Serializable
+data class RecordedLookup(val city: String)
+
+@Serializable
+data class RecordedBooking(val hotel: String)
+
+/**
+ * What the runtime records in a [RunRecords] store while turns and run scopes run: model calls and their attempts,
+ * tool calls and their moves, replays and substitutions, and how each run ended, with nothing private in any event.
+ * Each store's test extends it with a store over new storage and another store over the same storage, as a restarted
+ * process opens it.
+ */
+@OptIn(ExperimentalKaitApi::class)
+abstract class RunRecordsRuntimeContract {
+    /** A store over new, empty storage. */
+    protected abstract fun runtimeStore(): RunRecords
+
+    /** Another store over the storage of the last [runtimeStore], as a restarted process opens it. */
+    protected abstract fun reopenedStore(): RunRecords
+
+    protected open fun disposeRuntime() {}
+
+    @AfterEach
+    fun disposeRuntimeStores() = disposeRuntime()
+
+    private val owner = TurnOwner(principal = "sam", tenant = "acme")
+    private val lookups = AtomicInteger()
+    private val bookings = AtomicInteger()
+
+    private fun events(record: JsonObject): List<JsonObject> = record["events"]!!.jsonArray.map { it.jsonObject }
+
+    private fun kinds(record: JsonObject): List<String> = events(record).map { it["kind"]!!.jsonPrimitive.content }
+
+    private fun summary(record: JsonObject): JsonObject = record["summary"]!!.jsonObject
+
+    private fun text(event: JsonObject, field: String): String? = event[field]?.jsonPrimitive?.content
+
+    private fun moves(record: JsonObject): List<String> =
+        events(record).filter { text(it, "kind") == "tool.moved" }.map { "${text(it, "from")} ${text(it, "event")} ${text(it, "to")}" }
+
+    private fun agent(
+        store: RunRecords,
+        model: ChatModel,
+        lookupFails: Int = 0,
+        lookupWait: kotlin.time.Duration = 1.milliseconds,
+        holdBooking: CompletableDeferred<Unit>? = null,
+        approve: Boolean = true,
+        expiresIn: kotlin.time.Duration = 30.minutes,
+        substitute: Boolean = false,
+        names: Pair<String, String> = "find_hotel" to "book_hotel",
+        errorText: String = "busy",
+    ): Agent<Unit> = createAgent<Unit> {
+        this.model = model
+        executionStore = store
+        middleware {
+            use(retryMiddleware(maxRetries = 1, initialBackoff = 1.milliseconds))
+            if (substitute) wrapToolCall { request, handler -> if (request.name == names.second) ToolResult(request.call.id, "answered") else handler(request) }
+        }
+        tools {
+            readTool<RecordedLookup>(
+                names.first, "Finds a hotel.",
+                retry = ToolRetryPolicy.Transient(maxAttempts = 2, initialBackoff = lookupWait),
+            ) { lookup ->
+                if (lookups.incrementAndGet() <= lookupFails) throw IllegalStateException(errorText)
+                "Grand in ${lookup.city}"
+            }
+            val book: suspend (RecordedBooking, Unit, String) -> String = { booking, _, _ ->
+                bookings.incrementAndGet()
+                holdBooking?.await()
+                "booked ${booking.hotel}"
+            }
+            if (approve) {
+                writeTool<RecordedBooking>(
+                    names.second, "Books the hotel.",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { booking, _ -> "book:${booking.hotel}" },
+                    approval = requireApproval(
+                        principal = { _, _ -> owner.principal },
+                        tenant = { _, _ -> owner.tenant },
+                        domainVersion = { _, _ -> "rates@1" },
+                        approvers = { _, by -> by.startsWith("manager") },
+                        expiresIn = expiresIn,
+                    ),
+                    handler = book,
+                )
+            } else {
+                writeTool<RecordedBooking>(
+                    names.second, "Books the hotel.",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { booking, _ -> "book:${booking.hotel}" },
+                    handler = book,
+                )
+            }
+        }
+    }
+
+    private fun lookup(city: String = "Oslo") = FakeStep.toolCall("find_hotel", buildJsonObject { put("city", city) })
+
+    private fun book(hotel: String = "Grand") = FakeStep.toolCall("book_hotel", buildJsonObject { put("hotel", hotel) })
+
+    private suspend fun approvedTurn(agent: Agent<Unit>, runId: String, message: String = "Book the Grand", by: String = "manager-ann"): Turn {
+        val paused = agent.start(message, Unit, runId, owner = owner) as Turn.AwaitingApproval
+        return agent.resume(runId, Unit, owner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = by))
+    }
+
+    @Test
+    fun `oneCall - a turn that pauses, is approved, retries a read and completes reads done with one approval`() = runBlocking {
+        val store = runtimeStore()
+        val agent = agent(store, FakeModel.ofSteps(lookup(), book(), FakeStep.reply("Booked.")), lookupFails = 1)
+
+        val turn = approvedTurn(agent, "one-call")
+
+        assertTrue(turn is Turn.Completed)
+        assertEquals(1, bookings.get())
+        val record = store.runRecord("one-call")
+        val kinds = kinds(record)
+        assertEquals(1, kinds.count { it == "approval.requested" }, kinds.toString())
+        assertEquals(1, kinds.count { it == "approval.approved" }, kinds.toString())
+        assertEquals(1, kinds.count { it == "approval.used" }, kinds.toString())
+        val toolAttempts = events(record).filter { text(it, "kind") == "attempt.started" && text(it, "target") == "tool" }
+        assertEquals(listOf("1", "2", "1"), toolAttempts.map { text(it, "attempt") }, "two attempts of the read, one of the write")
+        assertEquals(toolAttempts[0]["call"], toolAttempts[1]["call"], "both read attempts belong to one logical call")
+        assertEquals(1, kinds.count { it == "retry.scheduled" }, kinds.toString())
+        assertEquals(3, kinds.count { it == "model.started" }, kinds.toString())
+        assertEquals(events(record).size - 1L, record["through"]!!.jsonPrimitive.long)
+        assertEquals("finished", text(summary(record), "status"))
+        assertEquals("done", text(summary(record), "next"))
+        assertEquals("run.finished", kinds.last())
+    }
+
+    @Test
+    fun `a plain read call adds six events and a model call four`() = runBlocking {
+        val store = runtimeStore()
+        val agent = agent(store, FakeModel.ofSteps(lookup(), FakeStep.reply("Found.")))
+
+        agent.start("Find a hotel", Unit, "writes", owner = owner)
+
+        val record = store.runRecord("writes")
+        val byCall = events(record).filter { it["call"] != null }.groupBy { it["call"] }.values.map { call -> call.map { text(it, "kind") } }
+        val model = listOf("model.started", "attempt.started", "attempt.completed", "model.completed")
+        val tool = listOf("tool.proposed", "tool.moved", "tool.moved", "attempt.started", "attempt.completed", "tool.moved")
+        assertEquals(listOf(model, tool, model), byCall)
+        assertEquals(
+            listOf("Proposed GateAllowed Authorized", "Authorized HandlerCalled Executing", "Executing EndedCompleted Confirmed"),
+            moves(record),
+        )
+        assertEquals(listOf("run.returned", "run.finished"), kinds(record).takeLast(2))
+    }
+
+    @Test
+    fun `a model call retried after a provider failure records both attempts and the retry under one call`() = runBlocking {
+        val store = runtimeStore()
+        val model = FakeModel.ofSteps(FakeStep.error(ProviderException(503, "overloaded")), FakeStep.reply("Hello."))
+        val agent = agent(store, model)
+
+        agent.start("Hi", Unit, "model-retry", owner = owner)
+
+        val record = store.runRecord("model-retry")
+        val modelEvents = events(record).filter { text(it, "kind")!!.let { kind -> kind.startsWith("model.") || kind.startsWith("attempt.") || kind.startsWith("retry.") } }
+        assertEquals(
+            listOf("model.started", "attempt.started", "attempt.failed", "retry.scheduled", "attempt.started", "attempt.completed", "model.completed"),
+            modelEvents.map { text(it, "kind") },
+        )
+        assertEquals(1, modelEvents.map { it["call"] }.toSet().size)
+        assertEquals("KAIT-E301", text(modelEvents[2], "code"))
+        assertEquals("503", text(modelEvents[2], "status"))
+        assertEquals("policy", text(modelEvents[3], "source"))
+        assertEquals("done", text(summary(record), "next"))
+    }
+
+    @Test
+    fun `privacy - runtime events hold no prompt, argument, tool name, user, id or error text`() = runBlocking {
+        val store = runtimeStore()
+        val canaries = mapOf(
+            "prompt" to "prompt-canary-q7", "argument" to "argument-canary-w4", "lookupTool" to "lookup_canary_k3",
+            "bookTool" to "book_canary_m8", "answer" to "answer-canary-z9", "error" to "error-canary-x1",
+            "modelError" to "model-error-canary-y0", "run" to "run-canary-u8", "user" to "user-canary-p2",
+            "tenant" to "tenant-canary-t6", "decider" to "manager-canary-d4", "callId" to "callid-canary-c5",
+            "conversation" to "conversation-canary-v3",
+        )
+        val model = FakeModel.ofSteps(
+            FakeStep.error(ProviderException(503, canaries.getValue("modelError"))),
+            FakeStep.toolCall(canaries.getValue("lookupTool"), buildJsonObject { put("city", canaries.getValue("argument")) })
+                .let { (it as FakeStep.ToolCallStep).withId(canaries.getValue("callId")) },
+            FakeStep.toolCall(canaries.getValue("bookTool"), buildJsonObject { put("hotel", canaries.getValue("argument")) }),
+            FakeStep.reply(canaries.getValue("answer")),
+        )
+        val canaryOwner = TurnOwner(principal = canaries.getValue("user"), tenant = canaries.getValue("tenant"))
+        val agent = createAgent<Unit> {
+            this.model = model
+            executionStore = store
+            checkpointer = InMemoryCheckpointer()
+            middleware { use(retryMiddleware(maxRetries = 1, initialBackoff = 1.milliseconds)) }
+            tools {
+                readTool<RecordedLookup>(
+                    canaries.getValue("lookupTool"), "Finds a hotel.",
+                    retry = ToolRetryPolicy.Transient(maxAttempts = 2, initialBackoff = 1.milliseconds),
+                ) { lookup ->
+                    if (lookups.incrementAndGet() == 1) throw ToolException(canaries.getValue("lookupTool"), canaries.getValue("error"))
+                    "found ${lookup.city}"
+                }
+                writeTool<RecordedBooking>(
+                    canaries.getValue("bookTool"), "Books the hotel.",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { booking, _ -> "key-${booking.hotel}" },
+                    approval = requireApproval(
+                        principal = { _, _ -> canaries.getValue("user") },
+                        tenant = { _, _ -> canaries.getValue("tenant") },
+                        domainVersion = { _, _ -> "rates@1" },
+                        approvers = { _, _ -> true },
+                        expiresIn = 30.minutes,
+                    ),
+                ) { booking, _, key -> "booked ${booking.hotel} under $key" }
+            }
+        }
+
+        val runId = canaries.getValue("run")
+        val paused = agent.start(canaries.getValue("prompt"), Unit, runId, canaries.getValue("conversation"), canaryOwner) as Turn.AwaitingApproval
+        val approvalId = paused.approvals.single().approvalId
+        val turn = agent.resume(runId, Unit, canaryOwner, ApprovalDecision.approve(approvalId, by = canaries.getValue("decider")))
+
+        assertTrue(turn is Turn.Completed)
+        val exported = store.runRecord(runId).toString()
+        assertTrue(kinds(store.runRecord(runId)).containsAll(listOf("model.started", "tool.proposed", "tool.moved", "attempt.failed", "approval.used")))
+        (canaries.values + approvalId + "rates@1").forEach { canary ->
+            assertFalse(exported.contains(canary), "the record shows $canary")
+        }
+    }
+
+    @Test
+    fun `cancelCuts - cancelled at the model, a retry wait, a handler or an append, the record keeps its prefix and nothing runs later`() = runBlocking {
+        val store = runtimeStore()
+        val modelEntered = CompletableDeferred<Unit>()
+        val waiting = object : ChatModel {
+            override suspend fun complete(request: ModelRequest): ModelResponse {
+                modelEntered.complete(Unit)
+                awaitCancellation()
+            }
+
+            override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+                modelEntered.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val atModel = launch(Dispatchers.Default) { agent(store, waiting).start("Hi", Unit, "cut-model", owner = owner) }
+        modelEntered.await()
+        atModel.cancelAndJoin()
+        val modelCut = store.runRecord("cut-model")
+        assertEquals("run.cancelled", kinds(modelCut).last(), kinds(modelCut).toString())
+        assertEquals("CANCELLED", text(summary(modelCut), "lastCode"))
+        assertEquals("resume", text(summary(modelCut), "next"))
+
+        val atRetry = launch(Dispatchers.Default) {
+            agent(store, FakeModel.ofSteps(lookup(), FakeStep.reply("Found.")), lookupFails = 1, lookupWait = 1.hours)
+                .start("Find a hotel", Unit, "cut-retry", owner = owner)
+        }
+        // The run is created when the turn starts; until then its record is not found.
+        while (runCatching { kinds(store.runRecord("cut-retry")) }.getOrDefault(emptyList()).none { it == "retry.scheduled" }) delay(5)
+        atRetry.cancelAndJoin()
+        assertEquals(1, lookups.get(), "no attempt after the cut")
+        val retryCut = store.runRecord("cut-retry")
+        assertFalse(events(retryCut).any { text(it, "kind") == "attempt.started" && text(it, "attempt") == "2" })
+        assertEquals("run.cancelled", kinds(retryCut).last())
+
+        val hold = CompletableDeferred<Unit>()
+        val atHandler = launch(Dispatchers.Default) {
+            agent(store, FakeModel.ofSteps(book(), FakeStep.reply("Booked.")), holdBooking = hold, approve = false)
+                .start("Book", Unit, "cut-handler", owner = owner)
+        }
+        while (bookings.get() == 0) delay(5)
+        atHandler.cancelAndJoin()
+        val handlerCut = store.runRecord("cut-handler")
+        // The write's step lease is still live: another process may not take it yet, so the record says wait.
+        assertEquals("running", text(summary(handlerCut), "status"))
+        assertEquals("wait", text(summary(handlerCut), "next"))
+        assertEquals(1, summary(handlerCut)["uncertain"]!!.jsonArray.size)
+        assertTrue(moves(handlerCut).contains("Authorized HandlerCalled Executing"))
+        val resumed = runCatching { agent(store, FakeModel.ofSteps(FakeStep.reply("Done."))).resume("cut-handler", Unit, owner) }
+        assertTrue(resumed.isFailure, "a turn with a write of unknown outcome does not run it again")
+        assertEquals(1, bookings.get(), "the write is never dispatched again")
+
+        val appendEntered = CompletableDeferred<Unit>()
+        val stalling = object : RunRecords by store {
+            override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+                val kind = event["kind"]?.jsonPrimitive?.content
+                val target = event["data"]?.jsonObject?.get("target")?.jsonPrimitive?.content
+                if (runId == "cut-append" && kind == "attempt.started" && target == "tool") {
+                    appendEntered.complete(Unit)
+                    awaitCancellation()
+                }
+                store.appendRunEvent(runId, eventId, event)
+            }
+        }
+        val atAppend = launch(Dispatchers.Default) {
+            agent(stalling, FakeModel.ofSteps(book("Plaza"), FakeStep.reply("Booked.")), approve = false)
+                .start("Book", Unit, "cut-append", owner = owner)
+        }
+        appendEntered.await()
+        atAppend.cancelAndJoin()
+        assertEquals(1, bookings.get(), "the handler whose attempt was not recorded never ran")
+        val appendCut = store.runRecord("cut-append")
+        assertEquals("run.cancelled", kinds(appendCut).last())
+    }
+
+    @Test
+    fun `sealed - a finished run replays its stored call without its handler and its record takes no fresh event`() = runBlocking {
+        val store = runtimeStore()
+        val agent = agent(store, FakeModel.ofSteps(), approve = false)
+        suspend fun pay(): ApprovalCall = agent.runScope(store, "sealed", Unit) {
+            callAfterApproval(
+                "pay", 1, "book_hotel", buildJsonObject { put("hotel", "Grand") }, "sam", "acme", "rates@1",
+                Instant.now().plusSeconds(1800),
+            )
+        }
+        val waiting = pay() as ApprovalCall.Waiting
+        store.decideApproval("sealed", waiting.approval.approvalId, true, "manager-ann")
+        assertTrue(pay() is ApprovalCall.Done)
+        val stored = store.loadRun("sealed")!!
+        store.saveRun("sealed", RunStatus.Finished, stored.run.state, stored.run.version)
+        val sealed = store.runRecord("sealed")
+
+        val replayed = pay()
+
+        assertEquals("booked Grand", (replayed as ApprovalCall.Done).result.text)
+        assertEquals(1, bookings.get(), "the stored call is read back, not run again")
+        assertEquals(sealed, store.runRecord("sealed"))
+        assertEquals("run.finished", kinds(sealed).last())
+        assertEquals(1, moves(sealed).count { it == "Authorized HandlerCalled Executing" })
+        val refused = try {
+            store.appendRunEvent(
+                "sealed", UUID.randomUUID().toString(),
+                buildJsonObject {
+                    put("v", 1)
+                    put("kind", "model.started")
+                    put("data", buildJsonObject { put("call", UUID.randomUUID().toString()); put("step", 0) })
+                    put("refs", buildJsonObject { })
+                },
+            )
+            null
+        } catch (e: ExecutionConflictException) {
+            e
+        }
+        assertEquals(ExecutionConflictReason.RunFinished, refused?.reason)
+    }
+
+    @Test
+    fun `approvalReplay - a substituted call and a denied one record no handler move`() = runBlocking {
+        val store = runtimeStore()
+        val substituting = agent(store, FakeModel.ofSteps(book(), FakeStep.reply("Done.")), substitute = true)
+        approvedTurn(substituting, "substituted")
+        val substituted = store.runRecord("substituted")
+        assertTrue(moves(substituted).contains("Authorized AnsweredWithoutHandler Substituted"), moves(substituted).toString())
+        assertEquals(1, kinds(substituted).count { it == "tool.substituted" })
+        assertFalse(moves(substituted).any { it.contains("HandlerCalled") })
+
+        val denying = agent(store, FakeModel.ofSteps(book(), FakeStep.reply("Not booked.")))
+        val paused = denying.start("Book", Unit, "denied", owner = owner) as Turn.AwaitingApproval
+        denying.resume("denied", Unit, owner, ApprovalDecision.reject(paused.approvals.single().approvalId, by = "manager-ann", message = "no"))
+        val denied = store.runRecord("denied")
+        assertEquals(1, kinds(denied).count { it == "approval.denied" })
+        assertTrue(moves(denied).any { it.endsWith("Rejected") }, moves(denied).toString())
+        assertFalse(moves(denied).any { it.contains("HandlerCalled") })
+        assertEquals(0, bookings.get())
+    }
+
+    @Test
+    fun `approvalReplay - an expired approval and a plain replay record no handler move, and aliases hold across a restart`() = runBlocking {
+        val store = runtimeStore()
+        val expiring = agent(store, FakeModel.ofSteps(book(), FakeStep.reply("Expired.")), expiresIn = 1.seconds)
+        val paused = expiring.start("Book", Unit, "expired", owner = owner) as Turn.AwaitingApproval
+        delay(1_200)
+        val late = runCatching {
+            expiring.resume("expired", Unit, owner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-ann"))
+        }
+        val expired = store.runRecord("expired")
+        assertTrue(late.isFailure || kinds(expired).contains("approval.expired"), kinds(expired).toString())
+        assertFalse(moves(expired).any { it.contains("HandlerCalled") })
+        assertEquals(0, bookings.get())
+
+        val first = agent(store, FakeModel.ofSteps(book(), FakeStep.reply("Booked.")))
+        val waiting = first.start("Book", Unit, "restarted", owner = owner) as Turn.AwaitingApproval
+        val reopened = reopenedStore()
+        val second = agent(reopened, FakeModel.ofSteps(FakeStep.reply("Booked.")))
+        second.resume("restarted", Unit, owner, ApprovalDecision.approve(waiting.approvals.single().approvalId, by = "manager-ann"))
+        val record = reopened.runRecord("restarted")
+        val requested = events(record).single { text(it, "kind") == "approval.requested" }
+        val used = events(record).single { text(it, "kind") == "approval.used" }
+        val handled = events(record).single { text(it, "kind") == "tool.moved" && text(it, "event") == "HandlerCalled" }
+        assertEquals(text(requested, "op"), text(used, "op"))
+        assertEquals(text(requested, "op"), text(handled, "op"), "the resumed call shows under the alias its approval was asked for")
+        assertEquals(text(requested, "approval"), text(used, "approval"))
+        assertEquals(1, bookings.get())
+
+        val scope = agent(reopened, FakeModel.ofSteps(), approve = false)
+        suspend fun pay(): ApprovalCall = scope.runScope(reopened, "replayed", Unit) {
+            callAfterApproval(
+                "pay", 1, "book_hotel", buildJsonObject { put("hotel", "Plaza") }, "sam", "acme", "rates@1",
+                Instant.now().plusSeconds(1800),
+            )
+        }
+        val pending = pay() as ApprovalCall.Waiting
+        reopened.decideApproval("replayed", pending.approval.approvalId, true, "manager-ann")
+        pay()
+        pay()
+        val replayed = reopened.runRecord("replayed")
+        assertEquals(2, bookings.get())
+        assertEquals(1, kinds(replayed).count { it == "tool.replayed" }, kinds(replayed).toString())
+        assertEquals(1, moves(replayed).count { it.contains("HandlerCalled") })
+    }
+
+    @Test
+    fun `a write whose attempt completed without a recorded outcome stays uncertain`() = runBlocking {
+        val store = runtimeStore()
+        val completing = CompletableDeferred<Unit>()
+        val stalling = object : RunRecords by store {
+            override suspend fun completeStep(runId: String, step: dev.ryvn.kait.StepKey, result: kotlinx.serialization.json.JsonElement, expectedVersion: Long): Long {
+                completing.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val running = launch(Dispatchers.Default) {
+            agent(stalling, FakeModel.ofSteps(book(), FakeStep.reply("Booked.")), approve = false).start("Book", Unit, "landed", owner = owner)
+        }
+        completing.await()
+        val record = store.runRecord("landed")
+        running.cancelAndJoin()
+
+        assertEquals(1, bookings.get())
+        assertTrue(kinds(record).contains("attempt.completed"), kinds(record).toString())
+        assertTrue(moves(record).contains("Executing EndedCompleted Confirmed"), moves(record).toString())
+        // Its owner's step lease is live, so the record says wait; the write stays uncertain either way.
+        assertEquals("wait", text(summary(record), "next"))
+        assertEquals(1, summary(record)["uncertain"]!!.jsonArray.size)
+    }
+
+    @Test
+    fun `a record that fails before a handler stops the handler, and the run is not run again`() = runBlocking {
+        val store = runtimeStore()
+        val failing = object : RunRecords by store {
+            override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+                if (event["kind"]?.jsonPrimitive?.content == "tool.moved" &&
+                    event["data"]?.jsonObject?.get("event")?.jsonPrimitive?.content == "HandlerCalled"
+                ) {
+                    throw IllegalStateException("the record store is down")
+                }
+                store.appendRunEvent(runId, eventId, event)
+            }
+        }
+
+        val outcome = runCatching {
+            agent(failing, FakeModel.ofSteps(book(), FakeStep.reply("Booked."), FakeStep.reply("Again.")), approve = false)
+                .start("Book", Unit, "store-down", owner = owner)
+        }
+
+        assertEquals(0, bookings.get(), "the handler is not dispatched")
+        assertTrue(outcome.isFailure)
+        val record = store.runRecord("store-down")
+        assertFalse(moves(record).any { it.contains("HandlerCalled") })
+        // The step was started before the handler, so it stays uncertain until reconciled, and its lease is live.
+        assertEquals(1, summary(record)["uncertain"]!!.jsonArray.size)
+        assertEquals("wait", text(summary(record), "next"))
+        assertEquals(0, bookings.get())
+    }
+
+    @Test
+    fun `a run scope records its model calls and durable steps once its run exists, and how it returned`() = runBlocking {
+        val store = runtimeStore()
+        val agent = agent(store, FakeModel.ofSteps(FakeStep.reply("Planned.")), approve = false)
+
+        agent.runScope(store, "scope", Unit) {
+            durableStep<String>("plan", 1, boundTo = "plan") { "plan" }
+            model.complete(dev.ryvn.kait.ModelPortRequest(listOf(dev.ryvn.kait.Message.User("Plan it."))))
+        }
+
+        val record = store.runRecord("scope")
+        assertEquals(
+            listOf(
+                "run.created", "step.started", "step.completed", "model.started", "attempt.started", "attempt.completed",
+                "model.completed", "run.returned",
+            ),
+            kinds(record),
+        )
+        assertEquals("returned", text(summary(record), "status"))
+        assertEquals("done", text(summary(record), "next"))
+        if (record.toString().contains("Plan it.")) fail<Unit>("the record shows a prompt")
+    }
+}

@@ -50,30 +50,42 @@ internal suspend fun executeWithRetry(
     readmit: suspend () -> ToolAdmission,
     restrict: suspend () -> ToolDeniedException?,
     exhausted: () -> Unit,
+    trace: ToolTrace? = null,
 ): String {
     val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
         ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
     val attempts = ToolAttempts(policy?.maxAttempts ?: 1)
     var mayHaveLanded = false
     var current = admitted
+    // A write whose earlier attempt may have landed has an unknown outcome when its record fails; otherwise the
+    // failure to record is thrown, and the attempt it was for does not run.
+    fun unrecorded(e: Throwable): Throwable =
+        if (request.tool.writes && mayHaveLanded && !isFatal(e) && e !is CancellationException) {
+            UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
+        } else {
+            e
+        }
     while (true) {
         val attempt = attempts.enter()
-        try {
-            return current.execute(request.idempotencyKey)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: UnknownToolOutcomeException) {
-            throw e
-        } catch (e: ToolDeniedException) {
-            throw e
-        } catch (e: KaitConfigurationException) {
-            throw e
+        val started = try {
+            trace?.attemptStarted(attempt)
         } catch (e: Throwable) {
-            if (isFatal(e)) throw e
+            throw unrecorded(e)
+        }
+        val returned: String? = try {
+            current.execute(request.idempotencyKey)
+        } catch (e: Throwable) {
+            if (started != null) trace?.attemptFailed(attempt, started, e)
+            if (e is CancellationException || e is UnknownToolOutcomeException || e is ToolDeniedException ||
+                e is KaitConfigurationException || isFatal(e)
+            ) {
+                throw e
+            }
             val argumentError = e is ToolException && e.cause is IllegalArgumentException
             if (policy == null || argumentError || !attempts.remaining()) {
                 if (policy != null && !argumentError) {
                     logToolRetriesExhausted(request.runId, request.name, e, attempt)
+                    trace?.retryAbandoned(attempt, e)
                     exhausted()
                 }
                 // A ToolException says only that its own attempt did nothing; an earlier attempt may have landed.
@@ -83,6 +95,11 @@ internal suspend fun executeWithRetry(
             if (e !is ToolException) mayHaveLanded = true
             val wait = policy.initialBackoff * attempt
             logToolRetry(request.runId, request.name, e, attempt, wait)
+            try {
+                trace?.retryScheduled(attempt, wait, e)
+            } catch (failure: Throwable) {
+                throw unrecorded(failure).also { it.addSuppressed(e) }
+            }
             delay(wait)
             fun refused(error: KaitException): Nothing {
                 if (request.tool.writes && mayHaveLanded) {
@@ -100,6 +117,19 @@ internal suspend fun executeWithRetry(
                 is ToolAdmission.Denied -> refused(again.error)
                 is ToolAdmission.NeedsApproval -> throw approvalNeededError(request.name, "a retry")
             }
+            null
+        }
+        if (returned != null) {
+            if (started != null) {
+                try {
+                    trace?.attemptCompleted(attempt, started)
+                } catch (e: Throwable) {
+                    // The attempt ran: a write that cannot be shown to have ended has an unknown outcome.
+                    mayHaveLanded = true
+                    throw unrecorded(e)
+                }
+            }
+            return returned
         }
     }
 }

@@ -116,13 +116,15 @@ internal class TurnTools<C>(
                         throw IllegalStateException("Once a step's writes run, an approval call neither waits nor stays ready.")
                 }
                 else -> {
-                    val calls = ApprovalCalls(approvalLease(runTimeout)) { _, _ ->
+                    val calls = ApprovalCalls(approvalLease(runTimeout)) { _, _, _ ->
                         throw IllegalStateException("A recorded write runs without the approval gate.")
                     }
-                    val recorded = calls.recordedWrite(turn.durable, call, StepKey(turnStepId(step, index), 0), null) { atHandler ->
+                    val written = StepKey(turnStepId(step, index), 0)
+                    val recorded = calls.recordedWrite(turn.durable, call, written, null) { atHandler ->
                         pipeline.execute(
                             ToolInvocation.loop(
                                 call, context, operationIdFor(runId, step, index), failures, visible, emit, ToolDispatch.Recorded(atHandler),
+                                recordedAs = written,
                             ),
                         )
                     }
@@ -175,8 +177,12 @@ internal class TurnTools<C>(
             bindingOf(runId, tool, runs, context, step, index)
                 ?: return LoopApproval.Done(pipeline.execute(ToolInvocation.loop(runs, context, operationId, failures, visible, emit, edit = edit)))
         }
-        val calls = ApprovalCalls(declared.lease ?: approvalLease(runTimeout)) { gatedCall, beforeRun ->
-            pipeline.execute(ToolInvocation.loop(gatedCall, context, operationId, failures, visible, emit, ToolDispatch.Approval(beforeRun), edit))
+        val calls = ApprovalCalls(declared.lease ?: approvalLease(runTimeout)) { gatedCall, gatedStep, beforeRun ->
+            pipeline.execute(
+                ToolInvocation.loop(
+                    gatedCall, context, operationId, failures, visible, emit, ToolDispatch.Approval(beforeRun), edit, gatedStep,
+                ),
+            )
         }
         return try {
             calls.inLoop(

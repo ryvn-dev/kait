@@ -76,13 +76,24 @@ public class RetryMiddleware<C>(
                 val emitted = currentCoroutineContext()[StreamEmission]?.emitted?.get() == true
                 if (emitted || !isRetryable(e)) throw e
                 val runId = currentCoroutineContext()[KaitRun]?.runId
+                val trace = currentCoroutineContext()[ModelCallTrace]?.trace
                 if (attempt == maxRetries) {
-                    if (maxRetries > 0) logModelRetriesExhausted(runId, e, maxRetries + 1)
+                    if (maxRetries > 0) {
+                        logModelRetriesExhausted(runId, e, maxRetries + 1)
+                        trace?.retryAbandoned(e)
+                    }
                     throw e
                 }
                 lastError = e
                 val wait = backoff(e, attempt)
                 logModelRetry(runId, e, attempt + 1, wait)
+                val hinted = (e as? RateLimitException)?.retryAfter?.let { it > Duration.ZERO } == true
+                try {
+                    trace?.retryScheduled(wait, if (hinted) "header" else "policy", e)
+                } catch (failure: Throwable) {
+                    failure.addSuppressed(e)
+                    throw failure
+                }
                 delay(wait)
             }
         }

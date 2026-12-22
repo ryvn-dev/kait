@@ -26,9 +26,10 @@ and are split by file name rather than by module; `kait-store-jdbc`
 adds 96 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
-`gradle/run-records-contract` (11 tests), run in both modules, and the
+`gradle/run-records-contract` (22 tests: 11 on the store and 11 on
+the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 17 tests of
-its own. The whole tree outside `proofs/` holds 1965 `@Test`
+its own. The whole tree outside `proofs/` holds 1976 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.

@@ -187,20 +187,41 @@ internal fun thrownEvent(state: OperationState, error: Throwable, outcome: ToolC
         endedWith(outcome)
     }
 
-/** The state of one managed tool call, moved only through [transition]. */
+/** One move a tool call made: from a state, by an event, to the state [transition] gives. */
+internal class OperationMove(val from: OperationState, val event: OperationEvent, val to: OperationState)
+
+/**
+ * The state of one managed tool call, moved only through [transition]. Each move is kept, after it was made, until
+ * [takeMoves] hands it to the run record.
+ */
 internal class ToolOperation {
     private val current = AtomicReference(OperationState.Proposed)
+    private val moves = java.util.concurrent.ConcurrentLinkedQueue<OperationMove>()
 
     val state: OperationState get() = current.get()
 
-    fun on(event: OperationEvent): OperationState = current.updateAndGet { transition(it, event) }
+    fun on(event: OperationEvent): OperationState {
+        while (true) {
+            val from = current.get()
+            val to = transition(from, event)
+            if (current.compareAndSet(from, to)) {
+                moves.add(OperationMove(from, event, to))
+                return to
+            }
+        }
+    }
 
     /** Moves the call by [event] to a state with a fixed outcome, and returns that outcome. */
     fun end(event: OperationEvent): ToolCallOutcome =
         on(event).let { outcomeOf(it) ?: throw IllegalStateException("Event $event leaves a tool call in $it, which has no outcome.") }
 
     /** Moves an Authorized call to Executing; false, and no move, for a call in any other state. */
-    fun startHandler(): Boolean = current.compareAndSet(OperationState.Authorized, OperationState.Executing)
+    fun startHandler(): Boolean = current.compareAndSet(OperationState.Authorized, OperationState.Executing).also { moved ->
+        if (moved) moves.add(OperationMove(OperationState.Authorized, OperationEvent.HandlerCalled, OperationState.Executing))
+    }
+
+    /** The moves made since the last call, oldest first. */
+    fun takeMoves(): List<OperationMove> = generateSequence { moves.poll() }.toList()
 
     /** Ends a call whose wrapToolCall chain returned [outcome]: Substituted when its handler never ran. */
     fun settle(outcome: ToolCallOutcome): OperationState =

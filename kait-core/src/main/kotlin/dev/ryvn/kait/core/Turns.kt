@@ -303,6 +303,7 @@ internal class TurnSession(
             durable.version = durable.store.saveRun(
                 durable.runId, RunStatus.Finished, TurnCheckpoint.finished(owner), durable.version,
             )
+            durable.recorder?.finished = true
         }
     }
 }

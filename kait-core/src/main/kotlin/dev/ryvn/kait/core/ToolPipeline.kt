@@ -47,8 +47,11 @@ internal class ToolPipeline<C>(
     private val onToolError: ((String, Throwable) -> Unit)? = spec.onToolError
     private val toolGate = ToolGate(spec.restrictions, approve)
 
-    /** One call of [tool] past its first checks: what the gate and the approval runtime settle, read when its handler runs. */
-    private class CallFrame<C>(val input: ToolInvocation<C>, val tool: Tool) {
+    /**
+     * One call of [tool] past its first checks: what the gate and the approval runtime settle, read when its handler
+     * runs, and [trace], the call's events in its run's record when the run keeps one.
+     */
+    private class CallFrame<C>(val input: ToolInvocation<C>, val tool: Tool, val trace: ToolTrace?) {
         val operation = ToolOperation()
         var approved: GateApproval? = null
         var atHandler: (suspend () -> LeaseDeadline)? = null
@@ -74,6 +77,11 @@ internal class ToolPipeline<C>(
 
     suspend fun execute(input: ToolInvocation<C>): ToolResult {
         val call = input.call
+        val recorder = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder
+        val known = toolsByName[call.name]
+        if (call.argumentsError != null || known == null) {
+            recorder?.let { ToolTrace(it, input.recordSource, write = known?.writes == true).refused() }
+        }
         if (call.argumentsError != null) {
             return toolError(
                 call,
@@ -84,18 +92,26 @@ internal class ToolPipeline<C>(
                 input.throwsErrors,
             )
         }
-        val tool = toolsByName[call.name]
+        val tool = known
             ?: return toolError(call, "Unknown tool '${call.name}'.", input.emit, input.throwsErrors)
         input.emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
-        val frame = CallFrame(input, tool)
+        val trace = recorder?.let { ToolTrace(it, input.recordSource, tool.writes) }
+        trace?.proposed()
+        val frame = CallFrame(input, tool, trace)
         validate(frame)?.let { return it }
         val handler = wrap(frame)
         val runId = currentCoroutineContext()[KaitRun]?.runId ?: ""
         val request = ToolCallRequest(call, tool).withRunId(runId).withOperationId(input.operationId)
         val result = try {
             when (val gated = gate(frame, request)) {
-                is Gated.Finished -> return gated.result
-                is Gated.Through -> dispatch(frame, handler, gated.approval)
+                is Gated.Finished -> {
+                    trace?.moved(frame.operation)
+                    return gated.result
+                }
+                is Gated.Through -> {
+                    trace?.moved(frame.operation)
+                    dispatch(frame, handler, gated.approval)
+                }
             }
         } catch (e: Throwable) {
             settleThrown(frame, request, e)
@@ -120,11 +136,9 @@ internal class ToolPipeline<C>(
         for (mw in middleware) {
             mw.onToolRejected(ToolCallRequest(call, frame.tool).withOperationId(input.operationId), denial, input.context)
         }
-        val rejected = finishTool(
-            call, input.emit,
-            ToolResult(call.id, GateDenial(denial).text, isError = true)
-                .withOutcome(frame.operation.end(OperationEvent.Refused)),
-        )
+        val refused = frame.operation.end(OperationEvent.Refused)
+        frame.trace?.moved(frame.operation)
+        val rejected = finishTool(call, input.emit, ToolResult(call.id, GateDenial(denial).text, isError = true).withOutcome(refused))
         if (input.throwsErrors) throw denial
         return rejected
     }
@@ -206,6 +220,8 @@ internal class ToolPipeline<C>(
         currentCoroutineContext()[RunLeaseCheck]?.check()
         val lease = frame.atHandler?.invoke() ?: input.onHandler?.invoke(gate)
         if (!frame.operation.startHandler()) throw moreThanOnce()
+        // The record shows the handler called once the call moved to Executing, and before the handler runs.
+        frame.trace?.moved(frame.operation)
         if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
         var retriesLogged = false
         val produced = try {
@@ -217,6 +233,7 @@ internal class ToolPipeline<C>(
                         readmit = { toolGate.admitWith(tool.admit(admitted.arguments, context), heldAt, call.name) },
                         restrict = { toolGate.restrictionDenial(gate, context) },
                         exhausted = { retriesLogged = true },
+                        trace = frame.trace,
                     )
                 },
             )
@@ -312,6 +329,8 @@ internal class ToolPipeline<C>(
             throw undeclaredWriteKey(call.name, input.operationId)
         }
         if (beforeRun != null) {
+            // The record shows the call awaiting approval before the approval runtime asks or reads one.
+            frame.trace?.moved(frame.operation)
             val decided = beforeRun(approval.request)
             decided.event?.let(frame.operation::on)
             decided.result?.let { return Gated.Finished(finishTool(call, input.emit, it)) }
@@ -336,7 +355,20 @@ internal class ToolPipeline<C>(
         } finally {
             frame.handlerClosed.set(true)
         }
-        frame.operation.settle(returned.outcome)
+        val settled = frame.operation.settle(returned.outcome)
+        frame.trace?.let { trace ->
+            try {
+                trace.moved(frame.operation)
+                if (settled == OperationState.Substituted) trace.substituted(returned.outcome)
+            } catch (e: Throwable) {
+                if (isFatal(e) || e is CancellationException) throw e
+                // After its handler was called a write whose end is not recorded may have landed: its outcome is unknown.
+                if (frame.tool.writes && frame.handlerEntered.get()) {
+                    throw UnknownToolOutcomeException(call.name, approval.request.idempotencyKey, cause = e)
+                }
+                throw e
+            }
+        }
         return returned
     }
 
@@ -376,6 +408,7 @@ internal class ToolPipeline<C>(
                 e.addSuppressed(illegal)
             }
         }
+        frame.trace?.moved(operation, primary = e)
         // An approval that expired before the call ran ends it Rejected, with the text its turn records.
         val expired = operation.state == OperationState.Expired && e is ExecutionConflictException
         if (expired) outcome = outcomeOf(operation.state) ?: outcome

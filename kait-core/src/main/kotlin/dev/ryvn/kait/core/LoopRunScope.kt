@@ -20,6 +20,7 @@ import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunOutcome
+import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -88,7 +89,7 @@ internal class LoopRunScope<C>(
         return withContext(
             LoopRun(
                 child.runId, modelCalls, parent?.providerAttempts ?: AtomicInteger(0),
-                parent?.tokens ?: AtomicReference(TokenTotals()),
+                parent?.tokens ?: AtomicReference(TokenTotals()), parent?.recorder,
             ),
         ) { hooks.run { child.block() } }
     }
@@ -156,6 +157,7 @@ internal class LoopRunScope<C>(
         } catch (e: Throwable) {
             if (e is KaitException && e.outcome == RunOutcome.UnknownOutcome) throw e
             if (isFatal(e)) throw e
+            state.recorder?.stepThrew(key, e)
             element.unknownWrite?.let { (toolName, intentId) ->
                 throw unknownWriteInStep(state.runId, key, toolName, intentId).also { it.addSuppressed(e) }
             }
@@ -452,7 +454,17 @@ internal class DurableRunState(
         if (store is RunLeases) LeasedStoreCalls(store, leaseContext.minusKey(Job).minusKey(ContinuationInterceptor)) else store
 
     val mutex: Mutex = Mutex()
+
+    @Volatile
     var version: Long = RunSnapshot.NO_VERSION
+
+    /**
+     * The run's record, when its store keeps records: events are recorded once the run exists, under the lease the
+     * scope was opened under, like the store calls.
+     */
+    val recorder: RunRecorder? = (store as? RunRecords)?.let { records ->
+        RunRecorder(records, runId, if (store is RunLeases) leaseContext else EmptyCoroutineContext) { version != RunSnapshot.NO_VERSION }
+    }
 
     private val underlying: ExecutionStore = store
 

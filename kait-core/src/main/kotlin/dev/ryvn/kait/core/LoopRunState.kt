@@ -41,6 +41,8 @@ internal class LoopRun(
     private val modelCalls: RunModelCalls? = null,
     val providerAttempts: AtomicInteger = AtomicInteger(0),
     val tokens: AtomicReference<TokenTotals> = AtomicReference(TokenTotals()),
+    /** The record of the stored run this run writes, when its store keeps records; null for any other run. */
+    val recorder: RunRecorder? = null,
 ) : KaitRun(runId) {
     @ExperimentalKaitApi
     override suspend fun callModel(request: ModelRequest): ModelResponse =

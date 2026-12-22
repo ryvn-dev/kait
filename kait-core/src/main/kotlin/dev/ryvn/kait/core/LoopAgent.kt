@@ -83,6 +83,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 
@@ -336,16 +337,24 @@ internal class LoopAgent<C>(
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,
             durable = durable,
-            approvalCalls = ApprovalCalls(approvalLease(timeout)) { call, beforeRun ->
-                toolPipeline.execute(ToolInvocation.approvedPort(call, context, toolsByName.keys, beforeRun))
+            approvalCalls = ApprovalCalls(approvalLease(timeout)) { call, step, beforeRun ->
+                toolPipeline.execute(ToolInvocation.approvedPort(call, context, toolsByName.keys, step, beforeRun))
             },
             hooks = hooks,
         )
         val body: suspend () -> T = {
             try {
-                withContext(LoopRun(id, modelCalls, tokens = tokens) + (durable?.leaseCheck() ?: EmptyCoroutineContext)) {
+                val run = LoopRun(id, modelCalls, tokens = tokens, recorder = durable?.recorder)
+                withContext(run + (durable?.leaseCheck() ?: EmptyCoroutineContext)) {
                     coroutines.open(coroutineContext.job)
-                    hooks.run { scope.block() }
+                    val returned = try {
+                        hooks.run { scope.block() }
+                    } catch (e: Throwable) {
+                        durable?.let { it.recorder?.exit(it.version, e) }
+                        throw e
+                    }
+                    durable?.let { it.recorder?.exit(it.version, null) }
+                    returned
                 }
             } finally {
                 coroutines.close()
@@ -544,7 +553,7 @@ internal class LoopAgent<C>(
                 runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, turn)
             }
         }
-        val run = LoopRun(runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls)
+        val run = LoopRun(runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls, recorder = turn?.durable?.recorder)
         val scoped: suspend () -> AgentResult = {
             try {
                 withContext(run) { body() }
@@ -946,6 +955,7 @@ internal class LoopAgent<C>(
         val run = currentCoroutineContext()[KaitRun]
         // A paused turn has not ended: no history is saved and no afterAgent runs until it completes or fails.
         if (paused && failure == null) {
+            session?.durable?.let { it.recorder?.exit(it.version, null) }
             return result!!
                 .withMessages(messages.toList())
                 .withUsage(usage())
@@ -1006,6 +1016,9 @@ internal class LoopAgent<C>(
         // after them, and its history and arguments leave the run's state; one that can still be resumed or
         // reconciled keeps them.
         val ended = failure ?: commitFailure ?: afterFailure
+        session?.durable?.let { durable ->
+            durable.recorder?.exit(durable.version, if (timedOut) KaitTimeoutException(deadlineExpiredAfter ?: timeout!!) else ended)
+        }
         if (session != null && (ended == null || !keepsTurn(ended))) {
             try {
                 session.finish()
@@ -1150,6 +1163,9 @@ internal class LoopAgent<C>(
         val providerUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
         val lastProviderUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
         val lastProvider = java.util.concurrent.atomic.AtomicReference<ModelResponse?>(null)
+        // The call's events in its run's record, when the run keeps one; recorded before the provider is asked.
+        val trace = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder?.let { ModelTrace(it, request.step) }
+        trace?.started()
         var handler: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
             RunBudget.check()
@@ -1162,14 +1178,17 @@ internal class LoopAgent<C>(
                 )
             }
             val bound = modelCallTimeout
-            val response = if (emit != null) {
-                collectStream(req, emit, bound)
-            } else if (bound == null) {
-                req.model.complete(req)
-            } else {
-                withTimeoutOrNull(bound) { req.model.complete(req) }
-                    ?: throw KaitTimeoutException(bound, perModelCall = true)
+            val send: suspend () -> ModelResponse = {
+                if (emit != null) {
+                    collectStream(req, emit, bound)
+                } else if (bound == null) {
+                    req.model.complete(req)
+                } else {
+                    withTimeoutOrNull(bound) { req.model.complete(req) }
+                        ?: throw KaitTimeoutException(bound, perModelCall = true)
+                }
             }
+            val response = trace?.attempt(send) ?: send()
             response.usage?.let { reported ->
                 lastProviderUsage.set(reported)
                 providerUsage.updateAndGet { current -> (current ?: Usage()) + reported }
@@ -1185,10 +1204,15 @@ internal class LoopAgent<C>(
                 mw.wrapModelCall(req, context, next)
             }
         }
-        val returned = if (emit == null) {
-            handler(request)
-        } else {
-            withContext(StreamEmission()) { handler(request) }
+        var callContext: CoroutineContext = EmptyCoroutineContext
+        // The retry middleware reads the call's trace here; a call that records nothing hides an outer call's trace.
+        if (trace != null || currentCoroutineContext()[ModelCallTrace] != null) callContext += ModelCallTrace(trace)
+        if (emit != null) callContext += StreamEmission()
+        val returned = try {
+            if (callContext == EmptyCoroutineContext) handler(request) else withContext(callContext) { handler(request) }
+        } catch (e: Throwable) {
+            trace?.failed(e)
+            throw e
         }
         val response = keepProviderSignals(returned, lastProvider.get())
         val summed = providerUsage.get()
@@ -1202,6 +1226,7 @@ internal class LoopAgent<C>(
                 maxOf(0, returned.outputTokens - last.outputTokens),
             )
         }
+        trace?.completed(total)
         return response to total
     }
 

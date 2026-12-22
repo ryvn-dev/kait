@@ -111,10 +111,13 @@ internal sealed interface LoopApproval {
 /** The application's rule for who may decide an approval: the approval and the decider's principal. */
 internal typealias ApproverRule = suspend (ApprovalRecord, String) -> Boolean
 
-/** Runtime side of callAfterApproval; [gated] calls its hook after the gate allowed the call, and a hook result replaces the run. */
+/**
+ * Runtime side of callAfterApproval; [gated] runs the call of a step through the tool pipeline and calls its hook after
+ * the gate allowed it, and a hook result replaces the run.
+ */
 internal class ApprovalCalls(
     private val defaultLease: Duration,
-    private val gated: suspend (ToolCall, suspend (ToolCallRequest) -> ApprovalStep) -> ToolResult,
+    private val gated: suspend (ToolCall, StepKey, suspend (ToolCallRequest) -> ApprovalStep) -> ToolResult,
 ) {
     private sealed interface Decision {
         class Settled(val result: ToolResult, val event: OperationEvent) : Decision
@@ -228,7 +231,7 @@ internal class ApprovalCalls(
                 ) {
                     throw ExecutionConflictException(state.runId, ExecutionConflictReason.ApprovalBindingMismatch, step = step)
                 }
-                return replay(state, record, call.id)
+                return replay(state, record, call.id).also { state.recorder?.replayed(step, it.outcome) }
             }
         }
         var started = false
@@ -274,12 +277,12 @@ internal class ApprovalCalls(
             val stored = state.loadOrCreate()
             stored.stepRecord(step)?.let {
                 requireBinding(state.runId, stored, it, requested)
-                return LoopApproval.Done(replay(state, it, call.id))
+                return LoopApproval.Done(replay(state, it, call.id).also { result -> state.recorder?.replayed(step, result.outcome) })
             }
         }
         var decision: Decision? = null
         var started = false
-        val result = gated(call) { request ->
+        val result = gated(call, step) { request ->
             val decided = state.mutex.withLock {
                 decide(
                     state, step, call.id, binding, requested, editable, settled, request, expiresAt, approvers, mayRequest,

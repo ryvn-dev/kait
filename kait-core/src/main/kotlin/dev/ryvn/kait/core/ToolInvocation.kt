@@ -5,6 +5,7 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallRequest
 
@@ -44,7 +45,8 @@ internal sealed interface ToolDispatch {
 /**
  * One tool call to run: [call] with [context] under [operationId], from [origin], offered [visible] tools (null: no
  * offer check), its events sent to [emit], reaching its handler by [dispatch]. [edit] is the approval whose changed
- * arguments [call] carries. Built only by [loop], [port] and [approvedPort], which allow the combinations that exist.
+ * arguments [call] carries. [recordedAs] is the stored step that records the call, when one does, under which a run
+ * record shows it. Built only by [loop], [port] and [approvedPort], which allow the combinations that exist.
  */
 internal class ToolInvocation<C> private constructor(
     val call: ToolCall,
@@ -55,7 +57,11 @@ internal class ToolInvocation<C> private constructor(
     val emit: (suspend (AgentEvent) -> Unit)?,
     val dispatch: ToolDispatch,
     val edit: ApprovalRecord?,
+    val recordedAs: StepKey?,
 ) {
+    /** The private key a run record maps to the call's operation alias: its step's, or its own operation id's. */
+    val recordSource: String get() = recordedAs?.let(::stepSource) ?: "call:$operationId"
+
     val throwsErrors: Boolean get() = (origin as? ToolCallOrigin.Loop)?.failures == ToolFailureMode.Throw
 
     val recordsInterruptedWrite: Boolean get() = origin is ToolCallOrigin.Port
@@ -78,7 +84,9 @@ internal class ToolInvocation<C> private constructor(
             emit: (suspend (AgentEvent) -> Unit)?,
             dispatch: ToolDispatch = ToolDispatch.Direct,
             edit: ApprovalRecord? = null,
-        ): ToolInvocation<C> = ToolInvocation(call, context, operationId, ToolCallOrigin.Loop(failures), visible, emit, dispatch, edit)
+            recordedAs: StepKey? = null,
+        ): ToolInvocation<C> =
+            ToolInvocation(call, context, operationId, ToolCallOrigin.Loop(failures), visible, emit, dispatch, edit, recordedAs)
 
         fun <C> port(
             call: ToolCall,
@@ -89,14 +97,15 @@ internal class ToolInvocation<C> private constructor(
             visible: Set<String>,
             emit: (suspend (AgentEvent) -> Unit)?,
         ): ToolInvocation<C> =
-            ToolInvocation(call, context, operationId, ToolCallOrigin.Port(place, reply), visible, emit, ToolDispatch.Direct, null)
+            ToolInvocation(call, context, operationId, ToolCallOrigin.Port(place, reply), visible, emit, ToolDispatch.Direct, null, null)
 
         fun <C> approvedPort(
             call: ToolCall,
             context: C,
             visible: Set<String>,
+            step: StepKey,
             beforeRun: suspend (ToolCallRequest) -> ApprovalStep,
         ): ToolInvocation<C> =
-            ToolInvocation(call, context, call.id, ToolCallOrigin.ApprovedPort, visible, null, ToolDispatch.Approval(beforeRun), null)
+            ToolInvocation(call, context, call.id, ToolCallOrigin.ApprovedPort, visible, null, ToolDispatch.Approval(beforeRun), null, step)
     }
 }
