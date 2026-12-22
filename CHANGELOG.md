@@ -15,6 +15,22 @@ behaviour.
 
 ### Added
 
+- Run records. `RunRecords`, an execution store that keeps a record of
+  each run: `println(store.runRecord(runId))` prints one JSON object
+  whose summary comes first, the status, the last failure's code, the
+  writes that may have landed (`uncertain`) and the next thing to do
+  (`reconcile`, `wait`, `inspect`, `decide`, `resume` or `done`),
+  followed by the run's events in sequence order. The store records
+  each change it makes (run saved, step started and ended, approval
+  requested, decided and used, lease taken, lost and given up) in the
+  same write as the change; a finished run's record is sealed. Events
+  hold no text, tool names, arguments, user or run ids, error
+  messages or lease nonces: steps and approvals show as per-run
+  aliases such as `o1` and `a1`. `appendRunEvent` takes the runtime's
+  own events. KAIT-E228 refuses an event the format does not have and
+  a record this version cannot replay, naming the first bad event.
+  `InMemoryExecutionStore` and `JdbcExecutionStore` implement it. See
+  docs/durable-steps.md (What happened to this run?).
 - Run leases. `RunLeases`, an execution store that lets one worker at
   a time hold a run: `store.withRunLease(runId) { ... }` takes the
   run's lease (30 seconds on the store's time, renewed every 10
@@ -491,6 +507,16 @@ behaviour.
   any lease; stop every writer first. With a marker row,
   `createSchema()` now checks the marker and tables before running any
   statement.
+- kait-store-jdbc: the execution tables are schema version 6, which
+  adds three run record tables, `<prefix>run_record_heads`,
+  `<prefix>run_record_events` and `<prefix>run_record_aliases`.
+  `createSchema()` refuses version 3, 4 and 5 tables with KAIT-E217
+  naming `JdbcExecutionStore.migrateSchema()`, which moves them to
+  version 6 in one transaction under an exclusive lock: each stored
+  run gets a record with coverage `legacyPrefixMissing` and no
+  invented event. Each store change now also writes its events and
+  moves the record's head in the same transaction; stop every writer
+  before the migration.
 - kait-core: `durableStep` leaves the step started, instead of
   recording a failure, when its block throws a fatal JVM error or
   throws after a write in it ended with an unknown outcome (then

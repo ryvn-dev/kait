@@ -4,6 +4,7 @@ package dev.ryvn.kait.docs.durable
 
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
@@ -71,5 +72,11 @@ suspend fun reconcileBooking(
             )
         }
     }
+    // endregion
+}
+
+suspend fun showRecord(store: RunRecords) {
+    // region run-record
+    println(store.runRecord("order-7"))
     // endregion
 }

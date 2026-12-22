@@ -29,7 +29,9 @@ One task each, in the order most projects need them:
 - [stores.md](stores.md): the experimental conversation and
   execution stores, in memory and over JDBC.
 - [durable-steps.md](durable-steps.md): experimental durable
-  steps that record work before it runs and never repeat it.
+  steps that record work before it runs and never repeat it, and
+  [what happened to a run](durable-steps.md#what-happened-to-this-run)
+  that stopped.
 - [events.md](events.md): the streamed event envelope,
   ordering, de-duplication, and schema versions.
 - [ktor-errors.md](ktor-errors.md): how `kait-ktor` maps

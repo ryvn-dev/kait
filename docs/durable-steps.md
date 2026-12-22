@@ -60,8 +60,8 @@ reused for a different order, or a step called with a changed amount,
 fails instead of returning the old order's result. For new input use
 a new step id or version, or a new run id; reconcile a Started step
 first. This alpha does not migrate records from an earlier one:
-the JDBC execution tables are schema version 4, version 3 tables are
-moved to it by `migrateSchema()`, and version 1 and 2 tables are
+the JDBC execution tables are schema version 6, version 3, 4 and 5
+tables are moved to it by `migrateSchema()`, and version 1 and 2 tables are
 refused with KAIT-E217 ([docs/stores.md](stores.md#schema-checks)).
 
 ## What it guarantees
@@ -366,6 +366,78 @@ record with `StepRunning` until the approval lease in its intent
 (`leaseUntil`) ended as well. The bounded model of this design and
 what it checks are in
 [verification/README.md](../verification/README.md).
+
+## What happened to this run?
+
+Experimental. A store that implements `RunRecords`, as
+`InMemoryExecutionStore` and `JdbcExecutionStore` do, keeps a record
+of each run: one call returns the last failure, the writes that may
+have landed, what to do next, and the events behind that answer.
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#run-record -->
+```kotlin
+println(store.runRecord("order-7"))
+```
+
+For a run whose process stopped while its `charge-card` step was
+charging the card, it prints one line:
+
+```text
+{"summary":{"status":"incomplete","lastCode":null,"next":"reconcile","uncertain":["o1"]},"format":1,"table":1,"recordId":"3b0f6d2a-5c1e-4f7a-9d2b-8e4c1a7f0b65","coverage":"fromCreation","through":1,"events":[{"seq":0,"atMs":1803891600000,"kind":"run.created","version":1},{"seq":1,"atMs":1803891600000,"kind":"step.started","op":"o1","version":2,"write":true}]}
+```
+
+The summary comes first. `status` is `running`, `paused`,
+`incomplete`, `failed`, `returned` or `finished`. `lastCode` is the
+code of the last failure in the record, a `KAIT-E` code,
+`CANCELLED`, `TIMEOUT` or `OTHER`, or null. `uncertain` lists the
+writes that may have happened without a recorded outcome: here `o1`,
+the step that was started and never ended. `next` says what to do,
+in this order of precedence:
+
+- `reconcile`: a write in `uncertain` may have landed, so ask the
+  other system by its idempotency key and record what it says, as in
+  [Reconciling a started step](#reconciling-a-started-step), instead
+  of running it again.
+- `wait`: a live run lease or approval lease means a worker may still
+  be running the run, so read the record again once that lease ended.
+- `inspect`: the record cannot tell what is safe, because the run was
+  written before its store kept records or failed with a code that
+  running it again repeats, so read the events and that code's row in
+  [errors](errors.md) before you act.
+- `decide`: the run waits for a person, so decide its pending approval
+  (`decide`, or `decideApproval` on the store) and then resume it.
+- `resume`: nothing is uncertain and the run did not finish, so run it
+  again under the same run id, and the steps it recorded do not run
+  again.
+- `done`: the run finished, or its last run returned, so there is
+  nothing left to do.
+
+`events` are in sequence order from 0, with no gap, each with the
+store's time in epoch milliseconds (`atMs`). The store records its own
+changes in the same write as the change, so a change and its event
+commit or roll back together:
+
+| Kind | Fields | Recorded when |
+|---|---|---|
+| `run.created` | `version`, `epoch` when leased | the run is created |
+| `run.checkpoint`, `run.paused`, `run.resumed` | `version` | the run is saved: paused when it starts to wait, resumed when it stops waiting |
+| `run.finished` | `version` | the run is saved finished; the record is sealed and refuses later events |
+| `step.started`, `step.completed`, `step.failed` | `op`, `version`, `write` | a step's start, result or failure is recorded |
+| `approval.requested`, `approval.approved`, `approval.denied`, `approval.expired`, `approval.used` | `op`, `approval`, `version` | an approval is requested, decided, decided after it expired, or used by the step it approved |
+| `lease.acquired`, `lease.lost`, `lease.released` | `epoch` | a run lease is taken, taken over from a lease that was not given up, or given up |
+
+A record holds no model text, prompt, tool name, argument, result,
+user, principal, exception message or lease nonce, and no run,
+conversation, step or approval id. A step or tool call shows as `o1`,
+`o2`, and an approval as `a1`, numbered in the order the run first
+named them; the store keeps the map from those to the real ids to
+itself. A run that a JDBC store migrated from schema version 5 has
+`coverage` `legacyPrefixMissing` and the events since the migration
+only; its summary says `inspect` until it finishes. `runRecord` throws
+KAIT-E126 `RunNotFound` for a run the store does not have, and
+KAIT-E228 for a record it cannot replay, naming the first bad event;
+it never renumbers or drops one. What the store writes for it and how
+long it keeps it: [stores](stores.md#run-records).
 
 ## The serializer
 
