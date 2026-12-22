@@ -24,6 +24,8 @@ one line in the builder:
 | `toolCallTimeout` (experimental; each run of a tool's handler, each retry with its own bound) | none | `toolCallTimeout = 10.seconds` |
 | `ToolRetryPolicy.Transient` waits (per tool, between attempts) | 100 to 200 ms, doubling, at most 5 s | `initialBackoff = 500.milliseconds` |
 
+| `openAi(...)` connect limit / silence on an open connection | 10 seconds / 10 minutes | your own `httpClient`; `modelCallTimeout` for a shorter bound |
+| `openAi(...)` reply size / one stream event / error body | 32 MiB / 16 MiB / 1 MiB, then KAIT-E301 | fixed |
 ## Time limits and retries
 
 `timeout` bounds the whole run (model calls, retries, tools, structured

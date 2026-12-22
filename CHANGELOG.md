@@ -383,6 +383,8 @@ behaviour.
   `structured_output` (`KAIT-E105`) with no model text; other failures
   answer as the chat route does, never retryable once a write tool
   ran, and every answer is `Cache-Control: no-store`.
+- `openAi(...)` returns an `AutoCloseable` model, so `use { }` closes
+  the client Kait created (stable API).
 
 ### Changed
 - Tool retries back off exponentially (stable API behaviour): before
@@ -684,6 +686,18 @@ behaviour.
   index and no longer passes over every finished run before it.
   `createSchema()` adds it to a database made before; the old index is
   no longer used.
+- `openAi(...)`, stable API behaviour: a 2xx reply it cannot read
+  (another format, or over a size limit) is asked for once, not
+  `maxRetries + 1` times; the `ProviderException` has a
+  `ProtocolException` cause. A reply is read up to 32 MiB, a stream
+  event up to 16 MiB and an error body up to 1 MiB, where nothing
+  bounded them.
+- `openAi(...)`, stable API behaviour: the client Kait creates gives
+  up after 10 minutes without a byte, where a silent connection was held
+  for ever, and sends `User-Agent: kait/<version>` unless you set your
+  own. The message of a failed call names the provider's request id when
+  it sent one, and a log line of `dev.ryvn.kait.openai` does (INFO
+  refused, DEBUG answered).
 
 ### Fixed
 
@@ -834,6 +848,11 @@ behaviour.
   tool under the same approval. The approval's expiry is checked again
   at that point; one that expired while middleware ran throws
   KAIT-E126 `ApprovalExpired` and the tool does not run.
+- The error a call ends with after retries carries the failures of its
+  earlier attempts as `suppressed`, for model calls and tools, and a
+  cause `openAi(...)` had to redact keeps its stack trace.
+- `openAi(...)` reads `retry-after-ms`, before `Retry-After`, and
+  decimal seconds (`1.5`), and keeps the wait of a 408 or 409.
 
 ## [0.1.0-alpha.1] - 2026-12-21
 

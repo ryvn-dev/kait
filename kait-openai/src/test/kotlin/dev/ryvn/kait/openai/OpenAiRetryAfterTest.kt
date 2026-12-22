@@ -45,10 +45,27 @@ class OpenAiRetryAfterTest {
     }
 
     @Test
-    fun `seconds - signs, fractions, units, exponents and non-ASCII digits are not a wait`() {
-        for (value in listOf("-5", "+5", "1.5", "5s", "1e3", "", " ", "soon", "\u0663", "5 5", "0x10")) {
+    fun `seconds - signs, bare points, units, exponents and non-ASCII digits are not a wait`() {
+        for (value in listOf("-5", "+5", "1.", ".5", "5s", "1e3", "", " ", "soon", "\u0663", "5 5", "0x10")) {
             assertNull(parseRetryAfter(value), "'$value'")
         }
+    }
+
+    @Test
+    fun `seconds - a decimal fraction is read, rounded up to the millisecond`() {
+        assertEquals(1500.milliseconds, parseRetryAfter("1.5"))
+        assertEquals(21.milliseconds, parseRetryAfter("0.0201"))
+        assertEquals(Duration.ZERO, parseRetryAfter("0.0"))
+    }
+
+    @Test
+    fun `milliseconds - retry-after-ms wins when it is readable, and Retry-After counts otherwise`() {
+        assertEquals(250.milliseconds, requestedWait(listOf("250"), listOf("9")))
+        assertEquals(251.milliseconds, requestedWait(listOf("250.5"), listOf("9")))
+        assertEquals(9.seconds, requestedWait(listOf("soon"), listOf("9")))
+        assertEquals(9.seconds, requestedWait(listOf("250", "250"), listOf("9")))
+        assertEquals(9.seconds, requestedWait(null, listOf("9")))
+        assertNull(requestedWait(null, null))
     }
 
     @Test
@@ -122,8 +139,12 @@ class OpenAiRetryAfterTest {
     private fun request(model: OpenAiChatModel) = ModelRequest(model = model, messages = listOf(Message.User("hi")))
 
     @Test
-    fun `adapter - a 5xx keeps its wait and a 429 rate limit keeps its own`() = runTest {
-        for (status in listOf(HttpStatusCode.InternalServerError, HttpStatusCode.BadGateway, HttpStatusCode.ServiceUnavailable)) {
+    fun `adapter - a 5xx, 408 or 409 keeps its wait and a 429 rate limit keeps its own`() = runTest {
+        val retried = listOf(
+            HttpStatusCode.RequestTimeout, HttpStatusCode.Conflict,
+            HttpStatusCode.InternalServerError, HttpStatusCode.BadGateway, HttpStatusCode.ServiceUnavailable,
+        )
+        for (status in retried) {
             val chat = model(status, """{"error":{"message":"busy"}}""", "2")
             val error = assertFailsWith<ProviderException> { chat.complete(request(chat)) }
             assertEquals(2.seconds, error.retryAfter, status.toString())
@@ -145,17 +166,18 @@ class OpenAiRetryAfterTest {
     }
 
     @Test
-    fun `veto - a certificate failure whose text names the key is redacted, keeps its type and is not retried`() = runBlocking {
+    fun `veto - a certificate failure whose text names the key is redacted, keeps its type and stack and is not retried`() = runBlocking {
         var calls = 0
+        val thrown = SSLHandshakeException("handshake failed for test-key").apply {
+            initCause(CertificateException("certificate of test-key expired"))
+        }
         val chat = OpenAiChatModel(
             apiKey = "test-key",
             model = "m",
             httpClient = HttpClient(
                 MockEngine {
                     calls++
-                    throw SSLHandshakeException("handshake failed for test-key").apply {
-                        initCause(CertificateException("certificate of test-key expired"))
-                    }
+                    throw thrown
                 },
             ) { expectSuccess = false },
         )
@@ -163,6 +185,7 @@ class OpenAiRetryAfterTest {
         assertEquals(1, calls)
         val causes = generateSequence(error.cause) { it.cause }.toList()
         assertIs<SSLHandshakeException>(causes.first())
+        assertEquals(thrown.stackTrace.first(), causes.first().stackTrace.first())
         assertTrue(causes.any { it is CertificateException }, causes.toString())
         assertFalse(causes.any { "test-key" in it.message.orEmpty() }, causes.toString())
     }

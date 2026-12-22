@@ -104,9 +104,26 @@ delta without `index`; a tool-call id and name repeated in every delta;
 tool calls with `finish_reason: "stop"`; `[DONE]` without a finish
 reason; and a Responses `response.completed` or `response.incomplete`
 without output items after text or calls were streamed. Any other
-deviation is a `ProviderException` (KAIT-E301) or is passed through as
+deviation is a `ProviderException` (KAIT-E301), which is not retried when
+the reply is in another format, or is passed through as
 documented in [docs/limitations.md](../limitations.md). Live-checked servers are OpenAI (Responses API) and Ollama (Chat
 Completions); vLLM, OpenRouter and every other server are untested.
+
+## What the provider bounds and says about itself
+
+A reply over 32 MiB or a stream event over 16 MiB is refused with a
+`ProviderException`. The client Kait creates gives up after 10 seconds without a connection and
+after 10 minutes without a byte; a whole call is bounded by the agent's
+`timeout` and `modelCallTimeout`. It sends `User-Agent: kait/<version>`
+unless you set your own in `configureClient`; an `httpClient` you pass is
+used as it is. When the provider answers with an `x-request-id`, the
+error message and one log line of `dev.ryvn.kait.openai` name it (INFO for
+a refused call, DEBUG for an answered one): quote it to the provider's
+support.
+
+`openAi(...)` returns an `AutoCloseable`: close it, or wrap it in
+`use { }`, when the model is not kept for the life of the process. It
+closes only a client Kait created.
 
 ## Check your endpoint
 

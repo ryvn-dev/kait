@@ -277,7 +277,7 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   bounded steps, 120 s whole-run timeout (`KaitTimeoutException`;
   covers lock wait, model calls, retries, tools, repair), 3 retries,
   parallel tool calls with order preserved. The default provider
-  HTTP client has no engine request timeout: set
+  HTTP client bounds connecting (10 s) and silence (10 min) only: set
   `modelCallTimeout` to bound each provider request (on a stream, the
   wait for each next chunk, not collector time; retried like a
   network failure, then `KaitTimeoutException` with `perModelCall`).

@@ -15,17 +15,17 @@ import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.engine.cio.endpoint
 import io.ktor.client.plugins.ResponseException
+import io.ktor.client.request.HttpSendPipeline
 import io.ktor.client.request.header
-import io.ktor.client.request.post
 import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import io.ktor.utils.io.readLine
+import io.ktor.utils.io.charsets.TooLongLineException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -44,7 +44,9 @@ public enum class OpenAiApi {
  * Connects an agent to an OpenAI model, or to a server that speaks the same API, such as Ollama: pass the result as
  * `model` in `createAgent { }`. Defaults: [baseUrl] `https://api.openai.com/v1`, the API root to which Kait appends
  * the endpoint path; [api] [OpenAiApi.ChatCompletions]; no [reasoningEffort]; [structuredOutputStrict] true; no
- * [extraBody]; and an HTTP client Kait creates, with no request timeout of its own.
+ * [extraBody]; and an HTTP client Kait creates, which waits 10 s to
+ * connect and 10 minutes for the next byte, has no limit on a whole call (the agent's timeouts set that), and names
+ * itself `kait/<version>` unless you set a User-Agent. A reply over 32 MiB or a stream event over 16 MiB is refused.
  *
  * A null or blank [apiKey] sends no Authorization header, and throws KaitConfigurationException (KAIT-E225) for OpenAI's own host, `api.openai.com`,
  * which needs a key. With a key, a plain `http` [baseUrl] to a host other than this machine throws
@@ -144,7 +146,7 @@ public class OpenAiChatModel internal constructor(
     httpClient: HttpClient?,
     configureClient: HttpClientConfig<*>.() -> Unit,
     allowKeyOverHttp: Boolean,
-) : ChatModel {
+) : ChatModel, AutoCloseable {
 
     /** The model at [baseUrl] with [apiKey] and the other settings as in [openAi]. */
     public constructor(
@@ -190,7 +192,12 @@ public class OpenAiChatModel internal constructor(
             requestTimeout = 0
             endpoint {
                 connectTimeout = 10_000
-                socketTimeout = Long.MAX_VALUE
+                socketTimeout = SILENT_CONNECTION_MILLIS
+            }
+        }
+        install("KaitUserAgent") {
+            sendPipeline.intercept(HttpSendPipeline.Before) {
+                if (HttpHeaders.UserAgent !in context.headers) context.headers[HttpHeaders.UserAgent] = userAgent
             }
         }
         configureClient()
@@ -225,17 +232,20 @@ public class OpenAiChatModel internal constructor(
 
     private suspend fun completeOnce(request: ModelRequest): ModelResponse {
         try {
-            val response = client.post(endpoint) {
+            return client.preparePost(endpoint) {
                 authorize()
                 contentType(ContentType.Application.Json)
                 setBody(requestWriter.requestBody(request, stream = false).toString())
-            }
-            val bodyText = response.bodyAsText()
-            if (!response.status.isSuccess()) throw errors.mapError(response, bodyText)
-            return if (api == OpenAiApi.Responses) {
-                responseReader.parseResponses(bodyText)
-            } else {
-                responseReader.parseCompletion(bodyText)
+            }.execute { response ->
+                logAnswer(response)
+                if (!response.status.isSuccess()) throw errors.mapError(response, response.textUpTo(MAX_ERROR_BYTES))
+                val bodyText = response.textWithin(MAX_REPLY_BYTES)
+                    ?: throw errors.tooLarge("a reply", MAX_REPLY_BYTES)
+                if (api == OpenAiApi.Responses) {
+                    responseReader.parseResponses(bodyText)
+                } else {
+                    responseReader.parseCompletion(bodyText)
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -269,8 +279,9 @@ public class OpenAiChatModel internal constructor(
                 contentType(ContentType.Application.Json)
                 setBody(requestWriter.requestBody(request, stream = true).toString())
             }.execute { response ->
+                logAnswer(response)
                 if (!response.status.isSuccess()) {
-                    throw errors.mapError(response, response.bodyAsText())
+                    throw errors.mapError(response, response.textUpTo(MAX_ERROR_BYTES))
                 }
                 val accumulator: StreamAccumulator = if (api == OpenAiApi.Responses) {
                     ResponsesStreamAccumulator(responseReader, errors, messageEndpoint)
@@ -279,18 +290,25 @@ public class OpenAiChatModel internal constructor(
                 }
                 val channel = response.bodyAsChannel()
                 val dataLines = mutableListOf<String>()
+                var dataChars = 0L
                 suspend fun dispatchEvent() {
                     if (dataLines.isEmpty()) return
                     val data = dataLines.joinToString("\n")
                     dataLines.clear()
+                    dataChars = 0
                     accumulator.acceptEvent(data)?.let { emitDownstream(it) }
                 }
                 while (!accumulator.isDone) {
-                    val line = channel.readLine()?.trimEnd('\r') ?: break
+                    val line = channel.readEventLine(MAX_STREAM_EVENT_BYTES)?.trimEnd('\r') ?: break
                     when {
                         line.isEmpty() -> dispatchEvent()
-                        line.startsWith("data:") ->
+                        line.startsWith("data:") -> {
+                            dataChars += line.length
+                            if (dataChars > MAX_STREAM_EVENT_BYTES) {
+                                throw errors.tooLarge("a stream event", MAX_STREAM_EVENT_BYTES)
+                            }
                             dataLines += line.removePrefix("data:").removePrefix(" ")
+                        }
                         else -> Unit
                     }
                 }
@@ -302,6 +320,7 @@ public class OpenAiChatModel internal constructor(
             when (e) {
                 is CancellationException, is KaitException -> throw e
                 is ResponseException -> throw errors.mapResponseException(e)
+                is TooLongLineException -> throw errors.tooLarge("a stream event", MAX_STREAM_EVENT_BYTES)
                 is Exception -> throw ProviderException(
                     null,
                     "Could not reach provider at $messageEndpoint: ${errors.redact(e.message ?: "")}",
@@ -313,8 +332,20 @@ public class OpenAiChatModel internal constructor(
     }
 
     /** Closes the HTTP client this model created (a caller-supplied client is left open); call once, after in-flight calls finish. */
-    public fun close() {
+    override fun close() {
         if (ownsClient) client.close()
+    }
+
+    /** One line with the provider's id of the call, when it sent one: INFO for a refused call, DEBUG for an answered one. */
+    private fun logAnswer(response: HttpResponse) {
+        val requestId = response.providerRequestId() ?: return
+        val refused = !response.status.isSuccess()
+        (if (refused) log.atInfo() else log.atDebug())
+            .addKeyValue("status", response.status.value)
+            .addKeyValue("api", api)
+            .addKeyValue("model", model)
+            .addKeyValue("requestId", requestId)
+            .log(if (refused) "The provider refused a model call" else "The provider answered a model call")
     }
 
     private fun io.ktor.client.request.HttpRequestBuilder.authorize() {
@@ -325,3 +356,10 @@ public class OpenAiChatModel internal constructor(
 }
 
 private val log = LoggerFactory.getLogger(OpenAiChatModel::class.java)
+
+/** How long a connection may stay silent, as long as the official OpenAI clients wait. */
+private const val SILENT_CONNECTION_MILLIS = 600_000L
+
+/** `kait/<version>`, or `kait` when the classes do not come from a jar with its version in the manifest. */
+private val userAgent: String =
+    "kait" + OpenAiChatModel::class.java.`package`?.implementationVersion?.let { "/$it" }.orEmpty()

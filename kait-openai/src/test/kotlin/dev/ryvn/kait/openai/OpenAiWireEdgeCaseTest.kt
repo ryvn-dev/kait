@@ -427,7 +427,7 @@ class OpenAiWireEdgeCaseTest {
         val config = client.engine.config as CIOEngineConfig
         assertEquals(0, config.requestTimeout)
         assertEquals(10_000, config.endpoint.connectTimeout)
-        assertEquals(Long.MAX_VALUE, config.endpoint.socketTimeout)
+        assertEquals(600_000, config.endpoint.socketTimeout)
         model.close()
     }
 

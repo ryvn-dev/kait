@@ -7,7 +7,6 @@ import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.providerFailure
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
@@ -28,9 +27,12 @@ internal class OpenAiErrors(
     private val endpoint: String,
     private val messageEndpoint: String,
 ) {
+    private val checkFormat = "Check that the endpoint speaks the OpenAI " +
+        "${if (api == OpenAiApi.Responses) "Responses" else "Chat Completions"} format, then retry."
+
     suspend fun mapResponseException(e: ResponseException): Exception {
         val body = try {
-            e.response.bodyAsText()
+            e.response.textUpTo(MAX_ERROR_BYTES)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (unreadable: Exception) {
@@ -42,36 +44,37 @@ internal class OpenAiErrors(
     @OptIn(ExperimentalKaitApi::class)
     fun mapError(response: HttpResponse, bodyText: String): Exception {
         val summary = summarizeError(bodyText)
-        val retryAfter = parseRetryAfterHeader(response.headers.getAll(HttpHeaders.RetryAfter))
-        return if (response.status.value == 429 && !isQuotaError(bodyText)) {
+        val status = response.status.value
+        val retryAfter = requestedWait(response.headers.getAll(RETRY_AFTER_MS), response.headers.getAll(HttpHeaders.RetryAfter))
+        val source = messageEndpoint + response.providerRequestId()?.let { " (request id $it)" }.orEmpty()
+        return if (status == 429 && !isQuotaError(bodyText)) {
             RateLimitException(
                 retryAfter = retryAfter,
-                message = "Rate limited by provider (HTTP 429) from $messageEndpoint: $summary",
+                message = "Rate limited by provider (HTTP 429) from $source: $summary",
             )
         } else {
             val hint = if (
-                response.status.value in listOf(401, 403) &&
+                status in listOf(401, 403) &&
                 summary.contains("scope", ignoreCase = true)
             ) {
                 " The key may not grant $messageEndpoint; check the key permissions " +
                     "for this endpoint or switch the OpenAI API mode."
-            } else if (response.status.value in listOf(401, 403)) {
+            } else if (status in listOf(401, 403)) {
                 if (apiKey.isNullOrBlank()) {
                     " The server refused the call and no apiKey was passed; if it needs a key, pass apiKey, " +
                         "for example from OPENAI_API_KEY."
                 } else {
                     " The server refused the key: check OPENAI_API_KEY or the apiKey you passed."
                 }
-            } else if (response.status.value == 429) {
+            } else if (status == 429) {
                 QUOTA_HINT
             } else {
                 ""
             }
             providerFailure(
-                statusCode = response.status.value,
-                message = "Provider error (HTTP ${response.status.value}) " +
-                    "from $messageEndpoint: $summary$hint",
-                retryAfter = retryAfter?.takeIf { response.status.value >= 500 },
+                statusCode = status,
+                message = "Provider error (HTTP $status) from $source: $summary$hint",
+                retryAfter = retryAfter?.takeIf { status >= 500 || status == 408 || status == 409 },
             )
         }
     }
@@ -116,9 +119,10 @@ internal class OpenAiErrors(
             is SSLPeerUnverifiedException -> SSLPeerUnverifiedException(message)
             is SSLHandshakeException -> SSLHandshakeException(message)
             is CertificateException -> CertificateException(message)
-            else -> return IllegalStateException(message, cause)
+            else -> IllegalStateException(message)
         }
         if (cause != null) copy.initCause(cause)
+        copy.stackTrace = current.stackTrace
         return copy
     }
 
@@ -182,26 +186,32 @@ internal class OpenAiErrors(
             (offset?.let { ", parse offset $it" } ?: "")
     }
 
-    fun malformedField(what: String, body: String): ProviderException = ProviderException(
-        null,
-        "Provider sent $what (${bodyDescription(body)}). Check that the endpoint speaks the OpenAI " +
-            "${if (api == OpenAiApi.Responses) "Responses" else "Chat Completions"} format, then retry.",
-    )
+    fun malformedField(what: String, body: String): ProviderException =
+        wrongFormat("Provider sent $what (${bodyDescription(body)}). $checkFormat", body)
 
-    fun malformedContent(body: String): ProviderException = ProviderException(
-        null,
+    fun malformedContent(body: String): ProviderException = wrongFormat(
         "Provider sent message content that is neither text nor a list of parts with string text " +
-            "(${bodyDescription(body)}). Check that the endpoint speaks the OpenAI " +
-            "${if (api == OpenAiApi.Responses) "Responses" else "Chat Completions"} format, then retry.",
+            "(${bodyDescription(body)}). $checkFormat",
+        body,
     )
 
     fun invalidJson(body: String, cause: Exception? = null): ProviderException =
-        ProviderException(
+        wrongFormat("Provider returned invalid JSON (${bodyDescription(body, cause)}). $checkFormat", body, cause)
+
+    /** A provider that sent more than [limit] bytes as [what], such as "a reply", so the rest was not read. */
+    fun tooLarge(what: String, limit: Long): ProviderException {
+        val size = "$what of more than ${limit / (1024 * 1024)} MiB"
+        return ProviderException(
             null,
-            "Provider returned invalid JSON (${bodyDescription(body, cause)}). " +
-                "Check the provider status and request, then retry.",
-            cause?.let { IllegalStateException(bodyDescription(body, it)) },
+            "Provider sent $size from $messageEndpoint, so the rest was not read. Check that baseUrl points at the " +
+                "model API, or lower the output limit of the request.",
+            ProtocolException(size),
         )
+    }
+
+    // The ProtocolException tells the retry that the same request gets the same unreadable reply.
+    private fun wrongFormat(message: String, body: String, cause: Exception? = null): ProviderException =
+        ProviderException(null, message, ProtocolException(bodyDescription(body, cause)))
 
     fun noOutput(bodyText: String): ProviderException = ProviderException(
         null,
@@ -211,6 +221,8 @@ internal class OpenAiErrors(
 }
 
 private const val OK_STATUS = 200
+
+private const val RETRY_AFTER_MS = "retry-after-ms"
 
 /** Error codes and types that mean the account is out of quota or credit, which retrying cannot fix. */
 private val QUOTA_ERRORS = setOf("insufficient_quota")

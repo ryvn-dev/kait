@@ -107,7 +107,10 @@ configure(subprojects.filter { it.path in publishedModules }) {
             }
         }
         tasks.named<Jar>("jar") {
-            manifest.attributes("Automatic-Module-Name" to automaticModuleName(project.name))
+            manifest.attributes(
+                "Automatic-Module-Name" to automaticModuleName(project.name),
+                "Implementation-Version" to project.version,
+            )
         }
         if (path in documentedModules) {
             apply(plugin = "org.jetbrains.dokka")
