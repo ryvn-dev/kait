@@ -240,6 +240,13 @@ public final class dev/ryvn/kait/ktor/KaitRunRoutesKt {
 	public static final fun runIdFor (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 }
 
+public final class dev/ryvn/kait/ktor/KaitStructuredRoutesKt {
+	public static final fun kaitStructuredOutput (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/Agent;Ldev/ryvn/kait/StructuredOutput;Lkotlin/jvm/functions/Function2;Ljava/lang/String;)V
+	public static final fun kaitStructuredOutput (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/SimpleAgent;Ldev/ryvn/kait/StructuredOutput;Ljava/lang/String;)V
+	public static synthetic fun kaitStructuredOutput$default (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/Agent;Ldev/ryvn/kait/StructuredOutput;Lkotlin/jvm/functions/Function2;Ljava/lang/String;ILjava/lang/Object;)V
+	public static synthetic fun kaitStructuredOutput$default (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/SimpleAgent;Ldev/ryvn/kait/StructuredOutput;Ljava/lang/String;ILjava/lang/Object;)V
+}
+
 public final class dev/ryvn/kait/ktor/KaitTurnRoutesKt {
 	public static final fun kaitTurns (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/Agent;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Ljava/lang/String;)V
 	public static synthetic fun kaitTurns$default (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/Agent;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
