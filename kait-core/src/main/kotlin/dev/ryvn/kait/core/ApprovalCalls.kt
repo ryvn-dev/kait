@@ -214,9 +214,9 @@ internal class ApprovalCalls(
     }
 
     /**
-     * The result the record of [step] gives [call], a call of a turn that needs a person, or null while the step has none.
-     * What a call already did is read, never decided again: the gate is not asked, and the record is compared with the
-     * binding [settled] at the pause, or its approval's without one, and the call's own tool and arguments.
+     * The result the record of [step] gives [call], a call of a turn, or null while the step has none. What a call already
+     * did is read, never decided again: the gate is not asked, and the record is compared only with the call's own tool and
+     * arguments and, for a call a person was asked about, the binding [settled] at the pause, or its approval's without one.
      */
     suspend fun recorded(state: DurableRunState, call: ToolCall, step: StepKey, settled: ApprovalBinding?): LoopApproval.Done? {
         state.mutex.withLock {
@@ -226,6 +226,8 @@ internal class ApprovalCalls(
             if (approved != null) {
                 val called = approved.withToolName(call.name).withArgumentsHash(canonicalArgumentsHash(call.arguments))
                 requireBinding(state.runId, stored, record, called)
+            } else {
+                requireSameCall(state.runId, record, call)
             }
             return LoopApproval.Done(replay(state, record, call.id).also { state.recorder?.replayed(step, it.outcome) })
         }
@@ -260,13 +262,7 @@ internal class ApprovalCalls(
                 )
             }
             stored.stepRecord(step)?.let { record ->
-                val intent = record.intent as? JsonObject
-                fun text(key: String) = (intent?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
-                if (text("tool").let { it != null && it != call.name } ||
-                    text("argumentsHash").let { it != null && it != argumentsHash }
-                ) {
-                    throw ExecutionConflictException(state.runId, ExecutionConflictReason.ApprovalBindingMismatch, step = step)
-                }
+                requireSameCall(state.runId, record, call)
                 return replay(state, record, call.id).also { state.recorder?.replayed(step, it.outcome) }
             }
         }
@@ -561,6 +557,17 @@ internal class ApprovalCalls(
             ToolCallOutcome.Completed -> state.completeStep(step, payload)
             ToolCallOutcome.Failed, ToolCallOutcome.Rejected -> state.failStep(step, payload)
             ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> Unit
+        }
+    }
+
+    /** Refuses [record], of a write no person was asked about, for a [call] of another tool or other arguments. */
+    private fun requireSameCall(runId: String, record: StepRecord, call: ToolCall) {
+        val intent = record.intent as? JsonObject
+        fun text(key: String) = (intent?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (text("tool").let { it != null && it != call.name } ||
+            text("argumentsHash").let { it != null && it != canonicalArgumentsHash(call.arguments) }
+        ) {
+            throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalBindingMismatch, step = record.step)
         }
     }
 

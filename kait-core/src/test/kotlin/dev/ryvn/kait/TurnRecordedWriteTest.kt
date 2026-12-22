@@ -134,17 +134,21 @@ class TurnRecordedWriteTest {
     }
 
     @Test
-    fun `a recorded write is still refused to another principal and changes nothing`(): Unit = runBlocking {
+    fun `a recorded write is read back only for the turn's owner, whatever principal its binding would name now`(): Unit = runBlocking {
         val script = TurnScript(calls(book("c1"), note("c2", "late arrival")))
         approved(script)
         desk.bookingChangesCatalog = true
         stoppedAfterOutcome(script)
 
-        val refused = assertFailsWith<ExecutionConflictException> { agent(script).resume("r1", Customer("mallory"), aliceOwner) }
-
-        assertEquals(ExecutionConflictReason.ApprovalBindingMismatch, refused.reason)
+        val refused = assertFailsWith<ExecutionConflictException> {
+            agent(script).resume("r1", Customer("mallory"), TurnOwner(principal = "mallory", tenant = "acme"))
+        }
         assertEquals(listOf("book hotel-1"), desk.ops)
-        assertIs<Turn.Completed>(agent(script).resume("r1", alice, aliceOwner))
+        val done = assertIs<Turn.Completed>(agent(script).resume("r1", Customer("alice-2"), aliceOwner))
+
+        assertEquals(ExecutionConflictReason.RunNotFound, refused.reason)
+        assertEquals("booked hotel-1 for 200", outputs(done).first().text)
+        assertEquals(listOf("book hotel-1", "note late arrival"), desk.ops)
     }
 
     @Test

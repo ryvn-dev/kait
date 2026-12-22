@@ -19,10 +19,13 @@ import java.time.Instant
 
 internal sealed interface GateOutcome
 
-/** The gate let [request] through; [admission] is the tool's own, Admitted or, for a tool that needs a person, NeedsApproval. */
+/**
+ * The gate let [request] through; [admission] is the tool's own, Admitted or, for a tool that needs a person,
+ * NeedsApproval, and null for a call that goes on to the child run it entered before its turn stopped.
+ */
 internal class GateApproval(
     val request: ToolCallRequest,
-    val admission: ToolAdmission,
+    val admission: ToolAdmission?,
 ) : GateOutcome
 
 internal class GateDenial(

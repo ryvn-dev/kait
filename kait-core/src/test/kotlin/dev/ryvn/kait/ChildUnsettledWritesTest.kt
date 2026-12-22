@@ -189,7 +189,7 @@ class ChildUnsettledWritesTest {
     }
 
     @Test
-    fun `a call the parent refuses on a resume does not end over what its child wrote`() = runBlocking {
+    fun `a call the parent would refuse on a resume is not asked about again once its child was entered`() = runBlocking {
         // The write's outcome is unknown: neither run ends.
         shop.onReserve = { throw IOException("connection reset") }
         assertFailsWith<ExecutionConflictException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
@@ -203,11 +203,10 @@ class ChildUnsettledWritesTest {
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown to child, open.reason to open.runId)
         assertEquals(RunStatus.Running, status("r1"))
         assertEquals("reconcile", summary("r1").next())
-        // It took effect: the refusal says so.
+        // It took effect, and the child goes on from it: the delegation started before the check changed.
         store.withRunLease(child) { store.reconcileCompleted(child, step, "the lamp") }
         val read = output(refusing().resume("r1", alice, aliceOwner)).text
-        assertTrue("no longer" in read, read)
-        assertTold(read)
+        assertTrue("no longer" !in read && "the lamp" in read, read)
         assertEquals("done", summary("r1").next())
     }
 

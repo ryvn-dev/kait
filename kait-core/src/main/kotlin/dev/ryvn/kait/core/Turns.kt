@@ -650,6 +650,9 @@ internal fun AgentMiddleware<*>.isBuiltIn(): Boolean =
 /** The step id of tool call [index] of model step [step] of a turn: where its approval and its write are recorded. */
 internal fun turnStepId(step: Int, index: Int): String = "tool-call:$step:$index"
 
+/** The step of tool call [index] of model step [step] of a turn. */
+internal fun turnStep(step: Int, index: Int): StepKey = StepKey(turnStepId(step, index), 0)
+
 /** True once a write was started in the model step that [call], the step of one of its calls, is of; a refusal has no intent. */
 internal fun StoredRun.wroteIn(call: StepKey): Boolean {
     val calls = call.id.substringBeforeLast(':') + ":"

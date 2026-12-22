@@ -36,6 +36,11 @@ internal class TurnTools<C>(
     private val needsPerson: (ToolAdmission.NeedsApproval) -> Boolean,
     private val childCalls: ChildCalls<C>? = null,
 ) {
+    /** Reads recorded calls back and runs the writes no person is asked about. */
+    private val ungated = ApprovalCalls(approvalLease(runTimeout)) { _, _, _ ->
+        throw IllegalStateException("A recorded call runs, and is read back, without the approval gate.")
+    }
+
     /**
      * The [calls] of a new step of run [runId] that need no person though their tool has an approval: those its `allow`
      * lets through and its `onlyWhen` is false for. Asked once, before the turn keeps the step; a condition that throws
@@ -58,7 +63,9 @@ internal class TurnTools<C>(
     }
 
     /**
-     * Runs the tool calls of one model step of a turn, after [known] ones, which already have a result. A call needs a
+     * Runs the tool calls of one model step of a turn, after [known] ones, which already have a result. A call of a resumed
+     * step whose step has a record is read back from it before anything is asked about it, and one that started without an
+     * end stops the turn before any other call runs. A call needs a
      * person when its tool has an approval and it is not one of the [unasked] ones the turn keeps. When a call
      * needs a person, the step is settled first: its reads and unknown calls run in call order, and every call that needs
      * a person is checked against the approvals of the run, each binding compared with the one [settled] at the pause
@@ -89,6 +96,14 @@ internal class TurnTools<C>(
         val results = known.mapValues { (index, result) -> result.withToolCallId(calls[index].id) }.toMutableMap()
         val bindings = settled.toMutableMap()
         val unannounced = mutableSetOf<Int>()
+        if ((turn.restored as? TurnCheckpoint.Tools)?.progress?.step == step) {
+            for ((index, call) in calls.withIndex()) {
+                if (index in results) continue
+                val recorded = ungated.recorded(turn.durable, call, turnStep(step, index), settled[index]) ?: continue
+                results[index] = recorded.result.withToolCallId(call.id)
+                if (index in settled) unannounced += index
+            }
+        }
         fun runsPlain(call: ToolCall): Boolean {
             val tool = toolsByName[call.name]
             return tool == null || call.argumentsError != null || !tool.writes
@@ -149,11 +164,8 @@ internal class TurnTools<C>(
                         throw IllegalStateException("Once a step's writes run, an approval call neither waits nor stays ready.")
                 }
                 else -> {
-                    val calls = ApprovalCalls(approvalLease(runTimeout)) { _, _, _ ->
-                        throw IllegalStateException("A recorded write runs without the approval gate.")
-                    }
-                    val written = StepKey(turnStepId(step, index), 0)
-                    val recorded = calls.recordedWrite(turn.durable, call, written, null) { atHandler, atFailure ->
+                    val written = turnStep(step, index)
+                    val recorded = ungated.recordedWrite(turn.durable, call, written, null) { atHandler, atFailure ->
                         pipeline.execute(
                             ToolInvocation.loop(
                                 call, context, operationIdFor(runId, step, index), failures, visible, emit,
@@ -198,10 +210,7 @@ internal class TurnTools<C>(
         val runId = turn.durable.runId
         val operationId = operationIdFor(runId, step, index)
         val declared = tool.approval ?: throw IllegalStateException("Only a tool that needs a person makes an approval call.")
-        val ungated = ApprovalCalls(approvalLease(runTimeout)) { _, _, _ ->
-            throw IllegalStateException("A recorded call is read back without the approval gate.")
-        }
-        ungated.recorded(turn.durable, call, StepKey(turnStepId(step, index), 0), settled)?.let { return it }
+        ungated.recorded(turn.durable, call, turnStep(step, index), settled)?.let { return it }
         // Refused by the tool's own check: the gate answers it, and no approval is asked for.
         val requested = bindingOf(runId, tool, call, context, step, index)
             ?: return LoopApproval.Done(pipeline.execute(ToolInvocation.loop(call, context, operationId, failures, visible, emit)))

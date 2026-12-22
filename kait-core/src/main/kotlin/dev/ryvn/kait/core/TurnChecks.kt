@@ -13,13 +13,14 @@ import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 
 /**
- * KAIT-E221 unless every call of the paused step still without a result has its tool declared as at the pause, and a call
- * no person was needed for is to a tool that still has an `onlyWhen`.
+ * KAIT-E221 unless every call of the paused step still to decide has its tool declared as at the pause, and a call no
+ * person was needed for is to a tool that still has an `onlyWhen`. A call that has a result, or whose step has a record in
+ * [stored], is read back and needs no tool.
  */
-internal fun requireSameTools(toolsByName: Map<String, Tool>, runId: String, checkpoint: TurnCheckpoint) {
+internal fun requireSameTools(toolsByName: Map<String, Tool>, runId: String, checkpoint: TurnCheckpoint, stored: StoredRun) {
     if (checkpoint !is TurnCheckpoint.Tools) return
     for ((index, call) in checkpoint.calls.withIndex()) {
-        if (index in checkpoint.results) continue
+        if (index in checkpoint.results || stored.stepRecord(turnStep(checkpoint.progress.step, index)) != null) continue
         val tool = toolsByName[call.name]
         if (declarationOf(tool) != checkpoint.declarations.getOrNull(index)) {
             throw changedSetup(
@@ -91,10 +92,10 @@ internal suspend fun requireSameHistory(checkpointer: Checkpointer?, runId: Stri
 }
 
 /**
- * ExecutionConflictException `ApprovalBindingMismatch` unless every call of the paused step that needs a person
- * derives, now, the binding settled at the pause: the step is refused before any decision is recorded or write runs.
- * Once a write of the step started, or for a call that has a record, the domain version may have moved because of it
- * and is not compared: the record answers for a recorded call, and one that did not start is refused on its own.
+ * ExecutionConflictException `ApprovalBindingMismatch` unless every call of the paused step that needs a person and has
+ * not started derives, now, the binding settled at the pause: the step is refused before any decision is recorded or
+ * write runs. A call that has a record is not asked about: what it did is read from the record. Once a write of the step
+ * started, the domain version may have moved because of it and is not compared; such a call is refused on its own.
  */
 internal suspend fun <C> requireSettledBindings(
     toolsByName: Map<String, Tool>,
@@ -105,12 +106,11 @@ internal suspend fun <C> requireSettledBindings(
 ) {
     if (checkpoint !is TurnCheckpoint.Tools) return
     for ((index, settled) in checkpoint.bindings) {
-        if (index in checkpoint.results) continue
+        if (index in checkpoint.results || stored.stepRecord(settled.step) != null) continue
         val call = checkpoint.calls[index]
         val tool = toolsByName[call.name] ?: continue
         val now = bindingOf(runId, tool, call, context, checkpoint.progress.step, index) ?: continue
-        val moved = stored.stepRecord(settled.step) != null || stored.wroteIn(settled.step)
-        if (now != if (moved) settled.withDomainVersion(now.domainVersion) else settled) {
+        if (now != if (stored.wroteIn(settled.step)) settled.withDomainVersion(now.domainVersion) else settled) {
             throw ExecutionConflictException(
                 runId, ExecutionConflictReason.ApprovalBindingMismatch, step = settled.step,
                 approvalId = stored.approvals.lastOrNull { it.binding.step == settled.step }?.approvalId,

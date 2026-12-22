@@ -163,6 +163,8 @@ internal class ChildCalls<C>(
         val parentId = turn.durable.runId
         val ended = AtomicReference<ChildEnd?>(null)
         val ids = link?.ids ?: CallIds()
+        // The turn may have stopped after it created the child and before it saved that it did.
+        val entered = link != null && (link.created || turn.durable.store.loadRun(link.childId) != null)
         var current = link
         val run = currentCoroutineContext()[KaitRun] as? LoopRun ?: throw IllegalStateException("A child agent call runs in a turn's run.")
         val tally = ChildTally(run, maxProviderAttempts, budgets, link?.charged ?: ChildCharge.NONE)
@@ -174,7 +176,7 @@ internal class ChildCalls<C>(
         }
         val invocation = ToolInvocation.loop(
             call, context, operationIdFor(parentId, step, 0), failures, visible, shown,
-            ToolDispatch.Child(ids, resumed = link != null) { _ ->
+            ToolDispatch.Child(ids, resumed = link != null, entered) { _ ->
                 val end = try {
                     delegate(turn, call, context, step, current, ids, tally, { current = it }, checkpoint)
                 } catch (e: Throwable) {
@@ -219,7 +221,7 @@ internal class ChildCalls<C>(
             throw e
         }
         return when (val end = ended.get()) {
-            // The gate refused the call, or a middleware answered it: no child was entered.
+            // The gate refused the call, or a middleware answered it: this pass entered no child.
             null -> {
                 val told = link?.let { settled ->
                     // A resume made the call again: what its child wrote before stands, whatever the call is told now.

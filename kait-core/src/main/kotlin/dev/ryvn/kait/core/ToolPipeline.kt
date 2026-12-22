@@ -235,10 +235,12 @@ internal class ToolPipeline<C>(
         // A tool that needs a person's approval is admitted only with the approval in hand, checked at the store's
         // time once; the retries of that one start are admitted at the same instant, so expiry never cuts them off.
         val heldAt = frame.held?.let { given -> given.now().let { at -> HeldApproval(given.approval) { at } } }
-        val admitted = when (val given = toolGate.admitWith(approval.admission, heldAt, input.unasked, call.name)) {
-            is ToolAdmission.Admitted -> given
-            is ToolAdmission.Denied -> throw given.error
-            is ToolAdmission.NeedsApproval -> throw approvalNeededError(call.name, "this call")
+        val admitted = approval.admission?.let { own ->
+            when (val given = toolGate.admitWith(own, heldAt, input.unasked, call.name)) {
+                is ToolAdmission.Admitted -> given
+                is ToolAdmission.Denied -> throw given.error
+                is ToolAdmission.NeedsApproval -> throw approvalNeededError(call.name, "this call")
+            }
         }
         // An approval call records that it is executing here, after every middleware, so a middleware answer or a
         // throw before this point leaves the approval unused and no step started.
@@ -251,6 +253,7 @@ internal class ToolPipeline<C>(
             if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
             return child.delegate(gate).withToolCallId(call.id).also { frame.executed.set(it.outcome) }
         }
+        if (admitted == null) throw IllegalStateException("Only a call to a child agent goes on without an admission.")
         val start = StepStart()
         val lease = try {
             frame.atHandler?.invoke(start) ?: input.onHandler?.invoke(gate, start)
@@ -385,6 +388,10 @@ internal class ToolPipeline<C>(
         val call = input.call
         val tool = frame.tool
         val beforeRun = input.beforeRun
+        if ((input.dispatch as? ToolDispatch.Child)?.entered == true) {
+            frame.operation.on(OperationEvent.GateAllowed)
+            return Gated.Through(GateApproval(request, admission = null))
+        }
         val approval = when (val gate = toolGate.enforcePolicyGate(request, tool, input.context)) {
             is GateDenial -> {
                 for (mw in middleware) mw.onToolRejected(request, gate.exception, input.context)

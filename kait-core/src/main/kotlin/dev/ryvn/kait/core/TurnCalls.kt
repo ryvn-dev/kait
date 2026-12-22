@@ -54,7 +54,7 @@ internal class TurnCalls<C>(
     /** KAIT-E221 unless this agent can continue child run [childId] as [stored] holds it, and every run below it. */
     suspend fun requireResumable(store: ExecutionStore, childId: String, stored: StoredRun, owner: TurnOwner?, context: C) {
         val checkpoint = TurnCheckpoint.decode(childId, stored.run.state)
-        requireSameTools(toolsByName, childId, checkpoint)
+        requireSameTools(toolsByName, childId, checkpoint, stored)
         requireSettledBindings(toolsByName, childId, checkpoint, context, stored)
         requireSameChildren(store, childId, checkpoint, owner, context)
     }
@@ -141,7 +141,7 @@ internal class TurnCalls<C>(
         val decoded = TurnCheckpoint.decodeTurn(runId, stored.run.state)
         val checkpoint = decoded.checkpoint
         requireFinishable(runId, checkpoint)
-        requireSameTools(toolsByName, runId, checkpoint)
+        requireSameTools(toolsByName, runId, checkpoint, stored)
         requireSameHistory(checkpointer, runId, checkpoint)
         requireSettledBindings(toolsByName, runId, checkpoint, context, stored)
         requireSameChildren(store, runId, checkpoint, owner, context)
@@ -166,7 +166,7 @@ internal class TurnCalls<C>(
         if (!expected.sameAs(decoded.lineage.child)) {
             throw changedSetup(parentId, "child run of agent '${expected.name}' was linked to another call or agent setup")
         }
-        requireSameTools(toolsByName, childId, decoded.checkpoint)
+        requireSameTools(toolsByName, childId, decoded.checkpoint, stored)
         requireSettledBindings(toolsByName, childId, decoded.checkpoint, context, stored)
         val durable = DurableRunState(store, childId, currentCoroutineContext())
         durable.version = stored.run.version
