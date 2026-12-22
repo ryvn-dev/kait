@@ -58,6 +58,7 @@ internal class TurnCalls<C>(
         requireSettledBindings(toolsByName, childId, checkpoint, context, stored)
         requireSameChildren(store, childId, checkpoint, owner, context)
     }
+
     /** Checks that a new turn [runId] may start, before anything is written or leased, and returns its store. */
     fun checkStart(conversationId: String?, runId: String, owner: TurnOwner?, call: String): ExecutionStore {
         require(runId.isNotBlank()) {

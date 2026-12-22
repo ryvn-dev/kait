@@ -5,9 +5,12 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentBuilder
 import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.WriteRepeat
 import kotlinx.serialization.json.JsonObject
@@ -108,8 +111,8 @@ internal class ChildRegistration<C>(val name: String, val agent: LoopAgent<C>) :
  */
 internal fun <C> childAgentsOf(
     middleware: List<AgentMiddleware<C>>,
-    toolsByName: Map<String, dev.ryvn.kait.Tool>,
-    store: dev.ryvn.kait.ExecutionStore?,
+    toolsByName: Map<String, Tool>,
+    store: ExecutionStore?,
 ): Map<String, LoopAgent<C>> {
     @Suppress("UNCHECKED_CAST")
     val registrations = middleware.filterIsInstance<ChildRegistration<*>>() as List<ChildRegistration<C>>
@@ -121,7 +124,7 @@ internal fun <C> childAgentsOf(
         val name = registration.name
         if (children.put(name, registration.agent) != null) rejected("two child agents are named '$name'.")
         if (toolsByName[name] == null) rejected("child agent '$name' has no tool of its name; add it with childAgent only.")
-        if (store !is dev.ryvn.kait.RunLeases) {
+        if (store !is RunLeases) {
             rejected(
                 "child agent '$name' needs an executionStore with run leases, such as InMemoryExecutionStore or " +
                     "JdbcExecutionStore, set on this agent and the child agent alike.",

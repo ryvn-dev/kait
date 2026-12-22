@@ -123,7 +123,10 @@ internal class ChildCalls<C>(
         return when (val end = ended.get()) {
             // The gate refused the call, or a middleware answered it: no child was entered.
             null -> listOf(result)
-            is ChildEnd.Kept -> throw end.error
+            is ChildEnd.Kept -> {
+                turn.childOpen = true
+                throw end.error
+            }
             is ChildEnd.Paused -> {
                 val linked = current ?: throw IllegalStateException("A paused child call has its link.")
                 val aliases = linked.aliases.toMutableMap()

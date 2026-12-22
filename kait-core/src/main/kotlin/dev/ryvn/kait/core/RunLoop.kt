@@ -614,20 +614,23 @@ internal class RunLoop<C>(
             else -> RunEnd.Failed(failure)
         }
         var afterFailure = afterAgentHooks(middleware, cleanupTimeout, end, context, ::snapshot, ::adopt)
+        val completedResult = committedResult?.takeIf { commitFailure == null && afterFailure == null }
+        val finalText = completedResult?.let { textAfterHooks(it, messages) }.orEmpty()
+        val blanked = completedResult?.takeIf { it.text.isNotBlank() && finalText.isBlank() }?.let { blankedByAfterAgent() }
         // A turn that completed or failed for good is finished after its afterAgent hooks, as `Completed` is sent
         // after them, and its history and arguments leave the run's state; one that can still be resumed or
-        // reconciled keeps them.
-        val ended = failure ?: commitFailure ?: afterFailure
+        // reconciled keeps them, and so does one whose child run is still open.
+        val ended = failure ?: commitFailure ?: afterFailure ?: blanked
         session?.durable?.let { durable ->
             durable.recorder?.exit(durable.version, if (timedOut) KaitTimeoutException(deadlineExpiredAfter ?: timeout!!) else ended)
         }
-        if (session != null && (ended == null || !keepsTurn(ended))) {
+        if (session != null && (ended == null || (!keepsTurn(ended) && !session.childOpen))) {
             try {
                 session.finish(
                     session.lineage.child?.let {
                         val charge = ChildCharge(run?.providerAttemptCount() ?: 0, tokens.get().input, tokens.get().output)
                         if (ended == null) {
-                            ChildReceipt(completed = true, committedResult?.text ?: "", null, charge)
+                            ChildReceipt(completed = true, finalText, null, charge)
                         } else {
                             ChildReceipt(completed = false, "", recordCode(ended), charge)
                         }
@@ -648,39 +651,38 @@ internal class RunLoop<C>(
             throw commitFailure
         }
         if (afterFailure != null) throw afterFailure
+        if (blanked != null) throw blanked
 
-        val completedResult = committedResult!!
-        val lastAssistant = messages.filterIsInstance<Message.Assistant>().lastOrNull()
-        val resultAssistant = completedResult.messages
-            .filterIsInstance<Message.Assistant>()
-            .lastOrNull()
-        val finalText = when {
-            lastAssistant == null -> ""
-            lastAssistant === resultAssistant -> completedResult.text
-            completedResult.messages.any { it === lastAssistant } -> ""
-            else -> lastAssistant.text
-        }
-        if (completedResult.text.isNotBlank() && finalText.isBlank()) {
-            throw KaitConfigurationException(
-                "KAIT-E122",
-                "afterAgent deleted or blanked the completed answer, so the " +
-                    "run would succeed with an empty reply. Keep an assistant " +
-                    "message or rewrite it to non-blank text; use a guardrail " +
-                    "or reask(feedback) to reject an answer explicitly. " +
-                    "History was already committed before afterAgent hooks, " +
-                    "so the committed answer remains in saved history.",
-            )
-        }
         countModelCalls()
-        val finalResult = completedResult
+        return committedResult!!
             .withText(finalText)
             .withMessages(messages.toList())
             .withUsage(usage())
             .withRunId(run?.runId ?: "")
             .withProviderAttempts(run?.providerAttemptCount() ?: 0)
-        return finalResult
     }
 }
+
+/** The text of [result] once the afterAgent hooks left [messages]: their last answer's, or none when they dropped it. */
+private fun textAfterHooks(result: AgentResult, messages: List<Message>): String {
+    val last = messages.filterIsInstance<Message.Assistant>().lastOrNull()
+    return when {
+        last == null -> ""
+        last === result.messages.filterIsInstance<Message.Assistant>().lastOrNull() -> result.text
+        result.messages.any { it === last } -> ""
+        else -> last.text
+    }
+}
+
+private fun blankedByAfterAgent(): KaitConfigurationException = KaitConfigurationException(
+    "KAIT-E122",
+    "afterAgent deleted or blanked the completed answer, so the " +
+        "run would succeed with an empty reply. Keep an assistant " +
+        "message or rewrite it to non-blank text; use a guardrail " +
+        "or reask(feedback) to reject an answer explicitly. " +
+        "History was already committed before afterAgent hooks, " +
+        "so the committed answer remains in saved history.",
+)
 
 internal class StructuredValidation(
     val error: String,

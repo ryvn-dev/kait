@@ -443,6 +443,10 @@ internal class TurnSession(
     @Volatile
     var paused: List<PendingApproval>? = null
 
+    /** True once a child run of this turn stopped without ending: the turn stays resumable, whatever stopped the child. */
+    @Volatile
+    var childOpen: Boolean = false
+
     /**
      * Saves [checkpoint] as the run's state with [status], at the version this call holds; in a child run, only while
      * every run above it is still held.
