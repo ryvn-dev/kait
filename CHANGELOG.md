@@ -678,6 +678,12 @@ behaviour.
   the field, never the stored text; before, it was a plain
   `IllegalStateException` or a parser exception, some of which quoted
   the payload.
+- `JdbcExecutionStore` indexes the runs left to resume in id order
+  (`<prefix>runs_unfinished`, a partial index) in place of
+  `<prefix>runs_by_status`, so `listResumableRuns` reads its page from the
+  index and no longer passes over every finished run before it.
+  `createSchema()` adds it to a database made before; the old index is
+  no longer used.
 
 ### Fixed
 

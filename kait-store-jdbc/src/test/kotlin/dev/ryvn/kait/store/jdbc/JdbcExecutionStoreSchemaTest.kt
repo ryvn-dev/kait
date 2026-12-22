@@ -62,7 +62,7 @@ class JdbcExecutionStoreSchemaTest {
     fun `postgres schema qualifies tables and keeps the index name unqualified`() {
         val schema = JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql, tablePrefix = "app.kait_").schema
 
-        assertEquals("CREATE INDEX IF NOT EXISTS kait_runs_by_status ON app.kait_runs (status, run_id)", schema[8])
+        assertEquals("CREATE INDEX IF NOT EXISTS kait_runs_unfinished ON app.kait_runs (run_id) WHERE status IN ('running', 'waiting')", schema[8])
         assertTrue(schema[4].startsWith("CREATE TABLE IF NOT EXISTS app.kait_run_leases ("), schema[4])
         assertTrue(schema[5].startsWith("CREATE TABLE IF NOT EXISTS app.kait_run_record_heads ("), schema[5])
         assertTrue(schema[6].startsWith("CREATE TABLE IF NOT EXISTS app.kait_run_record_events ("), schema[6])
@@ -72,6 +72,21 @@ class JdbcExecutionStoreSchemaTest {
         assertTrue(schema[0].contains("version BIGINT NOT NULL"), schema[0])
         assertTrue(schema[1].contains("run_version BIGINT NOT NULL"), schema[1])
         assertTrue(schema[3].startsWith("CREATE TABLE IF NOT EXISTS app.kait_schema ("), schema[3])
+    }
+
+    @Test
+    fun `a page of runs to resume is read from the index of unfinished runs and never sorts`() = runTest {
+        val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)
+        store.createSchema()
+
+        listOf(store.listFirstSql, store.listAfterSql).forEach { sql ->
+            val plan = dataSource.connection.use { connection ->
+                connection.prepareStatement("EXPLAIN QUERY PLAN $sql").use { statement ->
+                    statement.executeQuery().use { rows -> buildList { while (rows.next()) add(rows.getString("detail")) } }
+                }
+            }
+            assertTrue(plan.single().contains("USING INDEX kait_runs_unfinished"), plan.toString())
+        }
     }
 
     private fun tables(): List<String> =

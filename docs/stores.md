@@ -721,6 +721,13 @@ CREATE TABLE IF NOT EXISTS kait_runs (
     run_id TEXT NOT NULL PRIMARY KEY,
     version INTEGER NOT NULL,
     status TEXT NOT NULL,
+The index `<prefix>runs_unfinished` covers the page of runs to
+resume, so its cost follows the page and not the finished runs behind
+it. A database `createSchema()` prepared before this index existed
+gets it at the next start-up (building it blocks writes to the runs
+table meanwhile) and no longer needs `<prefix>runs_by_status`; drop
+that one when you like.
+
     payload TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -796,7 +803,7 @@ CREATE TABLE IF NOT EXISTS kait_run_record_aliases (
     UNIQUE (run_id, alias)
 );
 
-CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
+CREATE INDEX IF NOT EXISTS kait_runs_unfinished ON kait_runs (run_id) WHERE status IN ('running', 'waiting');
 
 CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
 
@@ -887,7 +894,7 @@ CREATE TABLE IF NOT EXISTS kait_run_record_aliases (
     UNIQUE (run_id, alias)
 );
 
-CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
+CREATE INDEX IF NOT EXISTS kait_runs_unfinished ON kait_runs (run_id) WHERE status IN ('running', 'waiting');
 
 CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
 

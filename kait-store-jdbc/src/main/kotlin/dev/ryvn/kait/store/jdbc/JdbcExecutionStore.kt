@@ -162,15 +162,16 @@ public class JdbcExecutionStore(
         val timestamp = if (dialect == JdbcDialect.Sqlite) "TEXT" else "TIMESTAMP WITH TIME ZONE"
         val schemaName = tablePrefix.substringBeforeLast('.', "")
         val baseName = tablePrefix.substringAfterLast('.')
-        fun index(name: String, table: String, columns: String, unique: Boolean = false): String {
+        fun index(name: String, table: String, columns: String, unique: Boolean = false, where: String? = null): String {
             val create = if (unique) "CREATE UNIQUE INDEX IF NOT EXISTS" else "CREATE INDEX IF NOT EXISTS"
+            val rows = if (where == null) "" else " WHERE $where"
             return if (dialect == JdbcDialect.Sqlite) {
-                "$create ${if (schemaName.isEmpty()) "" else "$schemaName."}$baseName$name ON $baseName$table ($columns)"
+                "$create ${if (schemaName.isEmpty()) "" else "$schemaName."}$baseName$name ON $baseName$table ($columns)$rows"
             } else {
-                "$create $baseName$name ON $tablePrefix$table ($columns)"
+                "$create $baseName$name ON $tablePrefix$table ($columns)$rows"
             }
         }
-        val statusIndex = index("runs_by_status", "runs", "status, run_id")
+        val unfinishedIndex = index("runs_unfinished", "runs", "run_id", where = UNFINISHED)
         createMarker = """
             CREATE TABLE IF NOT EXISTS $marker (
                 name TEXT NOT NULL PRIMARY KEY,
@@ -221,7 +222,7 @@ public class JdbcExecutionStore(
             createMarker,
             createLeases(integer, ifNotExists = true),
         ) + records.createTables
-        afterTables = listOf(statusIndex) + approvalIndexes + listOf(
+        afterTables = listOf(unfinishedIndex) + approvalIndexes + listOf(
             "INSERT INTO $marker (name, version) VALUES ('$SCHEMA_COMPONENT', $EXECUTION_SCHEMA_VERSION) " +
                 "ON CONFLICT (name) DO NOTHING",
         )
@@ -269,10 +270,10 @@ public class JdbcExecutionStore(
     private val selectApprovalStateSql = "SELECT state FROM $approvals WHERE run_id = ? AND approval_id = ?"
     private val countPendingApprovalsSql = "SELECT count(*) FROM $approvals WHERE run_id = ? AND state = 'pending' AND expires_at > ?"
     private val selectLeaseStateSql = "SELECT nonce, until_ms, last_ms FROM $leases WHERE run_id = ?"
-    private val listFirstSql =
-        "SELECT run_id, version, status, payload FROM $runs WHERE status IN ('running', 'waiting') ORDER BY run_id LIMIT ?"
-    private val listAfterSql =
-        "SELECT run_id, version, status, payload FROM $runs WHERE status IN ('running', 'waiting') AND run_id > ? " +
+    internal val listFirstSql =
+        "SELECT run_id, version, status, payload FROM $runs WHERE $UNFINISHED ORDER BY run_id LIMIT ?"
+    internal val listAfterSql =
+        "SELECT run_id, version, status, payload FROM $runs WHERE $UNFINISHED AND run_id > ? " +
             "ORDER BY run_id LIMIT ?"
     private val insertRunSql =
         "INSERT INTO $runs (run_id, version, status, payload, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP) " +
@@ -1097,6 +1098,8 @@ private fun java.sql.PreparedStatement.bind(parameters: Array<out Any?>) {
 }
 
 private const val SCHEMA_COMPONENT = "execution"
+
+private const val UNFINISHED = "status IN ('running', 'waiting')"
 
 /** Versions [JdbcExecutionStore.migrateSchema] moves to the current one. */
 private val migrations: Map<Int, String> = mapOf(3 to "migrateSchema()", 4 to "migrateSchema()", 5 to "migrateSchema()")
