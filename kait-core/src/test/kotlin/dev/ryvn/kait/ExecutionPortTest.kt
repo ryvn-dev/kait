@@ -276,7 +276,7 @@ class ExecutionPortTest {
         val port = portTools(failWrite = true).asUnmanagedPort(context = null, runId = "run-1")
         val unknown = port.call(ToolCall("call_r", "refund", order), step = 0, index = 0)
         assertEquals(ToolCallOutcome.Rejected, unknown.outcome)
-        assertEquals("Error: Unknown tool 'refund'.", unknown.text)
+        assertEquals("Error: Unknown tool 'refund'. Tools you can call: lookup, cancel.", unknown.text)
 
         val crashed = port.call(ToolCall("call_c", "cancel", order), step = 0, index = 1)
         assertTrue(crashed.isError)

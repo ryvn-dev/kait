@@ -289,6 +289,16 @@ private class UnmanagedToolPort(
 
     override val tools: List<ToolSpec> = tools.map { it.spec }
 
+    /** The same text as the agent loop's, for the tools of this port. */
+    private fun unknownTool(name: String): String {
+        val callable = when {
+            tools.isEmpty() -> "There is no tool you can call."
+            tools.size > 50 -> "Tools you can call: ${tools.take(50).joinToString { it.name }} and ${tools.size - 50} more."
+            else -> "Tools you can call: ${tools.joinToString { it.name }}."
+        }
+        return "Unknown tool '$name'. $callable"
+    }
+
     override suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult {
         require(step >= 0 && index >= 0) { "step and index must not be negative; got step $step, index $index." }
         val id = call.id
@@ -300,7 +310,7 @@ private class UnmanagedToolPort(
                 isError = true,
             ).withOutcome(ToolCallOutcome.Rejected)
         }
-        val tool = byName[call.name] ?: return ToolResult(id, "Error: Unknown tool '${call.name}'.", isError = true)
+        val tool = byName[call.name] ?: return ToolResult(id, "Error: ${unknownTool(call.name)}", isError = true)
             .withOutcome(ToolCallOutcome.Rejected)
         val admitted = when (val admission = tool.admit(call.arguments, context)) {
             is ToolAdmission.Denied -> {

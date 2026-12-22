@@ -53,9 +53,10 @@ internal sealed interface ToolDispatch {
 
 /**
  * One tool call to run: [call] with [context] under [operationId], from [origin], offered [visible] tools (null: no
- * offer check), its events sent to [emit], reaching its handler by [dispatch]. [edit] is the approval whose changed
- * arguments [call] carries. [recordedAs] is the stored step that records the call, when one does, under which a run
- * record shows it. Built only by [loop], [port] and [approvedPort], which allow the combinations that exist.
+ * request offered any, so there is no offer check), its events sent to [emit], reaching its handler by [dispatch].
+ * [edit] is the approval whose changed arguments [call] carries. [recordedAs] is the stored step that records the
+ * call, when one does, under which a run record shows it. Built only by [loop], [port] and [approvedPort], which allow
+ * the combinations that exist.
  */
 internal class ToolInvocation<C> private constructor(
     val call: ToolCall,
@@ -103,7 +104,7 @@ internal class ToolInvocation<C> private constructor(
             operationId: String,
             place: ToolPortPlace,
             reply: ToolCallReply,
-            visible: Set<String>,
+            visible: Set<String>?,
             emit: (suspend (AgentEvent) -> Unit)?,
         ): ToolInvocation<C> =
             ToolInvocation(call, context, operationId, ToolCallOrigin.Port(place, reply), visible, emit, ToolDispatch.Direct, null, null)
@@ -111,10 +112,9 @@ internal class ToolInvocation<C> private constructor(
         fun <C> approvedPort(
             call: ToolCall,
             context: C,
-            visible: Set<String>,
             step: StepKey,
             beforeRun: suspend (ToolCallRequest) -> ApprovalStep,
         ): ToolInvocation<C> =
-            ToolInvocation(call, context, call.id, ToolCallOrigin.ApprovedPort, visible, null, ToolDispatch.Approval(beforeRun), null, step)
+            ToolInvocation(call, context, call.id, ToolCallOrigin.ApprovedPort, null, null, ToolDispatch.Approval(beforeRun), null, step)
     }
 }

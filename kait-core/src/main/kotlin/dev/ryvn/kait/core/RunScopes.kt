@@ -99,20 +99,19 @@ internal class RunScopes<C>(
                 val inStep = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state === durable }
                 val operationId = OperationId.ToolCall(id, callStep, index, inStep?.step).encoded
                 operationIds.claim(operationId, call)
-                val visible = offered[callStep] ?: toolsByName.keys
                 val reply = if (cutOff[callStep]?.contains(call.id) == true) ToolCallReply.Truncated else ToolCallReply.Complete
                 val place = when {
                     durable == null -> ToolPortPlace.Volatile
                     inStep == null -> ToolPortPlace.StoredOutsideStep
                     else -> ToolPortPlace.StoredInStep
                 }
-                toolPipeline.execute(ToolInvocation.port(call, context, operationId, place, reply, visible, emit))
+                toolPipeline.execute(ToolInvocation.port(call, context, operationId, place, reply, offered[callStep], emit))
             },
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,
             durable = durable,
             approvalCalls = ApprovalCalls(approvalLease(timeout)) { call, step, beforeRun ->
-                toolPipeline.execute(ToolInvocation.approvedPort(call, context, toolsByName.keys, step, beforeRun))
+                toolPipeline.execute(ToolInvocation.approvedPort(call, context, step, beforeRun))
             },
             hooks = hooks,
         )
@@ -229,7 +228,7 @@ internal class RunScopes<C>(
             }
             val (response, providerUsage) = modelCaller.callModel(request, context, emit = tokens) { sent ->
                 val shown = sent.tools.map { it.name }.toSet()
-                offered.merge(thisStep, shown) { current, next -> current intersect next }
+                offered.merge(thisStep, shown) { current, next -> next intersect current }
             }
             record(providerUsage ?: response.usage ?: Usage())
             if (!response.refusal.isNullOrBlank()) {

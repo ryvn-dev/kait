@@ -238,6 +238,8 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   type, is that property's description in the schema. A failed tool is logged
   as one WARN line; the experimental `onToolError = { toolName, error ->
   }` replaces that line and `toolErrorText` sets what the model reads.
+  A call to an unknown tool is answered with the names offered in that
+  request, never a hidden one.
   There is no bare `tool<...>`. `agent.manifestJson()` returns the
   versioned agent manifest.
 - Every `KaitException` has a stable `code` (`KAIT-E*`: E1xx

@@ -121,7 +121,11 @@ malformed tool-argument JSON from the provider: the tool is never
 executed with invented input; the model receives an error result and
 can call again with valid arguments. Arguments over 1048576
 characters, or nested deeper than 64 levels, are treated the same
-way, whichever model sent them (`KAIT-E142`). The model reads a
+way, whichever model sent them (`KAIT-E142`). A call to a tool that
+does not exist is answered with the names it can use, "Unknown tool
+'wether'. Tools you can call: weather, forecast.": those offered in
+that model request, at most 50, and never one you hid from the model.
+The model reads a
 `ToolException`'s own message, and an argument decoding error, as
 written; for any other exception it reads only that the tool failed,
 with `KAIT-E104`, never the exception's message, which can carry hosts,

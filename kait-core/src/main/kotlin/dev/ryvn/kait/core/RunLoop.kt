@@ -327,8 +327,9 @@ internal class RunLoop<C>(
             // The turn had its answer when it stopped: only its conversation is still to be saved.
             if (restored is TurnCheckpoint.Committing) result = restored.result(loopRun?.runId ?: "")
             if (resumed != null) {
+                val visible = resumed.visibleTools?.let { toolsByName.keys intersect it }
                 val toolResults = turnTools.execute(
-                    session!!, resumed.calls, context, emit, resumed.visibleTools, step, resumed.results, resumed.bindings, resumed.link,
+                    session!!, resumed.calls, context, emit, visible, step, resumed.results, resumed.bindings, resumed.link,
                 ) { results, bindings -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results, bindings) }
                 if (toolResults == null) {
                     paused = true
@@ -383,7 +384,7 @@ internal class RunLoop<C>(
                 }
                 val (response, providerUsage) = modelCaller.callModel(request, context, emit, beforeSend = beforeSend) { sent ->
                     val shown = sent.tools.map { it.name }.toSet()
-                    visibleTools.updateAndGet { current -> current?.intersect(shown) ?: shown }
+                    visibleTools.updateAndGet { current -> if (current == null) shown else shown intersect current }
                 }
                 response.refusal?.takeIf { it.isNotBlank() }?.let {
                     throw ModelRefusalException(it)

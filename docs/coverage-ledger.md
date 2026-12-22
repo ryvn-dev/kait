@@ -119,6 +119,10 @@ behaviour coverage, not scenario closure.
   included, one at a time under the root run id in one gapless
   sequence, and no terminal event; nested runs send it nothing.
 - C: denials never execute; malformed tool arguments never execute;
+  a call to an unknown tool names the tools of that request, in its
+  order and capped, never one hidden from the model, in the loop, a
+  run scope's port, an unmanaged port and a resumed turn
+  (`UnknownToolTextTest`);
   arguments over the size or depth limit never execute, whichever
   model sent them, and are refused by a run scope's port, a managed
   tool and an approval too (`ToolCallArgumentLimitsTest`);

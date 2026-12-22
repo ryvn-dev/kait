@@ -365,6 +365,9 @@ Experimental: @Description("Local date, YYYY-MM-DD.") on a property
 is written as that property's description in the schema, for tool
 arguments and typed answers, nested classes included; it does not
 change encoding or check the value. On an enum entry it does nothing.
+A call to a tool that does not exist never runs: the model reads
+"Unknown tool 'x'. Tools you can call: a, b.", the names offered in
+that request (at most 50), never one hidden from the model.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#weather-input+weather-agent -->
 ```kotlin

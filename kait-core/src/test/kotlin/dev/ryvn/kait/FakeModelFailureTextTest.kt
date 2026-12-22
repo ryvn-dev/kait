@@ -62,7 +62,7 @@ class FakeModelFailureTextTest {
         }
         agent.invoke("Weather?")
         val toolOutput = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
-        assertEquals("Error: Unknown tool 'nope'.", toolOutput.text)
+        assertEquals("Error: Unknown tool 'nope'. Tools you can call: lookup.", toolOutput.text)
         assertEquals(true, toolOutput.isError)
     }
 

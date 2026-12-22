@@ -421,6 +421,10 @@ behaviour.
 - The agent manifest names `toolCallTimeoutSeconds`.
 
 ### Changed
+- A call to a tool that does not exist is answered with the tools the
+  model can call: "Unknown tool 'x'. Tools you can call: a, b.", from
+  that model request, in its order, at most 50 names and then how many
+  more. A tool hidden from the model is not named.
 - Tool retries back off exponentially (stable API behaviour): before
   retry n, `ToolRetryPolicy.Transient` waits a time drawn evenly from
   the upper half of a window that starts at `initialBackoff` and

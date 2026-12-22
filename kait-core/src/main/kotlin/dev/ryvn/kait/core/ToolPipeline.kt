@@ -98,7 +98,7 @@ internal class ToolPipeline<C>(
             )
         }
         val tool = known
-            ?: return toolError(call, "Unknown tool '${call.name}'.", input.emit, input.throwsErrors)
+            ?: return toolError(call, unknownTool(call.name, input.visible?.filter { it in toolsByName }), input.emit, input.throwsErrors)
         input.emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
         val delegation = input.dispatch as? ToolDispatch.Child
         val trace = when {
@@ -525,6 +525,20 @@ internal class ToolPipeline<C>(
         return ToolResult(call.id, "Error: $message", isError = true)
             .withOutcome(refused)
     }
+}
+
+/**
+ * What the model reads when it calls a tool that does not exist: the tools [offered] in that model request, in its
+ * order, at most 50 by name; null when no request offered any. The same text as an unmanaged tool port's.
+ */
+private fun unknownTool(name: String, offered: List<String>?): String {
+    val callable = when {
+        offered == null -> return "Unknown tool '$name'."
+        offered.isEmpty() -> "There is no tool you can call."
+        offered.size > 50 -> "Tools you can call: ${offered.take(50).joinToString()} and ${offered.size - 50} more."
+        else -> "Tools you can call: ${offered.joinToString()}."
+    }
+    return "Unknown tool '$name'. $callable"
 }
 
 /** How long a collector may hold up a call that failed or was cancelled; the same as the default `cleanupTimeout`. */

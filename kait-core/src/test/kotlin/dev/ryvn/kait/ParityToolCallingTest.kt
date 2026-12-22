@@ -51,7 +51,7 @@ class ParityToolCallingTest {
         val outputs = result.messages.filterIsInstance<Message.ToolOutput>()
         assertEquals(listOf("c1", "c2"), outputs.map { it.toolCallId })
         assertTrue(outputs[0].isError)
-        assertEquals("Error: Unknown tool 'nope'.", outputs[0].text)
+        assertEquals("Error: Unknown tool 'nope'. Tools you can call: lookup.", outputs[0].text)
         assertFalse(outputs[1].isError)
         assertEquals("found b", outputs[1].text)
         assertEquals(1, executed)
