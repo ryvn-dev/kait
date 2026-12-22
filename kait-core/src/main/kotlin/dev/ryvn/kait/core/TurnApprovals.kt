@@ -12,6 +12,7 @@ import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.PendingApproval
+import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolApproval
