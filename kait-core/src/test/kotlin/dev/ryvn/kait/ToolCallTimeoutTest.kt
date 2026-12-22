@@ -57,6 +57,12 @@ class ToolCallTimeoutTest {
 
     private fun AgentResult.toolOutput(): Message.ToolOutput = messages.filterIsInstance<Message.ToolOutput>().single()
 
+    /** What this model read of its call in the turn [open] left open for the started step. */
+    private fun FakeModel.toolOutput(open: ExecutionConflictException): Message.ToolOutput {
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, open.reason)
+        return requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
+    }
+
     private fun reads(
         limit: Duration? = 20.milliseconds,
         retry: ToolRetryPolicy = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 10.milliseconds),
@@ -189,9 +195,10 @@ class ToolCallTimeoutTest {
         retry: ToolRetryPolicy,
         store: ExecutionStore? = null,
         throwErrors: Boolean = false,
+        asked: FakeModel = calling("pay"),
         takes: (Int) -> Duration,
     ): SimpleAgent = createAgent {
-        model = calling("pay")
+        model = asked
         toolCallTimeout = 20.milliseconds
         throwOnToolError = throwErrors
         executionStore = store
@@ -258,8 +265,11 @@ class ToolCallTimeoutTest {
     fun `writeTimeout - a durable turn's timed-out write leaves its step started and records the attempt as KAIT-E113`() = runTest {
         val store = InMemoryExecutionStore()
         val payments = Payments()
-        val turn = onTestClock { payer(payments, ToolRetryPolicy.Never, store) { 1.seconds }.start("go", "timed-write") }
-        val output = assertIs<Turn.Completed>(turn).result.toolOutput()
+        val asked = calling("pay")
+        val open = assertFailsWith<ExecutionConflictException> {
+            onTestClock { payer(payments, ToolRetryPolicy.Never, store, asked = asked) { 1.seconds }.start("go", "timed-write") }
+        }
+        val output = asked.toolOutput(open)
         assertTrue("KAIT-E123" in output.text, output.text)
         assertIs<StepRecord.Started>(store.loadRun("timed-write")!!.stepRecord(StepKey("tool-call:0:0", 0)))
         val events = store.runRecord("timed-write")["events"]!!.jsonArray.map { it.jsonObject }
@@ -326,8 +336,9 @@ class ToolCallTimeoutTest {
     fun `timerRace - a write's lease ending at the same instant as the limit leaves the lease's unknown outcome`() = runTest {
         val store = InMemoryExecutionStore(clock = VirtualStoreClock(testScheduler, at("10:00")))
         val payments = Payments()
+        val asked = calling("pay")
         val agent = createAgent {
-            model = calling("pay")
+            model = asked
             executionStore = store
             timeout = null
             toolCallTimeout = 10.minutes + 30.seconds
@@ -344,7 +355,7 @@ class ToolCallTimeoutTest {
                 }
             }
         }
-        val output = assertIs<Turn.Completed>(onTestClock { agent.start("go", "raced") }).result.toolOutput()
+        val output = asked.toolOutput(assertFailsWith<ExecutionConflictException> { onTestClock { agent.start("go", "raced") } })
         assertEquals(1, payments.keys.size)
         assertTrue("lease" in output.text && "unknown" in output.text && "toolCallTimeout" !in output.text, output.text)
     }

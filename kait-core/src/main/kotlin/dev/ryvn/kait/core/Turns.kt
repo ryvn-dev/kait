@@ -7,6 +7,8 @@ import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.CheckpointVersioning
 import dev.ryvn.kait.Checkpointer
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitConfigurationException
@@ -504,6 +506,10 @@ internal class TurnSession(
     @Volatile
     var childOpen: Boolean = false
 
+    /** True once a step of this turn was found still started where the turn would have ended: the turn stays open. */
+    @Volatile
+    var unsettled: Boolean = false
+
     /** Counts what this child run spends against the runs above it; null for a root run. */
     @Volatile
     var above: ChildTally? = null
@@ -526,6 +532,30 @@ internal class TurnSession(
             durable.version = durable.store.saveRun(
                 durable.runId, status, TurnCheckpoint.encode(checkpoint(), owner, lineage), durable.version,
             )
+        }
+    }
+
+    /**
+     * What this turn ends with where it would end with [failure], or with its answer when that is null. A turn with a
+     * started step does not end, as [finishRun] refuses such a run, because a finished run takes no record of what the
+     * step did: it stops with KAIT-E126 (`StepOutcomeUnknown`) naming the step, [failure] suppressed into it, or with
+     * a fatal [failure] itself. A turn whose steps cannot be read stays open too.
+     */
+    suspend fun settledEnd(failure: Throwable?): Throwable? {
+        val started = try {
+            durable.mutex.withLock { durable.loadOrCreate() }.outcomeUnknown.firstOrNull()
+        } catch (e: Throwable) {
+            if (isFatal(e)) throw e
+            unsettled = true
+            return failure?.apply { addSuppressed(e) } ?: e
+        }
+        if (started == null) return failure
+        unsettled = true
+        val conflict = ExecutionConflictException(durable.runId, ExecutionConflictReason.StepOutcomeUnknown, step = started.step)
+        return when {
+            failure == null -> conflict
+            isFatal(failure) -> failure.apply { addSuppressed(conflict) }
+            else -> conflict.apply { addSuppressed(failure) }
         }
     }
 

@@ -125,7 +125,7 @@ class LeaseDeadlineTest {
     }
 
     /** Books once, then answers after [answer] completes, so a second resumer can look at the run in between. */
-    private fun bookingModel(answer: CompletableDeferred<Unit>? = null): ChatModel = FakeModel { request ->
+    private fun bookingModel(answer: CompletableDeferred<Unit>? = null): FakeModel = FakeModel { request ->
         if (request.messages.none { it is Message.ToolOutput }) {
             calls(book("c1"))
         } else {
@@ -173,7 +173,9 @@ class LeaseDeadlineTest {
         pausedAndApproved(store, bookings, model)
         val startedAt = testScheduler.currentTime
 
-        val owner = async { turnAgent(model, store, bookings).resume("r1", Customer("alice"), aliceOwner) }
+        val owner = async {
+            assertFailsWith<ExecutionConflictException> { turnAgent(model, store, bookings).resume("r1", Customer("alice"), aliceOwner) }
+        }
         testScheduler.advanceTimeBy(61.seconds)
         val second = assertFailsWith<ExecutionConflictException> {
             turnAgent(model, store, bookings).resume("r1", Customer("alice"), aliceOwner)
@@ -182,8 +184,8 @@ class LeaseDeadlineTest {
         assertEquals(startedAt + 60_000, bookings.cancelledAt)
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, second.reason)
         answer.complete(Unit)
-        val done = assertIs<Turn.Completed>(owner.await())
-        val output = done.result.messages.filterIsInstance<Message.ToolOutput>().single()
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, owner.await().reason)
+        val output = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(output.isError)
         assertTrue("lease" in output.text && "unknown" in output.text, output.text)
         assertEquals(1, bookings.started.get())
@@ -197,13 +199,16 @@ class LeaseDeadlineTest {
         val bookings = SlowBookings(testScheduler, takes = 20.minutes)
         val startedAt = testScheduler.currentTime
 
-        val done = assertIs<Turn.Completed>(
-            turnAgent(bookingModel(), store, bookings, runTimeout = null, needsPerson = false)
-                .start("Book it", context = Customer("alice"), runId = "r1", owner = aliceOwner),
-        )
+        val model = bookingModel()
 
+        val open = assertFailsWith<ExecutionConflictException> {
+            turnAgent(model, store, bookings, runTimeout = null, needsPerson = false)
+                .start("Book it", context = Customer("alice"), runId = "r1", owner = aliceOwner)
+        }
+
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, open.reason)
         assertEquals(startedAt + 10.minutes.inWholeMilliseconds + 30_000, bookings.cancelledAt)
-        val output = done.result.messages.filterIsInstance<Message.ToolOutput>().single()
+        val output = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue("lease" in output.text && "unknown" in output.text, output.text)
         assertEquals(1, bookings.started.get())
         assertEquals(0, bookings.landed.get())

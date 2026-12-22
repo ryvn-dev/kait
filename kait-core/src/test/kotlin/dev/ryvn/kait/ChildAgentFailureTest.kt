@@ -4,6 +4,7 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.childRunId
+import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -142,18 +143,35 @@ class ChildAgentFailureTest {
     }
 
     @Test
-    fun `a child reads that its write's outcome is unknown, as a root run does, and the write is not run again`() = runBlocking {
+    fun `a child whose write's outcome is unknown stays open, as a root run does, and its parent with it until the write is reconciled`() = runBlocking {
         var entered = 0
         shop.onReserve = {
             entered++
             throw java.io.IOException("connection reset")
         }
 
-        val alone = assertIs<Turn.Completed>(shop.child(store).start("reserve the lamp", alice, "alone", owner = aliceOwner))
-        val delegated = assertIs<Turn.Completed>(shop.parent(store, shop.child(store)).start("Reserve", alice, "r1", owner = aliceOwner))
+        val clock = TestClock(at("10:00"))
+        val store = InMemoryExecutionStore(clock = clock)
+        val asked = shop.childModel() as FakeModel
+        val step = StepKey("tool-call:0:0", 0)
+        val parent = { shop.parent(store, shop.child(store, model = asked)) }
 
-        assertTrue("KAIT-E123" in alone.result.text, alone.result.text)
-        assertEquals("parent got: ${alone.result.text}", delegated.result.text)
+        val alone = assertFailsWith<ExecutionConflictException> { shop.child(store).start("reserve the lamp", alice, "alone", owner = aliceOwner) }
+        val delegated = assertFailsWith<ExecutionConflictException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+
+        assertEquals(listOf("alone" to step, child to step), listOf(alone, delegated).map { it.runId to it.step })
+        assertEquals(setOf(ExecutionConflictReason.StepOutcomeUnknown), setOf(alone.reason, delegated.reason))
+        assertEquals(List(3) { RunStatus.Running }, listOf("alone", "r1", child).map { store.loadRun(it)!!.run.status })
+        val output = asked.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
+        assertTrue("KAIT-E123" in output.text, output.text)
+
+        // The step's own lease has ended when the stock system reports that the reservation was made.
+        clock.set(at("12:00"))
+        store.withRunLease(child) { store.reconcileCompleted(child, step, "the lamp") }
+        val turn = assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
+
+        assertEquals("parent got: reserved the lamp", turn.result.text)
+        assertEquals(List(2) { RunStatus.Finished }, listOf("r1", child).map { store.loadRun(it)!!.run.status })
         assertEquals(2, entered)
     }
 

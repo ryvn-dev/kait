@@ -618,6 +618,10 @@ internal class RunLoop<C>(
                 .withRunId(run?.runId ?: "")
                 .withProviderAttempts(run?.providerAttemptCount() ?: 0)
         }
+        // Checked before the answer is saved and any hook runs, so an open turn has neither to repeat.
+        if (session != null && (failure == null || !(keepsTurn(failure) || storeFailures.caused(failure) || session.childOpen))) {
+            failure = session.settledEnd(failure)
+        }
         val timedOut = if (failure is TimeoutCancellationException && !currentCoroutineContext().isActive) {
             currentCoroutineContext()[RunDeadline]?.timeout() ?: runTimeout?.takeIf { it.expired() }?.timeout()
         } else {
@@ -691,12 +695,15 @@ internal class RunLoop<C>(
         val blanked = completedResult?.takeIf { it.text.isNotBlank() && finalText.isBlank() }?.let { blankedByAfterAgent() }
         // A turn that completed or failed for good is finished after its afterAgent hooks, as `Completed` is sent
         // after them, and its history and arguments leave the run's state; one that can still be resumed or
-        // reconciled keeps them, and so does one whose child run is still open or whose store failed.
+        // reconciled keeps them, and so does one whose child run is still open, whose store failed or
+        // which has a write without a known outcome.
         val ended = failure ?: commitFailure ?: afterFailure ?: blanked
         session?.durable?.let { durable ->
             durable.recorder?.exit(durable.version, timedOut ?: ended)
         }
-        if (session != null && (ended == null || (!keepsTurn(ended) && !storeFailures.caused(ended) && !session.childOpen))) {
+        val open = session != null &&
+            (session.unsettled || ended != null && (keepsTurn(ended) || storeFailures.caused(ended) || session.childOpen))
+        if (session != null && !open) {
             val receipt = session.lineage.child?.let {
                 val charge = ChildCharge(run?.providerAttemptCount() ?: 0, tokens.get().input, tokens.get().output)
                 if (ended == null) {

@@ -55,7 +55,7 @@ class LeaseEndOutcomeTest {
         }
 
     /** Books once, then answers once [answer] completes, so a second resumer can look at the run in between. */
-    private fun bookingModel(answer: CompletableDeferred<Unit>): ChatModel = FakeModel { request ->
+    private fun bookingModel(answer: CompletableDeferred<Unit>): FakeModel = FakeModel { request ->
         if (request.messages.none { it is Message.ToolOutput }) {
             calls(book("c1"))
         } else {
@@ -69,8 +69,10 @@ class LeaseEndOutcomeTest {
         store.decideApproval("r1", paused.approvals.single().approvalId, approved = true, decidedBy = "manager-bob")
     }
 
-    private fun assertUnknownOutput(turn: Turn) {
-        val output = assertIs<Turn.Completed>(turn).result.messages.filterIsInstance<Message.ToolOutput>().single()
+    /** The turn stayed [open] for its started step, and [model] read that the call's outcome is unknown. */
+    private fun assertUnknownOutput(open: ExecutionConflictException, model: FakeModel) {
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, open.reason)
+        val output = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(output.isError, output.text)
         assertTrue("lease" in output.text && "unknown" in output.text, output.text)
     }
@@ -90,7 +92,11 @@ class LeaseEndOutcomeTest {
         }
         pausedAndApproved(agent(model, store, 1.minutes, swallowing), store)
 
-        val owner = async { agent(model, store, 1.minutes, swallowing).resume("r1", Customer("alice"), aliceOwner) }
+        val owner = async {
+            assertFailsWith<ExecutionConflictException> {
+                agent(model, store, 1.minutes, swallowing).resume("r1", Customer("alice"), aliceOwner)
+            }
+        }
         testScheduler.advanceTimeBy(61.seconds)
 
         assertIs<StepRecord.Started>(store.loadRun("r1")!!.stepRecord(turnStep))
@@ -99,7 +105,7 @@ class LeaseEndOutcomeTest {
         }
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, second.reason)
         answer.complete(Unit)
-        assertUnknownOutput(owner.await())
+        assertUnknownOutput(owner.await(), model)
         assertEquals(1, started.get())
         assertIs<StepRecord.Started>(store.loadRun("r1")!!.stepRecord(turnStep))
     }
@@ -117,7 +123,11 @@ class LeaseEndOutcomeTest {
             }
             pausedAndApproved(agent(model, store, lease, blocking), store)
 
-            val owner = async(Dispatchers.IO) { agent(model, store, lease, blocking).resume("r1", Customer("alice"), aliceOwner) }
+            val owner = async(Dispatchers.IO) {
+                assertFailsWith<ExecutionConflictException> {
+                    agent(model, store, lease, blocking).resume("r1", Customer("alice"), aliceOwner)
+                }
+            }
             while (started.get() == 0) delay(5)
             delay(lease * 2)
             val second = assertFailsWith<ExecutionConflictException> {
@@ -126,7 +136,7 @@ class LeaseEndOutcomeTest {
             assertEquals(ExecutionConflictReason.StepOutcomeUnknown, second.reason)
             answer.complete(Unit)
 
-            assertUnknownOutput(owner.await())
+            assertUnknownOutput(owner.await(), model)
             assertEquals(1, started.get())
             assertIs<StepRecord.Started>(store.loadRun("r1")!!.stepRecord(turnStep))
         }

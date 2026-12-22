@@ -63,6 +63,11 @@ internal class ToolPipeline<C>(
         val handlerClosed = AtomicBoolean(false)
         val handlerEntered = AtomicBoolean(false)
         val executed = AtomicReference<ToolCallOutcome?>(null)
+
+        /** Gives what the model reads for a handler that failed or was denied, also when the call throws instead. */
+        @Volatile
+        var failed: (() -> ToolResult)? = null
+        var atFailure: (suspend (ToolResult) -> Unit)? = null
     }
 
     /** What the gate step came to: the call goes on to its handler with [Through.approval], or [Finished] with its result. */
@@ -307,27 +312,35 @@ internal class ToolPipeline<C>(
             ToolResult(call.id, "Error: ${e.message}", isError = true)
                 .withOutcome(ToolCallOutcome.Unknown)
         } catch (e: KaitConfigurationException) {
+            frame.executed.set(ToolCallOutcome.Failed)
+            frame.failed = { ToolResult(call.id, toolErrorText(call.name, e), isError = true) }
             throw e
         } catch (e: ToolDeniedException) {
-            if (throwErrors) throw e
-            ToolResult(call.id, "Error: tool call denied: ${e.reason}", isError = true)
+            val denied = ToolResult(call.id, "Error: tool call denied: ${e.reason}", isError = true)
                 .withOutcome(ToolCallOutcome.Rejected)
-        } catch (e: ToolTimeoutException) {
+            frame.failed = { denied }
             if (throwErrors) throw e
-            reportToolFailure(gate.runId, call.name, e, retriesLogged)
-            ToolResult(
+            denied
+        } catch (e: ToolTimeoutException) {
+            val timedOut = ToolResult(
                 call.id,
                 "Error: Tool '${call.name}' timed out after ${e.timeout} (KAIT-E113). Retry with a narrower request.",
                 isError = true,
             )
+            frame.failed = { timedOut }
+            if (throwErrors) throw e
+            reportToolFailure(gate.runId, call.name, e, retriesLogged)
+            timedOut
         } catch (e: Throwable) {
             if (isFatal(e)) throw e
+            val failed = { ToolResult(call.id, toolErrorText(call.name, e), isError = true) }
+            frame.failed = failed
             if (throwErrors) {
                 throw if (e is ToolException) e
                 else ToolException(call.name, "Tool '${call.name}' failed: ${e.message}", e)
             }
             reportToolFailure(gate.runId, call.name, e, retriesLogged)
-            ToolResult(call.id, toolErrorText(call.name, e), isError = true)
+            failed()
         }
         frame.executed.set(produced.outcome)
         return produced
@@ -367,6 +380,7 @@ internal class ToolPipeline<C>(
             decided.event?.let(frame.operation::on)
             decided.result?.let { return Gated.Finished(finishTool(call, input.emit, it)) }
             frame.atHandler = decided.atHandler
+            frame.atFailure = decided.atFailure
             frame.held = decided.held
             frame.notice = decided.notice
         }
@@ -431,8 +445,8 @@ internal class ToolPipeline<C>(
 
     /**
      * Ends a call that threw [e] and rethrows it: moves the operation to the end [e] means, sends the call's
-     * ToolFinished even under cancellation, notes a write that ended unknown, and records a port write that a
-     * cancellation interrupted after it started.
+     * ToolFinished even under cancellation, notes a write that ended unknown, records the failure of a recorded write
+     * whose handler said nothing took effect, and records a port write that a cancellation interrupted after it started.
      */
     private suspend fun settleThrown(frame: CallFrame<C>, request: ToolCallRequest, e: Throwable): Nothing {
         val input = frame.input
@@ -459,6 +473,7 @@ internal class ToolPipeline<C>(
         }
         val started = frame.approved
         noteWrite(frame, request, unknown = outcome == ToolCallOutcome.Unknown && handlerCalled)
+        if (outcome == ToolCallOutcome.Failed || outcome == ToolCallOutcome.Rejected) recordFailed(frame, e)
         if (input.recordsInterruptedWrite && e is CancellationException && tool.writes && started != null) {
             val unknown = UnknownToolOutcomeException(call.name, started.request.idempotencyKey, cause = e)
             currentCoroutineContext()[InterruptedWriteRecorder]?.record(
@@ -469,6 +484,22 @@ internal class ToolPipeline<C>(
             )
         }
         throw e
+    }
+
+    /**
+     * Records the end of a write whose handler failed or was denied, with the text the model would have read, before
+     * the call throws [failure]. When the store does not take it, the step stays started and [failure] holds why.
+     */
+    private suspend fun recordFailed(frame: CallFrame<C>, failure: Throwable) {
+        val record = frame.atFailure ?: frame.input.onFailure ?: return
+        val result = frame.failed ?: return
+        try {
+            val failed = result()
+            record(frame.notice?.let { failed.withText(it + failed.text) } ?: failed)
+        } catch (unrecorded: Throwable) {
+            if (isFatal(unrecorded)) throw unrecorded
+            failure.addSuppressed(unrecorded)
+        }
     }
 
     /**

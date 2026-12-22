@@ -154,11 +154,11 @@ internal class TurnTools<C>(
                         throw IllegalStateException("A recorded write runs without the approval gate.")
                     }
                     val written = StepKey(turnStepId(step, index), 0)
-                    val recorded = calls.recordedWrite(turn.durable, call, written, null) { atHandler ->
+                    val recorded = calls.recordedWrite(turn.durable, call, written, null) { atHandler, atFailure ->
                         pipeline.execute(
                             ToolInvocation.loop(
                                 call, context, operationIdFor(runId, step, index), failures, visible, emit,
-                                ToolDispatch.Recorded(unasked = index in unasked, atHandler),
+                                ToolDispatch.Recorded(unasked = index in unasked, atHandler, atFailure),
                                 recordedAs = written,
                             ),
                         )

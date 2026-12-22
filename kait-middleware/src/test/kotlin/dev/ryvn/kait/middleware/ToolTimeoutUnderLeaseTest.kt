@@ -2,6 +2,8 @@
 
 package dev.ryvn.kait.middleware
 
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
@@ -17,6 +19,7 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
+import kotlin.test.assertFailsWith
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -99,10 +102,11 @@ class ToolTimeoutUnderLeaseTest {
         store.decideApproval("r1", paused.approvals.single().approvalId, approved = true, decidedBy = "manager")
         val startedAt = testScheduler.currentTime
 
-        val done = assertIs<Turn.Completed>(agent.resume("r1", "alice", owner))
+        val open = assertFailsWith<ExecutionConflictException> { agent.resume("r1", "alice", owner) }
 
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, open.reason)
         assertEquals(startedAt + 10_000, cancelledAt)
-        val output = done.result.messages.filterIsInstance<Message.ToolOutput>().single()
+        val output = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(output.isError)
         assertTrue("timed out after 10s" in output.text && "outcome is unknown" in output.text, output.text)
         assertFalse("lease" in output.text, output.text)

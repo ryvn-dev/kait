@@ -38,12 +38,14 @@ import kotlin.time.toKotlinDuration
 /**
  * What an approval call decided after the gate: [event] moves the call, and a [result] ends it without running the
  * tool. [atHandler] runs where the handler is called, after every middleware, records that the call is executing and
- * returns the lease the handler runs under.
+ * returns the lease the handler runs under. [atFailure] records the failure of a call whose handler said nothing took
+ * effect, when the call throws instead of returning it.
  */
 internal class ApprovalStep(
     val event: OperationEvent?,
     val result: ToolResult?,
     val atHandler: (suspend () -> LeaseDeadline)? = null,
+    val atFailure: (suspend (ToolResult) -> Unit)? = null,
     val held: HeldApproval? = null,
     val notice: String? = null,
 )
@@ -196,14 +198,18 @@ internal class ApprovalCalls(
      * A write of a turn that needs no person, recorded as [step] so a resumed turn never runs it twice: a recorded
      * result is read back for [call]'s id, a start without an end is StepRunning while its owner's lease is live and
      * StepOutcomeUnknown after it. [run] runs the call and calls its hook where the handler is called, which records
-     * the start with this process as owner and [lease] as bound, and returns the lease the handler runs under.
+     * the start with this process as owner and [lease] as bound, and returns the lease the handler runs under. The other
+     * hook records the failure of a call that throws though its handler said nothing took effect.
      */
     suspend fun recordedWrite(
         state: DurableRunState,
         call: ToolCall,
         step: StepKey,
         lease: Duration?,
-        run: suspend (atHandler: suspend (ToolCallRequest) -> LeaseDeadline) -> ToolResult,
+        run: suspend (
+            atHandler: suspend (ToolCallRequest) -> LeaseDeadline,
+            atFailure: suspend (ToolResult) -> Unit,
+        ) -> ToolResult,
     ): ToolResult {
         val argumentsHash = canonicalArgumentsHash(call.arguments)
         state.mutex.withLock {
@@ -228,7 +234,7 @@ internal class ApprovalCalls(
             }
         }
         var started = false
-        val result = run { request ->
+        val start: suspend (ToolCallRequest) -> LeaseDeadline = { request ->
             state.mutex.withLock {
                 val leaseUntil = state.store.now().plusMillis((lease ?: defaultLease).inWholeMilliseconds)
                 state.version = state.store.startStep(
@@ -246,6 +252,7 @@ internal class ApprovalCalls(
                 leaseFrom(state, step, leaseUntil)
             }.also { started = true }
         }
+        val result = run(start) { failed -> state.mutex.withLock { record(state, step, failed) } }
         if (started) state.mutex.withLock { record(state, step, result) }
         return result
     }
@@ -298,6 +305,7 @@ internal class ApprovalCalls(
                                 start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease)
                             }.also { started = true }
                         },
+                        atFailure = { failed -> state.mutex.withLock { record(state, step, failed) } },
                         held = HeldApproval(decided.approval) { state.store.now() },
                         notice = if (edited) editNotice(decided.approval) else null,
                     )
