@@ -59,7 +59,8 @@ public sealed class KaitException(
 /**
  * Provider call failed (KAIT-E301). Retried, and marked retryable by the Ktor routes, when [statusCode] is null or
  * 5xx. Any other status is not: `openAi(...)` reports an HTTP 429 for an exhausted quota (`insufficient_quota`) as
- * this exception with status 429, because retrying fails the same way; other 429s are [RateLimitException].
+ * this exception with status 429, because retrying fails the same way; other 429s are [RateLimitException]. A
+ * provider adapter that read a `Retry-After` header builds it with [providerFailure].
  */
 public class ProviderException(
     /**
@@ -70,7 +71,30 @@ public class ProviderException(
     public val statusCode: Int?,
     message: String,
     cause: Throwable? = null,
-) : KaitException(message, cause, RunOutcome.ProviderFailure, "KAIT-E301")
+) : KaitException(message, cause, RunOutcome.ProviderFailure, "KAIT-E301") {
+    internal var retryHint: Duration? = null
+
+    /**
+     * Experimental: how long the provider asked to wait before the next request, read from its `Retry-After` header,
+     * or null when it named no wait. Only [providerFailure] sets it. The built-in retry waits this long, at most its
+     * `maxRetryAfter`, before retrying a failure it retries anyway; the wait never makes another status retryable.
+     */
+    @ExperimentalKaitApi
+    public val retryAfter: Duration? get() = retryHint
+}
+
+/**
+ * Experimental: a [ProviderException] with [statusCode], [message] and [cause] that carries [retryAfter], the wait the
+ * provider asked for, for a provider adapter that read one; null when it named none. A negative [retryAfter] throws
+ * IllegalArgumentException.
+ */
+@ExperimentalKaitApi
+public fun providerFailure(statusCode: Int?, message: String, retryAfter: Duration?, cause: Throwable? = null): ProviderException {
+    require(retryAfter == null || !retryAfter.isNegative()) {
+        "providerFailure retryAfter must not be negative, but was $retryAfter; pass Duration.ZERO to retry at once, or null when the provider named no wait."
+    }
+    return ProviderException(statusCode, message, cause).also { it.retryHint = retryAfter }
+}
 
 /** Provider rate limit hit (KAIT-E302); retry after [retryAfter] when the provider said how long to wait. */
 public class RateLimitException(
