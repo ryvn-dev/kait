@@ -120,6 +120,7 @@ public class ToolCall(
     /** Name of the tool the model asked to call. */
     public val name: String,
     /** Tool call arguments as a JSON object. */
+    @Serializable(with = ToolArgumentsSerializer::class)
     public val arguments: JsonObject,
     /** Why argument parsing failed, or null when arguments parsed cleanly. */
     public val argumentsError: String? = null,

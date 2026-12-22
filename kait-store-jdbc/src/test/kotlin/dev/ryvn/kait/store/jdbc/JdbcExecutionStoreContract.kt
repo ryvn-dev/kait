@@ -64,6 +64,27 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
     override fun openSameStorage(clock: Clock): ExecutionStore = JdbcExecutionStore(newDataSource(), dialect, tablePrefix, clock)
 
     @Test
+    fun `a run's state, a step and an approver's arguments come back with their numbers as written`(): Unit = runBlocking {
+        val written = """{"amount":19.90,"rate":0.123456789012345678,"lines":[100.00,1e2,{"id":123456789012345678901234567890}]}"""
+        val json = Json.parseToJsonElement(written).jsonObject
+        val step = StepKey("pay", 1)
+        val binding = ApprovalBinding("r1", step, "pay", "sha256:0", "alice", "acme", "invoice@1")
+        var version = jdbcStore.saveRun("r1", RunStatus.Running, json, RunSnapshot.NO_VERSION)
+        version = jdbcStore.requestApproval("r1", "a1", binding, jdbcStore.now().plusSeconds(60), version)
+        jdbcStore.approveWithArguments("r1", "a1", json, "manager-bob")
+        version = jdbcStore.startStep("r1", step, json, version)
+        jdbcStore.completeStep("r1", step, json, version)
+
+        val stored = JdbcExecutionStore(newDataSource(), dialect, tablePrefix).loadRun("r1")!!
+
+        val record = assertIs<StepRecord.Completed>(stored.stepRecord(step))
+        assertEquals(
+            List(4) { written },
+            listOf(stored.run.state, record.intent, record.result, stored.approvalRecord("a1")!!.editedArguments).map { it.toString() },
+        )
+    }
+
+    @Test
     fun `current behaviour - a run deleted with SQL and created again reuses its versions`(): Unit = runBlocking {
         val stale = jdbcStore.saveRun("r1", RunStatus.Finished, JsonPrimitive("first"), RunSnapshot.NO_VERSION)
         listOf("approvals", "steps", "runs").forEach { execute("DELETE FROM $tablePrefix$it WHERE run_id = 'r1'") }
