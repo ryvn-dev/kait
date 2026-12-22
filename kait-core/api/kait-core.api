@@ -10,6 +10,10 @@ public final class dev/ryvn/kait/core/BuiltInMiddlewareKt {
 	public static final fun toolCallLimitMiddleware (I)Ldev/ryvn/kait/AgentMiddleware;
 }
 
+public final class dev/ryvn/kait/core/ChildAgentKt {
+	public static final fun childAgent (Ldev/ryvn/kait/AgentBuilder;Ljava/lang/String;Ldev/ryvn/kait/Agent;Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
+}
+
 public final class dev/ryvn/kait/core/ConversationStoreCheckpointer : dev/ryvn/kait/Checkpointer {
 	public fun <init> (Ldev/ryvn/kait/ConversationStore;I)V
 	public synthetic fun <init> (Ldev/ryvn/kait/ConversationStore;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
