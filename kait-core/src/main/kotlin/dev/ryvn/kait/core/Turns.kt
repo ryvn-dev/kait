@@ -3,10 +3,12 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.CheckpointVersioning
 import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.PendingApproval
@@ -41,9 +43,10 @@ import kotlinx.serialization.json.put
 
 /**
  * What a turn keeps in its run's state between calls of start and resume, as format 3 of the run snapshot's opaque
- * JSON: [Started] before the first model step that calls a tool, [Tools] from the moment a step's tool calls are known
- * until the next one, with the step's history, calls and the results of the calls that already have one. Format 2,
- * which the previous version wrote, is read as it was written: no lease, no child and no link.
+ * JSON: [Started] until its first model request, [Model] from each provider attempt on, [Tools] from the moment a
+ * step's tool calls are known until the next request, with the step's calls and the results of the calls that already
+ * have one, and [Committing] once its answer was accepted and its conversation is being saved. Format 2, which the
+ * previous version wrote, is read as it was written: no lease, no child, no link, and only [Started] and [Tools].
  */
 internal sealed interface TurnCheckpoint {
     class Started(
@@ -51,19 +54,37 @@ internal sealed interface TurnCheckpoint {
         val conversationId: String?,
     ) : TurnCheckpoint
 
+    /** A checkpoint past the turn's start, which keeps its [progress]. */
+    sealed interface Progressed : TurnCheckpoint {
+        val progress: TurnProgress
+    }
+
+    /**
+     * Saved before each provider attempt, the attempt counted: the request is [prefix], its system messages as they were
+     * prepared, then the progress's messages, so a resume sends the same request without another beforeAgent or
+     * beforeModel hook.
+     */
+    class Model(override val progress: TurnProgress, val prefix: List<Message>) : Progressed
+
+    /**
+     * The turn's answer, [text], was accepted and its conversation is being saved; with [cleanup], the conversation was
+     * saved and the afterAgent hooks were about to run.
+     */
+    class Committing(
+        override val progress: TurnProgress,
+        val text: String,
+        val finishReason: FinishReason,
+        val cleanup: Boolean,
+    ) : Progressed {
+        /** The answer as the turn [runId] would have returned it before its afterAgent hooks. */
+        fun result(runId: String): AgentResult =
+            AgentResult(text, progress.messages, TokenTotals(progress.inputTokens, progress.outputTokens).usage, finishReason)
+                .withRunId(runId)
+                .withProviderAttempts(progress.providerAttempts)
+    }
+
     class Tools(
-        val conversationId: String?,
-        /** [historyMode] of the checkpointer the turn loaded its history with; null without a conversation. */
-        val conversationMode: String?,
-        val conversationVersion: Long?,
-        val messages: List<Message>,
-        val discarded: List<Int>,
-        val historySize: Int,
-        val step: Int,
-        val reasksUsed: Int,
-        val inputTokens: Long,
-        val outputTokens: Long,
-        val completedToolCalls: List<String>,
+        override val progress: TurnProgress,
         val calls: List<ToolCall>,
         val visibleTools: Set<String>?,
         val results: Map<Int, ToolResult>,
@@ -71,18 +92,10 @@ internal sealed interface TurnCheckpoint {
         val declarations: List<String?> = emptyList(),
         /** The binding of each call that needs a person, by call index, as settled when the step paused. */
         val bindings: Map<Int, ApprovalBinding> = emptyMap(),
-        /** Provider attempts of the turn so far, so a resumed turn goes on counting from them. */
-        val providerAttempts: Int = 0,
-        /** The counts of the agent's limit middleware so far, by [limitCounters] key. */
-        val limitCounts: Map<String, Int> = emptyMap(),
         /** The child run the step's only call delegates to, once the call reached it; null for any other step. */
         val link: ParentLink? = null,
-    ) : TurnCheckpoint {
-        fun withLink(link: ParentLink?): Tools = Tools(
-            conversationId, conversationMode, conversationVersion, messages, discarded, historySize, step, reasksUsed,
-            inputTokens, outputTokens, completedToolCalls, calls, visibleTools, results, declarations, bindings,
-            providerAttempts, limitCounts, link,
-        )
+    ) : Progressed {
+        fun withLink(link: ParentLink?): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link)
     }
 
     /**
@@ -94,7 +107,6 @@ internal sealed interface TurnCheckpoint {
     companion object {
         private const val FORMAT = 3
         private const val LEGACY_FORMAT = 2
-        private val messageList = ListSerializer(Message.serializer())
         private val toolCallList = ListSerializer(ToolCall.serializer())
 
         fun encode(checkpoint: TurnCheckpoint, owner: TurnOwner?, lineage: TurnLineage = TurnLineage.PLAIN): JsonObject = buildJsonObject {
@@ -108,19 +120,21 @@ internal sealed interface TurnCheckpoint {
                     put("message", checkpoint.message)
                     put("conversationId", checkpoint.conversationId)
                 }
+                is Model -> {
+                    put("phase", "model")
+                    checkpoint.progress.encode(this)
+                    put("prefix", TurnProgress.encodeMessages(checkpoint.prefix))
+                }
+                is Committing -> {
+                    put("phase", "committing")
+                    checkpoint.progress.encode(this)
+                    put("text", checkpoint.text)
+                    put("finishReason", checkpoint.finishReason.name)
+                    put("cleanup", checkpoint.cleanup)
+                }
                 is Tools -> {
                     put("phase", "tools")
-                    put("conversationId", checkpoint.conversationId)
-                    put("conversationMode", checkpoint.conversationMode)
-                    put("conversationVersion", checkpoint.conversationVersion)
-                    put("messages", Json.encodeToJsonElement(messageList, checkpoint.messages))
-                    put("discarded", buildJsonArray { checkpoint.discarded.forEach { add(JsonPrimitive(it)) } })
-                    put("historySize", checkpoint.historySize)
-                    put("step", checkpoint.step)
-                    put("reasksUsed", checkpoint.reasksUsed)
-                    put("inputTokens", checkpoint.inputTokens)
-                    put("outputTokens", checkpoint.outputTokens)
-                    put("completedToolCalls", buildJsonArray { checkpoint.completedToolCalls.forEach { add(JsonPrimitive(it)) } })
+                    checkpoint.progress.encode(this)
                     put("calls", Json.encodeToJsonElement(toolCallList, checkpoint.calls))
                     put(
                         "visibleTools",
@@ -152,8 +166,6 @@ internal sealed interface TurnCheckpoint {
                             for ((index, binding) in checkpoint.bindings.toSortedMap()) put(index.toString(), encodeBinding(binding))
                         },
                     )
-                    put("providerAttempts", checkpoint.providerAttempts)
-                    put("limitCounts", buildJsonObject { for ((key, count) in checkpoint.limitCounts.toSortedMap()) put(key, count) })
                     put("link", checkpoint.link?.let(::encodeLink) ?: JsonNull)
                 }
             }
@@ -225,32 +237,26 @@ internal sealed interface TurnCheckpoint {
                 is JsonPrimitive -> value.takeIf { it.isString }?.content ?: throw IllegalArgumentException("$key is not text")
                 else -> throw IllegalArgumentException("$key is not text")
             }
-            fun int(key: String): Int = fields.getValue(key).jsonPrimitive.int.also { require(it >= 0) { "$key is negative" } }
-            fun long(key: String): Long = fields.getValue(key).jsonPrimitive.long
-            return when (text("phase")) {
-                "started" -> Started(text("message") ?: throw IllegalArgumentException("message is missing"), text("conversationId"))
-                "tools" -> {
+            val phase = text("phase")
+            return when {
+                phase == "started" -> Started(text("message") ?: throw IllegalArgumentException("message is missing"), text("conversationId"))
+                phase == "model" && format != LEGACY_FORMAT ->
+                    Model(TurnProgress.decode(fields), TurnProgress.decodeMessages(fields.getValue("prefix")))
+                phase == "committing" && format != LEGACY_FORMAT -> Committing(
+                    TurnProgress.decode(fields),
+                    text("text") ?: throw IllegalArgumentException("text is missing"),
+                    FinishReason.valueOf(text("finishReason") ?: throw IllegalArgumentException("finishReason is missing")),
+                    fields.getValue("cleanup").jsonPrimitive.also { require(!it.isString) { "cleanup is not true or false" } }.boolean,
+                ).also { require(it.progress.conversationId != null) { "it saves a conversation it does not name" } }
+                phase == "tools" -> {
                     val calls = Json.decodeFromJsonElement(toolCallList, fields.getValue("calls"))
                     fun index(key: String): Int = key.toInt().also { require(it in calls.indices) { "call $key is not one of the step's" } }
-                    val messages = Json.decodeFromJsonElement(messageList, fields.getValue("messages"))
                     val declarations = fields.getValue("declarations").jsonArray.map { value ->
                         if (value is JsonNull) null else value.jsonPrimitive.also { require(it.isString) }.content
                     }
                     require(declarations.size == calls.size) { "declarations do not match the calls" }
                     Tools(
-                        conversationId = text("conversationId"),
-                        conversationMode = text("conversationMode"),
-                        conversationVersion = fields["conversationVersion"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.long,
-                        messages = messages,
-                        discarded = fields.getValue("discarded").jsonArray.map { value ->
-                            value.jsonPrimitive.int.also { require(it in messages.indices) { "discarded message $it is not in the history" } }
-                        },
-                        historySize = int("historySize").also { require(it <= messages.size) { "historySize is past the history" } },
-                        step = int("step"),
-                        reasksUsed = int("reasksUsed"),
-                        inputTokens = long("inputTokens"),
-                        outputTokens = long("outputTokens"),
-                        completedToolCalls = fields.getValue("completedToolCalls").jsonArray.map { it.jsonPrimitive.content },
+                        progress = TurnProgress.decode(fields),
                         calls = calls,
                         visibleTools = fields["visibleTools"]?.takeUnless { it is JsonNull }?.jsonArray?.map { it.jsonPrimitive.content }?.toSet(),
                         results = fields.getValue("results").jsonObject.entries.associate { (key, value) ->
@@ -263,10 +269,6 @@ internal sealed interface TurnCheckpoint {
                         bindings = fields.getValue("bindings").jsonObject.entries.associate { (key, value) ->
                             index(key) to decodeBinding(value.jsonObject)
                         },
-                        providerAttempts = int("providerAttempts"),
-                        limitCounts = fields.getValue("limitCounts").jsonObject.mapValues { (_, value) ->
-                            value.jsonPrimitive.int.also { require(it >= 0) { "a limit count is negative" } }
-                        },
                         link = if (format == LEGACY_FORMAT) {
                             null
                         } else {
@@ -276,7 +278,7 @@ internal sealed interface TurnCheckpoint {
                         },
                     )
                 }
-                else -> throw IllegalArgumentException("its phase is '${text("phase")}'")
+                else -> throw IllegalArgumentException("its phase is '$phase'")
             }
         }
 
@@ -451,12 +453,15 @@ internal class TurnSession(
      * Saves [checkpoint] as the run's state with [status], at the version this call holds; in a child run, only while
      * every run above it is still held.
      */
-    suspend fun save(checkpoint: TurnCheckpoint, status: RunStatus) {
+    suspend fun save(checkpoint: TurnCheckpoint, status: RunStatus) = save(status) { checkpoint }
+
+    /** [save] with the checkpoint [checkpoint] builds as it is saved, so of two saves the later never holds lower counts. */
+    suspend fun save(status: RunStatus, checkpoint: () -> TurnCheckpoint) {
         currentCoroutineContext()[ChildAncestry]?.check()
         durable.mutex.withLock {
             durable.loadOrCreate()
             durable.version = durable.store.saveRun(
-                durable.runId, status, TurnCheckpoint.encode(checkpoint, owner, lineage), durable.version,
+                durable.runId, status, TurnCheckpoint.encode(checkpoint(), owner, lineage), durable.version,
             )
         }
     }
@@ -493,6 +498,11 @@ internal fun limitCounters(middleware: List<AgentMiddleware<*>>): Map<String, St
         }
     }.toMap()
 
+/** True for the middleware Kait adds or provides whose hooks have no effect outside the run, unlike an application's. */
+internal fun AgentMiddleware<*>.isBuiltIn(): Boolean =
+    this is RetryMiddleware<*> || this is ModelCallLimitMiddleware<*> || this is ToolCallLimitMiddleware<*> ||
+        this is BudgetMiddleware<*> || this is ChildRegistration<*>
+
 /** The step id of tool call [index] of model step [step] of a turn: where its approval and its write are recorded. */
 internal fun turnStepId(step: Int, index: Int): String = "tool-call:$step:$index"
 
@@ -517,9 +527,12 @@ internal fun declarationOf(tool: Tool?): String? = tool?.let {
  */
 internal fun historyMode(checkpointer: Checkpointer?): String? = when (checkpointer?.versioning) {
     null -> null
-    is CheckpointVersioning.CompareAndSet -> "compareAndSet"
+    is CheckpointVersioning.CompareAndSet -> COMPARE_AND_SET
     CheckpointVersioning.LastWriterWins -> "lastWriterWins"
 }
+
+/** [historyMode] of a checkpointer that saves only against the version a turn loaded. */
+internal const val COMPARE_AND_SET: String = "compareAndSet"
 
 /** KAIT-E221: the agent resuming run [runId] is not set up as the one that paused it, as [what] says; nothing ran. */
 internal fun changedSetup(runId: String, what: String): KaitConfigurationException = KaitConfigurationException(

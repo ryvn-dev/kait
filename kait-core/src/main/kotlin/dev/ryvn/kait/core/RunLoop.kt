@@ -15,6 +15,7 @@ import dev.ryvn.kait.CheckpointVersioning
 import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ConversationVersionConflictException
+import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitConfigurationException
@@ -38,6 +39,7 @@ import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Usage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -219,8 +221,27 @@ internal class RunLoop<C>(
         var loadedVersion: Long? = null
         var versionedStore: ConversationStore? = null
         var paused = false
-        val resumed = session?.restored as? TurnCheckpoint.Tools
+        val restored = session?.restored as? TurnCheckpoint.Progressed
+        val resumed = restored as? TurnCheckpoint.Tools
+        // The request a failed model step had prepared: its resume sends the same one, without the hooks that prepared it.
+        var prepared = restored as? TurnCheckpoint.Model
         val loopRun = currentCoroutineContext()[KaitRun] as? LoopRun
+
+        fun limitCounts(): Map<String, Int> =
+            limitCounters(middleware).mapValues { (_, name) -> loopRun?.counter(name)?.get() ?: 0 }
+
+        /** How far the turn came, for the checkpoint it saves next. */
+        fun progress(limits: Map<String, Int> = limitCounts()): TurnProgress {
+            countModelCalls()
+            val totals = tokens.get()
+            return TurnProgress(
+                conversationId, conversationId?.let { historyMode(checkpointer) }, loadedVersion, messages.toList(),
+                discarded.map { gone -> messages.indexOfFirst { it === gone } }.filter { it >= 0 },
+                historySize, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(),
+                providerAttempts = loopRun?.providerAttemptCount() ?: 0,
+                limitCounts = limits,
+            )
+        }
 
         /** The turn's checkpoint at a step whose [calls] are known, with the [results] the calls already have. */
         fun toolsCheckpoint(
@@ -228,19 +249,8 @@ internal class RunLoop<C>(
             visible: Set<String>?,
             results: Map<Int, ToolResult>,
             bindings: Map<Int, ApprovalBinding>,
-        ): TurnCheckpoint.Tools {
-            countModelCalls()
-            val totals = tokens.get()
-            val run = loopRun
-            return TurnCheckpoint.Tools(
-                conversationId, conversationId?.let { historyMode(checkpointer) }, loadedVersion, messages.toList(),
-                discarded.map { gone -> messages.indexOfFirst { it === gone } }.filter { it >= 0 },
-                historySize, step, reasksUsed, totals.input, totals.output, completedToolCalls.toList(), calls, visible,
-                results, calls.map { declarationOf(toolsByName[it.name]) }, bindings,
-                providerAttempts = run?.providerAttemptCount() ?: 0,
-                limitCounts = limitCounters(middleware).mapValues { (_, name) -> run?.counter(name)?.get() ?: 0 },
-            )
-        }
+        ): TurnCheckpoint.Tools =
+            TurnCheckpoint.Tools(progress(), calls, visible, results, calls.map { declarationOf(toolsByName[it.name]) }, bindings)
 
         fun appendToolResults(toolCalls: List<ToolCall>, toolResults: List<ToolResult>) {
             completedToolCalls += toolCalls.zip(toolResults)
@@ -259,7 +269,7 @@ internal class RunLoop<C>(
         }
 
         try {
-            val history = if (resumed != null) {
+            val history = if (restored != null) {
                 emptyList()
             } else if (conversationId != null && checkpointer != null) {
                 when (val versioning = checkpointer.versioning) {
@@ -270,31 +280,34 @@ internal class RunLoop<C>(
             } else {
                 emptyList()
             }
-            if (resumed != null) {
-                messages.addAll(resumed.messages)
-                historySize = resumed.historySize
-                step = resumed.step
-                reasksUsed = resumed.reasksUsed
-                completedToolCalls += resumed.completedToolCalls
-                tokens.set(TokenTotals(resumed.inputTokens, resumed.outputTokens))
-                // Limits count the whole turn: the counts before the pause go on, whichever process resumes it.
-                loopRun?.providerAttempts?.set(resumed.providerAttempts)
-                for ((key, name) in limitCounters(middleware)) loopRun?.counter(name)?.set(resumed.limitCounts[key] ?: 0)
-                discarded += resumed.discarded.mapNotNull { messages.getOrNull(it) }
-                loadedVersion = resumed.conversationVersion
+            if (restored != null) {
+                val progress = restored.progress
+                messages.addAll(progress.messages)
+                historySize = progress.historySize
+                step = progress.step
+                reasksUsed = progress.reasksUsed
+                completedToolCalls += progress.completedToolCalls
+                tokens.set(TokenTotals(progress.inputTokens, progress.outputTokens))
+                // Limits count the whole turn: the counts before it stopped go on, whichever process resumes it.
+                loopRun?.providerAttempts?.set(progress.providerAttempts)
+                for ((key, name) in limitCounters(middleware)) loopRun?.counter(name)?.set(progress.limitCounts[key] ?: 0)
+                discarded += progress.discarded.mapNotNull { messages.getOrNull(it) }
+                loadedVersion = progress.conversationVersion
                 versionedStore = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store
             } else {
                 messages.addAll(history)
                 historySize = history.size
                 messages.add(Message.User(message))
             }
-            // A turn's beforeAgent runs once, when it starts; a resumed paused step continues the same turn.
-            if (resumed == null) {
+            // A turn's beforeAgent runs once, before its first model request; a resume after it continues the same turn.
+            if (restored == null) {
                 for (mw in middleware) {
                     val before = snapshot()
                     adopt(mw.beforeAgent(before, context), before)
                 }
             }
+            // The turn had its answer when it stopped: only its conversation is still to be saved.
+            if (restored is TurnCheckpoint.Committing) result = restored.result(loopRun?.runId ?: "")
             if (resumed != null) {
                 val toolResults = turnTools.execute(
                     session!!, resumed.calls, context, emit, resumed.visibleTools, step, resumed.results, resumed.bindings, resumed.link,
@@ -307,14 +320,15 @@ internal class RunLoop<C>(
                 }
             }
 
-            while (!paused) {
+            while (!paused && result == null) {
                 if (step >= maxSteps) {
                     countModelCalls()
                     throw MaxStepsExceededException(
                         maxSteps, usage(), visibleMessages(), completedToolCalls.toList(),
                     )
                 }
-                for (mw in middleware) {
+                val again = prepared.also { prepared = null }
+                for (mw in if (again == null) middleware else emptyList()) {
                     countModelCalls()
                     val before = AgentState(
                         java.util.Collections.unmodifiableList(visibleMessages()),
@@ -331,11 +345,10 @@ internal class RunLoop<C>(
                 }
 
                 val inRepair = repairStartMessage != null
+                val prefix = again?.prefix ?: modelCaller.systemMessages(structured?.schema, context, snapshot())
                 val request = ModelRequest(
                     model = model,
-                    messages = modelCaller.requestMessages(
-                        messages, structured?.schema, context, snapshot(),
-                    ),
+                    messages = prefix + messages,
                 )
                     .withTools(if (inRepair) emptyList() else toolSpecs)
                     .withStep(step)
@@ -343,7 +356,13 @@ internal class RunLoop<C>(
                     .withResponseSchema(structured?.schema, structured?.schemaName)
                 val priorAssistants = messages.filterIsInstance<Message.Assistant>()
                 val visibleTools = java.util.concurrent.atomic.AtomicReference<Set<String>?>(null)
-                val (response, providerUsage) = modelCaller.callModel(request, context, emit) { sent ->
+                // Each attempt is counted in the turn before it is sent, so an attempt whose answer never came is not lost.
+                // The limits count the model call once, however many resumes it takes, so the turn keeps them as they were.
+                val limits = limitCounts()
+                val beforeSend: (suspend () -> Unit)? = session?.let { kept ->
+                    { kept.save(RunStatus.Running) { TurnCheckpoint.Model(progress(limits), prefix) } }
+                }
+                val (response, providerUsage) = modelCaller.callModel(request, context, emit, beforeSend = beforeSend) { sent ->
                     val shown = sent.tools.map { it.name }.toSet()
                     visibleTools.updateAndGet { current -> current?.intersect(shown) ?: shown }
                 }
@@ -569,6 +588,7 @@ internal class RunLoop<C>(
             (runTimeout?.expired() == true || deadlineExpiredAfter != null) && !currentCoroutineContext().isActive
         var commitFailure: Throwable? = null
         var committedResult: AgentResult? = null
+        var saved = false
         if (failure == null) {
             committedResult = result!!
                 .withMessages(messages.toList())
@@ -576,7 +596,11 @@ internal class RunLoop<C>(
                 .withRunId(run?.runId ?: "")
                 .withProviderAttempts(run?.providerAttemptCount() ?: 0)
             if (conversationId != null && checkpointer != null) {
+                val answer = committedResult
+                fun committing(cleanup: Boolean) = TurnCheckpoint.Committing(progress(), answer.text, answer.finishReason, cleanup)
                 try {
+                    // The answer is in the turn before its conversation is saved, so a resume never asks for another.
+                    if (restored !is TurnCheckpoint.Committing) session?.save(RunStatus.Running) { committing(cleanup = false) }
                     val store = versionedStore
                     if (store != null) {
                         val expected = loadedVersion ?: throw changedSetup(
@@ -587,7 +611,10 @@ internal class RunLoop<C>(
                     } else {
                         checkpointer.save(conversationId, committedResult.messages)
                     }
+                    saved = true
                 } catch (e: CancellationException) {
+                    commitFailure = e
+                } catch (e: ExecutionConflictException) {
                     commitFailure = e
                 } catch (e: ConversationVersionConflictException) {
                     commitFailure = e
@@ -603,6 +630,14 @@ internal class RunLoop<C>(
                             "before the next run on this thread.",
                         e,
                     )
+                }
+                // The hooks may have effects of their own, so a turn that stops among them is not run through them again.
+                if (saved && session != null && middleware.any { !it.isBuiltIn() }) {
+                    try {
+                        withContext(NonCancellable) { session.save(RunStatus.Running) { committing(cleanup = true) } }
+                    } catch (e: Exception) {
+                        commitFailure = e
+                    }
                 }
             }
         }
@@ -625,17 +660,17 @@ internal class RunLoop<C>(
             durable.recorder?.exit(durable.version, if (timedOut) KaitTimeoutException(deadlineExpiredAfter ?: timeout!!) else ended)
         }
         if (session != null && (ended == null || (!keepsTurn(ended) && !session.childOpen))) {
+            val receipt = session.lineage.child?.let {
+                val charge = ChildCharge(run?.providerAttemptCount() ?: 0, tokens.get().input, tokens.get().output)
+                if (ended == null) {
+                    ChildReceipt(completed = true, finalText, null, charge)
+                } else {
+                    ChildReceipt(completed = false, "", recordCode(ended), charge)
+                }
+            }
             try {
-                session.finish(
-                    session.lineage.child?.let {
-                        val charge = ChildCharge(run?.providerAttemptCount() ?: 0, tokens.get().input, tokens.get().output)
-                        if (ended == null) {
-                            ChildReceipt(completed = true, finalText, null, charge)
-                        } else {
-                            ChildReceipt(completed = false, "", recordCode(ended), charge)
-                        }
-                    },
-                )
+                // Once the conversation holds the answer, a cancellation no longer keeps the turn from ending.
+                if (saved) withContext(NonCancellable) { session.finish(receipt) } else session.finish(receipt)
             } catch (e: Throwable) {
                 if (isFatal(e)) throw e
                 if (ended != null) ended.addSuppressed(e) else afterFailure = e

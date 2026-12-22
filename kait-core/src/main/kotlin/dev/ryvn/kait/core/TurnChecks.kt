@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.CheckpointException
 import dev.ryvn.kait.CheckpointVersioning
 import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ConversationVersionConflictException
@@ -32,22 +33,48 @@ internal fun requireSameTools(toolsByName: Map<String, Tool>, runId: String, che
 }
 
 /**
- * KAIT-E221 unless this agent saves the paused turn's conversation as the agent that paused it did, and, under
+ * CheckpointException (KAIT-E106) with the turn's answer when turn [runId] stopped where a resume cannot tell what
+ * already happened: while its afterAgent hooks ran, or while a last-writer-wins checkpointer saved its conversation.
+ * Running either again could repeat a hook's effect or replace what another run saved since, so a person decides.
+ */
+internal fun requireFinishable(runId: String, checkpoint: TurnCheckpoint) {
+    if (checkpoint !is TurnCheckpoint.Committing) return
+    val conversationId = checkpoint.progress.conversationId
+    val stopped = when {
+        checkpoint.cleanup ->
+            "its history for conversation '$conversationId' was saved and its afterAgent hooks were running, so they may have run in part"
+        checkpoint.progress.conversationMode != COMPARE_AND_SET ->
+            "its history for conversation '$conversationId' was being saved by a last-writer-wins checkpointer, so it may have been saved"
+        else -> return
+    }
+    throw CheckpointException(
+        checkpoint.result(runId),
+        "Turn '$runId' was answered, but it stopped after that: $stopped. Resuming runs neither again. The answer is in " +
+            "exception.result; check the conversation and the hooks' effects, then remove the run once they are right.",
+        uncertain = !checkpoint.cleanup,
+    )
+}
+
+/**
+ * KAIT-E221 unless this agent saves the stopped turn's conversation as the agent that ran it did, and, under
  * compare-and-set, ConversationVersionConflictException (KAIT-E124) when the conversation moved on since the turn
- * loaded it: the turn could not save its history, so nothing is recorded and no tool runs.
+ * loaded it: the turn could not save its history, so nothing is recorded and no model or tool is asked. A turn that
+ * stopped while it saved its history gets the same conflict when that save landed: its own save cannot be told from
+ * another run's.
  */
 internal suspend fun requireSameHistory(checkpointer: Checkpointer?, runId: String, checkpoint: TurnCheckpoint) {
-    val conversationId = (checkpoint as? TurnCheckpoint.Tools)?.conversationId ?: return
+    val progress = (checkpoint as? TurnCheckpoint.Progressed)?.progress ?: return
+    val conversationId = progress.conversationId ?: return
     val mode = historyMode(checkpointer)
-    if (mode != checkpoint.conversationMode) {
+    if (mode != progress.conversationMode) {
         throw changedSetup(
             runId,
-            "its conversation '$conversationId' was loaded with a ${checkpoint.conversationMode ?: "missing"} " +
+            "its conversation '$conversationId' was loaded with a ${progress.conversationMode ?: "missing"} " +
                 "checkpointer, and this agent's checkpointer is ${mode ?: "missing"}",
         )
     }
     val versioned = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store ?: return
-    val expected = checkpoint.conversationVersion
+    val expected = progress.conversationVersion
         ?: throw changedSetup(runId, "its conversation '$conversationId' was kept without the version a compare-and-set checkpointer needs")
     val actual = versioned.load(conversationId).version
     if (actual != expected) throw ConversationVersionConflictException(conversationId, expected, actual)
@@ -69,7 +96,7 @@ internal suspend fun <C> requireSettledBindings(
         if (index in checkpoint.results) continue
         val call = checkpoint.calls[index]
         val tool = toolsByName[call.name] ?: continue
-        val now = bindingOf(runId, tool, call, context, checkpoint.step, index) ?: continue
+        val now = bindingOf(runId, tool, call, context, checkpoint.progress.step, index) ?: continue
         if (now != settled) {
             throw ExecutionConflictException(
                 runId, ExecutionConflictReason.ApprovalBindingMismatch, step = settled.step,

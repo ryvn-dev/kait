@@ -44,8 +44,16 @@ internal class ModelCaller<C>(
     private val modelCallTimeout: Duration? = spec.modelCallTimeout
     private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
 
+    /** [messages] as a request carries them: the [systemMessages] before them. */
     suspend fun requestMessages(
         messages: List<Message>,
+        responseSchema: kotlinx.serialization.json.JsonObject?,
+        context: C,
+        state: AgentState,
+    ): List<Message> = systemMessages(responseSchema, context, state) + messages
+
+    /** The system messages of a request at [state]: the agent's prompts, then the reply schema's when it has one. */
+    suspend fun systemMessages(
         responseSchema: kotlinx.serialization.json.JsonObject?,
         context: C,
         state: AgentState,
@@ -63,14 +71,20 @@ internal class ModelCaller<C>(
                 ),
             )
         }
-        return if (prefix.isEmpty()) messages.toList() else prefix + messages
+        return prefix
     }
 
+    /**
+     * Sends [request] through [chain] and returns the response with the usage of every attempt. [onSent] gets the
+     * request each layer passes on; [beforeSend] runs once an attempt was counted and within every limit, before the
+     * provider is asked, and what it throws keeps the attempt from being sent.
+     */
     suspend fun callModel(
         request: ModelRequest,
         context: C,
         emit: (suspend (AgentEvent) -> Unit)?,
         chain: List<AgentMiddleware<C>> = middleware,
+        beforeSend: (suspend () -> Unit)? = null,
         onSent: (ModelRequest) -> Unit = {},
     ): Pair<ModelResponse, Usage?> {
         val providerUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
@@ -92,6 +106,7 @@ internal class ModelCaller<C>(
                         "in createAgent { } or reduce retries.",
                 )
             }
+            beforeSend?.invoke()
             val bound = modelCallTimeout
             val send: suspend () -> ModelResponse = {
                 if (emit != null) {

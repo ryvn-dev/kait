@@ -136,6 +136,7 @@ internal class TurnCalls<C>(
         durable.version = stored.run.version
         val decoded = TurnCheckpoint.decodeTurn(runId, stored.run.state)
         val checkpoint = decoded.checkpoint
+        requireFinishable(runId, checkpoint)
         requireSameTools(toolsByName, runId, checkpoint)
         requireSameHistory(checkpointer, runId, checkpoint)
         requireSettledBindings(toolsByName, runId, checkpoint, context, stored)
@@ -172,6 +173,6 @@ internal class TurnCalls<C>(
 /** The message and conversation the turn of [this] session was started with. */
 internal fun TurnSession.restoredInput(): Pair<String, String?> = when (val checkpoint = restored) {
     is TurnCheckpoint.Started -> checkpoint.message to checkpoint.conversationId
-    is TurnCheckpoint.Tools -> "" to checkpoint.conversationId
+    is TurnCheckpoint.Progressed -> "" to checkpoint.progress.conversationId
     null -> throw IllegalStateException("A resumed turn has the checkpoint it was resumed from.")
 }
