@@ -11,7 +11,6 @@ import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable
@@ -20,8 +19,10 @@ private data class AccountCharge(val account: String, val cents: Int)
 class WriteHandlerKeyTest {
     @Test
     fun `every writeTool overload hands its handler the idempotency key`() {
-        val handlers = ToolsBuilder::class.java.declaredMethods.filter { it.name == "writeTool" }.map { it.parameterTypes.last() }
-        assertTrue(handlers.isNotEmpty(), "writeTool is compiled into ToolsBuilder")
+        // The Duration parameter mangles the compiled name to writeTool-<hash>; the $default bridges are left out.
+        val compiledName = Regex("""writeTool(-[\w-]+)?""")
+        val handlers = ToolsBuilder::class.java.declaredMethods.filter { compiledName.matches(it.name) }.map { it.parameterTypes.last() }
+        assertEquals(4, handlers.size, "the writeTool overloads compiled into ToolsBuilder")
         assertEquals(
             listOf(Function4::class.java),
             handlers.distinct(),
