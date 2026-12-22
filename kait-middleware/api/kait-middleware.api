@@ -76,6 +76,8 @@ public final class dev/ryvn/kait/middleware/RunSummary {
 
 public final class dev/ryvn/kait/middleware/SummarizationMiddlewareKt {
 	public static final fun summarizationMiddleware (Ldev/ryvn/kait/ChatModel;IILdev/ryvn/kait/TokenEstimator;Ljava/lang/String;)Ldev/ryvn/kait/AgentMiddleware;
+	public static final fun summarizationMiddleware (Ldev/ryvn/kait/ChatModel;IILdev/ryvn/kait/TokenEstimator;Ljava/lang/String;I)Ldev/ryvn/kait/AgentMiddleware;
+	public static synthetic fun summarizationMiddleware$default (Ldev/ryvn/kait/ChatModel;IILdev/ryvn/kait/TokenEstimator;Ljava/lang/String;IILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 	public static synthetic fun summarizationMiddleware$default (Ldev/ryvn/kait/ChatModel;IILdev/ryvn/kait/TokenEstimator;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 }
 
