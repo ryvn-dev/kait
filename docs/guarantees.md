@@ -143,8 +143,8 @@ person.
 `unasked()` asks the condition, and `execute()` reads only the kept
 answers;
 [`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
-the tools checkpoint keeps them in turn format 4, written with
-`save()`;
+the tools checkpoint keeps them in turn format 4, which `save()`
+writes with a compare-and-set on the run's version;
 [`TurnChecks.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
 `requireSameTools()` refuses a call that needed no person under an
 agent whose tool has no condition (KAIT-E221). `kait-api`,
