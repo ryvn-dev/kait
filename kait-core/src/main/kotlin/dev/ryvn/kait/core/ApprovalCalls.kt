@@ -492,7 +492,7 @@ internal class ApprovalCalls(
     ): Decision {
         withStatus(state, stored, RunStatus.Running)
         val text = denialText(approval.approvalId, message)
-        state.version = state.store.failStep(state.runId, step, rejectedPayload(text), state.version)
+        state.failStep(step, rejectedPayload(text))
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
         )
@@ -501,7 +501,7 @@ internal class ApprovalCalls(
     /** Records that the call was refused with [text] without running, so that a resumed turn reads the same refusal. */
     private suspend fun refuse(state: DurableRunState, stored: StoredRun, step: StepKey, callId: String, text: String): Decision {
         withStatus(state, stored, RunStatus.Running)
-        state.version = state.store.failStep(state.runId, step, outcomeOf(ToolCallOutcome.Rejected, text), state.version)
+        state.failStep(step, outcomeOf(ToolCallOutcome.Rejected, text))
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
         )
@@ -516,11 +516,10 @@ internal class ApprovalCalls(
 
     private suspend fun record(state: DurableRunState, step: StepKey, result: ToolResult) {
         val payload = outcomeOf(result.outcome, result.text)
-        state.version = when (result.outcome) {
-            ToolCallOutcome.Completed -> state.store.completeStep(state.runId, step, payload, state.version)
-            ToolCallOutcome.Failed, ToolCallOutcome.Rejected ->
-                state.store.failStep(state.runId, step, payload, state.version)
-            ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> return
+        when (result.outcome) {
+            ToolCallOutcome.Completed -> state.completeStep(step, payload)
+            ToolCallOutcome.Failed, ToolCallOutcome.Rejected -> state.failStep(step, payload)
+            ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> Unit
         }
     }
 

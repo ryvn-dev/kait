@@ -101,6 +101,18 @@ internal fun logStepRetriesExhausted(runId: String, step: StepKey, error: Throwa
         .log("The block of a durable step failed on every attempt; the step stays started")
 }
 
+internal fun logRecordRetry(runId: String, step: StepKey?, error: Throwable, attempt: Int, wait: Duration) {
+    stepLog.atWarn()
+        .addKeyValue("runId", runId)
+        .addKeyValue("step", step?.id)
+        .addKeyValue("version", step?.version)
+        .addKeyValue("code", error.kaitCode)
+        .addKeyValue("attempt", attempt)
+        .addKeyValue("delayMillis", wait.inWholeMilliseconds)
+        .setCause(error)
+        .log("The store lost its connection while a step's outcome or a run event was recorded; trying again")
+}
+
 /**
  * The default report of a tool call whose failure the model reads: one WARN line. A [ToolException] is written for the
  * model and may name the arguments, so only its code is logged; any other failure is attached as the cause.

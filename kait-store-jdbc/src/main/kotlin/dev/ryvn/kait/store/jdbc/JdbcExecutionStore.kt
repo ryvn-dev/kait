@@ -14,6 +14,7 @@ import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.StoredRun
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,9 @@ import javax.sql.DataSource
  * `UPDATE ... WHERE version = ?`, so two connections or processes changing one run are serialized by the database and
  * the loser gets KAIT-E126; a transaction the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY
  * or LOCKED) is run again after a short, growing, jittered wait, store SQL only, at most five times in all, and then
- * also ends in KAIT-E126. A load is one
+ * also ends in KAIT-E126. A connection lost while a step's outcome or a run event is recorded is a
+ * [StoreConnectionException] (KAIT-E143), which the runtime tries again; everywhere else it is the driver's own
+ * [SQLException]. A load is one
  * read transaction (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default [Dispatchers.IO]);
  * the store's time ([now]), which approval expiry and a started step's [StepRecord.Started.startedAt] are read at,
  * is [clock] when one is passed, and otherwise the database's: one `SELECT CURRENT_TIMESTAMP` on PostgreSQL, so every
@@ -734,8 +737,12 @@ public class JdbcExecutionStore(
         requireRecordedVersion(expectedVersion)
         val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
+        val disconnected = if (change == StepChange.Start) null else connectionLost(runId, step)
         return withContext(dispatcher) {
-            transactions.run(contended = { contention(runId, expectedVersion, it) }) { connection ->
+            transactions.run(
+                contended = { contention(runId, expectedVersion, it) },
+                disconnected = disconnected,
+            ) { connection ->
                 val row = guard(connection, runId, lease)
                 val moved = connection.update(bumpRunSql, next, runId, expectedVersion) == 1
                 val found = connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) to it.getObject(7)?.let { _ -> it.getLong(7) } }
@@ -880,7 +887,10 @@ public class JdbcExecutionStore(
         val input = runEventInput(runId, eventId, event)
         val lease = leaseOf(this, runId)
         withContext(dispatcher) {
-            transactions.run(contended = { contention(runId, null, it) }) { connection ->
+            transactions.run(
+                contended = { contention(runId, null, it) },
+                disconnected = connectionLost(runId, null),
+            ) { connection ->
                 val row = guard(connection, runId, lease)
                 val version = connection.query(selectStatusSql, runId) { it.getLong(2) }.singleOrNull() ?: throw runNotFound(runId)
                 val head = records.lock(connection, runId) ?: throw recordUnreadable(runId, "the run has no row in ${records.heads}")
@@ -1055,6 +1065,17 @@ public class JdbcExecutionStore(
             "expectedVersion must be a version returned by saveRun or a later change (1 or greater); got $expectedVersion. " +
                 "Save the run first."
         }
+    }
+
+    /** Names a connection lost by a call that changes nothing when repeated, so the runtime may repeat it. */
+    private fun connectionLost(runId: String, step: StepKey?): (SQLException) -> Nothing = { failure ->
+        val what = if (step == null) "an event" else "the outcome of step '${step.id}' version ${step.version}"
+        throw StoreConnectionException(
+            runId, step,
+            "The database connection was lost or could not be opened while $what of run '$runId' was recorded, so it may " +
+                "or may not be stored. Make the same call again: what is already stored is not changed.",
+            failure,
+        )
     }
 
     /** Every try of a change was aborted for contention: the change was not applied, as for any stale version. */

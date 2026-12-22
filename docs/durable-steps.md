@@ -229,6 +229,9 @@ failure, or an event of the
 [run record](#what-happened-to-this-run), gets the same call again on a
 new connection: 3 tries in all, the first new one after 100 to 200 ms
 and the second after 200 to 400 ms. A repeated
+failure, or an event of the [run record](#the-run-record), gets the
+same call again on a new connection: 3 tries in all, the first new one
+after 100 to 200 ms and the second after 200 to 400 ms. A repeated
 record changes nothing, so a commit whose answer was lost is not
 recorded twice, and the block does not run again. When no try gets
 through, `durableStep` and `callAfterApproval` throw

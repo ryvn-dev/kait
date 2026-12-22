@@ -9,6 +9,7 @@ import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,6 +32,7 @@ class TurnRetentionMatrixTest {
         "run timeout" to KaitTimeoutException(5.seconds),
         "model call timeout" to KaitTimeoutException(5.seconds, perModelCall = true),
         "store conflict" to ExecutionConflictException("turn", ExecutionConflictReason.StaleVersion),
+        "store connection" to StoreConnectionException("turn", null, "The connection was lost.", IOException("reset")),
         "unknown write" to UnknownToolOutcomeException("charge", "charge:1"),
         "conversation moved" to ConversationVersionConflictException("conversation-1", 1, 2),
         "rate limit" to RateLimitException(),
@@ -49,8 +51,9 @@ class TurnRetentionMatrixTest {
     )
 
     private val retained = setOf(
-        "cancellation", "run timeout", "model call timeout", "store conflict", "unknown write", "conversation moved",
-        "rate limit", "provider without status", "provider 500", "provider 600", "provider 401", "provider 403",
+        "cancellation", "run timeout", "model call timeout", "store conflict", "store connection", "unknown write",
+        "conversation moved", "rate limit", "provider without status", "provider 500", "provider 600", "provider 401",
+        "provider 403",
         "provider 400 that says retry", "provider 503 that says do not retry", "provider 429 that says do not retry",
     )
 

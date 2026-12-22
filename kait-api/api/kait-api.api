@@ -1225,6 +1225,12 @@ public final class dev/ryvn/kait/StepRecord$Started : dev/ryvn/kait/StepRecord {
 	public final fun withStep (Ldev/ryvn/kait/StepKey;)Ldev/ryvn/kait/StepRecord$Started;
 }
 
+public final class dev/ryvn/kait/StoreConnectionException : dev/ryvn/kait/KaitException {
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getStep ()Ldev/ryvn/kait/StepKey;
+}
+
 public final class dev/ryvn/kait/StoredRun {
 	public fun <init> (Ldev/ryvn/kait/RunSnapshot;Ljava/util/List;Ljava/util/List;)V
 	public final fun approvalRecord (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalRecord;

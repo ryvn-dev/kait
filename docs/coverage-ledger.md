@@ -47,11 +47,12 @@ behaviour coverage, not scenario closure.
   that differ only in it do not share a schema (`DescriptionTest`);
   the 17 exception classes `ErrorCodesTest` lists carry a stable
   code in their band, and their messages start with that code once;
-  the other 7 `KaitException` subclasses
+  the other 8 `KaitException` subclasses
   (`ConversationVersionConflictException`, `ExecutionConflictException`,
   `DurableStepFailedException`, `RunEventGapException`,
   `RunStartConflictException`, `RunCancelledException`,
-  `RunCapacityException`) are not in that list; unknown content parts round-trip
+  `RunCapacityException`, `StoreConnectionException`) are not in that
+  list; unknown content parts round-trip
   and malformed envelopes fail loudly; the canonical argument hash is
   key-order independent; an approval permits only its exact binding
   (run, step, tool, hash, principal, tenant, domain version) before
@@ -278,7 +279,13 @@ behaviour coverage, not scenario closure.
   stores load a run's approvals in request order and `saveRun` never
   changes them (`ExecutionStoreContract`); a started step's
   `startedAt` is null or the store clock's instant at the start
-  (`ExecutionStoreContract`), and both built-in stores fill it, the
+  (`ExecutionStoreContract`); a JDBC store whose connection is lost at
+  any statement of the transaction that records a step's outcome, or
+  after its commit, records it once on a new connection without running
+  the work again, and after three tries the caller gets KAIT-E143 and
+  the step stays started (`SqliteConnectionLossTest`,
+  `PostgresConnectionLossTest`, which also ends the server session);
+  both built-in stores fill `startedAt`, the
   JDBC store to the millisecond and also from a row the database
   stamped (`InMemoryExecutionStoreContractTest`,
   `JdbcExecutionStoreContract`); a JDBC store without a clock reads

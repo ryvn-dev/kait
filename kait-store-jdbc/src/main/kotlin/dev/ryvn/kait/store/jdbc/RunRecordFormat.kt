@@ -151,7 +151,7 @@ private val digits = Regex("[0-9]{1,19}")
 
 /** Codes of a failure that running the run again may get past: a cancellation, a timeout, a provider or store conflict. */
 private val resumableCodes: Set<String> =
-    setOf("CANCELLED", "TIMEOUT", "KAIT-E103", "KAIT-E113", "KAIT-E126", "KAIT-E130", "KAIT-E301", "KAIT-E302")
+    setOf("CANCELLED", "TIMEOUT", "KAIT-E103", "KAIT-E113", "KAIT-E126", "KAIT-E130", "KAIT-E143", "KAIT-E301", "KAIT-E302")
 
 /** The private source key of durable step [step], which the store maps to the step's operation alias. */
 internal fun stepSource(step: StepKey): String = "step:" + step.id.replace("%", "%25").replace("@", "%40") + "@" + step.version

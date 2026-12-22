@@ -93,6 +93,14 @@ behaviour.
   that is safe to repeat. A failure that says nothing took effect is not
   retried, a wait that would outlive the run is not started, and the run
   lease is checked before each attempt.
+- `StoreConnectionException` (KAIT-E143, experimental): a store throws
+  it when it loses its connection while it records a step's outcome or a
+  run event. `durableStep`, `callAfterApproval` and a turn's writes then
+  record again on a new connection, 3 tries in all, instead of failing
+  on the first one with the driver's `SQLException` and leaving a step
+  that was done without its result. `JdbcExecutionStore` throws it for
+  SQLState class 08, 57P01 to 57P05 and `SQLTransientConnectionException`.
+  A turn it ends keeps its state for a resume.
 - `finishExpiredTurns` finishes a turn that waits for a child agent's
   approval together with the runs below it.
 - `verification/`: a third TLA+ model, of one delegation under two run

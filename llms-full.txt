@@ -790,7 +790,11 @@ coroutine that does not inherit the block's context (another
 CoroutineScope, GlobalScope, a RunRegistry run) is not seen. Without a store, durableStep fails with KAIT-E210.
 Store writes are version-checked; a stale write is KAIT-E126 and the
 block is never re-run (the JDBC store re-runs only its own SQL when
-the database aborts a transaction for contention). StepKey(id, version) is the identity: bump
+the database aborts a transaction for contention). A connection lost
+while a step's result or failure or a run event is recorded is tried
+again, 3 tries in all; then StoreConnectionException (KAIT-E143): the
+step stays started and what it did is recorded nowhere unless loadRun
+shows it, so reconcile it. StepKey(id, version) is the identity: bump
 the version when the step means something new, knowing a bumped
 version has no record and runs again. It does not make the external
 call idempotent, resume arbitrary Kotlin code, or finish the run.

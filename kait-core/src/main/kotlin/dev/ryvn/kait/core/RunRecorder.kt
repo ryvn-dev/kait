@@ -63,7 +63,7 @@ internal class RunRecorder(
 
     /**
      * Records event [kind] with [fields] (nulls left out) and, for a call or step, its private source key [op]. An
-     * event given its own [eventId] is recorded once, however often it is appended again.
+     * event is recorded once under its [eventId], however often it is appended again, as after a lost connection.
      */
     suspend fun append(
         kind: String,
@@ -91,7 +91,7 @@ internal class RunRecorder(
             ),
         )
         try {
-            withContext(leaseContext) { records.appendRunEvent(runId, eventId, event) }
+            withContext(leaseContext) { recordEvent(runId, kind) { records.appendRunEvent(runId, eventId, event) } }
         } catch (e: ExecutionConflictException) {
             // A finished run's record takes no event; what still runs after the finish is only read back.
             if (e.reason != ExecutionConflictReason.RunFinished) throw e

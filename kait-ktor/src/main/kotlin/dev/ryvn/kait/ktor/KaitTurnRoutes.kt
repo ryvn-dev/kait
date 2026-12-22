@@ -12,6 +12,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
@@ -547,8 +548,9 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
  * provider's 401 or 403 keeps the turn for a resume once the credentials are fixed, and is never retryable.
  */
 internal fun keepsTurn(error: Throwable): Boolean =
-    error is KaitTimeoutException || error is ExecutionConflictException || error is UnknownToolOutcomeException ||
-        error is ConversationVersionConflictException || transientProvider(error) || canPass(error) ||
+    error is KaitTimeoutException || error is ExecutionConflictException || error is StoreConnectionException ||
+        error is UnknownToolOutcomeException || error is ConversationVersionConflictException || transientProvider(error) ||
+        canPass(error) ||
         (error is ProviderException && (error.statusCode == 401 || error.statusCode == 403))
 
 /**

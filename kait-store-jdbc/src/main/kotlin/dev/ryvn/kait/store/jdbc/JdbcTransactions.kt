@@ -6,6 +6,9 @@ import kotlinx.coroutines.delay
 import org.slf4j.LoggerFactory
 import java.sql.Connection
 import java.sql.SQLException
+import java.sql.SQLTransientConnectionException
+import java.util.Collections
+import java.util.IdentityHashMap
 import javax.sql.DataSource
 import kotlin.random.Random
 
@@ -43,6 +46,28 @@ internal const val EXECUTION_SCHEMA_VERSION: Int = 6
 internal const val CONVERSATION_SCHEMA_VERSION: Int = 2
 
 /**
+ * Whether [failure], one of its causes or an exception chained to one of them says that the connection was lost or could
+ * not be opened: SQLState class 08, PostgreSQL's 57P01 to 57P05 for a server or session that was ended, or a
+ * [SQLTransientConnectionException], as a pool throws when it has no connection to give in time.
+ */
+internal fun isConnectionLoss(failure: SQLException): Boolean {
+    val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+    val left = ArrayDeque<Throwable>(listOf(failure))
+    while (left.isNotEmpty()) {
+        val current = left.removeFirst()
+        if (!seen.add(current)) continue
+        if (current is SQLTransientConnectionException) return true
+        if (current is SQLException) {
+            val state = current.sqlState.orEmpty()
+            if (state.startsWith("08") || state.startsWith("57P0")) return true
+            current.nextException?.let(left::add)
+        }
+        current.cause?.let(left::add)
+    }
+    return false
+}
+
+/**
  * Runs store transactions on [dataSource]. A transaction that the database aborts because of another transaction
  * (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is rolled back, its connection given back, and run again after
  * [contentionDelayMillis], store SQL only, at most [CONTENTION_ATTEMPTS] times in all; the caller's own code never
@@ -61,11 +86,14 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
 
     /**
      * Runs [block] in one transaction, again after a contention abort; when every try was aborted, [contended] turns
-     * the last abort into the store's own conflict, or the driver's exception is thrown when there is none.
+     * the last abort into the store's own conflict, or the driver's exception is thrown when there is none. A
+     * connection that was lost ([isConnectionLoss]) is not tried again here: [disconnected] names it, or the driver's
+     * exception is thrown.
      */
     suspend fun <T> run(
         consistentRead: Boolean = false,
         contended: ((SQLException) -> Nothing)? = null,
+        disconnected: ((SQLException) -> Nothing)? = null,
         block: (Connection) -> T,
     ): T {
         var attempt = 1
@@ -73,7 +101,10 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
             val wait = try {
                 return once(consistentRead, block)
             } catch (failure: SQLException) {
-                if (!isContention(failure)) throw failure
+                if (!isContention(failure)) {
+                    if (disconnected != null && isConnectionLoss(failure)) disconnected(failure)
+                    throw failure
+                }
                 val again = if (attempt < CONTENTION_ATTEMPTS) contentionDelayMillis(attempt) else null
                 logContention(failure, attempt, again)
                 if (again == null) {

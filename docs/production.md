@@ -671,6 +671,7 @@ keys:
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a durable step with a `retry` policy failed on every attempt, so the step stays started; the cause is attached |
+| WARN | `dev.ryvn.kait.core.DurableSteps` | The store lost its connection while a step's outcome or a run event was recorded, before each new try; the cause is attached |
 | WARN | `dev.ryvn.kait.store.jdbc.JdbcTransactions` | The database aborted a store transaction because of another one, each time |
 | WARN | `dev.ryvn.kait.middleware.ListenerMiddleware` | The first failure of a listener given no `onListenerError` |
 | WARN | `dev.ryvn.kait.middleware.ToolTimeoutMiddleware` | A `perTool` entry matches no tool offered or called so far, once per middleware, at the first call of a tool without an entry |

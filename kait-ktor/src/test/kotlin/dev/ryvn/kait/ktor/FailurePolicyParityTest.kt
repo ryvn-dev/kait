@@ -11,6 +11,7 @@ import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
@@ -21,6 +22,7 @@ import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,6 +50,7 @@ class FailurePolicyParityTest {
         "run timeout" to KaitTimeoutException(5.seconds),
         "model call timeout" to KaitTimeoutException(5.seconds, perModelCall = true),
         "store conflict" to ExecutionConflictException("turn", ExecutionConflictReason.StaleVersion),
+        "store connection" to StoreConnectionException("turn", null, "The connection was lost.", IOException("reset")),
         "unknown write" to UnknownToolOutcomeException("charge", "charge:1"),
         "conversation moved" to ConversationVersionConflictException("conversation-1", 1, 2),
         "rate limit" to RateLimitException(),

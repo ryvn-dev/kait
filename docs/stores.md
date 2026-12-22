@@ -60,6 +60,17 @@ conversation makes every turn write more. Pass `maxMessages` to
 in-memory store does; the older ones are then deleted from the
 database. By default it keeps them all.
 
+A connection that is lost, or that the pool cannot give in time, ends
+the call that needed it with the driver's `SQLException`. Two kinds of
+call are tried again, because repeating them changes nothing:
+recording a step's result or failure, and recording a run event.
+`JdbcExecutionStore` throws `StoreConnectionException` (KAIT-E143) from
+those for SQLState class 08, 57P01 to 57P05 and
+`SQLTransientConnectionException`, and the runtime makes the call
+again, 3 tries in all
+([durable steps](durable-steps.md#when-the-block-throws)). With a
+pool, each try gets a connection the pool has checked.
+
 On SQLite the timeout that matters is the busy timeout, `busy_timeout` or
 `SQLiteDataSource.setBusyTimeout`: how long a write waits for another
 connection's lock before the store counts it as contention.
@@ -474,7 +485,10 @@ On resume, `loadRun(runId)` returns every step's record:
 - No record: the step was never started.
 
 Recording an identical `completeStep` or `failStep` again returns
-the version that recorded it; a different result conflicts.
+the version that recorded it; a different result conflicts. So a
+store of your own can throw `StoreConnectionException` from the two
+when it cannot tell whether the record was stored, and the runtime
+records again.
 
 ### Approvals
 

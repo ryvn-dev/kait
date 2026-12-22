@@ -364,16 +364,21 @@ failure is unknown, and `transition()` has no move out of `Unknown`.
 [`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `executeWithRetry()` stops at an unknown outcome the handler reports.
 [`LoopRunScope.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
-`runStarted()` records a block's failure only when `definiteFailure()`
+`blockFailed()` records a block's failure only when `definiteFailure()`
 finds an exception that says nothing took effect.
+[`StoreRecording.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/StoreRecording.kt):
+`recordOutcome()` repeats the record of an outcome, never the work,
+when the store lost its connection, and says so when no try got
+through.
 `kait-api`,
 [`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `startStep()` refuses a step that was already started.
 
 **Verification boundary.** `UnknownWriteOutcomeTest`,
 `UnknownToolOutcomeTest`, `DurableStepUnknownWriteTest`,
-`DurableStepFailureTest`, `DurableStepTest`, `ApprovalCallTest`,
-`ApprovalLeaseTest`, `ToolOperationTransitionTest`.
+`DurableStepFailureTest`, `DurableStepRetryTest`, `DurableStepTest`,
+`ApprovalCallTest`, `ApprovalLeaseTest`, `ToolOperationTransitionTest`,
+`SqliteConnectionLossTest`, `PostgresConnectionLossTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set, idempotent
 downstream.
@@ -383,7 +388,9 @@ downstream.
 retries a keyed write inside one call, with the same key, after an
 attempt that may have landed, and the call then ends `Unknown`; the
 key is what keeps that safe, if the system it calls drops a repeated
-one. The model calling the tool again is a
+one. A `durableStep` given `ToolRetryPolicy.Transient` runs its block
+again in the same way, inside one recorded start, and the block's own
+key is what keeps that safe. The model calling the tool again is a
 new operation. Reconciling an unknown outcome is the application's.
 
 ### At most one process starts a call

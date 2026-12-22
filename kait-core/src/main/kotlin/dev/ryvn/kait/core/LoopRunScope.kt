@@ -25,6 +25,7 @@ import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDeniedException
@@ -176,15 +177,19 @@ internal class LoopRunScope<C>(
             element.noteLeftStarted()
             throw unencodableResult(state.runId, key, serializer, e)
         }
-        state.mutex.withLock {
-            state.version = state.store.completeStep(
-                state.runId, key,
-                buildJsonObject {
-                    put("v", 1)
-                    put("result", encoded)
-                },
-                state.version,
-            )
+        try {
+            state.mutex.withLock {
+                state.completeStep(
+                    key,
+                    buildJsonObject {
+                        put("v", 1)
+                        put("result", encoded)
+                    },
+                )
+            }
+        } catch (lost: StoreConnectionException) {
+            element.noteLeftStarted()
+            throw lost
         }
         return result
     }
@@ -258,9 +263,7 @@ internal class LoopRunScope<C>(
             throw failure
         }
         try {
-            state.mutex.withLock {
-                state.version = state.store.failStep(state.runId, key, failurePayload(definite), state.version)
-            }
+            state.mutex.withLock { state.failStep(key, failurePayload(definite)) }
         } catch (storeFailure: Throwable) {
             failure.addSuppressed(storeFailure)
         }
@@ -640,6 +643,16 @@ internal class DurableRunState(
         } catch (e: Exception) {
             e
         }
+
+    /** Records [step] as completed with [result], by [recordOutcome]; the caller holds [mutex]. */
+    suspend fun completeStep(step: StepKey, result: JsonElement) {
+        version = recordOutcome(runId, step, "completed") { store.completeStep(runId, step, result, version) }
+    }
+
+    /** Records [step] as failed with [error], by [recordOutcome]; the caller holds [mutex]. */
+    suspend fun failStep(step: StepKey, error: JsonElement) {
+        version = recordOutcome(runId, step, "failed") { store.failStep(runId, step, error, version) }
+    }
 
     /** Whether step [key] of this run, in this store, is running in a block of this process now. */
     fun inFlight(key: StepKey): Boolean = running.containsKey(RunningStep(underlying, runId, key))

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.seconds
 
+@OptIn(ExperimentalKaitApi::class)
 class ErrorCodesTest {
     @Test
     fun `a rate limit without a provider hint has no retry delay`() {
@@ -14,6 +15,19 @@ class ErrorCodesTest {
         assertTrue("no retry delay" in unknown.message!!, unknown.message)
         assertEquals(7.seconds, RateLimitException(7.seconds).retryAfter)
         assertTrue("retry after 7s" in RateLimitException(7.seconds).message!!)
+    }
+
+    @Test
+    fun `a lost store connection names the run and says whether a step's outcome is open`() {
+        val cause = java.io.IOException("reset")
+        val step = StoreConnectionException("run-7", StepKey("pay", 1), "The connection was lost.", cause)
+        assertEquals("KAIT-E143", step.code)
+        assertEquals("KAIT-E143: The connection was lost.", step.message)
+        assertEquals("run-7", step.runId)
+        assertEquals(StepKey("pay", 1), step.step)
+        assertEquals(cause, step.cause)
+        assertEquals(RunOutcome.UnknownOutcome, step.outcome)
+        assertEquals(RunOutcome.CheckpointFailure, StoreConnectionException("run-7", null, "The connection was lost.", cause).outcome)
     }
 
     @Test

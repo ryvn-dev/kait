@@ -105,7 +105,8 @@ can succeed (`TurnRoutesRetryableTest`):
 - A failure of a start request (`POST /turns/{runId}` or its stream)
   is not retryable, because the run now exists and starting it again
   conflicts. A failure after which the turn kept its state (a rate
-  limit, a provider failure with no status, 408, 409 or a 5xx, a timeout) says
+  limit, a provider failure with no status, 408, 409 or a 5xx, a timeout,
+  a store whose connection was lost, KAIT-E143) says
   to resume the turn instead; the resume goes on from the recorded
   state.
 - On a resume request, such a failure keeps its `true`: repeating the
@@ -161,7 +162,7 @@ that exception maps to `run_capacity`. The run routes also answer
 
 Every other KAIT code (KAIT-E107, KAIT-E118 to
 KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E132 to KAIT-E135,
-KAIT-E137, KAIT-E138, KAIT-E207,
+KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E207,
 and KAIT-E209 to KAIT-E223) falls
 back by outcome: configuration errors return HTTP 500 with error
 type `configuration_error`, other failures return HTTP 500 with

@@ -173,10 +173,10 @@ internal class TurnApprovals(
                 if (approval.state != ApprovalState.Denied || approval.decidedBy != decision.decidedBy) continue
                 val current = store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
                 if (current.stepRecord(approval.binding.step) != null) continue
-                store.failStep(
-                    runId, approval.binding.step,
-                    rejectedPayload(denialText(approval.approvalId, decision.message)), current.run.version,
-                )
+                val denial = rejectedPayload(denialText(approval.approvalId, decision.message))
+                recordOutcome(runId, approval.binding.step, "failed") {
+                    store.failStep(runId, approval.binding.step, denial, current.run.version)
+                }
             }
         }
     }
