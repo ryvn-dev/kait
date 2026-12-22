@@ -144,7 +144,7 @@ approval was requested for; and a resume after the changed call
 started runs neither it nor the model's call.
 
 **Enforcement boundary.** `kait-core`,
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+[`TurnApprovals.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt):
 `decide()` refuses a tool not declared editable and arguments that do
 not decode (`requireEditable()`, through `Agent.inputError()`);
 [`TurnTools.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
@@ -495,8 +495,9 @@ call binding that changed while it waited; each is refused before any
 decision is recorded or any tool runs.
 
 **Enforcement boundary.** `kait-core`,
+[`TurnApprovals.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt):
+`ownedRun()` answers another owner as a missing run (`RunNotFound`);
 [`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
-`ownedRun()` answers another owner as a missing run (`RunNotFound`),
 `requireSameTools()` and `requireSameHistory()` refuse a changed setup
 (KAIT-E221) or a moved conversation (KAIT-E124), and
 `requireSettledBindings()` refuses a changed binding
