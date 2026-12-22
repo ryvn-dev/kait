@@ -61,6 +61,7 @@
 
 ## Install
 
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
     implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
@@ -75,6 +76,7 @@ Requires JDK 17+ (the release gates run on JDK 21 and JDK 17) and Kotlin 2.2.0 o
 `src/main/kotlin/Main.kt` (README.md has the whole `build.gradle.kts`, with the `application` plugin and
 `mainClass.set("MainKt")`, and the output of `./gradlew run`):
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/MinimalExample.kt -->
 ```kotlin
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi

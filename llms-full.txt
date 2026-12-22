@@ -61,6 +61,7 @@
 
 ## Install
 
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
     implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
@@ -75,6 +76,7 @@ Requires JDK 17+ (the release gates run on JDK 21 and JDK 17) and Kotlin 2.2.0 o
 `src/main/kotlin/Main.kt` (README.md has the whole `build.gradle.kts`, with the `application` plugin and
 `mainClass.set("MainKt")`, and the output of `./gradlew run`):
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/MinimalExample.kt -->
 ```kotlin
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
@@ -357,6 +359,7 @@ Tool input is a @Serializable data class; JSON schema is generated
 from it (String/Int/Long/Double/Boolean/enum/List/nested/nullable;
 unsupported types fail fast at registration with a clear error).
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#weather-input+weather-agent -->
 ```kotlin
 @Serializable
 data class WeatherInput(val city: String)
@@ -447,6 +450,7 @@ the guardrail, tool timeout, tool output limit, listener, and
 summarization factories need the optional kait-middleware artifact
 (import them from dev.ryvn.kait.middleware).
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#middleware -->
 ```kotlin
 middleware {
     use(budgetMiddleware(maxTokens = 50_000))
@@ -624,6 +628,7 @@ KaitConfigurationException KAIT-E125 and the model is not called.
 
 ### Typed context (Ktor chatbot pattern)
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#request-context+context-agent -->
 ```kotlin
 data class RequestContext(val userId: String, val tenantId: String)
 
@@ -652,6 +657,7 @@ createAgent { } without a type argument yields SimpleAgent
 
 ### Structured output
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#sentiment-type+sentiment-invoke -->
 ```kotlin
 @Serializable
 data class Sentiment(val label: String, val score: Double)
@@ -896,6 +902,7 @@ and callAfterApproval (docs/stores.md).
 
 ### Ktor integration (kait-ktor)
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#ktor -->
 ```kotlin
 install(Kait) {
     agent = createAgent {
@@ -979,6 +986,7 @@ call kaitHttpError(error, afterWrite), which then marks nothing
 retryable. Validation (blank message,
 conversationId over 128 chars) is the route's own job.
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#own-route -->
 ```kotlin
 post("/support/classify") {
     val user = call.principal<UserIdPrincipal>()?.name
@@ -999,6 +1007,7 @@ post("/support/classify") {
 
 ### Testing
 
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#testing -->
 ```kotlin
 val agent = createAgent {
     model = FakeModel.ofSteps(

@@ -166,9 +166,9 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   must compile and run verbatim against the current API. If you
   change the API, update the examples and the example tests in the
   same commit.
-- Every ```kotlin block in README.md and the pages under docs/ has a marker on
-  the line above, checked by `./gradlew checkDocSnippets` (part of
-  `preflight`):
+- Every ```kotlin block in README.md, llms.txt, llms-full.txt and the pages
+  under docs/ has a marker on the line above, checked by
+  `./gradlew checkDocSnippets` (part of `preflight`):
   `<!-- snippet: <path>#<region>[+<region>] -->` names a compiled file
   under `examples/*/src/*/kotlin` or `*/src/test/kotlin` and its
   `// region <name>` ... `// endregion` parts (no `#`: the whole file

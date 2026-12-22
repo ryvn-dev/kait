@@ -1,6 +1,6 @@
 // Marker syntax for checkDocSnippets is described in AGENTS.md.
 
-val docSnippetPages = files("README.md") + fileTree("docs") { include("**/*.md") }
+val docSnippetPages = files("README.md", "llms.txt", "llms-full.txt") + fileTree("docs") { include("**/*.md") }
 val docSnippetSources = fileTree(rootDir) {
     include("examples/*/src/*/kotlin/**/*.kt", "*/src/test/kotlin/**/*.kt")
     exclude("**/build/**")
@@ -8,7 +8,7 @@ val docSnippetSources = fileTree(rootDir) {
 
 tasks.register("checkDocSnippets") {
     group = "verification"
-    description = "Checks that every Kotlin block in README.md and the pages under docs/ matches a region of a compiled source file or is marked illustrative."
+    description = "Checks that every Kotlin block in README.md, llms.txt, llms-full.txt and the pages under docs/ matches a region of a compiled source file or is marked illustrative."
     inputs.files(docSnippetPages).withPropertyName("pages")
     inputs.files(docSnippetSources).withPropertyName("sources")
     val stamp = layout.buildDirectory.file("doc-snippets/checked.txt")
