@@ -426,6 +426,36 @@ commit or roll back together:
 | `approval.requested`, `approval.approved`, `approval.denied`, `approval.expired`, `approval.used` | `op`, `approval`, `version` | an approval is requested, decided, decided after it expired, or used by the step it approved |
 | `lease.acquired`, `lease.lost`, `lease.released` | `epoch` | a run lease is taken, taken over from a lease that was not given up, or given up |
 
+The agent records what it does in a run that its store keeps, with
+no setting: a turn from `start` and `resume`, and a `runScope` once
+its run exists. A request to a model or a call of a handler is
+recorded before it is made. Each of these events is a write of its
+own, apart from the store's changes, so a process that stops between
+a change and its event leaves the change without the event; that is
+why a started write is read from the step events above, which the
+store writes itself. `call` is a random id of one logical model or
+tool call, the same for its attempts and retries:
+
+| Kind | Fields | Recorded when |
+|---|---|---|
+| `model.started`, `model.completed`, `model.failed` | `call`, `step`; token counts when completed, `code` when failed | a model call starts and ends, its retries included |
+| `attempt.started`, `attempt.completed`, `attempt.failed` | `call`, `attempt`, `target` (`model` or `tool`); `durationMs` when ended; `code` and HTTP `status` when failed | one provider request or one handler run starts and ends |
+| `retry.scheduled`, `retry.abandoned` | `call`, `attempt`; `delayMs`, `source` (`policy`, or `header` for a provider's retry hint) and `code` when scheduled | a failed attempt is retried after a wait, or the retries ran out |
+| `tool.proposed` | `op`, `call`, `traversal`, `write` | the model's tool call reaches the agent |
+| `tool.moved` | `op`, `call`, `traversal`, `from`, `event`, `to`; `outcome` when it ended | the call moves through its states, as in [tool operation states](tool-operation-states.md); `HandlerCalled` is recorded before the handler runs |
+| `tool.replayed`, `tool.substituted` | `op`, `call`, `outcome` | a recorded result is returned without the handler, or middleware answered without it |
+| `error.raised` | `code`, `op` | a durable step's block threw |
+| `run.returned`, `run.failed`, `run.cancelled` | `version`; `code` when failed or cancelled | the turn or scope returned, failed or was cancelled |
+
+A plain read tool call adds six events and a model call four. When an
+event before a handler cannot be written the call fails and its
+handler does not run; when one after a write's handler cannot be
+written the call ends with KAIT-E123, since the write may have
+landed. Not recorded: model calls a `runScope` makes before its run
+exists, the step and index of a tool call, and anything an agent
+called inside a tool does, which goes to that agent's own record when
+its run keeps one.
+
 A record holds no model text, prompt, tool name, argument, result,
 user, principal, exception message or lease nonce, and no run,
 conversation, step or approval id. A step or tool call shows as `o1`,

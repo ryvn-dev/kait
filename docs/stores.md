@@ -1095,9 +1095,12 @@ change and its events commit or roll back together, and two writers
 get sequences one after the other even with equal times. An event the
 runtime records through `appendRunEvent` is a transaction of its own
 with the same writes, after the lease check every change of a leased
-run makes. `runRecord` reads the head and the events below its
-`next_seq` in one repeatable read on PostgreSQL, so a reader sees a
-committed prefix and never an event of a change still running.
+run makes. The agent records each event of its own that way, so a
+plain read tool call adds six such transactions and a model call
+four, besides the saves of the run itself. `runRecord` reads the head
+and the events below its `next_seq` in one repeatable read on
+PostgreSQL, so a reader sees a committed prefix and never an event of
+a change still running.
 
 The rows stay as long as the run's rows do; nothing deletes them. A
 run created again under the id of a run deleted with SQL replaces the

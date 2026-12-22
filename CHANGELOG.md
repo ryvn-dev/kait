@@ -26,9 +26,12 @@ behaviour.
   same write as the change; a finished run's record is sealed. Events
   hold no text, tool names, arguments, user or run ids, error
   messages or lease nonces: steps and approvals show as per-run
-  aliases such as `o1` and `a1`. `appendRunEvent` takes the runtime's
-  own events. KAIT-E228 refuses an event the format does not have and
-  a record this version cannot replay, naming the first bad event.
+  aliases such as `o1` and `a1`. The agent records, with no setting,
+  its model calls, tool call states, attempts, retries and how a turn
+  or run scope ended, each through `appendRunEvent` in a write of its
+  own: a plain read tool call adds six events and a model call four.
+  KAIT-E228 refuses an event the format does not have and a record
+  this version cannot replay, naming the first bad event.
   `InMemoryExecutionStore` and `JdbcExecutionStore` implement it. See
   docs/durable-steps.md (What happened to this run?).
 - Run leases. `RunLeases`, an execution store that lets one worker at
