@@ -160,6 +160,11 @@ internal fun outcomeLabel(failure: Throwable): String =
 
 /** Entry point of a child JVM: dialect, SQLite file (or -), table prefix, process name, number of runs, mode. */
 object TwoProcessChild {
+    private val startedAt = System.nanoTime()
+
+    /** Writes [what] to the child's log with the milliseconds since it started; a failed assertion prints the log. */
+    private fun trace(what: String) = System.err.println("+${(System.nanoTime() - startedAt) / 1_000_000} ms $what")
+
     @JvmStatic
     fun main(argv: Array<String>) {
         val dialect = JdbcDialect.valueOf(argv[0])
@@ -180,6 +185,7 @@ object TwoProcessChild {
             repeat(runs) { index ->
                 val runId = "${mode.name}-$index"
                 if (!mode.hangs) tables.barrier(runId, proc)
+                trace("$runId begins")
                 val outcome = try {
                     if (mode.leased) leasedOnce(store, agent, tables, runId, proc, mode) else {
                         bookOnce(agent, store, runId, mode.toolName) {
@@ -189,6 +195,7 @@ object TwoProcessChild {
                     }
                     "ok"
                 } catch (failure: Exception) {
+                    trace("$runId failed: ${failure.stackTraceToString()}")
                     if (mode.leased && failure is ExecutionConflictException) "${failure.code} ${failure.reason}" else outcomeLabel(failure)
                 }
                 tables.outcome(runId, proc, outcome)
@@ -203,9 +210,12 @@ object TwoProcessChild {
             Thread.sleep(HANG_MILLIS)
         }
         store.withRunLease(runId) {
+            trace("$runId lease acquired")
             cut("acquired")
             agent.runScope(store, runId) {
+                trace("$runId scope opened")
                 durableStep<String>("book", 1, boundTo = "book") {
+                    trace("$runId step started")
                     cut("started")
                     tables.effect(runId, proc, "durable")
                     cut("effect")

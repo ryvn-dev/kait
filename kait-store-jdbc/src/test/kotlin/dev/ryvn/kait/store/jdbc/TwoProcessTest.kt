@@ -31,6 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** Two JVMs share one database; each child runs [TwoProcessChild] with the classpath of this test. */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
@@ -117,11 +118,11 @@ abstract class TwoProcessTest {
 
     @Test
     fun `two processes leasing the same run at once run its step once, the other finds the lease held or the result recorded`() {
-        race(TwoProcessMode.LeasedRace).forEach { (runId, effects, outcomes) ->
-            assertEquals(listOf("durable"), effects, "effects of $runId")
-            assertEquals(2, outcomes.size, "outcomes of $runId: $outcomes")
-            assertTrue("ok" in outcomes, "no process finished $runId: $outcomes")
-            assertTrue(outcomes.all { it == "ok" || it == "KAIT-E126 StepRunning" }, "outcomes of $runId: $outcomes")
+        race(TwoProcessMode.LeasedRace).forEach { (runId, effects, outcomes, children) ->
+            assertEquals(listOf("durable"), effects, "effects of $runId; outcomes: $outcomes; $children")
+            assertEquals(2, outcomes.size, "outcomes of $runId: $outcomes; $children")
+            assertTrue("ok" in outcomes, "no process finished $runId: $outcomes; $children")
+            assertTrue(outcomes.all { it == "ok" || it == "KAIT-E126 StepRunning" }, "outcomes of $runId: $outcomes; $children")
             val leases = outcomes.count { it == "ok" }.toLong()
             assertEquals(leases.toString(), leaseRow(runId).first, "lease numbers of $runId after $outcomes")
         }
@@ -176,7 +177,7 @@ abstract class TwoProcessTest {
             tables.await("mark ${mode.cut} of $runId in the child (log: ${log.path})") {
                 "mark:${mode.cut}" in tables.effects(runId) || !process.isAlive
             }
-            assertTrue(process.isAlive, "the child exited before it was killed: ${log.readText().takeLast(LOG_TAIL)}")
+            assertStillRunning(process, log, runId)
             process.destroyForcibly()
             assertTrue(process.waitFor(30, TimeUnit.SECONDS), "the killed child did not exit within 30 s")
         } finally {
@@ -193,14 +194,15 @@ abstract class TwoProcessTest {
             }
         }
 
-    private data class RunResult(val runId: String, val effects: List<String>, val outcomes: List<String>)
+    private data class RunResult(val runId: String, val effects: List<String>, val outcomes: List<String>, val children: String)
 
     private fun race(mode: TwoProcessMode): List<RunResult> {
         val children = listOf("p1", "p2").map { child(it, RUNS, mode) }
         children.forEach { (process, log) -> awaitExit(process, log) }
+        val exits = children.joinToString("\n") { (process, log) -> exited(process, log) }
         return (0 until RUNS).map { index ->
             val runId = "${mode.name}-$index"
-            RunResult(runId, tables.effects(runId), tables.outcomes(runId).sorted())
+            RunResult(runId, tables.effects(runId), tables.outcomes(runId).sorted(), exits)
         }
     }
 
@@ -209,7 +211,7 @@ abstract class TwoProcessTest {
         val (process, log) = child("p1", 1, mode)
         try {
             tables.await("the effect of $runId in the child (log: ${log.path})") { tables.effects(runId).isNotEmpty() || !process.isAlive }
-            assertTrue(process.isAlive, "the child exited before it was killed: ${log.readText().takeLast(LOG_TAIL)}")
+            assertStillRunning(process, log, runId)
             process.destroyForcibly()
             assertTrue(process.waitFor(30, TimeUnit.SECONDS), "the killed child did not exit within 30 s")
         } finally {
@@ -235,10 +237,17 @@ abstract class TwoProcessTest {
         return process to log
     }
 
+    private fun assertStillRunning(process: Process, log: File, runId: String) {
+        if (!process.isAlive) fail("the child exited before it was killed; outcomes: ${tables.outcomes(runId)}; ${exited(process, log)}")
+    }
+
+    /** The exit code of a child that ended and everything it wrote to stdout and stderr. */
+    private fun exited(process: Process, log: File): String = "exit code ${process.exitValue()}, output of ${log.name}:\n${log.readText()}"
+
     private fun awaitExit(process: Process, log: File) {
         try {
-            assertTrue(process.waitFor(240, TimeUnit.SECONDS), "a child did not finish within 240 s: ${log.readText().takeLast(LOG_TAIL)}")
-            assertEquals(0, process.exitValue(), "a child failed: ${log.readText().takeLast(LOG_TAIL)}")
+            assertTrue(process.waitFor(240, TimeUnit.SECONDS), "a child did not finish within 240 s; its output: ${log.readText()}")
+            assertEquals(0, process.exitValue(), "a child failed; ${exited(process, log)}")
         } finally {
             process.destroyForcibly()
         }
@@ -261,7 +270,6 @@ abstract class TwoProcessTest {
 
     private companion object {
         const val RUNS = 20
-        const val LOG_TAIL = 2_000
     }
 }
 
