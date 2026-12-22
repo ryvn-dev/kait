@@ -16,13 +16,13 @@ test file, so the ledger never claims coverage the tree does not have.
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 159 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 210 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 202 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 58 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 204 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 72 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 77 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 116 |
-| K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 19 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 120 |
+| K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 
-Sections B, C and D share `kait-core/src/test` (1113 tests)
+Sections B, C and D share `kait-core/src/test` (1134 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 130 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
@@ -30,7 +30,7 @@ adds 130 tests, of which the PostgreSQL ones only run when
 `gradle/run-records-contract` (25 tests: 11 on the store and 14 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2307 `@Test`
+its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2352 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -445,8 +445,11 @@ behaviour coverage, not scenario closure.
   add up over resumes, and a stop around the history save or among the
   `afterAgent` hooks repeats neither; a write with an unknown outcome is
   reconciled before a failed model call is resumed (`TurnRecoveryTest`);
-  format 3 of the turn state is pinned and format 2 still read
-  (`TurnFormatThreeTest`).
+  format 4 of the turn state is pinned and formats 2 and 3 still read
+  (`TurnFormatThreeTest`, `ConditionalApprovalTest`); an `onlyWhen`
+  condition is asked once per call, its kept answer holds in the next
+  process after it flipped, a condition that throws needs a person, and
+  a call `allow` denies is not asked about (`ConditionalApprovalTest`).
 - E: a `perTool` timeout for a name that is no tool logs one WARN
   naming it, and names that are all tools log nothing
   (`ToolTimeoutMiddlewareNamesTest`); guardrails trip before any model
