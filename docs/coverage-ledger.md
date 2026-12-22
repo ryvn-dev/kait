@@ -10,33 +10,36 @@ test file, so the ledger never claims coverage the tree does not have.
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 99 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 102 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 150 |
-| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 179 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 185 |
+| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 189 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns | `kait-ktor/src/test` | 187 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 97 |
 
-Sections B, C and D share `kait-core/src/test` (948 tests)
+Sections B, C and D share `kait-core/src/test` (983 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 96 tests, of which the PostgreSQL ones only run when
+adds 98 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
 `gradle/run-records-contract` (22 tests: 11 on the store and 11 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 17 tests of
-its own. The whole tree outside `proofs/` holds 1976 `@Test`
+its own. The whole tree outside `proofs/` holds 2028 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
 
 ## What is proved where
 
-- A: the 17 exception classes `ErrorCodesTest` lists carry a stable
+- A: `providerFailure` keeps the status, message, cause and the
+  provider's wait, zero included, and refuses a negative one
+  (`ProviderRetryHintTest`);
+  the 17 exception classes `ErrorCodesTest` lists carry a stable
   code in their band, and their messages start with that code once;
   the other 7 `KaitException` subclasses
   (`ConversationVersionConflictException`, `ExecutionConflictException`,
@@ -64,7 +67,15 @@ behaviour coverage, not scenario closure.
 - B: the loop bounds steps, provider attempts, retries and timeouts,
   and only the bound that created a timeout reports it as KAIT-E103:
   an inner or a caller's `withTimeout` passes through unchanged
-  (`DeadlineOwnershipTest`);
+  (`DeadlineOwnershipTest`); each retry waits within the upper half of
+  a window doubling to its cap, for any seed and without overflow
+  (`RetryDelayTest`); a provider's `Retry-After` on a 429 or 5xx is
+  waited exactly, 0 included, capped at `maxRetryAfter`, never makes a
+  400, 401, quota 429 or vetoed failure retryable, and a wait past the
+  run timeout starts no second request (`ProviderRetryAfterTest`);
+  protocol, certificate and interrupted-I/O failures, nested or not,
+  and a 503 after a streamed token make one attempt with no wait
+  (`RetryVetoTest`);
   invalid retry settings fail with KAIT-E214 and invalid builder
   settings with KAIT-E216; stamping never mutates a shared event;
   hooks and `reask` cannot resurrect rejected text into history;
@@ -96,6 +107,16 @@ behaviour coverage, not scenario closure.
   included, one at a time under the root run id in one gapless
   sequence, and no terminal event; nested runs send it nothing.
 - C: denials never execute; malformed tool arguments never execute;
+  under `toolCallTimeout` a read that runs over retries and answers
+  inside one call, a late return or throw, even from a blocking
+  handler, is dropped, a write without `Transient` runs once and ends
+  KAIT-E123 with a KAIT-E113 cause and its step started, a write with
+  it repeats with the same key, and the run timeout at the same
+  instant, a cancelled caller, a lease ending at the same instant and
+  a handler's own timeout all keep their own outcome
+  (`ToolCallTimeoutTest`; on SQLite and PostgreSQL
+  `JdbcToolCallTimeoutTest`); a tool's `Transient` policy does not
+  retry JVM errors, run limits or vetoed failures (`RetryVetoTest`);
   a tool admission runs its handler once and a second execute fails
   with KAIT-E134, and a retry is admitted again and restricted again,
   so an allow check or a restriction that denies stops the retries,
@@ -371,7 +392,13 @@ behaviour coverage, not scenario closure.
   (`ParallelCallBoundsTest`). `withBudget` and `budgetMiddleware` trip
   on token and cost limits past `Int.MAX_VALUE` tokens, and a run's
   usage saturates there (`BudgetPastIntRangeTest`).
-- F: request shapes for both API modes; mid-stream failure throws a
+- F: `Retry-After` is read as ASCII delay seconds or one of the three
+  HTTP date forms with a matching weekday and real day, to the
+  millisecond, kept on a 5xx and a 429 rate limit and dropped on a
+  client error, a quota 429 or a repeated header, and a redacted
+  certificate failure keeps its type and is not retried
+  (`OpenAiRetryAfterTest`);
+  request shapes for both API modes; mid-stream failure throws a
   typed provider error; error bodies are redacted and bounded; an
   in-body string error code is not a status, a deterministic one is
   not retried, and an in-body rate limit is a rate-limit error; an
@@ -390,7 +417,10 @@ behaviour coverage, not scenario closure.
   with indexed deltas, and a Responses event found only by output
   index or by neither key joins the call it belongs to
   (`OpenAiStreamToolCallDeltaTest`).
-- G: the same client conversation id is isolated per authenticated
+- G: a write that ran past `toolCallTimeout` answers 409
+  `unknown_outcome`, never retryable, and a read 504 `tool_timeout`
+  (`ToolCallTimeoutHttpTest`);
+  the same client conversation id is isolated per authenticated
   principal, and the anonymous namespace cannot collide with a
   principal; a missing or blank conversation id is stateless; the
   documented error table matches the route mapping, and a provider
