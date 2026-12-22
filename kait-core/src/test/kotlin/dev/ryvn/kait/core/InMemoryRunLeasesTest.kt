@@ -12,9 +12,12 @@ import dev.ryvn.kait.leases.RunLeasesContract
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Test
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 class InMemoryRunLeasesTest : RunLeasesContract() {
     private var store = InMemoryExecutionStore()
@@ -32,6 +35,21 @@ class InMemoryRunLeasesTest : RunLeasesContract() {
     override fun leaseNonce(runId: String): String? = store.leaseState(runId)?.second
 
     override fun expireLease(runId: String) = store.endLease(runId)
+
+    @Test
+    fun `a random source slower than the lease takes no time of the lease`() = runBlocking {
+        val store = leasedStore(2_000, 500, 1_900) as InMemoryExecutionStore
+        val time = TestTimeSource()
+        store.leaseTiming = LeaseTiming(2_000, 500.milliseconds, 1_900.milliseconds, timeSource = time) {
+            time += 8.seconds
+            UUID.randomUUID().toString()
+        }
+        store.withRunLease("seeded") {
+            store.checkRunLease("seeded")
+            store.saveRun("seeded", RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
+        }
+        assertEquals(RunStatus.Running, store.loadRun("seeded")?.run?.status)
+    }
 
     @Test
     fun `a full store refuses a new lease, and an evicted leased run is never created or leased again`() = runBlocking {

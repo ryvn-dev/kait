@@ -26,6 +26,7 @@ import java.nio.file.Files
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
@@ -33,6 +34,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /** [RunLeasesContract] on a JDBC store, plus what only the SQL tables show: migration, the database clock and locks. */
 abstract class JdbcRunLeasesContract : RunLeasesContract() {
@@ -104,6 +107,24 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
         val stored = slow.loadRun("wait")!!
         assertEquals(before, stored.run.version)
         assertEquals(emptyList<StepRecord>(), stored.steps)
+    }
+
+    @Test
+    fun `a random source slower than the lease delays its start, and holds no lock and takes no time of the lease`() = runBlocking {
+        leasedStore(ttlMillis = 2_000, renewMillis = 500, watchdogMillis = 1_900)
+        val time = TestTimeSource()
+        val other = store()
+        val slow = store()
+        slow.leaseTiming = LeaseTiming(2_000, 500.milliseconds, 1_900.milliseconds, timeSource = time) {
+            runBlocking { other.withRunLease("seeded") { } }
+            time += 8.seconds
+            UUID.randomUUID().toString()
+        }
+        slow.withRunLease("seeded") {
+            slow.saveRun("seeded", RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
+        }
+        assertEquals(RunStatus.Running, slow.loadRun("seeded")?.run?.status)
+        assertEquals(2, leaseEpoch("seeded"))
     }
 
     @Test

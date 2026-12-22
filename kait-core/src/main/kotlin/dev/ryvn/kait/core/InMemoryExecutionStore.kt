@@ -324,7 +324,7 @@ public class InMemoryExecutionStore(
     }
 
     override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T =
-        runUnderLease(this, runId, leaseTiming, { acquire(it) }, { renew(it) }, { release(it) }, block)
+        runUnderLease(this, runId, leaseTiming, ::acquire, { renew(it) }, { release(it) }, block)
 
     override suspend fun checkRunLease(runId: String) {
         currentCoroutineContext().ensureActive()
@@ -333,7 +333,7 @@ public class InMemoryExecutionStore(
         synchronized(runs) { guard(runId, lease) }
     }
 
-    private fun acquire(runId: String): LeaseGrant = synchronized(runs) {
+    private fun acquire(runId: String, nonce: String): LeaseGrant = synchronized(runs) {
         val run = runs[runId]
         var row = leases[runId]
         if (row == null) {
@@ -354,13 +354,13 @@ public class InMemoryExecutionStore(
         if (run != null && !run.record.hasRoom(if (lost) 2 else 1)) throw recordFull(runId)
         val previous = row.epoch
         row.epoch = Math.addExact(row.epoch, 1L)
-        row.nonce = UUID.randomUUID().toString()
+        row.nonce = nonce
         row.untilMs = Math.addExact(now, leaseTiming.ttlMillis)
         if (run != null) {
             if (lost) run.record.add(storeFact("lease.lost", "epoch" to previous), now)
             run.record.add(storeFact("lease.acquired", "epoch" to row.epoch), now)
         }
-        LeaseGrant(runId, row.epoch, row.nonce!!)
+        LeaseGrant(runId, row.epoch, nonce)
     }
 
     private fun renew(grant: LeaseGrant): Unit = synchronized(runs) {

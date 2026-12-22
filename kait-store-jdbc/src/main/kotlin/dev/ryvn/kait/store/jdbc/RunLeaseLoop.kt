@@ -16,6 +16,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -24,13 +25,14 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** The fixed timing of a run lease; tests shorten it, applications cannot. */
+/** The fixed timing of a run lease and the source of its nonces; tests replace them, applications cannot. */
 internal class LeaseTiming(
     val ttlMillis: Long = 30_000,
     val renewEvery: Duration = 10.seconds,
     val watchdog: Duration = 29.seconds,
     val cleanup: Duration = 2.seconds,
     val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    val newNonce: () -> String = { UUID.randomUUID().toString() },
 )
 
 /** One lease of a run: its number and its secret nonce, which never leaves the store and this process. */
@@ -83,7 +85,8 @@ internal fun leaseHeld(runId: String): ExecutionConflictException =
     ExecutionConflictException(runId, ExecutionConflictReason.StepRunning)
 
 /**
- * Runs [block] under a lease of [runId] from [store]: [acquire] takes it, [renew] extends it every
+ * Runs [block] under a lease of [runId] from [store]: [acquire] takes it with a nonce drawn before the lease's time
+ * starts, since the first random value of a JVM can take seconds; [renew] extends it every
  * [LeaseTiming.renewEvery] while [block] runs, and [release] gives it up afterwards in bounded, non-cancellable
  * cleanup. [block] is cancelled when a renewal is refused, or when none succeeded for [LeaseTiming.watchdog]; the
  * caller then gets [noLiveLease] with the renewal failure suppressed, unless it was cancelled itself.
@@ -92,7 +95,7 @@ internal suspend fun <T> runUnderLease(
     store: Any,
     runId: String,
     timing: LeaseTiming,
-    acquire: suspend (String) -> LeaseGrant,
+    acquire: suspend (runId: String, nonce: String) -> LeaseGrant,
     renew: suspend (LeaseGrant) -> Unit,
     release: suspend (LeaseGrant) -> Unit,
     block: suspend () -> T,
@@ -104,8 +107,9 @@ internal suspend fun <T> runUnderLease(
         return block()
     }
     currentCoroutineContext().ensureActive()
+    val nonce = timing.newNonce()
     val requested = timing.timeSource.markNow()
-    val grant = acquire(runId)
+    val grant = acquire(runId, nonce)
     val element = RunLeaseElement(store, runId, grant, currentCoroutineContext()[RunLeaseElement], timing, requested)
     val lost = AtomicReference<Throwable?>(null)
     var failure: Throwable? = null

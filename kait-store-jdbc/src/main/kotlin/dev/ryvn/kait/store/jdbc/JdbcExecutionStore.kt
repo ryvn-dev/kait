@@ -788,7 +788,7 @@ public class JdbcExecutionStore(
     }
 
     override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T =
-        runUnderLease(this, runId, leaseTiming, { acquire(it) }, { renew(it) }, { release(it) }, block)
+        runUnderLease(this, runId, leaseTiming, ::acquire, { renew(it) }, { release(it) }, block)
 
     override suspend fun checkRunLease(runId: String) {
         currentCoroutineContext().ensureActive()
@@ -806,7 +806,7 @@ public class JdbcExecutionStore(
         if (leased != null && leased != MODE_LEGACY) throw noLiveLease(runId)
     }
 
-    private suspend fun acquire(runId: String): LeaseGrant = withContext(dispatcher) {
+    private suspend fun acquire(runId: String, nonce: String): LeaseGrant = withContext(dispatcher) {
         transactions.run(contended = { throw leaseHeld(runId).apply { addSuppressed(it) } }) { connection ->
             boundRenewal(connection)
             val reserved = connection.update(reserveLeaseSql, runId) == 1
@@ -819,7 +819,6 @@ public class JdbcExecutionStore(
             val now = observe(connection, runId, row)
             if (row.nonce != null && now < row.untilMs) throw leaseHeld(runId)
             val epoch = checked(runId) { Math.addExact(row.epoch, 1L) }
-            val nonce = java.util.UUID.randomUUID().toString()
             connection.update(grantLeaseSql, epoch, nonce, checked(runId) { Math.addExact(now, leaseTiming.ttlMillis) }, now, runId)
             if (run != null) {
                 val lost = if (row.nonce != null) listOf(storeFact("lease.lost", "epoch" to row.epoch)) else emptyList()
