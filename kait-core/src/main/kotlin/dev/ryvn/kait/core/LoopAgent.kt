@@ -5,7 +5,6 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentCalls
 import dev.ryvn.kait.AgentEvent
-import dev.ryvn.kait.AgentEventStamper
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.AgentSpec
@@ -34,18 +33,11 @@ import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.canonicalArgumentsHash
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.DisposableHandle
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
 internal class LoopAgent<C>(
@@ -69,6 +61,7 @@ internal class LoopAgent<C>(
     private val modelCaller = ModelCaller(spec, middleware)
     private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller)
     private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller)
+    private val runStreams = RunStreams(loop, toolsByName)
     private val executionStore: ExecutionStore? = spec.executionStore
 
     @ExperimentalKaitApi
@@ -93,7 +86,7 @@ internal class LoopAgent<C>(
         message: String,
         context: C,
         conversationId: String?,
-    ): Flow<AgentEvent> = streamRun(message, conversationId, context, newRunId = { java.util.UUID.randomUUID().toString() })
+    ): Flow<AgentEvent> = runStreams.streamRun(message, conversationId, context, newRunId = { java.util.UUID.randomUUID().toString() })
 
     @ExperimentalKaitApi
     override fun stream(
@@ -105,77 +98,7 @@ internal class LoopAgent<C>(
         require(runId.isNotBlank()) {
             "stream needs a non-blank runId: pass a stable id for the run, such as one derived from the request's intent."
         }
-        return streamRun(message, conversationId, context, newRunId = { runId })
-    }
-
-    private fun streamRun(
-        message: String,
-        conversationId: String?,
-        context: C,
-        newRunId: () -> String,
-        turn: TurnSession? = null,
-        onResult: ((AgentResult) -> Unit)? = null,
-    ): Flow<AgentEvent> = flow {
-        val deadline = currentCoroutineContext()[RunDeadline]
-        var held: DisposableHandle? = null
-        try {
-            coroutineScope {
-                val events = Channel<StreamDelivery>(Channel.BUFFERED)
-                val producerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
-                val streamRunId = newRunId()
-                val stamper = AgentEventStamper(streamRunId)
-                val producer = launch {
-                    try {
-                        val result = loop.run(
-                            message,
-                            conversationId,
-                            context,
-                            structured = null,
-                            emit = { event ->
-                                val startsWrite = event is AgentEvent.ToolStarted && toolsByName[event.name]?.writes == true
-                                val taken = if (startsWrite) CompletableDeferred<Unit>() else null
-                                events.send(StreamDelivery(stamper.stamp(event), taken))
-                                taken?.await()
-                            },
-                            runIdOverride = streamRunId,
-                            holdsDeadline = false,
-                            turn = turn,
-                        )
-                        onResult?.invoke(result)
-                        events.send(
-                            StreamDelivery(
-                                stamper.stamp(AgentEvent.Completed(result.text, result.usage, result.finishReason)),
-                                taken = null,
-                            ),
-                        )
-                    } catch (e: Throwable) {
-                        producerFailure.set(e)
-                    } finally {
-                        events.close()
-                    }
-                }
-                held = deadline?.hold { cause, _ -> producer.cancel(cause) }
-                try {
-                    for (delivery in events) {
-                        emit(delivery.event)
-                        delivery.taken?.complete(Unit)
-                    }
-                } catch (e: Throwable) {
-                    producer.cancel()
-                    throw e
-                }
-                producer.join()
-                producerFailure.get()?.let { failure ->
-                    throw if (failure is TimeoutCancellationException && deadline != null) {
-                        deadline.timedOut(failure)
-                    } else {
-                        failure
-                    }
-                }
-            }
-        } finally {
-            held?.dispose()
-        }
+        return runStreams.streamRun(message, conversationId, context, newRunId = { runId })
     }
 
     @ExperimentalKaitApi
@@ -222,7 +145,7 @@ internal class LoopAgent<C>(
     /** Sends [turn]'s run as [TurnEvent.Progress] events, then the [Turn] it came to. */
     private suspend fun FlowCollector<TurnEvent>.streamTurnOf(turn: TurnSession, message: String, conversationId: String?, context: C) {
         var ended: Turn? = null
-        streamRun(message, conversationId, context, { turn.durable.runId }, turn) { result -> ended = turnOf(turn, result) }
+        runStreams.streamRun(message, conversationId, context, { turn.durable.runId }, turn) { result -> ended = turnOf(turn, result) }
             .collect { event -> if (event !is AgentEvent.Completed) emit(turnProgress(event)) }
         emit(ended ?: throw IllegalStateException("The turn's run ended without a result."))
     }
@@ -589,9 +512,3 @@ internal class LoopAgent<C>(
             "JdbcExecutionStore to resume in another.",
     )
 }
-
-/**
- * One streamed event on its way to the collector. A write's [AgentEvent.ToolStarted] carries [taken], completed once
- * the collector's emit returned, and its handler waits for it: a write the collector never saw start never starts.
- */
-private class StreamDelivery(val event: AgentEvent, val taken: CompletableDeferred<Unit>?)

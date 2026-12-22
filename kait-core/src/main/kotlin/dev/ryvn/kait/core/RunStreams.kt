@@ -1,0 +1,100 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.AgentEventStamper
+import dev.ryvn.kait.AgentResult
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Tool
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+
+/** The agent's runs of [loop] as a stream of events, each stamped with the run's id and delivered in order. */
+internal class RunStreams<C>(
+    private val loop: RunLoop<C>,
+    private val toolsByName: Map<String, Tool>,
+) {
+    fun streamRun(
+        message: String,
+        conversationId: String?,
+        context: C,
+        newRunId: () -> String,
+        turn: TurnSession? = null,
+        onResult: ((AgentResult) -> Unit)? = null,
+    ): Flow<AgentEvent> = flow {
+        val deadline = currentCoroutineContext()[RunDeadline]
+        var held: DisposableHandle? = null
+        try {
+            coroutineScope {
+                val events = Channel<StreamDelivery>(Channel.BUFFERED)
+                val producerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+                val streamRunId = newRunId()
+                val stamper = AgentEventStamper(streamRunId)
+                val producer = launch {
+                    try {
+                        val result = loop.run(
+                            message,
+                            conversationId,
+                            context,
+                            structured = null,
+                            emit = { event ->
+                                val startsWrite = event is AgentEvent.ToolStarted && toolsByName[event.name]?.writes == true
+                                val taken = if (startsWrite) CompletableDeferred<Unit>() else null
+                                events.send(StreamDelivery(stamper.stamp(event), taken))
+                                taken?.await()
+                            },
+                            runIdOverride = streamRunId,
+                            holdsDeadline = false,
+                            turn = turn,
+                        )
+                        onResult?.invoke(result)
+                        events.send(
+                            StreamDelivery(
+                                stamper.stamp(AgentEvent.Completed(result.text, result.usage, result.finishReason)),
+                                taken = null,
+                            ),
+                        )
+                    } catch (e: Throwable) {
+                        producerFailure.set(e)
+                    } finally {
+                        events.close()
+                    }
+                }
+                held = deadline?.hold { cause, _ -> producer.cancel(cause) }
+                try {
+                    for (delivery in events) {
+                        emit(delivery.event)
+                        delivery.taken?.complete(Unit)
+                    }
+                } catch (e: Throwable) {
+                    producer.cancel()
+                    throw e
+                }
+                producer.join()
+                producerFailure.get()?.let { failure ->
+                    throw if (failure is TimeoutCancellationException && deadline != null) {
+                        deadline.timedOut(failure)
+                    } else {
+                        failure
+                    }
+                }
+            }
+        } finally {
+            held?.dispose()
+        }
+    }
+}
+
+/**
+ * One streamed event on its way to the collector. A write's [AgentEvent.ToolStarted] carries [taken], completed once
+ * the collector's emit returned, and its handler waits for it: a write the collector never saw start never starts.
+ */
+private class StreamDelivery(val event: AgentEvent, val taken: CompletableDeferred<Unit>?)
