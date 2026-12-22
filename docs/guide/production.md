@@ -29,6 +29,7 @@ one line in the builder:
 | Arguments of one tool call | 1 MiB and 64 levels of nesting, then KAIT-E142 and the tool does not run | fixed |
 | `install(Kait)` request body (experimental) | 1 MiB, then 413 | `maxRequestBytes` |
 | `install(Kait)` chat message (experimental) | 100000 characters, then 413 | `maxMessageChars` |
+| Messages kept per conversation, in-memory stores / `JdbcConversationStore` (experimental) | 100 / all | `maxMessages` |
 | `summarizationMiddleware` history in one summary request | `triggerTokens` | `maxSummaryInputTokens` (experimental) |
 
 ## Time limits and retries

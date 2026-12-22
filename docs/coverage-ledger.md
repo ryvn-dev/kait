@@ -14,23 +14,23 @@ test file, so the ledger never claims coverage the tree does not have.
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 150 |
-| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 189 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 198 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 56 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 156 |
+| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 200 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 199 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 58 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 98 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 104 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 19 |
 
-Sections B, C and D share `kait-core/src/test` (1031 tests)
+Sections B, C and D share `kait-core/src/test` (1051 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 105 tests, of which the PostgreSQL ones only run when
+adds 110 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
 `gradle/run-records-contract` (22 tests: 11 on the store and 11 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2134 `@Test`
+its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2181 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -71,9 +71,13 @@ behaviour coverage, not scenario closure.
   (`DeadlineOwnershipTest`); each retry waits within the upper half of
   a window doubling to its cap, for any seed and without overflow
   (`RetryDelayTest`); a provider's `Retry-After` on a 429 or 5xx is
-  waited exactly, 0 included, capped at `maxRetryAfter`, never makes a
-  400, 401, quota 429 or vetoed failure retryable, and a wait past the
-  run timeout starts no second request (`ProviderRetryAfterTest`);
+  waited exactly, 0 included, and never makes a 400, 401, quota 429 or
+  vetoed failure retryable (`ProviderRetryAfterTest`); 408 and 409 are
+  retried, and a wait over `maxRetryAfter` or past the end of the run
+  is not started: the call ends at once with the provider's error and
+  the earlier attempts suppressed on it (`RetryEndTest`); a listener,
+  write recorder or stream collector that never returns holds a
+  cancelled call for at most 10 seconds (`StuckCollectorTest`);
   protocol, certificate and interrupted-I/O failures, nested or not,
   and a 503 after a streamed token make one attempt with no wait
   (`RetryVetoTest`);
@@ -108,6 +112,9 @@ behaviour coverage, not scenario closure.
   included, one at a time under the root run id in one gapless
   sequence, and no terminal event; nested runs send it nothing.
 - C: denials never execute; malformed tool arguments never execute;
+  arguments over the size or depth limit never execute, whichever
+  model sent them, and are refused by a run scope's port, a managed
+  tool and an approval too (`ToolCallArgumentLimitsTest`);
   under `toolCallTimeout` a read that runs over retries and answers
   inside one call, a late return or throw, even from a blocking
   handler, is dropped, a write without `Transient` runs once and ends
@@ -171,6 +178,11 @@ behaviour coverage, not scenario closure.
   writer conflicts after its conversation was evicted and created
   again, through the store and through both checkpointers
   (`ConversationStoreContract`, `CheckpointerContractTest`);
+  `JdbcConversationStore` with `maxMessages` keeps the messages the
+  in-memory store would and by default every one
+  (`JdbcConversationStoreContract`), and a stored row this version
+  cannot read fails with KAIT-E217, naming the row and not its content
+  (`SqliteUnreadableRowTest`);
   `JdbcConversationStore` keeps each conversation id's last version in
   its high-water table, so a stale writer conflicts after the row was
   deleted with SQL and created again, two creators after a delete get
@@ -414,13 +426,16 @@ behaviour coverage, not scenario closure.
   (`ParallelCallBoundsTest`). `withBudget` and `budgetMiddleware` trip
   on token and cost limits past `Int.MAX_VALUE` tokens, and a run's
   usage saturates there (`BudgetPastIntRangeTest`).
-- F: `Retry-After` is read as ASCII delay seconds or one of the three
-  HTTP date forms with a matching weekday and real day, to the
+- F: `Retry-After` is read as ASCII delay seconds, with decimals too,
+  after `retry-after-ms`, or as one of the three HTTP date forms with a matching weekday and real day, to the
   millisecond, kept on a 5xx and a 429 rate limit and dropped on a
   client error, a quota 429 or a repeated header, and a redacted
   certificate failure keeps its type and is not retried
-  (`OpenAiRetryAfterTest`);
-  request shapes for both API modes; mid-stream failure throws a
+  (`OpenAiRetryAfterTest`); a reply, stream event or error body over
+  its limit and a silent connection end the call
+  (`ProviderReplyLimitsTest`), and each call logs the provider's
+  request id and names Kait in `User-Agent`
+  (`ProviderCallIdentityTest`); request shapes for both API modes; mid-stream failure throws a
   typed provider error; error bodies are redacted and bounded; an
   in-body string error code is not a status, a deterministic one is
   not retried, and an in-body rate limit is a rate-limit error; an
@@ -451,8 +466,10 @@ behaviour coverage, not scenario closure.
   while one after only a read stays retryable (`KtorErrorTableTest`,
   `RetryableAfterWriteTest`, `Alpha1AuditRetryableAfterWriteTest`); the stream route answers 200
   and reports a run failure before any model call as its `error`
-  event (`SseTerminalErrorExactJsonTest`); only a full
-  registry answers 503 `run_capacity`, and a custom route can address
+  event (`SseTerminalErrorExactJsonTest`); a full
+  registry answers 503 `run_capacity` with a `Retry-After` of 1 to 5
+  seconds (`ErrorCorrelationTest`), a registry closed when the server
+  stops lets a started write finish, and a custom route can address
   an anonymous run; a run started by a request inside `withBudget` is
   stopped by that budget (`RunObservationTest`), as is a registry run
   started inside one after the block returned (`RunRegistryTest`); the JSON response carries the id of the run that
@@ -508,7 +525,9 @@ behaviour coverage, not scenario closure.
   undeclared imported tools are write-gated and deny by default;
   nested schemas survive import and export; a tool removed on the
   server fails closed; an imported write the server answers with an
-  error is `Failed`, and one whose call throws is `Unknown`; a pinned
+  error is `Failed`, and one whose call throws is `Unknown`; an
+  exported tool answers a failure other than a denial or
+  `ToolException` without its message (`McpImportExportEdgeTest`); a pinned
   import compares the UTF-8 bytes of each description with its pin,
   lists the server's tools once, refuses the whole import on one
   missing or changed tool without quoting the server, and leaves a
@@ -527,8 +546,9 @@ behaviour coverage, not scenario closure.
   restart scenario over PostgreSQL (`PostgresApprovalServiceTest`)
   runs only with `KAIT_TEST_POSTGRES_URL`. The README's first test
   (`HelloAgentTest`, 1 test) runs on `FakeModel`; `DocsPagesTest`
-  (4 tests) checks that docs/errors.md has the codes and meanings of
-  the DESIGN.md error table, that every relative link and anchor in
+  (5 tests) checks that docs/errors.md has the codes and meanings of
+  the DESIGN.md error table, that the KDoc of
+  `KaitConfigurationException` names its codes, that every relative link and anchor in
   the README, docs, examples/README.md and llms files resolves, and
   the README's first-screen rules.
 - K: a run is one root span with one child per model call and per tool
