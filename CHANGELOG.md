@@ -327,14 +327,9 @@ behaviour.
 - Fewer failures are retried (stable API behaviour). Neither the model
   retry nor a tool's `Transient` policy repeats a failure caused,
   anywhere in its cause chain, by an HTTP protocol error, a refused
-  certificate, an interrupted read or write other than a socket
-  timeout, or a thread interruption. A tool's `Transient` policy no
-  longer retries a JVM `Error` such as `NotImplementedError`, or a
-  Kait failure of the run itself (a limit, a budget, the run timeout,
-  a conflict, a guardrail, a refusal, a provider failure other than a
-  429 or 5xx); a passing provider failure and a model call over its
-  `modelCallTimeout` are still retried. `openAi(...)` keeps the type of
-  such a cause when it redacts its message.
+  certificate, or an interrupted read or write other than a socket
+  timeout. `openAi(...)` keeps the type of such a cause when it redacts
+  its message.
 - A `Retry-After` of 0 makes the model retry go again at once (stable
   API behaviour); before, a zero wait fell back to the backoff.
 - The experimental `createAgent(runtime) { }` is now an extension,

@@ -13,7 +13,7 @@ The [production guide](guide/production.md#time-limits-and-retries) shows how to
 | | Behaviour |
 |---|---|
 | `timeout` | One deadline for the whole run, from waiting for a busy `conversationId` to saving history: every model call, retry, tool, and structured repair. On expiry the run throws `KaitTimeoutException`; `afterAgent` cleanup still runs first, so the call can return up to `cleanupTimeout` later. |
-| Retried errors | `RateLimitException` (429) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, an OpenAI 429 for an exhausted quota (`insufficient_quota`, a `ProviderException` with status 429), cancellation, a stream after its first `Token` (held text under the experimental `streamOnlyAcceptedText` can still retry), or a failure caused, anywhere in its cause chain, by an HTTP protocol error (`ProtocolException`), a refused certificate (`CertificateException`, `SSLPeerUnverifiedException`), an interrupted read or write other than a socket timeout (`InterruptedIOException`), or a thread interruption: sending the same request again fails the same way. |
+| Retried errors | `RateLimitException` (429) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, an OpenAI 429 for an exhausted quota (`insufficient_quota`, a `ProviderException` with status 429), cancellation, a stream after its first `Token` (held text under the experimental `streamOnlyAcceptedText` can still retry), or a failure caused, anywhere in its cause chain, by an HTTP protocol error (`ProtocolException`), a refused certificate (`CertificateException`, `SSLPeerUnverifiedException`), or an interrupted read or write other than a socket timeout (`InterruptedIOException`): sending the same request again fails the same way. |
 | Waits | Before retry n (from 1) the wait is drawn evenly from the upper half of a window that starts at 200 ms and doubles, at most 5 s: 100 to 200 ms, then 200 to 400 ms, up to 2.5 to 5 s. When the provider sent a readable `Retry-After` on a failure that is retried anyway, the retry waits exactly that long instead, at most 60 s (`maxRetryAfter`); `0` retries at once. The header never makes another failure retryable, and a wait that would end after the run's `timeout` starts no other request. |
 | Count | `maxRetries = 3` means up to 4 provider requests per model call. `maxProviderAttempts` caps requests per run, including requests made through the experimental `KaitRun.callModel` such as the summary call. |
 | Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. Only a retry middleware registered directly replaces it: one wrapped inside your own middleware adds a second retry around the built-in one, so set `maxRetries = 0` then. |
@@ -583,11 +583,9 @@ val retryingAgent = createAgent {
   `toolCallTimeout` (KAIT-E113). A denial, a configuration error,
   invalid arguments, an `UnknownToolOutcomeException` the handler
   throws, cancellation (a timeout the handler ran into itself
-  included), a JVM `Error`, a Kait failure of the run itself (a limit,
-  a budget, the run timeout, a conflict, a guardrail, a provider
-  failure other than a 429 or 5xx) and a failure the provider retry
-  also never repeats (protocol, certificate, interrupted I/O other
-  than a socket timeout, thread interruption) are never retried.
+  included), fatal JVM errors and a failure the provider retry also
+  never repeats (protocol, certificate, interrupted I/O other than a
+  socket timeout) are never retried.
 - When the last attempt of a write fails with anything but a
   `ToolException`, the call ends `Unknown` (KAIT-E123): reconcile by
   the key before trying again. So does a write whose last attempt

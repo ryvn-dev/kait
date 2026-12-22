@@ -261,9 +261,9 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   attempt before it did, it ends Unknown (KAIT-E123): a
   `ToolException` speaks only for its own attempt. A `WriteRepeat.NewWrite` write runs once, and a
   failure other than `ToolException` is Unknown. Denials,
-  configuration errors, argument decode errors, cancellation, JVM
-  errors, Kait failures of the run itself and protocol, certificate or
-  interrupted-I/O failures are never retried. The experimental
+  configuration errors, argument decode errors, cancellation, fatal
+  JVM errors and protocol, certificate or interrupted-I/O failures are
+  never retried. The experimental
   `toolCallTimeout` bounds each run of a handler: one that runs over
   fails with KAIT-E113 and its late answer is dropped; a read retries
   under `Transient`, a write only under `Transient` with its key,
