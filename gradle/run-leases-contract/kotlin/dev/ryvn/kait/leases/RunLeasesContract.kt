@@ -130,7 +130,7 @@ abstract class RunLeasesContract {
 
     @Test
     fun `a paused worker that lost its lease records nothing, not even an identical outcome, and its release keeps the successor's`() = runBlocking {
-        val store = leasedStore(ttlMillis = 300, renewMillis = 60_000, watchdogMillis = 60_000)
+        val store = leasedStore(ttlMillis = 30_000, renewMillis = 60_000, watchdogMillis = 60_000)
         val successor = secondStore()
         var v = 0L
         val started = CompletableDeferred<Unit>()
@@ -154,7 +154,7 @@ abstract class RunLeasesContract {
             }
         }
         started.await()
-        delay(600)
+        expireLease("stale")
         val successorWork = async(Dispatchers.Default) {
             successor.withRunLease("stale") {
                 successorIn.complete(Unit)
