@@ -8,6 +8,7 @@ import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolResult
@@ -23,7 +24,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-/** Retries retryable provider failures with jittered backoff. */
+/** Retries retryable provider failures with jittered exponential backoff, or after the wait the provider asked for. */
 public class RetryMiddleware<C>(
     /** Maximum retries after the first attempt; default 3, must not be negative (else KAIT-E214). */
     public val maxRetries: Int = 3,
@@ -31,7 +32,7 @@ public class RetryMiddleware<C>(
     public val initialBackoff: Duration = 200.milliseconds,
     /** Cap on retry delay; default 5 seconds, must be positive (else KAIT-E214). */
     public val maxBackoff: Duration = 5.seconds,
-    /** Cap honoured for provider retry-after hints; default 60 seconds, must not be negative (else KAIT-E214). */
+    /** Cap on a provider's retry-after wait, which replaces the backoff, zero included; default 60 seconds, must not be negative (else KAIT-E214). */
     public val maxRetryAfter: Duration = 60.seconds,
 ) : AgentMiddleware<C> {
     init {
@@ -101,7 +102,13 @@ public class RetryMiddleware<C>(
     private fun isRetryable(e: Exception): Boolean =
         !retryVetoed(e) && if (e is KaitTimeoutException) e.perModelCall else transientProvider(e)
 
-    private fun retryHint(e: Exception): Duration? = (e as? RateLimitException)?.retryAfter?.takeIf { it > Duration.ZERO }
+    /** The wait the provider asked for, zero included, on a failure [isRetryable] already accepted; null if it named none. */
+    @OptIn(ExperimentalKaitApi::class)
+    private fun retryHint(e: Exception): Duration? = when (e) {
+        is RateLimitException -> e.retryAfter
+        is ProviderException -> e.retryAfter
+        else -> null
+    }?.takeUnless { it.isNegative() }
 }
 
 /** Creates retry middleware with the given bounds; a negative count or cap, or a zero or negative backoff, fails with KAIT-E214. */
