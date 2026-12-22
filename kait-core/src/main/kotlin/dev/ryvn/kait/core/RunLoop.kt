@@ -145,13 +145,14 @@ internal class RunLoop<C>(
         }
         val modelCalls = modelCaller.runModelCalls(context)
         val runTimeout = timeout?.let(::RunTimeout)
+        val outcome = RunOutcome<AgentResult>()
         val body: suspend () -> AgentResult = {
             if (conversationId != null && checkpointer != null) {
                 threadLocks.withLock(conversationId) {
-                    runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, turn)
+                    runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, outcome, turn)
                 }
             } else {
-                runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, turn)
+                runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, outcome, turn)
             }
         }
         val run = LoopRun(
@@ -167,8 +168,7 @@ internal class RunLoop<C>(
         }
         val bounded: suspend () -> AgentResult = { runTimeout?.bound(scoped) ?: scoped() }
         val deadline = currentCoroutineContext()[RunDeadline]
-        if (deadline == null || !holdsDeadline) return bounded()
-        return deadline.nestedRun(bounded)
+        return outcome.under { if (deadline == null || !holdsDeadline) bounded() else deadline.nestedRun(bounded) }
     }
 
     private suspend fun runLoop(
@@ -179,6 +179,7 @@ internal class RunLoop<C>(
         emit: (suspend (AgentEvent) -> Unit)?,
         modelCalls: RunModelCalls,
         runTimeout: RunTimeout?,
+        outcome: RunOutcome<AgentResult>,
         session: TurnSession? = null,
     ): AgentResult {
         val messages = ArrayList<Message>()
@@ -687,6 +688,7 @@ internal class RunLoop<C>(
             failure is CancellationException -> RunEnd.Cancelled
             else -> RunEnd.Failed(failure)
         }
+        if (end is RunEnd.Completed) outcome.decide(saved)
         var afterFailure = afterAgentHooks(middleware, cleanupTimeout, end, context, ::snapshot, ::adopt)
         val completedResult = committedResult?.takeIf { commitFailure == null && afterFailure == null }
         val finalText = completedResult?.let { textAfterHooks(it, messages) }.orEmpty()
@@ -735,12 +737,14 @@ internal class RunLoop<C>(
         if (blanked != null) throw blanked
 
         countModelCalls()
-        return committedResult!!
-            .withText(finalText)
-            .withMessages(messages.toList())
-            .withUsage(usage())
-            .withRunId(run?.runId ?: "")
-            .withProviderAttempts(run?.providerAttemptCount() ?: 0)
+        return outcome.keep(
+            committedResult!!
+                .withText(finalText)
+                .withMessages(messages.toList())
+                .withUsage(usage())
+                .withRunId(run?.runId ?: "")
+                .withProviderAttempts(run?.providerAttemptCount() ?: 0),
+        )
     }
 }
 

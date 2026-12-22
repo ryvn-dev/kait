@@ -153,6 +153,36 @@ internal class RunTimeout(private val limit: Duration) {
         calls != null && !currentCoroutineContext().isActive && caller?.isActive != false
 }
 
+/**
+ * What a run returns once it is over in time: [decide] is called where its outcome is known, before the afterAgent
+ * hooks are told of it, and a time limit that expires while they run no longer takes the place of the value [keep] gets.
+ */
+internal class RunOutcome<T> {
+    private class Kept<T>(val value: T)
+
+    @Volatile
+    private var inTime = false
+
+    @Volatile
+    private var kept: Kept<T>? = null
+
+    /** The run has its value: in time when no limit cancelled it yet, or when the value is [saved] all the same. */
+    suspend fun decide(saved: Boolean) {
+        inTime = saved || currentCoroutineContext().isActive
+    }
+
+    /** Keeps [value], what the run returns after its hooks, and returns it. */
+    fun keep(value: T): T = value.also { if (inTime) kept = Kept(it) }
+
+    /** Runs [limited], the run under its time limits, whose expiry is thrown only when the run was not over in time. */
+    suspend fun under(limited: suspend () -> T): T =
+        try {
+            limited()
+        } catch (e: KaitTimeoutException) {
+            (kept ?: throw e).value
+        }
+}
+
 /** Runs [block] under one deadline: [timeout] when set, and the enclosing run deadline when there is one. */
 internal suspend fun <T> withRunDeadline(timeout: Duration?, block: suspend () -> T): T {
     val outer = currentCoroutineContext()

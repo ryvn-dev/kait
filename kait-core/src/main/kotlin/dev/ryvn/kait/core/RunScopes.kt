@@ -114,13 +114,14 @@ internal class RunScopes<C>(
             },
             hooks = hooks,
         )
+        val outcome = RunOutcome<T>()
         val body: suspend () -> T = {
             try {
                 val run = LoopRun(id, modelCalls, tokens = tokens, recorder = durable?.recorder)
                 withContext(run + (durable?.leaseCheck() ?: EmptyCoroutineContext)) {
                     coroutines.open(coroutineContext.job)
                     val returned = try {
-                        hooks.run { scope.block() }
+                        outcome.keep(hooks.run { scope.block().also { outcome.decide(saved = false) } })
                     } catch (e: Throwable) {
                         durable?.let { it.recorder?.exit(it.version, e) }
                         throw e
@@ -133,7 +134,7 @@ internal class RunScopes<C>(
                 modelCalls.close()
             }
         }
-        return withRunDeadline(timeout, body)
+        return outcome.under { withRunDeadline(timeout, body) }
     }
 
     /**
