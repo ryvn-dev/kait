@@ -24,6 +24,7 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
@@ -75,11 +76,9 @@ fun Application.orderModule(agent: Agent<Caller>) {
         basic {
             realm = "orders"
             validate { credentials ->
-                if (demoPasswords[credentials.name] == credentials.password) {
-                    Caller(credentials.name, isAdmin = credentials.name in admins)
-                } else {
-                    null
-                }
+                demoPasswords[credentials.name]
+                    ?.takeIf { MessageDigest.isEqual(it.toByteArray(), credentials.password.toByteArray()) }
+                    ?.let { Caller(credentials.name, isAdmin = credentials.name in admins) }
             }
         }
     }

@@ -21,6 +21,7 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
+import java.security.MessageDigest
 
 @Serializable
 data class WeatherInput(val city: String)
@@ -43,7 +44,9 @@ fun Application.chatModule(agent: SimpleAgent) {
         basic {
             realm = "kait-chat"
             validate { credentials ->
-                if (demoUsers[credentials.name] == credentials.password) UserIdPrincipal(credentials.name) else null
+                demoUsers[credentials.name]
+                    ?.takeIf { MessageDigest.isEqual(it.toByteArray(), credentials.password.toByteArray()) }
+                    ?.let { UserIdPrincipal(credentials.name) }
             }
         }
     }

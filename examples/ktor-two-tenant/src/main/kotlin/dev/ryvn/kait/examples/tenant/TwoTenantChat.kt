@@ -21,6 +21,7 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
+import java.security.MessageDigest
 
 /** Who a run acts for, resolved from the authenticated request, never from the request body. */
 data class TenantCaller(val tenant: String, val user: String)
@@ -89,7 +90,8 @@ fun Application.twoTenantModule(agent: Agent<TenantCaller>) {
             realm = "kait-two-tenant"
             validate { credentials ->
                 demoUsers
-                    .firstOrNull { "${it.user}@${it.tenant}" == credentials.name && it.password == credentials.password }
+                    .firstOrNull { "${it.user}@${it.tenant}" == credentials.name }
+                    ?.takeIf { MessageDigest.isEqual(it.password.toByteArray(), credentials.password.toByteArray()) }
                     ?.let { TenantPrincipal(it.tenant, it.user) }
             }
         }
