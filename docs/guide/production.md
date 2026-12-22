@@ -131,6 +131,8 @@ The tool calls of a reply that ended with `Length` are not executed;
 the model gets an error result instead. No other finish reason marks a
 reply as cut off, and a call that a strategy of your own builds from a
 cut-off reply runs ([limitations](../limitations.md#tools-and-concurrency)).
+Where a typed answer is expected, a reply cut by a content filter
+[ends the run](structured-output.md#how-the-reply-is-checked).
 
 ## Production controls
 

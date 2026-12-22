@@ -320,7 +320,7 @@ every other artifact has its own subpackage
   | KAIT-E112 | Guardrail tripwire (`GuardrailTripwireException`) |
   | KAIT-E113 | Tool timeout (`ToolTimeoutException`) |
   | KAIT-E114 | Tool call denied at the gate (`ToolDeniedException`) |
-  | KAIT-E117 | Model refused the request (`ModelRefusalException`) |
+  | KAIT-E117 | Model refused the request, or the provider's content filter cut a reply that had to be a typed answer (`ModelRefusalException`) |
   | KAIT-E118 | Write tool produced a blank idempotency key (`KaitConfigurationException`) |
   | KAIT-E119 | Tool call changed after the policy gate approved it (`KaitConfigurationException`) |
   | KAIT-E120 | wrapToolCall called its handler more than once (`KaitConfigurationException`) |

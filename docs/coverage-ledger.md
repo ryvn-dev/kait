@@ -156,6 +156,8 @@ behaviour coverage, not scenario closure.
   outcome of a write that ran, nor turn an unknown outcome into
   another, in events, durable steps and approval calls, and its
   result answers the call it wrapped (`WrapToolCallOutcomeTest`);
+  a typed answer the content filter cut ends the run with KAIT-E117
+  after one model call (`StructuredRepairTest`);
   `wrapModelCall` middleware cannot hide a truncation or a refusal,
   so a truncated tool call never runs (`WrapModelCallGuaranteeTest`);
   a tool call from a `Length` reply never runs, streamed, under

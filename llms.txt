@@ -257,7 +257,8 @@ Where the most used names are imported from. Experimental names need `@file:OptI
 - Model refusals arrive as `ModelResponse.refusal`, never as answer
   text: the run throws `ModelRefusalException` (KAIT-E117,
   `RunOutcome.ModelRefusal`, text on `exception.refusal`), with no
-  structured repair. A wrapModelCall cannot hide a refusal or a Length
+  structured repair. A typed answer cut by a content filter
+  (`FinishReason.ContentFilter`) ends the same way. A wrapModelCall cannot hide a refusal or a Length
   finish reason of the last provider response it got. Tool calls of a
   Length (truncated) reply never run: the loop returns an error result
   to the model, an experimental run scope's tool port refuses them (KAIT-E114).

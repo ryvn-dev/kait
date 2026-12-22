@@ -91,6 +91,11 @@ reply is still truncated Kait throws `StructuredOutputException`.
 Truncated JSON is never returned as a successful value; raise the
 provider max output tokens or shorten the prompt.
 
+If the provider's content filter cuts the reply (`finishReason =
+ContentFilter`), Kait does not ask again: the run stops with
+`ModelRefusalException` (KAIT-E117), as it does for a refusal, and no
+tool call of that reply runs.
+
 | Agent | Overloads |
 |---|---|
 | `createAgent { }` | `invoke<T>(message: String, conversationId: String? = null, validator: (T) -> String? = { null }): T` |

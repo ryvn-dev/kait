@@ -329,7 +329,8 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 - Only `finishReason = Length` marks a reply as truncated: tool calls
   of a reply that ended with `ContentFilter` or `Unknown` run when
   their arguments parse, and arguments that are not valid JSON never
-  run. An experimental run scope's tool port knows a truncated call by its id at
+  run. A run that expects a typed answer stops at a `ContentFilter`
+  reply, so its tool calls do not run. An experimental run scope's tool port knows a truncated call by its id at
   that model step; a call a strategy builds from a truncated reply's
   arguments, or passes to the experimental `callAfterApproval`, runs
   (`TruncatedToolCallTest`).

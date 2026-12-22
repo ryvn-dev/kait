@@ -391,6 +391,13 @@ internal class RunLoop<C>(
                 response.refusal?.takeIf { it.isNotBlank() }?.let {
                     throw ModelRefusalException(it)
                 }
+                // Asking again sends the filter the same request, so a cut typed answer ends the run like a refusal.
+                if (structured != null && response.finishReason == FinishReason.ContentFilter) {
+                    throw ModelRefusalException(
+                        "The provider's content filter cut the reply short (finishReason = ContentFilter), so there is no " +
+                            "complete typed answer.",
+                    )
+                }
                 messages.add(response.message)
                 val spent = providerUsage ?: response.usage ?: Usage()
                 tokens.updateAndGet { it + spent }

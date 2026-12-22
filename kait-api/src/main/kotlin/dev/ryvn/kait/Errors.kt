@@ -350,9 +350,12 @@ public class ToolDeniedException(
         this(toolName, reason, restriction, null)
 }
 
-/** Model refused the request (KAIT-E117); refusal text is not answer text. */
+/**
+ * Model refused the request (KAIT-E117); refusal text is not answer text. Also thrown, with a fixed text, when a typed
+ * answer was expected and the provider's content filter cut the reply ([FinishReason.ContentFilter]).
+ */
 public class ModelRefusalException(
-    /** Refusal text from the model, or null when the model did not refuse. */
+    /** Refusal text from the model, or Kait's own text when the content filter cut a typed answer. */
     public val refusal: String,
 ) : KaitException(
     "The model refused the request: $refusal " +

@@ -877,6 +877,12 @@ behaviour.
 
 ### Fixed
 
+- A reply the provider's content filter cut, where a typed answer is
+  expected, stops the run with `ModelRefusalException` (KAIT-E117), as a
+  refusal does. It used to be read as invalid JSON and spend the repair
+  calls on a request the filter had already stopped, and a tool call in
+  it could run. A text answer is still returned with
+  `finishReason = ContentFilter` (stable API behaviour).
 - An imported MCP tool no longer gives the model an empty success when
   its result holds only an image, audio or a resource. Each kind of
   block Kait leaves out adds one line to what the model reads, in
