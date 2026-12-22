@@ -7,15 +7,19 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import java.time.Clock
 import java.time.Instant
+import java.util.UUID
 
 /**
  * Bounded, thread-safe in-memory [ExecutionStore] for tests and single-process use; everything is lost on process exit.
@@ -24,6 +28,9 @@ import java.time.Instant
  * Versions come from one counter of the whole store, so a run created again under the id of an evicted one never gets
  * a version the evicted run had, and a writer still holding one gets a conflict.
  * It has no `clear`, unlike [InMemoryCheckpointer]: create a new store to start empty.
+ *
+ * Its run leases ([RunLeases]) hold within this store object, so within one process; they read the store's clock. A
+ * leased run that is finished and evicted keeps its id, so that id is never leased or created again.
  */
 @ExperimentalKaitApi
 public class InMemoryExecutionStore(
@@ -35,7 +42,7 @@ public class InMemoryExecutionStore(
     public val maxApprovalsPerRun: Int = 100,
     /** Clock that approval expiry, decision times and [StepRecord.Started.startedAt] are read from; default the system UTC clock. Private, unlike the bounds: it is a test seam, not configuration to read back. */
     private val clock: Clock = Clock.systemUTC(),
-) : ExecutionStore {
+) : RunLeases {
     private class StoredApproval(
         val approvalId: String,
         val binding: ApprovalBinding,
@@ -51,6 +58,18 @@ public class InMemoryExecutionStore(
     private class MemoryRun(var snapshot: RunSnapshot) {
         val steps = LinkedHashMap<StepKey, StepRecord>()
         val approvals = LinkedHashMap<String, StoredApproval>()
+
+        /** The lease each step was started under, for a leased run. */
+        val startEpochs = HashMap<StepKey, Long>()
+    }
+
+    /** The lease row of a leased run, or of an id reserved for one; a run without a row was created outside any lease. */
+    private class LeaseRow {
+        var created = false
+        var epoch = 0L
+        var nonce: String? = null
+        var untilMs = 0L
+        var lastMs = 0L
     }
 
     private enum class StepChange { Start, Complete, Fail }
@@ -62,6 +81,11 @@ public class InMemoryExecutionStore(
 
     /** The last version this store handed out, to any run; guarded by [runs]. */
     private var lastVersion = RunSnapshot.NO_VERSION
+
+    /** Lease rows by run id, kept after their run is evicted; guarded by [runs]. */
+    private val leases = HashMap<String, LeaseRow>()
+
+    internal var leaseTiming: LeaseTiming = LeaseTiming()
 
     init {
         require(maxRuns > 0) { "maxRuns must be positive." }
@@ -95,12 +119,18 @@ public class InMemoryExecutionStore(
         require(expectedVersion >= 0) {
             "expectedVersion must be RunSnapshot.NO_VERSION (0) or a version returned by the store; got $expectedVersion."
         }
+        val lease = leaseOf(this, runId)
         synchronized(runs) {
+            val row = guard(runId, lease)
             if (expectedVersion == RunSnapshot.NO_VERSION) {
                 runs[runId]?.let { throw conflict(runId, expectedVersion, it) }
+                if (row != null && row.created) {
+                    throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound, expectedVersion, RunSnapshot.NO_VERSION)
+                }
                 makeRoom()
                 val next = ++lastVersion
                 runs[runId] = MemoryRun(RunSnapshot(runId, status, state, next))
+                row?.created = true
                 return next
             }
             val run = writable(runId, expectedVersion)
@@ -134,7 +164,9 @@ public class InMemoryExecutionStore(
         require(clock.instant().isBefore(expiresAt)) {
             "expiresAt $expiresAt is not in the future; pass the instant until which the approved data stays valid."
         }
+        val lease = leaseOf(this, runId)
         synchronized(runs) {
+            guard(runId, lease)
             val run = writable(runId, expectedVersion)
             if (approvalId in run.approvals) {
                 throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExists, approvalId = approvalId)
@@ -230,9 +262,11 @@ public class InMemoryExecutionStore(
 
     private val listingOrder = compareBy<ApprovalRecord>({ it.expiresAt.toEpochMilli() }, { it.binding.runId }, { it.approvalId })
 
-    private fun changeStep(runId: String, step: StepKey, change: StepChange, payload: JsonElement, expectedVersion: Long): Long {
+    private suspend fun changeStep(runId: String, step: StepKey, change: StepChange, payload: JsonElement, expectedVersion: Long): Long {
         requireRecordedVersion(expectedVersion)
+        val lease = leaseOf(this, runId)
         synchronized(runs) {
+            val row = guard(runId, lease)
             val existing = runs[runId]?.steps?.get(step)
             if (existing != null && repeats(existing, change, payload)) return existing.runVersion
             val run = writable(runId, expectedVersion)
@@ -242,12 +276,15 @@ public class InMemoryExecutionStore(
                 }
                 is StepRecord.Started -> if (change == StepChange.Start) {
                     throw ExecutionConflictException(runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
+                } else if (row != null && run.startEpochs[step] != lease?.grant?.epoch && approvalLeaseLive(existing)) {
+                    throw ExecutionConflictException(runId, ExecutionConflictReason.StepRunning, step = step)
                 }
                 is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
                 is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
             }
             val next = ++lastVersion
             run.steps.remove(step)
+            if (row != null && change == StepChange.Start) run.startEpochs[step] = checkNotNull(lease).grant.epoch
             run.steps[step] = when (change) {
                 StepChange.Start -> StepRecord.Started(step, payload, next).withStartedAt(clock.instant())
                 StepChange.Complete -> StepRecord.Completed(step, existing?.intent, payload, next)
@@ -256,6 +293,86 @@ public class InMemoryExecutionStore(
             run.snapshot = run.snapshot.withVersion(next)
             return next
         }
+    }
+
+    override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T =
+        runUnderLease(this, runId, leaseTiming, { acquire(it) }, { renew(it) }, { release(it) }, block)
+
+    override suspend fun checkRunLease(runId: String) {
+        currentCoroutineContext().ensureActive()
+        val lease = leaseOf(this, runId)
+        if (lease != null && !lease.live) throw noLiveLease(runId)
+        synchronized(runs) { guard(runId, lease) }
+    }
+
+    private fun acquire(runId: String): LeaseGrant = synchronized(runs) {
+        val run = runs[runId]
+        var row = leases[runId]
+        if (row == null) {
+            if (run != null) throw noLiveLease(runId)
+            check(runs.size < maxRuns || runs.values.any { it.snapshot.status == RunStatus.Finished }) {
+                "InMemoryExecutionStore holds maxRuns ($maxRuns) unfinished runs and never drops one, so run '$runId' " +
+                    "was not leased. Finish runs or raise maxRuns."
+            }
+            row = LeaseRow()
+            leases[runId] = row
+        } else if (row.created && run == null) {
+            throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+        }
+        if (run?.snapshot?.status == RunStatus.Finished) throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished)
+        val now = observe(row)
+        if (row.nonce != null && now < row.untilMs) throw leaseHeld(runId)
+        row.epoch = Math.addExact(row.epoch, 1L)
+        row.nonce = UUID.randomUUID().toString()
+        row.untilMs = Math.addExact(now, leaseTiming.ttlMillis)
+        LeaseGrant(runId, row.epoch, row.nonce!!)
+    }
+
+    private fun renew(grant: LeaseGrant): Unit = synchronized(runs) {
+        val row = leases[grant.runId]
+        if (row == null || !row.holds(grant)) throw noLiveLease(grant.runId)
+        val now = observe(row)
+        if (now >= row.untilMs) throw noLiveLease(grant.runId)
+        row.untilMs = Math.addExact(now, leaseTiming.ttlMillis)
+    }
+
+    private fun release(grant: LeaseGrant): Unit = synchronized(runs) {
+        val row = leases[grant.runId] ?: return
+        if (!row.holds(grant)) return
+        row.nonce = null
+        row.untilMs = observe(row)
+    }
+
+    /**
+     * Checks, under the lock, that a change to [runId] may be made by a coroutine holding [lease]; returns the run's
+     * lease row, or null for a run created outside any lease, which any coroutine may change.
+     */
+    private fun guard(runId: String, lease: RunLeaseElement?): LeaseRow? {
+        val row = leases[runId] ?: return null
+        if (lease == null || !lease.active || !row.holds(lease.grant)) throw noLiveLease(runId)
+        if (observe(row) >= row.untilMs) throw noLiveLease(runId)
+        return row
+    }
+
+    /** Test seam: the number and nonce of the last lease of [runId], or null when it has no lease row. */
+    internal fun leaseState(runId: String): Pair<Long, String?>? = synchronized(runs) { leases[runId]?.let { it.epoch to it.nonce } }
+
+    /** Test seam: ends the lease of [runId] on the store's side, as a worker paused past its end would find it. */
+    internal fun endLease(runId: String): Unit = synchronized(runs) { leases[runId]?.untilMs = 0 }
+
+    private fun LeaseRow.holds(grant: LeaseGrant): Boolean = nonce == grant.nonce && epoch == grant.epoch
+
+    /** The store's time in milliseconds, never earlier than any time this row was changed or checked at. */
+    private fun observe(row: LeaseRow): Long {
+        row.lastMs = maxOf(row.lastMs, clock.millis())
+        return row.lastMs
+    }
+
+    /** Whether the approval lease in a started step's intent has not ended, so its call may still run. */
+    private fun approvalLeaseLive(step: StepRecord): Boolean {
+        val until = ((step.intent as? JsonObject)?.get("leaseUntil") as? kotlinx.serialization.json.JsonPrimitive)
+            ?.takeIf { it.isString }?.content ?: return false
+        return runCatching { clock.instant().isBefore(Instant.parse(until)) }.getOrDefault(true)
     }
 
     private fun repeats(existing: StepRecord, change: StepChange, payload: JsonElement): Boolean = when (change) {
@@ -286,7 +403,10 @@ public class InMemoryExecutionStore(
 
     private fun makeRoom() {
         if (runs.size < maxRuns) return
-        val finished = runs.entries.firstOrNull { it.value.snapshot.status == RunStatus.Finished }
+        val now = clock.millis()
+        val finished = runs.entries.firstOrNull { (id, run) ->
+            run.snapshot.status == RunStatus.Finished && leases[id].let { it == null || it.nonce == null || maxOf(it.lastMs, now) >= it.untilMs }
+        }
         checkNotNull(finished) {
             "InMemoryExecutionStore holds maxRuns ($maxRuns) unfinished runs and never drops one. Finish runs or raise maxRuns."
         }

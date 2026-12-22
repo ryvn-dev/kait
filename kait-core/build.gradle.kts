@@ -26,7 +26,11 @@ dependencies {
 }
 
 // The tests read what the module logs through a capturing SLF4J provider; the published module binds none.
-kotlin.sourceSets.named("test") { kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/kotlin")) }
+kotlin.sourceSets.named("test") {
+    kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/kotlin"))
+    // RunLeasesContract: what InMemoryExecutionStore and JdbcExecutionStore both do as RunLeases.
+    kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/run-leases-contract/kotlin"))
+}
 sourceSets.named("test") { resources.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/resources")) }
 
 tasks.test {
