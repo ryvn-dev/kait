@@ -56,7 +56,7 @@ abstract class TwoProcessTest {
     fun dropTables() {
         if (dialect == JdbcDialect.PostgreSql && PostgresTestDatabase.databaseUrl != null) {
             tables.drop()
-            PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases").map { prefix + it }.toTypedArray())
+            PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases").map { prefix + it }.toTypedArray())
         }
         directory.deleteRecursively()
     }

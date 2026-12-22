@@ -17,10 +17,10 @@ private val log = LoggerFactory.getLogger(JdbcTransactions::class.java)
  * holds its `boundTo` hash. 3: an approval row records the run version that requested it, the order callAfterApproval
  * reads a step's approvals in. 4: an approval row has its reference, changed arguments, tenant, principal and expiry
  * in columns. 5: a run lease table holds one row per run id, and a step records the lease it was started under.
- * Version 3 and 4 tables are migrated by `migrateSchema`; tables of an earlier version are refused with KAIT-E217,
- * not migrated.
+ * 6: three run record tables hold each run's head, events and aliases. Version 3, 4 and 5 tables are migrated by
+ * `migrateSchema`; tables of an earlier version are refused with KAIT-E217, not migrated.
  */
-internal const val EXECUTION_SCHEMA_VERSION: Int = 5
+internal const val EXECUTION_SCHEMA_VERSION: Int = 6
 
 /**
  * Version of the conversation tables written to the schema marker table by this release. 2: a high-water table keeps

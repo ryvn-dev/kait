@@ -33,6 +33,8 @@ kotlin.sourceSets.named("test") {
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/kotlin"))
     // RunLeasesContract: what InMemoryExecutionStore and JdbcExecutionStore both do as RunLeases.
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/run-leases-contract/kotlin"))
+    // RunRecordsContract: what InMemoryExecutionStore and JdbcExecutionStore both record and read as RunRecords.
+    kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/run-records-contract/kotlin"))
 }
 sourceSets.named("test") { resources.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/resources")) }
 

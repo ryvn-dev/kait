@@ -132,6 +132,7 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
         }
         val before = current.loadRun("old")!!
         execute("DROP TABLE ${tablePrefix}run_leases")
+        listOf("heads", "events", "aliases").forEach { execute("DROP TABLE ${tablePrefix}run_record_$it") }
         execute("ALTER TABLE ${tablePrefix}steps DROP COLUMN start_epoch")
         execute("UPDATE ${tablePrefix}schema SET version = 4 WHERE name = 'execution'")
         val refused = assertFailsWith<KaitConfigurationException> { store().createSchema() }
@@ -140,7 +141,7 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
         store().migrateSchema()
         store().migrateSchema()
         val migrated = store().also { it.createSchema() }
-        assertEquals(listOf("5"), query("SELECT version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("6"), query("SELECT version FROM ${tablePrefix}schema"))
         val after = migrated.loadRun("old")!!
         assertEquals(before.run.version, after.run.version)
         assertEquals(before.steps.map { it::class to it.runVersion }, after.steps.map { it::class to it.runVersion })
@@ -211,6 +212,6 @@ class PostgresRunLeasesTest : JdbcRunLeasesContract() {
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource()
 
     override fun dispose() {
-        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases").map { tablePrefix + it }.toTypedArray())
+        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases").map { tablePrefix + it }.toTypedArray())
     }
 }

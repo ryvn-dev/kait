@@ -1,0 +1,212 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.store.jdbc
+
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.RunRecords
+import dev.ryvn.kait.RunSnapshot
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.records.RunRecordsContract
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Test
+import org.sqlite.SQLiteDataSource
+import java.io.File
+import java.nio.file.Files
+import java.sql.SQLException
+import java.util.UUID
+import javax.sql.DataSource
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/** [RunRecordsContract] on a JDBC store, plus what only the SQL tables show: migration and statements cut mid-change. */
+abstract class JdbcRunRecordsContract : RunRecordsContract() {
+    protected abstract val dialect: JdbcDialect
+
+    protected abstract val tablePrefix: String
+
+    protected abstract fun newDataSource(): DataSource
+
+    protected open fun prepareStorage() {}
+
+    private fun store(source: DataSource = newDataSource()) = JdbcExecutionStore(source, dialect, tablePrefix)
+
+    override fun recordStore(): RunRecords {
+        prepareStorage()
+        return store().also { runBlocking { it.createSchema() } }
+    }
+
+    override fun secondStore(): RunRecords = store()
+
+    override fun expireLease(runId: String) = execute("UPDATE ${tablePrefix}run_leases SET until_ms = 0 WHERE run_id = '$runId'")
+
+    override fun leaseNonce(runId: String): String? =
+        query("SELECT nonce FROM ${tablePrefix}run_leases WHERE run_id = '$runId'").singleOrNull()
+
+    private val state = JsonObject(emptyMap())
+
+    @Test
+    fun `oldAndMissing - migrateSchema gives version 5 runs a record with their prefix missing and invents no event`() = runBlocking {
+        val current = recordStore() as JdbcExecutionStore
+        var v = current.saveRun("done", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        current.saveRun("done", RunStatus.Finished, state, v)
+        v = current.saveRun("open", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        v = current.startStep("open", StepKey("charge", 1), state, v)
+        listOf("heads", "events", "aliases").forEach { execute("DROP TABLE ${tablePrefix}run_record_$it") }
+        execute("UPDATE ${tablePrefix}schema SET version = 5 WHERE name = 'execution'")
+        val refused = assertFailsWith<KaitConfigurationException> { store().createSchema() }
+        assertTrue(refused.message!!.contains("records schema version 5") && refused.message!!.contains("migrateSchema"), refused.message)
+
+        store().migrateSchema()
+        store().migrateSchema()
+        val migrated = store().also { it.createSchema() }
+        assertEquals(listOf("6"), query("SELECT version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("0"), query("SELECT count(*) FROM ${tablePrefix}run_record_events"))
+        val done = migrated.runRecord("done")
+        assertEquals(JsonPrimitive("legacyPrefixMissing"), done["coverage"])
+        assertEquals(JsonPrimitive(-1L), done["through"])
+        assertEquals(emptyList(), events(done))
+        assertEquals(Triple("finished", "done", emptyList<String>()), summary(done))
+        assertEquals(Triple("incomplete", "inspect", emptyList<String>()), summary(migrated.runRecord("open")))
+        assertEquals(2, query("SELECT record_id FROM ${tablePrefix}run_record_heads").toSet().size)
+
+        val completed = migrated.completeStep("open", StepKey("charge", 1), state, v)
+        assertEquals(listOf("step.completed"), kinds(migrated.runRecord("open")))
+        assertEquals(completed, events(migrated.runRecord("open")).single()["version"]!!.let { (it as JsonPrimitive).content.toLong() })
+        assertEquals(ExecutionConflictReason.RunNotFound, conflict { migrated.runRecord("never") }.reason)
+    }
+
+    @Test
+    fun `migrateSchema refuses a run record table it did not write and changes nothing`() = runBlocking {
+        recordStore()
+        execute("DROP TABLE ${tablePrefix}run_record_events")
+        execute("UPDATE ${tablePrefix}schema SET version = 5 WHERE name = 'execution'")
+        val refused = assertFailsWith<KaitConfigurationException> { store().migrateSchema() }
+        assertEquals("KAIT-E217", refused.code)
+        assertTrue(refused.message!!.contains("${tablePrefix}run_record_heads already exists"), refused.message)
+        assertEquals(listOf("5"), query("SELECT version FROM ${tablePrefix}schema"))
+    }
+
+    @Test
+    fun `commitCuts - a change cut between its event and the head, or between them and the commit, leaves neither`() = runBlocking {
+        recordStore()
+        val cuts = listOf(
+            "INSERT INTO ${tablePrefix}run_record_events",
+            "UPDATE ${tablePrefix}run_record_heads SET next_seq = ?, sealed = ?",
+            WatchedDataSource.COMMIT,
+        )
+        cuts.forEachIndexed { index, cut ->
+            val runId = "cut-$index"
+            val plain = store()
+            var v = plain.saveRun(runId, RunStatus.Running, state, RunSnapshot.NO_VERSION)
+            v = plain.startStep(runId, StepKey("charge", 1), state, v)
+            val watched = WatchedDataSource(newDataSource())
+            var armed = true
+            watched.before = { _, sql -> if (armed && sql.startsWith(cut)) { armed = false; throw SQLException("cut at $cut") } }
+            val cutStore = store(watched.dataSource)
+            assertFailsWith<SQLException> { cutStore.completeStep(runId, StepKey("charge", 1), state, v) }
+            armed = true
+            assertFailsWith<SQLException> {
+                cutStore.appendRunEvent(runId, UUID.randomUUID().toString(), runEvent("model.started", buildJsonObject { put("call", UUID.randomUUID().toString()); put("step", 0) }))
+            }
+            armed = true
+            assertFailsWith<SQLException> { cutStore.saveRun(runId, RunStatus.Finished, state, v) }
+
+            val stored = plain.loadRun(runId)!!
+            assertEquals(v, stored.run.version, "cut at $cut")
+            assertEquals(listOf(StepKey("charge", 1)), stored.outcomeUnknown.map { it.step })
+            val record = plain.runRecord(runId)
+            assertEquals(listOf("run.created", "step.started"), kinds(record), "cut at $cut")
+            assertEquals(Triple("incomplete", "reconcile", listOf("o1")), summary(record))
+            assertEquals(listOf("2"), query("SELECT next_seq FROM ${tablePrefix}run_record_heads WHERE run_id = '$runId'"))
+            assertEquals(listOf("2"), query("SELECT count(*) FROM ${tablePrefix}run_record_events WHERE run_id = '$runId'"))
+            assertEquals(listOf("1"), query("SELECT count(*) FROM ${tablePrefix}run_record_aliases WHERE run_id = '$runId'"))
+        }
+    }
+
+    @Test
+    fun `a run created again under the id of one deleted with SQL starts a new record`() = runBlocking {
+        val store = recordStore()
+        store.saveRun("again", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        val first = store.runRecord("again")["recordId"]
+        execute("DELETE FROM ${tablePrefix}runs WHERE run_id = 'again'")
+        execute("DELETE FROM ${tablePrefix}run_leases WHERE run_id = 'again'")
+        assertEquals(ExecutionConflictReason.RunNotFound, conflict { store.runRecord("again") }.reason)
+        store.saveRun("again", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        val second = store.runRecord("again")
+        assertTrue(first != second["recordId"])
+        assertEquals(listOf("run.created"), kinds(second))
+    }
+
+    @Test
+    fun `a record whose stored event this version cannot read is refused naming it, and nothing is renumbered`() = runBlocking {
+        val store = recordStore()
+        val v = store.saveRun("broken", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.startStep("broken", StepKey("charge", 1), state, v)
+        execute("UPDATE ${tablePrefix}run_record_events SET payload = '{\"kind\":\"step.moved\"}' WHERE run_id = 'broken' AND seq = 1")
+        val refused = assertFailsWith<KaitConfigurationException> { store.runRecord("broken") }
+        assertEquals("KAIT-E228", refused.code)
+        assertTrue(refused.message!!.contains("event 1 "), refused.message)
+        execute("DELETE FROM ${tablePrefix}run_record_events WHERE run_id = 'broken' AND seq = 0")
+        assertTrue(assertFailsWith<KaitConfigurationException> { store.runRecord("broken") }.message!!.contains("event 0 "))
+        assertEquals(listOf("2"), query("SELECT next_seq FROM ${tablePrefix}run_record_heads WHERE run_id = 'broken'"))
+    }
+
+    protected fun execute(sql: String) {
+        newDataSource().connection.use { connection -> connection.createStatement().use { it.executeUpdate(sql) } }
+    }
+
+    protected fun query(sql: String): List<String?> =
+        newDataSource().connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery(sql).use { row -> buildList { while (row.next()) add(row.getString(1)) } }
+            }
+        }
+}
+
+class SqliteRunRecordsTest : JdbcRunRecordsContract() {
+    private val directory: File = Files.createTempDirectory("kait-sqlite-records").toFile()
+
+    override val dialect: JdbcDialect = JdbcDialect.Sqlite
+
+    override val tablePrefix: String = "kait_"
+
+    override fun newDataSource(): DataSource =
+        SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "records.db").path}" }
+
+    override fun prepareStorage() {
+        directory.listFiles()?.forEach { it.delete() }
+    }
+
+    override fun dispose() {
+        directory.deleteRecursively()
+    }
+}
+
+class PostgresRunRecordsTest : JdbcRunRecordsContract() {
+    override val dialect: JdbcDialect = JdbcDialect.PostgreSql
+
+    override val tablePrefix: String = PostgresTestDatabase.uniqueName("kait_r") + "_"
+
+    override fun prepareStorage() {
+        PostgresTestDatabase.assumeAvailable("the PostgreSQL run record contract")
+    }
+
+    override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource()
+
+    override fun dispose() {
+        PostgresTestDatabase.dropTables(
+            *listOf(
+                "runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases",
+            ).map { tablePrefix + it }.toTypedArray(),
+        )
+    }
+}

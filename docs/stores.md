@@ -698,8 +698,9 @@ out.
 
 ### Execution schema
 
-Four tables, `<prefix>runs`, `<prefix>steps`, `<prefix>approvals`
-and `<prefix>run_leases`, and a schema marker, `<prefix>schema`. The
+Seven tables, `<prefix>runs`, `<prefix>steps`, `<prefix>approvals`,
+`<prefix>run_leases` and the three run record tables
+([Run records](#run-records)), and a schema marker, `<prefix>schema`. The
 default prefix is `kait_`; pass `tablePrefix` for another one or a
 schema-qualified one such as `app.kait_`. Call `createSchema()` at
 start-up: it runs the statements below in one transaction and checks
@@ -765,13 +766,40 @@ CREATE TABLE IF NOT EXISTS kait_run_leases (
     last_ms INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS kait_run_record_heads (
+    run_id TEXT NOT NULL PRIMARY KEY,
+    record_id TEXT NOT NULL UNIQUE,
+    next_seq INTEGER NOT NULL,
+    coverage TEXT NOT NULL,
+    sealed INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kait_run_record_events (
+    run_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    event_id TEXT NOT NULL,
+    at_ms INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY (run_id, seq),
+    UNIQUE (run_id, event_id)
+);
+
+CREATE TABLE IF NOT EXISTS kait_run_record_aliases (
+    run_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    alias TEXT NOT NULL,
+    PRIMARY KEY (run_id, kind, source_key),
+    UNIQUE (run_id, alias)
+);
+
 CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
 
 CREATE INDEX IF NOT EXISTS kait_approvals_by_expiry ON kait_approvals (expires_at, run_id, approval_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 5) ON CONFLICT (name) DO NOTHING;
+INSERT INTO kait_schema (name, version) VALUES ('execution', 6) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -829,13 +857,40 @@ CREATE TABLE IF NOT EXISTS kait_run_leases (
     last_ms BIGINT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS kait_run_record_heads (
+    run_id TEXT NOT NULL PRIMARY KEY,
+    record_id TEXT NOT NULL UNIQUE,
+    next_seq BIGINT NOT NULL,
+    coverage TEXT NOT NULL,
+    sealed INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kait_run_record_events (
+    run_id TEXT NOT NULL,
+    seq BIGINT NOT NULL,
+    event_id TEXT NOT NULL,
+    at_ms BIGINT NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY (run_id, seq),
+    UNIQUE (run_id, event_id)
+);
+
+CREATE TABLE IF NOT EXISTS kait_run_record_aliases (
+    run_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    alias TEXT NOT NULL,
+    PRIMARY KEY (run_id, kind, source_key),
+    UNIQUE (run_id, alias)
+);
+
 CREATE INDEX IF NOT EXISTS kait_runs_by_status ON kait_runs (status, run_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
 
 CREATE INDEX IF NOT EXISTS kait_approvals_by_expiry ON kait_approvals (expires_at, run_id, approval_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 5) ON CONFLICT (name) DO NOTHING;
+INSERT INTO kait_schema (name, version) VALUES ('execution', 6) ON CONFLICT (name) DO NOTHING;
 ```
 
 ### Moving version 4 execution tables
@@ -891,6 +946,92 @@ INSERT INTO kait_run_leases (run_id, mode, created, epoch, nonce, until_ms, last
 UPDATE kait_schema SET version = 5 WHERE name = 'execution' AND version = 4;
 ```
 
+### Moving version 5 execution tables
+
+Version 6 adds the three run record tables. `migrateSchema()` runs
+these statements in one transaction, after the ones above for older
+tables, checks first that none of the three tables exists and then
+that every run got exactly one head, and moves the marker last; any
+failure rolls everything back. It runs the `INSERT` once per stored
+run, with a new random record id and `sealed` 1 for a finished run.
+A migrated run's record has coverage `legacyPrefixMissing` and no
+events: what happened before the migration is not invented, and the
+record starts with the next change.
+
+SQLite:
+
+```sql
+UPDATE kait_schema SET version = version WHERE name = 'execution';
+
+CREATE TABLE kait_run_record_heads (
+    run_id TEXT NOT NULL PRIMARY KEY,
+    record_id TEXT NOT NULL UNIQUE,
+    next_seq INTEGER NOT NULL,
+    coverage TEXT NOT NULL,
+    sealed INTEGER NOT NULL
+);
+
+CREATE TABLE kait_run_record_events (
+    run_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    event_id TEXT NOT NULL,
+    at_ms INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY (run_id, seq),
+    UNIQUE (run_id, event_id)
+);
+
+CREATE TABLE kait_run_record_aliases (
+    run_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    alias TEXT NOT NULL,
+    PRIMARY KEY (run_id, kind, source_key),
+    UNIQUE (run_id, alias)
+);
+
+INSERT INTO kait_run_record_heads (run_id, record_id, next_seq, coverage, sealed) VALUES (?, ?, 0, 'legacyPrefixMissing', ?);
+
+UPDATE kait_schema SET version = 6 WHERE name = 'execution' AND version = 5;
+```
+
+PostgreSQL:
+
+```sql
+LOCK TABLE kait_runs, kait_steps, kait_approvals, kait_schema IN ACCESS EXCLUSIVE MODE;
+
+CREATE TABLE kait_run_record_heads (
+    run_id TEXT NOT NULL PRIMARY KEY,
+    record_id TEXT NOT NULL UNIQUE,
+    next_seq BIGINT NOT NULL,
+    coverage TEXT NOT NULL,
+    sealed INTEGER NOT NULL
+);
+
+CREATE TABLE kait_run_record_events (
+    run_id TEXT NOT NULL,
+    seq BIGINT NOT NULL,
+    event_id TEXT NOT NULL,
+    at_ms BIGINT NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY (run_id, seq),
+    UNIQUE (run_id, event_id)
+);
+
+CREATE TABLE kait_run_record_aliases (
+    run_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    alias TEXT NOT NULL,
+    PRIMARY KEY (run_id, kind, source_key),
+    UNIQUE (run_id, alias)
+);
+
+INSERT INTO kait_run_record_heads (run_id, record_id, next_seq, coverage, sealed) VALUES (?, ?, 0, 'legacyPrefixMissing', ?);
+
+UPDATE kait_schema SET version = 6 WHERE name = 'execution' AND version = 5;
+```
+
 ### Run leases
 
 Experimental. `JdbcExecutionStore` and `InMemoryExecutionStore`
@@ -930,14 +1071,52 @@ A step such a run left started has no lease number, so every later
 lease reports it unknown; it is never entered again. Approval steps
 keep the lease in their intent.
 
+### Run records
+
+Experimental. `JdbcExecutionStore` and `InMemoryExecutionStore`
+implement `RunRecords`: `runRecord(runId)` returns what happened to a
+run in one JSON object
+([durable steps](durable-steps.md#what-happened-to-this-run)). In the
+JDBC store a record lives in three tables:
+
+| Table | Holds |
+|---|---|
+| `<prefix>run_record_heads` | one row per run: `record_id`, a random id; `next_seq`, the sequence the next event gets; `coverage`, `fromCreation` or, for a run migrated from version 5, `legacyPrefixMissing`; `sealed`, 1 once the run finished |
+| `<prefix>run_record_events` | one row per event: `seq` from 0 with no gap, `event_id` (random, or the id `appendRunEvent` was given), `at_ms` on the store's time and `payload`, the event's kind and fields as JSON |
+| `<prefix>run_record_aliases` | the private map from a step's id and version, an approval's id, or a tool call's operation id, which holds the run id, to the alias an event shows (`o1`, `a1`); `runRecord` never returns it |
+
+A change the store makes, from `saveRun` to a lease taken or given up,
+writes its events in its own transaction: each event is one `INSERT`
+into the events table and the head's `next_seq` moves once per change,
+an alias seen for the first time adds one `INSERT`, and on SQLite the
+head is locked with one more `UPDATE`. The head is the last row a
+transaction locks, after the lease, run, step and approval rows, so a
+change and its events commit or roll back together, and two writers
+get sequences one after the other even with equal times. An event the
+runtime records through `appendRunEvent` is a transaction of its own
+with the same writes, after the lease check every change of a leased
+run makes. `runRecord` reads the head and the events below its
+`next_seq` in one repeatable read on PostgreSQL, so a reader sees a
+committed prefix and never an event of a change still running.
+
+The rows stay as long as the run's rows do; nothing deletes them. A
+run created again under the id of a run deleted with SQL replaces the
+old record. A record holds at most 100,000 events: a change that would
+record one more is refused with `IllegalStateException`, and the run
+should be finished and continued under a new run id. The in-memory
+store keeps a record with its run, under the same lock, and drops it
+when it evicts the run. Tested in `RunRecordsContract`
+(`gradle/run-records-contract`) on both stores, and in
+`JdbcRunRecordsContract` on SQLite and PostgreSQL.
+
 ## Schema checks
 
 Both stores write their marker row, `('conversation', 2)` or
-`('execution', 5)`, once. Within the same transaction `createSchema()`
+`('execution', 6)`, once. Within the same transaction `createSchema()`
 checks three things:
 
 - The marker row says this release's schema version: 2 for the
-  conversation tables, 5 for the execution tables. Conversation
+  conversation tables, 6 for the execution tables. Conversation
   version 2 adds the high-water table. Execution version 2
   is the first whose durable step intents carry a `boundTo` hash
   ([docs/durable-steps.md](durable-steps.md#binding-a-step-to-its-input));
@@ -947,9 +1126,10 @@ checks three things:
   `reference`, `edited_arguments`, `tenant`, `principal` and
   `expires_at`, with an index on the reference and one on the expiry;
   version 5 adds the `<prefix>run_leases` table and the steps column
-  `start_epoch` ([Run leases](#run-leases)).
+  `start_epoch` ([Run leases](#run-leases)); version 6 adds the three
+  run record tables ([Run records](#run-records)).
   Conversation tables that say 1 and execution tables that say 1, 2,
-  3 or 4 are refused. With an execution marker row, `createSchema()`
+  3, 4 or 5 are refused. With an execution marker row, `createSchema()`
   checks the marker and the tables before it runs any statement. The conversation store creates its tables only
   when there is no marker row, and then refuses a conversation table
   that is already there: the versions of conversations deleted from
@@ -972,7 +1152,7 @@ or indexes.
 Conversation tables of version 1 have a migration,
 `JdbcConversationStore.migrateSchema()`; see
 [Moving version 1 tables](#moving-version-1-tables). Execution tables
-of version 3 or 4, written before this change, have one too:
+of version 3, 4 or 5, written before this change, have one too:
 `JdbcExecutionStore.migrateSchema()`, which the KAIT-E217 for them
 names. Call it once, from one process, with every writer stopped,
 before `createSchema()`. In one transaction, under an exclusive lock,
@@ -981,9 +1161,11 @@ columns, fills them for the approvals already stored (tenant,
 principal and expiry from the stored approval, and a new reference
 for each), creates the two indexes and moves the marker to 4. It then
 moves version 4 tables to version 5 with the statements in
-[Moving version 4 execution tables](#moving-version-4-execution-tables).
+[Moving version 4 execution tables](#moving-version-4-execution-tables),
+and version 5 tables to version 6 with those in
+[Moving version 5 execution tables](#moving-version-5-execution-tables).
 Every run, step and approval stays as it was. Tables already at
-version 5 are checked and left alone, so calling it again does
+version 6 are checked and left alone, so calling it again does
 nothing. It runs Kotlin, not only SQL, because each
 reference comes from a secure random source: a migration tool that
 manages your other tables cannot run it from `store.schema`. Execution

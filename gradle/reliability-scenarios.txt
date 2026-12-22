@@ -226,3 +226,5 @@ class dev.ryvn.kait.ktor.FailurePolicyParityTest = provider failure
 class dev.ryvn.kait.core.RunRecordFormatTest = matched only
 class dev.ryvn.kait.store.jdbc.RunRecordFormatCopyTest = matched only
 class dev.ryvn.kait.core.InMemoryRunRecordsTest = matched only
+class dev.ryvn.kait.store.jdbc.SqliteRunRecordsTest = version conflict
+class dev.ryvn.kait.store.jdbc.PostgresRunRecordsTest = version conflict
