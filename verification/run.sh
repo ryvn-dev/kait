@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# Model-checks the tool operation design with TLC inside a container.
+# Model-checks the designs under verification/tla with TLC inside a container.
 # TLC is never a build dependency: this script downloads a pinned
 # tla2tools.jar, checks its SHA-256 and runs it in eclipse-temurin:21-jdk.
 #
-# Usage: verification/run.sh [all|base|large|reach|findings|mutants|evidence]
+# Usage: verification/run.sh [tool|durable] [all|base|large|reach|findings|mutants|evidence]
+#   tool      the managed tool operation suite, ToolOperation.tla (the default)
+#   durable   the durable step suite under a run lease, DurableStep.tla
 #   base      the model against every property; must find no violation
-#   large     the same at the larger bounds of ToolOperationLarge.cfg
-#   reach     each of the twelve states, the happy path, the hazard of P8,
-#             an edited call that runs, an edit the gate refuses and the
-#             expiry sweep must be reachable
+#   large     the same at the larger bounds of the suite's Large.cfg
+#   reach     each witness of the suite must be reachable
 #   findings  each finding drops one named assumption; TLC must still report
 #             the violation the finding records
 #   mutants   each mutant must make TLC report a violation of its target, and
 #             a mutant's control run, if it has one, must find none
-#   all       all of the above, then writes evidence/tool-operation.json
-#   evidence  rewrites evidence/tool-operation.json from the last run's logs
+#   all       all of the above, then writes the suite's evidence file
+#   evidence  rewrites the suite's evidence file from the last run's logs
 #
+# Each suite keeps its logs in its own directory, verification/.work/<suite>.
 # Prints PASS only if the base model has no violation at both bounds, every
-# state and every other witness above is reached, every finding is
-# reproduced, every mutant is caught by its target and every control run
-# finds no violation.
+# witness is reached, every finding is reproduced, every mutant is caught by
+# its target and every control run finds no violation.
 set -euo pipefail
 
 TLA_VERSION="v1.8.0"
@@ -37,17 +37,49 @@ case "$HEAP" in ''|[1-9]g|[1-9][0-9]g) ;; *) echo "TLC_HEAP must be like 6g" >&2
 
 here="$(cd "$(dirname "$0")" && pwd)"
 jar="$here/tools/tla2tools.jar"
-work="$here/.work"
-base_cfg="$here/tla/ToolOperation.cfg"
-model="$here/tla/ToolOperation.tla"
+suite="tool"
+case "${1:-}" in tool|durable) suite="$1"; shift ;; esac
 mode="${1:-all}"
 ok=1
 
-REACH="NoHappyPath NoUnknownWhileCallInFlight NoEditedRun NoEditRefused NoSweep Never_Proposed Never_Denied
+case "$suite" in
+  tool)
+    name="ToolOperation"
+    mutant_dir="tla/mutants"
+    mutant_prefix="M"
+    findings_dir="tla/findings"
+    REACH="NoHappyPath NoUnknownWhileCallInFlight NoEditedRun NoEditRefused NoSweep Never_Proposed Never_Denied
 Never_AwaitingApproval Never_Rejected Never_Expired Never_Authorized
 Never_Substituted Never_Executing Never_Confirmed Never_Failed Never_Unknown
 Never_Cancelled"
-CHECKS="TypeOK, P1 to P11, TransitionsFollowTable"
+    CHECKS="TypeOK, P1 to P11, TransitionsFollowTable"
+    property_prefix="P"
+    table_property="TransitionsFollowTable"
+    assumption_constants="TimeoutWithinLease|CancelStopsHandler"
+    evidence_name="tool-operation.json"
+    subject="Managed tool operation lifecycle with human approval, approval with changed arguments, the expiry sweep and an owner lease on Executing, 0.2 target design"
+    ;;
+  durable)
+    name="DurableStep"
+    mutant_dir="tla/durable-mutants"
+    mutant_prefix="DM"
+    findings_dir="tla/durable-findings"
+    REACH="NoTakeoverBeforeStart NoCrashAfterEntry NoReconciliation NoStaleRejection NoReplay
+Never_Started Never_Completed Never_Failed"
+    CHECKS="TypeOK, D1 to D7"
+    property_prefix="D"
+    table_property=""
+    assumption_constants="NoAssumptionConstant"
+    evidence_name="durable-step.json"
+    subject="Durable steps of one run under a run lease: acquire, renewal, release, start, entry, outcome, reconciliation and replay, 0.2 target design"
+    ;;
+esac
+
+work="$here/.work/$suite"
+base_cfg="$here/tla/$name.cfg"
+large_cfg="$here/tla/${name}Large.cfg"
+model="$here/tla/$name.tla"
+model_paths="tla/$name.tla tla/$name.cfg tla/${name}Large.cfg $mutant_dir $findings_dir"
 
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
@@ -82,13 +114,17 @@ tlc() {
   echo "$rc $((end - start)) ${HEAP:-default}" >"$3.meta"
 }
 
-# module_file <module>: the .tla file of a module of this folder
+# module_file <module>: the .tla file of a module of this suite
 module_file() {
   local d
-  for d in tla tla/mutants tla/findings; do
+  for d in tla "$mutant_dir" "$findings_dir"; do
     if [ -f "$here/$d/$1.tla" ]; then echo "$here/$d/$1.tla"; return; fi
   done
 }
+
+# mutant_files, finding_files: the suite's mutant and finding modules, sorted
+mutant_files() { ls "$here/$mutant_dir"/"$mutant_prefix"[0-9]*.tla 2>/dev/null | LC_ALL=C sort || true; }
+finding_files() { ls "$here/$findings_dir"/F[0-9]*.tla 2>/dev/null | LC_ALL=C sort || true; }
 
 # def_at <line> <module>: the top-level definition that contains the line
 def_at() {
@@ -124,9 +160,25 @@ heap_of() { local h; h="$(cut -d' ' -f3 "$1.meta")"; echo "${h:-default}"; }
 trace_of() { [ -f "$1" ] || { echo 0; return; }; grep -c '^State [0-9]*:' "$1" || true; }
 
 kind_of() {
-  case "$1" in
-    TypeOK|P5_*|P6_*|P7_*|Never_*|NoHappyPath|NoUnknownWhileCallInFlight|NoEditedRun|NoEditRefused|NoSweep) echo INVARIANT ;;
+  case "$suite:$1" in
+    *:TypeOK|*:Never_*|*:No[A-Z]*) echo INVARIANT ;;
+    tool:P5_*|tool:P6_*|tool:P7_*) echo INVARIANT ;;
+    durable:D1_*|durable:D2_*|durable:D3_*|durable:D5_*|durable:D6_*) echo INVARIANT ;;
     *) echo PROPERTY ;;
+  esac
+}
+
+# reach_target <witness>: the name a witness is reported under
+reach_target() {
+  case "$1" in
+    NoHappyPath) echo "HappyPath" ;;
+    NoUnknownWhileCallInFlight) echo "UnknownWhileCallInFlight" ;;
+    NoEditedRun) echo "EditedRun" ;;
+    NoEditRefused) echo "EditRefused" ;;
+    NoSweep) echo "Sweep" ;;
+    Never_*) echo "${1#Never_}" ;;
+    No*) echo "${1#No}" ;;
+    *) echo "$1" ;;
   esac
 }
 
@@ -164,39 +216,32 @@ check_with_overrides() {
   while IFS= read -r line; do overrides+=("$line"); done < <(overrides_of "$file")
   make_cfg "$work/$name.cfg" "$checks" "$constraint" ${overrides[@]+"${overrides[@]}"}
   rel="${file#"$here"/}"
-  tlc ".work/$name.cfg" "$rel" "$work/$name.log"
+  tlc ".work/$suite/$name.cfg" "$rel" "$work/$name.log"
 }
 
-run_base() {
-  tlc tla/ToolOperation.cfg tla/ToolOperation.tla "$work/base.log"
-  local r
-  r="$(verdict "$work/base.log")"
-  printf 'base      %-8s %s distinct states, %s generated, depth %s, TLC %s, wall %ss\n' \
-    "$r" "$(distinct_of "$work/base.log")" "$(generated_of "$work/base.log")" \
-    "$(depth_of "$work/base.log")" "$(tlc_time_of "$work/base.log")" "$(wall_of "$work/base.log")"
-  [ "$r" = "PASS" ] || { ok=0; grep -m3 '^Error' "$work/base.log" || true; }
+run_bound() {
+  local label="$1" cfg="$2" r
+  tlc "tla/$(basename "$cfg")" "tla/$name.tla" "$work/$label.log"
+  r="$(verdict "$work/$label.log")"
+  printf '%-9s %-8s %s distinct states, %s generated, depth %s, TLC %s, wall %ss\n' \
+    "$label" "$r" "$(distinct_of "$work/$label.log")" "$(generated_of "$work/$label.log")" \
+    "$(depth_of "$work/$label.log")" "$(tlc_time_of "$work/$label.log")" "$(wall_of "$work/$label.log")"
+  [ "$r" = "PASS" ] || { ok=0; grep -m3 '^Error' "$work/$label.log" || true; }
 }
 
-run_large() {
-  tlc tla/ToolOperationLarge.cfg tla/ToolOperation.tla "$work/large.log"
-  local r
-  r="$(verdict "$work/large.log")"
-  printf 'large     %-8s %s distinct states, %s generated, depth %s, TLC %s, wall %ss\n' \
-    "$r" "$(distinct_of "$work/large.log")" "$(generated_of "$work/large.log")" \
-    "$(depth_of "$work/large.log")" "$(tlc_time_of "$work/large.log")" "$(wall_of "$work/large.log")"
-  [ "$r" = "PASS" ] || { ok=0; grep -m3 '^Error' "$work/large.log" || true; }
-}
+run_base() { run_bound base "$base_cfg"; }
+run_large() { run_bound large "$large_cfg"; }
 
 run_reach() {
   local n r
   for n in $REACH; do
     make_cfg "$work/$n.cfg" "$n" ""
-    tlc ".work/$n.cfg" tla/ToolOperation.tla "$work/$n.log"
+    tlc ".work/$suite/$n.cfg" "tla/$name.tla" "$work/$n.log"
     r="$(verdict "$work/$n.log")"
     if [ "$r" = "VIOLATED $n" ]; then
-      printf 'reach     %-28s reached, trace of %s states\n' "${n#Never_}" "$(trace_of "$work/$n.log")"
+      printf 'reach     %-28s reached, trace of %s states\n' "$(reach_target "$n")" "$(trace_of "$work/$n.log")"
     else
-      printf 'reach     %-28s NOT REACHED (%s)\n' "${n#Never_}" "$r"; ok=0
+      printf 'reach     %-28s NOT REACHED (%s)\n' "$(reach_target "$n")" "$r"; ok=0
     fi
   done
 }
@@ -205,8 +250,7 @@ run_reach() {
 # target, so that the claim "the design needs this assumption" stays checked.
 run_findings() {
   local m b target r
-  for m in "$here"/tla/findings/F*.tla; do
-    [ -f "$m" ] || continue
+  for m in $(finding_files); do
     b="$(basename "$m" .tla)"
     target="$(header_of "$m" target | head -n1)"
     check_with_overrides "$b" "$m" "$target" ""
@@ -221,7 +265,7 @@ run_findings() {
 
 run_mutants() {
   local m b target holds constraint r
-  for m in "$here"/tla/mutants/M*.tla; do
+  for m in $(mutant_files); do
     b="$(basename "$m" .tla)"
     target="$(header_of "$m" target | head -n1)"
     check_with_overrides "$b" "$m" "$target" ""
@@ -259,7 +303,7 @@ bounds_json() {
     printf '"%s": "%s"' "$(printf '%s' "$line" | sed -E 's/^ *([A-Za-z]+) = .*/\1/')" \
       "$(printf '%s' "$line" | sed -E 's/^ *[A-Za-z]+ = (.*)$/\1/' | json_str)"
   done < <(awk '/^CONSTANTS/ { on = 1; next } /^SPECIFICATION/ { on = 0 } on && / = / { print }' "$1" \
-           | grep -v -E '^ *No[A-Za-z]+ = ' | grep -v -E '^ *(TimeoutWithinLease|CancelStopsHandler) = ')
+           | grep -v -E '^ *No[A-Za-z]+ = ' | grep -v -E "^ *($assumption_constants) = ")
   printf '}'
 }
 
@@ -273,7 +317,7 @@ run_json() {
 # caught_by <property>: the ids of the mutants caught by it, as JSON strings
 caught_by() {
   local m b target caught=""
-  for m in "$here"/tla/mutants/M*.tla; do
+  for m in $(mutant_files); do
     b="$(basename "$m" .tla)"
     target="$(header_of "$m" target | head -n1)"
     if [ "$target" = "$1" ] && [ "$(verdict "$work/$b.log")" = "VIOLATED $target" ]; then
@@ -291,13 +335,12 @@ overall_from_logs() {
   for n in $REACH; do
     [ "$(verdict "$work/$n.log")" = "VIOLATED $n" ] || { echo FAIL; return; }
   done
-  for m in "$here"/tla/findings/F*.tla; do
-    [ -f "$m" ] || continue
+  for m in $(finding_files); do
     b="$(basename "$m" .tla)"
     target="$(header_of "$m" target | head -n1)"
     [ "$(verdict "$work/$b.log")" = "VIOLATED $target" ] || { echo FAIL; return; }
   done
-  for m in "$here"/tla/mutants/M*.tla; do
+  for m in $(mutant_files); do
     b="$(basename "$m" .tla)"
     target="$(header_of "$m" target | head -n1)"
     [ "$(verdict "$work/$b.log")" = "VIOLATED $target" ] || { echo FAIL; return; }
@@ -307,14 +350,34 @@ overall_from_logs() {
   echo PASS
 }
 
+# inputs_json: the SHA-256 of every model input of the suite, by path from the
+# repository root, sorted by path
+inputs_json() {
+  local first=1 f rel
+  printf '['
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    rel="verification/${f#"$here"/}"
+    [ "$first" = 1 ] || printf ', '
+    first=0
+    printf '{"path": "%s", "sha256": "%s"}' "$rel" "$(sha256_of "$f")"
+  done < <({ for p in $model_paths; do
+               if [ -d "$here/$p" ]; then ls "$here/$p"/*.tla 2>/dev/null || true
+               elif [ -f "$here/$p" ]; then echo "$here/$p"; fi
+             done; } | LC_ALL=C sort)
+  printf ']'
+}
+
 write_evidence() {
-  local out="$here/evidence/tool-operation.json" commit modified tlcv first n r m b target claim id line
+  local out="$here/evidence/$evidence_name" commit modified tlcv first n r m b target claim id line
   local both holds constraint hj constant value dropped
   mkdir -p "$here/evidence"
-  commit="$(git -C "$here" log -1 --format=%H -- tla 2>/dev/null || true)"
+  # shellcheck disable=SC2086
+  commit="$(cd "$here" && git log -1 --format=%H -- $model_paths 2>/dev/null || true)"
   [ -n "$commit" ] || commit="uncommitted"
-  if git -C "$here" diff --quiet HEAD -- tla 2>/dev/null \
-     && [ -z "$(git -C "$here" ls-files --others --exclude-standard -- tla 2>/dev/null)" ]; then
+  # shellcheck disable=SC2086
+  if (cd "$here" && git diff --quiet HEAD -- $model_paths 2>/dev/null) \
+     && [ -z "$(cd "$here" && git ls-files --others --exclude-standard -- $model_paths 2>/dev/null)" ]; then
     modified=false
   else
     modified=true
@@ -327,11 +390,20 @@ write_evidence() {
   fi
   {
     printf '{\n'
-    printf '  "subject": "Managed tool operation lifecycle with human approval, approval with changed arguments, the expiry sweep and an owner lease on Executing, 0.2 target design",\n'
+    printf '  "subject": "%s",\n' "$subject"
     printf '  "evidence_label": "Model-checked within the stated bounds, against a model of the design; not yet tied to the implementation",\n'
     printf '  "implementation_conformance": "none yet",\n'
     printf '  "date": "%s",\n' "$(date -u -r "$work/base.log" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
-    printf '  "model": {"files": ["verification/tla/ToolOperation.tla", "verification/tla/ToolOperation.cfg", "verification/tla/ToolOperationLarge.cfg", "verification/tla/mutants/", "verification/tla/findings/"], "commit": "%s", "modified_since_commit": %s},\n' "$commit" "$modified"
+    printf '  "model": {"files": ['
+    first=1
+    for n in $model_paths; do
+      [ -e "$here/$n" ] || continue
+      [ "$first" = 1 ] || printf ', '
+      first=0
+      if [ -d "$here/$n" ]; then printf '"verification/%s/"' "$n"; else printf '"verification/%s"' "$n"; fi
+    done
+    printf '], "commit": "%s", "modified_since_commit": %s},\n' "$commit" "$modified"
+    printf '  "inputs": %s,\n' "$(inputs_json)"
     printf '  "tool": {"name": "TLC", "version": "%s", "release": "%s", "jar": "tla2tools.jar", "sha256": "%s", "image": "%s", "workers": %s},\n' "$tlcv" "$TLA_VERSION" "$TLA_SHA256" "$IMAGE" "$WORKERS"
     printf '  "bounds_note": "reachability, findings and mutants use the base_run bounds",\n'
     printf '  "assumptions": ['
@@ -343,8 +415,7 @@ write_evidence() {
       claim="$(printf '%s' "${line#*: }" | json_str)"
       value="$(sed -n -E "s/^ *${constant} = (.*)\$/\\1/p" "$base_cfg" | head -n1)"
       dropped=""
-      for m in "$here"/tla/findings/F*.tla; do
-        [ -f "$m" ] || continue
+      for m in $(finding_files); do
         if header_of "$m" override | grep -q -E "^${constant} = "; then
           b="$(basename "$m" .tla)"
           dropped="$dropped${dropped:+, }\"${b%%_*}\""
@@ -357,7 +428,7 @@ write_evidence() {
     done < <(sed -n -E 's/^\(\* (A[0-9]) ([A-Za-z]+): (.*) \*\)$/\1 \2: \3/p' "$model")
     printf '],\n'
     printf '  "base_run": %s,\n' "$(run_json "$work/base.log" "$base_cfg")"
-    printf '  "large_run": %s,\n' "$(run_json "$work/large.log" "$here/tla/ToolOperationLarge.cfg")"
+    printf '  "large_run": %s,\n' "$(run_json "$work/large.log" "$large_cfg")"
     printf '  "properties": [\n'
     first=1
     while IFS= read -r line; do
@@ -368,10 +439,12 @@ write_evidence() {
       first=0
       printf '    {"id": "%s", "name": "%s", "claim": "%s", "result": "%s", "mutants_caught": [%s]}' \
         "$id" "$n" "$claim" "$both" "$(caught_by "$n")"
-    done < <(sed -n -E 's/^\(\* (P[0-9]+): (.*) \*\)$/\1: \2/p' "$model")
-    n="TransitionsFollowTable"
-    claim="$(sed -n -E 's/^\(\* (Every change of an operation.*) \*\)$/\1/p' "$model" | head -n1 | json_str)"
-    printf ',\n    {"id": "Table", "name": "%s", "claim": "%s", "result": "%s", "mutants_caught": [%s]}' "$n" "$claim" "$both" "$(caught_by "$n")"
+    done < <(sed -n -E "s/^\\(\\* (${property_prefix}[0-9]+): (.*) \\*\\)\$/\\1: \\2/p" "$model")
+    if [ -n "$table_property" ]; then
+      n="$table_property"
+      claim="$(sed -n -E 's/^\(\* (Every change of an operation.*) \*\)$/\1/p' "$model" | head -n1 | json_str)"
+      printf ',\n    {"id": "Table", "name": "%s", "claim": "%s", "result": "%s", "mutants_caught": [%s]}' "$n" "$claim" "$both" "$(caught_by "$n")"
+    fi
     printf '\n  ],\n'
     printf '  "reachability": ['
     first=1
@@ -379,21 +452,12 @@ write_evidence() {
       [ "$first" = 1 ] || printf ', '
       first=0
       if [ "$(verdict "$work/$n.log")" = "VIOLATED $n" ]; then r="reached"; else r="not reached"; fi
-      case "$n" in
-        NoHappyPath) b="HappyPath" ;;
-        NoUnknownWhileCallInFlight) b="UnknownWhileCallInFlight" ;;
-        NoEditedRun) b="EditedRun" ;;
-        NoEditRefused) b="EditRefused" ;;
-        NoSweep) b="Sweep" ;;
-        *) b="${n#Never_}" ;;
-      esac
-      printf '{"target": "%s", "result": "%s", "trace_states": %s}' "$b" "$r" "$(trace_of "$work/$n.log")"
+      printf '{"target": "%s", "result": "%s", "trace_states": %s}' "$(reach_target "$n")" "$r" "$(trace_of "$work/$n.log")"
     done
     printf '],\n'
     printf '  "findings": [\n'
     first=1
-    for m in "$here"/tla/findings/F*.tla; do
-      [ -f "$m" ] || continue
+    for m in $(finding_files); do
       b="$(basename "$m" .tla)"
       target="$(header_of "$m" target | head -n1)"
       claim="$(header_of "$m" finding | head -n1 | json_str)"
@@ -406,7 +470,7 @@ write_evidence() {
     printf '\n  ],\n'
     printf '  "mutants": [\n'
     first=1
-    for m in "$here"/tla/mutants/M*.tla; do
+    for m in $(mutant_files); do
       b="$(basename "$m" .tla)"
       target="$(header_of "$m" target | head -n1)"
       claim="$(header_of "$m" mutant | head -n1 | json_str)"
@@ -426,7 +490,7 @@ write_evidence() {
     done
     printf '\n  ],\n'
     caught=0 missed=""
-    for m in "$here"/tla/mutants/M*.tla; do
+    for m in $(mutant_files); do
       b="$(basename "$m" .tla)"
       target="$(header_of "$m" target | head -n1)"
       if [ "$(verdict "$work/$b.log")" = "VIOLATED $target" ]; then caught=$((caught + 1))
@@ -436,7 +500,7 @@ write_evidence() {
     printf '  "overall": "%s"\n' "$(overall_from_logs)"
     printf '}\n'
   } >"$out"
-  echo "evidence  written to verification/evidence/tool-operation.json"
+  echo "evidence  written to verification/evidence/$evidence_name"
 }
 
 command -v docker >/dev/null 2>&1 || { echo "docker is required" >&2; exit 1; }
@@ -451,6 +515,6 @@ case "$mode" in
   all) run_base; run_large; run_reach; run_findings; run_mutants; write_evidence
        [ "$(overall_from_logs)" = "PASS" ] || ok=0 ;;
   evidence) write_evidence; [ "$(overall_from_logs)" = "PASS" ] || ok=0 ;;
-  *) echo "usage: $0 [all|base|large|reach|findings|mutants|evidence]" >&2; exit 2 ;;
+  *) echo "usage: $0 [tool|durable] [all|base|large|reach|findings|mutants|evidence]" >&2; exit 2 ;;
 esac
 if [ "$ok" = 1 ]; then echo "PASS"; else echo "FAIL"; exit 1; fi
