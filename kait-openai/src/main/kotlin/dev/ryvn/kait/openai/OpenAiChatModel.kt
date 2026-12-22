@@ -15,6 +15,7 @@ import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.Usage
+import dev.ryvn.kait.providerFailure
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.cio.CIO
@@ -47,6 +48,12 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.slf4j.LoggerFactory
+import java.io.InterruptedIOException
+import java.net.ProtocolException
+import java.net.SocketTimeoutException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.time.Duration.Companion.seconds
 
 /** Which OpenAI HTTP API an [OpenAiChatModel] speaks. Chat Completions suits OpenAI-compatible endpoints. */
@@ -347,10 +354,11 @@ public class OpenAiChatModel internal constructor(
         return mapError(e.response, body)
     }
 
+    @OptIn(ExperimentalKaitApi::class)
     private fun mapError(response: HttpResponse, bodyText: String): Exception {
         val summary = summarizeError(bodyText)
+        val retryAfter = parseRetryAfterHeader(response.headers.getAll(HttpHeaders.RetryAfter))
         return if (response.status.value == 429 && !isQuotaError(bodyText)) {
-            val retryAfter = parseRetryAfter(response.headers[HttpHeaders.RetryAfter])
             RateLimitException(
                 retryAfter = retryAfter,
                 message = "Rate limited by provider (HTTP 429) from $messageEndpoint: $summary",
@@ -374,10 +382,11 @@ public class OpenAiChatModel internal constructor(
             } else {
                 ""
             }
-            ProviderException(
+            providerFailure(
                 statusCode = response.status.value,
                 message = "Provider error (HTTP ${response.status.value}) " +
                     "from $messageEndpoint: $summary$hint",
+                retryAfter = retryAfter?.takeIf { response.status.value >= 500 },
             )
         }
     }
@@ -407,13 +416,26 @@ public class OpenAiChatModel internal constructor(
             return if (redacted == message && cause === current.cause) {
                 current
             } else {
-                IllegalStateException(
-                    "${current.javaClass.simpleName}: ${redacted ?: "no message"}",
-                    cause,
-                )
+                sameKind(current, "${current.javaClass.simpleName}: ${redacted ?: "no message"}", cause)
             }
         }
         return rebuild(e)
+    }
+
+    // The retry tells a failure it must not repeat by type, so a redacted copy keeps the type that decides it.
+    private fun sameKind(current: Throwable, message: String, cause: Throwable?): Throwable {
+        val copy = when (current) {
+            is SocketTimeoutException -> SocketTimeoutException(message)
+            is InterruptedIOException -> InterruptedIOException(message)
+            is ProtocolException -> ProtocolException(message)
+            is SSLPeerUnverifiedException -> SSLPeerUnverifiedException(message)
+            is SSLHandshakeException -> SSLHandshakeException(message)
+            is CertificateException -> CertificateException(message)
+            is InterruptedException -> InterruptedException(message)
+            else -> return IllegalStateException(message, cause)
+        }
+        if (cause != null) copy.initCause(cause)
+        return copy
     }
 
     /** Whether an error body names an exhausted quota: an HTTP 429 that retrying cannot fix. */
@@ -1181,26 +1203,10 @@ public class OpenAiChatModel internal constructor(
     }
 }
 
-// Strict structured-output mode requires every property to be required.
-internal fun parseRetryAfter(
-    header: String?,
-    now: java.time.Instant = java.time.Instant.now(),
-): kotlin.time.Duration? {
-    val value = header?.trim().orEmpty()
-    value.toLongOrNull()?.let { return it.coerceAtLeast(0).seconds }
-    val date = runCatching {
-        java.time.ZonedDateTime.parse(
-            value,
-            java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
-        ).toInstant()
-    }.getOrNull() ?: return null
-    val millis = java.time.Duration.between(now, date).toMillis()
-    return (millis.coerceAtLeast(0) / 1000).seconds
-}
-
 private fun isObjectSchema(schema: JsonObject): Boolean =
     schema["type"].stringOrNull() == "object" || schema.containsKey("properties")
 
+// Strict structured-output mode requires every property to be required.
 internal fun strictSchema(schema: JsonObject): JsonObject {
     val result = LinkedHashMap<String, JsonElement>()
     for ((key, value) in schema) {
