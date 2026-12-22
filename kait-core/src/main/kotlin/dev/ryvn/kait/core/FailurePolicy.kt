@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.CheckpointException
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
@@ -44,18 +45,19 @@ internal fun credentialsRefused(error: Throwable): Boolean =
 
 /**
  * True when a turn that failed with [error] keeps its state for a resume, a reconciler or the application: a
- * cancellation or timeout, a refused store change (KAIT-E126), a store whose connection was lost (KAIT-E143), a write
- * whose outcome is unknown (KAIT-E123), a conversation that moved on (KAIT-E124), a provider failure that is retried
- * ([transientProvider]) or [canPass] later though the provider said not to retry it now, or [credentialsRefused],
- * which a resume after the credentials are fixed goes on from. Any other failure finishes the turn. kait-ktor keeps a copy for its
- * error bodies, without the cancellation its routes rethrow first; its FailurePolicyParityTest runs both over the
- * same failures.
+ * cancellation or timeout, a refused store change (KAIT-E126), a store that failed (KAIT-E143), a write whose outcome
+ * is unknown (KAIT-E123), a conversation that moved on (KAIT-E124) or could not be saved (KAIT-E106), a provider
+ * failure that is retried ([transientProvider]) or [canPass] later though the provider said not to retry it now, or
+ * [credentialsRefused], which a resume after the credentials are fixed goes on from. A store call that throws another
+ * type keeps the turn too, which its [StoreFailures] know and the type cannot say. Any other failure finishes the turn.
+ * kait-ktor keeps a copy for its error bodies, without the cancellation its routes rethrow first; its
+ * FailurePolicyParityTest runs both over the same failures.
  */
 internal fun keepsTurn(error: Throwable): Boolean =
     error is CancellationException || error is KaitTimeoutException || error is ExecutionConflictException ||
         error is StoreConnectionException || error is UnknownToolOutcomeException ||
-        error is ConversationVersionConflictException || transientProvider(error) || canPass(error) ||
-        credentialsRefused(error)
+        error is ConversationVersionConflictException || error is CheckpointException || transientProvider(error) ||
+        canPass(error) || credentialsRefused(error)
 
 /**
  * True when [error], or any cause of it, is a failure that sending the same request again does not fix: an HTTP

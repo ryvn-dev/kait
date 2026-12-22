@@ -110,7 +110,7 @@ internal fun logRecordRetry(runId: String, step: StepKey?, error: Throwable, att
         .addKeyValue("attempt", attempt)
         .addKeyValue("delayMillis", wait.inWholeMilliseconds)
         .setCause(error)
-        .log("The store lost its connection while a step's outcome or a run event was recorded; trying again")
+        .log("The store failed while a step's outcome or a run event was recorded; trying again")
 }
 
 /** A `requireApproval(onlyWhen = ...)` condition that threw: the call needs a person. */

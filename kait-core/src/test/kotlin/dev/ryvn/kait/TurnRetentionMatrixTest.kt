@@ -34,6 +34,9 @@ class TurnRetentionMatrixTest {
         "store conflict" to ExecutionConflictException("turn", ExecutionConflictReason.StaleVersion),
         "store connection" to StoreConnectionException("turn", null, "The connection was lost.", IOException("reset")),
         "unknown write" to UnknownToolOutcomeException("charge", "charge:1"),
+        "history not saved" to CheckpointException(
+            AgentResult("done", emptyList(), Usage(), FinishReason.Stop), "The conversation could not be saved.", IOException("reset"),
+        ),
         "conversation moved" to ConversationVersionConflictException("conversation-1", 1, 2),
         "rate limit" to RateLimitException(),
         "provider without status" to ProviderException(null, "no response"),
@@ -52,7 +55,7 @@ class TurnRetentionMatrixTest {
 
     private val retained = setOf(
         "cancellation", "run timeout", "model call timeout", "store conflict", "store connection", "unknown write",
-        "conversation moved", "rate limit", "provider without status", "provider 500", "provider 600", "provider 401",
+        "history not saved", "conversation moved", "rate limit", "provider without status", "provider 500", "provider 600", "provider 401",
         "provider 403",
         "provider 400 that says retry", "provider 503 that says do not retry", "provider 429 that says do not retry",
     )

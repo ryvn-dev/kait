@@ -9,6 +9,7 @@ import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.records.RunRecordsContract
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -112,13 +113,13 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
             var armed = true
             watched.before = { _, sql -> if (armed && sql.startsWith(cut)) { armed = false; throw SQLException("cut at $cut") } }
             val cutStore = store(watched.dataSource)
-            assertFailsWith<SQLException> { cutStore.completeStep(runId, StepKey("charge", 1), state, v) }
+            assertFailsWith<StoreConnectionException> { cutStore.completeStep(runId, StepKey("charge", 1), state, v) }
             armed = true
-            assertFailsWith<SQLException> {
+            assertFailsWith<StoreConnectionException> {
                 cutStore.appendRunEvent(runId, UUID.randomUUID().toString(), runEvent("model.started", buildJsonObject { put("call", UUID.randomUUID().toString()); put("step", 0) }))
             }
             armed = true
-            assertFailsWith<SQLException> { cutStore.saveRun(runId, RunStatus.Finished, state, v) }
+            assertFailsWith<StoreConnectionException> { cutStore.saveRun(runId, RunStatus.Finished, state, v) }
 
             val stored = plain.loadRun(runId)!!
             assertEquals(v, stored.run.version, "cut at $cut")

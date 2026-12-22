@@ -589,12 +589,19 @@ internal class DurableRunState(
     val runId: String,
     leaseContext: CoroutineContext = EmptyCoroutineContext,
 ) {
+    /** What the stores of this run threw; [store] and [recorder] note theirs. */
+    val storeFailures: StoreFailures = StoreFailures()
+
     /**
      * The store, whose calls run under [leaseContext] when it has run leases: the context the scope was opened in,
      * holding the lease it was opened under, so a scope kept past that lease never uses a later one.
      */
     val store: ExecutionStore =
-        if (store is RunLeases) LeasedStoreCalls(store, leaseContext.minusKey(Job).minusKey(ContinuationInterceptor)) else store
+        if (store is RunLeases) {
+            LeasedStoreCalls(store, storeFailures, leaseContext.minusKey(Job).minusKey(ContinuationInterceptor))
+        } else {
+            StoreCalls(store, storeFailures)
+        }
 
     val mutex: Mutex = Mutex()
 
@@ -606,7 +613,9 @@ internal class DurableRunState(
      * scope was opened under, like the store calls.
      */
     val recorder: RunRecorder? = (store as? RunRecords)?.let { records ->
-        RunRecorder(records, runId, if (store is RunLeases) leaseContext else EmptyCoroutineContext) { version != RunSnapshot.NO_VERSION }
+        RunRecorder(records, runId, if (store is RunLeases) leaseContext else EmptyCoroutineContext, storeFailures) {
+            version != RunSnapshot.NO_VERSION
+        }
     }
 
     private val underlying: ExecutionStore = store

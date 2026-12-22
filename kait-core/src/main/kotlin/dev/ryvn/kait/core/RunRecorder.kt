@@ -44,13 +44,14 @@ internal fun recordCode(error: Throwable): String = when (error) {
  * Records the runtime's events of stored run [runId] in its store's record with [RunRecords.appendRunEvent], once the
  * run exists ([created]) and until it is finished, under [leaseContext], the context its scope or turn was opened in,
  * so an event carries the run lease the scope holds. An event on the way to a model or a tool handler is recorded
- * before that happens, and a failure to record it stops that step; an event of a failure is recorded with
- * [appendQuietly], which never takes the failure's place and gives up after a bound under cancellation.
+ * before that happens, and a failure to record it, which [storeFailures] notes, stops that step; an event of a failure
+ * is recorded with [appendQuietly], which never takes the failure's place and gives up after a bound under cancellation.
  */
 internal class RunRecorder(
     private val records: RunRecords,
     val runId: String,
     leaseContext: CoroutineContext,
+    private val storeFailures: StoreFailures,
     private val created: () -> Boolean,
 ) {
     private val leaseContext: CoroutineContext = leaseContext.minusKey(Job).minusKey(ContinuationInterceptor)
@@ -91,7 +92,9 @@ internal class RunRecorder(
             ),
         )
         try {
-            withContext(leaseContext) { recordEvent(runId, kind) { records.appendRunEvent(runId, eventId, event) } }
+            storeFailures.noting {
+                withContext(leaseContext) { recordEvent(runId, kind) { records.appendRunEvent(runId, eventId, event) } }
+            }
         } catch (e: ExecutionConflictException) {
             // A finished run's record takes no event; what still runs after the finish is only read back.
             if (e.reason != ExecutionConflictReason.RunFinished) throw e

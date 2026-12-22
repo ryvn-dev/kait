@@ -10,6 +10,7 @@ import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
@@ -335,7 +336,7 @@ abstract class JdbcConnectionLossTest {
     }
 
     @Test
-    fun `a failure that is not about the connection is thrown at once`() = runTest {
+    fun `an outcome the database cannot take for another reason is KAIT-E143 too, and the step stays started`() = runTest {
         val flaky = FlakyDatabase(newDataSource())
         val store = store(flaky.dataSource)
         val full = SQLException("could not extend file: No space left on device", "53100")
@@ -348,8 +349,11 @@ abstract class JdbcConnectionLossTest {
             }
         }.exceptionOrNull()
 
-        assertEquals("53100", assertIs<SQLException>(thrown).sqlState)
-        assertEquals(1, flaky.losses.get())
+        val failed = assertIs<StoreConnectionException>(thrown, "$thrown")
+        assertEquals(pay, failed.step)
+        assertEquals("53100", assertIs<SQLException>(failed.cause).sqlState)
+        assertEquals(3, flaky.losses.get())
+        assertIs<StepRecord.Started>(store.loadRun("disk-full")!!.stepRecord(pay))
     }
 
     @Test

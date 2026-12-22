@@ -2,17 +2,22 @@
 
 package dev.ryvn.kait.ktor
 
+import dev.ryvn.kait.AgentResult
+import dev.ryvn.kait.CheckpointException
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.UnknownToolOutcomeException
+import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.providerFailure
@@ -23,6 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import java.io.IOException
+import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,6 +58,10 @@ class FailurePolicyParityTest {
         "store conflict" to ExecutionConflictException("turn", ExecutionConflictReason.StaleVersion),
         "store connection" to StoreConnectionException("turn", null, "The connection was lost.", IOException("reset")),
         "unknown write" to UnknownToolOutcomeException("charge", "charge:1"),
+        "store failure" to StoreConnectionException("turn", StepKey("charge", 1), "The database failed.", SQLException("disk full", "53100")),
+        "history not saved" to CheckpointException(
+            AgentResult("done", emptyList(), Usage(), FinishReason.Stop), "The conversation could not be saved.", IOException("reset"),
+        ),
         "conversation moved" to ConversationVersionConflictException("conversation-1", 1, 2),
         "rate limit" to RateLimitException(),
         "provider without status" to ProviderException(null, "no response"),

@@ -748,19 +748,22 @@ public class ExecutionConflictException(
 )
 
 /**
- * An execution store lost its connection, or could not open one, while it recorded the outcome of [step], or an event of
- * run [runId] when [step] is null, so the record may or may not have been stored (KAIT-E143). A store throws it, with
- * its driver's failure as the cause, from the calls that change nothing when they are repeated:
- * [ExecutionStore.completeStep], [ExecutionStore.failStep] and [RunRecords.appendRunEvent]. The runtime then makes the
- * same call again, three tries in all with the waits of a tool's retry, and when none gets through throws this: what the
- * step did is recorded nowhere unless [ExecutionStore.loadRun] shows it, so ask the other system and reconcile the step.
- * A store that throws anything else for a lost connection gets one try.
+ * An execution store failed in a call for run [runId], because it lost its connection, could not open one or its
+ * database failed, so a change the call made may or may not have been stored (KAIT-E143). A store throws it with its
+ * driver's failure as the cause. The turn it reaches is not finished: it keeps its state, so resume it once the store
+ * answers.
+ *
+ * The runtime makes a call that changes nothing when it is repeated again, three tries in all with the waits of a
+ * tool's retry: [ExecutionStore.completeStep], [ExecutionStore.failStep] and [RunRecords.appendRunEvent]. When none gets
+ * through for the outcome of [step], what the step did is recorded nowhere unless [ExecutionStore.loadRun] shows it, so
+ * ask the other system and reconcile the step. A store that throws anything else for its own failure gets one try, and
+ * its turn keeps its state too.
  */
 @ExperimentalKaitApi
 public class StoreConnectionException(
-    /** Run the outcome or event belongs to. */
+    /** Run the call was for. */
     public val runId: String,
-    /** Step whose outcome was being recorded; null for a run event. */
+    /** Step whose outcome was being recorded; null for any other call. */
     public val step: StepKey?,
     message: String,
     cause: Throwable,

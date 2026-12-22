@@ -4,6 +4,7 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.CheckpointException
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
@@ -562,12 +563,14 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
 /**
  * Whether the turn that failed with [error] kept its state, so a resume goes on from it; any other failure finished
  * the turn, as the agent runtime decides. A cancellation never gets here: the routes rethrow it before mapping. A
- * provider's 401 or 403 keeps the turn for a resume once the credentials are fixed, and is never retryable.
+ * provider's 401 or 403 keeps the turn for a resume once the credentials are fixed, and is never retryable. A store that
+ * fails with an exception of its own type keeps the turn too, which only the runtime can tell: such a failure is not
+ * retryable here, and its answer says nothing about the turn.
  */
 internal fun keepsTurn(error: Throwable): Boolean =
     error is KaitTimeoutException || error is ExecutionConflictException || error is StoreConnectionException ||
-        error is UnknownToolOutcomeException || error is ConversationVersionConflictException || transientProvider(error) ||
-        canPass(error) ||
+        error is UnknownToolOutcomeException || error is ConversationVersionConflictException ||
+        error is CheckpointException || transientProvider(error) || canPass(error) ||
         (error is ProviderException && (error.statusCode == 401 || error.statusCode == 403))
 
 /**

@@ -45,9 +45,10 @@ import javax.sql.DataSource
  * `UPDATE ... WHERE version = ?`, so two connections or processes changing one run are serialized by the database and
  * the loser gets KAIT-E126; a transaction the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY
  * or LOCKED) is run again after a short, growing, jittered wait, store SQL only, at most five times in all, and then
- * also ends in KAIT-E126. A connection lost while a step's outcome or a run event is recorded is a
- * [StoreConnectionException] (KAIT-E143), which the runtime tries again; everywhere else it is the driver's own
- * [SQLException]. A load is one
+ * also ends in KAIT-E126. Any other failure of the database, a lost connection or a full disk say, is a
+ * [StoreConnectionException] (KAIT-E143) with the driver's exception as its cause from every call that reads or changes
+ * one run, and the runtime tries a call that records a step's outcome or a run event again; it is the driver's own
+ * [SQLException] from the calls that name no run, from [withRunLease] and from the schema calls. A load is one
  * read transaction (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default [Dispatchers.IO]);
  * the store's time ([now]), which approval expiry and a started step's [StepRecord.Started.startedAt] are read at,
  * is [clock] when one is passed, and otherwise the database's: one `SELECT CURRENT_TIMESTAMP` on PostgreSQL, so every
@@ -498,7 +499,7 @@ public class JdbcExecutionStore(
 
     override suspend fun loadRun(runId: String): StoredRun? {
         return withContext(dispatcher) {
-            transactions.run(consistentRead = true) { connection ->
+            transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
                 val run = readRun(connection, runId) ?: return@run null
                 val now = timeOn(connection)
                 val stepRecords = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
@@ -534,7 +535,7 @@ public class JdbcExecutionStore(
         val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
         return withContext(dispatcher) {
-            transactions.run(contended = { contention(runId, expectedVersion, it) }) { connection ->
+            transactions.run(contended = { contention(runId, expectedVersion, it) }, failed = changeFailed(runId, "it was saved")) { connection ->
                 if (expectedVersion == RunSnapshot.NO_VERSION) connection.update(insertLegacyModeSql, runId)
                 val row = guard(connection, runId, lease)
                 val leasedEpoch = if (row != null && row.leased) checkNotNull(lease).grant.epoch else null
@@ -590,7 +591,10 @@ public class JdbcExecutionStore(
         val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
         return withContext(dispatcher) {
-            transactions.run(contended = { contention(runId, expectedVersion, it) }) { connection ->
+            transactions.run(
+                contended = { contention(runId, expectedVersion, it) },
+                failed = changeFailed(runId, "approval '$approvalId' was requested"),
+            ) { connection ->
                 val row = guard(connection, runId, lease)
                 if (connection.update(bumpRunSql, next, runId, expectedVersion) != 1) {
                     throw runConflict(connection, runId, expectedVersion)
@@ -624,7 +628,10 @@ public class JdbcExecutionStore(
         val state = approvalStateColumn(if (approved) ApprovalState.Approved else ApprovalState.Denied)
         val editedColumn = edited?.let(::encodeEditedArguments)
         val decision = withContext(dispatcher) {
-            transactions.run(contended = { contention(runId, null, it) }) { connection ->
+            transactions.run(
+                contended = { contention(runId, null, it) },
+                failed = changeFailed(runId, "approval '$approvalId' was decided"),
+            ) { connection ->
                 val now = timeOn(connection)
                 val decided = connection.update(decideApprovalSql, state, decidedBy, now.toString(), editedColumn, runId, approvalId) == 1
                 val row = connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()
@@ -671,7 +678,7 @@ public class JdbcExecutionStore(
 
     override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? {
         return withContext(dispatcher) {
-            transactions.run { connection ->
+            transactions.run(failed = readFailed(runId)) { connection ->
                 val now = timeOn(connection)
                 connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()?.toRecord(now)
             }
@@ -680,7 +687,9 @@ public class JdbcExecutionStore(
 
     override suspend fun approvalReference(runId: String, approvalId: String): String? {
         return withContext(dispatcher) {
-            transactions.run { connection -> connection.query(selectReferenceSql, runId, approvalId) { it.getString(1) }.singleOrNull() }
+            transactions.run(failed = readFailed(runId)) { connection ->
+                connection.query(selectReferenceSql, runId, approvalId) { it.getString(1) }.singleOrNull()
+            }
         }
     }
 
@@ -833,11 +842,15 @@ public class JdbcExecutionStore(
         requireRecordedVersion(expectedVersion)
         val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
-        val disconnected = if (change == StepChange.Start) null else connectionLost(runId, step)
+        val failed = if (change == StepChange.Start) {
+            changeFailed(runId, "step '${step.id}' version ${step.version} was started")
+        } else {
+            recordFailed(runId, step)
+        }
         return withContext(dispatcher) {
             transactions.run(
                 contended = { contention(runId, expectedVersion, it) },
-                disconnected = disconnected,
+                failed = failed,
             ) { connection ->
                 val row = guard(connection, runId, lease)
                 val moved = connection.update(bumpRunSql, next, runId, expectedVersion) == 1
@@ -898,11 +911,11 @@ public class JdbcExecutionStore(
         val lease = leaseOf(this, runId)
         if (lease != null) {
             if (!lease.live) throw noLiveLease(runId)
-            withContext(dispatcher) { transactions.run { connection -> guard(connection, runId, lease) } }
+            withContext(dispatcher) { transactions.run(failed = readFailed(runId)) { connection -> guard(connection, runId, lease) } }
             return
         }
         val leased = withContext(dispatcher) {
-            transactions.run { connection ->
+            transactions.run(failed = readFailed(runId)) { connection ->
                 connection.query("SELECT mode FROM $leases WHERE run_id = ?", runId) { it.getString(1) }.singleOrNull()
             }
         }
@@ -959,7 +972,7 @@ public class JdbcExecutionStore(
 
     override suspend fun runRecord(runId: String): JsonObject {
         val (read, live) = withContext(dispatcher) {
-            transactions.run(consistentRead = true) { connection ->
+            transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
                 val status = connection.query(selectStatusSql, runId) { it.getString(1) }.singleOrNull() ?: throw runNotFound(runId)
                 val read = records.read(connection, runId) ?: throw recordUnreadable(runId, "the run has no row in ${records.heads}")
                 val leaseNow = leaseTime(connection)
@@ -985,7 +998,7 @@ public class JdbcExecutionStore(
         withContext(dispatcher) {
             transactions.run(
                 contended = { contention(runId, null, it) },
-                disconnected = connectionLost(runId, null),
+                failed = recordFailed(runId, null),
             ) { connection ->
                 val row = guard(connection, runId, lease)
                 val version = connection.query(selectStatusSql, runId) { it.getLong(2) }.singleOrNull() ?: throw runNotFound(runId)
@@ -1163,15 +1176,27 @@ public class JdbcExecutionStore(
         }
     }
 
-    /** Names a connection lost by a call that changes nothing when repeated, so the runtime may repeat it. */
-    private fun connectionLost(runId: String, step: StepKey?): (SQLException) -> Nothing = { failure ->
+    /** Names a failure of the database in a call that changes nothing when repeated, so the runtime may repeat it. */
+    private fun recordFailed(runId: String, step: StepKey?): (SQLException) -> Nothing {
         val what = if (step == null) "an event" else "the outcome of step '${step.id}' version ${step.version}"
-        throw StoreConnectionException(
+        return databaseFailed(
             runId, step,
-            "The database connection was lost or could not be opened while $what of run '$runId' was recorded, so it may " +
-                "or may not be stored. Make the same call again: what is already stored is not changed.",
-            failure,
+            "while $what of run '$runId' was recorded, so it may or may not be stored. Make the same call again: what is " +
+                "already stored is not changed.",
         )
+    }
+
+    /** Names a failure of the database in a call that changes run [runId], which may have been committed before it. */
+    private fun changeFailed(runId: String, change: String): (SQLException) -> Nothing = databaseFailed(
+        runId, null, "while run '$runId' was changed: $change, which may or may not be stored. Load the run before changing it again.",
+    )
+
+    private fun readFailed(runId: String): (SQLException) -> Nothing =
+        databaseFailed(runId, null, "while run '$runId' was read. Nothing was changed.")
+
+    private fun databaseFailed(runId: String, step: StepKey?, during: String): (SQLException) -> Nothing = { failure ->
+        val what = if (isConnectionLoss(failure)) "The database connection was lost or could not be opened" else "The database failed"
+        throw StoreConnectionException(runId, step, "$what $during", failure)
     }
 
     /** Every try of a change was aborted for contention: the change was not applied, as for any stale version. */

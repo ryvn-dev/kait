@@ -86,14 +86,14 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
 
     /**
      * Runs [block] in one transaction, again after a contention abort; when every try was aborted, [contended] turns
-     * the last abort into the store's own conflict, or the driver's exception is thrown when there is none. A
-     * connection that was lost ([isConnectionLoss]) is not tried again here: [disconnected] names it, or the driver's
-     * exception is thrown.
+     * the last abort into the store's own conflict. Any other failure of the database, a connection that was lost say,
+     * is not tried again here: [failed] turns it into the store's own exception, as it does the last abort when there
+     * is no [contended]. The driver's exception is thrown when there is no [failed] either.
      */
     suspend fun <T> run(
         consistentRead: Boolean = false,
         contended: ((SQLException) -> Nothing)? = null,
-        disconnected: ((SQLException) -> Nothing)? = null,
+        failed: ((SQLException) -> Nothing)? = null,
         block: (Connection) -> T,
     ): T {
         var attempt = 1
@@ -102,13 +102,14 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
                 return once(consistentRead, block)
             } catch (failure: SQLException) {
                 if (!isContention(failure)) {
-                    if (disconnected != null && isConnectionLoss(failure)) disconnected(failure)
+                    if (failed != null) failed(failure)
                     throw failure
                 }
                 val again = if (attempt < CONTENTION_ATTEMPTS) contentionDelayMillis(attempt) else null
                 logContention(failure, attempt, again)
                 if (again == null) {
                     if (contended != null) contended(failure)
+                    if (failed != null) failed(failure)
                     throw failure
                 }
                 again

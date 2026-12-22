@@ -231,6 +231,7 @@ internal class RunLoop<C>(
         // the next one's calls are known, so a resume finds the write unsettled and reads what it was reconciled to.
         var unsettled: TurnCheckpoint.Tools? = null
         val loopRun = currentCoroutineContext()[KaitRun] as? LoopRun
+        val storeFailures = session?.durable?.storeFailures ?: StoreFailures()
 
         fun limitCounts(): Map<String, Int> =
             limitCounters(middleware).mapValues { (_, name) -> loopRun?.counter(name)?.get() ?: 0 }
@@ -291,10 +292,12 @@ internal class RunLoop<C>(
             val history = if (restored != null) {
                 emptyList()
             } else if (conversationId != null && checkpointer != null) {
-                when (val versioning = checkpointer.versioning) {
-                    is CheckpointVersioning.CompareAndSet -> versioning.store.load(conversationId)
-                        .also { loadedVersion = it.version; versionedStore = versioning.store }.messages
-                    CheckpointVersioning.LastWriterWins -> checkpointer.load(conversationId)
+                storeFailures.noting {
+                    when (val versioning = checkpointer.versioning) {
+                        is CheckpointVersioning.CompareAndSet -> versioning.store.load(conversationId)
+                            .also { loadedVersion = it.version; versionedStore = versioning.store }.messages
+                        CheckpointVersioning.LastWriterWins -> checkpointer.load(conversationId)
+                    }
                 }
             } else {
                 emptyList()
@@ -688,12 +691,12 @@ internal class RunLoop<C>(
         val blanked = completedResult?.takeIf { it.text.isNotBlank() && finalText.isBlank() }?.let { blankedByAfterAgent() }
         // A turn that completed or failed for good is finished after its afterAgent hooks, as `Completed` is sent
         // after them, and its history and arguments leave the run's state; one that can still be resumed or
-        // reconciled keeps them, and so does one whose child run is still open.
+        // reconciled keeps them, and so does one whose child run is still open or whose store failed.
         val ended = failure ?: commitFailure ?: afterFailure ?: blanked
         session?.durable?.let { durable ->
             durable.recorder?.exit(durable.version, timedOut ?: ended)
         }
-        if (session != null && (ended == null || (!keepsTurn(ended) && !session.childOpen))) {
+        if (session != null && (ended == null || (!keepsTurn(ended) && !storeFailures.caused(ended) && !session.childOpen))) {
             val receipt = session.lineage.child?.let {
                 val charge = ChildCharge(run?.providerAttemptCount() ?: 0, tokens.get().input, tokens.get().output)
                 if (ended == null) {
