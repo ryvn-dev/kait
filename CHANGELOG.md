@@ -91,6 +91,13 @@ behaviour.
   suites' evidence against `verification/suites.json` and writes
   `build/reports/correctness.md`. Both models describe the design,
   not the Kotlin code.
+- docs/threat-model.md with its details page, and docs/architecture.md
+  with the module graph written from the build. New Gradle tasks, part
+  of `preflight`, check them: `checkGuarantees` (every test class an
+  entry of docs/guarantees.md names ran and skipped nothing, and its
+  evidence level names what it rests on), `checkThreatModel`,
+  `checkArchitecture` and `checkOverclaims`. The evidence level
+  `Tested; rests on: ...` is new in docs/guarantees.md.
 - `verification/`: a TLA+ model of the design of one tool operation
   (approval, owner lease, resume), checked with TLC within stated
   bounds, with mutants and a run script. It models the design, not
