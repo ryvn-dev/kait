@@ -391,3 +391,54 @@ Transport setup, OAuth, and tenant scoping stay with your application
 and the SDK; `kait-mcp` is experimental and unpublished for the alpha:
 it is not part of the default `kait` artifact and no `kait-mcp`
 artifact is published with the alpha release.
+
+### Pin the descriptions you reviewed
+
+A tool's description goes to the model, and the server can change it
+at any time. `pinnedMcpTools` imports only the tools you name in
+`pins`, and only while the server describes each one with the text you
+reviewed:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/PinnedMcpTools.kt#pinned-mcp-tools -->
+```kotlin
+@OptIn(ExperimentalKaitApi::class)
+suspend fun reviewedBookingTools(client: Client): List<Tool> = pinnedMcpTools<Unit>(
+    client,
+    pins = mapOf(
+        // "Search hotels by city and dates."
+        "search_hotels" to "sha256:7b8c6e897d2080170a5659627bf8005077d9d2c127cd31c7fe5935a2452c1ed6",
+        // "Book a room for the given guest and dates."
+        "create_booking" to "sha256:4c674e23fdd7205faf405ca46dbcef23595ec20031d812b6f98ec69ab44869da",
+    ),
+    readOnly = setOf("search_hotels"),
+) { name, _, _ -> ToolDecision.Deny("confirm first: $name") }
+```
+
+To make a pin, read the description the server sends
+(`client.listTools()` returns it; a tool without one shows the model
+its title, or else its name), decide that you accept it, and put
+`sha256:` before the digits this prints:
+
+```sh
+description='Search hotels by city and dates.'
+printf %s "$description" | sha256sum   # macOS: shasum -a 256
+```
+
+Use `printf %s`, not `echo`: the text is compared byte for byte as
+UTF-8, so a line ending at the end is another description, and so is a
+changed space or letter case. If one pinned tool is missing, listed
+twice or described differently, the call throws KAIT-E229 and imports
+nothing. The message does not contain the new digest, so that a new
+pin starts with reading the new text.
+
+What a pin does not cover:
+
+- the tool's input schema, including the descriptions inside it, which
+  the model reads too;
+- what the server does when the tool is called, and what it returns;
+- a change the server makes after the import: tools already imported
+  keep the description you reviewed, and the next `pinnedMcpTools`
+  call checks again.
+
+A pin is not an approval either: a pinned tool outside `readOnly` is
+still a write tool gated by `allow`, denying by default.

@@ -133,6 +133,45 @@ internal suspend fun <C> mcpTools(
     return register(caller, selected, readOnly, allow)
 }
 
+/**
+ * Imports the tools named in [pins], and only those, as [mcpTools] does, after checking that the server still
+ * describes each one with the text a person reviewed.
+ *
+ * A pin is `sha256:` and the 64 lowercase hex digits of the SHA-256 of that text in UTF-8, the ones
+ * `printf %s "$description" | sha256sum` prints. The text is what the model will read, [Tool.description]: the
+ * server's description, or the tool's title or name when it sends none. It is compared byte for byte, with nothing
+ * trimmed or normalized, so a changed space, letter case or line ending is another description. The server's list is
+ * read once, and every pin is checked before any tool is built: a pin that is malformed or does not match, a pinned
+ * tool the server lacks or offers twice, an empty [pins], or a [readOnly] name without a pin throws
+ * [KaitConfigurationException] (KAIT-E229) and imports nothing. The message names your tool names, never the
+ * server's text or its digest, so the way to a new pin goes through reading the description.
+ *
+ * A pin is not an approval: a tool outside [readOnly] stays a write tool gated by [allow], which denies by default.
+ * A pin covers the description only, not the tool's input schema, what the server does when called, or a change the
+ * server makes after this call; call this again to check again, and tools imported earlier stay as they were. Names,
+ * pagination, idempotency keys and remote errors are as in [mcpTools].
+ */
+@ExperimentalKaitApi
+public suspend fun <C> pinnedMcpTools(
+    client: Client,
+    pins: Map<String, String>,
+    readOnly: Set<String> = emptySet(),
+    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
+        { name, _, _ -> notApproved(name) },
+): List<Tool> = pinnedMcpTools(ClientToolCaller(client), pins, readOnly, allow)
+
+internal suspend fun <C> pinnedMcpTools(
+    caller: McpToolCaller,
+    pins: Map<String, String>,
+    readOnly: Set<String>,
+    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
+): List<Tool> {
+    val declaredReadOnly = readOnly.toSet()
+    val reviewed = DescriptionPins(pins.toMap(), declaredReadOnly)
+    val selected = reviewed.select(caller.listTools().toList())
+    return register(caller, selected, declaredReadOnly, allow)
+}
+
 private fun notApproved(name: String): ToolDecision = ToolDecision.Deny(
     "MCP tool '$name' is not declared read-only and no allow check " +
         "approved it; pass readOnly = setOf(\"$name\") if it has no " +
