@@ -114,13 +114,7 @@ public suspend fun <C> mcpTools(
     expose: Set<String>? = null,
     readOnly: Set<String> = emptySet(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
-        { name, _, _ ->
-            ToolDecision.Deny(
-                "MCP tool '$name' is not declared read-only and no allow check " +
-                    "approved it; pass readOnly = setOf(\"$name\") if it has no " +
-                    "side effects, or an allow check that approves the call.",
-            )
-        },
+        { name, _, _ -> notApproved(name) },
 ): List<Tool> = mcpTools(ClientToolCaller(client), expose, readOnly, allow)
 
 internal suspend fun <C> mcpTools(
@@ -136,10 +130,29 @@ internal suspend fun <C> mcpTools(
         "MCP server does not offer tool(s) ${missing.sorted()}; " +
             "available: ${discovered.map { it.name }.sorted()}. Fix expose or the server."
     }
+    return register(caller, selected, readOnly, allow)
+}
+
+private fun notApproved(name: String): ToolDecision = ToolDecision.Deny(
+    "MCP tool '$name' is not declared read-only and no allow check " +
+        "approved it; pass readOnly = setOf(\"$name\") if it has no " +
+        "side effects, or an allow check that approves the call.",
+)
+
+/** The description an imported tool shows the model: the server's, or the tool's title or name when it sends none. */
+internal val McpTool.effectiveDescription: String get() = description ?: title ?: name
+
+/** Registers [selected] tools, in that order, as gated Kait tools; asks the server for nothing. */
+private fun <C> register(
+    caller: McpToolCaller,
+    selected: List<McpTool>,
+    readOnly: Set<String>,
+    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
+): List<Tool> {
     val builder = ToolsBuilder<C>()
     for (remote in selected) importing(remote.name) {
         val writes = remote.name !in readOnly
-        val description = remote.description ?: remote.title ?: remote.name
+        val description = remote.effectiveDescription
         val parameters = remote.inputSchema.toJsonSchema()
         val call: suspend (JsonObject, C, String) -> String = { arguments, _, key ->
             val result = caller.callTool(remote.name, arguments, idempotencyKey = if (writes) sentKey(key) else null)
