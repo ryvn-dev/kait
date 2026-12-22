@@ -29,6 +29,11 @@ behaviour.
   parentheses right after `retry` or `parallel` now needs its name,
   `handler = ...`; a trailing lambda does not, and compiled callers
   keep working.
+- `kait-test`: `FakeStep.toolCall("weather", """{"city":"Oslo"}""")`
+  takes a scripted call's arguments as JSON text, and throws while the
+  script is built when the text is not a JSON object;
+  `FakeModel.remainingSteps` counts the scripted steps no call has
+  taken.
 - `toolTimeoutMiddleware` logs one WARN when a `perTool` name matches no
   tool offered to the model or called so far, at the first call of a
   tool without an entry.

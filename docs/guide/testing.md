@@ -52,8 +52,6 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -65,7 +63,7 @@ class FirstAgentTest {
     fun `the agent calls the weather tool, then answers`() = runBlocking {
         val agent = createAgent {
             model = FakeModel.ofSteps(
-                FakeStep.toolCall("weather", buildJsonObject { put("name", "Oslo") }),
+                FakeStep.toolCall("weather", """{"name":"Oslo"}"""),
                 FakeStep.reply("It is sunny in Oslo."),
             )
             tools { readTool<City>("weather", "Weather in a city") { city -> "sunny in ${city.name}" } }
@@ -77,7 +75,9 @@ class FirstAgentTest {
 
 The fake model asks for the `weather` tool and then answers; between
 the two calls Kait decodes the arguments, runs the tool and sends its
-result back, as it does for a real model.
+result back, as it does for a real model. Arguments that are not a JSON object fail
+when the script is built. `model.remainingSteps` is the number of scripted steps no call has taken: assert
+that it is 0 to show that the run used the whole script.
 
 ## A scripted stream
 

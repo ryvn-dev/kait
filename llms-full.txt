@@ -1025,7 +1025,7 @@ post("/support/classify") {
 ```kotlin
 val agent = createAgent {
     model = FakeModel.ofSteps(
-        FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Taipei") }),
+        FakeStep.toolCall("get_weather", """{"city":"Taipei"}"""),
         FakeStep.reply("It is sunny in Taipei."),
     )
     tools { readTool<WeatherInput>("get_weather", "Get weather") { "Sunny" } }
@@ -1035,6 +1035,10 @@ assertEquals("It is sunny in Taipei.", agent.invoke("Weather?").text)
 
 FakeModel.scripted("...") for plain replies; handler constructor
 for stateful fakes; requests are recorded for assertions.
+FakeStep.toolCall(name, argumentsJson) takes the arguments as JSON
+text (an object, or it throws while the script is built) or as a
+JsonObject; model.remainingSteps counts the scripted steps no call
+has taken.
 
 ### Provider escape hatches
 

@@ -10,7 +10,12 @@ import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.Usage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -146,9 +151,38 @@ public sealed interface FakeStep {
         public fun toolCall(name: String, arguments: JsonObject = buildJsonObject { }): FakeStep =
             ToolCallStep(name = name, arguments = arguments)
 
+        /**
+         * A [ToolCallStep] for [name] with its arguments written as JSON text, such as `{"city":"Oslo"}`. Text that is
+         * not a JSON object throws IllegalArgumentException here, while the script is built. To script arguments the
+         * model got wrong, use [ToolCallStep.argumentsError].
+         */
+        public fun toolCall(name: String, argumentsJson: String): FakeStep {
+            val arguments = try {
+                Json.parseToJsonElement(argumentsJson)
+            } catch (e: SerializationException) {
+                throw IllegalArgumentException(scriptedArguments(name, "is not valid JSON", argumentsJson), e)
+            }
+            require(!hasUnquotedText(arguments)) { scriptedArguments(name, "has text without quotes", argumentsJson) }
+            require(arguments is JsonObject) { scriptedArguments(name, "is not a JSON object", argumentsJson) }
+            return ToolCallStep(name = name, arguments = arguments)
+        }
+
+        private fun scriptedArguments(name: String, problem: String, json: String): String =
+            "FakeStep.toolCall(\"$name\", ...): the arguments text $problem: $json. Write an object, such as {\"city\":\"Oslo\"}; " +
+                "to script arguments the model got wrong, use FakeStep.ToolCallStep(name, argumentsError = ...)."
+
         /** An [Error] step throwing [exception]. */
         public fun error(exception: Throwable): FakeStep = Error(exception)
     }
+}
+
+private val jsonLiteral = Regex("""true|false|null|-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?""")
+
+/** True for a value the parser lets through unquoted that JSON does not, such as `{"city": Oslo}`. */
+private fun hasUnquotedText(element: JsonElement): Boolean = when (element) {
+    is JsonObject -> element.values.any(::hasUnquotedText)
+    is JsonArray -> element.any(::hasUnquotedText)
+    is JsonPrimitive -> !element.isString && !jsonLiteral.matches(element.content)
 }
 
 /**
@@ -177,6 +211,10 @@ public class FakeModel private constructor(
     /** Snapshot copy of every request received so far, including failed and exhausted calls; safe to read from any thread. */
     public val requests: List<ModelRequest>
         get() = synchronized(recorded) { recorded.toList() }
+
+    /** Scripted steps no call has taken yet: 0 when the run used the whole script, and always 0 with a handler. */
+    public val remainingSteps: Int
+        get() = steps?.size ?: 0
 
     /** Records [request], then returns the next scripted step or handler response; throws the scripted exception as-is, or IllegalStateException when the script is exhausted. */
     override suspend fun complete(request: ModelRequest): ModelResponse {

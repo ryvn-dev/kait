@@ -64,6 +64,7 @@ public final class dev/ryvn/kait/test/FakeModel : dev/ryvn/kait/ChatModel {
 	public fun <init> (Lkotlin/jvm/functions/Function2;)V
 	public fun complete (Ldev/ryvn/kait/ModelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getProviderKind ()Ljava/lang/String;
+	public final fun getRemainingSteps ()I
 	public final fun getRequests ()Ljava/util/List;
 	public fun stream (Ldev/ryvn/kait/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
 }
@@ -81,6 +82,7 @@ public final class dev/ryvn/kait/test/FakeStep$Companion {
 	public final fun error (Ljava/lang/Throwable;)Ldev/ryvn/kait/test/FakeStep;
 	public final fun reply (Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep;
 	public final fun replyChunks ([Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep;
+	public final fun toolCall (Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/test/FakeStep;
 	public final fun toolCall (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/test/FakeStep;
 	public static synthetic fun toolCall$default (Ldev/ryvn/kait/test/FakeStep$Companion;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/ryvn/kait/test/FakeStep;
 }

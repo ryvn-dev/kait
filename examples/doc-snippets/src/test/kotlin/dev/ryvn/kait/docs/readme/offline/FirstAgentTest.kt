@@ -5,8 +5,6 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -18,7 +16,7 @@ class FirstAgentTest {
     fun `the agent calls the weather tool, then answers`() = runBlocking {
         val agent = createAgent {
             model = FakeModel.ofSteps(
-                FakeStep.toolCall("weather", buildJsonObject { put("name", "Oslo") }),
+                FakeStep.toolCall("weather", """{"name":"Oslo"}"""),
                 FakeStep.reply("It is sunny in Oslo."),
             )
             tools { readTool<City>("weather", "Weather in a city") { city -> "sunny in ${city.name}" } }
