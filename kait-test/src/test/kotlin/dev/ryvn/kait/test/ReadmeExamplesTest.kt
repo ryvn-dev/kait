@@ -313,7 +313,8 @@ class ReadmeExamplesTest {
                 wrapModelCall { request, handler -> withTimeout(20.seconds) { handler(request) } }
             }
         }
-        assertFailsWith<TimeoutCancellationException> { cancelling.invoke("Hi") }
+        val cutOff = assertFailsWith<IllegalStateException> { cancelling.invoke("Hi") }
+        assertTrue(cutOff.cause is TimeoutCancellationException, "$cutOff")
     }
 
     @Test

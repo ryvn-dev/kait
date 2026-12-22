@@ -321,7 +321,7 @@ private fun definiteFailure(e: Throwable): KaitException? =
 private fun mayRepeat(error: Throwable, element: DurableStepElement): Boolean =
     definiteFailure(error) == null &&
         !(error is KaitException && error.outcome == RunOutcome.UnknownOutcome) &&
-        (error !is CancellationException || error is TimeoutCancellationException) &&
+        ((error as? CutOffException)?.cause ?: error).let { it !is CancellationException || it is TimeoutCancellationException } &&
         attemptRetryable(error) &&
         element.unknownWrite == null && !element.newKeyWrite
 

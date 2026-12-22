@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -194,6 +195,11 @@ public class RunRegistry<C>(
                 events().collect { append(it) }
                 finish(null)
             } catch (e: CancellationException) {
+                if (currentCoroutineContext().isActive) {
+                    // Nobody cancelled the run: a time limit or a cancelled job of the agent's own ended it.
+                    finish(IllegalStateException("Run '$runId' was cut off by a time limit or a cancelled job of its own: ${e.message}", e))
+                    return
+                }
                 finish(RunCancelledException(runId))
                 throw e
             } catch (e: Exception) {

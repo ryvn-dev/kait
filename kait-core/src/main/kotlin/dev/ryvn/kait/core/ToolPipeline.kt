@@ -136,7 +136,7 @@ internal class ToolPipeline<C>(
                 }
             }
         } catch (e: Throwable) {
-            settleThrown(frame, request, e)
+            settleThrown(frame, request, callFailure(frame, request, e))
         }
         return settle(frame, request, result)
     }
@@ -429,7 +429,7 @@ internal class ToolPipeline<C>(
                 trace.moved(frame.operation)
                 if (settled == OperationState.Substituted) trace.substituted(returned.outcome)
             } catch (e: Throwable) {
-                if (isFatal(e) || e is CancellationException) throw e
+                if (isFatal(e) || (e is CancellationException && !cancelledInside(e))) throw e
                 // After its handler was called a write whose end is not recorded may have landed: its outcome is unknown.
                 if (frame.tool.writes && frame.handlerEntered.get()) {
                     throw UnknownToolOutcomeException(call.name, approval.request.idempotencyKey, cause = e)
@@ -463,6 +463,21 @@ internal class ToolPipeline<C>(
         } else if (frame.executed.get() == ToolCallOutcome.Completed) {
             step.noteLandedWrite(toolName, sent.idempotencyKey, declared = sent.declaredIdempotencyKey != null)
         }
+    }
+
+    /**
+     * What a call that threw [e] failed with: [e], unless code around the handler was cut off by a time limit or a
+     * cancelled job of its own while nobody had cancelled the run. A write whose handler was running then has an unknown
+     * outcome. A child agent's call keeps [e], whose turn [ChildCalls] answers for.
+     */
+    private suspend fun callFailure(frame: CallFrame<C>, request: ToolCallRequest, e: Throwable): Throwable {
+        if (!cancelledInside(e) || frame.input.dispatch is ToolDispatch.Child) return e
+        val name = frame.input.call.name
+        val ran = frame.executed.get()
+        if (frame.tool.writes && frame.operation.state == OperationState.Executing && (ran == null || ran == ToolCallOutcome.Unknown)) {
+            return UnknownToolOutcomeException(name, (frame.approved?.request ?: request).idempotencyKey, cause = e)
+        }
+        return ownFailure(e, "The call of tool '$name', in its allow check or a wrapToolCall middleware,")
     }
 
     /**

@@ -37,6 +37,7 @@ private val QUIET_BOUND: Duration = 5.seconds
 internal fun recordCode(error: Throwable): String = when (error) {
     is TimeoutCancellationException -> "TIMEOUT"
     is CancellationException -> "CANCELLED"
+    is CutOffException -> recordCode(error.cause)
     is KaitException -> error.code.takeIf { Regex("KAIT-E[0-9]{3}").matches(it) } ?: "OTHER"
     else -> "OTHER"
 }

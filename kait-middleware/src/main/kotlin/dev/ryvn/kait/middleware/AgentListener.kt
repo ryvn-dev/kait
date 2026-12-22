@@ -182,9 +182,9 @@ internal class ListenerMiddleware<C>(
         val response = try {
             handler(request)
         } catch (e: CancellationException) {
-            // A timeout (the run `timeout` or a wrapper's withTimeout) cut this call off: it failed and
-            // still counts. Plain cancellation is not a failure and is not recorded.
-            if (e is TimeoutCancellationException) {
+            // A timeout (the run `timeout` or a wrapper's withTimeout) or a cancelled job of the model's own cut this
+            // call off: it failed and still counts. A cancellation of the run is not a failure and is not recorded.
+            if (e is TimeoutCancellationException || currentCoroutineContext().isActive) {
                 val record = ModelCallRecord(runId(), request.step, start.elapsedNow(), null, null, 0, e, attemptsSince(attemptsBefore))
                 deliverAfterFailure(e) { listener.onModelCall(record, context) }
             }
@@ -224,9 +224,15 @@ internal class ListenerMiddleware<C>(
             handler(request)
         } catch (e: CancellationException) {
             // A write that was cut off may have taken effect, so it is recorded whoever cancelled it, with the outcome
-            // its ToolFinished has. A read has no effect to look for: only a timeout is recorded, as for a model call.
-            if (request.tool.writes || e is TimeoutCancellationException) {
-                val outcome = if (request.tool.writes) ToolCallOutcome.Unknown else ToolCallOutcome.Cancelled
+            // its ToolFinished has. A read has no effect to look for: a cancellation of the run is not recorded, and a
+            // time limit or cancelled job of code inside the call is its failure, as for a model call.
+            val inside = currentCoroutineContext().isActive
+            if (request.tool.writes || e is TimeoutCancellationException || inside) {
+                val outcome = when {
+                    request.tool.writes -> ToolCallOutcome.Unknown
+                    inside -> ToolCallOutcome.Failed
+                    else -> ToolCallOutcome.Cancelled
+                }
                 val record = ToolCallRecord(toolRunId(request), request.name, request.call.id, start.elapsedNow(), true, outcome, e)
                 deliverAfterFailure(e) { listener.onToolCall(record, context) }
             }

@@ -6,6 +6,7 @@ import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.childRunId
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -83,6 +84,22 @@ class ChildAgentFailureTest {
         assertEquals(listOf(RunStatus.Running, RunStatus.Running), listOf(status("r1"), status(child)))
         slow = false
         val turn = assertIs<Turn.Completed>(shop.parent(store, shop.child(store)).resume("r1", alice, aliceOwner))
+        assertEquals("parent got: reserved the lamp", turn.result.text)
+        assertEquals(listOf("lamp"), shop.reserved)
+    }
+
+    @Test
+    fun `a child cut off by its own model's time limit fails both and leaves both to a resume`() = runBlocking {
+        var slow = true
+        shop.onChildModel = { if (slow) withTimeout(50.milliseconds) { awaitCancellation() } }
+        val parent = { shop.parent(store, shop.child(store)) }
+
+        val stopped = assertFailsWith<IllegalStateException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+
+        assertTrue(stopped !is CancellationException && "ChatModel" in stopped.message!!, "$stopped")
+        assertEquals(listOf(RunStatus.Running, RunStatus.Running), listOf(status("r1"), status(child)))
+        slow = false
+        val turn = assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
         assertEquals("parent got: reserved the lamp", turn.result.text)
         assertEquals(listOf("lamp"), shop.reserved)
     }

@@ -13,6 +13,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.seconds
 
 /** Which failures keep a turn for a resume and which finish it, and which model failures the built-in retry repeats. */
@@ -80,7 +81,9 @@ class TurnRetentionMatrixTest {
 
             val thrown = runCatching { agent.start("go", runId = "turn-$name") }.exceptionOrNull()
 
-            assertSameFailure(failure, thrown, name)
+            // Nobody cancelled the turn, so the model's own cancellation reaches the caller as the cause of a failure.
+            if (failure is CancellationException) assertFalse(thrown is CancellationException, "$thrown")
+            assertSameFailure(failure, if (failure is CancellationException) thrown?.cause else thrown, name)
             assertEquals(if (name in retained) 0 else 1, store.finishes.get(), name)
             val status = store.loadRun("turn-$name")!!.run.status
             assertEquals(if (name in retained) RunStatus.Running else RunStatus.Finished, status, name)

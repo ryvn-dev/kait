@@ -34,6 +34,12 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withTimeout
+import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable
 private data class RegistryBooking(val hotelId: String)
@@ -54,7 +60,7 @@ private suspend fun Flow<AgentEvent>.observed(): Observed {
 }
 
 /** Implements only the three-argument stream, as a runtime written before run ids could be supplied would. */
-private class StreamOnlyAgent(private val inner: Agent<Unit>) : Agent<Unit>(), AgentCalls<Unit> {
+private class StreamOnlyAgent(private val inner: Agent<Unit>, private val before: suspend () -> Unit = {}) : Agent<Unit>(), AgentCalls<Unit> {
     override val calls: AgentCalls<Unit> get() = this
 
     override fun manifest(): JsonObject = inner.manifest()
@@ -70,7 +76,7 @@ private class StreamOnlyAgent(private val inner: Agent<Unit>) : Agent<Unit>(), A
     ): StructuredResult<T> = inner.invokeStructuredOutput(message, context, output, conversationId)
 
     override fun stream(message: String, context: Unit, conversationId: String?): Flow<AgentEvent> =
-        inner.stream(message, context, conversationId)
+        inner.stream(message, context, conversationId).onStart { before() }
 
     override suspend fun <T> runScope(
         context: Unit,
@@ -88,6 +94,19 @@ private class StreamOnlyAgent(private val inner: Agent<Unit>) : Agent<Unit>(), A
 }
 
 class RunRegistryTest {
+    @Test
+    fun `a run an agent's own time limit ended is reported failed, not cancelled`() = runTest {
+        val agent = StreamOnlyAgent(createAgent<Unit> { model = FakeModel.scripted("hi") }) { withTimeout(5.milliseconds) { awaitCancellation() } }
+        val runs = RunRegistry(agent, backgroundScope)
+        runs.start("go", Unit, "r1")
+
+        val failure = runCatching { runs.observe("r1")!!.collect() }.exceptionOrNull()
+
+        assertIs<IllegalStateException>(failure)
+        assertFalse(failure is CancellationException, "$failure")
+        assertIs<TimeoutCancellationException>(failure.cause)
+    }
+
     private val executions = AtomicInteger()
     private val operationKeys = ConcurrentLinkedQueue<String>()
     private val toolEntered = CompletableDeferred<Unit>()

@@ -550,7 +550,7 @@ internal class RunLoop<C>(
                 result = AgentResult(text = "", messages = messages.toList(), usage = usage(), finishReason = FinishReason.ToolCalls)
             }
         } catch (e: Throwable) {
-            failure = e
+            failure = ownFailure(e, RUN_CODE)
         }
 
         countModelCalls()
@@ -621,7 +621,7 @@ internal class RunLoop<C>(
                     try {
                         withContext(NonCancellable) { session.save(RunStatus.Running) { committing(cleanup = true) } }
                     } catch (e: Exception) {
-                        commitFailure = e
+                        commitFailure = ownFailure(e, "A store call")
                     }
                 }
             }
@@ -664,8 +664,9 @@ internal class RunLoop<C>(
                 if (ended != null) {
                     ended.addSuppressed(e)
                 } else {
-                    afterFailure = e
-                    session.durable.let { it.recorder?.exit(it.version, e) }
+                    val unfinished = ownFailure(e, "A store call")
+                    afterFailure = unfinished
+                    session.durable.let { it.recorder?.exit(it.version, unfinished) }
                 }
             }
         }
@@ -692,6 +693,10 @@ internal class RunLoop<C>(
         )
     }
 }
+
+/** The code a run calls outside its model calls and tool calls, which name themselves when they are cut off. */
+private const val RUN_CODE: String =
+    "A beforeAgent, beforeModel or afterModel hook, the dynamic system prompt, or a history or store call"
 
 /** The text of [result] once the afterAgent hooks left [messages]: their last answer's, or none when they dropped it. */
 private fun textAfterHooks(result: AgentResult, messages: List<Message>): String {

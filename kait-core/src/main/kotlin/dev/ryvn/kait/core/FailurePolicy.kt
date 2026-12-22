@@ -50,14 +50,15 @@ internal fun credentialsRefused(error: Throwable): Boolean =
  * cancellation or timeout, a refused store change (KAIT-E126), a store that failed (KAIT-E143), a write whose outcome
  * is unknown (KAIT-E123), a conversation that moved on (KAIT-E124) or could not be saved (KAIT-E106), a provider
  * failure that is retried ([transientProvider]) or [canPass] later though the provider said not to retry it now, or
- * [credentialsRefused], which a resume after the credentials are fixed goes on from. A store call that throws another
+ * [credentialsRefused], which a resume after the credentials are fixed goes on from. So does code the run called that
+ * was cut off by its own time limit ([CutOffException]). A store call that throws another
  * type keeps the turn too, which its [StoreFailures] know and the type cannot say. Any other failure finishes the turn.
  * kait-ktor keeps a copy for its error bodies, without the cancellation its routes rethrow first; its
  * FailurePolicyParityTest runs both over the same failures.
  */
 internal fun keepsTurn(error: Throwable): Boolean =
-    error is CancellationException || error is KaitTimeoutException || error is ExecutionConflictException ||
-        error is StoreConnectionException || error is UnknownToolOutcomeException ||
+    error is CancellationException || error is CutOffException || error is KaitTimeoutException ||
+        error is ExecutionConflictException || error is StoreConnectionException || error is UnknownToolOutcomeException ||
         error is ConversationVersionConflictException || error is CheckpointException || transientProvider(error) ||
         canPass(error) || credentialsRefused(error)
 
@@ -68,6 +69,20 @@ internal fun keepsTurn(error: Throwable): Boolean =
  */
 internal suspend fun cancelledInside(error: Throwable): Boolean =
     error is CancellationException && currentCoroutineContext().isActive
+
+/**
+ * What the run fails with when code it called was cut off by a time limit or a cancelled job of its own, [cause], while
+ * nobody had cancelled the run. It is no cancellation, so the caller's coroutine does not take it for its own.
+ */
+internal class CutOffException(place: String, override val cause: CancellationException) : IllegalStateException(
+    "$place was cut off by a time limit or a cancelled job of its own while nobody had cancelled the run, so the run " +
+        "failed: ${cause.message}",
+    cause,
+)
+
+/** [error], or the [CutOffException] of [place] when it is a cancellation of something [place] called and not of the run. */
+internal suspend fun ownFailure(error: Throwable, place: String): Throwable =
+    if (cancelledInside(error)) CutOffException(place, error as CancellationException) else error
 
 /**
  * True when [error], or any cause of it, is a failure that sending the same request again does not fix: an HTTP

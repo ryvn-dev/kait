@@ -6,6 +6,7 @@ import dev.ryvn.kait.core.modelCallLimitMiddleware
 import dev.ryvn.kait.core.toolCallLimitMiddleware
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -359,7 +360,9 @@ class AgentLoopEdgeCaseTest {
             timeout = 10.seconds
             maxRetries = 0
         }
-        assertFailsWith<TimeoutCancellationException> { agent.invoke("hi") }
+        // Nobody cancelled the run, so its caller gets a failure and no cancellation, with the model's timeout as its cause.
+        val failure = assertFailsWith<IllegalStateException> { agent.invoke("hi") }
+        assertTrue(failure !is CancellationException && failure.cause is TimeoutCancellationException, "$failure")
     }
 
     @Test

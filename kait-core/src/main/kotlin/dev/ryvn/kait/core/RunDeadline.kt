@@ -202,6 +202,8 @@ internal suspend fun <T> withRunDeadline(timeout: Duration?, block: suspend () -
                         try {
                             withTimeout(limit) { awaitCancellation() }
                         } catch (e: TimeoutCancellationException) {
+                            // A time limit of the caller that cancelled the scope is not this deadline's.
+                            if (!currentCoroutineContext().isActive) throw e
                             own.expire(e, limit)
                         }
                     }

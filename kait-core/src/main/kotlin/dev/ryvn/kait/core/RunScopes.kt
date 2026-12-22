@@ -157,7 +157,7 @@ internal class RunScopes<C>(
             for (mw in middleware) mw.beforeAgent(snapshot(), context)
             value = block()
         } catch (e: Throwable) {
-            failure = e
+            failure = ownFailure(e, "The run scope's block, a store call or a beforeAgent, beforeModel or afterModel hook")
         }
         val coroutine = currentCoroutineContext()
         val timeout = coroutine[RunDeadline]?.timeout()

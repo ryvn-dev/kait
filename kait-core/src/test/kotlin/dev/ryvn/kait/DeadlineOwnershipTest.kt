@@ -5,6 +5,7 @@ package dev.ryvn.kait
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
@@ -33,6 +34,13 @@ class DeadlineOwnershipTest {
             ends += end
             return state
         }
+    }
+
+    /** [failure] is no cancellation, since nobody cancelled the run, and its cause is the time limit that ended it. */
+    private fun assertOwnTimeout(failure: Throwable?) {
+        assertIs<IllegalStateException>(failure)
+        assertFalse(failure is CancellationException, "$failure")
+        assertIs<TimeoutCancellationException>(failure.cause)
     }
 
     private fun RunEnd.isRunTimeout(): Boolean = this is RunEnd.Failed && error is KaitTimeoutException
@@ -76,7 +84,7 @@ class DeadlineOwnershipTest {
     }
 
     @Test
-    fun `a withTimeout in a run scope with a timeout passes through and the scope does not end with its deadline`() = runTest {
+    fun `a withTimeout in a run scope with a timeout fails the scope and is not its deadline`() = runTest {
         val ends = Ends()
         val agent = createAgent {
             model = FakeModel.scripted("x")
@@ -88,13 +96,12 @@ class DeadlineOwnershipTest {
             agent.runScope { withTimeout(5.milliseconds) { delay(1.seconds) } }
         }.exceptionOrNull()
 
-        assertIs<TimeoutCancellationException>(failure)
-        assertFalse(failure is KaitTimeoutException)
-        assertFalse(ends.ends.single().isRunTimeout(), "${ends.ends}")
+        assertOwnTimeout(failure)
+        assertEquals(failure, assertIs<RunEnd.Failed>(ends.ends.single()).error)
     }
 
     @Test
-    fun `a withTimeout in a hook during a run with a timeout passes through and is not the run timeout`() = runTest {
+    fun `a withTimeout in a hook during a run with a timeout fails the run and is not the run timeout`() = runTest {
         val ends = Ends()
         val agent = createAgent {
             model = FakeModel.scripted("x")
@@ -108,8 +115,8 @@ class DeadlineOwnershipTest {
 
         val failure = runCatching { agent.invoke("hi") }.exceptionOrNull()
 
-        assertIs<TimeoutCancellationException>(failure)
-        assertFalse(ends.ends.single().isRunTimeout(), "${ends.ends}")
+        assertOwnTimeout(failure)
+        assertEquals(failure, assertIs<RunEnd.Failed>(ends.ends.single()).error)
     }
 
     @Test
@@ -173,8 +180,7 @@ class DeadlineOwnershipTest {
 
         val failure = agent.runScope { runCatching { agent.invoke("hi") }.exceptionOrNull() }
 
-        assertIs<TimeoutCancellationException>(failure)
-        assertFalse(failure is KaitTimeoutException)
+        assertOwnTimeout(failure)
     }
 
     @Test

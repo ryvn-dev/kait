@@ -149,7 +149,7 @@ internal class ModelCaller<C>(
             if (callContext == EmptyCoroutineContext) handler(request) else withContext(callContext) { handler(request) }
         } catch (e: Throwable) {
             trace?.failed(e)
-            throw e
+            throw ownFailure(e, "A model call, in its ChatModel or a wrapModelCall middleware,")
         }
         val response = keepProviderSignals(returned, lastProvider.get())
         val summed = providerUsage.get()

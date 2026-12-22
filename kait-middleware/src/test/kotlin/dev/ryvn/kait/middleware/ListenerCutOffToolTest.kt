@@ -132,4 +132,38 @@ class ListenerCutOffToolTest {
             assertIs<KaitTimeoutException>(assertIs<RunEnd.Failed>(listener.ends.single()).error)
         }
     }
+
+    @Test
+    fun `a model or read cut off by its own cancelled work is heard as failed, since nobody cancelled the run`() = runTest {
+        suspend fun cancelledWork(): Nothing {
+            CompletableDeferred<Unit>().apply { cancel() }.await()
+            error("The await of cancelled work returned.")
+        }
+        val models = mutableListOf<ModelCallRecord>()
+        val heard = object : Heard() {
+            override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
+                models += call
+            }
+        }
+        val asked = createAgent {
+            model = FakeModel { cancelledWork() }
+            middleware { use(listenerMiddleware(heard)) }
+        }
+        assertFailsWith<IllegalStateException> { asked.invoke("go") }
+        assertIs<CancellationException>(models.single().error)
+
+        val inside = agent("look", heard) { }
+        assertFailsWith<KaitTimeoutException> { inside.invoke("go") }
+        val cut = createAgent {
+            model = FakeModel.ofSteps(FakeStep.toolCall("look", """{"id":"r-7"}"""), FakeStep.reply("done"))
+            tools { readTool<Room>("look", "Looks at a room.") { "free" } }
+            middleware {
+                use(listenerMiddleware(heard))
+                wrapToolCall { _, _ -> cancelledWork() }
+            }
+        }
+        assertFailsWith<IllegalStateException> { cut.invoke("go") }
+        assertEquals(listOf(ToolCallOutcome.Cancelled, ToolCallOutcome.Failed), heard.calls.map { it.outcome })
+        assertTrue(heard.ends.all { it is RunEnd.Failed }, "${heard.ends}")
+    }
 }

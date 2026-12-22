@@ -256,6 +256,23 @@ class KaitKtorTest {
     }
 
     @Test
+    fun `a model cut off by its own time limit is answered with a structured error on both routes`() = testApplication {
+        application {
+            chatModule(
+                createAgent {
+                    model = FakeModel { withTimeout(20) { delay(60_000) }; error("unreachable") }
+                    maxRetries = 0
+                },
+            )
+        }
+        val json = postChat("""{"message":"Hi"}""")
+        assertEquals(HttpStatusCode.InternalServerError, json.status)
+        assertTrue(json.bodyAsText().contains(""""retryable":false"""), json.bodyAsText())
+        val streamed = postChat("""{"message":"Hi"}""", path = "/chat/stream").bodyAsText()
+        assertTrue(streamed.contains("event: error"), streamed)
+    }
+
+    @Test
     fun `timeout returns structured 504`() = testApplication {
         application {
             chatModule(
