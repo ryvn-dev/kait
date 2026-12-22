@@ -21,13 +21,14 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 95 |
 
-Sections B, C and D share `kait-core/src/test` (946 tests)
+Sections B, C and D share `kait-core/src/test` (948 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 91 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
-`gradle/run-leases-contract` (16 tests), runs in both modules, and the
-correctness report tool, `gradle/correctness-report`, has 17 tests of
-its own. The whole tree outside `proofs/` holds 1945 `@Test`
+`gradle/run-leases-contract` (16 tests), runs in both modules, the run
+record contract, `gradle/run-records-contract` (11 tests), runs in
+`kait-core`, and the correctness report tool, `gradle/correctness-report`, has 17 tests of
+its own. The whole tree outside `proofs/` holds 1958 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.

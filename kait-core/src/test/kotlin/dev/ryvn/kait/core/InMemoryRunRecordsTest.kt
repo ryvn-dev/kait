@@ -1,0 +1,62 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunRecords
+import dev.ryvn.kait.RunSnapshot
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.records.RunRecordsContract
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Test
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class InMemoryRunRecordsTest : RunRecordsContract() {
+    private var store = InMemoryExecutionStore()
+
+    override fun recordStore(): RunRecords {
+        store = InMemoryExecutionStore(maxRuns = 3)
+        return store
+    }
+
+    override fun secondStore(): RunRecords = store
+
+    override fun expireLease(runId: String) = store.endLease(runId)
+
+    override fun leaseNonce(runId: String): String? = store.leaseState(runId)?.second
+
+    @Test
+    fun `a full record refuses the change that would record one more event`() = runBlocking {
+        val store = recordStore() as InMemoryExecutionStore
+        val v = store.saveRun("full", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        repeat(MAX_RUN_EVENTS.toInt() - 1) { store.appendRunEvent("full", UUID.randomUUID().toString(), started()) }
+        assertFailsWith<IllegalStateException> { store.startStep("full", StepKey("charge", 1), state, v) }
+        assertFailsWith<IllegalStateException> { store.saveRun("full", RunStatus.Finished, state, v) }
+        assertFailsWith<IllegalStateException> { store.appendRunEvent("full", UUID.randomUUID().toString(), started()) }
+        assertEquals(v, store.loadRun("full")!!.run.version)
+        assertEquals(emptyList(), store.loadRun("full")!!.steps)
+        assertEquals(JsonPrimitive(MAX_RUN_EVENTS - 1), store.runRecord("full")["through"])
+    }
+
+    @Test
+    fun `an evicted run takes its record along`() = runBlocking {
+        val store = recordStore() as InMemoryExecutionStore
+        val v = store.saveRun("gone", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.saveRun("gone", RunStatus.Finished, state, v)
+        repeat(3) { store.saveRun("other-$it", RunStatus.Running, state, RunSnapshot.NO_VERSION) }
+        assertEquals(ExecutionConflictReason.RunNotFound, assertFailsWith<ExecutionConflictException> { store.runRecord("gone") }.reason)
+    }
+
+    private val state = JsonObject(emptyMap())
+
+    private fun started() = runEvent("model.started", buildJsonObject { put("call", UUID.randomUUID().toString()); put("step", 0) })
+}

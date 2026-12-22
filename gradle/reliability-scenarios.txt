@@ -225,3 +225,4 @@ class dev.ryvn.kait.DurableStepSettlementTest = matched only
 class dev.ryvn.kait.ktor.FailurePolicyParityTest = provider failure
 class dev.ryvn.kait.core.RunRecordFormatTest = matched only
 class dev.ryvn.kait.store.jdbc.RunRecordFormatCopyTest = matched only
+class dev.ryvn.kait.core.InMemoryRunRecordsTest = matched only

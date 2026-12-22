@@ -8,6 +8,7 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -17,6 +18,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -31,6 +33,9 @@ import java.util.UUID
  *
  * Its run leases ([RunLeases]) hold within this store object, so within one process; they read the store's clock. A
  * leased run that is finished and evicted keeps its id, so that id is never leased or created again.
+ *
+ * It keeps each run's record ([RunRecords]) with the run, under the same lock, and drops it when the run is evicted. A
+ * record holds at most 100,000 events; a change that would record one more is refused with [IllegalStateException].
  */
 @ExperimentalKaitApi
 public class InMemoryExecutionStore(
@@ -42,7 +47,7 @@ public class InMemoryExecutionStore(
     public val maxApprovalsPerRun: Int = 100,
     /** Clock that approval expiry, decision times and [StepRecord.Started.startedAt] are read from; default the system UTC clock. Private, unlike the bounds: it is a test seam, not configuration to read back. */
     private val clock: Clock = Clock.systemUTC(),
-) : RunLeases {
+) : RunLeases, RunRecords {
     private class StoredApproval(
         val approvalId: String,
         val binding: ApprovalBinding,
@@ -61,6 +66,8 @@ public class InMemoryExecutionStore(
 
         /** The lease each step was started under, for a leased run. */
         val startEpochs = HashMap<StepKey, Long>()
+
+        val record = MemoryRunRecord()
     }
 
     /** The lease row of a leased run, or of an id reserved for one; a run without a row was created outside any lease. */
@@ -129,13 +136,18 @@ public class InMemoryExecutionStore(
                 }
                 makeRoom()
                 val next = ++lastVersion
-                runs[runId] = MemoryRun(RunSnapshot(runId, status, state, next))
+                val run = MemoryRun(RunSnapshot(runId, status, state, next))
+                runs[runId] = run
                 row?.created = true
+                run.record.add(saveFact(null, status, next, row?.let { checkNotNull(lease).grant.epoch }), clock.millis())
                 return next
             }
             val run = writable(runId, expectedVersion)
+            if (!run.record.hasRoom()) throw recordFull(runId)
+            val previous = run.snapshot.status
             val next = ++lastVersion
             run.snapshot = RunSnapshot(runId, status, state, next)
+            run.record.add(saveFact(previous, status, next, null), clock.millis())
             return next
         }
     }
@@ -174,11 +186,13 @@ public class InMemoryExecutionStore(
             check(run.approvals.size < maxApprovalsPerRun) {
                 "Run '$runId' already has maxApprovalsPerRun ($maxApprovalsPerRun) approvals. Raise maxApprovalsPerRun."
             }
+            if (!run.record.hasRoom()) throw recordFull(runId)
             val next = ++lastVersion
             val approval = StoredApproval(approvalId, binding, expiresAt, ApprovalState.Pending)
             run.approvals[approvalId] = approval
             references[approval.reference] = runId to approvalId
             run.snapshot = run.snapshot.withVersion(next)
+            run.record.add(approvalFact("approval.requested", binding.step, approvalId, next), clock.millis())
             return next
         }
     }
@@ -201,6 +215,7 @@ public class InMemoryExecutionStore(
             if (run.snapshot.status == RunStatus.Finished) {
                 throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, approvalId = approvalId)
             }
+            if (!run.record.hasRoom()) throw recordFull(runId)
             val now = clock.instant()
             when (approval.state) {
                 ApprovalState.Pending -> Unit
@@ -209,12 +224,15 @@ public class InMemoryExecutionStore(
             }
             if (!now.isBefore(approval.expiresAt)) {
                 approval.state = ApprovalState.Expired
+                run.record.add(approvalFact("approval.expired", approval.binding.step, approvalId, run.snapshot.version), now.toEpochMilli())
                 throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalExpired, approvalId = approvalId)
             }
             approval.state = if (approved) ApprovalState.Approved else ApprovalState.Denied
             approval.decidedBy = decidedBy
             approval.decidedAt = now
             approval.editedArguments = edited
+            val kind = if (approved) "approval.approved" else "approval.denied"
+            run.record.add(approvalFact(kind, approval.binding.step, approvalId, run.snapshot.version), now.toEpochMilli())
             return approval.toRecord(now)
         }
     }
@@ -282,6 +300,8 @@ public class InMemoryExecutionStore(
                 is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
                 is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
             }
+            val used = if (change == StepChange.Start) usedApproval(run, payload) else null
+            if (!run.record.hasRoom(if (used == null) 1 else 2)) throw recordFull(runId)
             val next = ++lastVersion
             run.steps.remove(step)
             if (row != null && change == StepChange.Start) run.startEpochs[step] = checkNotNull(lease).grant.epoch
@@ -291,6 +311,14 @@ public class InMemoryExecutionStore(
                 StepChange.Fail -> StepRecord.Failed(step, existing?.intent, payload, next)
             }
             run.snapshot = run.snapshot.withVersion(next)
+            val kind = when (change) {
+                StepChange.Start -> "step.started"
+                StepChange.Complete -> "step.completed"
+                StepChange.Fail -> "step.failed"
+            }
+            val at = clock.millis()
+            run.record.add(stepFact(kind, step, next), at)
+            used?.let { run.record.add(approvalFact("approval.used", step, it, next), at) }
             return next
         }
     }
@@ -322,9 +350,16 @@ public class InMemoryExecutionStore(
         if (run?.snapshot?.status == RunStatus.Finished) throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished)
         val now = observe(row)
         if (row.nonce != null && now < row.untilMs) throw leaseHeld(runId)
+        val lost = row.nonce != null
+        if (run != null && !run.record.hasRoom(if (lost) 2 else 1)) throw recordFull(runId)
+        val previous = row.epoch
         row.epoch = Math.addExact(row.epoch, 1L)
         row.nonce = UUID.randomUUID().toString()
         row.untilMs = Math.addExact(now, leaseTiming.ttlMillis)
+        if (run != null) {
+            if (lost) run.record.add(storeFact("lease.lost", "epoch" to previous), now)
+            run.record.add(storeFact("lease.acquired", "epoch" to row.epoch), now)
+        }
         LeaseGrant(runId, row.epoch, row.nonce!!)
     }
 
@@ -341,6 +376,50 @@ public class InMemoryExecutionStore(
         if (!row.holds(grant)) return
         row.nonce = null
         row.untilMs = observe(row)
+        val run = runs[grant.runId] ?: return
+        if (run.snapshot.status != RunStatus.Finished && run.record.hasRoom()) {
+            run.record.add(storeFact("lease.released", "epoch" to grant.epoch), row.untilMs)
+        }
+    }
+
+    override suspend fun runRecord(runId: String): JsonObject {
+        val (record, events, live) = synchronized(runs) {
+            val run = runs[runId] ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+            val now = clock.instant()
+            val row = leases[runId]
+            val live = RecordLiveness(
+                leaseLive = row?.nonce != null && maxOf(row.lastMs, now.toEpochMilli()) < row.untilMs,
+                stepLeaseLive = run.steps.values.any { it is StepRecord.Started && approvalLeaseLive(it) },
+                awaitingDecision = run.approvals.values.any { it.state == ApprovalState.Pending && now.isBefore(it.expiresAt) },
+            )
+            Triple(run.record, run.record.events.toList(), live)
+        }
+        return runRecordJson(runId, record.recordId, COVERAGE_FROM_CREATION, events, live)
+    }
+
+    override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+        val input = runEventInput(runId, eventId, event)
+        val lease = leaseOf(this, runId)
+        synchronized(runs) {
+            guard(runId, lease)
+            val run = runs[runId] ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+            when (run.record.repeats(eventId, input)) {
+                true -> return
+                false -> throw recordConflict(runId)
+                null -> Unit
+            }
+            if (run.snapshot.status == RunStatus.Finished) {
+                throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, run.snapshot.version, run.snapshot.version)
+            }
+            if (!run.record.hasRoom()) throw recordFull(runId)
+            run.record.add(input, clock.millis(), eventId)
+        }
+    }
+
+    /** The approval a step's [intent] names, when it is an approved approval of [run]: starting the step uses it. */
+    private fun usedApproval(run: MemoryRun, intent: JsonElement): String? {
+        val id = ((intent as? JsonObject)?.get("approvalId") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        return id.takeIf { run.approvals[it]?.state == ApprovalState.Approved }
     }
 
     /**
@@ -370,7 +449,7 @@ public class InMemoryExecutionStore(
 
     /** Whether the approval lease in a started step's intent has not ended, so its call may still run. */
     private fun approvalLeaseLive(step: StepRecord): Boolean {
-        val until = ((step.intent as? JsonObject)?.get("leaseUntil") as? kotlinx.serialization.json.JsonPrimitive)
+        val until = ((step.intent as? JsonObject)?.get("leaseUntil") as? JsonPrimitive)
             ?.takeIf { it.isString }?.content ?: return false
         return runCatching { clock.instant().isBefore(Instant.parse(until)) }.getOrDefault(true)
     }
