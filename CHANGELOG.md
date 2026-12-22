@@ -710,6 +710,11 @@ behaviour.
   rejected with KAIT-E214, and so is a `ToolRetryPolicy.Transient` whose
   `initialBackoff` is not positive and finite. Raise `maxBackoff`
   together with an `initialBackoff` over 5 seconds.
+- A failed durable step (experimental) records the type of its
+  exception, and the code and message only of a Kait exception; the
+  message of any other exception, which may quote a parameter or a
+  response body, no longer enters the store. A record written before
+  keeps its message.
 - `modelCallLimitMiddleware` and `toolCallLimitMiddleware`, stable API
   behaviour: a hook called outside a run throws KAIT-E125; it counted in
   a number shared by every such call that never went back to 0.

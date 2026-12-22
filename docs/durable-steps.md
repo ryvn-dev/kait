@@ -484,10 +484,13 @@ explicitly. `durableStep` records:
 |---|---|
 | intent (`startStep`) | `{"step":<id>,"version":<version>,"boundTo":"sha256:<hex>"}` |
 | result (`completeStep`) | `{"v":1,"result":<the result as the step's serializer encodes it>}` |
-| failure (`failStep`) | `{"v":1,"type":<exception class>,"message":<exception message>}` |
+| failure (`failStep`) | `{"v":1,"type":<exception class>}`, and for a Kait exception its `code` and `message` |
 
-A recorded failure is read leniently: its `message` field, or the
-whole payload when it has none. A recorded result is read strictly:
+The message of any other exception is not recorded: a driver or a
+client library may quote a parameter or a response body in it. The
+caller still gets the exception itself; to have a message in the record,
+throw a `ToolException` with text you wrote. A recorded failure is read
+leniently: its `message` field, else its `type`, else the whole payload. A recorded result is read strictly:
 a payload in another shape, or a result the serializer cannot
 decode, throws KAIT-E132 instead of running the block again, because
 a completed record is final. The result type must round-trip

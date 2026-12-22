@@ -86,8 +86,31 @@ class DurableStepTest {
         assertEquals("KAIT-E127", failure.code)
         assertEquals("run-3", failure.runId)
         assertEquals(StepKey("pay", 1), failure.step)
-        assertEquals("declined", failure.recordedMessage)
+        assertEquals("java.lang.IllegalStateException (its message is not recorded).", failure.recordedMessage)
         assertEquals(1, runs)
+    }
+
+    @Test fun `only a Kait exception has its message recorded, with its code`() = runTest {
+        val store = InMemoryExecutionStore()
+        val failures = listOf(
+            "private" to IllegalArgumentException("no such guest: Ada Lovelace"),
+            "authored" to ToolException("pay", "The card was declined."),
+        )
+        for ((step, thrown) in failures) {
+            assertFailsWith<Exception> {
+                agent().runScope(store, "run-text") { durableStep<StepResult>(step, 1, boundTo = step) { throw thrown } }
+            }
+        }
+        val recorded = store.loadRun("run-text")!!.steps.associate { it.step.id to (it as StepRecord.Failed).error.toString() }
+        assertEquals("""{"v":1,"type":"java.lang.IllegalArgumentException"}""", recorded["private"])
+        assertEquals(
+            """{"v":1,"type":"dev.ryvn.kait.ToolException","code":"KAIT-E104","message":"KAIT-E104: The card was declined."}""",
+            recorded["authored"],
+        )
+        val replayed = assertFailsWith<DurableStepFailedException> {
+            agent().runScope(store, "run-text") { durableStep<StepResult>("authored", 1, boundTo = "authored") { StepResult("paid") } }
+        }
+        assertEquals("KAIT-E104: The card was declined.", replayed.recordedMessage)
     }
 
     @Test fun `stale version gives E126`() = runTest {

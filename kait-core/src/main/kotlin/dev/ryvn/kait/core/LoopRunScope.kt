@@ -176,11 +176,7 @@ internal class LoopRunScope<C>(
                 state.mutex.withLock {
                     state.version = state.store.failStep(
                         state.runId, key,
-                        buildJsonObject {
-                            put("v", 1)
-                            put("type", e::class.qualifiedName ?: "Throwable")
-                            put("message", e.message ?: e.toString())
-                        },
+                        failurePayload(e),
                         state.version,
                     )
                 }
@@ -316,10 +312,28 @@ private fun unencodableResult(
     cause,
 )
 
-private fun recordedMessage(error: JsonElement): String =
-    ((error as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull
+/**
+ * What a durable step records of its block's failure [e]: its type, and for a [KaitException] its code and message. The
+ * message of any other failure may quote what the block worked on, so it stays with the exception the caller gets.
+ */
+private fun failurePayload(e: Throwable): JsonObject = buildJsonObject {
+    put("v", 1)
+    put("type", e::class.qualifiedName ?: "Throwable")
+    if (e is KaitException) {
+        put("code", e.code)
+        put("message", e.message)
+    }
+}
+
+/** The recorded message, or for a failure recorded without one its type, or else the whole record. */
+private fun recordedMessage(error: JsonElement): String {
+    val fields = error as? JsonObject
+    val type = (fields?.get("type") as? JsonPrimitive)?.contentOrNull
+    return (fields?.get("message") as? JsonPrimitive)?.contentOrNull
+        ?: type?.let { "$it (its message is not recorded)." }
         ?: (error as? JsonPrimitive)?.contentOrNull
         ?: error.toString()
+}
 
 /**
  * Marks the coroutines of durable step [stepKey] of the run scope that holds [state], inside the durable step

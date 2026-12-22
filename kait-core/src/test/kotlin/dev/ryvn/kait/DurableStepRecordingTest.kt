@@ -213,7 +213,8 @@ class DurableStepRecordingTest {
         }
         assertEquals(1, runs)
         val message = failure.message!!
-        assertTrue("read timed out after the charge was sent" in message, message)
+        assertTrue("java.io.IOException" in message, message)
+        assertFalse("read timed out after the charge was sent" in message, message)
         assertTrue("does not know whether its effect happened" in message, message)
         assertTrue("check the other system" in message, message)
         assertFalse("new step id" in message, message)
