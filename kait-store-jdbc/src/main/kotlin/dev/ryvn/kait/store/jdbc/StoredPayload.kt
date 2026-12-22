@@ -12,9 +12,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 internal const val PAYLOAD_FORMAT: Int = 1
 
@@ -65,14 +62,15 @@ private data class StoredToolCall(
 internal fun encodePayload(messages: List<Message>): String =
     payloadJson.encodeToString(StoredPayload.serializer(), StoredPayload(PAYLOAD_FORMAT, messages.map { it.toStored() }))
 
-internal fun decodePayload(conversationId: String, payload: String): List<Message> {
-    val root = payloadJson.parseToJsonElement(payload).jsonObject
-    val format = root["format"]?.jsonPrimitive?.intOrNull
-    check(format == PAYLOAD_FORMAT) {
-        "Stored conversation '$conversationId' has payload format $format, but this kait-store-jdbc reads only " +
-            "format $PAYLOAD_FORMAT. Use the kait-store-jdbc version that wrote it, or convert the row."
+internal fun decodePayload(conversationId: String, payload: String, table: String = "kait_conversations"): List<Message> {
+    val row = StoredRow(table, "conversation '$conversationId'")
+    val root = row.open(payload, PAYLOAD_FORMAT)
+    return try {
+        payloadJson.decodeFromJsonElement(StoredPayload.serializer(), root).messages.map { it.toMessage() }
+    } catch (malformed: IllegalArgumentException) {
+        // The decoder's message can quote the conversation, so only its type is kept.
+        row.unreadable("has messages that format $PAYLOAD_FORMAT does not allow (${malformed::class.simpleName})")
     }
-    return payloadJson.decodeFromJsonElement(StoredPayload.serializer(), root).messages.map { it.toMessage() }
 }
 
 private fun Message.toStored(): StoredMessage = when (this) {

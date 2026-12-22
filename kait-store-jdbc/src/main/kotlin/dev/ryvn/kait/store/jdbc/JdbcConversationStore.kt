@@ -29,7 +29,7 @@ public enum class JdbcDialect {
  * compares the stored version with the expected one and writes the high-water version plus one to both tables, so a
  * conversation deleted with SQL and saved again continues from its last version and an earlier version never matches.
  * A save the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is run again, store
- * SQL only, at most three times in all, and then throws KAIT-E124. Blocking calls run on [dispatcher] (default
+ * SQL only, after a short, growing, jittered wait, at most five times in all, and then throws KAIT-E124. Blocking calls run on [dispatcher] (default
  * [Dispatchers.IO]); call [createSchema] at start-up; an invalid [tableName] throws [IllegalArgumentException].
  */
 @ExperimentalKaitApi
@@ -221,7 +221,7 @@ public class JdbcConversationStore(
                     if (!row.next()) {
                         VersionedConversation(emptyList(), VersionedConversation.NO_VERSION)
                     } else {
-                        VersionedConversation(decodePayload(conversationId, row.getString(2)), row.getLong(1))
+                        VersionedConversation(decodePayload(conversationId, row.getString(2), tableName), row.getLong(1))
                     }
                 }
             }

@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.UnknownContentPart
 import kotlinx.serialization.json.buildJsonObject
@@ -93,7 +94,7 @@ class JdbcStoreFormatAndSchemaTest {
             }
         }
 
-        val failure = assertFailsWith<IllegalStateException> { store.load("future") }
+        val failure = assertFailsWith<KaitConfigurationException> { store.load("future") }
 
         assertTrue(failure.message!!.contains("payload format 2"), failure.message)
     }

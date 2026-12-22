@@ -161,10 +161,10 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
                 "VALUES ('r1', 'ap-9', 'pending', $version, '{\"state\":\"pending\"}')",
         )
 
-        val run = assertFailsWith<IllegalStateException> { jdbcStore.loadRun("future") }
-        val listing = assertFailsWith<IllegalStateException> { jdbcStore.listResumableRuns(10) }
-        val step = assertFailsWith<IllegalStateException> { jdbcStore.loadRun("r1") }
-        val approval = assertFailsWith<IllegalStateException> { jdbcStore.loadApproval("r1", "ap-9") }
+        val run = assertFailsWith<KaitConfigurationException> { jdbcStore.loadRun("future") }
+        val listing = assertFailsWith<KaitConfigurationException> { jdbcStore.listResumableRuns(10) }
+        val step = assertFailsWith<KaitConfigurationException> { jdbcStore.loadRun("r1") }
+        val approval = assertFailsWith<KaitConfigurationException> { jdbcStore.loadApproval("r1", "ap-9") }
 
         listOf(run, listing, step).forEach { assertTrue(it.message!!.contains("payload format 2"), it.message) }
         assertTrue(approval.message!!.contains("payload format null"), approval.message)
@@ -182,8 +182,8 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
                 "VALUES ('r1', 'book', 1, 'maybe', $version, '{\"format\":1,\"intent\":{}}')",
         )
 
-        val status = assertFailsWith<IllegalStateException> { jdbcStore.loadRun("paused") }
-        val state = assertFailsWith<IllegalStateException> { jdbcStore.loadRun("r1") }
+        val status = assertFailsWith<KaitConfigurationException> { jdbcStore.loadRun("paused") }
+        val state = assertFailsWith<KaitConfigurationException> { jdbcStore.loadRun("r1") }
 
         assertTrue(status.message!!.contains("status 'paused'"), status.message)
         assertTrue(state.message!!.contains("state 'maybe'"), state.message)

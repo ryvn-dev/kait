@@ -671,6 +671,13 @@ behaviour.
   all, where three tries ran back to back. The connection is given back
   before each wait, a cancellation ends it, and the WARN line names the
   wait as `delayMillis`.
+- A stored conversation, run, step or approval row that
+  `JdbcConversationStore` or `JdbcExecutionStore` cannot read (another
+  payload format, broken JSON, an unknown state or time) throws
+  `KaitConfigurationException` `KAIT-E217` naming the table, the row and
+  the field, never the stored text; before, it was a plain
+  `IllegalStateException` or a parser exception, some of which quoted
+  the payload.
 
 ### Fixed
 
