@@ -252,16 +252,22 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   key from the business intent. See docs/production.md, "When a write
   can run twice".
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
-  `readTool`/`writeTool` retries a failed call with the same key and a
-  linear backoff (`initialBackoff * n`, no jitter); a write tool with
+  `readTool`/`writeTool` retries a failed call with the same key, waiting
+  a jittered time from the upper half of a window that starts at
+  `initialBackoff` and doubles, at most 5 s; a write tool with
   retry under `WriteRepeat.NewWrite` fails registration
   (KAIT-E209). A keyed write is retried on any non-fatal failure; when
   its last attempt failed with anything but `ToolException`, or any
   attempt before it did, it ends Unknown (KAIT-E123): a
   `ToolException` speaks only for its own attempt. A `WriteRepeat.NewWrite` write runs once, and a
   failure other than `ToolException` is Unknown. Denials,
-  configuration errors, argument decode errors, cancellation and fatal
-  JVM errors are never retried.
+  configuration errors, argument decode errors, cancellation, JVM
+  errors, Kait failures of the run itself and protocol, certificate or
+  interrupted-I/O failures are never retried. The experimental
+  `toolCallTimeout` bounds each run of a handler: one that runs over
+  fails with KAIT-E113 and its late answer is dropped; a read retries
+  under `Transient`, a write only under `Transient` with its key,
+  otherwise it is Unknown (KAIT-E123).
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
   never saved to history, and a blank result adds nothing.
@@ -273,9 +279,11 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   `modelCallTimeout` to bound each provider request (on a stream, the
   wait for each next chunk, not collector time; retried like a
   network failure, then `KaitTimeoutException` with `perModelCall`).
-- Retries: `RateLimitException` (429, honours Retry-After up to 60 s;
-  `retryAfter` is null without one, then the normal backoff applies)
-  and `ProviderException` with 5xx or no status; up to `maxRetries + 1`
+- Retries: `RateLimitException` (429) and `ProviderException` with 5xx
+  or no status, never one caused by a protocol, certificate or
+  interrupted-I/O failure; each waits the provider's Retry-After up to
+  60 s, 0 included, or else jittered backoff doubling from 200 ms to
+  5 s; up to `maxRetries + 1`
   provider requests per model call. The built-in retry is the
   innermost `wrapModelCall`, so hooks and listeners see one model
   call. Set `maxRetries = 0` when you own the retry loop.

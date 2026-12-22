@@ -208,16 +208,22 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   key from the business intent. See docs/production.md, "When a write
   can run twice".
 - Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
-  `readTool`/`writeTool` retries a failed call with the same key and a
-  linear backoff (`initialBackoff * n`, no jitter); a write tool with
+  `readTool`/`writeTool` retries a failed call with the same key, waiting
+  a jittered time from the upper half of a window that starts at
+  `initialBackoff` and doubles, at most 5 s; a write tool with
   retry under `WriteRepeat.NewWrite` fails registration
   (KAIT-E209). A keyed write is retried on any non-fatal failure; when
   its last attempt failed with anything but `ToolException`, or any
   attempt before it did, it ends Unknown (KAIT-E123): a
   `ToolException` speaks only for its own attempt. A `WriteRepeat.NewWrite` write runs once, and a
   failure other than `ToolException` is Unknown. Denials,
-  configuration errors, argument decode errors, cancellation and fatal
-  JVM errors are never retried.
+  configuration errors, argument decode errors, cancellation, JVM
+  errors, Kait failures of the run itself and protocol, certificate or
+  interrupted-I/O failures are never retried. The experimental
+  `toolCallTimeout` bounds each run of a handler: one that runs over
+  fails with KAIT-E113 and its late answer is dropped; a read retries
+  under `Transient`, a write only under `Transient` with its key,
+  otherwise it is Unknown (KAIT-E123).
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
   never saved to history, and a blank result adds nothing.
@@ -780,14 +786,17 @@ withTimeout inside wrapModelCall or a ChatModel implementation:
 TimeoutCancellationException is a CancellationException, is not
 retried, and leaves invoke as a cancellation.
 
-Retries (maxRetries = 3): RateLimitException (429, waits Retry-After up
-to 60 s; retryAfter is null without one, then the normal backoff
-applies) and ProviderException with a 5xx status or no status
-(network failure, unreadable response); never other 4xx, an OpenAI
-429 for an exhausted quota (insufficient_quota, a ProviderException
-with status 429), cancellation, or a stream after its first chunk. Up to maxRetries + 1
-provider requests per model call, backoff from 200 ms doubling to at
-most 5 s, jittered; maxProviderAttempts caps requests per run
+Retries (maxRetries = 3): RateLimitException (429) and
+ProviderException with a 5xx status or no status (network failure,
+unreadable response); never other 4xx, an OpenAI 429 for an exhausted
+quota (insufficient_quota, a ProviderException with status 429),
+cancellation, a stream after its first chunk, or a failure caused by
+a protocol, certificate or interrupted-I/O failure. Up to maxRetries + 1
+provider requests per model call; each retry waits the provider's
+Retry-After (RateLimitException.retryAfter, or the experimental
+ProviderException.retryAfter) up to 60 s, 0 included, or else a
+jittered time from the upper half of a window doubling from 200 ms to
+at most 5 s; maxProviderAttempts caps requests per run
 (including experimental KaitRun.callModel requests such as the summary call). The
 built-in retry is the innermost wrapModelCall, so user hooks,
 modelCallLimitMiddleware and listenerMiddleware see one call (one

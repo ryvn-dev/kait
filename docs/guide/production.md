@@ -13,7 +13,7 @@ one line in the builder:
 |---|---|---|
 | `maxSteps` (model-call rounds per run) | 8 | `maxSteps = 20` |
 | `timeout` (whole invoke, incl. structured repair) | 120 seconds | `timeout = 30.seconds`, or `null` to disable |
-| `maxRetries` (429 / 5xx / network, jittered backoff) | 3 | `maxRetries = 0` to disable |
+| `maxRetries` (429 / 5xx / network; jittered backoff doubling from 200 ms to 5 s, or the provider's `Retry-After` up to 60 s) | 3 | `maxRetries = 0` to disable |
 | `maxParallelTools` (concurrent reads / parallel writes per step, order preserved; writes serial by default) | 8 | `maxParallelTools = 1` for sequential reads; `parallel = true` on a write tool to overlap writes |
 | `structuredRepairAttempts` (in-loop JSON repair turns) | 1 | `structuredRepairAttempts = 0` to disable |
 | `maxReasks` (experimental; answers `afterModel` may reject per run) | 2 | `maxReasks = 0` to disable |
@@ -21,15 +21,23 @@ one line in the builder:
 | `cleanupTimeout` (total `afterAgent` cleanup bound) | 10 seconds | `cleanupTimeout = null` to disable |
 | `maxProviderAttempts` (provider requests per run, retries included) | 64 | `maxProviderAttempts = 16` |
 | `modelCallTimeout` (each provider request, retries included) | none | `modelCallTimeout = 20.seconds` |
+| `toolCallTimeout` (experimental; each run of a tool's handler, each retry with its own bound) | none | `toolCallTimeout = 10.seconds` |
+| `ToolRetryPolicy.Transient` waits (per tool, between attempts) | 100 to 200 ms, doubling, at most 5 s | `initialBackoff = 500.milliseconds` |
 
 ## Time limits and retries
 
 `timeout` bounds the whole run (model calls, retries, tools, structured
 repair) and throws `KaitTimeoutException` on expiry; `modelCallTimeout`
 bounds each provider request, and one that runs over is retried;
-`maxRetries` retries 429, 5xx, and network failures with jittered backoff;
+`maxRetries` retries 429, 5xx, and network failures with jittered backoff,
+or after the wait the provider named in `Retry-After`;
 an OpenAI 429 for an exhausted quota (`insufficient_quota`) is a
-`ProviderException` and is not retried.
+`ProviderException` and is not retried, and neither is a protocol,
+certificate or interrupted-I/O failure. `toolCallTimeout`
+(experimental) bounds each run of a tool's handler: a read that runs
+over retries under its tool's `ToolRetryPolicy.Transient`, a write
+retries with the same idempotency key only under `Transient`, and any
+other write that runs over ends as an unknown outcome (KAIT-E123).
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/timelimits/TimeLimits.kt#time-limits -->
 ```kotlin

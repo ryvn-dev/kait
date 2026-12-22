@@ -15,6 +15,24 @@ behaviour.
 
 ### Added
 
+- `toolCallTimeout` in `createAgent { }`: a bound on each run of a
+  tool's handler, each retry with its own; the policy gate, approval,
+  the wait for a slot and the waits between retries do not count.
+  Default null, so only the run timeout applies; from 1 millisecond to
+  24 hours (KAIT-E216). A run that goes over fails with
+  `ToolTimeoutException` (KAIT-E113) and whatever it returns or throws
+  later is dropped. A read retries it under
+  `ToolRetryPolicy.Transient`; a write retries with the same key only
+  under `Transient`, and otherwise ends as
+  `UnknownToolOutcomeException` (KAIT-E123) with the timeout as its
+  cause and is never run again. The run timeout, cancellation and a
+  lost lease still end the call as before. `AgentSpec.toolCallTimeout`
+  carries it to a runtime.
+- `ProviderException.retryAfter` and `providerFailure(statusCode,
+  message, retryAfter, cause)`: a provider failure can carry the wait
+  the provider asked for. `openAi(...)` sets it on a 5xx with a
+  `Retry-After` header, and the built-in retry waits it, at most
+  `maxRetryAfter`, like a 429's.
 - Run records. `RunRecords`, an execution store that keeps a record of
   each run: `println(store.runRecord(runId))` prints one JSON object
   whose summary comes first, the status, the last failure's code, the
@@ -298,6 +316,27 @@ behaviour.
   properties.
 
 ### Changed
+- Tool retries back off exponentially (stable API behaviour): before
+  retry n, `ToolRetryPolicy.Transient` waits a time drawn evenly from
+  the upper half of a window that starts at `initialBackoff` and
+  doubles, at most 5 s or `initialBackoff` when that is longer,
+  instead of exactly `initialBackoff * n`. With the default 200 ms the
+  waits are 100 to 200 ms, 200 to 400 ms, and so on up to 2.5 to 5 s.
+  The model retry now draws its waits through the same code; with the
+  default `retryMiddleware` settings its windows are unchanged.
+- Fewer failures are retried (stable API behaviour). Neither the model
+  retry nor a tool's `Transient` policy repeats a failure caused,
+  anywhere in its cause chain, by an HTTP protocol error, a refused
+  certificate, an interrupted read or write other than a socket
+  timeout, or a thread interruption. A tool's `Transient` policy no
+  longer retries a JVM `Error` such as `NotImplementedError`, or a
+  Kait failure of the run itself (a limit, a budget, the run timeout,
+  a conflict, a guardrail, a refusal, a provider failure other than a
+  429 or 5xx); a passing provider failure and a model call over its
+  `modelCallTimeout` are still retried. `openAi(...)` keeps the type of
+  such a cause when it redacts its message.
+- A `Retry-After` of 0 makes the model retry go again at once (stable
+  API behaviour); before, a zero wait fell back to the backoff.
 - The experimental `createAgent(runtime) { }` is now an extension,
   `runtime.createAgent { }`, so `createAgent { }` names one function
   per receiver; the JVM signatures are unchanged.
@@ -565,6 +604,12 @@ behaviour.
 
 ### Fixed
 
+- `openAi(...)` reads `Retry-After` strictly and to the millisecond
+  (stable API): whole seconds in ASCII digits, or an HTTP date in any
+  of its three forms on a real calendar day in GMT, rounded up to the
+  millisecond, where it used to drop the fraction of a second of a
+  date and accept a signed number. A date already past is 0, two
+  `Retry-After` headers or a malformed value give none.
 - A rejected answer and its `reask` feedback no longer move after
   newer tool evidence in what the model is sent (stable API). When a
   `beforeModel` hook returned copies of the messages instead of the

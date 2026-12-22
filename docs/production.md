@@ -13,8 +13,9 @@ The [production guide](guide/production.md#time-limits-and-retries) shows how to
 | | Behaviour |
 |---|---|
 | `timeout` | One deadline for the whole run, from waiting for a busy `conversationId` to saving history: every model call, retry, tool, and structured repair. On expiry the run throws `KaitTimeoutException`; `afterAgent` cleanup still runs first, so the call can return up to `cleanupTimeout` later. |
-| Retried errors | `RateLimitException` (429; waits `Retry-After` when the provider sent a readable one, at most 60 s, otherwise the normal backoff) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, an OpenAI 429 for an exhausted quota (`insufficient_quota`, a `ProviderException` with status 429), cancellation, or a stream after its first `Token` (held text under the experimental `streamOnlyAcceptedText` can still retry). |
-| Count | `maxRetries = 3` means up to 4 provider requests per model call, backoff from 200 ms doubling to at most 5 s, jittered. `maxProviderAttempts` caps requests per run, including requests made through the experimental `KaitRun.callModel` such as the summary call. |
+| Retried errors | `RateLimitException` (429) and `ProviderException` with a 5xx status or none (network failure, unreadable response). Never other 4xx, an OpenAI 429 for an exhausted quota (`insufficient_quota`, a `ProviderException` with status 429), cancellation, a stream after its first `Token` (held text under the experimental `streamOnlyAcceptedText` can still retry), or a failure caused, anywhere in its cause chain, by an HTTP protocol error (`ProtocolException`), a refused certificate (`CertificateException`, `SSLPeerUnverifiedException`), an interrupted read or write other than a socket timeout (`InterruptedIOException`), or a thread interruption: sending the same request again fails the same way. |
+| Waits | Before retry n (from 1) the wait is drawn evenly from the upper half of a window that starts at 200 ms and doubles, at most 5 s: 100 to 200 ms, then 200 to 400 ms, up to 2.5 to 5 s. When the provider sent a readable `Retry-After` on a failure that is retried anyway, the retry waits exactly that long instead, at most 60 s (`maxRetryAfter`); `0` retries at once. The header never makes another failure retryable, and a wait that would end after the run's `timeout` starts no other request. |
+| Count | `maxRetries = 3` means up to 4 provider requests per model call. `maxProviderAttempts` caps requests per run, including requests made through the experimental `KaitRun.callModel` such as the summary call. |
 | Position | The built-in retry is the innermost `wrapModelCall`: your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces it, at the position you register it. Only a retry middleware registered directly replaces it: one wrapped inside your own middleware adds a second retry around the built-in one, so set `maxRetries = 0` then. |
 | Your own retry loop | Set `maxRetries = 0`, or each attempt of your loop makes up to `maxRetries + 1` provider requests. |
 
@@ -29,6 +30,25 @@ bound a call yourself, inside `wrapModelCall` or inside your own
 exception, not `withTimeout`: `TimeoutCancellationException` is a
 `CancellationException`, so it is not retried, `invoke` ends as a
 cancellation, and the Ktor routes skip their error mapping.
+
+`toolCallTimeout` (experimental, default none) bounds each run of a
+tool's handler, each retry with its own bound; the policy gate, a
+person's approval, the wait for a slot and the waits between retries do
+not count. A run that goes over is cancelled and fails with
+`ToolTimeoutException` (KAIT-E113), and whatever the handler returns or
+throws after that is dropped, even from a handler that blocked without
+suspending. A read retries it under its `ToolRetryPolicy.Transient` like
+any other failure, and otherwise ends with KAIT-E113. A write retries
+with the same idempotency key, arguments and operation only under
+`Transient`; any other write that runs over ends as
+`UnknownToolOutcomeException` (KAIT-E123) with the timeout as its cause,
+is never run again, and in a durable turn leaves its step started,
+because it may have landed. The run's `timeout`, cancelling the caller
+and a lost lease end the call as they would without the bound, even
+when they come at the same instant, and a timeout the handler runs into
+itself stays the tool's own failure. It must be from 1 millisecond to
+24 hours (KAIT-E216). `toolTimeoutMiddleware` bounds the whole call,
+retries and waits included.
 
 A model call made by middleware or a tool during a run, such as a
 judge model asked by a guardrail, goes through
@@ -521,9 +541,12 @@ repeats whenever a run id is reused (see
 
 `retry = ToolRetryPolicy.Transient(maxAttempts, initialBackoff)` on
 `readTool` or `writeTool` retries a failed call within the same tool
-call: up to `maxAttempts` attempts including the first (default 3),
-waiting `initialBackoff * n` before retry n (default 200 ms, no
-jitter). Without it a tool runs once (`ToolRetryPolicy.Never`).
+call: up to `maxAttempts` attempts including the first (default 3).
+Before retry n (from 1) it waits a time drawn evenly from the upper
+half of a window that starts at `initialBackoff` (default 200 ms) and
+doubles, at most 5 s or `initialBackoff` when that is longer: by
+default 100 to 200 ms, then 200 to 400 ms, up to 2.5 to 5 s. Without
+it a tool runs once (`ToolRetryPolicy.Never`).
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolRetry.kt#tool-retry -->
 ```kotlin
@@ -556,10 +579,15 @@ val retryingAgent = createAgent {
   `KaitConfigurationException` KAIT-E209, because any attempt may have
   taken effect.
 - A handler exception is retried, including a `ToolException`, which
-  says the attempt had no effect. A denial, a configuration error,
+  says the attempt had no effect, and an attempt that ran past
+  `toolCallTimeout` (KAIT-E113). A denial, a configuration error,
   invalid arguments, an `UnknownToolOutcomeException` the handler
-  throws, cancellation (a timeout included) and fatal JVM errors are
-  never retried.
+  throws, cancellation (a timeout the handler ran into itself
+  included), a JVM `Error`, a Kait failure of the run itself (a limit,
+  a budget, the run timeout, a conflict, a guardrail, a provider
+  failure other than a 429 or 5xx) and a failure the provider retry
+  also never repeats (protocol, certificate, interrupted I/O other
+  than a socket timeout, thread interruption) are never retried.
 - When the last attempt of a write fails with anything but a
   `ToolException`, the call ends `Unknown` (KAIT-E123): reconcile by
   the key before trying again. So does a write whose last attempt
