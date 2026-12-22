@@ -98,7 +98,8 @@ public class RetryMiddleware<C>(
         throw lastError!!
     }
 
-    private fun isRetryable(e: Exception): Boolean = if (e is KaitTimeoutException) e.perModelCall else transientProvider(e)
+    private fun isRetryable(e: Exception): Boolean =
+        !retryVetoed(e) && if (e is KaitTimeoutException) e.perModelCall else transientProvider(e)
 
     private fun retryHint(e: Exception): Duration? = (e as? RateLimitException)?.retryAfter?.takeIf { it > Duration.ZERO }
 }

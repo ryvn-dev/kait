@@ -10,6 +10,13 @@ import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
 import dev.ryvn.kait.UnknownToolOutcomeException
 import kotlinx.coroutines.CancellationException
+import java.io.InterruptedIOException
+import java.net.ProtocolException
+import java.net.SocketTimeoutException
+import java.security.cert.CertificateException
+import java.util.Collections
+import java.util.IdentityHashMap
+import javax.net.ssl.SSLPeerUnverifiedException
 
 /** A provider failure that can pass: a rate limit, or a provider error with no status or one of 500 or more. */
 internal fun transientProvider(error: Throwable): Boolean =
@@ -25,6 +32,25 @@ internal fun transientProvider(error: Throwable): Boolean =
 internal fun keepsTurn(error: Throwable): Boolean =
     error is CancellationException || error is KaitTimeoutException || error is ExecutionConflictException ||
         error is UnknownToolOutcomeException || error is ConversationVersionConflictException || transientProvider(error)
+
+/**
+ * True when [error], or any cause of it, is a failure that sending the same request again does not fix: an HTTP
+ * protocol violation, a certificate the peer or this host refused, an interrupted read or write other than a socket
+ * timeout, or a thread interruption. Model and tool retries never repeat such a failure, whatever wraps it.
+ */
+internal fun retryVetoed(error: Throwable): Boolean {
+    val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+    var current: Throwable? = error
+    while (current != null && seen.add(current)) {
+        if (current is ProtocolException || current is SSLPeerUnverifiedException || current is CertificateException ||
+            current is InterruptedException || (current is InterruptedIOException && current !is SocketTimeoutException)
+        ) {
+            return true
+        }
+        current = current.cause
+    }
+    return false
+}
 
 /**
  * Errors the run must not turn into a tool result: the JVM is out of memory or broken, or a class failed to link.

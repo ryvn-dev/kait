@@ -5,11 +5,13 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolRetryPolicy
+import dev.ryvn.kait.ToolTimeoutException
 import dev.ryvn.kait.UnknownToolOutcomeException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -37,8 +39,9 @@ internal class ToolAttempts(val limit: Int) {
 /**
  * Runs [admitted], retrying under [ToolRetryPolicy.Transient] after a [toolRetryDelay]: from `initialBackoff`,
  * doubling, jittered and capped. Every attempt reuses the gate's idempotency key. A write retries only when its tool declares a
- * key; without one it runs once. Denials, configuration errors, argument errors, an [UnknownToolOutcomeException]
- * the handler throws itself, cancellation and fatal JVM errors are never retried. A write that ends in anything
+ * key; without one it runs once. Denials, configuration errors, an [UnknownToolOutcomeException] the handler throws
+ * itself, cancellation and fatal JVM errors end the call at once, and a failure [attemptRetryable] refuses is not
+ * retried. A write that ends in anything
  * other than a [ToolException] is [UnknownToolOutcomeException] (KAIT-E123): it started, so it may have taken
  * effect. An admission runs once, so each retry is admitted again by [readmit], the tool's allow check, and then
  * checked by [restrict], the agent's tool restrictions: a retry either denies is not run, and ends the call with
@@ -81,9 +84,9 @@ internal suspend fun executeWithRetry(
             ) {
                 throw e
             }
-            val argumentError = e is ToolException && e.cause is IllegalArgumentException
-            if (policy == null || argumentError || !attempts.remaining()) {
-                if (policy != null && !argumentError) {
+            val retryable = attemptRetryable(e)
+            if (policy == null || !retryable || !attempts.remaining()) {
+                if (policy != null && retryable) {
                     logToolRetriesExhausted(request.runId, request.name, e, attempt)
                     trace?.retryAbandoned(attempt, e)
                     exhausted()
@@ -132,6 +135,21 @@ internal suspend fun executeWithRetry(
             return returned
         }
     }
+}
+
+/**
+ * Whether a failed attempt may run again: a [ToolException] other than an argument error, a [ToolTimeoutException], a
+ * provider failure that can pass, a model call over its `modelCallTimeout`, or any other exception that is not a JVM
+ * [Error], not [retryVetoed] and not a Kait failure of the run itself, such as a limit, a budget, a run timeout, a
+ * conflict or a guardrail, which another attempt would meet again.
+ */
+internal fun attemptRetryable(error: Throwable): Boolean = when {
+    error is Error || retryVetoed(error) -> false
+    error is ToolException -> error.cause !is IllegalArgumentException
+    error is ToolTimeoutException -> true
+    error is KaitTimeoutException -> error.perModelCall
+    error is KaitException -> transientProvider(error)
+    else -> true
 }
 
 /**
