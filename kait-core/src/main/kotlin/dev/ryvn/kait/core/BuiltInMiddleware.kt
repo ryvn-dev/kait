@@ -145,6 +145,15 @@ public fun <C> toolCallLimitMiddleware(maxToolCalls: Int): AgentMiddleware<C> =
 /** Numbers every limit middleware instance, so each one keeps its own per-run counter. */
 private val limitInstances = AtomicLong()
 
+/** The current run's counter [name]; outside a run there is nothing to count in, and a shared count would never reset. */
+@OptIn(ExperimentalKaitApi::class)
+private suspend fun runCounter(name: String, middleware: String): AtomicInteger =
+    currentCoroutineContext()[KaitRun]?.counter(name) ?: throw KaitConfigurationException(
+        "KAIT-E125",
+        "$middleware was called outside a Kait run, so it has no run to count calls in and the call was not made. Pass it " +
+            "to an agent in createAgent { middleware { use(...) } }; do not call its hooks yourself.",
+    )
+
 /** Limits logical model calls per run; safe to share across runs. */
 public class ModelCallLimitMiddleware<C>(
     /** Most model calls allowed per run, the first included; must be positive. */
@@ -152,7 +161,6 @@ public class ModelCallLimitMiddleware<C>(
 ) : AgentMiddleware<C> {
     /** This instance's per-run counter; a paused turn keeps its count by the middleware's position instead. */
     internal val counterName = "kait.modelCallLimit#" + limitInstances.incrementAndGet()
-    private val unscopedCount = AtomicInteger(0)
 
     init {
         require(maxModelCalls > 0) { "maxModelCalls must be positive." }
@@ -163,10 +171,7 @@ public class ModelCallLimitMiddleware<C>(
         context: C,
         handler: suspend (ModelRequest) -> ModelResponse,
     ): ModelResponse {
-        val run = currentCoroutineContext()[KaitRun]
-        @OptIn(ExperimentalKaitApi::class)
-        val count = run?.counter(counterName) ?: unscopedCount
-        if (count.incrementAndGet() > maxModelCalls) {
+        if (runCounter(counterName, "modelCallLimitMiddleware").incrementAndGet() > maxModelCalls) {
             throw LimitExceededException(
                 "Model call limit of $maxModelCalls reached for this run. " +
                     "Raise modelCallLimitMiddleware(maxModelCalls) or simplify the task.",
@@ -183,7 +188,6 @@ public class ToolCallLimitMiddleware<C>(
 ) : AgentMiddleware<C> {
     /** This instance's per-run counter; a paused turn keeps its count by the middleware's position instead. */
     internal val counterName = "kait.toolCallLimit#" + limitInstances.incrementAndGet()
-    private val unscopedCount = AtomicInteger(0)
 
     init {
         require(maxToolCalls > 0) { "maxToolCalls must be positive." }
@@ -194,10 +198,7 @@ public class ToolCallLimitMiddleware<C>(
         context: C,
         handler: suspend (ToolCallRequest) -> ToolResult,
     ): ToolResult {
-        val run = currentCoroutineContext()[KaitRun]
-        @OptIn(ExperimentalKaitApi::class)
-        val count = run?.counter(counterName) ?: unscopedCount
-        if (count.incrementAndGet() > maxToolCalls) {
+        if (runCounter(counterName, "toolCallLimitMiddleware").incrementAndGet() > maxToolCalls) {
             throw LimitExceededException(
                 "Tool call limit of $maxToolCalls reached for this run. " +
                     "Raise toolCallLimitMiddleware(maxToolCalls) or simplify the task.",

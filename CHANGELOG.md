@@ -710,6 +710,9 @@ behaviour.
   rejected with KAIT-E214, and so is a `ToolRetryPolicy.Transient` whose
   `initialBackoff` is not positive and finite. Raise `maxBackoff`
   together with an `initialBackoff` over 5 seconds.
+- `modelCallLimitMiddleware` and `toolCallLimitMiddleware`, stable API
+  behaviour: a hook called outside a run throws KAIT-E125; it counted in
+  a number shared by every such call that never went back to 0.
 
 ### Fixed
 
