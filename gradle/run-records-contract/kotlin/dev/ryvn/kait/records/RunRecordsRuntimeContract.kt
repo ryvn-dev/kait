@@ -626,7 +626,23 @@ abstract class RunRecordsRuntimeContract {
         assertEquals(0, bookings.get())
     }
 
-    /** What a call of the plain write in a run scope does once its handler was reached: ends as [end] says. */
+    /** An agent whose one write, declared without an approval, ends as [end] says once its handler was reached. */
+    private fun bookingAgent(store: RunRecords, model: ChatModel, end: () -> String): Agent<Unit> = createAgent<Unit> {
+        this.model = model
+        executionStore = store
+        tools {
+            writeTool<RecordedBooking>(
+                "book_hotel", "Books the hotel.",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { asked, _ -> "book-key:${asked.hotel}" },
+            ) { _, _, _ ->
+                bookings.incrementAndGet()
+                end()
+            }
+        }
+    }
+
+    /** Calls the write of [bookingAgent] in run scope [runId], in durable step [inStep] when there is one. */
     private suspend fun bookIn(
         store: RunRecords,
         runId: String,
@@ -634,20 +650,7 @@ abstract class RunRecordsRuntimeContract {
         inStep: StepKey? = null,
         end: () -> String = { "booked $hotel" },
     ): Result<ToolCallOutcome> = runCatching {
-        val booking = createAgent<Unit> {
-            model = FakeModel.ofSteps()
-            executionStore = store
-            tools {
-                writeTool<RecordedBooking>(
-                    "book_hotel", "Books the hotel.",
-                    allow = { _, _ -> ToolDecision.Allow },
-                    idempotencyKey = { asked, _ -> "book-key:${asked.hotel}" },
-                ) { _, _, _ ->
-                    bookings.incrementAndGet()
-                    end()
-                }
-            }
-        }
+        val booking = bookingAgent(store, FakeModel.ofSteps(), end)
         val call = ToolCall("c1", "book_hotel", buildJsonObject { put("hotel", hotel) })
         booking.runScope(store, runId, Unit) {
             durableStep<String>("plan", 1, boundTo = "plan") { "plan" }
@@ -719,6 +722,46 @@ abstract class RunRecordsRuntimeContract {
                 assertEquals(if (alsoOutside) 1 else 0, uncertain(record), runId)
                 assertEquals(alsoOutside, next(record) == "reconcile", runId)
             }
+        }
+    }
+
+    @Test
+    fun `an answered turn with an unsettled write stays listed and uncertain, and ends once that write is reconciled`() = runBlocking {
+        val store = runtimeStore()
+        val settling: Map<String, suspend (StepKey) -> Unit> = mapOf(
+            "completed" to { step -> store.reconcileCompleted("completed", step, "booked Grand") },
+            "failed" to { step -> store.reconcileFailed("failed", step, "the hotel has no such booking") },
+        )
+        for ((runId, reconcile) in settling) {
+            bookings.set(0)
+            val booking = bookingAgent(store, FakeModel.ofSteps(book(), FakeStep.reply("Booked."), FakeStep.reply("Settled."))) {
+                throw IOException("reset")
+            }
+
+            val stopped = runCatching { booking.start("Book", Unit, runId, owner = owner) }.exceptionOrNull()
+
+            assertEquals(ExecutionConflictReason.StepOutcomeUnknown, (stopped as? ExecutionConflictException)?.reason, "$stopped")
+            assertEquals(listOf(runId), store.listResumableRuns(10).map { it.runId })
+            val open = store.runRecord(runId)
+            // The lease of the write's step outlasts its call, so the record says wait before it says reconcile.
+            assertEquals(1 to "wait", uncertain(open) to next(open))
+            val step = store.loadRun(runId)!!.outcomeUnknown.single().step
+            assertEquals(
+                ExecutionConflictReason.StepOutcomeUnknown,
+                (runCatching { store.finishRun(runId) }.exceptionOrNull() as? ExecutionConflictException)?.reason,
+            )
+
+            reconcile(step)
+
+            val settled = store.runRecord(runId)
+            assertEquals(0 to "resume", uncertain(settled) to next(settled), runId)
+            val turn = booking.resume(runId, Unit, owner)
+            assertEquals("Settled.", (turn as Turn.Completed).result.text)
+            assertEquals(1, bookings.get())
+            val done = store.runRecord(runId)
+            assertEquals(0 to "done", uncertain(done) to next(done), runId)
+            assertEquals("finished", text(summary(done), "status"))
+            assertEquals(emptyList<String>(), store.listResumableRuns(10).map { it.runId })
         }
     }
 }

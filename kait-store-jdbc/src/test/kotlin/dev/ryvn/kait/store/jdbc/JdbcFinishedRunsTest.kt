@@ -3,14 +3,25 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.finishRun
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.start
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -19,15 +30,20 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.sql.SQLException
 import java.time.Instant
 import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+
+@Serializable
+private data class PaidOrder(val order: String)
 
 /** What deleteFinishedRuns removes, what it leaves, and in which order and portions it goes. */
 abstract class JdbcFinishedRunsTest {
@@ -121,6 +137,48 @@ abstract class JdbcFinishedRunsTest {
         assertEquals(runTables().associateWith { 0 }, rows("finished"))
         assertEquals(unfinished, listOf("running", "waiting").map(::rows))
         assertEquals(0, store().deleteFinishedRuns(Instant.MAX, 10))
+    }
+
+    @Test
+    fun `a turn with an unsettled write is never deleted, and goes like any other once it was reconciled and ended`(): Unit = runBlocking {
+        val store = store()
+        val paying = createAgent<Unit> {
+            model = FakeModel.ofSteps(
+                FakeStep.toolCall("pay", JsonObject(mapOf("order" to JsonPrimitive("order-7")))), FakeStep.reply("Paid."), FakeStep.reply("Settled."),
+            )
+            executionStore = store
+            tools {
+                writeTool<PaidOrder>(
+                    "pay", "Pays an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { paid, _ -> "pay:${paid.order}" },
+                ) { _, _, _ -> throw IOException("reset") }
+            }
+        }
+        assertFailsWith<ExecutionConflictException> { paying.start("Pay", Unit, "unsettled", owner = null) }
+        changedAt("unsettled", march)
+
+        assertEquals(0, store.deleteFinishedRuns(Instant.MAX, 10))
+
+        val open = store.loadRun("unsettled")!!.outcomeUnknown.single().step
+        store.reconcileCompleted("unsettled", open, "paid order-7")
+        assertIs<Turn.Completed>(paying.resume("unsettled", Unit, owner = null))
+        changedAt("unsettled", march)
+        assertEquals(1, store.deleteFinishedRuns(march.plusSeconds(1), 10))
+        assertEquals(runTables().associateWith { 0 }, rows("unsettled"))
+    }
+
+    @Test
+    fun `a run finished over a started step on request goes with that step`(): Unit = runBlocking {
+        val store = store()
+        val created = store.saveRun("given-up", RunStatus.Running, empty, RunSnapshot.NO_VERSION)
+        store.startStep("given-up", book, empty, created)
+        assertFailsWith<ExecutionConflictException> { store.finishRun("given-up") }
+        store.finishRun("given-up", evenWithStartedSteps = true)
+        changedAt("given-up", march)
+        assertEquals(book, store.loadRun("given-up")!!.outcomeUnknown.single().step)
+
+        assertEquals(1, store.deleteFinishedRuns(march.plusSeconds(1), 10))
+
+        assertNull(store.loadRun("given-up"))
     }
 
     @Test
