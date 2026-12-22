@@ -42,6 +42,10 @@ tasks.test {
     inputs.file(rootProject.layout.projectDirectory.file("docs/stores.md"))
         .withPropertyName("storesPage")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // RunRecordFormatCopyTest compares this module's RunRecordFormat.kt with kait-core's.
+    inputs.file(rootProject.layout.projectDirectory.file("kait-core/src/main/kotlin/dev/ryvn/kait/core/RunRecordFormat.kt"))
+        .withPropertyName("coreRunRecordFormat")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.property(
         "postgresContractEnabled",
         providers.environmentVariable("KAIT_TEST_POSTGRES_URL").map { it.isNotBlank() }.orElse(false),
