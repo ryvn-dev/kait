@@ -322,8 +322,14 @@ and have callers load again.
   tables; conversation history is not the source of business truth.
 - Migrations. Kait gives you the DDL, not a migration framework.
   `createSchema()` refuses tables of another shape instead of changing
-  them; `migrateSchema()` moves only the schema version before this
-  one.
+  them; `migrateSchema()` moves conversation tables of version 1 and
+  execution tables of version 3, 4 or 5 ([Schema checks](#schema-checks)).
+- Rolling upgrades across a schema change. Only `createSchema()` and
+  `migrateSchema()` read the schema version, not each read or write, so
+  a process of the earlier version that still runs after the move would
+  go on writing rows of the earlier shape. When a release changes the
+  schema version, stop every process that uses the tables, call
+  `migrateSchema()` once, then start only the new version.
 - Pools and retention. Bring your own `DataSource`, and delete finished
   runs from a job of your own
   ([Deleting finished runs](#deleting-finished-runs)); delete or
@@ -1259,7 +1265,8 @@ Conversation tables of version 1 have a migration,
 of version 3, 4 or 5, written before this change, have one too:
 `JdbcExecutionStore.migrateSchema()`, which the KAIT-E217 for them
 names. Call it once, from one process, with every writer stopped,
-before `createSchema()`. In one transaction, under an exclusive lock,
+before `createSchema()`, and start no process of the earlier version
+again afterwards. In one transaction, under an exclusive lock,
 it moves version 3 tables to version 4: it adds the five approval
 columns, fills them for the approvals already stored (tenant,
 principal and expiry from the stored approval, and a new reference

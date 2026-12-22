@@ -404,9 +404,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 (0.1.0-alpha.1 does not include it; the next release publishes it). It stores
 conversation history (`JdbcConversationStore`) and execution state:
 runs, durable steps and approvals (`JdbcExecutionStore`). It does not
-manage your domain state, run schema migrations (`createSchema()`
-refuses tables of another shape instead), manage connection pools or
-delete anything by itself ([stores.md](stores.md)).
+manage your domain state or connection pools, and it changes tables of
+an earlier schema version or deletes anything only when you call it:
+`createSchema()` refuses tables of another shape, and
+`migrateSchema()` moves the versions it knows, with every process that
+uses the tables stopped
+([stores](stores.md#what-kait-does-not-do)).
 
 - Finished runs stay until a job of yours calls `deleteFinishedRuns`
   ([stores](stores.md#deleting-finished-runs)), which deletes every row
