@@ -795,8 +795,13 @@ private fun conflictMessage(
                 "$expectedVersion: another writer changed it first and this change was not applied. Load the run and " +
                 "decide again from what it holds; never repeat a step whose outcome you cannot see."
         }
-        ExecutionConflictReason.RunFinished ->
+        ExecutionConflictReason.RunFinished -> if (step == null) {
             "Run '$runId' is finished and is never changed again; this change was not applied. Use a new run id for new work."
+        } else {
+            "$stepName was still started when the run was finished, and a finished run takes no record of what it did; " +
+                "nothing was recorded. Its call may already have happened: check with the system it called by your " +
+                "idempotency key, keep the answer in your own records, and do not repeat the work before you have it."
+        }
         ExecutionConflictReason.StepOutcomeUnknown ->
             "$stepName has a recorded intent but no outcome, so its call may already have happened; it is not started " +
                 "again. Do not retry it under a new step id or version, which would repeat the call. Check with the " +

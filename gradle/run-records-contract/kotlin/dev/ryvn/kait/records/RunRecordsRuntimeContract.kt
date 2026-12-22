@@ -764,4 +764,52 @@ abstract class RunRecordsRuntimeContract {
             assertEquals(emptyList<String>(), store.listResumableRuns(10).map { it.runId })
         }
     }
+
+    @Test
+    fun `a run finished over a started step keeps showing that step, takes no outcome for it and says so`() = runBlocking {
+        val store = runtimeStore()
+        val pay = StepKey("pay", 1)
+        val finishing: Map<String, suspend (String) -> Unit> = mapOf(
+            "given-up" to { runId -> store.finishRun(runId, evenWithStartedSteps = true) },
+            "saved" to { runId -> store.loadRun(runId)!!.run.let { store.saveRun(runId, RunStatus.Finished, it.state, it.version) } },
+        )
+        for ((runId, finish) in finishing) {
+            runCatching {
+                agent(store, FakeModel.ofSteps()).runScope(store, runId, Unit) {
+                    durableStep<String>("plan", 1, boundTo = "plan") { "plan" }
+                    durableStep<String>("pay", 1, boundTo = "pay") { throw IOException("reset") }
+                }
+            }
+            finish(runId)
+
+            val refusals = listOf(
+                runCatching { store.reconcileCompleted(runId, pay, "paid") },
+                runCatching { store.reconcileFailed(runId, pay, "not paid") },
+            ).map { it.exceptionOrNull() as ExecutionConflictException }
+
+            for (refused in refusals) {
+                assertEquals(ExecutionConflictReason.RunFinished, refused.reason)
+                assertEquals(pay, refused.step)
+                assertTrue("may already have happened" in refused.message!!, refused.message)
+                assertFalse("new run id" in refused.message!!, refused.message)
+            }
+            val settled = runCatching { store.reconcileCompleted(runId, StepKey("plan", 1), "plan") }.exceptionOrNull()
+            assertEquals(ExecutionConflictReason.StepCompleted, (settled as? ExecutionConflictException)?.reason, "$settled")
+            assertEquals(listOf(pay), store.loadRun(runId)!!.outcomeUnknown.map { it.step })
+            val record = store.runRecord(runId)
+            assertEquals(1 to "reconcile", uncertain(record) to next(record), runId)
+        }
+    }
+
+    @Test
+    fun `reconciling a write call that has no step says how the run record lets go of it`() = runBlocking {
+        val store = runtimeStore()
+        bookIn(store, "no-step") { throw IOException("reset") }.getOrThrow()
+
+        val refused = runCatching { store.reconcileCompleted("no-step", StepKey("book_hotel", 1), "booked") }.exceptionOrNull()
+
+        assertTrue(refused is IllegalArgumentException, "$refused")
+        assertTrue("was never started" in refused!!.message!! && "same call again under that key" in refused.message!!, refused.message)
+        assertEquals("reconcile", next(store.runRecord("no-step")))
+    }
 }

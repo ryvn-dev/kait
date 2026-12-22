@@ -4,6 +4,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCallOutcome
@@ -24,10 +25,10 @@ import kotlinx.serialization.serializer
  * only with what the other system says about your idempotency key: Kait checks neither. A step an approval started is
  * its owner's until the `leaseUntil` in its intent, on the store's time.
  *
- * Only a started step is changed. A step that ended throws KAIT-E126 (`StepCompleted` or `StepFailed`), a run another
- * writer changed meanwhile `StaleVersion`, a run this store does not hold `RunNotFound`, and a step without a record,
- * or one your own code started with `startStep` in a form of its own, [IllegalArgumentException]; nothing is recorded
- * then.
+ * Only a started step is changed. A step that ended throws KAIT-E126 (`StepCompleted` or `StepFailed`), a step still
+ * started in a finished run `RunFinished`, a run another writer changed meanwhile `StaleVersion`, a run this store does
+ * not hold `RunNotFound`, and a step without a record, or one your own code started with `startStep` in a form of its
+ * own, [IllegalArgumentException]; nothing is recorded then.
  * A leased run is reconciled inside [dev.ryvn.kait.RunLeases.withRunLease], as with [ExecutionStore.completeStep].
  */
 @ExperimentalKaitApi
@@ -83,13 +84,22 @@ private suspend fun ExecutionStore.startedStep(runId: String, step: StepKey): St
     val stored = loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
     val name = "Step '${step.id}' version ${step.version} of run '$runId'"
     val intent = when (val record = stored.stepRecord(step)) {
-        is StepRecord.Started -> record.intent
+        is StepRecord.Started -> {
+            if (stored.run.status == RunStatus.Finished) {
+                throw ExecutionConflictException(
+                    runId, ExecutionConflictReason.RunFinished, actualVersion = stored.run.version, step = step,
+                )
+            }
+            record.intent
+        }
         is StepRecord.Completed ->
             throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
         is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
         null -> throw IllegalArgumentException(
             "$name was never started, so there is nothing to reconcile. Pass the id and version of a step in " +
-                "loadRun(\"$runId\").outcomeUnknown.",
+                "loadRun(\"$runId\").outcomeUnknown. A write called outside a durable step has no step: ask the other " +
+                "system by its idempotency key, or make the same call again under that key; the run record lists it " +
+                "as uncertain until such a call completed.",
         )
     }
     val kind = kindOf(intent) ?: throw IllegalArgumentException(
