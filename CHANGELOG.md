@@ -15,6 +15,11 @@ behaviour.
 
 ### Added
 
+- `@Description("...")` on a property of a `@Serializable` class: the
+  text is written as that property's `description` in the JSON schema
+  the model reads, for tool arguments and typed answers, nested and
+  value classes included. It changes neither encoding nor the schema
+  of a class that does not use it.
 - `kait-otel`, a new optional, unpublished module, with
   `openTelemetryListener(tracer, provider, agentName)`: an
   `AgentListener` for `listenerMiddleware` that reports each run as

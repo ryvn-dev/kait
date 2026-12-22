@@ -494,8 +494,9 @@ every other artifact has its own subpackage
    example longer needs a very good reason.
 2. **No annotation-driven wiring, no reflection, no code generation.**
    DSL for configuration, immutable value types, `Flow` for streaming.
-   The only annotation a user writes is `@Serializable` on their own
-   data classes. A Kait type that may gain fields is a plain class with
+   The only annotation a user needs is `@Serializable` on their own
+   data classes; `@Description` on a property is optional text for the
+   model. A Kait type that may gain fields is a plain class with
    value equality and a `withX(...)` function per property (none when
    it has a single property), not a data class, so adding a field keeps
    binary compatibility.

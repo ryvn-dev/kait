@@ -25,6 +25,32 @@ that do not, and the reply is parsed and validated, with one
 error-feedback retry. Your build needs the Kotlin serialization plugin, `kotlin("plugin.serialization")`, as in the
 README's build file.
 
+## Say what a field means
+
+The model sees each field's name and type. When those do not say enough, such as the ends of a scale or when to leave a
+field null, add the experimental `@Description` to the property:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/structured/DescribedAnswer.kt#described-answer+described-invoke -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.Description
+import dev.ryvn.kait.ExperimentalKaitApi
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Review(
+    @Description("From 0.0 (hates it) to 1.0 (loves it).") val score: Double,
+    @Description("The product's name as the customer wrote it. Null when none is named.") val product: String?,
+)
+
+val review = agent.invoke<Review>("Rate this review: 'The Aeron is the best chair I have owned'")
+```
+
+The text goes into the JSON schema as the property's `description`, in nested classes too, and is sent in OpenAI's
+strict mode as well. It is advice to the model, not a check: use a [validator](#your-own-rules) for a rule that must
+hold.
+
 ## How the reply is checked
 
 The JSON schema is sent natively (`response_format` on Chat

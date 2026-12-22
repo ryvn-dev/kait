@@ -516,6 +516,15 @@ public final class dev/ryvn/kait/ConversationVersionConflictException : dev/ryvn
 	public final fun getExpectedVersion ()J
 }
 
+public abstract interface annotation class dev/ryvn/kait/Description : java/lang/annotation/Annotation {
+	public abstract fun text ()Ljava/lang/String;
+}
+
+public final synthetic class dev/ryvn/kait/Description$Impl : dev/ryvn/kait/Description {
+	public fun <init> (Ljava/lang/String;)V
+	public final synthetic fun text ()Ljava/lang/String;
+}
+
 public final class dev/ryvn/kait/DurableStepFailedException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;)V
 	public final fun getRecordedMessage ()Ljava/lang/String;

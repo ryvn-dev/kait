@@ -31,8 +31,9 @@
 > refusal mapping are lost (budget partly). Adding kait-api
 > forces kotlin-stdlib 2.3.20, kotlinx-coroutines 1.11.0 and
 > kotlinx-serialization-json 1.11.0 on the host app. The only
-> annotation you write
-> is @Serializable on your own data classes. Core depends only on
+> annotation you need
+> is @Serializable on your own data classes (@Description on a
+> property is optional). Core depends only on
 > kotlinx-coroutines, kotlinx-serialization and the SLF4J API.
 >
 > Status: alpha (December 2026). 0.1.0-alpha.1 is on Maven
@@ -280,7 +281,7 @@ helpers (ContentPart.toJson/contentPartFromJson) and event envelopes,
 ports and gated tools (ModelPort/ToolPort/
 ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
 ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), childAgent
-(in a turn, a model hands a task to another agent), the
+(in a turn, a model hands a task to another agent), Description, the
 conversation/execution stores and their types and implementations,
 the run registry, Ktor helpers conversationIdFor/writeAgentSse/
 kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor/turnRunIdFor/tenantOf, the MCP adapter, and openTelemetryListener. Library modules
@@ -358,6 +359,10 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 Tool input is a @Serializable data class; JSON schema is generated
 from it (String/Int/Long/Double/Boolean/enum/List/nested/nullable;
 unsupported types fail fast at registration with a clear error).
+Experimental: @Description("Local date, YYYY-MM-DD.") on a property
+is written as that property's description in the schema, for tool
+arguments and typed answers, nested classes included; it does not
+change encoding or check the value. On an enum entry it does nothing.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#weather-input+weather-agent -->
 ```kotlin

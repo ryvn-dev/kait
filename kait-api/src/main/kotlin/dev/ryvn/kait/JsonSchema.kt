@@ -14,7 +14,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-@OptIn(ExperimentalSerializationApi::class)
+@OptIn(ExperimentalSerializationApi::class, ExperimentalKaitApi::class)
 internal object JsonSchema {
     fun from(descriptor: SerialDescriptor): JsonObject =
         schemaFor(descriptor, path = descriptor.serialName, stack = emptySet())
@@ -57,7 +57,7 @@ internal object JsonSchema {
                             signature(
                                 descriptor.getElementDescriptor(i),
                                 seen + descriptor.serialName,
-                            )
+                            ) + descriptor.elementDescription(i)?.let { JsonPrimitive(it).toString() }.orEmpty()
                     }
                     "${descriptor.serialName}<$elements>"
                 }
@@ -82,7 +82,7 @@ internal object JsonSchema {
 
     private fun baseSchemaFor(descriptor: SerialDescriptor, path: String, stack: Set<String>): JsonObject {
         if (descriptor.isInline) {
-            return schemaFor(descriptor.getElementDescriptor(0), path, stack)
+            return elementSchema(descriptor, 0, path, stack)
         }
         return when (val kind = descriptor.kind) {
             PrimitiveKind.STRING, PrimitiveKind.CHAR -> type("string")
@@ -116,7 +116,7 @@ internal object JsonSchema {
                     putJsonObject("properties") {
                         for (i in 0 until descriptor.elementsCount) {
                             val name = descriptor.getElementName(i)
-                            put(name, schemaFor(descriptor.getElementDescriptor(i), "$path.$name", nextStack))
+                            put(name, elementSchema(descriptor, i, "$path.$name", nextStack))
                         }
                     }
                     val required = (0 until descriptor.elementsCount)
@@ -131,6 +131,15 @@ internal object JsonSchema {
             else -> fail(path, "unsupported type kind '$kind' (${descriptor.serialName})")
         }
     }
+
+    private fun elementSchema(descriptor: SerialDescriptor, index: Int, path: String, stack: Set<String>): JsonObject {
+        val schema = schemaFor(descriptor.getElementDescriptor(index), path, stack)
+        val description = descriptor.elementDescription(index) ?: return schema
+        return JsonObject(schema + ("description" to JsonPrimitive(description)))
+    }
+
+    private fun SerialDescriptor.elementDescription(index: Int): String? =
+        getElementAnnotations(index).filterIsInstance<Description>().firstOrNull()?.text
 
     private fun type(name: String): JsonObject = buildJsonObject { put("type", name) }
 

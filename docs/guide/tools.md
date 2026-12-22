@@ -89,6 +89,30 @@ val agent = createAgent {
 With only the input type named, as in `readTool<City>`, the function returns `String`. Name both types,
 `readTool<City, Forecast>`, to return a value.
 
+## Say what an argument means
+
+The model sees each argument's name and type. When those do not say enough, such as a date format or a unit, add the
+experimental `@Description` to the property:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/DescribedArguments.kt#described-arguments -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.Description
+import dev.ryvn.kait.ExperimentalKaitApi
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class SearchFlights(
+    @Description("Three-letter IATA code of the departure airport, such as OSL.") val from: String,
+    @Description("Local departure date, YYYY-MM-DD.") val day: String,
+    val passengers: Int = 1,
+)
+```
+
+The text goes into the tool's JSON schema as the property's `description`, in nested classes too. It is advice to the
+model, not a check: validate the value in the tool, or in `allow` for a write.
+
 ## When a tool fails
 
 Tool errors are fed back to the model instead of failing the request

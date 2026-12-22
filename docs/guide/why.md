@@ -95,8 +95,9 @@ increasingly write their code:
   `async`, `Flow`, and ordinary functions.
 
 No annotation-driven wiring, no reflection, no code generation, no
-graph runtime. The only annotation you write
-is `@Serializable` on your own data classes. Running a Kait
+graph runtime. The only annotation you need
+is `@Serializable` on your own data classes (the experimental
+`@Description` on a property is optional). Running a Kait
 capability inside another framework is experimental, shown once
 so far (see [Why Kait?](#why-kait)).
 

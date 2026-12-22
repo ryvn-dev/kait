@@ -31,8 +31,9 @@
 > refusal mapping are lost (budget partly). Adding kait-api
 > forces kotlin-stdlib 2.3.20, kotlinx-coroutines 1.11.0 and
 > kotlinx-serialization-json 1.11.0 on the host app. The only
-> annotation you write
-> is @Serializable on your own data classes. Core depends only on
+> annotation you need
+> is @Serializable on your own data classes (@Description on a
+> property is optional). Core depends only on
 > kotlinx-coroutines, kotlinx-serialization and the SLF4J API.
 >
 > Status: alpha (December 2026). 0.1.0-alpha.1 is on Maven
@@ -230,7 +231,9 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   experimental: `readTool<In, Out>(name, description) { input -> value }`
   sends a @Serializable result as JSON, and `readTool(name, description)
   { -> text }` takes no arguments. Tool input must be an object (a data
-  class), or registration fails with KAIT-E207. A failed tool is logged
+  class), or registration fails with KAIT-E207; the experimental
+  `@Description("...")` on a property of it, or of a structured output
+  type, is that property's description in the schema. A failed tool is logged
   as one WARN line; the experimental `onToolError = { toolName, error ->
   }` replaces that line and `toolErrorText` sets what the model reads.
   There is no bare `tool<...>`. `agent.manifestJson()` returns the
@@ -385,7 +388,7 @@ helpers (ContentPart.toJson/contentPartFromJson) and event envelopes,
 ports and gated tools (ModelPort/ToolPort/
 ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
 ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), childAgent
-(in a turn, a model hands a task to another agent), the
+(in a turn, a model hands a task to another agent), Description, the
 conversation/execution stores and their types and implementations,
 the run registry, the Ktor helpers (conversationIdFor/writeAgentSse/
 kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor/turnRunIdFor/tenantOf), the MCP adapter, and openTelemetryListener. Library modules
