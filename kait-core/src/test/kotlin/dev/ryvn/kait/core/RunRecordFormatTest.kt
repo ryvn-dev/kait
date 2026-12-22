@@ -225,6 +225,7 @@ class RunRecordFormatTest {
         assertEquals(Triple("incomplete", "resume", null), outcome(record(created, step, done)))
         assertEquals(Triple("running", "wait", null), outcome(record(created, step, done), RecordLiveness(true, false, false)))
         assertEquals(Triple("incomplete", "inspect", null), outcome(record(coverage = COVERAGE_LEGACY)))
+        assertEquals(Triple("finished", "done", null), outcome(record(coverage = COVERAGE_LEGACY), RecordLiveness(false, false, false, runFinished = true)))
         assertEquals(
             Triple("failed", "resume", "KAIT-E301"),
             outcome(record(created, event("run.failed", "version" to 1, "code" to "KAIT-E301"))),

@@ -391,6 +391,7 @@ public class InMemoryExecutionStore(
                 leaseLive = row?.nonce != null && maxOf(row.lastMs, now.toEpochMilli()) < row.untilMs,
                 stepLeaseLive = run.steps.values.any { it is StepRecord.Started && approvalLeaseLive(it) },
                 awaitingDecision = run.approvals.values.any { it.state == ApprovalState.Pending && now.isBefore(it.expiresAt) },
+                runFinished = run.snapshot.status == RunStatus.Finished,
             )
             Triple(run.record, run.record.events.toList(), live)
         }

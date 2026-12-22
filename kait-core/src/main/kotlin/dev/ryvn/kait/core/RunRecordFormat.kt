@@ -298,9 +298,15 @@ internal class StoredRunEvent(val seq: Long, val atMs: Long, val payload: JsonOb
 
 /**
  * What the store reads at its own time beside the events: a live run lease ([leaseLive]), a started step whose
- * approval lease has not ended ([stepLeaseLive]), and a pending approval that has not expired ([awaitingDecision]).
+ * approval lease has not ended ([stepLeaseLive]), a pending approval that has not expired ([awaitingDecision]), and
+ * whether the run is finished ([runFinished]), which a run finished before its store kept records shows only there.
  */
-internal class RecordLiveness(val leaseLive: Boolean, val stepLeaseLive: Boolean, val awaitingDecision: Boolean)
+internal class RecordLiveness(
+    val leaseLive: Boolean,
+    val stepLeaseLive: Boolean,
+    val awaitingDecision: Boolean,
+    val runFinished: Boolean = false,
+)
 
 /** Epoch milliseconds of the store's time, a time before 1970 read as 0. */
 internal fun recordTime(epochMillis: Long): Long = maxOf(0L, epochMillis)
@@ -360,7 +366,7 @@ internal class RunRecordReplay(
         val failure = failedWith
         val (status, next) = when {
             uncertain.isNotEmpty() -> if (liveWork) "running" to "wait" else "incomplete" to "reconcile"
-            sealed -> "finished" to "done"
+            sealed || live.runFinished -> "finished" to "done"
             liveWork -> "running" to "wait"
             coverage != COVERAGE_FROM_CREATION -> "incomplete" to "inspect"
             open -> "incomplete" to "resume"
@@ -411,8 +417,6 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
         ?.takeIf { it == COVERAGE_FROM_CREATION || it == COVERAGE_LEGACY || it == COVERAGE_GAP }
         ?: unreadable("its coverage is not fromCreation, legacyPrefixMissing or gap")
     val events = record["events"] as? JsonArray ?: unreadable("its events are not an array")
-    val through = (record["through"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
-    if (through != events.size - 1L) unreadable("through is ${record["through"]}, not the last of its ${events.size} sequences")
     val traversals = HashMap<String, Traversal>()
     val calls = HashMap<String, CallTrack>()
     val ops = LinkedHashMap<String, OpTrack>()
@@ -546,6 +550,8 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
         if (code != null && !kindName.startsWith("attempt.") && !kindName.startsWith("retry.")) lastCode = code
         if (work) workSinceExit = true
     }
+    val through = (record["through"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
+    if (through != events.size - 1L) unreadable("through is ${record["through"]}, not the last of its ${events.size} sequences")
     val uncertain = ops.entries
         .filter { (_, op) -> if (op.stepped) op.stepOpen else op.openWrites.isNotEmpty() }
         .sortedBy { it.value.firstStart }
