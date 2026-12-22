@@ -28,10 +28,12 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Runs one tool call of an agent from the model's request to its result: the checks before the gate, the gate, the
@@ -438,14 +440,9 @@ internal class ToolPipeline<C>(
         // An approval that expired before the call ran ends it Rejected, with the text its turn records.
         val expired = operation.state == OperationState.Expired && e is ExecutionConflictException
         if (expired) outcome = outcomeOf(operation.state) ?: outcome
-        withContext(NonCancellable) {
-            input.emit?.invoke(
-                AgentEvent.ToolFinished(
-                    call.id, call.name,
-                    if (expired) approvalExpiredText((e as ExecutionConflictException).approvalId) else "Error: ${e.message ?: e::class.simpleName}",
-                    isError = true, outcome = outcome,
-                ),
-            )
+        input.emit?.let { emit ->
+            val text = if (expired) approvalExpiredText((e as ExecutionConflictException).approvalId) else "Error: ${e.message ?: e::class.simpleName}"
+            sendFinished(emit, AgentEvent.ToolFinished(call.id, call.name, text, isError = true, outcome = outcome), e)
         }
         val started = frame.approved
         if (tool.writes && outcome == ToolCallOutcome.Unknown && handlerCalled) {
@@ -463,6 +460,25 @@ internal class ToolPipeline<C>(
             )
         }
         throw e
+    }
+
+    /**
+     * Sends the end of a call that threw [failure] though the call may be cancelled, for at most [FINISHED_BOUND]: a
+     * collector that is gone, or takes no event that long, never holds up the failure.
+     */
+    private suspend fun sendFinished(emit: suspend (AgentEvent) -> Unit, event: AgentEvent.ToolFinished, failure: Throwable) {
+        val sent = try {
+            withContext(NonCancellable) { withTimeoutOrNull(FINISHED_BOUND) { emit(event) } }
+        } catch (gone: CancellationException) {
+            return
+        }
+        if (sent == null) {
+            failure.addSuppressed(
+                IllegalStateException(
+                    "The ToolFinished event of tool '${event.name}' was dropped: the collector took no event for $FINISHED_BOUND.",
+                ),
+            )
+        }
     }
 
     /**
@@ -510,6 +526,9 @@ internal class ToolPipeline<C>(
             .withOutcome(refused)
     }
 }
+
+/** How long a collector may hold up a call that failed or was cancelled; the same as the default `cleanupTimeout`. */
+private val FINISHED_BOUND: Duration = 10.seconds
 
 private fun undeclaredWriteKey(toolName: String, operationId: String): KaitConfigurationException =
     KaitConfigurationException(

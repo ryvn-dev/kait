@@ -19,9 +19,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** Observes a run via [listenerMiddleware]; every callback defaults to a no-op and receives the run context. */
@@ -265,15 +267,21 @@ internal class ListenerMiddleware<C>(
             .log("A run listener failed; later failures of this listener are not logged")
     }
 
+    /** Tells the listener of [failure] though the call may be cancelled, for at most [AFTER_FAILURE_BOUND]. */
     private suspend fun deliverAfterFailure(failure: Throwable, deliver: suspend () -> Unit) {
         withContext(NonCancellable) {
-            try {
-                deliver()
+            val problem = try {
+                if (withTimeoutOrNull(AFTER_FAILURE_BOUND) { deliver() } != null) return@withContext
+                IllegalStateException(
+                    "Listener ${listener::class.java.name} was stopped $AFTER_FAILURE_BOUND after a failed call it was told of. " +
+                        "Hand slow work to a queue instead of waiting for it in a listener.",
+                )
             } catch (e: Exception) {
-                if (e !== failure) {
-                    failure.addSuppressed(e)
-                    report(e)
-                }
+                e
+            }
+            if (problem !== failure) {
+                failure.addSuppressed(problem)
+                report(problem)
             }
         }
     }
@@ -282,5 +290,7 @@ internal class ListenerMiddleware<C>(
 internal object WarnOnFirstListenerFailure : (Throwable) -> Unit {
     override fun invoke(failure: Throwable) = Unit
 }
+
+private val AFTER_FAILURE_BOUND = 10.seconds
 
 private val log = LoggerFactory.getLogger(ListenerMiddleware::class.java)

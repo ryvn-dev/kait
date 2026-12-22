@@ -868,6 +868,11 @@ behaviour.
   cause `openAi(...)` had to redact keeps its stack trace.
 - `openAi(...)` reads `retry-after-ms`, before `Retry-After`, and
   decimal seconds (`1.5`), and keeps the wait of a 408 or 409.
+- A cancelled or failed call never waits without limit on code that is
+  not its own: the `ToolFinished` event for a collector that takes no
+  more events, `InterruptedWriteRecorder` and a listener told of a
+  failure each get 10 seconds, and running over is suppressed into the
+  failure.
 
 ## [0.1.0-alpha.1] - 2026-12-21
 

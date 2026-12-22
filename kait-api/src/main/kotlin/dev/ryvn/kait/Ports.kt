@@ -11,9 +11,12 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Experimental: what a port says it enforces on each call, one flag per check; a plain class. The port's author
@@ -169,6 +172,8 @@ public interface ToolPort {
     public suspend fun call(call: ToolCall, step: Int, index: Int): ToolResult
 }
 
+private val INTERRUPTED_WRITE_BOUND: Duration = 10.seconds
+
 /**
  * Experimental: receives the [ToolCallOutcome.Unknown] result of a write a [ToolPort] started and
  * that was then cancelled, before the port rethrows the cancellation. Add it to the caller's
@@ -178,10 +183,17 @@ public interface ToolPort {
 public class InterruptedWriteRecorder(
     private val onInterrupted: suspend (call: ToolCall, result: ToolResult) -> Unit,
 ) : AbstractCoroutineContextElement(Key) {
-    /** Hands [result] for [call] over though the caller is cancelled; a failure is suppressed into [cancellation]. */
+    /**
+     * Hands [result] for [call] over though the caller is cancelled, for at most 10 seconds; a failure, or running
+     * over, is suppressed into [cancellation].
+     */
     public suspend fun record(call: ToolCall, result: ToolResult, cancellation: CancellationException) {
         try {
-            withContext(NonCancellable) { onInterrupted(call, result) }
+            withContext(NonCancellable) { withTimeoutOrNull(INTERRUPTED_WRITE_BOUND) { onInterrupted(call, result) } }
+                ?: throw IllegalStateException(
+                    "InterruptedWriteRecorder was stopped after $INTERRUPTED_WRITE_BOUND, so the unknown outcome of tool " +
+                        "'${call.name}' may not be recorded. Keep the callback short, such as one insert.",
+                )
         } catch (e: Throwable) {
             if (e !== cancellation) cancellation.addSuppressed(e)
         }

@@ -93,6 +93,8 @@ internal class RunStreams<C>(
                     }
                 } catch (e: Throwable) {
                     producer.cancel()
+                    // Nobody takes another event, so a call that reports its end while it is cancelled never waits.
+                    events.cancel()
                     throw e
                 }
                 producer.join()
