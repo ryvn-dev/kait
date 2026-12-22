@@ -1,0 +1,4 @@
+public final class dev/ryvn/kait/otel/OpenTelemetryListenerKt {
+	public static final fun openTelemetryListener (Lio/opentelemetry/api/trace/Tracer;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/middleware/AgentListener;
+}
+
