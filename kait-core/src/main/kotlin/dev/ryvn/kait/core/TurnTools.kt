@@ -49,9 +49,8 @@ internal class TurnTools<C>(
             val admission = tool?.admit(call.arguments, context) as? ToolAdmission.NeedsApproval ?: return@filterTo false
             try {
                 !needsPerson(admission)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                if (e is CancellationException && !cancelledInside(e)) throw e
                 logConditionFailure(runId, call.name, e)
                 false
             }

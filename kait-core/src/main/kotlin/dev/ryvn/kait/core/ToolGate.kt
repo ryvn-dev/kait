@@ -80,9 +80,8 @@ internal class ToolGate<C>(
         for (restriction in restrictions) {
             val decision = try {
                 restriction.restrict(gated, context)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                if (e is CancellationException && !cancelledInside(e)) throw e
                 val reason = "restriction '${restriction.name}' failed; restrictions fail closed"
                 return ToolDeniedException(gated.name, reason, restriction.name, e)
             }

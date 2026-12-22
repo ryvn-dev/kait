@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
@@ -246,11 +247,24 @@ internal class ListenerMiddleware<C>(
         return state
     }
 
+    /**
+     * Calls [callback], whose failure is reported and, when the listener may fail the run, thrown. A cancellation is the
+     * run's only when the run's coroutine is cancelled; else a time limit or a cancelled job of the listener's own ended
+     * the callback, a failure like any other.
+     */
     private suspend fun deliver(callback: suspend () -> Unit) {
         try {
             callback()
         } catch (e: CancellationException) {
-            throw e
+            if (!currentCoroutineContext().isActive) throw e
+            report(e)
+            if (onListenerFailure == ListenerFailureBehavior.Throw) {
+                throw IllegalStateException(
+                    "Listener ${listener::class.java.name} was cut off by a time limit or a cancelled job of its own while " +
+                        "the run was still active: ${e.message}",
+                    e,
+                )
+            }
         } catch (e: Exception) {
             report(e)
             if (onListenerFailure == ListenerFailureBehavior.Throw) throw e

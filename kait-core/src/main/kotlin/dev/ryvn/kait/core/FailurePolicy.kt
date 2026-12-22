@@ -19,6 +19,8 @@ import java.security.cert.CertificateException
 import java.util.Collections
 import java.util.IdentityHashMap
 import javax.net.ssl.SSLPeerUnverifiedException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 
 /**
  * A provider failure to retry: the provider's own answer ([ProviderException.shouldRetry]) when it gave one, else
@@ -58,6 +60,14 @@ internal fun keepsTurn(error: Throwable): Boolean =
         error is StoreConnectionException || error is UnknownToolOutcomeException ||
         error is ConversationVersionConflictException || error is CheckpointException || transientProvider(error) ||
         canPass(error) || credentialsRefused(error)
+
+/**
+ * True when [error] is a cancellation of something the current coroutine called and not of the coroutine itself, which
+ * is still active: a time limit that code set for itself, or a job of its own that was cancelled. It is that code's
+ * failure, while a cancellation of the run finds the run's own coroutine cancelled.
+ */
+internal suspend fun cancelledInside(error: Throwable): Boolean =
+    error is CancellationException && currentCoroutineContext().isActive
 
 /**
  * True when [error], or any cause of it, is a failure that sending the same request again does not fix: an HTTP

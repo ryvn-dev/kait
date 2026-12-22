@@ -22,6 +22,7 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -410,16 +411,23 @@ class AgentListenerTest {
     }
 
     @Test
-    fun `cancellation thrown by a callback still propagates`() = runTest {
-        for (callback in callbacks) {
+    fun `a run cancelled while a callback runs stays cancelled`() = runTest {
+        // onRunEnd is not cancelled with its run, so a cancellation thrown there is always the listener's own.
+        for (callback in callbacks - "onRunEnd") {
+            lateinit var run: Job
             val agent = createAgent {
                 model = lookupThenReply()
                 tools { readTool<CityInput>("lookup", "Lookup") { "pong" } }
                 middleware {
-                    use(listenerMiddleware(ThrowingListener(callback) { CancellationException("stop $callback") }, timeSource = testSource))
+                    val stopping = ThrowingListener<Unit>(callback) { run.cancel(); CancellationException("stop $callback") }
+                    use(listenerMiddleware(stopping, timeSource = testSource))
                 }
             }
-            assertFailsWith<CancellationException>(callback) { agent.invoke("go") }
+            var thrown: Throwable? = null
+            run = launch { thrown = runCatching { agent.invoke("go") }.exceptionOrNull() }
+            run.join()
+            assertTrue(run.isCancelled, callback)
+            assertIs<CancellationException>(thrown, callback)
         }
     }
 

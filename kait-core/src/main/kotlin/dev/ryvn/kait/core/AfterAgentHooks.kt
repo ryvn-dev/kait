@@ -9,16 +9,15 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunEnd
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
 /**
  * Runs every afterAgent hook in reverse registration order, under NonCancellable and bounded by cleanupTimeout, as
- * a run ends. A hook sees [end], or the failure of a hook that ran before it; [adopt] gets a replacement only when
+ * a run ends. A hook that is cut off by a time limit or a cancelled job of its own failed like any other, and the
+ * hooks after it still run. A hook sees [end], or the failure of a hook that ran before it; [adopt] gets a
+ * replacement only when
  * that is [RunEnd.Completed]. Returns the hooks' failure, the later ones suppressed into the first.
  */
 internal suspend fun <C> afterAgentHooks(
@@ -38,8 +37,8 @@ internal suspend fun <C> afterAgentHooks(
                     val hookEnd = afterFailure?.let { RunEnd.Failed(it) } ?: end
                     val replacement = mw.afterAgent(before, hookEnd, context)
                     if (hookEnd is RunEnd.Completed) adopt(replacement, before)
-                } catch (e: TimeoutCancellationException) {
-                    if (!currentCoroutineContext().isActive) throw e
+                } catch (e: CancellationException) {
+                    if (!cancelledInside(e)) throw e
                     val hookFailure = IllegalStateException(
                         "afterAgent hook timed out or was cancelled: ${e.message}. " +
                             "Bound cleanup with cleanupTimeout instead of " +
@@ -52,8 +51,6 @@ internal suspend fun <C> afterAgentHooks(
                     } else {
                         existing.addSuppressed(hookFailure)
                     }
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Throwable) {
                     val existing = afterFailure
                     if (existing == null) {

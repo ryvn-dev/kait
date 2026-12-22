@@ -653,8 +653,6 @@ internal class RunLoop<C>(
                         checkpointer.save(conversationId, committedResult.messages)
                     }
                     saved = true
-                } catch (e: CancellationException) {
-                    commitFailure = e
                 } catch (e: ExecutionConflictException) {
                     commitFailure = e
                 } catch (e: ConversationVersionConflictException) {
@@ -662,7 +660,7 @@ internal class RunLoop<C>(
                 } catch (e: KaitConfigurationException) {
                     commitFailure = e
                 } catch (e: Exception) {
-                    commitFailure = CheckpointException(
+                    commitFailure = if (e is CancellationException && !cancelledInside(e)) e else CheckpointException(
                         committedResult,
                         "Run completed but saving history for thread '$conversationId' failed: " +
                             "${e.message}. The outcome is uncertain: tools may already " +
