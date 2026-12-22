@@ -50,6 +50,10 @@ internal class Shop {
     @Volatile
     var onParentModel: suspend (ModelRequest) -> Unit = {}
 
+    /** The domain version of every reservation that needs a person. */
+    @Volatile
+    var stock: String = "stock@1"
+
     val parentRequests = AtomicInteger()
     val childRequests = AtomicInteger()
 
@@ -104,7 +108,7 @@ internal class Shop {
                     approval = requireApproval(
                         principal = { _, customer -> customer.principal },
                         tenant = { _, _ -> "acme" },
-                        domainVersion = { _, _ -> "stock@1" },
+                        domainVersion = { _, _ -> stock },
                         approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
                         expiresIn = 30.minutes,
                     ),

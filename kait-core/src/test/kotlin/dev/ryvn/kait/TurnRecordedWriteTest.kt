@@ -69,6 +69,67 @@ class TurnRecordedWriteTest {
     }
 
     @Test
+    fun `a write that moved its own domain version is read back by the resumed turn`() = runBlocking {
+        val script = TurnScript(calls(book("c1"), note("c2", "late arrival")))
+        approved(script)
+        desk.bookingChangesCatalog = true
+        stoppedAfterOutcome(script)
+        assertIs<StepRecord.Completed>(store.loadRun("r1")!!.stepRecord(first))
+
+        val done = assertIs<Turn.Completed>(agent(script).resume("r1", alice, aliceOwner))
+
+        assertEquals(listOf("booked hotel-1 for 200", "noted"), outputs(done).map { it.text })
+        assertEquals(listOf("book hotel-1", "note late arrival"), desk.ops)
+        assertEquals(RunStatus.Finished, store.loadRun("r1")!!.run.status)
+    }
+
+    @Test
+    fun `an unknown write that moved its own domain version stays unknown until it is reconciled and is then read`() = runBlocking {
+        val script = TurnScript(calls(book("c1")))
+        approved(script)
+        diedInBooking(script)
+        desk.catalog = "#2"
+
+        val running = assertFailsWith<ExecutionConflictException> { agent(script).resume("r1", alice, aliceOwner) }
+        clock.set(at("10:02"))
+        val unknown = assertFailsWith<ExecutionConflictException> { agent(script).resume("r1", alice, aliceOwner) }
+        store.reconcileCompleted("r1", first, "booked hotel-1 for 200")
+        val done = assertIs<Turn.Completed>(agent(script).resume("r1", alice, aliceOwner))
+
+        assertEquals(ExecutionConflictReason.StepRunning, running.reason)
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
+        assertEquals("booked hotel-1 for 200", outputs(done).single().text)
+        assertEquals(emptyList(), desk.ops, "the write ran again")
+    }
+
+    @Test
+    fun `a rejection recorded before the domain version moved ends the call as rejected`() = runBlocking {
+        val script = TurnScript(calls(book("c1")))
+        val paused = assertIs<Turn.AwaitingApproval>(agent(script).start("Book it", alice, "r1", owner = aliceOwner))
+        agent(script).decide("r1", aliceOwner, ApprovalDecision.reject(paused.approvals.single().approvalId, by = "manager-bob", message = "Too expensive"))
+        desk.catalog = "#2"
+
+        val done = assertIs<Turn.Completed>(agent(script).resume("r1", alice, aliceOwner))
+
+        assertTrue("Too expensive" in outputs(done).single().text)
+        assertEquals(emptyList(), desk.ops)
+    }
+
+    @Test
+    fun `a recorded write is still refused to another principal and changes nothing`(): Unit = runBlocking {
+        val script = TurnScript(calls(book("c1"), note("c2", "late arrival")))
+        approved(script)
+        desk.bookingChangesCatalog = true
+        stoppedAfterOutcome(script)
+
+        val refused = assertFailsWith<ExecutionConflictException> { agent(script).resume("r1", Customer("mallory"), aliceOwner) }
+
+        assertEquals(ExecutionConflictReason.ApprovalBindingMismatch, refused.reason)
+        assertEquals(listOf("book hotel-1"), desk.ops)
+        assertIs<Turn.Completed>(agent(script).resume("r1", alice, aliceOwner))
+    }
+
+    @Test
     fun `a completed write that allow would refuse now is told by its record, not as denied`() = runBlocking {
         val script = TurnScript(calls(book("c1"), note("c2", "late arrival")))
         approved(script)
@@ -116,5 +177,21 @@ class TurnRecordedWriteTest {
         assertTrue("hotel-1 is not open" in outputs(done).single().text)
         assertEquals(emptyList(), desk.ops)
         assertEquals(null, store.loadRun("r1")!!.stepRecord(first))
+    }
+
+    @Test
+    fun `a child's write that moved its own domain version does not strand its parent`() = runBlocking {
+        val shop = Shop()
+        val parent = { on: ExecutionStore -> shop.parent(on, shop.child(on, approval = true)) }
+        val paused = assertIs<Turn.AwaitingApproval>(parent(store).start("Buy a lamp", alice, "r1", owner = aliceOwner))
+        shop.onReserve = { shop.stock = "stock@2" }
+        stopped {
+            parent(it).resume("r1", alice, aliceOwner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob"))
+        }
+
+        val done = assertIs<Turn.Completed>(parent(store).resume("r1", alice, aliceOwner))
+
+        assertEquals("parent got: reserved the lamp", done.result.text)
+        assertEquals(listOf("lamp"), shop.reserved)
     }
 }
