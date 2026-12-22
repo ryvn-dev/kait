@@ -497,11 +497,12 @@ decision is recorded or any tool runs.
 **Enforcement boundary.** `kait-core`,
 [`TurnApprovals.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt):
 `ownedRun()` answers another owner as a missing run (`RunNotFound`);
-[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt):
+[`TurnChecks.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
 `requireSameTools()` and `requireSameHistory()` refuse a changed setup
 (KAIT-E221) or a moved conversation (KAIT-E124), and
 `requireSettledBindings()` refuses a changed binding
-(`ApprovalBindingMismatch`), all inside `resumeTurn()`.
+(`ApprovalBindingMismatch`), all inside `resumeTurn()` of
+[`LoopAgent.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopAgent.kt).
 
 **Verification boundary.** `TurnOwnerTest`, `TurnChangedAgentTest`,
 `TurnConversationTest`, `TurnStepBindingsTest`, `TurnDecisionsTest`.
