@@ -15,6 +15,23 @@ behaviour.
 
 ### Added
 
+- `kait-otel`, a new optional, unpublished module, with
+  `openTelemetryListener(tracer, provider, agentName)`: an
+  `AgentListener` for `listenerMiddleware` that reports each run as
+  OpenTelemetry spans named by the GenAI semantic conventions, one for
+  the run, one per model call and one per tool call that ran. Spans
+  carry names, token counts, outcomes and error codes, never messages,
+  arguments, results, ids or exception text. A run that pauses ends its
+  span at the pause with `kait.segment.incomplete`. The module depends
+  on `io.opentelemetry:opentelemetry-api` 1.69.1 and on no SDK or
+  exporter.
+- `pinnedMcpTools(client, pins, readOnly, allow)` in `kait-mcp`:
+  imports only the tools named in `pins`, each a local tool name and
+  the `sha256:` digest of the description that was reviewed. A missing
+  tool, a changed description or a malformed pin refuses the whole
+  import with `KaitConfigurationException` (KAIT-E229), whose message
+  never quotes the server's text. A pin allows no call: an imported
+  write still asks `allow`, which denies by default.
 - `toolCallTimeout` in `createAgent { }`: a bound on each run of a
   tool's handler, each retry with its own; the policy gate, approval,
   the wait for a slot and the waits between retries do not count.

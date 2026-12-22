@@ -17,9 +17,10 @@ test file, so the ledger never claims coverage the tree does not have.
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 150 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 189 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 196 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results | `kait-mcp/src/test` | 45 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 56 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 74 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 97 |
+| K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 19 |
 
 Sections B, C and D share `kait-core/src/test` (982 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
@@ -29,7 +30,7 @@ adds 98 tests, of which the PostgreSQL ones only run when
 `gradle/run-records-contract` (22 tests: 11 on the store and 11 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 17 tests of
-its own. The whole tree outside `proofs/` holds 2036 `@Test`
+its own. The whole tree outside `proofs/` holds 2066 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -487,7 +488,11 @@ behaviour coverage, not scenario closure.
   undeclared imported tools are write-gated and deny by default;
   nested schemas survive import and export; a tool removed on the
   server fails closed; an imported write the server answers with an
-  error is `Failed`, and one whose call throws is `Unknown`.
+  error is `Failed`, and one whose call throws is `Unknown`; a pinned
+  import compares the UTF-8 bytes of each description with its pin,
+  lists the server's tools once, refuses the whole import on one
+  missing or changed tool without quoting the server, and leaves a
+  pinned write denied by default (`PinnedMcpToolsTest`).
 - I: `FakeModel` consumes its script in order, records requests, and
   fails loudly when exhausted, naming the model call by its position;
   scripted steps compare by value.
@@ -506,6 +511,16 @@ behaviour coverage, not scenario closure.
   the DESIGN.md error table, that every relative link and anchor in
   the README, docs, examples/README.md and llms files resolves, and
   the README's first-screen rules.
+- K: a run is one root span with one child per model call and per tool
+  call that ran, retries counted on the model call's span; no message,
+  argument, result, id or exception text placed in a run reaches a
+  span; a paused run ends its span at the pause and its resume opens
+  no root; two runs with one id each end their own span once while the
+  end races the job's completion (500 rounds); a cancelled run leaves
+  no span open; a tracer that throws or an exporter that fails changes
+  neither the result nor the number of model calls and writes
+  (`OpenTelemetryListenerTest`). The spans are recorded in memory by
+  the OpenTelemetry SDK; no test sends them to a collector.
 
 ## Known gaps
 
