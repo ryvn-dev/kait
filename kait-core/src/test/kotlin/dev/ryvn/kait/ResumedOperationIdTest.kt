@@ -140,7 +140,7 @@ class ResumedOperationIdTest {
     @Test fun `a durableStep rerun under a new version keys its write by the new version`() = runTest {
         val bank = DedupingBank()
         val store = InMemoryExecutionStore()
-        assertFailsWith<IllegalStateException> {
+        assertFailsWith<UnknownToolOutcomeException> {
             processAgent(bank).runScope(store, "run-42") {
                 durableStep<String>("pay", 1, boundTo = "pay") {
                     tools.call(ToolCall("c1", "transfer", transfer("alice", 100)), 0, 0)
