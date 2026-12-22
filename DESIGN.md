@@ -440,7 +440,7 @@ every other artifact has its own subpackage
   (`RunRegistry`, `RunStartConflictException`, `RunCapacityException`,
   `RunEventGapException`, `RunCancelledException`); the Ktor helpers
   (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`, `kaitRuns`,
-  `runIdFor`); the MCP adapter (`mcpTools`, `pinnedMcpTools`,
+  `runIdFor`, `kaitStructuredOutput`); the MCP adapter (`mcpTools`, `pinnedMcpTools`,
   `Server.kaitTools`); and `openTelemetryListener` in kait-otel.
   Everything else is stable and graduates only by removing the
   annotation in a release note.
@@ -451,8 +451,9 @@ every other artifact has its own subpackage
   run). Authentication stays with the host application; the history
   thread is namespaced under the authenticated principal and the
   client-supplied `conversationId` only selects a conversation within
-  that namespace (IDOR-safe by construction; anonymous access is an
-  explicit opt-in). Typed-context agents bind via
+  that namespace (each principal has its own, so a client cannot
+  address another's history; anonymous access is an explicit
+  opt-in). Typed-context agents bind via
   `agentWithContext(agent) { call -> ... }` or the route overloads.
   SSE tool events hide arguments and raw results by default;
   `exposeToolPayloads = true` opts in. Hosts writing their own
@@ -460,8 +461,10 @@ every other artifact has its own subpackage
   `conversationIdFor(principalId, conversationId)`,
   `writeAgentSse(flow, heartbeatInterval, exposeToolPayloads) { }`,
   and `kaitHttpError(error)`.
-  No structured-output HTTP endpoint in v0.1: hosts call
-  `invoke<T>` in their own route. The module depends on Ktor server
+  `kaitStructuredOutput(agent, output, path = "/structured-output")`
+  (experimental) answers one typed value over HTTP, with the type fixed
+  by the server; it does not stream or resume approvals. Hosts can also
+  call `invoke<T>` in their own route. The module depends on Ktor server
   core only — engine and auth provider stay host choices.
 - Tests: `FakeModel` makes the full loop — middleware included — testable
   offline. No network, no API key in CI.

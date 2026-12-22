@@ -32,7 +32,7 @@ code using them. Write tools with required allow checks, standardized KAIT-E*
 error codes, and the versioned agent manifest exist.
 Positioning is frozen to what is shipped and what is being
 measured; do not generate code using unshipped proposals.
-Framework independence is experimental, not shipped: it is proven
+Framework independence is experimental, not shipped: it is shown
 once by the unpublished `proofs/koog-host` proof, where a Koog
 1.4.0 agent runs a capability written on `kait-api` only. Do not
 present it as no lock-in; the guarantee table in
@@ -212,9 +212,13 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   (exposeToolPayloads = true opts in); own routes can use the
   public helpers conversationIdFor / writeAgentSse / kaitHttpError.
   Heartbeat comments and a terminal structured
-  `error` event; disconnect cancels the run.
+  `error` event; disconnect cancels the run. The experimental
+  `kaitStructuredOutput(agent, output, path = "/structured-output")`
+  answers one typed value over HTTP; the server fixes its type.
 - Streaming: collect `agent.stream(...)`; cancelling collection
-  (client disconnect) cancels the model call and running tools.
+  (client disconnect) cancels the model call and asks running tools
+  to stop; a blocking handler, or a request already sent, can still
+  take effect.
   `afterAgent` hooks still run for cleanup — keep them fast.
   Provider failure throws a typed `KaitException` from the flow,
   including mid-stream and on a stream cut before its terminal
@@ -291,4 +295,4 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   10 min limit on a silent connection, so the invoke timeout
   governs. Override in the builder only with a reason.
 - Honest limits to tell users: alpha API (0.1.0-alpha.1 on Maven Central), no RAG, no multi-agent beyond the experimental `childAgent`, no
-  human-in-the-loop pause and resume in `invoke`/`stream` (asking a person inside `allow` is bounded by the run timeout; the experimental `start`/`resume` pause a turn for a write tool declared with `requireApproval`, and a store-backed run scope can wait with the experimental `callAfterApproval`), no structured-output HTTP endpoint.
+  human-in-the-loop pause and resume in `invoke`/`stream` (asking a person inside `allow` is bounded by the run timeout; the experimental `start`/`resume` pause a turn for a write tool declared with `requireApproval`, and a store-backed run scope can wait with the experimental `callAfterApproval`), and the experimental `kaitStructuredOutput` route does not stream or pause.
