@@ -228,6 +228,9 @@ internal class RunLoop<C>(
         val resumed = restored as? TurnCheckpoint.Tools
         // The request a failed model step had prepared: its resume sends the same one, without the hooks that prepared it.
         var prepared = restored as? TurnCheckpoint.Model
+        // The step before this model call, when the outcome of a write in it is unknown. The turn stays at that step until
+        // the next one's calls are known, so a resume finds the write unsettled and reads what it was reconciled to.
+        var unsettled: TurnCheckpoint.Tools? = null
         val loopRun = currentCoroutineContext()[KaitRun] as? LoopRun
 
         fun limitCounts(): Map<String, Int> =
@@ -254,6 +257,18 @@ internal class RunLoop<C>(
             bindings: Map<Int, ApprovalBinding>,
         ): TurnCheckpoint.Tools =
             TurnCheckpoint.Tools(progress(), calls, visible, results, calls.map { declarationOf(toolsByName[it.name]) }, bindings)
+
+        /** [entered], the checkpoint of a step, when a write among its [results] has an unknown outcome; a child call never has. */
+        fun unsettledIn(entered: TurnCheckpoint.Tools, results: List<ToolResult>?): TurnCheckpoint.Tools? = entered.takeIf {
+            results.orEmpty().any { it.outcome == ToolCallOutcome.Unknown } && entered.calls.none { it.name in childNames }
+        }
+
+        /** What the turn is saved as before each attempt of a model call sent with [prefix], under the counts so far. */
+        fun modelCheckpoint(limits: Map<String, Int>, prefix: List<Message>): TurnCheckpoint {
+            val now = progress(limits)
+            return unsettled?.let { it.withProgress(it.progress.withSpent(now.inputTokens, now.outputTokens, now.providerAttempts)) }
+                ?: TurnCheckpoint.Model(now, prefix)
+        }
 
         fun appendToolResults(toolCalls: List<ToolCall>, toolResults: List<ToolResult>) {
             completedToolCalls += toolCalls.zip(toolResults)
@@ -318,6 +333,7 @@ internal class RunLoop<C>(
                 if (toolResults == null) {
                     paused = true
                 } else {
+                    unsettled = unsettledIn(resumed, toolResults)
                     appendToolResults(resumed.calls, toolResults)
                     step++
                 }
@@ -363,7 +379,7 @@ internal class RunLoop<C>(
                 // The limits count the model call once, however many resumes it takes, so the turn keeps them as they were.
                 val limits = limitCounts()
                 val beforeSend: (suspend () -> Unit)? = session?.let { kept ->
-                    { kept.save(RunStatus.Running) { TurnCheckpoint.Model(progress(limits), prefix) } }
+                    { kept.save(RunStatus.Running) { modelCheckpoint(limits, prefix) } }
                 }
                 val (response, providerUsage) = modelCaller.callModel(request, context, emit, beforeSend = beforeSend) { sent ->
                     val shown = sent.tools.map { it.name }.toSet()
@@ -535,6 +551,7 @@ internal class RunLoop<C>(
                         maxSteps, usage(), visibleMessages(), completedToolCalls.toList(),
                     )
                 }
+                unsettled = null
                 val toolResults = if (response.finishReason == FinishReason.Length) {
                     toolCalls.map { call ->
                         toolPipeline.toolError(
@@ -547,10 +564,11 @@ internal class RunLoop<C>(
                     }
                 } else if (session != null) {
                     val visible = visibleTools.get()
-                    session.save(toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap()), RunStatus.Running)
+                    val entered = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap())
+                    session.save(entered, RunStatus.Running)
                     turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap(), null) { results, bindings ->
                         toolsCheckpoint(toolCalls, visible, results, bindings)
-                    }
+                    }.also { results -> unsettled = unsettledIn(entered, results) }
                 } else {
                     // Nothing of a step runs when one of its calls needs a person and this run cannot pause for one.
                     toolCalls.firstOrNull { toolsByName[it.name]?.approval != null }?.let {

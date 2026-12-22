@@ -6,14 +6,17 @@ import dev.ryvn.kait.core.ConversationStoreCheckpointer
 import dev.ryvn.kait.core.InMemoryConversationStore
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -119,6 +122,43 @@ class TurnRecoveryTest {
 
         assertEquals(3, sent.get())
         assertEquals(RunStatus.Finished, store.loadRun("r1")!!.run.status)
+    }
+
+    @Test
+    fun `a write whose outcome is unknown when the next model call fails is reconciled before the turn goes on`() = runBlocking {
+        val clock = TestClock(at("10:00"))
+        val timed = InMemoryExecutionStore(clock = clock)
+        desk.hold = CompletableDeferred<Unit>().also { it.completeExceptionally(java.io.IOException("connection reset")) }
+        val outputs = CopyOnWriteArrayList<String>()
+        var rotated = false
+        val model = FakeModel { request ->
+            val output = request.messages.filterIsInstance<Message.ToolOutput>().singleOrNull()
+            output?.let { outputs += it.text }
+            when {
+                output == null -> calls(book("c1"))
+                !rotated -> throw ProviderException(401, "credentials refused")
+                else -> ModelResponse(Message.Assistant("read: ${output.text}"))
+            }
+        }
+        val agent = { desk.agent(model, timed, booking = BookingTool.Plain) }
+        val write = StepKey("tool-call:0:0", 0)
+
+        assertFailsWith<ProviderException> { agent().start("Book it", alice, "r1", owner = aliceOwner) }
+        assertTrue("KAIT-E123" in outputs.single(), outputs.toString())
+        rotated = true
+        clock.set(at("12:00"))
+        val refused = assertFailsWith<ExecutionConflictException> { agent().resume("r1", alice, aliceOwner) }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, refused.reason)
+        assertEquals(1, outputs.size, "the model was asked with the outcome still unknown")
+
+        // The hotel reports that the booking was made.
+        val made = buildJsonObject { put("v", 1); put("outcome", "completed"); put("text", "booked hotel-1") }
+        timed.completeStep("r1", write, made, timed.loadRun("r1")!!.run.version)
+        val turn = assertIs<Turn.Completed>(agent().resume("r1", alice, aliceOwner))
+
+        assertEquals("read: booked hotel-1", turn.result.text)
+        assertEquals(3, turn.result.providerAttempts, "the refused attempt stays counted")
+        assertEquals(emptyList(), desk.ops, "the write ran again")
     }
 
     /** History under compare-and-set that stops the process before or after a save lands. */

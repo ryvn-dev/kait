@@ -44,6 +44,12 @@ internal class TurnProgress(
     /** The counts of the agent's limit middleware so far, by [limitCounters] key. */
     val limitCounts: Map<String, Int>,
 ) {
+    /** This progress with what the turn spent since: [inputTokens], [outputTokens] and [providerAttempts] so far. */
+    fun withSpent(inputTokens: Long, outputTokens: Long, providerAttempts: Int): TurnProgress = TurnProgress(
+        conversationId, conversationMode, conversationVersion, messages, discarded, historySize, step, reasksUsed,
+        inputTokens, outputTokens, completedToolCalls, providerAttempts, limitCounts,
+    )
+
     /** Writes this progress into the checkpoint object [into] is building. */
     fun encode(into: JsonObjectBuilder) {
         into.put("conversationId", conversationId)

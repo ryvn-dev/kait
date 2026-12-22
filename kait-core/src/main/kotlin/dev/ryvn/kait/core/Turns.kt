@@ -97,6 +97,8 @@ internal sealed interface TurnCheckpoint {
         val link: ParentLink? = null,
     ) : Progressed {
         fun withLink(link: ParentLink?): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link)
+
+        fun withProgress(progress: TurnProgress): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link)
     }
 
     /**
