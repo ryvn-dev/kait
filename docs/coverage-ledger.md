@@ -22,9 +22,9 @@ test file, so the ledger never claims coverage the tree does not have.
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 97 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 19 |
 
-Sections B, C and D share `kait-core/src/test` (982 tests)
+Sections B, C and D share `kait-core/src/test` (1030 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 98 tests, of which the PostgreSQL ones only run when
+adds 105 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
 `gradle/run-records-contract` (22 tests: 11 on the store and 11 on
@@ -320,7 +320,9 @@ behaviour coverage, not scenario closure.
   `RunFinished`, and leaves a turn inside the grace, one with a live
   approval (which is then decided and used once), a running turn, one
   with a started call, a run that is not a turn and a turn a resume
-  moved after the sweep read it (`ExpiredTurnSweepTest`), two
+  moved after the sweep read it (`ExpiredTurnSweepTest`), and finishes a
+  turn that waits for a child agent's approval with the runs below it
+  (`ChildAgentApprovalTest`), two
   processes sweeping at once finish each turn once
   (`SqliteTurnResumeTest`, `PostgresTurnResumeTest`), and the
   interface's default `listApprovals` lists what the in-memory store
@@ -374,6 +376,23 @@ behaviour coverage, not scenario closure.
   started (`DurableStepSettlementTest`). Tenant context alone does not namespace history —
   namespaced conversation ids do (see
   [production.md](production.md)).
+  A child agent's delegation is stopped after each store write in turn:
+  the child's write runs at most once, neither model is asked again for
+  a recorded answer, usage is charged once (`ChildAgentTest`, and over
+  SQLite and PostgreSQL `JdbcChildAgentTest`); a parent whose lease
+  ended cannot settle its child; the child's approval is shown and
+  decided once through the root, also from a grandchild
+  (`ChildAgentApprovalTest`); the parent's attempt cap, budget and the
+  earlier of the two time limits hold over the child
+  (`ChildAgentLimitsTest`); failures, cancellation, unknown writes and a
+  deleted child leave no child settled twice (`ChildAgentFailureTest`);
+  streamed events carry the child's run id and one `Turn` ends the
+  stream (`ChildAgentStreamTest`, `ChildAgentRoutesTest`). A turn
+  refused with 401 or 403 sends the same messages on resume, its attempts
+  add up over resumes, and a stop around the history save or among the
+  `afterAgent` hooks repeats neither (`TurnRecoveryTest`); format 3 of
+  the turn state is pinned and format 2 still read
+  (`TurnFormatThreeTest`).
 - E: guardrails trip before any model call on input and never leak
   the checked text, and in a run scope check the latest user message
   of each model port call; a listener sees a run scope start and end;
@@ -553,7 +572,12 @@ becomes a fix; the test flips when the behaviour changes.
   heartbeat, encoding, finish and release; a scope opened outside any
   lease and used inside a later lease still sees that lease; checks use the database's time and the worker's watchdog,
   which assumes clocks that run at the same rate.
-- Disabled acceptance tests: managed child runs, the only one left.
+- Child agents: the check of the runs above a child and the child's
+  write are two steps, so one write can land after its parent lost the
+  lease; the tests expire a lease before the check and inside the
+  write, not between the two. Real process kills are not used: a stop
+  is a cancellation right after a store write, or a store that fails.
+- Disabled acceptance tests: child runs with a chosen ownership, the only one left.
   See [acceptance-scenarios.md](acceptance-scenarios.md).
 - Repeated writes: the suite records that a write runs again under a
   transient retry policy (`UnknownWriteOutcomeTest`), on a second
