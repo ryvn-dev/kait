@@ -1,9 +1,11 @@
 package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -28,8 +30,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalKaitApi::class)
 class McpImportExportEdgeTest {
@@ -132,6 +136,45 @@ class McpImportExportEdgeTest {
         val result = registered.handler(connection(), CallToolRequest(CallToolRequestParams("echo", null)))
         assertEquals(false, result.isError)
         assertEquals("echo default", (result.content.single() as TextContent).text)
+    }
+
+    @Test
+    fun `an exported tool says whether it only reads`() {
+        val server = server()
+        server.kaitTools(Unit) {
+            readTool<EchoInput>("echo", "Echo") { input -> input.text }
+            writeTool<EchoInput>("send", "Send", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
+                "sent"
+            }
+        }
+        assertEquals(mapOf("echo" to true, "send" to false), server.tools.mapValues { it.value.tool.annotations?.readOnlyHint })
+    }
+
+    @Test
+    fun `exporting a tool that needs a person's approval fails at setup and exports nothing`() {
+        val server = server()
+        val error = assertFailsWith<KaitConfigurationException> {
+            server.kaitTools(Unit) {
+                readTool<EchoInput>("echo", "Echo") { input -> input.text }
+                writeTool<EchoInput>(
+                    "refund",
+                    "Refund",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    repeat = WriteRepeat.NewWrite,
+                    approval = requireApproval(
+                        principal = { _, _ -> "alice" },
+                        tenant = { _, _ -> "acme" },
+                        domainVersion = { _, _ -> "v1" },
+                        approvers = { _, _ -> true },
+                        expiresIn = 30.minutes,
+                        onlyWhen = { _, _ -> false },
+                    ),
+                ) { _, _, _ -> "refunded" }
+            }
+        }
+        assertEquals("KAIT-E135", error.code)
+        assertTrue("'refund'" in error.message!!, error.message)
+        assertEquals(emptySet(), server.tools.keys)
     }
 
     @Test

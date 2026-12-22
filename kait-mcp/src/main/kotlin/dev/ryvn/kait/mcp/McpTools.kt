@@ -14,6 +14,7 @@ import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.WriteRepeat
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.server.Server
+import io.modelcontextprotocol.kotlin.sdk.shared.RequestOptions
 import io.modelcontextprotocol.kotlin.sdk.types.AudioContent
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequestParams
@@ -26,6 +27,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.PaginatedRequestParams
 import io.modelcontextprotocol.kotlin.sdk.types.RequestMeta
 import io.modelcontextprotocol.kotlin.sdk.types.ResourceLink
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
+import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
@@ -34,6 +36,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
 internal interface McpToolCaller {
@@ -46,7 +51,9 @@ private const val MAX_TOOL_LIST_PAGES = 100
 /** Request `_meta` key under which an imported write sends its Kait idempotency key. */
 internal const val IDEMPOTENCY_KEY_META: String = "dev.ryvn.kait/idempotencyKey"
 
-private class ClientToolCaller(private val client: Client) : McpToolCaller {
+private class ClientToolCaller(private val client: Client, callTimeout: Duration? = null) : McpToolCaller {
+    private val callOptions: RequestOptions? = callTimeout?.let { RequestOptions(timeout = validCallTimeout(it)) }
+
     override suspend fun listTools(): List<McpTool> {
         val tools = mutableListOf<McpTool>()
         val seenCursors = mutableSetOf<String>()
@@ -87,7 +94,17 @@ private class ClientToolCaller(private val client: Client) : McpToolCaller {
                     meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
                 ),
             ),
+            callOptions,
         )
+}
+
+private fun validCallTimeout(timeout: Duration): Duration {
+    if (timeout >= 1.milliseconds && timeout <= 24.hours) return timeout
+    throw KaitConfigurationException(
+        "KAIT-E216",
+        "callTimeout must be from 1 millisecond to 24 hours, or null to keep the MCP SDK's own limit of 60 seconds, but " +
+            "was $timeout. No tool was imported.",
+    )
 }
 
 /**
@@ -126,12 +143,31 @@ public suspend fun <C> mcpTools(
 ): List<Tool> = mcpTools(ClientToolCaller(client), expose, readOnly, allow = allow)
 
 /**
+ * Experimental: [mcpTools] where each `tools/call` waits at most [callTimeout] for the server's answer.
+ *
+ * It is from 1 millisecond to 24 hours, else [KaitConfigurationException] (KAIT-E216); null keeps the MCP SDK's own
+ * limit, 60 seconds. A read that runs over fails, and a write that runs over ends with an unknown outcome (KAIT-E123),
+ * because the server may still carry it out. The agent's `toolCallTimeout` and run timeout still apply, and listing the
+ * tools keeps the SDK's limit.
+ */
+@ExperimentalKaitApi
+public suspend fun <C> mcpTools(
+    client: Client,
+    expose: Set<String>? = null,
+    readOnly: Set<String> = emptySet(),
+    callTimeout: Duration?,
+    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
+        { name, _, _ -> notApproved(name) },
+): List<Tool> = mcpTools(ClientToolCaller(client, callTimeout), expose, readOnly, allow = allow)
+
+/**
  * Experimental: [mcpTools] where a person approves the calls of the writes [approval] returns a [ToolApproval] for.
  *
  * [approval] is asked once for every imported tool, while importing; null asks no one for that tool, and an approval
  * for a [readOnly] name throws [KaitConfigurationException] (KAIT-E211). Build it with `requireApproval`, in scope
  * there, whose functions get the call's arguments as a [JsonObject]. [allow] still decides first and denies by default.
  * A turn of `start`, `resume` or `streamTurn` pauses for the approval; `invoke` and `stream` refuse it (KAIT-E135).
+ * [callTimeout] bounds each call as in the [mcpTools] that takes only it; the wait for the person does not count.
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(
@@ -139,9 +175,10 @@ public suspend fun <C> mcpTools(
     expose: Set<String>? = null,
     readOnly: Set<String> = emptySet(),
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)?,
+    callTimeout: Duration? = null,
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
         { name, _, _ -> notApproved(name) },
-): List<Tool> = mcpTools(ClientToolCaller(client), expose, readOnly, approval, allow)
+): List<Tool> = mcpTools(ClientToolCaller(client, callTimeout), expose, readOnly, approval, allow)
 
 internal suspend fun <C> mcpTools(
     caller: McpToolCaller,
@@ -187,6 +224,17 @@ public suspend fun <C> pinnedMcpTools(
         { name, _, _ -> notApproved(name) },
 ): List<Tool> = pinnedMcpTools(ClientToolCaller(client), pins, readOnly, allow = allow)
 
+/** Experimental: [pinnedMcpTools] where each `tools/call` waits at most [callTimeout], as in the [mcpTools] that takes it. */
+@ExperimentalKaitApi
+public suspend fun <C> pinnedMcpTools(
+    client: Client,
+    pins: Map<String, String>,
+    readOnly: Set<String> = emptySet(),
+    callTimeout: Duration?,
+    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
+        { name, _, _ -> notApproved(name) },
+): List<Tool> = pinnedMcpTools(ClientToolCaller(client, callTimeout), pins, readOnly, allow = allow)
+
 /** Experimental: [pinnedMcpTools] with an [approval] for each imported write, as in the [mcpTools] that takes one. */
 @ExperimentalKaitApi
 public suspend fun <C> pinnedMcpTools(
@@ -194,9 +242,10 @@ public suspend fun <C> pinnedMcpTools(
     pins: Map<String, String>,
     readOnly: Set<String> = emptySet(),
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)?,
+    callTimeout: Duration? = null,
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
         { name, _, _ -> notApproved(name) },
-): List<Tool> = pinnedMcpTools(ClientToolCaller(client), pins, readOnly, approval, allow)
+): List<Tool> = pinnedMcpTools(ClientToolCaller(client, callTimeout), pins, readOnly, approval, allow)
 
 internal suspend fun <C> pinnedMcpTools(
     caller: McpToolCaller,
@@ -312,17 +361,30 @@ private inline fun importing(name: String, register: () -> Unit) {
  * message, which can carry a host, a path or a provider's text. Arguments
  * over 1048576 characters or 64 levels of nesting are refused (KAIT-E142).
  * Cancellation propagates, and invalid tool registration throws at setup.
+ * Each tool's `readOnlyHint` is true for a read tool and false for a write.
+ * A tool declared with `requireApproval` cannot wait for a person here, so it
+ * throws [KaitConfigurationException] (KAIT-E135) and no tool is exported.
  */
 @ExperimentalKaitApi
 public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
     val builder = ToolsBuilder<C>()
     builder.block()
+    builder.build().firstOrNull { it.approval != null }?.let { tool ->
+        throw KaitConfigurationException(
+            "KAIT-E135",
+            "Tool '${tool.name}' needs a person's approval (declared with requireApproval), and an MCP server cannot " +
+                "pause a call for one, so kaitTools exported no tool. Leave it out of kaitTools and run it in an " +
+                "agent's turn (agent.start and agent.resume), or export it without requireApproval and let its allow " +
+                "check decide.",
+        )
+    }
     for (tool in builder.buildManaged()) {
         addTool(
             io.modelcontextprotocol.kotlin.sdk.types.Tool(
                 name = tool.name,
                 inputSchema = tool.parameters.toToolSchema(),
                 description = tool.description,
+                annotations = ToolAnnotations(readOnlyHint = !tool.writes),
             ),
         ) { request ->
             val arguments = request.arguments ?: JsonObject(emptyMap())

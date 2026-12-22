@@ -1,8 +1,11 @@
 package dev.ryvn.kait.mcp
 
+import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.Tool
+import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
@@ -26,6 +29,9 @@ import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -38,6 +44,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.seconds
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
 private class ScriptedPeer : Transport {
@@ -394,6 +404,65 @@ class McpPeerTest {
         }
         runImported(peer, "book")
         assertEquals(1, calls)
+    }
+
+    private suspend fun outcomeOf(imported: List<Tool>, toolName: String): ToolCallOutcome {
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.toolCall(toolName), FakeStep.reply("done"))
+            tools { addAll(imported) }
+        }
+        return agent.stream("go").toList().filterIsInstance<AgentEvent.ToolFinished>().single().outcome
+    }
+
+    @Test
+    fun `a call the server does not answer ends at callTimeout and a write ends unknown`() = runTest {
+        val peer = ScriptedPeer().apply { callHandler = { _, _ -> awaitCancellation() } }
+        val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search"), callTimeout = 2.seconds) { _, _, _ ->
+            ToolDecision.Allow
+        }
+        assertEquals(ToolCallOutcome.Unknown, outcomeOf(imported, "book"))
+        assertEquals(2_000, testScheduler.currentTime)
+        assertEquals(ToolCallOutcome.Failed, outcomeOf(imported, "search"))
+        assertEquals(4_000, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `a call longer than the SDK's minute needs a longer callTimeout`() = runTest {
+        val peer = ScriptedPeer().apply {
+            callHandler = { name, _ ->
+                delay(90.seconds)
+                CallToolResult(content = listOf(TextContent("result of $name")), isError = false)
+            }
+        }
+        val client = connected(peer)
+        val readOnly = setOf("search")
+        assertEquals(ToolCallOutcome.Failed, outcomeOf(mcpTools<Unit>(client, readOnly = readOnly), "search"))
+        assertEquals(60_000, testScheduler.currentTime)
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest("Tool search".toByteArray())
+        val pins = mapOf("search" to "sha256:" + digest.joinToString("") { "%02x".format(it) })
+        val longer = listOf(
+            mcpTools<Unit>(client, readOnly = readOnly, callTimeout = 100.seconds),
+            mcpTools<Unit>(client, readOnly = readOnly, approval = null, callTimeout = 100.seconds),
+            pinnedMcpTools<Unit>(client, pins, readOnly = readOnly, callTimeout = 100.seconds),
+            pinnedMcpTools<Unit>(client, pins, readOnly = readOnly, approval = null, callTimeout = 100.seconds),
+        )
+        for (imported in longer) assertEquals(ToolCallOutcome.Completed, outcomeOf(imported, "search"))
+    }
+
+    @Test
+    fun `a callTimeout out of range imports nothing and asks the server for nothing`() = runTest {
+        val peer = ScriptedPeer()
+        val client = connected(peer)
+        val sent = peer.sent.size
+        for (bad in listOf(0.seconds, (-1).seconds, 1.microseconds, 25.hours, Duration.INFINITE)) {
+            val errors = listOf(
+                assertFailsWith<KaitConfigurationException> { mcpTools<Unit>(client, callTimeout = bad) },
+                assertFailsWith<KaitConfigurationException> { mcpTools<Unit>(client, approval = null, callTimeout = bad) },
+                assertFailsWith<KaitConfigurationException> { pinnedMcpTools<Unit>(client, emptyMap(), callTimeout = bad) },
+            )
+            assertTrue(errors.all { it.code == "KAIT-E216" && "callTimeout" in it.message!! }, "$bad: ${errors.map { it.message }}")
+        }
+        assertEquals(sent, peer.sent.size)
     }
 
     @Test

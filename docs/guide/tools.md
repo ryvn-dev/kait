@@ -486,6 +486,12 @@ each kind it leaves out, the text ends with a line such as
 `[image/png content not shown]` or `[resource content not shown]`, so
 the model never takes a result it cannot see for an empty one.
 
+The MCP SDK gives up on a call after 60 seconds. Pass `callTimeout`,
+from 1 millisecond to 24 hours, to `mcpTools` or `pinnedMcpTools` for
+another limit on each call; the agent's `timeout` still bounds the
+whole run. A write that runs over ends as an unknown outcome
+(KAIT-E123), since the server may still carry it out.
+
 Export works the other way:
 `server.kaitTools(context) { readTool(...); writeTool(...) }`
 registers the same gated tools on an MCP `Server`, and a denied
@@ -494,7 +500,11 @@ throws a `ToolException` answers with its message; any other failure
 answers only that the tool failed, with the code of a Kait
 exception. An exported
 write declared with `WriteRepeat.NewWrite` gets a new key on every
-MCP call, so declare a derived key when clients may retry.
+MCP call, so declare a derived key when clients may retry. Clients see
+`readOnlyHint` true for a read tool and false for a write. An MCP
+server cannot wait for a person, so a tool declared with
+`requireApproval` is refused when the server is set up (KAIT-E135) and
+none of the block's tools is exported.
 Transport setup, OAuth, and tenant scoping stay with your application
 and the SDK; `kait-mcp` is experimental and unpublished for the alpha:
 it is not part of the default `kait` artifact and no `kait-mcp`

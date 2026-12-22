@@ -129,8 +129,11 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   approves (null asks no one; a read with one is refused, KAIT-E211);
   a result's image, audio and resource blocks reach the model only as
   one line for each kind, such as `[image/png content not shown]`;
+  `callTimeout = 90.seconds` on either bounds each call (default: the
+  SDK's 60 s; a write over it ends unknown, KAIT-E123);
   `Server.kaitTools(context) { ... }` exports gated Kait tools to an
-  MCP server. Official MCP Kotlin SDK underneath; transport/OAuth are
+  MCP server (a `requireApproval` tool is refused at setup,
+  KAIT-E135). Official MCP Kotlin SDK underneath; transport/OAuth are
   the application's.
 - `kait-otel` (experimental, opt-in, unpublished for the alpha, not in
   the default artifact; do not generate a `kait-otel` dependency for

@@ -579,7 +579,11 @@ behaviour coverage, not scenario closure.
   sent and reaches the server once, after the approval
   (`McpApprovalTest`); a result's image, audio and resource blocks are
   named to the model, one line for each kind, without their content
-  (`McpDroppedContentTest`).
+  (`McpDroppedContentTest`); a call ends at `callTimeout`, or at the
+  SDK's minute without one, and a write that runs over ends Unknown
+  (`McpPeerTest`); an exported tool carries `readOnlyHint`, and one
+  that needs a person's approval is refused at setup with nothing
+  exported (`McpImportExportEdgeTest`).
 - I: `FakeModel` consumes its script in order, records requests, and
   fails loudly when exhausted, naming the model call by its position;
   scripted steps compare by value; tool-call arguments written as JSON

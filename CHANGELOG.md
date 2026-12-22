@@ -77,6 +77,13 @@ behaviour.
   `principal`, `tenant`, `domainVersion` and `onlyWhen` read that
   object. An approval for a tool imported as a read is refused with
   KAIT-E211.
+- `mcpTools(client, ..., callTimeout = 90.seconds)` and the same on
+  `pinnedMcpTools`: how long one `tools/call` waits for the server, from
+  1 millisecond to 24 hours (KAIT-E216). Null keeps the MCP SDK's 60
+  seconds. A write that runs over ends as an unknown outcome
+  (KAIT-E123).
+- `Server.kaitTools` sets each exported tool's `readOnlyHint`: true for
+  a read tool, false for a write.
 - Turn format 4 of the run state, for the kept answers. Formats 2 and 3
   are still read, with a person needed for every call of a tool with an
   approval; a build that knows only an earlier format refuses format 4
@@ -509,6 +516,9 @@ behaviour.
   `reconcile`. After a write inside the block completed, every exception
   leaves the step started. Throw `ToolException` from the block where you
   know nothing happened.
+- `Server.kaitTools` refuses a tool declared with `requireApproval` when
+  the server is set up, with KAIT-E135 naming the tool, and exports none
+  of the block's tools. It used to export the tool and fail every call.
 - Tool retries back off exponentially (stable API behaviour): before
   retry n, `ToolRetryPolicy.Transient` waits a time drawn evenly from
   the upper half of a window that starts at `initialBackoff` and
