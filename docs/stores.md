@@ -251,8 +251,10 @@ and have callers load again.
   serializable (SQLState `40001`, or `40P01` for a deadlock), and
   SQLite when another connection keeps the database locked past the
   busy timeout (`SQLITE_BUSY`, `SQLITE_LOCKED`). The store then rolls
-  back and runs its own statements again, at most three
-  tries in all; no Kait or application code runs in between. A try
+  back and runs its own statements again, at most five tries in all,
+  after waits that start at 25 to 50 ms and double (jittered, under a
+  second together), each abort logged at WARN; no Kait or application
+  code runs in between, and a cancellation ends the wait. A try
   after the winner committed fails the version check, so the loser
   gets the same `ConversationVersionConflictException` as under read
   committed. If every try is aborted, the save throws that exception
@@ -375,8 +377,9 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
   or `40P01` for a deadlock), and SQLite when another connection keeps
   the database locked past the busy timeout (`SQLITE_BUSY`,
   `SQLITE_LOCKED`). The store rolls back and runs its own statements
-  again, at most three tries in all; no Kait or application code runs
-  in between. A try after the winner committed gets what a loser gets
+  again, at most five tries in all, after the same growing, jittered
+  waits as a conversation save; no Kait or application code runs in
+  between. A try after the winner committed gets what a loser gets
   under read committed: the version conflict, the recorded version of
   an identical `completeStep` or `failStep`, or `ApprovalDecided`. If
   every try is aborted, the change throws KAIT-E126 `StaleVersion`

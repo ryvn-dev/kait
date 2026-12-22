@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalKaitApi::class)
+@file:OptIn(ExperimentalKaitApi::class, ExperimentalCoroutinesApi::class)
 
 package dev.ryvn.kait.store.jdbc
 
@@ -7,7 +7,12 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.testlogging.CapturedLogs
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -51,10 +56,39 @@ class SqliteContentionLoggingTest {
 
         val lines = CapturedLogs.from("dev.ryvn.kait.store.jdbc")
         assertTrue(lines.all { it.level == Level.WARN }, lines.toString())
-        assertEquals(listOf(1, 2, 3), lines.map { it.keyValues["attempt"] }, lines.toString())
+        assertEquals(listOf(1, 2, 3, 4, 5), lines.map { it.keyValues["attempt"] }, lines.toString())
         assertTrue(lines.all { it.throwable is SQLException }, lines.toString())
-        assertEquals(listOf(false, false, true), lines.map { it.keyValues["exhausted"] }, lines.toString())
+        assertEquals(listOf(false, false, false, false, true), lines.map { it.keyValues["exhausted"] }, lines.toString())
+        val waits = lines.map { it.keyValues["delayMillis"] as Long? }
+        assertEquals(null, waits.last(), lines.toString())
+        for ((wait, window) in waits.dropLast(1).zip(listOf(50L, 100L, 200L, 400L))) {
+            assertTrue(wait!! in window / 2..window, "waited $wait ms in a window of $window ms")
+        }
         for (line in lines) assertFalse("state-secret" in line.message + line.keyValues, line.toString())
+    }
+
+    @Test
+    fun `a cancellation ends the wait between two tries and nothing is written`(): Unit = runBlocking {
+        val store = JdbcExecutionStore(source(), JdbcDialect.Sqlite)
+        store.createSchema()
+        val version = store.saveRun("r1", RunStatus.Running, JsonPrimitive("before"), RunSnapshot.NO_VERSION)
+        val clock = TestScope()
+        val waiting = JdbcExecutionStore(
+            source(busyTimeoutMillis = 0), JdbcDialect.Sqlite, dispatcher = StandardTestDispatcher(clock.testScheduler),
+        )
+        CapturedLogs.clear()
+
+        whileAnotherWriterHoldsTheLock {
+            val save = clock.async { waiting.saveRun("r1", RunStatus.Running, JsonPrimitive("after"), version) }
+            clock.runCurrent()
+            assertTrue(save.isActive)
+            save.cancel()
+            clock.runCurrent()
+            assertTrue(save.isCancelled)
+        }
+
+        assertEquals(1, CapturedLogs.from("dev.ryvn.kait.store.jdbc").size)
+        assertEquals(JsonPrimitive("before"), store.loadRun("r1")!!.run.state)
     }
 
     @Test

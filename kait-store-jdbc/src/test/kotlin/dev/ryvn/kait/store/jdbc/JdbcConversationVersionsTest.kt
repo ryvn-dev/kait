@@ -356,7 +356,7 @@ abstract class JdbcConversationVersionsTest {
     }
 
     @Test
-    fun `a save aborted for contention three times conflicts with the last abort suppressed and leaves the high-water row`(): Unit = runBlocking {
+    fun `a save aborted for contention on every try conflicts with the last abort suppressed and leaves the high-water row`(): Unit = runBlocking {
         val store = created()
         store.save("desk", listOf(Message.User("kept")), NO_VERSION)
         val attempts = AtomicInteger()
@@ -371,8 +371,8 @@ abstract class JdbcConversationVersionsTest {
             store(contended.dataSource).save("desk", listOf(Message.User("lost")), 1)
         }
 
-        assertEquals(3, attempts.get())
-        assertEquals(3, aborts.size)
+        assertEquals(CONTENTION_ATTEMPTS, attempts.get())
+        assertEquals(CONTENTION_ATTEMPTS, aborts.size)
         assertEquals("KAIT-E124", conflict.code)
         assertEquals(1, conflict.expectedVersion)
         assertEquals(1, conflict.actualVersion)

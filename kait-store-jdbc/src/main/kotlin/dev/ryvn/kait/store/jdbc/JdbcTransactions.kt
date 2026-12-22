@@ -2,13 +2,27 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import kotlinx.coroutines.delay
 import org.slf4j.LoggerFactory
 import java.sql.Connection
 import java.sql.SQLException
 import javax.sql.DataSource
+import kotlin.random.Random
 
 /** Tries a store transaction gets in all when the database aborts it because of another transaction. */
-internal const val CONTENTION_ATTEMPTS: Int = 3
+internal const val CONTENTION_ATTEMPTS: Int = 5
+
+private const val FIRST_CONTENTION_WAIT_MILLIS = 50L
+
+/**
+ * The wait before the try after contention abort [attempt], 1 for the first: a window of 50 ms that doubles with each
+ * abort, 400 ms for the last wait, sampled uniformly from its upper half, so transactions that aborted each other do
+ * not meet again.
+ */
+internal fun contentionDelayMillis(attempt: Int, random: Random = Random.Default): Long {
+    val window = FIRST_CONTENTION_WAIT_MILLIS shl (attempt - 1)
+    return window / 2 + random.nextLong(window / 2 + 1)
+}
 
 private val log = LoggerFactory.getLogger(JdbcTransactions::class.java)
 
@@ -30,8 +44,9 @@ internal const val CONVERSATION_SCHEMA_VERSION: Int = 2
 
 /**
  * Runs store transactions on [dataSource]. A transaction that the database aborts because of another transaction
- * (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is rolled back and run again, store SQL only, at most
- * [CONTENTION_ATTEMPTS] times in all; the caller's own code never runs inside.
+ * (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is rolled back, its connection given back, and run again after
+ * [contentionDelayMillis], store SQL only, at most [CONTENTION_ATTEMPTS] times in all; the caller's own code never
+ * runs inside.
  */
 @OptIn(ExperimentalKaitApi::class)
 internal class JdbcTransactions(private val dataSource: DataSource, private val dialect: JdbcDialect) {
@@ -48,35 +63,39 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
      * Runs [block] in one transaction, again after a contention abort; when every try was aborted, [contended] turns
      * the last abort into the store's own conflict, or the driver's exception is thrown when there is none.
      */
-    fun <T> run(
+    suspend fun <T> run(
         consistentRead: Boolean = false,
         contended: ((SQLException) -> Nothing)? = null,
         block: (Connection) -> T,
     ): T {
         var attempt = 1
         while (true) {
-            try {
+            val wait = try {
                 return once(consistentRead, block)
             } catch (failure: SQLException) {
                 if (!isContention(failure)) throw failure
-                logContention(failure, attempt)
-                if (attempt == CONTENTION_ATTEMPTS) {
+                val again = if (attempt < CONTENTION_ATTEMPTS) contentionDelayMillis(attempt) else null
+                logContention(failure, attempt, again)
+                if (again == null) {
                     if (contended != null) contended(failure)
                     throw failure
                 }
-                attempt++
+                again
             }
+            delay(wait)
+            attempt++
         }
     }
 
-    private fun logContention(failure: SQLException, attempt: Int) {
-        log.atWarn()
+    private fun logContention(failure: SQLException, attempt: Int, delayMillis: Long?) {
+        val event = log.atWarn()
             .addKeyValue("dialect", dialect)
             .addKeyValue("sqlState", failure.sqlState)
             .addKeyValue("attempt", attempt)
-            .addKeyValue("exhausted", attempt == CONTENTION_ATTEMPTS)
+            .addKeyValue("exhausted", delayMillis == null)
             .setCause(failure)
-            .log("The database aborted a store transaction because of another transaction")
+        if (delayMillis != null) event.addKeyValue("delayMillis", delayMillis)
+        event.log("The database aborted a store transaction because of another transaction")
     }
 
     /** Runs [read] on a connection of its own in auto-commit mode; null when it fails, with the failure added to [failure]. */

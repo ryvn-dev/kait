@@ -665,6 +665,12 @@ behaviour.
   ones it recorded; the sweep finishes only runs whose approvals
   expired past the grace period and nothing moves after it) and six
   new mutants. It still models the design, not the Kotlin code.
+- `JdbcConversationStore` and `JdbcExecutionStore` wait between the
+  tries of a transaction the database aborted for contention: a jittered
+  25 to 50 ms that doubles, at most five tries and under a second in
+  all, where three tries ran back to back. The connection is given back
+  before each wait, a cancellation ends it, and the WARN line names the
+  wait as `delayMillis`.
 
 ### Fixed
 
