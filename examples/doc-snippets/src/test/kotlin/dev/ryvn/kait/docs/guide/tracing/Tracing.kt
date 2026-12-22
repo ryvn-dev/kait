@@ -20,6 +20,7 @@ fun tracedAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = c
                     tracer = openTelemetry.getTracer("booking-service"),
                     provider = "openai",
                     agentName = "booking-agent",
+                    model = "gpt-6-luna",
                 ),
             ),
         )

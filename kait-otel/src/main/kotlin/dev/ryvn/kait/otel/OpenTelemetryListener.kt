@@ -3,6 +3,7 @@
 package dev.ryvn.kait.otel
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.RunEnd
@@ -31,12 +32,14 @@ import kotlin.time.toJavaDuration
  * Experimental: a listener for `listenerMiddleware` that reports each run to [tracer] as spans without content. The
  * names follow the OpenTelemetry semantic conventions for generative AI, which are still in development and may change.
  *
- * - `invoke_agent {agentName}` (INTERNAL), one per run: `gen_ai.operation.name`, `gen_ai.agent.name`.
+ * - `invoke_agent {agentName}` (INTERNAL), one per run: `gen_ai.operation.name`, `gen_ai.agent.name`, and at the run's
+ *   end `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`, the run's totals, unless no usage was reported.
  * - `chat` (CLIENT), one per model call, its retries inside it: `gen_ai.operation.name`, `gen_ai.provider.name`,
- *   `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` when the provider reported them, and
- *   `kait.provider.attempts`.
- * - `execute_tool {tool}` (INTERNAL), one per call that passed the gate: `gen_ai.operation.name`, `gen_ai.tool.name`,
- *   and `kait.tool.outcome`, the name of its [ToolCallOutcome]. A call refused before that has no span.
+ *   `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` when the provider reported them,
+ *   `gen_ai.response.finish_reasons` when the reply had one Kait knows, and `kait.provider.attempts`.
+ * - `execute_tool {tool}` (INTERNAL), one per call that passed the gate: `gen_ai.operation.name`, `gen_ai.agent.name`,
+ *   `gen_ai.tool.name`, and `kait.tool.outcome`, the name of its [ToolCallOutcome]. A call refused before that has no
+ *   span.
  *
  * A failure sets the status to ERROR, without a description, and `error.type`: the Kait code, the exception's class
  * name, or the outcome of a tool call that returned an error result. A cancelled run keeps the status unset. Prompts,
@@ -56,11 +59,27 @@ import kotlin.time.toJavaDuration
  * [IllegalArgumentException].
  */
 @ExperimentalKaitApi
-public fun openTelemetryListener(tracer: Tracer, provider: String, agentName: String): AgentListener<Any?> {
+public fun openTelemetryListener(tracer: Tracer, provider: String, agentName: String): AgentListener<Any?> =
+    openTelemetryListener(tracer, provider, agentName, model = null)
+
+/**
+ * Experimental: [openTelemetryListener] that also names the model: each model call's span is `chat {model}` and carries
+ * `gen_ai.request.model`. Pass the id your chat model is built with, the same for every run; Kait does not read it from
+ * the model. It is not blank, at most 200 characters and free of control characters, else [IllegalArgumentException];
+ * null reports no model.
+ */
+@ExperimentalKaitApi
+public fun openTelemetryListener(tracer: Tracer, provider: String, agentName: String, model: String?): AgentListener<Any?> {
     requireFixedName("provider", provider)
     requireFixedName("agentName", agentName)
-    return OpenTelemetryListener(tracer, provider, agentName)
+    require(model == null || (model.isNotBlank() && model.length <= MAX_MODEL_LENGTH && model.none(Char::isISOControl))) {
+        "model must be 1 to $MAX_MODEL_LENGTH characters, not blank and without control characters: the id the chat model " +
+            "is built with, or null to report none; it names spans, so it must not carry a user's text or an id."
+    }
+    return OpenTelemetryListener(tracer, provider, agentName, model)
 }
+
+private const val MAX_MODEL_LENGTH = 200
 
 private val FIXED_NAME = Regex("[A-Za-z0-9_.-]{1,128}")
 
@@ -72,6 +91,8 @@ private fun requireFixedName(parameter: String, value: String) = require(FIXED_N
 private val OPERATION = AttributeKey.stringKey("gen_ai.operation.name")
 private val AGENT = AttributeKey.stringKey("gen_ai.agent.name")
 private val PROVIDER = AttributeKey.stringKey("gen_ai.provider.name")
+private val MODEL = AttributeKey.stringKey("gen_ai.request.model")
+private val FINISH_REASONS = AttributeKey.stringArrayKey("gen_ai.response.finish_reasons")
 private val INPUT_TOKENS = AttributeKey.longKey("gen_ai.usage.input_tokens")
 private val OUTPUT_TOKENS = AttributeKey.longKey("gen_ai.usage.output_tokens")
 private val TOOL = AttributeKey.stringKey("gen_ai.tool.name")
@@ -84,7 +105,10 @@ private class OpenTelemetryListener(
     private val tracer: Tracer,
     private val provider: String,
     private val agentName: String,
+    private val model: String?,
 ) : AgentListener<Any?> {
+    private val chatSpan = if (model == null) "chat" else "chat $model"
+
     // Each run's attributes belong to that run alone, so two runs with one id never share a span.
     private val rootKey = "openTelemetryListener:" + UUID.randomUUID()
 
@@ -112,9 +136,11 @@ private class OpenTelemetryListener(
     }
 
     override suspend fun onModelCall(call: ModelCallRecord, context: Any?) {
-        report("chat", SpanKind.CLIENT, call.duration, call.error?.let(::errorType)) {
+        report(chatSpan, SpanKind.CLIENT, call.duration, call.error?.let(::errorType)) {
             setAttribute(OPERATION, "chat")
             setAttribute(PROVIDER, provider)
+            model?.let { setAttribute(MODEL, it) }
+            call.finishReason?.let(::finishReasonName)?.let { setAttribute(FINISH_REASONS, listOf(it)) }
             call.usage?.let { usage ->
                 setAttribute(INPUT_TOKENS, usage.inputTokens.toLong())
                 setAttribute(OUTPUT_TOKENS, usage.outputTokens.toLong())
@@ -128,6 +154,7 @@ private class OpenTelemetryListener(
         val name = if (tool == null) "execute_tool" else "execute_tool $tool"
         report(name, SpanKind.INTERNAL, call.duration, toolErrorType(call)) {
             setAttribute(OPERATION, "execute_tool")
+            setAttribute(AGENT, agentName)
             tool?.let { setAttribute(TOOL, it) }
             setAttribute(TOOL_OUTCOME, call.outcome.name)
         }
@@ -137,7 +164,14 @@ private class OpenTelemetryListener(
         val owner = currentCoroutineContext()[KaitRun] ?: return
         val root = owner.attributes[rootKey] as? RunSpan ?: return
         root.jobEnd?.dispose()
-        endOnce(owner, root) { (run.end as? RunEnd.Failed)?.let { failed(errorType(it.error)) } }
+        endOnce(owner, root) {
+            // Zero in both means that no model call reported its usage.
+            if (run.usage.totalTokens > 0) {
+                setAttribute(INPUT_TOKENS, run.usage.inputTokens.toLong())
+                setAttribute(OUTPUT_TOKENS, run.usage.outputTokens.toLong())
+            }
+            (run.end as? RunEnd.Failed)?.let { failed(errorType(it.error)) }
+        }
     }
 
     /** The run's job ended without onRunEnd, as at a pause for approval: closes the span so that it does not leak. */
@@ -200,6 +234,15 @@ private fun Span.failed(errorType: String) {
 
 private fun errorType(error: Throwable): String =
     (error as? KaitException)?.code?.takeIf(FIXED_NAME::matches) ?: error.javaClass.name
+
+/** The convention's word for [reason], or null for a reason Kait did not recognise. */
+private fun finishReasonName(reason: FinishReason): String? = when (reason) {
+    FinishReason.Stop -> "stop"
+    FinishReason.ToolCalls -> "tool_calls"
+    FinishReason.Length -> "length"
+    FinishReason.ContentFilter -> "content_filter"
+    FinishReason.Unknown -> null
+}
 
 private fun toolErrorType(call: ToolCallRecord): String? =
     call.error?.let(::errorType) ?: call.outcome.name.takeIf { call.isError && call.outcome != ToolCallOutcome.Cancelled }

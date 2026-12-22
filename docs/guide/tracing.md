@@ -27,6 +27,7 @@ fun tracedAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = c
                     tracer = openTelemetry.getTracer("booking-service"),
                     provider = "openai",
                     agentName = "booking-agent",
+                    model = "gpt-6-luna",
                 ),
             ),
         )
@@ -36,15 +37,17 @@ fun tracedAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = c
 
 `provider` and `agentName` name spans, so they are fixed names of 1 to
 128 ASCII letters, digits, `_`, `.` or `-`, never a user's text or an
-id.
+id. `model` is optional: the id your chat model is built with, at most
+200 characters and no control characters. Kait does not read it from
+the model, so without it the spans name no model.
 
 ## What you see
 
 | Span | Kind | One per | Attributes |
 |---|---|---|---|
-| `invoke_agent booking-agent` | INTERNAL | run | `gen_ai.operation.name`, `gen_ai.agent.name` |
-| `chat` | CLIENT | model call, its retries inside it | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` when the provider reports usage, `kait.provider.attempts` |
-| `execute_tool search_hotels` | INTERNAL | tool call that passed its check | `gen_ai.operation.name`, `gen_ai.tool.name`, `kait.tool.outcome` |
+| `invoke_agent booking-agent` | INTERNAL | run | `gen_ai.operation.name`, `gen_ai.agent.name`, and, when the run ends, its totals in `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` if the provider reports usage |
+| `chat gpt-6-luna`, or `chat` without a `model` | CLIENT | model call, its retries inside it | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model` when you pass `model`, `gen_ai.response.finish_reasons` (`stop`, `tool_calls`, `length` or `content_filter`) unless Kait does not know the reason, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` when the provider reports usage, `kait.provider.attempts` |
+| `execute_tool search_hotels` | INTERNAL | tool call that passed its check | `gen_ai.operation.name`, `gen_ai.agent.name`, `gen_ai.tool.name`, `kait.tool.outcome` |
 
 `chat` and `execute_tool` are children of the run's span. A failure
 sets the span's status to ERROR and `error.type` to the
@@ -52,12 +55,14 @@ sets the span's status to ERROR and `error.type` to the
 of a tool call that returned an error result. A cancelled run keeps
 the status unset. The `gen_ai` names follow the OpenTelemetry semantic
 conventions for generative AI, which are still in development, so they
-may change; the model's name is not reported.
+may change.
 
 ## What is never exported
 
 Prompts, replies, tool arguments and results, error messages, and run,
-conversation and tool call ids. Tool names are exported, so if you
+conversation and tool call ids. The conventions list
+`gen_ai.conversation.id` and `gen_ai.tool.call.id`; Kait leaves them
+out on purpose. Tool names are exported, so if you
 [import tools](tools.md#mcp-tools-experimental) from an MCP server you
 do not control, wrap the listener and skip `onToolCall` for names you
 did not choose.

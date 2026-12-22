@@ -609,9 +609,10 @@ behaviour coverage, not scenario closure.
   compiled code has every import of the llms files' import table, and
   the README's first-screen rules.
 - K: a run is one root span with one child per model call and per tool
-  call that ran, retries counted on the model call's span; no message,
-  argument, result, id or exception text placed in a run reaches a
-  span; a paused run ends its span at the pause and its resume opens
+  call that ran, retries counted on the model call's span and the run's
+  token totals on its own; no message, argument, result, id or
+  exception text placed in a run reaches a span, and the model's name
+  only as the application gave it; a paused run ends its span at the pause and its resume opens
   no root; two runs with one id each end their own span once while the
   end races the job's completion (500 rounds); a cancelled run leaves
   no span open; a tracer that throws or an exporter that fails changes

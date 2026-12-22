@@ -41,15 +41,17 @@ behaviour.
   tool offered to the model or called so far, at the first call of a
   tool without an entry.
 - `kait-otel`, a new optional, unpublished module, with
-  `openTelemetryListener(tracer, provider, agentName)`: an
+  `openTelemetryListener(tracer, provider, agentName, model)`: an
   `AgentListener` for `listenerMiddleware` that reports each run as
   OpenTelemetry spans named by the GenAI semantic conventions, one for
   the run, one per model call and one per tool call that ran. Spans
-  carry names, token counts, outcomes and error codes, never messages,
-  arguments, results, ids or exception text. A run that pauses ends its
-  span at the pause with `kait.segment.incomplete`. The module depends
-  on `io.opentelemetry:opentelemetry-api` 1.69.1 and on no SDK or
-  exporter.
+  carry names, token counts (a call's and the run's), finish reasons,
+  outcomes and error codes, never messages, arguments, results, ids or
+  exception text. `model` is optional: with it a model call's span is
+  `chat {model}` and carries `gen_ai.request.model`. A run that pauses
+  ends its span at the pause with `kait.segment.incomplete`. The module
+  depends on `io.opentelemetry:opentelemetry-api` 1.69.1 and on no SDK
+  or exporter.
 - `pinnedMcpTools(client, pins, readOnly, allow)` in `kait-mcp`:
   imports only the tools named in `pins`, each a local tool name and
   the `sha256:` digest of the description that was reviewed. A missing

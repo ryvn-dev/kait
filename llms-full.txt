@@ -137,8 +137,9 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   the application's.
 - `kait-otel` (experimental, opt-in, unpublished for the alpha, not in
   the default artifact; do not generate a `kait-otel` dependency for
-  the alpha): `openTelemetryListener(tracer, provider, agentName)`,
-  passed to `listenerMiddleware`, reports runs (`invoke_agent`), model
+  the alpha): `openTelemetryListener(tracer, provider, agentName,
+  model)` (`model` optional: the id your chat model is built with, for
+  `chat {model}` spans), passed to `listenerMiddleware`, reports runs (`invoke_agent`), model
   calls (`chat`) and tool calls (`execute_tool`) as OpenTelemetry spans
   without prompts, arguments, results, ids or error messages.
   OpenTelemetry API only; the SDK and exporter are the application's.

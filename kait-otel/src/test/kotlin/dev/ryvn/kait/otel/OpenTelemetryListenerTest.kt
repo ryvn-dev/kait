@@ -93,8 +93,8 @@ private fun bookingCall(hotel: String = "hotel-1", id: String? = null): FakeStep
 class OpenTelemetryListenerTest {
     private val recorder = SpanRecorder()
 
-    private fun listening(tracer: Tracer = recorder.tracer): AgentMiddleware<Unit> =
-        listenerMiddleware(openTelemetryListener(tracer, "openai", "booking-agent"))
+    private fun listening(tracer: Tracer = recorder.tracer, model: String? = null): AgentMiddleware<Unit> =
+        listenerMiddleware(openTelemetryListener(tracer, "openai", "booking-agent", model))
 
     private fun agent(
         model: ChatModel,
@@ -126,15 +126,24 @@ class OpenTelemetryListenerTest {
         val root = recorder.named(RUN_SPAN).single()
         assertEquals(SpanKind.INTERNAL, root.kind)
         assertFalse(root.parentSpanContext.isValid)
-        assertEquals(mapOf<String, Any>("gen_ai.operation.name" to "invoke_agent", "gen_ai.agent.name" to "booking-agent"), root.attributeMap)
+        assertEquals(
+            mapOf<String, Any>(
+                "gen_ai.operation.name" to "invoke_agent",
+                "gen_ai.agent.name" to "booking-agent",
+                "gen_ai.usage.input_tokens" to 20L,
+                "gen_ai.usage.output_tokens" to 10L,
+            ),
+            root.attributeMap,
+        )
 
         val chats = recorder.named("chat")
         assertEquals(setOf(SpanKind.CLIENT), chats.map { it.kind }.toSet())
         assertEquals(
-            listOf(2L, 1L).map { attempts ->
+            listOf(2L to "tool_calls", 1L to "stop").map { (attempts, finishReason) ->
                 mapOf<String, Any>(
                     "gen_ai.operation.name" to "chat",
                     "gen_ai.provider.name" to "openai",
+                    "gen_ai.response.finish_reasons" to listOf(finishReason),
                     "gen_ai.usage.input_tokens" to 10L,
                     "gen_ai.usage.output_tokens" to 5L,
                     "kait.provider.attempts" to attempts,
@@ -148,6 +157,7 @@ class OpenTelemetryListenerTest {
         assertEquals(
             mapOf<String, Any>(
                 "gen_ai.operation.name" to "execute_tool",
+                "gen_ai.agent.name" to "booking-agent",
                 "gen_ai.tool.name" to "create_booking",
                 "kait.tool.outcome" to "Completed",
             ),
@@ -165,8 +175,47 @@ class OpenTelemetryListenerTest {
     fun `usage the provider did not report is left out`() = runTest {
         agent(FakeModel { ModelResponse(Message.Assistant("hi")) }).invoke("Hello")
 
-        val attributes = recorder.named("chat").single().attributeMap
-        assertTrue(attributes.keys.none { it.startsWith("gen_ai.usage") }, attributes.toString())
+        for (span in listOf("chat", RUN_SPAN)) {
+            val attributes = recorder.named(span).single().attributeMap
+            assertTrue(attributes.keys.none { it.startsWith("gen_ai.usage") }, attributes.toString())
+        }
+    }
+
+    @Test
+    fun `the model the application names is on every chat span and on no other`() = runTest {
+        val model = "accounts/acme/models/llama-3.1:70b"
+        agent(FakeModel.ofSteps(bookingCall(), FakeStep.reply("done")), listening(model = model)).invoke("Book it")
+
+        assertEquals(2, recorder.named("chat $model").size)
+        val named = recorder.spans.filter { "gen_ai.request.model" in it.attributeMap }
+        assertEquals(listOf("chat $model", "chat $model"), named.map { it.name })
+        assertEquals(setOf<Any?>(model), named.map { it.attributeMap["gen_ai.request.model"] }.toSet())
+    }
+
+    @Test
+    fun `a chat span says why the reply ended and leaves out a reason Kait does not know`() = runTest {
+        val expected = mapOf(
+            FinishReason.Stop to listOf("stop"),
+            FinishReason.Length to listOf("length"),
+            FinishReason.ContentFilter to listOf("content_filter"),
+            FinishReason.Unknown to null,
+        )
+        for ((reason, exported) in expected) {
+            recorder.reset()
+            agent(FakeModel { ModelResponse(Message.Assistant("hi"), finishReason = reason) }).invoke("Hello")
+            assertEquals(exported, recorder.named("chat").single().attributeMap["gen_ai.response.finish_reasons"], "$reason")
+        }
+    }
+
+    @Test
+    fun `a run that fails keeps the usage of the calls it made`() = runTest {
+        val model = FakeModel.ofSteps(bookingCall(), FakeStep.error(ProviderException(400, "bad request")))
+        assertFailsWith<ProviderException> { agent(model).invoke("Book it") }
+
+        val root = recorder.named(RUN_SPAN).single()
+        assertEquals(StatusCode.ERROR, root.status.statusCode)
+        assertEquals(10L, root.attributeMap["gen_ai.usage.input_tokens"])
+        assertEquals(5L, root.attributeMap["gen_ai.usage.output_tokens"])
     }
 
     @Test
@@ -235,9 +284,10 @@ class OpenTelemetryListenerTest {
         assertEquals(listOf("chat", "chat", "chat", RUN_SPAN), recorder.spans.map { it.name })
     }
 
-    /** The only attributes a span may carry: names from this list, counts, outcomes and codes. */
+    /** The only attributes a span may carry: names from this list, the model the application named, counts, outcomes and codes. */
     private val allowedAttributes = setOf(
         "gen_ai.operation.name", "gen_ai.agent.name", "gen_ai.provider.name", "gen_ai.tool.name",
+        "gen_ai.request.model", "gen_ai.response.finish_reasons",
         "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
         "kait.provider.attempts", "kait.tool.outcome", "kait.segment.incomplete", "error.type",
     )
@@ -262,7 +312,7 @@ class OpenTelemetryListenerTest {
             ): ToolResult = throw KaitConfigurationException("$canary code", "$canary-middleware")
         }
         val runs = listOf(
-            agent(model(FakeStep.reply("$canary-reply")), book = { "$canary-result" }),
+            agent(model(FakeStep.reply("$canary-reply")), listening(model = "acme/chat-1"), book = { "$canary-result" }),
             agent(model(FakeStep.error(providerFailure(400, "$canary-provider", null, requestId = "$canary-request"))), book = { throw IllegalStateException("$canary-tool") }),
             agent(model(FakeStep.reply("$canary-reply")), listening(), rejected),
         )
@@ -287,7 +337,7 @@ class OpenTelemetryListenerTest {
 
         val span = recorder.spans.single()
         assertEquals("execute_tool", span.name)
-        assertEquals(setOf("gen_ai.operation.name", "kait.tool.outcome"), span.attributeMap.keys)
+        assertEquals(setOf("gen_ai.operation.name", "gen_ai.agent.name", "kait.tool.outcome"), span.attributeMap.keys)
     }
 
     @Test
@@ -297,6 +347,17 @@ class OpenTelemetryListenerTest {
             assertTrue(assertFailsWith<IllegalArgumentException> { openTelemetryListener(recorder.tracer, "a", name) }.message!!.startsWith("agentName "))
         }
         openTelemetryListener(recorder.tracer, "azure.ai.openai", "x".repeat(128))
+    }
+
+    @Test
+    fun `a model name is short and has no control characters`() {
+        for (name in listOf("", " ", "a\nb", "a\u0000", "a\u007f", "a\u0085", "x".repeat(201))) {
+            val error = assertFailsWith<IllegalArgumentException> { openTelemetryListener(recorder.tracer, "openai", "a", model = name) }
+            assertTrue(error.message!!.startsWith("model "), error.message)
+        }
+        for (name in listOf("gpt-4.1", "ft:gpt-4.1:acme::9x", "meta-llama/Llama-3.1-70B", "x".repeat(200))) {
+            openTelemetryListener(recorder.tracer, "openai", "a", model = name)
+        }
     }
 
     private class BareRun(runId: String) : KaitRun(runId) {
