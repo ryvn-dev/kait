@@ -172,7 +172,7 @@ does no harm, as a write tool's key function does for its calls.
   a tool a key function.
 - The run record shows the last attempt's failure only; each retry is
   logged at DEBUG and the last failure at WARN
-  ([logs](production.md#telemetry-and-logs)).
+  ([logs](production.md#run-observability)).
 
 The step also sees every write Kait runs inside its block, not only
 the calls through its own `tools` port: writes of a nested
@@ -223,6 +223,23 @@ the block when work it waited for has an unknown outcome.
 If recording a failure itself fails (for example a stale run
 version), the block's failure is still the one thrown, with the
 store failure attached as suppressed, and the step stays Started.
+
+A store that loses its connection while it records a step's result or
+failure, or an event of the
+[run record](#what-happened-to-this-run), gets the same call again on a
+new connection: 3 tries in all, the first new one after 100 to 200 ms
+and the second after 200 to 400 ms. A repeated
+record changes nothing, so a commit whose answer was lost is not
+recorded twice, and the block does not run again. When no try gets
+through, `durableStep` and `callAfterApproval` throw
+`StoreConnectionException` (KAIT-E143), which names the run and the
+step: the work was done and is recorded nowhere, unless `loadRun`
+shows that the last try did get through. The step stays Started, so
+[reconcile it](#reconciling-a-started-step) once the store answers.
+This covers the stores that throw that exception for a lost
+connection, as `JdbcExecutionStore` does. It does not cover the start
+of a step, which fails before the block runs, or any other store call:
+those throw what the store throws, once.
 
 Store writes from one scope are serialized and version-checked: the
 scope holds one run version and every write names it. If another
