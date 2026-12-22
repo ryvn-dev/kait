@@ -1,12 +1,16 @@
 package dev.ryvn.kait
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.DurationUnit
 
 internal fun agentManifest(
     providerKind: String,
@@ -22,6 +26,7 @@ internal fun agentManifest(
     restrictions: List<String> = emptyList(),
     retries: Int = 3,
     modelCallTimeout: Duration? = null,
+    toolCallTimeout: Duration? = null,
 ): JsonObject = buildJsonObject {
     put("schemaVersion", 1)
     put("kind", "kait.agent-manifest")
@@ -67,27 +72,22 @@ internal fun agentManifest(
     putJsonObject("limits") {
         put("maxSteps", maxSteps)
         put("maxParallelTools", maxParallelTools)
-        if (timeout == null) {
-            put("timeoutSeconds", null as String?)
-        } else {
-            put("timeoutSeconds", timeout.inWholeSeconds)
-        }
+        put("timeoutSeconds", seconds(timeout))
         put("maxProviderAttempts", maxProviderAttempts)
         put("structuredRepairAttempts", structuredRepairAttempts)
-        if (cleanupTimeout == null) {
-            put("cleanupTimeoutSeconds", null as String?)
-        } else {
-            put("cleanupTimeoutSeconds", cleanupTimeout.inWholeSeconds)
-        }
+        put("cleanupTimeoutSeconds", seconds(cleanupTimeout))
         put("throwOnToolError", throwOnToolError)
         put("retries", retries)
-        if (modelCallTimeout == null) {
-            put("modelCallTimeoutSeconds", null as String?)
-        } else {
-            put("modelCallTimeoutSeconds", modelCallTimeout.inWholeSeconds)
-        }
+        put("modelCallTimeoutSeconds", seconds(modelCallTimeout))
+        put("toolCallTimeoutSeconds", seconds(toolCallTimeout))
     }
 }
 
+/** [limit] in seconds, with its fraction when it has one, so that a limit of 500 milliseconds does not read as 0. */
+private fun seconds(limit: Duration?): JsonPrimitive = when {
+    limit == null -> JsonNull
+    limit.inWholeSeconds.seconds == limit -> JsonPrimitive(limit.inWholeSeconds)
+    else -> JsonPrimitive(limit.toDouble(DurationUnit.SECONDS))
+}
 
 internal val manifestPrinter: Json = Json { prettyPrint = true }

@@ -311,6 +311,7 @@ public class AgentSpec<C> internal constructor(
         restrictions = restrictions.map { it.name },
         retries = maxRetries,
         modelCallTimeout = modelCallTimeout,
+        toolCallTimeout = toolCallTimeout,
     )
 }
 

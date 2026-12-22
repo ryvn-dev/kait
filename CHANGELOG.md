@@ -395,6 +395,7 @@ behaviour.
 - Experimental `JdbcConversationStore(..., maxMessages)`: a save keeps
   the newest `maxMessages` messages, as the in-memory store does;
   without it every message is kept, as before.
+- The agent manifest names `toolCallTimeoutSeconds`.
 
 ### Changed
 - Tool retries back off exponentially (stable API behaviour): before
@@ -743,6 +744,8 @@ behaviour.
 - `Server.kaitTools` (experimental) answers a failure that is not a
   denial or a `ToolException` with the tool name and the code of a Kait
   exception, not with its message.
+- The agent manifest writes a timeout with a fraction of a second as
+  one, such as `0.5`; before, 500 milliseconds read as `0`.
 - `RunRegistry` (experimental) refuses an infinite `retention`, which
   kept every finished run until `maxRuns`.
 

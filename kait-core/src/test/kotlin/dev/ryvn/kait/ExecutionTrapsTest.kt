@@ -152,6 +152,18 @@ class ExecutionTrapsTest {
     }
 
     @Test
+    fun `the manifest names toolCallTimeout, and a limit under a second is not 0`() {
+        val limits = createAgent {
+            model = FakeModel.scripted("x")
+            modelCallTimeout = 1500.milliseconds
+            toolCallTimeout = 500.milliseconds
+        }.manifest()["limits"]!!.jsonObject
+        assertEquals("1.5", limits["modelCallTimeoutSeconds"]!!.jsonPrimitive.content)
+        assertEquals("0.5", limits["toolCallTimeoutSeconds"]!!.jsonPrimitive.content)
+        assertEquals("120", limits["timeoutSeconds"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun perCallTimeoutMessageNamesBothBounds() {
         val message = KaitTimeoutException(1.seconds, perModelCall = true).message!!
         assertTrue("each provider request" in message, message)

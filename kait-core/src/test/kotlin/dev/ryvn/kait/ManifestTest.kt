@@ -124,7 +124,8 @@ class ManifestTest {
                     "cleanupTimeoutSeconds": 10,
                     "throwOnToolError": false,
                     "retries": 0,
-                    "modelCallTimeoutSeconds": null
+                    "modelCallTimeoutSeconds": null,
+                    "toolCallTimeoutSeconds": null
                 }
             }
         """.trimIndent()
