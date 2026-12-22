@@ -6,10 +6,11 @@ approval.
 - [`hello`](hello) — the README's first program: one agent, one question, one answer, in one file with no
   tests. It needs `OPENAI_API_KEY`: `./gradlew :examples:hello:run`.
 
-Eleven small apps under `examples/`, each one file of application code
+Twelve small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one,
-except `approval-ktor-postgres`, whose model is always scripted.
+except `approval-ktor-postgres` and `child-agent`, whose models are
+always scripted.
 
 - [`ktor-chat`](ktor-chat) — a Ktor chat endpoint with one
   tool behind Basic auth, so every user gets their own history.
@@ -37,6 +38,9 @@ except `approval-ktor-postgres`, whose model is always scripted.
   waits for a human approval and survives restarts, on the
   experimental execution store. Surviving restarts needs the JDBC
   store in `kait-store-jdbc`, which is not yet on Maven Central.
+- [`child-agent`](child-agent) — a shop agent hands a reservation to a
+  warehouse agent, whose API key expires after the write; the turn
+  resumes and reserves once.
 - [`ktor-two-tenant`](ktor-two-tenant) — one agent served to
   two tenants over Ktor, with a test kit for the tenant boundary.
 - [`approval-ktor-postgres`](approval-ktor-postgres) — a Ktor

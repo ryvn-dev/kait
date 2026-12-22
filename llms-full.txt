@@ -263,7 +263,8 @@ StructuredOutput/StructuredCheck/RunBudget, the content part JSON
 helpers (ContentPart.toJson/contentPartFromJson) and event envelopes,
 ports and gated tools (ModelPort/ToolPort/
 ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
-ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), the
+ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), childAgent
+(in a turn, a model hands a task to another agent), the
 conversation/execution stores and their types and implementations,
 the run registry, Ktor helpers conversationIdFor/writeAgentSse/
 kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor/turnRunIdFor/tenantOf, the MCP adapter, and openTelemetryListener. Library modules

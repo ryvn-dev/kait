@@ -1,0 +1,102 @@
+# Delegating to another agent
+
+Experimental. With `childAgent`, the model of one agent can hand a task to another agent, as one tool call. The other
+agent works on it as a run of its own, with its own instructions, model and tools, and its answer is the call's result.
+A turn that stops half way is resumed with both runs as they were, and a write the child already made is not made again.
+
+<!-- snippet: examples/child-agent/src/main/kotlin/dev/ryvn/kait/examples/delegation/Delegation.kt#parent -->
+```kotlin
+fun shopAgent(store: RunLeases, warehouse: Agent<Customer>, model: ChatModel): Agent<Customer> = createAgent<Customer> {
+    this.model = model
+    executionStore = store
+    childAgent("warehouse", warehouse, "Reserves items in stock. Say which item.") { message, _ ->
+        if (message.length <= 500) ToolDecision.Allow else ToolDecision.Deny("Ask for one item in a sentence.")
+    }
+}
+```
+
+`allow` sees each task before anything runs, as a write tool's check does, because the other agent may write.
+`warehouse` is an ordinary agent from `createAgent { }`; both agents use the same execution store, such as one
+`JdbcExecutionStore`.
+
+## When to use it
+
+Use a child agent when the model should decide whether and what to delegate, and the work has its own instructions,
+tools or model: a shop agent that asks a warehouse agent to reserve stock.
+
+- If your code already knows the next step, call the other agent from your code. A run scope keeps such calls under one
+  time limit and one record ([durable steps](../durable-steps.md)).
+- If the work is one function, make it a [tool](tools.md).
+
+`childAgent` and `childScope` are different things. `childAgent` gives the model a tool, and the child is a run of its
+own in the execution store, with its own steps, approvals and record. `childScope` is for your code: a block inside a
+run scope that you start and own, whose steps are recorded in the scope's own run and which no model sees.
+
+## Run it, and resume it
+
+A delegation runs in a turn, `start` or `streamTurn`, whose state the execution store keeps. Here the warehouse's
+provider refuses the API key after the reservation was made, and the turn goes on once the key was replaced:
+
+<!-- snippet: examples/child-agent/src/main/kotlin/dev/ryvn/kait/examples/delegation/Delegation.kt#resume -->
+```kotlin
+val owner = TurnOwner(principal = customer.id, tenant = "acme") // from your authenticated session
+val turn = try {
+    shop().start("Please reserve a lamp.", customer, runId = "order-42", owner = owner)
+} catch (e: ProviderException) {
+    say("stopped: ${e.code}, status ${e.statusCode}; reserved so far: ${stock.reservations}")
+    keyWorks = true // the key was replaced
+    shop().resume("order-42", customer, owner)
+}
+```
+
+The runnable program is [`examples/child-agent`](../../examples/child-agent). It prints:
+
+```text
+stopped: KAIT-E301, status 401; reserved so far: [lamp (reserve:ann:lamp)]
+answer: The warehouse says: Done: lamp is reserved.
+reserved: [lamp (reserve:ann:lamp)]
+model requests: 5
+```
+
+## What happens when it stops
+
+| What happened | What the turn does |
+|---|---|
+| The process stopped, the caller cancelled, a time limit ended, or the provider was unavailable, limited the rate or refused the API key (401, 403) | Both runs keep their state. `resume` with the parent's run id finds the same child and goes on from the last recorded point. A 401 or 403 is never retried by itself. |
+| The child had returned, and the parent stopped before it used the answer | `resume` reads the answer from the child's run. The child is not run again. |
+| A write of the child started and its end was not recorded | It may have happened, so it is never run again. `resume` fails with KAIT-E126, `StepRunning` while that write's lease may be live and `StepOutcomeUnknown` after, until the write is [reconciled](../durable-steps.md#reconciling-a-started-step) in the child's run. |
+| The child failed for good, such as a request its provider rejects with 400 | The parent's model reads that the agent failed, with the error code and not the message, and can go on. |
+| Two processes resume the same turn | One holds the run's lease and the other gets KAIT-E126 `StepRunning`. A process that lost the lease can no longer finish the child. |
+
+A model request whose response was not recorded before a crash is sent again, and counted again.
+
+## When the child needs a person
+
+If a tool of the child needs an approval, the whole turn pauses. `start` returns `Turn.AwaitingApproval` for the
+parent's run, and its `approvals` holds the child's call: the tool's name, its arguments and when the approval
+expires. The reviewer sees the call that will run, not the task that led to it. Decide it and resume with the parent's
+run id, as for an approval of the parent's own; the approver rule asked is the one of the child's tool. The approval's
+id stays the same while the turn waits, also in another process. The [turn routes](../approval-in-the-loop.md) of
+`kait-ktor` need nothing else. The child's own run id is not accepted: `resume` and `decide` answer
+`RunNotFound` for it.
+
+## Streaming
+
+`streamTurn` shows the child's events between the `ToolStarted` and `ToolFinished` of the call that delegated to it.
+They carry the child's `runId` and its own `sequence`, so group events by `runId`. The stream ends with one `Turn`, the
+parent's; the child has no `Turn` and no `Completed` of its own.
+
+## Limits
+
+- One delegation per model step, alone. A step that calls a child agent beside another tool, or two of them, runs
+  none of its calls, and the model is told to call it alone. There are no parallel children.
+- Agents nest at most 8 deep below the one you start (KAIT-E216).
+- Only turns delegate. `invoke`, `stream` and a run scope's tool port refuse the step (KAIT-E135).
+- Both agents come from `createAgent { }` (KAIT-E219) and share one execution store with run leases (KAIT-E216).
+- The child sees the task, not the parent's conversation, and has no conversation memory. Each delegation is a new run.
+- The parent's `timeout` and the child's both hold: the earlier one ends the turn, and it can be resumed.
+- The parent's `maxProviderAttempts` and `budgetMiddleware` count what the child sends and uses as well.
+  `modelCallLimitMiddleware` and `toolCallLimitMiddleware` count each agent's own calls only.
+- The child's answer is stored as plain text in the child's run, and stays there until you remove that run from the
+  store, also after the parent finished. Treat it as you treat the conversation. See
+  [what is stored](../approval-in-the-loop.md#data-at-rest).

@@ -116,7 +116,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   event envelopes, the ports and gated tools (`ModelPort`/`ToolPort`/
   `ExecutionGuarantees`/`asUnmanagedPort`/`ToolRestriction`/
   `Tool.admit`/`ToolAdmission`/`ManagedTool`/`buildManaged`/
-  `requireApproval`/`ToolApproval`/`Agent.start`/`resume`/`streamTurn`/
+  `requireApproval`/`ToolApproval`/`childAgent`/`Agent.start`/`resume`/`streamTurn`/
   `streamResume`/`Turn`/`TurnEvent`/`TurnOwner`/`PendingApproval`/
   `ApprovalDecision.approve`/`ApprovalDecision.reject`/
   `externalTool`/`addAll`), the conversation/execution stores and
@@ -289,5 +289,5 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   jittered backoff; maxSteps 8 rounds). The default provider HTTP
   client has no engine request timeout, so the invoke timeout
   governs. Override in the builder only with a reason.
-- Honest limits to tell users: alpha API (0.1.0-alpha.1 on Maven Central), no RAG/multi-agent/
+- Honest limits to tell users: alpha API (0.1.0-alpha.1 on Maven Central), no RAG, no multi-agent beyond the experimental `childAgent`, no
   human-in-the-loop pause and resume in `invoke`/`stream` (asking a person inside `allow` is bounded by the run timeout; the experimental `start`/`resume` pause a turn for a write tool declared with `requireApproval`, and a store-backed run scope can wait with the experimental `callAfterApproval`), no structured-output HTTP endpoint.
