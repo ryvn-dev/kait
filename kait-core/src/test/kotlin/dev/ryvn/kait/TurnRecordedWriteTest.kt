@@ -29,6 +29,7 @@ class TurnRecordedWriteTest {
     private val desk = TurnDesk()
     private val alice = Customer("alice")
     private val first = StepKey("tool-call:0:0", 0)
+    private val second = StepKey("tool-call:0:1", 0)
 
     private fun agent(script: TurnScript, store: ExecutionStore = this.store): Agent<Customer> =
         desk.agent(script.model(), store, lease = 2.minutes)
@@ -100,6 +101,23 @@ class TurnRecordedWriteTest {
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
         assertEquals("booked hotel-1 for 200", outputs(done).single().text)
         assertEquals(emptyList(), desk.ops, "the write ran again")
+    }
+
+    @Test
+    fun `a sibling whose domain version an earlier write moved is refused by the resumed turn as by one that never stopped`() = runBlocking {
+        val script = TurnScript(calls(book("c1", hotel = "hotel-1"), book("c2", hotel = "hotel-2")))
+        approved(script)
+        desk.bookingChangesCatalog = true
+        stoppedAfterOutcome(script)
+        assertIs<StepRecord.Completed>(store.loadRun("r1")!!.stepRecord(first))
+        assertEquals(null, store.loadRun("r1")!!.stepRecord(second))
+
+        val done = assertIs<Turn.Completed>(agent(script).resume("r1", alice, aliceOwner))
+
+        val (one, two) = outputs(done)
+        assertEquals("booked hotel-1 for 200", one.text)
+        assertTrue(two.isError && "KAIT-E126" in two.text && "changed" in two.text, two.text)
+        assertEquals(listOf("book hotel-1"), desk.ops)
     }
 
     @Test

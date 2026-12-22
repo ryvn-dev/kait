@@ -16,6 +16,7 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
@@ -598,6 +599,12 @@ internal fun AgentMiddleware<*>.isBuiltIn(): Boolean =
 
 /** The step id of tool call [index] of model step [step] of a turn: where its approval and its write are recorded. */
 internal fun turnStepId(step: Int, index: Int): String = "tool-call:$step:$index"
+
+/** True once a write was started in the model step that [call], the step of one of its calls, is of; a refusal has no intent. */
+internal fun StoredRun.wroteIn(call: StepKey): Boolean {
+    val calls = call.id.substringBeforeLast(':') + ":"
+    return steps.any { it.intent != null && it.step.id.startsWith(calls) }
+}
 
 /**
  * What a paused call's tool was declared as, for comparing with the agent that resumes it: its name, schema, whether it

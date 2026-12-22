@@ -163,12 +163,13 @@ internal class ApprovalCalls(
      * One approval call of the agent loop, for model call [call] in step [step], whose results answer [call]'s id. While
      * [settling] the step it decides only: an approval that permits the call comes back [LoopApproval.Ready] and nothing
      * runs, one is requested when there is none to wait for, and a [binding] other than the one [settled] at the pause
-     * refuses the step. Once the step's writes run it never asks: a call without an approval that permits it now, its
-     * binding changed since included, is refused and the refusal recorded. An approval of this binding that expired ends
-     * the call Expired instead of asking again, and a rejection's [rejections] message, by approval id, is what the
-     * model reads. [requested] is the binding of the model's call, which the approvals and [settled] are compared
-     * with; [call] and [binding] are what runs, the approver's arguments in place of the model's when an approval of
-     * [requested] changed them and the tool is [editable].
+     * refuses the step, or only the call when a write of the step ran before the turn stopped. Once the step's writes run
+     * it never asks: a call without an approval that permits it now, its binding changed since included, is refused and
+     * the refusal recorded. An approval of this binding that expired ends the call Expired instead of asking again, and
+     * a rejection's [rejections] message, by approval id, is what the model reads. [requested] is the binding of the
+     * model's call, which the approvals and [settled] are compared with; [call] and [binding] are what runs, the
+     * approver's arguments in place of the model's when an approval of [requested] changed them and the tool is
+     * [editable].
      */
     suspend fun inLoop(
         state: DurableRunState,
@@ -365,7 +366,7 @@ internal class ApprovalCalls(
         }
         val approval = stored.approvals.lastOrNull { it.binding.step == step }
         if (settled != null && requested != settled) {
-            if (mayRequest) {
+            if (mayRequest && !stored.wroteIn(step)) {
                 throw ExecutionConflictException(
                     state.runId, ExecutionConflictReason.ApprovalBindingMismatch, step = step, approvalId = approval?.approvalId,
                 )

@@ -93,8 +93,8 @@ internal suspend fun requireSameHistory(checkpointer: Checkpointer?, runId: Stri
 /**
  * ExecutionConflictException `ApprovalBindingMismatch` unless every call of the paused step that needs a person
  * derives, now, the binding settled at the pause: the step is refused before any decision is recorded or write runs.
- * The domain version is not compared for a call that has a record: the call itself may have moved it, and its record
- * answers for it.
+ * Once a write of the step started, or for a call that has a record, the domain version may have moved because of it
+ * and is not compared: the record answers for a recorded call, and one that did not start is refused on its own.
  */
 internal suspend fun <C> requireSettledBindings(
     toolsByName: Map<String, Tool>,
@@ -109,8 +109,8 @@ internal suspend fun <C> requireSettledBindings(
         val call = checkpoint.calls[index]
         val tool = toolsByName[call.name] ?: continue
         val now = bindingOf(runId, tool, call, context, checkpoint.progress.step, index) ?: continue
-        val recorded = stored.stepRecord(settled.step) != null
-        if (now != if (recorded) settled.withDomainVersion(now.domainVersion) else settled) {
+        val moved = stored.stepRecord(settled.step) != null || stored.wroteIn(settled.step)
+        if (now != if (moved) settled.withDomainVersion(now.domainVersion) else settled) {
             throw ExecutionConflictException(
                 runId, ExecutionConflictReason.ApprovalBindingMismatch, step = settled.step,
                 approvalId = stored.approvals.lastOrNull { it.binding.step == settled.step }?.approvalId,
