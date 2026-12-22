@@ -11,6 +11,7 @@ import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.Usage
+import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -63,14 +64,16 @@ internal class RunRecorder(
     private val enabled: Boolean get() = !finished && created()
 
     /**
-     * Records event [kind] with [fields] (nulls left out) and, for a call or step, its private source key [op]. An
-     * event is recorded once under its [eventId], however often it is appended again, as after a lost connection.
+     * Records event [kind] with [fields] (nulls left out), for a call or step its private source key [op], and the
+     * source keys of any other alias fields in [refs]. An event is recorded once under its [eventId], however often it
+     * is appended again, as after a lost connection.
      */
     suspend fun append(
         kind: String,
         fields: List<Pair<String, Any?>>,
         op: String? = null,
         eventId: String = UUID.randomUUID().toString(),
+        refs: Map<String, String> = emptyMap(),
     ) {
         if (!enabled) return
         val data = LinkedHashMap<String, JsonElement>()
@@ -88,7 +91,7 @@ internal class RunRecorder(
                 "v" to JsonPrimitive(1),
                 "kind" to JsonPrimitive(kind),
                 "data" to JsonObject(data),
-                "refs" to JsonObject(op?.let { mapOf("op" to JsonPrimitive(it)) } ?: emptyMap()),
+                "refs" to JsonObject((refs + listOfNotNull(op?.let { "op" to it })).mapValues { JsonPrimitive(it.value) }),
             ),
         )
         try {
@@ -141,6 +144,14 @@ internal class RunRecorder(
     }
 }
 
+/**
+ * The private source key of the idempotency key [key] that a call of tool [tool] made with its key function: two calls
+ * with the same one are the same write.
+ */
+internal fun keySource(tool: String, key: String): String = "key:" + canonicalArgumentsHash(
+    JsonObject(mapOf("tool" to JsonPrimitive(tool), "key" to JsonPrimitive(key))),
+)
+
 /** The ids a tool call has in its run's record: the [call], and its [traversal] of the transition table. */
 internal class CallIds(val call: String = UUID.randomUUID().toString(), val traversal: String = UUID.randomUUID().toString()) {
     /** The id of this call's one event of [kind], the same whenever a resume records it again. */
@@ -150,19 +161,25 @@ internal class CallIds(val call: String = UUID.randomUUID().toString(), val trav
 /**
  * The events of one managed tool call under [op], the private source key of its step or operation: its proposal,
  * each move of its [ToolOperation] after the move was made, and its attempts. Once an event of the call was not
- * recorded, none of its later events is, so the record never shows a move from a state it did not reach.
+ * recorded, none of its later events is, so the record never shows a move from a state it did not reach. A call made in
+ * the block of a durable step names that step, [within].
  */
 internal class ToolTrace(
     private val recorder: RunRecorder,
     private val op: String,
     private val write: Boolean,
     private val ids: CallIds = CallIds(),
+    private val within: StepKey? = null,
 ) {
     private val call get() = ids.call
     private val traversal get() = ids.traversal
 
     @Volatile
     private var broken = false
+
+    /** The [keySource] of the call's idempotency key, set before its handler is called when its tool's key function made one. */
+    @Volatile
+    var key: String? = null
 
     /** Leaves the rest of the call to be recorded elsewhere, by [ended]: this trace records nothing more of it. */
     fun handOver() {
@@ -179,10 +196,10 @@ internal class ToolTrace(
     // Only the tool.* events name the operation; attempts and retries name the call alone.
     private fun opOf(kind: String): String? = op.takeIf { kind.startsWith("tool.") }
 
-    private suspend fun append(kind: String, vararg fields: Pair<String, Any?>) {
+    private suspend fun append(kind: String, vararg fields: Pair<String, Any?>, refs: Map<String, String> = emptyMap()) {
         if (broken) return
         try {
-            recorder.append(kind, listOf("call" to call) + fields, opOf(kind))
+            recorder.append(kind, listOf("call" to call) + fields, opOf(kind), refs = refs)
         } catch (e: Throwable) {
             broken = true
             throw e
@@ -194,7 +211,10 @@ internal class ToolTrace(
         if (!recorder.appendQuietly(primary, kind, listOf("call" to call) + fields, opOf(kind))) broken = true
     }
 
-    suspend fun proposed() = append("tool.proposed", "traversal" to traversal, "write" to write)
+    suspend fun proposed() = append(
+        "tool.proposed", "traversal" to traversal, "write" to write,
+        refs = within?.let { mapOf("within" to stepSource(it)) } ?: emptyMap(),
+    )
 
     /** Records a call refused before it had a tool: proposed, then moved to Denied. */
     suspend fun refused() {
@@ -210,10 +230,13 @@ internal class ToolTrace(
         "outcome" to outcomeOf(move.to)?.name,
     )
 
+    private fun moveRefs(move: OperationMove): Map<String, String> =
+        key?.takeIf { move.to == OperationState.Executing }?.let { mapOf("key" to it) } ?: emptyMap()
+
     /** Records the moves [operation] made since the last call, in order; quietly, onto [primary], on a failure path. */
     suspend fun moved(operation: ToolOperation, primary: Throwable? = null) {
         for (move in operation.takeMoves()) {
-            if (primary == null) append("tool.moved", *moveFields(move)) else appendQuietly(primary, "tool.moved", *moveFields(move))
+            if (primary == null) append("tool.moved", *moveFields(move), refs = moveRefs(move)) else appendQuietly(primary, "tool.moved", *moveFields(move))
         }
     }
 

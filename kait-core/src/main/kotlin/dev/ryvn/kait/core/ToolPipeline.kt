@@ -112,7 +112,11 @@ internal class ToolPipeline<C>(
             recorder == null || delegation?.resumed == true -> null
             // The call is shown as no write of this run: what the child writes, and whether it may be lost, is in the child's record.
             delegation != null -> ToolTrace(recorder, input.recordSource, write = false, delegation.ids)
-            else -> ToolTrace(recorder, input.recordSource, tool.writes)
+            input.recordedAs != null -> ToolTrace(recorder, input.recordSource, tool.writes)
+            else -> ToolTrace(
+                recorder, input.recordSource, tool.writes,
+                within = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state.recorder === recorder }?.step,
+            )
         }
         trace?.proposed()
         val frame = CallFrame(input, tool, trace)
@@ -249,6 +253,9 @@ internal class ToolPipeline<C>(
         }
         val lease = frame.atHandler?.invoke() ?: input.onHandler?.invoke(gate)
         if (!frame.operation.startHandler()) throw moreThanOnce()
+        if (tool.writes && input.recordedAs == null) {
+            frame.trace?.key = gate.declaredIdempotencyKey?.let { keySource(call.name, it) }
+        }
         // The record shows the handler called once the call moved to Executing, and before the handler runs.
         frame.trace?.moved(frame.operation)
         if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)

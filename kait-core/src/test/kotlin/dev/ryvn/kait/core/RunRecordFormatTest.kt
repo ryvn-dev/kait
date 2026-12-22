@@ -273,4 +273,40 @@ class RunRecordFormatTest {
         assertEquals(JsonArray(listOf(JsonPrimitive("o2"), JsonPrimitive("o1"))), summary(stepped)["uncertain"])
         assertNull(summary(stepped)["lastCode"]?.takeUnless { it is JsonNull })
     }
+
+    @Test
+    fun `a call that never ended is settled by a completed call with its key or the end of its step, and by nothing else`() {
+        fun id(number: Int) = "33333333-3333-4333-8333-33333333333$number"
+        fun call(number: Int, vararg ends: Pair<String, String>, op: String = "o1", key: String? = "k1", within: String? = null): List<JsonObject> {
+            fun with(event: JsonObject, field: String, value: String?) = if (value == null) event else JsonObject(event + (field to JsonPrimitive(value)))
+            fun move(from: String, on: String, to: String) =
+                event("tool.moved", "op" to op, "call" to id(number), "traversal" to id(number + 5), "from" to from, "event" to on, "to" to to)
+            return listOf(
+                with(event("tool.proposed", "op" to op, "call" to id(number), "traversal" to id(number + 5), "write" to true), "within", within),
+                move("Proposed", "GateAllowed", "Authorized"),
+                with(move("Authorized", "HandlerCalled", "Executing"), "key", key),
+            ) + ends.map { (on, to) -> move("Executing", on, to) }
+        }
+        fun uncertain(vararg events: List<JsonObject>) =
+            (summary(record(created, *events.flatMap { it }.toTypedArray()))["uncertain"] as JsonArray).map { it.jsonPrimitive.content }
+        val completed = "EndedCompleted" to "Confirmed"
+
+        assertEquals(emptyList(), uncertain(call(1), call(2, completed)))
+        assertEquals(emptyList(), uncertain(call(1), call(2, completed, op = "o2")), "the same write at another position")
+        assertEquals(listOf("o1"), uncertain(call(1), call(2, completed, key = "k2")), "another write at the same position")
+        assertEquals(listOf("o1"), uncertain(call(1, key = null), call(2, completed, key = null)), "without a key nothing says it is the same write")
+        for (end in listOf("EndedFailed" to "Failed", "EndedRejected" to "Denied", "EndedCancelled" to "Cancelled", "EndedUnknown" to "Unknown")) {
+            assertEquals(listOf("o1"), uncertain(call(1), call(2, end)), end.first)
+        }
+        assertEquals(listOf("o1"), uncertain(call(2, completed), call(1)), "a call after the completed one is uncertain itself")
+
+        val started = listOf(event("step.started", "op" to "o3", "version" to 2, "write" to true))
+        for (kind in listOf("step.completed", "step.failed")) {
+            val ended = listOf(event(kind, "op" to "o3", "version" to 3, "write" to true))
+            assertEquals(emptyList(), uncertain(started, call(1, within = "o3"), ended), kind)
+            assertEquals(listOf("o1"), uncertain(started, call(1), ended), kind)
+            assertEquals(listOf("o1"), uncertain(started, call(1, within = "o4"), ended), kind)
+        }
+        assertEquals(listOf("o3", "o1"), uncertain(started, call(1, within = "o3")))
+    }
 }

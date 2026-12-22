@@ -33,12 +33,14 @@ private const val COVERAGE_GAP: String = "gap"
 /** The most events one run's record holds; past it a change that would record one is refused. */
 internal const val MAX_RUN_EVENTS: Long = 100_000L
 
-private enum class FieldType { Count, Positive, Flag, Uuid, OpAlias, ApprovalAlias, Code, Status, Target, Source, State, Event, Outcome }
+private enum class FieldType { Count, Positive, Flag, Uuid, OpAlias, ApprovalAlias, KeyAlias, Code, Status, Target, Source, State, Event, Outcome }
 
 /** Every field an event may carry, with what it holds, in the order a record shows them. */
 private val fieldTypes: Map<String, FieldType> = linkedMapOf(
     "op" to FieldType.OpAlias,
     "approval" to FieldType.ApprovalAlias,
+    "within" to FieldType.OpAlias,
+    "key" to FieldType.KeyAlias,
     "call" to FieldType.Uuid,
     "traversal" to FieldType.Uuid,
     "childRecordId" to FieldType.Uuid,
@@ -63,7 +65,10 @@ private val fieldTypes: Map<String, FieldType> = linkedMapOf(
 )
 
 /** Fields whose value the store maps from a private source key to a per-run alias. */
-private val aliasPrefixes: Map<String, String> = mapOf("op" to "o", "approval" to "a")
+private val aliasPrefixes: Map<String, String> = mapOf("op" to "o", "approval" to "a", "within" to "o", "key" to "k")
+
+/** The alias field whose source keys and numbers [field] shares: `within` names an operation as `op` does. */
+internal fun aliasSpace(field: String): String = if (field == "within") "op" else field
 
 /** One kind of event: the fields it must and may carry, and whether only the store records it, with the change it describes. */
 private class EventKind(val required: Set<String>, val optional: Set<String> = emptySet(), val byStore: Boolean = false)
@@ -87,8 +92,8 @@ private val eventKinds: Map<String, EventKind> = mapOf(
     "attempt.failed" to EventKind(setOf("call", "attempt", "target", "durationMs", "code"), setOf("status")),
     "retry.scheduled" to EventKind(setOf("call", "attempt", "delayMs", "source", "code")),
     "retry.abandoned" to EventKind(setOf("call", "attempt")),
-    "tool.proposed" to EventKind(setOf("op", "call", "traversal", "write"), setOf("step", "index")),
-    "tool.moved" to EventKind(setOf("op", "call", "traversal", "from", "event", "to"), setOf("outcome")),
+    "tool.proposed" to EventKind(setOf("op", "call", "traversal", "write"), setOf("step", "index", "within")),
+    "tool.moved" to EventKind(setOf("op", "call", "traversal", "from", "event", "to"), setOf("outcome", "key")),
     "tool.replayed" to EventKind(setOf("op", "call", "outcome")),
     "tool.substituted" to EventKind(setOf("op", "call", "outcome")),
     "approval.requested" to storeKind("op", "approval", "version"),
@@ -204,8 +209,8 @@ internal fun aliasFields(input: RunEventInput): Set<String> = input.refs.keys
 
 /**
  * Reads [event], given to appendRunEvent as [eventId], as `{"v":1,"kind":...,"data":{...},"refs":{...}}`: a kind the
- * runtime records, its fields in `data`, and for `op` and `approval` the private source key in `refs`, which the store
- * maps to an alias. Anything else throws [KaitConfigurationException] KAIT-E228, which never repeats a value it refused.
+ * runtime records, its fields in `data`, and for each alias field, such as `op`, the private source key in `refs`, which
+ * the store maps to an alias. Anything else throws [KaitConfigurationException] KAIT-E228, which never repeats a value it refused.
  */
 internal fun runEventInput(runId: String, eventId: String, event: JsonObject): RunEventInput {
     fun refuse(what: String): Nothing = throw recordRefused(runId, what)
@@ -257,6 +262,7 @@ private fun fits(type: FieldType, value: JsonElement): Boolean {
         FieldType.Uuid -> word()?.let(uuidText::matches) == true
         FieldType.OpAlias -> word()?.let { Regex("o[1-9][0-9]{0,17}").matches(it) } == true
         FieldType.ApprovalAlias -> word()?.let { Regex("a[1-9][0-9]{0,17}").matches(it) } == true
+        FieldType.KeyAlias -> word()?.let { Regex("k[1-9][0-9]{0,17}").matches(it) } == true
         FieldType.Code -> word()?.let { kaitCode.matches(it) || it in codeWords } == true
         FieldType.Status -> number()?.let { it in 100L..599L } == true
         FieldType.Target -> word() in setOf("model", "tool")
@@ -274,6 +280,7 @@ private fun describe(type: FieldType): String = when (type) {
     FieldType.Uuid -> "a lowercase UUID"
     FieldType.OpAlias -> "an operation alias"
     FieldType.ApprovalAlias -> "an approval alias"
+    FieldType.KeyAlias -> "an idempotency key alias"
     FieldType.Code -> "a KAIT-E code, CANCELLED, TIMEOUT or OTHER"
     FieldType.Status -> "an HTTP status from 100 to 599"
     FieldType.Target -> "model or tool"
@@ -388,8 +395,9 @@ internal class RunRecordReplay(
     }
 }
 
-private class Traversal(val op: String, val call: String, val write: Boolean) {
+private class Traversal(val op: String, val call: String, val write: Boolean, val within: String?) {
     var state = "Proposed"
+    var key: String? = null
     var executed = false
 }
 
@@ -402,14 +410,15 @@ private class CallTrack(val target: String) {
 private class OpTrack(val firstStart: Long) {
     var stepped = false
     var stepOpen = false
-    val openWrites = HashSet<String>()
 }
 
 /**
  * Checks [record] the way a reader trusts it, without running anything: format and table, sequences from 0 with no
  * gap, every event of a known kind with its fields, each traversal starting Proposed once and moving only by table 1
  * from its current state, never after a terminal one, attempts numbered from 1 per call, and each step started at most
- * once. Returns what the summary needs, or throws KAIT-E228 naming the first event that fails.
+ * once. A write call that reached its handler is uncertain until it ends with an outcome other than Unknown, a call with
+ * the same idempotency key completes, or the durable step it ran within ends; a repeat that failed or was refused says
+ * nothing about it. Returns what the summary needs, or throws KAIT-E228 naming the first event that fails.
  */
 internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay {
     fun unreadable(what: String): Nothing = throw recordUnreadable(runId, what)
@@ -424,6 +433,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
     val traversals = HashMap<String, Traversal>()
     val calls = HashMap<String, CallTrack>()
     val ops = LinkedHashMap<String, OpTrack>()
+    val openWrites = HashSet<Traversal>()
     val startedSteps = HashSet<String>()
     val failedSteps = HashSet<String>()
     // A failed write call or a denied approval is read back as a tool result, so running again goes on after it.
@@ -493,7 +503,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
                 val call = field("call")!!
                 if (traversal in traversals || call in calls) bad("proposes a call or traversal again")
                 toolOps += field("op")!!
-                traversals[traversal] = Traversal(field("op")!!, call, (fields["write"] as JsonPrimitive).booleanOrNull == true)
+                traversals[traversal] = Traversal(field("op")!!, call, (fields["write"] as JsonPrimitive).booleanOrNull == true, field("within"))
                 calls[call] = CallTrack("tool")
             }
             "tool.moved" -> {
@@ -505,9 +515,15 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
                 val op = field("op")!!
                 if (traversal.state == "Executing") {
                     traversal.executed = true
-                    if (traversal.write) ops.getOrPut(op) { OpTrack(seq) }.openWrites += traversal.call
+                    traversal.key = field("key")
+                    if (traversal.write) {
+                        ops.getOrPut(op) { OpTrack(seq) }
+                        openWrites += traversal
+                    }
                 }
-                if (traversal.state in recordedTerminalStates && traversal.state != "Unknown") ops[op]?.openWrites?.remove(traversal.call)
+                if (traversal.state == "Unknown" && traversal.executed && traversal.write) openWrites += traversal
+                if (traversal.state in recordedTerminalStates && traversal.state != "Unknown") openWrites -= traversal
+                if (traversal.state == "Confirmed" && traversal.key != null) openWrites.removeIf { it.key == traversal.key }
             }
             "tool.replayed" -> {
                 val call = field("call")!!
@@ -553,6 +569,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
                     it.stepped = true
                     it.stepOpen = false
                 }
+                openWrites.removeIf { it.within == op }
             }
             "lease.acquired", "lease.lost", "lease.released" -> work = false
             "error.raised" -> {
@@ -565,8 +582,9 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
     }
     val through = (record["through"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
     if (through != events.size - 1L) unreadable("through is ${record["through"]}, not the last of its ${events.size} sequences")
+    val openCalls = openWrites.mapTo(HashSet()) { it.op }
     val uncertain = ops.entries
-        .filter { (_, op) -> if (op.stepped) op.stepOpen else op.openWrites.isNotEmpty() }
+        .filter { (alias, op) -> if (op.stepped) op.stepOpen else alias in openCalls }
         .sortedBy { it.value.firstStart }
         .map { it.key }
     return RunRecordReplay(
@@ -585,7 +603,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
 internal fun recordRefused(runId: String, what: String): KaitConfigurationException = KaitConfigurationException(
     "KAIT-E228",
     "An event for the record of run '$runId' was not recorded: $what. appendRunEvent takes a new UUID as the event " +
-        "id and {\"v\":1,\"kind\":<kind>,\"data\":{<fields>},\"refs\":{<op or approval>: <source key>}} with only the " +
+        "id and {\"v\":1,\"kind\":<kind>,\"data\":{<fields>},\"refs\":{<alias field>: <source key>}} with only the " +
         "fields its kind lists in docs/durable-steps.md (What happened to this run?).",
 )
 

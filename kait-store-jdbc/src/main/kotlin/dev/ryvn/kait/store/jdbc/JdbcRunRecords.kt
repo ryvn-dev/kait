@@ -160,11 +160,12 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
     }
 
     private fun aliasOf(connection: Connection, runId: String, field: String, source: String, create: Boolean): String? {
-        connection.rows(selectAliasSql, runId, field, source) { it.getString(1) }.singleOrNull()?.let { return it }
+        val space = aliasSpace(field)
+        connection.rows(selectAliasSql, runId, space, source) { it.getString(1) }.singleOrNull()?.let { return it }
         if (!create) return null
-        val number = connection.rows(countAliasesSql, runId, field) { it.getLong(1) }.single() + 1
-        val alias = runRecordAlias(field, number)
-        connection.change(insertAliasSql, runId, field, source, alias)
+        val number = connection.rows(countAliasesSql, runId, space) { it.getLong(1) }.single() + 1
+        val alias = runRecordAlias(space, number)
+        connection.change(insertAliasSql, runId, space, source, alias)
         return alias
     }
 

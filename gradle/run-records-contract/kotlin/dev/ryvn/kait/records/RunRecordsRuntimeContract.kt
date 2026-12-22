@@ -15,6 +15,9 @@ import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
@@ -23,6 +26,9 @@ import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.finishRun
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.core.reconcileFailed
 import dev.ryvn.kait.core.retryMiddleware
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.runScope
@@ -618,5 +624,101 @@ abstract class RunRecordsRuntimeContract {
         assertEquals("resume", text(summary(store.runRecord("refused")), "next"))
         assertTrue(pay(fail = false) is ApprovalCall.Done)
         assertEquals(0, bookings.get())
+    }
+
+    /** What a call of the plain write in a run scope does once its handler was reached: ends as [end] says. */
+    private suspend fun bookIn(
+        store: RunRecords,
+        runId: String,
+        hotel: String = "Grand",
+        inStep: StepKey? = null,
+        end: () -> String = { "booked $hotel" },
+    ): Result<ToolCallOutcome> = runCatching {
+        val booking = createAgent<Unit> {
+            model = FakeModel.ofSteps()
+            executionStore = store
+            tools {
+                writeTool<RecordedBooking>(
+                    "book_hotel", "Books the hotel.",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { asked, _ -> "book-key:${asked.hotel}" },
+                ) { _, _, _ ->
+                    bookings.incrementAndGet()
+                    end()
+                }
+            }
+        }
+        val call = ToolCall("c1", "book_hotel", buildJsonObject { put("hotel", hotel) })
+        booking.runScope(store, runId, Unit) {
+            durableStep<String>("plan", 1, boundTo = "plan") { "plan" }
+            if (inStep == null) {
+                tools.call(call, 0, 0).outcome
+            } else {
+                var outcome = ToolCallOutcome.Unknown
+                durableStep<String>(inStep.id, inStep.version, boundTo = "trip") { tools.call(call, 0, 0).also { outcome = it.outcome }.text }
+                outcome
+            }
+        }
+    }
+
+    private fun uncertain(record: JsonObject): Int = summary(record)["uncertain"]!!.jsonArray.size
+
+    private fun next(record: JsonObject): String? = text(summary(record), "next")
+
+    @Test
+    fun `a write call cut off and then completed under its key is no longer uncertain`() = runBlocking {
+        val store = runtimeStore()
+        assertEquals(ToolCallOutcome.Unknown, bookIn(store, "repeated") { throw IOException("reset") }.getOrThrow())
+        val cut = store.runRecord("repeated")
+        assertEquals(1 to "reconcile", uncertain(cut) to next(cut))
+
+        val reopened = reopenedStore()
+        assertEquals(ToolCallOutcome.Completed, bookIn(reopened, "repeated").getOrThrow())
+
+        val settled = reopened.runRecord("repeated")
+        assertEquals(0 to "done", uncertain(settled) to next(settled))
+        assertFalse("book-key" in settled.toString() || "sha256" in settled.toString(), "the record shows a key")
+        reopened.finishRun("repeated")
+        val finished = reopened.runRecord("repeated")
+        assertEquals(0 to "done", uncertain(finished) to next(finished))
+        assertEquals("finished", text(summary(finished), "status"))
+    }
+
+    @Test
+    fun `a write call cut off stays uncertain after another write completed or its own repeat only failed`() = runBlocking {
+        val store = runtimeStore()
+        bookIn(store, "other") { throw IOException("reset") }.getOrThrow()
+        assertEquals(ToolCallOutcome.Completed, bookIn(store, "other", hotel = "Plaza").getOrThrow())
+        val other = store.runRecord("other")
+        assertEquals(1 to "reconcile", uncertain(other) to next(other), "the same position under another key is another write")
+
+        bookIn(store, "declined") { throw IOException("reset") }.getOrThrow()
+        assertEquals(ToolCallOutcome.Failed, bookIn(store, "declined") { throw ToolException("book_hotel", "full") }.getOrThrow())
+        val declined = store.runRecord("declined")
+        assertEquals(1 to "reconcile", uncertain(declined) to next(declined), "a refused repeat says nothing of the first call")
+    }
+
+    @Test
+    fun `a write cut off inside a durable step is settled when that step is reconciled, and no other write is`() = runBlocking {
+        val store = runtimeStore()
+        val trip = StepKey("trip", 1)
+        val settling: Map<String, suspend (String) -> Unit> = mapOf(
+            "completed" to { runId -> store.reconcileCompleted(runId, trip, "booked Grand") },
+            "failed" to { runId -> store.reconcileFailed(runId, trip, "the hotel has no such booking") },
+        )
+        for ((name, reconcile) in settling) {
+            for (alsoOutside in listOf(false, true)) {
+                val runId = "$name-$alsoOutside"
+                if (alsoOutside) bookIn(store, runId, hotel = "Plaza") { throw IOException("reset") }.getOrThrow()
+                assertTrue(bookIn(store, runId, inStep = trip) { throw IOException("reset") }.isFailure)
+                assertEquals("reconcile", next(store.runRecord(runId)), runId)
+
+                reconcile(runId)
+
+                val record = store.runRecord(runId)
+                assertEquals(if (alsoOutside) 1 else 0, uncertain(record), runId)
+                assertEquals(alsoOutside, next(record) == "reconcile", runId)
+            }
+        }
     }
 }

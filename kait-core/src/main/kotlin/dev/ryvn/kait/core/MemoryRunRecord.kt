@@ -23,7 +23,8 @@ internal class MemoryRunRecord {
     /** Records [input] at [atMs], under [eventId] when appendRunEvent gave one, giving each new source key the next alias. */
     fun add(input: RunEventInput, atMs: Long, eventId: String? = null) {
         val mapped = input.refs.mapValues { (field, source) ->
-            aliases.getOrPut(field to source) { runRecordAlias(field, counts.merge(field, 1L, Long::plus)!!) }
+            val space = aliasSpace(field)
+            aliases.getOrPut(space to source) { runRecordAlias(space, counts.merge(space, 1L, Long::plus)!!) }
         }
         val payload = storedRunEvent(input, mapped)
         events += StoredRunEvent(events.size.toLong(), recordTime(atMs), payload)
@@ -36,7 +37,7 @@ internal class MemoryRunRecord {
      */
     fun repeats(eventId: String, input: RunEventInput): Boolean? {
         val recorded = appended[eventId] ?: return null
-        val mapped = input.refs.mapValues { (field, source) -> aliases[field to source] ?: return false }
+        val mapped = input.refs.mapValues { (field, source) -> aliases[aliasSpace(field) to source] ?: return false }
         return storedRunEvent(input, mapped) == recorded
     }
 }
