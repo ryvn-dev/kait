@@ -1,0 +1,32 @@
+public final class dev/ryvn/kait/tools/sheets/SheetException : java/lang/RuntimeException {
+	public final fun getCode ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/tools/sheets/SheetFile {
+	public static final field Companion Ldev/ryvn/kait/tools/sheets/SheetFile$Companion;
+	public final fun importTo-exY8QGI (Ljava/nio/file/Path;ZJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importTo-exY8QGI$default (Ldev/ryvn/kait/tools/sheets/SheetFile;Ljava/nio/file/Path;ZJLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/tools/sheets/SheetFile$Companion {
+	public final fun open (Ljava/nio/file/Path;JJI)Ldev/ryvn/kait/tools/sheets/SheetFile;
+	public static synthetic fun open$default (Ldev/ryvn/kait/tools/sheets/SheetFile$Companion;Ljava/nio/file/Path;JJIILjava/lang/Object;)Ldev/ryvn/kait/tools/sheets/SheetFile;
+}
+
+public final class dev/ryvn/kait/tools/sheets/SheetImport {
+	public final fun getCellsWithoutValue ()J
+	public final fun getRenamed ()Ljava/util/List;
+	public final fun getRows ()J
+	public final fun getSheet ()Ljava/lang/String;
+	public final fun getTable ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/tools/sheets/SheetToolsKt {
+	public static final fun sheetTools-45ZY6uE (Ldev/ryvn/kait/ToolsBuilder;IIJILjava/lang/String;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun sheetTools-45ZY6uE$default (Ldev/ryvn/kait/ToolsBuilder;IIJILjava/lang/String;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun sheetToolsContract (Ljava/lang/String;)Ldev/ryvn/kait/ToolContract;
+	public static synthetic fun sheetToolsContract$default (Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolContract;
+}
+
