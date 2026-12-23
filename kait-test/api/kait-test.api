@@ -252,6 +252,11 @@ public final class dev/ryvn/kait/test/StorePoint : java/lang/Enum {
 	public static fun values ()[Ldev/ryvn/kait/test/StorePoint;
 }
 
+public final class dev/ryvn/kait/test/VerifyWritesKt {
+	public static final fun verifyWrites-3bFjkrY (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/time/Duration;Ljava/util/List;IJLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun verifyWrites-3bFjkrY$default (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/time/Duration;Ljava/util/List;IJLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/test/WriteKeysKt {
 	public static final fun assertSameWriteKey (Ldev/ryvn/kait/Tool;Ldev/ryvn/kait/test/WriteRequest;Ldev/ryvn/kait/test/WriteRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -264,5 +269,11 @@ public final class dev/ryvn/kait/test/WriteRequest {
 	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getContext ()Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/test/WriteScenario {
+	public final fun call (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
+	public final fun invariant (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
+	public final fun recover (Lkotlin/jvm/functions/Function3;)V
 }
 
