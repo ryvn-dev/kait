@@ -41,8 +41,6 @@ import org.junit.jupiter.api.Test
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Base64
 
 /**
@@ -989,25 +987,6 @@ public abstract class ExecutionStoreContract {
             return
         }
         fail<Unit>("Expected IllegalArgumentException, but the call was accepted.")
-    }
-
-    private class SettableClock(private var now: Instant) : Clock() {
-        override fun getZone(): ZoneId = ZoneOffset.UTC
-
-        override fun withZone(zone: ZoneId?): Clock = this
-
-        @Synchronized
-        override fun instant(): Instant = now
-
-        @Synchronized
-        fun set(instant: Instant) {
-            now = instant
-        }
-
-        @Synchronized
-        fun advance(duration: Duration) {
-            now = now.plus(duration)
-        }
     }
 
     private companion object {
