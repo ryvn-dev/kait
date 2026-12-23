@@ -8,28 +8,6 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
-- `kait-tools-sql`, a new optional, unpublished module (experimental):
-  `tools { sqlTools { context -> ReadOnlyDatabase.sqlite(file) } }`
-  gives the model three read tools over a SQLite database, which list
-  the tables, describe one and run a SELECT. The connection cannot
-  write, a query is interrupted at its timeout, and a long result comes
-  in pages. A database that cannot be opened read-only is refused with
-  KAIT-E230 (docs/guide/sql-tools.md).
-- Experimental, unpublished module `kait-rag`: `searchTools` gives a
-  model two read tools over a `PassageSearch`, each call with a
-  `SearchScope` built from the run context. `sources` and
-  `citationsWithoutSource` find a citation that no tool returned.
-  `InMemoryDocumentIndex` is a small keyword index, and
-  `PassageSearchContract` checks an index of your own. See
-  [the guide](docs/guide/retrieval.md).
-- `ExecutionConflictException.startedHere` and `leaseUntil`
-  (experimental) say how the step of a KAIT-E126 was started.
-  `startedHere` is true when the `start`, `resume` or run scope that
-  throws made the call itself, so the call may still be in flight at the
-  other system; `leaseUntil` is the lease end the step recorded, or
-  null. The message of `StepOutcomeUnknown` says which of the two it is
-  and what to do next. The constructor without them still works and
-  leaves them false and null.
 - `verifyWrites` in `kait-test` (experimental) searches your application
   for a history that writes twice, drops a write or reports one wrongly.
   It takes how to build the application on a store and what its callers
@@ -85,12 +63,6 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
-- The documentation described `StepOutcomeUnknown` only as what another
-  process gets once the owner's lease ended. The `start` or `resume` that
-  made the call gets it at once, while the other system may still be
-  working on it. A "not found" from that system is not yet an answer
-  then: never record "not sent" on the first one. See
-  [durable steps](docs/durable-steps.md#when-the-other-system-has-no-record-of-it).
 - When the store does not take the end of a write's step, the run's
   record says `Unknown` like everyone else. It said `Completed`.
 - The step and the run's record of a read after approval give it the
@@ -144,13 +116,59 @@ pre-release: the API may change in any 0.x version.
   `Unknown` when the store does not take its end, also when a
   `wrapToolCall` middleware threw after it. `ToolFinished` and the
   listener said `Completed`.
+
+## [0.2.0-alpha.2] - 2026-12-23
+
+This is the first 0.2 version on Maven Central. 0.2.0-alpha.1 was
+tagged but not published, so everything in its section below ships for
+the first time here: when you upgrade from 0.1.0-alpha.1, read that
+section too, its Upgrading part first. Over 0.2.0-alpha.1 this version
+adds two experimental modules that are in the source tree and not
+published, `kait-tools-sql` and `kait-rag`; `startedHere` and
+`leaseUntil` on `ExecutionConflictException`; and documentation of a
+write with no known outcome that may still be in flight.
+
+### Added
+
+- `kait-tools-sql`, a new optional, unpublished module (experimental):
+  `tools { sqlTools { context -> ReadOnlyDatabase.sqlite(file) } }`
+  gives the model three read tools over a SQLite database, which list
+  the tables, describe one and run a SELECT. The connection cannot
+  write, a query is interrupted at its timeout, and a long result comes
+  in pages. A database that cannot be opened read-only is refused with
+  KAIT-E230 (docs/guide/sql-tools.md).
+- Experimental, unpublished module `kait-rag`: `searchTools` gives a
+  model two read tools over a `PassageSearch`, each call with a
+  `SearchScope` built from the run context. `sources` and
+  `citationsWithoutSource` find a citation that no tool returned.
+  `InMemoryDocumentIndex` is a small keyword index, and
+  `PassageSearchContract` checks an index of your own. See
+  [the guide](docs/guide/retrieval.md).
+- `ExecutionConflictException.startedHere` and `leaseUntil`
+  (experimental) say how the step of a KAIT-E126 was started.
+  `startedHere` is true when the `start`, `resume` or run scope that
+  throws made the call itself, so the call may still be in flight at the
+  other system; `leaseUntil` is the lease end the step recorded, or
+  null. The message of `StepOutcomeUnknown` says which of the two it is
+  and what to do next. The constructor without them still works and
+  leaves them false and null.
+
+### Fixed
+
+- The documentation described `StepOutcomeUnknown` only as what another
+  process gets once the owner's lease ended. The `start` or `resume` that
+  made the call gets it at once, while the other system may still be
+  working on it. A "not found" from that system is not yet an answer
+  then: never record "not sent" on the first one. See
+  [durable steps](docs/durable-steps.md#when-the-other-system-has-no-record-of-it).
 - `AgentListener.onToolCall` is no longer called when a child agent
   pauses for an approval (stable API behaviour). It was called with
   `Completed` at the pause, and again at each `resume`, though the child
   had not returned. It is now called once, when the delegation ends, with
   the outcome that `ToolFinished` has and the time it took in the last
   `resume`. `openTelemetryListener` writes one `execute_tool` span for
-  such a call for the same reason.
+  such a call for the same reason. The tag `v0.2.0-alpha.1` already has
+  this fix.
 
 ## [0.2.0-alpha.1] - 2026-12-23
 
@@ -920,8 +938,8 @@ build from source since 0.1.0-alpha.1 needs these changes too:
   `approval_expired`, `approval_decided`, `step_running`,
   `unknown_outcome`), and `kaitHttpError` maps KAIT-E139 to 404
   `approval_not_found`.
-- `kait-store-jdbc` is published with the other modules from this
-  release on, still experimental and outside the default `kait`
+- `kait-store-jdbc` is published with the other modules from
+  0.2.0-alpha.2 on, still experimental and outside the default `kait`
   artifact. Its POM names no JDBC driver: add `org.xerial:sqlite-jdbc`
   or `org.postgresql:postgresql` yourself. The release checks hold it
   to `kait-api` and the core dependency budget

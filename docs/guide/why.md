@@ -234,14 +234,14 @@ framework.
 
 ## Status
 
-Status: alpha. `0.2.0-alpha.1` is on Maven Central; Kait is
+Status: alpha. `0.2.0-alpha.2` is on Maven Central; Kait is
 under active development and the API may change before 1.0.
 Feedback is very
 welcome. Shipped in `0.1.0-alpha.1`: typed read and write tools, the
 tool-call gate, structured output, streaming, middleware hooks,
 dynamic system prompts, tool retry in the tool contract, typed
 model refusals, error codes, and the agent manifest.
-New in `0.2.0-alpha.1`, all experimental: approval by a person
+New in `0.2.0-alpha.2`, all experimental: approval by a person
 in the main agent loop (`start`, `decide`, `resume`: the turn
 pauses, is saved in an execution store and resumes after a
 restart), Ktor routes for it, a [child agent](delegation.md) a turn
@@ -250,7 +250,7 @@ module. A model of the tool operation design is checked in
 [verification/](../../verification/README.md); it is not yet tied to the
 code. See [Approval by a person](tools.md#approval-by-a-person-experimental),
 [Guarantees](../guarantees.md) and [Roadmap](#roadmap).
-`0.2.0-alpha.1` also changes some stable calls of `0.1.0-alpha.1`; [CHANGELOG.md](../../CHANGELOG.md) lists each
+`0.2.0-alpha.2` also changes some stable calls of `0.1.0-alpha.1`; [CHANGELOG.md](../../CHANGELOG.md) lists each
 change with the call before and after.
 
 Kait is an independent project.
@@ -266,7 +266,7 @@ agent manifest, in-memory checkpointer, OpenAI provider
 middleware, and a fake model for tests. Alpha, on Maven Central since
 `0.1.0-alpha.1`.
 
-Added in `0.2.0-alpha.1`, all experimental: approval by a person in
+Added in `0.2.0-alpha.2`, all experimental: approval by a person in
 the main agent loop (`start`, `decide`, `resume` and their streaming
 forms; the turn pauses, is saved in the execution store and resumes
 after a restart), with each approval bound to one call, one principal

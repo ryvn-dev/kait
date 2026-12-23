@@ -95,7 +95,7 @@ asserts `KaitRuntime`, `createAgent`, `LoopAgent` and
 Measured against the published artifact, not the project:
 `dependencyFacts` publishes `kait-api` to `build/preflight-repo`, then
 resolves a bare Koog app (`ai.koog:agents-core:1.4.0`, Java 17 runtime)
-with and without `io.github.ryvn-dev:kait-api:0.2.0-alpha.1`. The result
+with and without `io.github.ryvn-dev:kait-api:0.2.0-alpha.2`. The result
 is checked in as [`dependency-facts.txt`](dependency-facts.txt);
 `check` fails when it drifts.
 
@@ -109,7 +109,7 @@ Every other coroutines and serialization module (`-bom`, `-jvm`,
 `-jdk9`, `-reactive`, `-slf4j`, `-json-io`) moves with them. The only
 module `kait-api` adds is itself. A Koog app that must stay on
 serialization 1.10.0 or coroutines 1.10.2 cannot take `kait-api`
-0.2.0-alpha.1.
+0.2.0-alpha.2.
 
 This proof sits on `project(":kait-api")` because it must test the
 working tree in the same build; Gradle resolves it to this repo's Kotlin

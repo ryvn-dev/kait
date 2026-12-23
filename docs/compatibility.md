@@ -40,7 +40,7 @@ it needs the network once):
 ```bash
 ./gradlew publishAllPublicationsToPreflightRepository
 ./gradlew -p preflight/kotlin-floor run \
-  -PkaitRepository=file://$PWD/build/preflight-repo/ -PkaitVersion=0.2.0-alpha.1 \
+  -PkaitRepository=file://$PWD/build/preflight-repo/ -PkaitVersion=0.2.0-alpha.2 \
   -PconsumerKotlin=<version>
 ```
 
@@ -126,7 +126,7 @@ alone is enough to write a provider, middleware, store or runtime.
 `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are experimental and unpublished: they
 exist only as source in this repository, and everything in them may
 change or be removed. `kait-store-jdbc` is experimental and published with the
-other modules from 0.2.0-alpha.1; everything in it may change in a
+other modules from 0.2.0-alpha.2; everything in it may change in a
 minor release, and its POM names no JDBC driver. It holds
 `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable
 steps and approvals, so a paused turn resumes after a restart.

@@ -2,7 +2,7 @@
 
 AI agents in ordinary Kotlin.
 
-> Status: alpha. `0.2.0-alpha.1` is on Maven Central, and the API may change before 1.0.
+> Status: alpha. `0.2.0-alpha.2` is on Maven Central, and the API may change before 1.0.
 > This page describes that version; [CHANGELOG.md](CHANGELOG.md) lists what to change when you upgrade.
 
 ## Your first agent
@@ -36,7 +36,7 @@ plugins {
 repositories { mavenCentral() }
 
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
 }
 
 application { mainClass.set("MainKt") }
@@ -158,7 +158,7 @@ agent.stream("Write a haiku about Kotlin.").collect { event ->
 | `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
 | `kait-otel` | Experimental OpenTelemetry listener: one span per run, model call and tool call, without prompts, arguments or results; depends on the OpenTelemetry API only. Experimental and unpublished for the alpha; not in the default `kait` artifact ([tracing](docs/guide/tracing.md)) |
 | `kait-rag` | Experimental retrieval: `searchTools` over an index of your own or a small in-memory one, with a scope for each caller and citations you can check. No embeddings or vector store. Experimental and unpublished for the alpha; not in the default `kait` artifact ([guide](docs/guide/retrieval.md)) |
-| `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL) for conversations and for turns that pause for a person, so a paused turn resumes after a restart. Not in the default `kait` artifact; bring your own JDBC driver. On Maven Central from 0.2.0-alpha.1 ([stores](docs/stores.md)) |
+| `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL) for conversations and for turns that pause for a person, so a paused turn resumes after a restart. Not in the default `kait` artifact; bring your own JDBC driver. On Maven Central from 0.2.0-alpha.2 ([stores](docs/stores.md)) |
 | `kait-tools-sql` | Experimental SQL tools: the model lists the tables of a SQLite database, describes them and runs a SELECT; it cannot write. Experimental and unpublished for the alpha; not in the default `kait` artifact ([SQL tools](docs/guide/sql-tools.md)) |
 | `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |
 

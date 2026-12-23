@@ -23,7 +23,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   loop](approval-in-the-loop.md)); a run scope you write can with the
   experimental `callAfterApproval` (see "Runs and durability").
 - The structured-output HTTP endpoint, `kaitStructuredOutput`, is new
-  in 0.2.0-alpha.1 and experimental: it does not stream,
+  in 0.2.0-alpha.2 and experimental: it does not stream,
   pause for approval or drop a repeated request
   ([Ktor guide](guide/ktor.md)). Anything else is a route of your own
   with `agent.invoke<T>()`
@@ -32,7 +32,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `InMemoryCheckpointer`, and the experimental
   `ConversationStoreCheckpointer` with its `InMemoryConversationStore`
   in `kait-core`. The JDBC conversation store in `kait-store-jdbc` is
-  experimental and on Maven Central from 0.2.0-alpha.1.
+  experimental and on Maven Central from 0.2.0-alpha.2.
 - `InMemoryCheckpointer` evicts the least recently used conversation
   past `maxConversations` (default 1000), with its history. A run that
   loaded a conversation that is then evicted or cleared fails its save
@@ -622,7 +622,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 ## Storage
 
 `kait-store-jdbc` is experimental and on Maven Central from
-0.2.0-alpha.1. It stores
+0.2.0-alpha.2. It stores
 conversation history (`JdbcConversationStore`) and execution state:
 runs, durable steps and approvals (`JdbcExecutionStore`). It does not
 manage your domain state or connection pools, and it changes tables of

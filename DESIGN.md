@@ -255,7 +255,7 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 `kait` / `kait-api` / `kait-core` / `kait-middleware` / `kait-openai` /
 `kait-ktor` / `kait-test` / `kait-store-jdbc` (`gradle/modules.txt` is
 the checked list; `kait-store-jdbc` is experimental and on Maven
-Central from 0.2.0-alpha.1, and `kait-mcp`, `kait-otel`, `kait-tools-sql` and
+Central from 0.2.0-alpha.2, and `kait-mcp`, `kait-otel`, `kait-tools-sql` and
 `kait-rag` stay experimental and unpublished for the alpha). Package:
 `dev.ryvn.kait` for kait-api, `dev.ryvn.kait.core` for the runtime;
 every other artifact has its own subpackage
@@ -491,10 +491,10 @@ every other artifact has its own subpackage
   pause and resume in a run scope (`callAfterApproval`) and in the
   built-in loop (`start`, `decide`, `resume`), durable steps, SQLite
   and PostgreSQL stores for conversations and execution state
-  (kait-store-jdbc, on Maven Central from 0.2.0-alpha.1), an MCP tool bridge
+  (kait-store-jdbc, on Maven Central from 0.2.0-alpha.2), an MCP tool bridge
   (kait-mcp, unpublished), an OpenTelemetry listener (kait-otel,
   unpublished), and retrieval as read tools (kait-rag, unpublished).
-- Planned, not in 0.2.0-alpha.1: Anthropic and Gemini providers;
+- Planned, not in 0.2.0-alpha.2: Anthropic and Gemini providers;
   PII-redaction middleware.
 - v0.3: minimal RAG — embeddings, chunking, vector store interface
   (in-memory and pgvector implementations).
@@ -624,7 +624,7 @@ kait/
 ├── kait-mcp/          experimental, unpublished
 ├── kait-otel/         experimental, unpublished
 ├── kait-rag/          experimental, unpublished
-├── kait-store-jdbc/   experimental, published from 0.2.0-alpha.1
+├── kait-store-jdbc/   experimental, published from 0.2.0-alpha.2
 ├── kait-tools-sql/    experimental, unpublished
 ├── examples/          sixteen example projects
 ├── proofs/
