@@ -990,6 +990,9 @@ behaviour.
   `Transient` policy schedules no further attempt, and one that was
   waiting does not start (stable API behaviour). It could run again after
   its call was reported unknown.
+- Nor does an attempt run whose start was being recorded when that
+  middleware ended, the first one included (stable API behaviour). The
+  write is still reported unknown, and its step stays started.
 - When a `wrapToolCall` middleware ends while the start of a write's step
   is being recorded, the handler never runs and the step is ended as
   failed. It stayed started, so the turn could not finish until someone
@@ -1016,6 +1019,9 @@ behaviour.
   write's handler is told the outcome that `ToolFinished` has, such as
   `Completed` with the exception in `error` (stable API behaviour); it
   was told `Failed`.
+- A listener is told `Unknown`, as the run record says, for a write or a
+  call after approval whose start may be stored although recording it
+  failed (stable API behaviour); it was told `Failed`.
 - The outcome of a call is settled before `onToolError` runs. An exception
   the hook throws still fails the run and no longer takes the place of an
   unknown write: the run fails with KAIT-E123, with the hook's exception
@@ -1033,11 +1039,17 @@ behaviour.
   end is recorded, so `onToolCall` comes later than it did. A read that
   runs through `callAfterApproval` has its end recorded in its step as
   before, and is read back instead of run again.
+- That holds for such a read whose `wrapToolCall` middleware throws after
+  it ran: its step is ended as failed, and the next call reads that
+  failure. The step was left started.
 - The model of a resumed turn reads a write that was reconciled as it was
   recorded, also when a hook had reworded the unknown result, or the tool
   had thrown `UnknownToolOutcomeException` with a key of its own, as an
   imported MCP write does. There it still read that the outcome was
   unknown, since the write was looked up by the key in that text.
+- When calls of one reply share an id, as from a server that sends none,
+  a resumed turn finds a reconciled write only by the key in the text the
+  model read, and no longer reads the first call's result as the second's.
 - A durable step whose block ran another durable step that has no
   recorded end stays started and throws KAIT-E123 naming the inner step,
   also when an earlier attempt had left the inner step started. It could
@@ -1055,6 +1067,9 @@ behaviour.
 - The writes of a child agent are added to the parent's run record on
   every resume, also when the turn had stopped after it saved the
   delegation's result.
+- When a `resume` refuses a delegation and `throwOnToolError` is set, the
+  parent's run record has the end of that call, `Rejected`. A record that
+  is full goes without it.
 - The 502 body of a reply that stayed invalid after the repairs
   (KAIT-E105) no longer says "Retry." beside `retryable: false`: the run
   had already asked again as often as `structuredRepairAttempts` allows.
