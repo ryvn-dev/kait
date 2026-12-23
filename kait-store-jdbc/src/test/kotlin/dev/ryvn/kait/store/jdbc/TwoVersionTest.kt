@@ -191,28 +191,38 @@ abstract class TwoVersionTest {
     /** One run of [errand], which processes of both builds work on in turn. */
     private inner class Turn(val errand: Errand) {
         val run = "turn-${++turns}"
-        private var storedBy = Released
 
-        fun pausedBy(build: Build): List<String> = does(build, "start").approvalIds().also { assertNotEquals(emptyList(), it) }
+        fun pausedBy(build: Build): List<String> = does(build, "start").approvalIds().also {
+            assertNotEquals(emptyList(), it)
+            assertEquals(build.turnFormat, storedFormat(), "the format $build stores")
+        }
 
         /**
          * Has the process on [build] do [what]. When the turn was last stored in a format later than [build] reads, it
          * must refuse with KAIT-E138 and change nothing, and the process on this build does it instead.
          */
         fun does(build: Build, what: String, vararg fields: Pair<String, Any?>): JsonObject {
+            val stored = storedFormat()
+            val before = view(Current)
             val answer = worker(build).ask(what, run, "errand" to errand, *fields)
-            if (storedBy.turnFormat <= build.turnFormat) return answer.also { if (what != "pending") storedBy = build }
-            assertEquals("KAIT-E138", answer.text("refused"), "$build $what of a run $storedBy stored: $answer")
+            if (stored <= build.turnFormat) return answer
+            assertEquals("KAIT-E138", answer.text("refused"), "$build $what of a run stored in format $stored: $answer")
+            assertEquals(before, view(Current), "a refused $what changes nothing")
             return does(Current, what, *fields)
         }
 
         fun killedIn(build: Build, place: String, what: String, vararg fields: Pair<String, Any?>) {
             victims.getValue(build).next().use { it.killAt(place, what, run, "errand" to errand, *fields) }
             storage.database.endLeases()
-            storedBy = build
         }
 
-        fun view(build: Build): JsonObject = worker(build).ask("view", run)
+        fun view(build: Build): JsonObject = worker(build).must("view", run)
+
+        /** The newest format the turn or its child's is stored in; 0 before it is stored. */
+        private fun storedFormat(): Int = generateSequence(view(Current)) { it["child"]?.jsonObject }.maxOf { view ->
+            val state = (view["run"] as? JsonObject)?.get("state") as? JsonObject
+            state?.get("kaitTurn")?.jsonPrimitive?.int ?: 0
+        }
 
         fun assertFinished(text: String, vararg writes: String) {
             val story = worker(Current).ask("story", run)
@@ -220,7 +230,7 @@ abstract class TwoVersionTest {
             val said = story.getValue("conversation").jsonArray.last().jsonObject
             assertEquals(text, said.text("text")?.replace(APPROVAL_ID, "ID"))
             assertEquals(writes.toList(), story.getValue("arrivals").jsonArray.map { it.jsonPrimitive.content })
-            if (storedBy.turnFormat <= Released.turnFormat) assertEquals(view(Current), view(Released), "what each build reads of $run")
+            if (storedFormat() <= Released.turnFormat) assertEquals(view(Current), view(Released), "what each build reads of $run")
         }
     }
 
