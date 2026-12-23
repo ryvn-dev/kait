@@ -70,7 +70,7 @@ internal fun requireFinishable(runId: String, checkpoint: TurnCheckpoint) {
     throw CheckpointException(
         checkpoint.result(runId),
         "Turn '$runId' was answered, but it stopped after that: $stopped. Resuming runs neither again. The answer is in " +
-            "exception.result; check the conversation and the hooks' effects, then remove the run once they are right.",
+            "exception.result; check the conversation and the hooks' effects, then end the run with finishRun(\"$runId\").",
         uncertain = !checkpoint.cleanup,
     )
 }

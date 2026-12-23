@@ -644,11 +644,11 @@ internal class RunLoop<C>(
                 } catch (e: Exception) {
                     commitFailure = if (e is CancellationException && !cancelledInside(e)) e else CheckpointException(
                         committedResult,
-                        "Run completed but saving history for thread '$conversationId' failed: " +
-                            "${e.message}. The outcome is uncertain: tools may already " +
-                            "have run, so it is not safe to rerun the request blindly. " +
-                            "The answer is in exception.result; fix the checkpointer " +
-                            "before the next run on this thread.",
+                        "Run '${run?.runId}' has its answer, but the checkpointer failed to save the history of " +
+                            "conversation '$conversationId': ${e.message}. The outcome of the save is uncertain and tools " +
+                            "may already have run, so it is not safe to rerun the request blindly. The answer is in " +
+                            "exception.result; fix the checkpointer before the next run on this conversation." +
+                            if (session == null) "" else " Then resume run '${run?.runId}', which keeps its state.",
                         e,
                     )
                 }
