@@ -132,7 +132,7 @@ internal class LoopRunScope<C>(
         val element = DurableStepElement(state, key, currentCoroutineContext()[EffectWatch])
         state.mutex.withLock {
             val stored = state.loadOrCreate()
-            val record = stored.stepRecord(key)
+            val record = stored.durableRecord(key)
             if (record != null) {
                 val recorded = ((record.intent as? JsonObject)?.get("boundTo") as? JsonPrimitive)
                     ?.takeIf { it.isString }?.content
@@ -632,7 +632,7 @@ internal class DurableRunState(
     suspend fun leftStarted(step: StepKey, failure: Throwable): Boolean {
         if (!startMayStand(failure)) return false
         return try {
-            withContext(NonCancellable) { withTimeoutOrNull(QUIET_BOUND) { store.loadRun(runId) } }.let { it == null || it.stepRecord(step) != null }
+            withContext(NonCancellable) { withTimeoutOrNull(QUIET_BOUND) { store.loadRun(runId) } }.let { it == null || it.wasStarted(step) }
         } catch (unread: Throwable) {
             if (isFatal(unread)) throw unread
             true

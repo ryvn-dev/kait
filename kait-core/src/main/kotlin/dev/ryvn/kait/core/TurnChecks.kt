@@ -29,7 +29,7 @@ import kotlinx.serialization.json.JsonPrimitive
 internal fun requireSameTools(toolsByName: Map<String, Tool>, runId: String, checkpoint: TurnCheckpoint, stored: StoredRun) {
     if (checkpoint !is TurnCheckpoint.Tools) return
     for ((index, call) in checkpoint.calls.withIndex()) {
-        if (index in checkpoint.results || stored.stepRecord(turnStep(checkpoint.progress.step, index)) != null) continue
+        if (index in checkpoint.results || stored.toolRecord(turnStep(checkpoint.progress.step, index)) != null) continue
         val tool = toolsByName[call.name]
         if (declarationOf(tool) != checkpoint.declarations.getOrNull(index)) {
             throw changedSetup(
@@ -118,7 +118,7 @@ private fun TurnProgress.withRecordedEnds(stored: StoredRun, lastAnswer: Int): T
  */
 private fun Message.ToolOutput.withRecordedEnd(stored: StoredRun, step: Int, calls: List<ToolCall>): Message.ToolOutput {
     val index = calls.indices.singleOrNull { calls[it].id == toolCallId }
-    val own = index?.let { stored.stepRecord(turnStep(step, it)) }?.takeIf { calls[index].name == toolName && stored.startedBy(calls[index], it) }
+    val own = index?.let { stored.startedToolRecord(turnStep(step, it)) }?.takeIf { calls[index].name == toolName && stored.startedBy(calls[index], it) }
     val named = stored.steps.filter { record ->
         record.intentText("tool").let { it != null && it == toolName } &&
             record.intentText("idempotencyKey")?.let { "$UNKNOWN_FOR'$it'" in text } == true
@@ -214,7 +214,7 @@ internal suspend fun <C> requireSettledBindings(
 ) {
     if (checkpoint !is TurnCheckpoint.Tools) return
     for ((index, settled) in checkpoint.bindings) {
-        if (index in checkpoint.results || stored.stepRecord(settled.step) != null) continue
+        if (index in checkpoint.results || stored.toolRecord(settled.step) != null) continue
         val call = checkpoint.calls[index]
         val tool = toolsByName[call.name] ?: continue
         val now = bindingOf(runId, tool, call, context, checkpoint.progress.step, index) ?: continue
