@@ -310,6 +310,18 @@ internal class ToolPipeline<C>(
         frame.trace?.moved(frame.operation)
         if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(call.name, gate.idempotencyKey)
         var retriesLogged = false
+        // The call ends as [result] before the error hook runs: what the hook throws fails the run and changes no outcome.
+        fun failedAs(result: ToolResult, error: Throwable): ToolResult {
+            frame.returned = result
+            frame.executed.compareAndSet(null, result.outcome)
+            try {
+                reportToolFailure(gate.runId, call.name, error, retriesLogged)
+            } catch (thrown: Throwable) {
+                if (error !is UnknownToolOutcomeException || isFatal(thrown) || thrown === error) throw thrown
+                throw error.apply { addSuppressed(thrown) }
+            }
+            return result
+        }
         val produced = try {
             ToolResult(
                 call.id,
@@ -337,9 +349,7 @@ internal class ToolPipeline<C>(
                     call.name, gate.idempotencyKey, cause = e,
                 )
                 if (throwErrors) throw unknown
-                reportToolFailure(gate.runId, call.name, unknown, retriesLogged)
-                ToolResult(call.id, "Error: ${unknown.message}", isError = true)
-                    .withOutcome(ToolCallOutcome.Unknown)
+                failedAs(unknownResult(call, unknown), unknown)
             } else if (e is TimeoutCancellationException) {
                 if (throwErrors) {
                     throw ToolException(
@@ -349,11 +359,13 @@ internal class ToolPipeline<C>(
                         e,
                     )
                 }
-                reportToolFailure(gate.runId, call.name, e, retriesLogged)
-                ToolResult(
-                    call.id,
-                    "Error: Tool '${call.name}' timed out (${e.message}). Retry with a narrower request.",
-                    isError = true,
+                failedAs(
+                    ToolResult(
+                        call.id,
+                        "Error: Tool '${call.name}' timed out (${e.message}). Retry with a narrower request.",
+                        isError = true,
+                    ),
+                    e,
                 )
             } else {
                 if (throwErrors) {
@@ -363,18 +375,18 @@ internal class ToolPipeline<C>(
                         e,
                     )
                 }
-                reportToolFailure(gate.runId, call.name, e, retriesLogged)
-                ToolResult(
-                    call.id,
-                    "Error: Tool '${call.name}' was cancelled while its run was still active (${e.message}).",
-                    isError = true,
+                failedAs(
+                    ToolResult(
+                        call.id,
+                        "Error: Tool '${call.name}' was cancelled while its run was still active (${e.message}).",
+                        isError = true,
+                    ),
+                    e,
                 )
             }
         } catch (e: UnknownToolOutcomeException) {
             if (throwErrors) throw e
-            reportToolFailure(gate.runId, call.name, e, retriesLogged)
-            ToolResult(call.id, "Error: ${e.message}", isError = true)
-                .withOutcome(ToolCallOutcome.Unknown)
+            failedAs(unknownResult(call, e), e)
         } catch (e: KaitConfigurationException) {
             frame.executed.compareAndSet(null, ToolCallOutcome.Failed)
             frame.failed = { ToolResult(call.id, toolErrorText(call.name, e), isError = true) }
@@ -393,8 +405,7 @@ internal class ToolPipeline<C>(
             )
             frame.failed = { timedOut }
             if (throwErrors) throw e
-            reportToolFailure(gate.runId, call.name, e, retriesLogged)
-            timedOut
+            failedAs(timedOut, e)
         } catch (e: Throwable) {
             if (isFatal(e)) throw e
             val failed = { ToolResult(call.id, toolErrorText(call.name, e), isError = true) }
@@ -403,8 +414,7 @@ internal class ToolPipeline<C>(
                 throw if (e is ToolException) e
                 else ToolException(call.name, "Tool '${call.name}' failed: ${e.message}", e)
             }
-            reportToolFailure(gate.runId, call.name, e, retriesLogged)
-            failed()
+            failedAs(failed(), e)
         }
         frame.returned = produced
         frame.executed.compareAndSet(null, produced.outcome)
@@ -571,8 +581,7 @@ internal class ToolPipeline<C>(
             val unknown = UnknownToolOutcomeException(call.name, started.request.idempotencyKey, cause = e)
             currentCoroutineContext()[InterruptedWriteRecorder]?.record(
                 call,
-                ToolResult(call.id, "Error: ${unknown.message}", isError = true)
-                    .withOutcome(ToolCallOutcome.Unknown),
+                unknownResult(call, unknown),
                 e,
             )
         }
@@ -675,6 +684,10 @@ private fun unknownTool(name: String, offered: List<String>?): String {
     }
     return "Unknown tool '$name'. $callable"
 }
+
+/** What the model reads for [call], a write whose outcome is [unknown]. */
+private fun unknownResult(call: ToolCall, unknown: UnknownToolOutcomeException): ToolResult =
+    ToolResult(call.id, "Error: ${unknown.message}", isError = true).withOutcome(ToolCallOutcome.Unknown)
 
 /** KAIT-E120 for a middleware that calls its handler, or whose handler reaches the tool, after the middleware ended. */
 private fun calledLate(toolName: String): KaitConfigurationException =

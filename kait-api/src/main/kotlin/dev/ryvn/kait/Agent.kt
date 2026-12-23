@@ -99,7 +99,8 @@ public class AgentBuilder<C> internal constructor() {
      * cancelled while its run was active, or a write's outcome is unknown. Denials are decisions, not failures, and
      * with [throwOnToolError] the failure reaches the caller instead. Null, the default, logs one WARN line on the
      * SLF4J logger `dev.ryvn.kait.core.ToolCalls` per failed call; a hook replaces that line. It runs on the tool
-     * call's coroutine, so keep it short; an exception it throws fails the run.
+     * call's coroutine, so keep it short; an exception it throws fails the run, and never changes the call's outcome:
+     * over a write whose outcome is unknown the run fails with KAIT-E123, the hook's exception suppressed in it.
      */
     @ExperimentalKaitApi
     public var onToolError: ((toolName: String, error: Throwable) -> Unit)? = null

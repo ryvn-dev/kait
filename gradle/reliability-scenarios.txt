@@ -284,3 +284,4 @@ class dev.ryvn.kait.middleware.ListenerTimeoutTest = timeout
 class dev.ryvn.kait.ktor.SseFailureOriginTest = disconnect or truncated stream
 class dev.ryvn.kait.mcp.McpUnknownWriteTest = tool failure
 class dev.ryvn.kait.LeftBehindWriteTest = hook authority
+class dev.ryvn.kait.ThrowingErrorHookTest = hook authority
