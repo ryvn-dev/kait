@@ -38,7 +38,6 @@ import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Usage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -622,7 +621,7 @@ internal class RunLoop<C>(
                 // The hooks may have effects of their own, so a turn that stops among them is not run through them again.
                 if (saved && session != null && middleware.any { !it.isBuiltIn() }) {
                     try {
-                        withContext(NonCancellable) { session.save(RunStatus.Running) { committing(cleanup = true) } }
+                        despiteCancellation(cleanupTimeout) { session.save(RunStatus.Running) { committing(cleanup = true) } }
                     } catch (e: Exception) {
                         commitFailure = ownFailure(e, "A store call")
                     }
@@ -636,7 +635,9 @@ internal class RunLoop<C>(
             failure is CancellationException -> RunEnd.Cancelled
             else -> RunEnd.Failed(failure)
         }
-        if (end is RunEnd.Completed) outcome.decide(saved)
+        // A conversation that holds the answer has decided the turn, though a limit expired during that save.
+        val inTime = saved || currentCoroutineContext().isActive
+        if (end is RunEnd.Completed) outcome.decide(inTime)
         var afterFailure = afterAgentHooks(middleware, cleanupTimeout, end, context, ::snapshot, ::adopt)
         val completedResult = committedResult?.takeIf { commitFailure == null && afterFailure == null }
         val finalText = completedResult?.let { textAfterHooks(it, messages) }.orEmpty()
@@ -663,8 +664,8 @@ internal class RunLoop<C>(
                 },
             )
             try {
-                // Once the conversation holds the answer, a cancellation no longer keeps the turn from ending.
-                if (saved) withContext(NonCancellable) { finish() } else finish()
+                // Once the outcome is decided, a cancellation no longer keeps the turn from ending.
+                if (inTime) despiteCancellation(cleanupTimeout) { finish() } else finish()
             } catch (e: Throwable) {
                 if (isFatal(e)) throw e
                 if (ended != null) {

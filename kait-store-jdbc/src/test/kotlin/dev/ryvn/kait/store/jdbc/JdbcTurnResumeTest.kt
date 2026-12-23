@@ -31,6 +31,7 @@ import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -53,7 +54,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** A paused turn resumed by a fresh agent over a fresh store on the same database, as another process would. */
 abstract class JdbcTurnResumeTest {
@@ -294,6 +297,24 @@ abstract class JdbcTurnResumeTest {
 
             assertEquals(listOf(payment(amount).toString()), booked.toList())
         }
+    }
+
+    @Test
+    fun `a turn without a conversation whose limit expires in an afterAgent hook is finished with its answer`(): Unit = runBlocking {
+        val hooks = AtomicInteger()
+        val slow = createAgent<Unit> {
+            model = FakeModel { ModelResponse(Message.Assistant("done")) }
+            maxRetries = 0
+            timeout = 2.seconds
+            executionStore = process()
+            middleware { afterAgent { state -> state.also { hooks.incrementAndGet(); delay(2500.milliseconds) } } }
+        }
+
+        val turn = slow.start("go", Unit, "limit", owner = null)
+
+        assertEquals("done", assertIs<Turn.Completed>(turn).result.text)
+        assertEquals(RunStatus.Finished, process().loadRun("limit")!!.run.status)
+        assertEquals(1, hooks.get())
     }
 
     @Test

@@ -166,9 +166,9 @@ internal class RunOutcome<T> {
     @Volatile
     private var kept: Kept<T>? = null
 
-    /** The run has its value: in time when no limit cancelled it yet, or when the value is [saved] all the same. */
-    suspend fun decide(saved: Boolean) {
-        inTime = saved || currentCoroutineContext().isActive
+    /** The run has its value, [inTime] when that value stands whatever limit expires from now on. */
+    fun decide(inTime: Boolean) {
+        this.inTime = inTime
     }
 
     /** Keeps [value], what the run returns after its hooks, and returns it. */

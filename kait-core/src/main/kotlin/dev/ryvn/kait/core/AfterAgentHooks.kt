@@ -10,6 +10,7 @@ import dev.ryvn.kait.RunEnd
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
@@ -74,4 +75,15 @@ internal suspend fun <C> afterAgentHooks(
         }
     }
     return afterFailure
+}
+
+/** Runs [save], a store call that ends a run decided in time, though the run is cancelled, for at most [bound]. */
+internal suspend fun despiteCancellation(bound: Duration?, save: suspend () -> Unit) {
+    withContext(NonCancellable) {
+        try {
+            if (bound == null) save() else withTimeout(bound) { save() }
+        } catch (e: CancellationException) {
+            throw ownFailure(e, "A store call")
+        }
+    }
 }

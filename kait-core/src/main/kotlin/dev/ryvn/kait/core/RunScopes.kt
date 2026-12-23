@@ -121,7 +121,7 @@ internal class RunScopes<C>(
                 withContext(run + (durable?.leaseCheck() ?: EmptyCoroutineContext)) {
                     coroutines.open(coroutineContext.job)
                     val returned = try {
-                        outcome.keep(hooks.run { scope.block().also { outcome.decide(saved = false) } })
+                        outcome.keep(hooks.run { scope.block().also { outcome.decide(currentCoroutineContext().isActive) } })
                     } catch (e: Throwable) {
                         durable?.let { it.recorder?.exit(it.version, e) }
                         throw e
