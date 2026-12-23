@@ -1,0 +1,182 @@
+# kait-tools-sheets
+
+An agent answers questions about a workbook (`.xlsx`, `.xlsm`) or CSV file
+a user uploaded. Experimental and unpublished: use it from this repository
+with `implementation(project(":kait-tools-sheets"))`.
+
+- `SheetFile.open(path)` checks an upload and says why it is refused.
+- `importTo(database)` writes every sheet as a table of a new SQLite file,
+  for the SQL tools of `kait-tools-sql` to query. You call it at upload;
+  it is no tool, so no model decides on it and nothing needs an approval.
+- `sheetTools { ... }` gives the model three read tools over the file.
+
+```kotlin
+@OptIn(ExperimentalKaitApi::class)
+suspend fun answerAboutUpload(model: ChatModel, upload: Path, database: Path, question: String): String {
+    val sheets = SheetFile.open(upload)
+    sheets.importTo(database)
+    val sql = ReadOnlyDatabase.sqlite(database)
+    val agent = createAgent {
+        this.model = model
+        tools {
+            sheetTools { sheets }
+            sqlTools { sql }
+        }
+    }
+    return agent.invoke(question).text
+}
+```
+
+Add the driver yourself, `org.xerial:sqlite-jdbc`; only the import needs it.
+The code above is compiled and run by `ReadmeTest`.
+[`examples/sheet-chat`](../examples/sheet-chat) keeps an upload for each user.
+
+## What the import guarantees
+
+- **All or nothing.** The database is written under a temporary name in
+  the target's directory, forced to disk and moved into place in one step.
+  When `importTo` throws, the target is as it was. When it is cancelled,
+  the target is as it was or complete.
+- **A reader or a copy never sees a partial import.** At any moment the
+  path has no file, the old complete file or the new complete one, and no
+  second file belongs to it. A reader that has the old file open goes on
+  reading the old one.
+- **Never twice into one table.** Every call writes a new database. If the
+  target exists the call is refused (KAIT-E151); `replace = true` replaces
+  the whole file. Two calls at the same time for one new target each write
+  a complete file, and the later one stays.
+- **The result says what happened**: for each table the sheet, the table's
+  name, the number of rows, each column whose name differs from its
+  header, and how many cells had no value to store.
+
+Why not one transaction in the final file? `ImportVisibilityTest` runs all
+three designs. With 20,000 rows written and not yet committed over a table
+of 5,000:
+
+| Design | A reader through `sqlTools` | A plain copy of the file |
+|---|---|---|
+| Temporary file, then move (this module) | the old rows | the old rows |
+| One transaction, rollback journal | an error: another process is writing | opens without an error and holds old and new rows mixed; on a first import it is no database at all |
+| One transaction, write-ahead log | the old rows | the old rows; after the commit still the old rows, because the new ones are in the `-wal` file |
+
+A small import that fits in SQLite's cache looks harmless in the second
+design; the table shows what happens once it does not fit.
+
+### Names
+
+Every run of characters that are not letters or digits becomes one `_`. A
+leading digit, or `sqlite_`, gets a `_` in front, and a name is cut to 63
+characters. A second use of a name, whatever its case, gets `_2`. A column
+without a header is `column_` and its position. Names are quoted as well,
+so no header can become SQL. The table of a CSV file is `data`.
+
+### Types
+
+A column's type comes from all of its rows:
+
+| Cells | `sheet_describe` | SQLite |
+|---|---|---|
+| whole numbers | `integer` | `INTEGER` |
+| numbers with a fraction, or both | `decimal` | `REAL` |
+| texts | `text` | `TEXT` |
+| dates and times | `date` | `TEXT`, ISO 8601 |
+| true and false | `boolean` | `INTEGER`, 1 and 0 |
+| several kinds | `mixed` | `ANY`, each value as it is |
+| none | `empty` | `ANY` |
+
+- A CSV column is a number column only when every value is a number that
+  loses nothing. `007`, `+49 30`, `12e5` and a number of 20 digits keep
+  the whole column text. A decimal comma (`1,5`) is text too.
+- Whole numbers above 2^53 beside fractions make the column `mixed`,
+  because `REAL` would round them.
+- An error such as `#N/A`, and a formula without a stored value, are NULL
+  and counted in `cellsWithoutValue`.
+
+## How a file is read
+
+- **The first row with a value is the header.** A title above the table is
+  taken for one; remove it first. Rows without any value are skipped.
+- **A formula gives the value the file stores.** Nothing is calculated. A
+  program that writes formulas without values leaves them out, and
+  `sheet_describe` counts them.
+- **A date is ISO text**, in the file's own date system (1900 or 1904):
+  `2024-01-31`, with a time `2024-01-31T10:30:00`, less than a day
+  `10:30:00`, elapsed time `30:00:00`. Excel's 29 February 1900, which
+  never was, stays `1900-02-29`. A date in a CSV file is text as written.
+- **CSV** follows RFC 4180. The separator is the comma, semicolon or tab
+  the first line has most of. The text must be UTF-8, or UTF-16 with a
+  byte order mark. An empty field is no value.
+
+| Format | |
+|---|---|
+| `.xlsx`, `.csv` and other separated text | read; what a file is follows from its content, not its name |
+| `.xlsm` | its values are read; the macro part is never opened |
+| `.xls`, `.xlsb`, `.ods`, a workbook with a password | refused with KAIT-E149, which says to save it as `.xlsx` |
+
+## The tools
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `sheet_list` | `fromSheet` | each sheet as `[name, last row, last column, notes]`, the numbers as the file states them |
+| `sheet_describe` | `sheet`, `fromColumn` | the number of rows, and each column as `[name, type, number of values, examples, notes]` |
+| `sheet_read` | `sheet`, `columns`, `fromRow` | the column names, then each row as a JSON array |
+
+The block you pass gets the run's context and returns the file, on every
+call. An unknown sheet or column is an error that names the ones there
+are, never an empty result. The settings are those of `sqlTools`:
+`maxRows` 100, `maxCharacters` 20,000, `timeout` 10 s, `examples` 3 and
+`namePrefix` `sheet_`. `sheetToolsContract()` is the module's contract.
+
+## Limits on an upload
+
+The file is somebody else's, so every call that reads it is bounded and
+ends with KAIT-E150 when it goes over.
+
+| Limit | Value |
+|---|---|
+| size of the file | `maxBytes`, 50,000,000 |
+| unpacked size, counting a stored text each time a cell repeats it | `maxUnpackedBytes`, 200,000,000 |
+| rows in a sheet | `maxRows`, 1,000,000 |
+| time | 10 s for a tool call, 1 minute for an import; both are parameters |
+| one part of the archive against its packed size | 100 times, from 1 MB on |
+| parts, sheets | 2,000 and 1,000 |
+| columns, characters in a cell | 2,000 and 100,000 |
+| different texts in a workbook | 500,000 with 32,000,000 characters |
+
+The XML of a workbook is read by the JDK's own parser with document types
+refused, so there are no entities and nothing outside the file is fetched.
+Links, embedded files and macros are never opened.
+
+## Not guaranteed
+
+- Which sheets a user may see: the model can read all of them, hidden ones
+  too. Which file it gets is your rule.
+- That a value is safe to follow. A cell can hold instructions for the
+  model; the tools tell it not to follow them, which does not stop it.
+- That a formula's value is up to date.
+- That a finished import survives a power cut right after it: the file is
+  forced to disk, its name in the directory is not.
+- Clean-up after a killed process: it can leave a `.kait-import-*.tmp`
+  file beside the target. It is never read; delete old ones.
+- An exact time limit on a disk that does not answer: the clock is looked
+  at between two pieces of input.
+
+The database can be read only by the user the process runs as, where the
+file system has such rights. On Windows, replacing a database that
+somebody has open is expected to fail with KAIT-E151 and leave the old
+one; that was not tested there.
+
+## Errors
+
+`SheetException` has a `code` and a text without a path, so you can show it
+to the user. In a tool call KAIT-E149 and KAIT-E150 become an error result.
+
+| Code | When |
+|---|---|
+| KAIT-E149 | the content cannot be read: another format, a password, damage, not UTF-8 |
+| KAIT-E150 | the file, or the time to read it, is over a limit |
+| KAIT-E151 | the import wrote no database: the target exists, SQLite or the disk failed, or the upload changed meanwhile |
+| KAIT-E231 | a path is wrong, or the SQLite driver is missing |
+| KAIT-E216 | a setting is out of range (`KaitConfigurationException`) |
+
+What to do for each is in [docs/errors.md](../docs/errors.md).
