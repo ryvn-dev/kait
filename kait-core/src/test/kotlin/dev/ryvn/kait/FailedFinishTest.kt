@@ -133,4 +133,35 @@ class FailedFinishTest {
             assertIs<Turn.Completed>(agent(storage, hooks = build).start("Once more", alice, "$run-next", thread, aliceOwner))
         }
     }
+
+    @Test
+    fun `under a last-writer-wins checkpointer a resume that reads the turn's own messages finishes it`() = runBlocking {
+        val history = LastWriterWinsHistory()
+        assertResumes({ history }) { afterModel { state -> state } }
+    }
+
+    @Test
+    fun `under a last-writer-wins checkpointer a conversation that also holds a later turn is not the turn's own`(): Unit = runBlocking {
+        val history = LastWriterWinsHistory()
+        val hooks: MiddlewareBuilder<Customer>.() -> Unit = { afterModel { state -> state } }
+        val down = FaultyStore(storage).apply { fail(StorePoint.RunFinish) }
+        assertFailsWith<StoreConnectionException> { agent(down, history, hooks).start("Book it", alice, "r1", "t1", aliceOwner) }
+        val own = history.load("t1")
+        val later = own + Message.User("And a taxi") + Message.Assistant("ordered")
+        history.save("t1", later)
+
+        val refused = assertFailsWith<CheckpointException> { agent(storage, history, hooks).resume("r1", alice, aliceOwner) }
+
+        assertEquals("booked", refused.result.text)
+        assertTrue("finishRun" in refused.message!!, refused.message)
+        assertEquals(later, history.load("t1"), "the refused resume changed the conversation")
+        assertEquals(RunStatus.Running, storage.loadRun("r1")!!.run.status)
+        assertEquals(2, requests.size, "the refused resume asked the model")
+        assertEquals(listOf("hotel-1"), written)
+
+        history.save("t1", own.dropLast(1))
+        assertFailsWith<CheckpointException> { agent(storage, history, hooks).resume("r1", alice, aliceOwner) }
+        history.save("t1", own)
+        assertIs<Turn.Completed>(agent(storage, history, hooks).resume("r1", alice, aliceOwner))
+    }
 }
