@@ -232,3 +232,7 @@ shows `@ExperimentalKaitApi` on each experimental declaration.
 
 - Binary compatibility between 0.x releases is not promised for either
   stable or experimental API; recompile when you upgrade.
+- The texts of messages, on an exception or in the error body of a Ktor
+  route, are not part of the promise and may change in any release. A
+  program compares the code: the exception's `code` property, or `code`
+  in the error body. [errors.md](errors.md) lists every code.
