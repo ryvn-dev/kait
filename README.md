@@ -11,21 +11,10 @@ also when a write may or may not have gone through.
 
 The documentation is at <https://ryvn-dev.github.io/kait/>.
 
-## Install
+## Install and run the smallest agent
 
-In `build.gradle.kts`:
-
-<!-- illustrative: Gradle dependency block; the version is the release on Maven Central. -->
-```kotlin
-dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
-}
-```
-
-You need JDK 17 or newer. Oldest consumer Kotlin tested: 2.2.0. With Maven, also
-[declare `kotlin-stdlib`](docs/compatibility.md#with-maven).
-
-## The smallest agent
+You need JDK 17 or newer and Gradle. Oldest consumer Kotlin tested: 2.2.0. In an empty directory, create
+`src/main/kotlin/Main.kt`:
 
 <!-- snippet: examples/hello/src/main/kotlin/Main.kt -->
 ```kotlin
@@ -41,12 +30,39 @@ suspend fun main() {
 }
 ```
 
-It reads your OpenAI key from `OPENAI_API_KEY`. The [quickstart](docs/quickstart.md) has the whole build file, the command
-that runs it, a first tool, and a test that needs no key.
+`build.gradle.kts`, the whole file:
+
+<!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
+```kotlin
+plugins {
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
+    application
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
+}
+
+application { mainClass.set("MainKt") }
+```
+
+`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. Then set your OpenAI key and run it; it prints one
+answer from the model:
+
+```bash
+export OPENAI_API_KEY=sk-...
+gradle run
+```
+
+The [quickstart](docs/quickstart.md) goes on from here: what to do when it stops with an error, a first tool, a streamed
+answer, and a test that needs no key.
 
 ## What to read next
 
-- [Quickstart](docs/quickstart.md): from an empty directory to an answer, then a first tool
+- [Quickstart](docs/quickstart.md): this program step by step, then a first tool, streaming, and a test without a key
 - [Guides](docs/README.md#guides): tools, structured output, memory, streaming, models, Ktor, testing, production
 - [Errors](docs/errors.md): every `KAIT-E` code and what to do about it
 - [Modules and requirements](docs/modules.md): what each artifact holds
