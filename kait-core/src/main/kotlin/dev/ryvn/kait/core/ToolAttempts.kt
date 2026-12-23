@@ -51,7 +51,8 @@ internal class ToolAttempts(val limit: Int) {
  * that denial. A write whose earlier attempt may have landed ends Unknown whatever ends the call, a later attempt's
  * own refusal included, with that as the cause; so does one whose handler ran a write that landed before it failed, or
  * a write that ended unknown, which its return does not settle and after which it is not retried. Each attempt runs within [limit], the
- * tool's own timeout or else the agent's `toolCallTimeout`, as [withinAttemptLimit] describes.
+ * tool's own timeout or else the agent's `toolCallTimeout`, as [withinAttemptLimit] describes. No attempt starts after
+ * one whose call was [settled] meanwhile, because the middleware around it ended first.
  */
 internal suspend fun executeWithRetry(
     request: ToolCallRequest,
@@ -61,6 +62,7 @@ internal suspend fun executeWithRetry(
     exhausted: () -> Unit,
     trace: ToolTrace? = null,
     limit: Duration? = null,
+    settled: () -> Boolean = { false },
 ): String {
     val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
         ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
@@ -99,7 +101,7 @@ internal suspend fun executeWithRetry(
             ) {
                 throw ending(e)
             }
-            val retryable = attemptRetryable(e) && watch?.unknownWrite == null && watch?.newKeyWrite != true
+            val retryable = attemptRetryable(e) && watch?.unknownWrite == null && watch?.newKeyWrite != true && !settled()
             val wait = policy?.takeIf { retryable && attempts.remaining() }?.let { toolRetryDelay(it.initialBackoff, attempt) }
             if (wait == null || outlivesRun(wait)) {
                 e.after(earlier)
@@ -132,6 +134,7 @@ internal suspend fun executeWithRetry(
             } catch (e: Throwable) {
                 throw ending(e)
             }
+            if (settled()) throw unknownWrite(request, watch, e)
             null
         }
         if (returned != null) {

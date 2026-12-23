@@ -377,6 +377,7 @@ internal class ToolPipeline<C>(
                             exhausted = { retriesLogged = true },
                             trace = frame.trace,
                             limit = tool.timeout ?: toolCallTimeout,
+                            settled = { frame.executed.get() != null },
                         )
                     }
                 },

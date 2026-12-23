@@ -26,6 +26,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
+import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -290,6 +291,59 @@ class LeftBehindWriteTest {
         assertIs<UnknownToolOutcomeException>(stepped, "$stepped")
         land()
         assertEquals(StepKey("book", 1), store.loadRun("stepped")!!.outcomeUnknown.single().step)
+    }
+
+    @Test
+    fun `a write left running is not retried once its middleware ended`() = runBlocking {
+        for (whileWaiting in listOf(false, true)) for (throws in listOf(false, true)) {
+            again()
+            val runId = "retry-$whileWaiting-$throws"
+            val admitted = AtomicInteger()
+            val retrying = CompletableDeferred<Unit>()
+            val settled = CompletableDeferred<Unit>()
+            val leaves = leaving<Unit> {
+                if (whileWaiting) retrying.await()
+                if (throws) throw IllegalStateException("the audit log is down") else ToolResult("c1", "queued")
+            }
+            val paying = createAgent<Unit> {
+                model = model()
+                maxRetries = 0
+                executionStore = store
+                middleware {
+                    use(watching)
+                    use(leaves)
+                }
+                tools {
+                    writeTool<Payment>(
+                        "pay", "Pays an order.",
+                        allow = { _, _ ->
+                            // Asked before the first attempt, and again before a retry.
+                            if (admitted.incrementAndGet() > 1) {
+                                retrying.complete(Unit)
+                                settled.await()
+                            }
+                            ToolDecision.Allow
+                        },
+                        idempotencyKey = { input, _ -> "pay:${input.order}" },
+                        retry = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 1.milliseconds),
+                    ) { _, _, _ ->
+                        payments.incrementAndGet()
+                        entered.complete(Unit)
+                        if (!whileWaiting) finish.await()
+                        throw IOException("The answer was lost.")
+                    }
+                }
+            }
+
+            val (finished, _) = turn(paying, runId)
+            settled.complete(Unit)
+            finish.complete(Unit)
+            left!!.join()
+
+            assertEquals(ToolCallOutcome.Unknown, finished.outcome, runId)
+            assertEquals(1, payments.get(), "$runId: the write ran again after its call was reported unknown")
+            assertUncertain(runId)
+        }
     }
 
     @Test
