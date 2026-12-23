@@ -1,5 +1,12 @@
 # Kait
 
+[![Maven Central](https://img.shields.io/maven-metadata/v.svg?metadataUrl=https%3A%2F%2Frepo1.maven.org%2Fmaven2%2Fio%2Fgithub%2Fryvn-dev%2Fkait%2Fmaven-metadata.xml&label=maven-central)](https://central.sonatype.com/artifact/io.github.ryvn-dev/kait)
+[![Kotlin](https://img.shields.io/badge/kotlin-2.2%2B-blue.svg?logo=kotlin)](https://kotlinlang.org)
+[![JDK](https://img.shields.io/badge/JDK-17%2B-blue.svg)](docs/compatibility.md)
+[![Status](https://img.shields.io/badge/status-alpha-orange.svg)](docs/compatibility.md)
+[![Docs](https://img.shields.io/badge/docs-ryvn--dev.github.io%2Fkait-blue.svg)](https://ryvn-dev.github.io/kait/)
+[![License](https://img.shields.io/github/license/ryvn-dev/kait)](LICENSE)
+
 AI agents in ordinary Kotlin.
 
 > Status: alpha. `0.2.0-alpha.2` is on Maven Central, and the API may change before 1.0.
