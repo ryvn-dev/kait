@@ -132,11 +132,9 @@ public fun providerFailure(
 public class RateLimitException(
     /** Delay the provider asked for before retrying, or null (the default) when it gave none or none could be read. */
     public val retryAfter: Duration? = null,
-    message: String = if (retryAfter == null) {
-        "Rate limited by provider; it gave no retry delay."
-    } else {
-        "Rate limited by provider; retry after $retryAfter."
-    },
+    message: String = "Rate limited by provider; " +
+        (if (retryAfter == null) "it gave no retry delay" else "retry after $retryAfter") +
+        ". Send fewer requests, or raise the limit with the provider.",
     cause: Throwable? = null,
 ) : KaitException(message, cause, RunOutcome.ProviderFailure, "KAIT-E302")
 
@@ -324,11 +322,10 @@ public class AnswerRejectedException(
     /** Messages of the run when it stopped, oldest first. */
     public val messages: List<Message> = emptyList(),
 ) : KaitException(
-    "The model's answer was rejected $attempts time(s) and " +
-        "maxReasks is exhausted; the last feedback is on " +
-        "exception.feedback. Raise maxReasks " +
-        "in createAgent { maxReasks = ... }, loosen the afterModel check, " +
-        "or handle AnswerRejectedException with a fallback answer.",
+    "The application's afterModel check rejected the model's answer $attempts time(s), more than maxReasks allows, so " +
+        "the run ended without an answer. Read the last feedback on exception.feedback: change the prompt or the check " +
+        "when the model cannot satisfy it, raise maxReasks in createAgent { maxReasks = ... } when more tries help, or " +
+        "handle AnswerRejectedException with a fallback answer.",
     outcome = RunOutcome.InvalidOutput,
     code = "KAIT-E121",
 )

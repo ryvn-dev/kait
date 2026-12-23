@@ -371,7 +371,7 @@ public sealed interface ToolAdmission {
             if (!used.compareAndSet(false, true)) {
                 throw KaitConfigurationException(
                     "KAIT-E134",
-                    "This tool admission was already executed, so the handler was not run again. An admission runs " +
+                    "The admission of tool '${tool.name}' was already executed, so the handler was not run again. An admission runs " +
                         "once; to retry, call Tool.admit again, which checks the call again, and execute the new " +
                         "admission with the same idempotency key.",
                 )
