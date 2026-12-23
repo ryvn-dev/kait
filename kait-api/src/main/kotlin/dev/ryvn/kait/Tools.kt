@@ -604,7 +604,10 @@ public class ToolsBuilder<C> public constructor() {
      * If the handler throws, the model reads that the call failed and may call again: a [ToolException]'s own
      * message, or else a fixed text with the tool's name and KAIT-E104 (`toolErrorText` changes it); one WARN line is
      * logged (`onToolError` replaces it), and with `throwOnToolError = true` the run fails instead. Arguments that do
-     * not decode never reach the handler. Cancellation propagates.
+     * not decode never reach the handler, but scalars decode leniently: a number sent for a string field arrives as its
+     * text, and a numeric string for a number field is parsed. Cancellation propagates. Declare a tool that changes
+     * anything with [writeTool]: Kait does not notice a write declared here, gives it no key and no unknown outcome, and
+     * does not refuse it in a [KaitRunScope.readStep].
      *
      * Kait does not switch dispatcher: the handler runs in the coroutine context of the `invoke` call, or of the
      * coroutine collecting `stream`, under the run's timeout. Consecutive reads of one model step run concurrently, up
@@ -1217,6 +1220,7 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Experimental: registers an external tool from a JSON [parameters] schema.
+     * Calls are not checked against [parameters], which only the model reads: the handler gets the arguments as sent.
      * External metadata is not authorization: [writes] defaults to true and a
      * write requires [allow] and an [idempotencyKey] function, or the overload
      * that takes `repeat`, else KAIT-E211; declare `writes = false` only from
