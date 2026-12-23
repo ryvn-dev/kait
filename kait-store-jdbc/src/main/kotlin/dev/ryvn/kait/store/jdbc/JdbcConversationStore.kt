@@ -164,6 +164,7 @@ public class JdbcConversationStore(
         checkNameLength()
         withContext(dispatcher) {
             transactions.run { connection ->
+                transactions.lockForWriting(connection, marker)
                 connection.execute(createMarker)
                 val conversationsExist = transactions.tableExists(connection, tableName)
                 if (transactions.recordedVersion(connection, marker, SCHEMA_COMPONENT) == null) {
@@ -194,6 +195,7 @@ public class JdbcConversationStore(
         checkNameLength()
         withContext(dispatcher) {
             transactions.run { connection ->
+                transactions.lockForWriting(connection, marker)
                 if (!transactions.tableExists(connection, tableName) || !transactions.tableExists(connection, marker)) {
                     throw notMigrated(null)
                 }

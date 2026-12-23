@@ -10,17 +10,22 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.VersionedConversation
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
+import org.sqlite.SQLiteErrorCode
+import org.sqlite.SQLiteException
 import java.io.File
 import java.nio.file.Files
+import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-/** Another connection holds the SQLite write lock longer than the store's busy timeout. */
+/** Another connection holds the SQLite write lock: past the busy timeout of a store call, or while the tables are prepared. */
 class SqliteLockContentionTest {
     private val directory: File = Files.createTempDirectory("kait-sqlite-lock").toFile()
     private val databaseUrl = "jdbc:sqlite:${File(directory, "locked.db").path}"
@@ -66,6 +71,87 @@ class SqliteLockContentionTest {
         assertEquals("KAIT-E124", conflict.code)
         assertEquals(version, conflict.expectedVersion)
         assertEquals(VersionedConversation(listOf(Message.User("before")), version), store.load("c1"))
+    }
+
+    @Test
+    fun `createSchema and migrateSchema on tables that exist wait for another writer`() {
+        val runs = JdbcExecutionStore(source(), JdbcDialect.Sqlite)
+        val conversations = JdbcConversationStore(source(), JdbcDialect.Sqlite)
+        runBlocking { runs.createSchema(); conversations.createSchema() }
+
+        val failures = failuresBesideAWriter(
+            "createSchema of the execution store" to runs::createSchema,
+            "migrateSchema of the execution store" to runs::migrateSchema,
+            "createSchema of the conversation store" to conversations::createSchema,
+            "migrateSchema of the conversation store" to conversations::migrateSchema,
+        )
+
+        assertEquals(emptyMap(), failures)
+    }
+
+    @Test
+    fun `a first createSchema and a migration wait for another writer`() {
+        execute(
+            "CREATE TABLE old (conversation_id TEXT NOT NULL PRIMARY KEY, version INTEGER NOT NULL, payload TEXT NOT NULL, updated_at TEXT NOT NULL)",
+            "CREATE TABLE old_schema (name TEXT NOT NULL PRIMARY KEY, version INTEGER NOT NULL)",
+            "INSERT INTO old_schema VALUES ('conversation', 1)",
+        )
+        val runs = JdbcExecutionStore(source(), JdbcDialect.Sqlite)
+        val conversations = JdbcConversationStore(source(), JdbcDialect.Sqlite)
+        val old = JdbcConversationStore(source(), JdbcDialect.Sqlite, tableName = "old")
+
+        val failures = failuresBesideAWriter(
+            "createSchema of the execution store" to runs::createSchema,
+            "createSchema of the conversation store" to conversations::createSchema,
+            "migrateSchema of version 1 conversation tables" to old::migrateSchema,
+        )
+
+        assertEquals(emptyMap(), failures)
+        runBlocking { runs.createSchema(); conversations.createSchema(); old.createSchema() }
+    }
+
+    @Test
+    fun `createSchema blocked past the busy timeout on every try throws the driver's exception and creates nothing`() {
+        whileAnotherWriterHoldsTheLock {
+            for (create in listOf(
+                JdbcExecutionStore(source(busyTimeoutMillis = 50), JdbcDialect.Sqlite)::createSchema,
+                JdbcConversationStore(source(busyTimeoutMillis = 50), JdbcDialect.Sqlite)::createSchema,
+            )) {
+                val failure = assertFailsWith<SQLiteException> { runBlocking { create() } }
+                assertEquals(SQLiteErrorCode.SQLITE_BUSY, failure.resultCode)
+            }
+        }
+
+        val tables = source().connection.use { connection ->
+            connection.createStatement().use { it.executeQuery("SELECT count(*) FROM sqlite_master").use { row -> row.next(); row.getInt(1) } }
+        }
+        assertEquals(0, tables)
+    }
+
+    @Test
+    fun `stores that create the same new tables at once all succeed`(): Unit = runBlocking {
+        val calls = List(8) {
+            listOf(JdbcExecutionStore(source(), JdbcDialect.Sqlite)::createSchema, JdbcConversationStore(source(), JdbcDialect.Sqlite)::createSchema)
+        }.flatten()
+
+        calls.map { create -> async { create() } }.awaitAll()
+    }
+
+    /** What each of [calls] threw, all started while another connection holds the write lock for 1.5 s: longer than all waits between tries. */
+    private fun failuresBesideAWriter(vararg calls: Pair<String, suspend () -> Unit>): Map<String, Throwable> =
+        source().connection.use { other ->
+            other.createStatement().use { it.execute("BEGIN IMMEDIATE") }
+            val release = thread { Thread.sleep(1_500); other.createStatement().use { it.execute("ROLLBACK") } }
+            try {
+                runBlocking { calls.map { (name, call) -> async { name to runCatching { call() }.exceptionOrNull() } }.awaitAll() }
+                    .mapNotNull { (name, failure) -> failure?.let { name to it } }.toMap()
+            } finally {
+                release.join()
+            }
+        }
+
+    private fun execute(vararg statements: String) = source().connection.use { connection ->
+        connection.createStatement().use { statement -> statements.forEach { statement.execute(it) } }
     }
 
     private fun source(busyTimeoutMillis: Int = 3_000): SQLiteDataSource =

@@ -1331,7 +1331,7 @@ checks three things:
   run record tables ([Run records](#run-records)).
   Conversation tables that say 1 and execution tables that say 1, 2,
   3, 4 or 5 are refused. With an execution marker row, `createSchema()`
-  checks the marker and the tables before it runs any statement. The conversation store creates its tables only
+  checks the marker and the tables before it creates anything. The conversation store creates its tables only
   when there is no marker row, and then refuses a conversation table
   that is already there: the versions of conversations deleted from
   it are unknown. With a marker row it creates nothing, so a missing
@@ -1349,6 +1349,11 @@ names the table and the expected columns, key or version, and the
 transaction rolls back, so nothing is created. Beyond the conversation
 keys, the check covers column names only, not their types, other keys
 or indexes.
+
+On SQLite `createSchema()` and `migrateSchema()` wait while another
+connection is writing, up to the busy timeout on each of at most five
+tries. Then they throw the driver's `SQLITE_BUSY`, and nothing was
+changed (`SqliteLockContentionTest`).
 
 Conversation tables of version 1 have a migration,
 `JdbcConversationStore.migrateSchema()`; see

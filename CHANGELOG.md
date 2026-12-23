@@ -1270,8 +1270,8 @@ build from source since 0.1.0-alpha.1 needs these changes too:
   created outside any lease, and gives each a run record with coverage
   `legacyPrefixMissing` and no invented event. Tables of version 1 or 2
   are still refused, with no migration. With a marker row,
-  `createSchema()` now checks the marker and tables before running any
-  statement, and each store change also writes its events and moves the
+  `createSchema()` now checks the marker and tables before it creates
+  anything, and each store change also writes its events and moves the
   record's head in the same transaction.
 - kait-core: `durableStep` leaves the step started, instead of
   recording a failure, when its block throws a fatal JVM error or
@@ -1734,6 +1734,12 @@ build from source since 0.1.0-alpha.1 needs these changes too:
 - A run scope with many child coroutines no longer walks all of them on
   each call to find out whether the caller belongs to it: it walks from
   the caller up.
+- `createSchema()` and `migrateSchema()` of both JDBC stores wait on
+  SQLite while another connection is writing. On tables that exist they
+  read before they wrote, and SQLite refuses the write lock at once to a
+  transaction that has read, so a process that started beside one that
+  was writing could fail with `SQLITE_BUSY` within a second, whatever
+  the busy timeout.
 
 ### Not in this release
 

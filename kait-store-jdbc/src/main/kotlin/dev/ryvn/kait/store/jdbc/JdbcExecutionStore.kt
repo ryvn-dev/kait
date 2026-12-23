@@ -367,6 +367,7 @@ public class JdbcExecutionStore(
     public suspend fun createSchema() {
         withContext(dispatcher) {
             transactions.run { connection ->
+                transactions.lockForWriting(connection, marker)
                 connection.createStatement().use { statement -> statement.execute(createMarker) }
                 if (transactions.recordedVersion(connection, marker, SCHEMA_COMPONENT) != null) {
                     transactions.checkMarker(
@@ -402,6 +403,7 @@ public class JdbcExecutionStore(
     public suspend fun migrateSchema() {
         withContext(dispatcher) {
             transactions.run { connection ->
+                transactions.lockForWriting(connection, marker)
                 if (!transactions.tableExists(connection, marker) || !transactions.tableExists(connection, runs)) {
                     throw notMigrated(null)
                 }

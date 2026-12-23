@@ -140,6 +140,19 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
         }
 
     /**
+     * On SQLite, starts the transaction again with the write lock, taken by an update of [markerTable] that changes no
+     * row; does nothing on PostgreSQL. Call it first in a transaction that reads and then writes: SQLite refuses the
+     * lock at once, without the busy timeout, to a transaction that has read. Without the table it takes no lock, and
+     * creating the table is the first write.
+     */
+    fun lockForWriting(connection: Connection, markerTable: String) {
+        if (dialect != JdbcDialect.Sqlite) return
+        val exists = tableExists(connection, markerTable)
+        connection.rollback()
+        if (exists) connection.createStatement().use { it.execute("UPDATE $markerTable SET version = version WHERE 1 = 0") }
+    }
+
+    /**
      * Checks inside a createSchema transaction that each table of [columns] has the columns this module writes;
      * anything else throws KAIT-E217 and the transaction rolls back, so nothing is created. [checkMarker] checks the
      * recorded schema version after it.
