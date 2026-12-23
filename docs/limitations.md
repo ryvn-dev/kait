@@ -124,6 +124,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   bound longer than your longest step, and keep the idempotency key
   on any retry ([durable-steps.md](durable-steps.md#reconciling-a-started-step),
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
+- A durable step cannot be declared free of outside effects. One whose
+  block only reads or asks a model stays started after a crash like any
+  other, and a `ToolRetryPolicy.Transient` repeats it within one call
+  only. Record it with `reconcileFailed` and raise its version
+  ([a step without an outside effect](durable-steps.md#a-step-without-an-outside-effect)).
 - A `StepRecord.Failed` means the step's block said nothing took effect
   (`ToolException`, or a refusal by Kait) or someone recorded a
   failure; Kait takes that word and cannot check it. Any other failure
@@ -267,6 +272,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   that drops a repeated idempotency key makes the effect happen once.
   Events are not persisted
   (`RunObservationTest`, `RunRegistryTest`).
+- An `eventId` is unique within one stream only. A resumed turn, its
+  child runs and a run scope opened again under the same run id count
+  from 0 again, so a client keeps its list of seen ids for each stream
+  ([events](events.md#de-duplicating-and-resuming)).
 - A registry keeps the last `maxEventsPerRun` events per run (default
   1024), counted in events, not bytes. An observer that needs an
   evicted event gets a gap error (KAIT-E128) instead of a resumed
@@ -315,7 +324,14 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 - An imported MCP write that the server answers with `isError` is
   reported `Failed`, on the server's word, so the model may call it
   again under a new key; only a call that throws (a lost connection,
-  say) is `Unknown` (`McpImportEdgeTest`).
+  say) is `Unknown` (`McpImportEdgeTest`). MCP does not define `isError`
+  as "nothing happened", and a server built with the MCP Kotlin SDK
+  sends it for nearly every exception of its tool, one after the effect
+  included. So ask the other system before you repeat such a write.
+- The result of `invoke` does not say whether a write ran, and neither
+  does the exception it throws. Before you repeat a failed `invoke`, ask
+  a `WriteCallRecorder` in the coroutine context
+  ([before you repeat a failed run](guide/tools.md#before-you-repeat-a-failed-run)).
 - An imported MCP tool gives the model text only. An image, audio or
   resource block of a result is left out, and the text says so with one
   line for each kind, such as `[image/png content not shown]`; the

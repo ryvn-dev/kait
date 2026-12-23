@@ -508,6 +508,13 @@ behaviour.
   result with the spelling it was given (`19.90`, `1E+2`, `-0`, a
   30-digit integer). A store of your own that keeps payloads in a column
   type that parses JSON fails them: keep the text.
+- Docs: how a store that wraps another one keeps its run leases and run
+  records, and what is lost when it does not (docs/stores.md,
+  `ExecutionStore`, `RunLeases`, `RunRecords`); how to repeat a durable
+  step without an outside effect (docs/durable-steps.md); how to find
+  out, with a `WriteCallRecorder`, whether a failed `invoke` called a
+  write (docs/guide/tools.md); that an `eventId` is unique within one
+  stream (docs/events.md).
 
 ### Changed
 - A call to a tool that does not exist is answered with the tools the

@@ -347,6 +347,32 @@ experimental `durableStep` is refused before it runs (`KAIT-E218`), because a re
 different write an earlier write's key. Declare a key on the write
 tool, or call it inside `durableStep` ([details](../production.md#when-a-write-can-run-twice)).
 
+### Before you repeat a failed run
+
+The result of `invoke` does not say whether a write ran, and neither
+does the exception it throws. Before you call `invoke` again, ask a
+`WriteCallRecorder` (experimental) in the coroutine context whether a
+write was called. If one was, do not repeat the run: ask the system it
+wrote to, by the idempotency key:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/RepeatedRun.kt#write-called -->
+```kotlin
+val writes = ConcurrentLinkedQueue<String>()
+val recorder = WriteCallRecorder { toolName, idempotencyKey -> writes += "$toolName ($idempotencyKey)" }
+return try {
+    withContext(recorder) { agent.invoke(message).text }
+} catch (e: KaitException) {
+    if (writes.isNotEmpty()) throw IllegalStateException("Not repeated, it called $writes: ask that system first.", e)
+    agent.invoke(message).text // no write was called, so the repeat repeats none
+}
+```
+
+The recorder is told that a write's handler is about to run, not how it
+ended. The outcome is in `ToolFinished.outcome` of a stream and in the
+`ToolCallRecord` of a listener. It hears the writes that run in
+coroutines under that context, not one your tool starts in another
+scope.
+
 ## A booking agent
 
 A booking agent is read tools for search and availability plus a

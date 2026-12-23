@@ -92,7 +92,9 @@ and checks the binding above, then acts on the stored record for
   `ExecutionConflictException` (KAIT-E126, reason
   `StepOutcomeUnknown`, outcome `UnknownOutcome`) and never starts
   the step again. Do not retry it under a new step id or version:
-  that would repeat an effect that may have happened. The process
+  that would repeat an effect that may have happened. Only a step
+  whose block has [no outside effect](#a-step-without-an-outside-effect)
+  may run again, under a raised version. The process
   that started it may also still be running its block. Reconcile
   with the other system first, then record the outcome yourself, by
   the procedure in
@@ -136,7 +138,8 @@ effect.
 ### Retrying the block
 
 By default a block runs once. Where it is safe to repeat, let it run
-again after a failure that leaves its effect open:
+again, within the same `durableStep` call, after a failure that leaves
+its effect open:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#step-retry -->
 ```kotlin
@@ -156,6 +159,10 @@ does no harm, as a write tool's key function does for its calls.
 
 - All attempts run inside the one recorded start. An attempt that
   returns completes the step; nothing is recorded between attempts.
+- The policy ends with the call. A step a crash, a cancellation or the
+  last attempt left started is not run again by a later call, whatever
+  its policy says: that call throws KAIT-E126 until you reconcile the
+  step.
 - Only the failures that would leave the step started at once are
   retried. `ToolException` and the other failures that say nothing took
   effect are not, and neither is a cancellation.
@@ -246,8 +253,8 @@ scope holds one run version and every write names it. If another
 writer changed the run in between, the write records nothing and
 throws `ExecutionConflictException` (KAIT-E126, reason
 `StaleVersion`). Kait never retries that conflict for you, and never
-runs a block again whose outcome it does not know, unless you gave the
-step a [retry policy](#retrying-the-block). (The JDBC store does
+runs a block again whose outcome it does not know, except within the
+one call of a step you gave a [retry policy](#retrying-the-block). (The JDBC store does
 re-run its own SQL when the database aborts the transaction for
 contention; no block runs in between. See
 [docs/stores.md](stores.md#runs-and-versions).) A child scope
@@ -371,6 +378,26 @@ if (Duration.between(startedAt, clock.instant()) > longestStep) {
     }
 }
 ```
+
+### A step without an outside effect
+
+A step whose block only reads or asks a model has nothing to ask the
+other system about. Kait cannot tell it from a write, so it stays
+started like any other. When its owner is gone (step 1 above), record it
+as failed and raise its version; the block then runs again:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#repeat-no-effect -->
+```kotlin
+store.reconcileFailed("report-7", StepKey("draft-summary", 1), "no outside effect: the block only asks a model")
+return agent.runScope(store, "report-7") {
+    durableStep<String>("draft-summary", 2, boundTo = "report-7") { draft() }
+}
+```
+
+Without the first line the old version stays started, so the run cannot
+be finished and its record keeps asking you to reconcile it
+(`DurableReconcileTest`). Do this only when no tool, request or nested
+agent in the block writes anything.
 
 ## Run leases
 

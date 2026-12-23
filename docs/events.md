@@ -50,9 +50,9 @@ release.
 
 | Field | Meaning |
 |---|---|
-| `runId` | Id of the run that emitted the event. One stream, one run id. |
-| `eventId` | `"$runId:$sequence"`, unique within the run. |
-| `sequence` | Position in the run, starting at 0, increasing by 1 per event. |
+| `runId` | Id of the run that emitted the event. One stream, one run id; only a child agent's events, inside its parent's stream, carry the child's. |
+| `eventId` | `"$runId:$sequence"`, unique within one stream. |
+| `sequence` | Position of the event among those of its `runId` in this stream, starting at 0, increasing by 1 per event. |
 | `schemaVersion` | Event payload schema version. Current version is 2. |
 
 Events constructed by hand, outside a stream, have empty ids,
@@ -111,10 +111,16 @@ it once in an experimental `RunRegistry` (next section).
 
 What the envelope gives a client that keeps its own log:
 
-- De-duplicate on `eventId` (equivalently `runId` + `sequence`).
-  The same event delivered twice by your transport has the same id;
-  two different events never share one within a run.
-- Detect loss inside one run: a gap in `sequence` means events
+- De-duplicate on `eventId` (equivalently `runId` + `sequence`)
+  within one stream. The same event delivered twice by your transport
+  has the same id; two different events of one stream never share one.
+  A resumed turn, its child runs and a run scope opened again under the
+  same run id count from 0 again, so keep the list of seen ids for each
+  stream, or clear it when you start a resume; otherwise you drop new
+  events as repeats.
+  Observers of one `RunRegistry` run read the same events with the same
+  ids, also after they reconnect.
+- Detect loss inside one stream: a gap in `sequence` means events
   were dropped between producer and client. A plain stream cannot
   send the missing ones again; an experimental `RunRegistry` can while it still
   keeps them. The run's final text is in `Completed`, and

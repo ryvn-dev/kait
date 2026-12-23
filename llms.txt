@@ -156,7 +156,7 @@ Where the most used names are imported from. Experimental names need `@file:OptI
 - `agent.invoke(message, conversationId?)` returns `AgentResult` (`text`,
   `messages`, `usage`, `finishReason`, `runId`, `providerAttempts`);
   `agent.stream(message): Flow<AgentEvent>` (Token, ToolStarted,
-  ToolFinished, Completed(text, usage, finishReason)); every event carries experimental (opt-in) runId, eventId, sequence, schemaVersion=2 (docs/events.md: de-duplicate on eventId; a plain stream does not replay, and re-collecting starts a new run whose tools may run again; the experimental in-process RunRegistry lets an observer reconnect with Last-Event-ID). Stream failures throw a typed
+  ToolFinished, Completed(text, usage, finishReason)); every event carries experimental (opt-in) runId, eventId, sequence, schemaVersion=2 (docs/events.md: de-duplicate on eventId within one stream, since a resume counts from 0 again; a plain stream does not replay, and re-collecting starts a new run whose tools may run again; the experimental in-process RunRegistry lets an observer reconnect with Last-Event-ID). Stream failures throw a typed
   `KaitException` from the flow, including a stream cut before its
   terminal marker; `Completed` means success and may carry
   `finishReason = Length`. Retries never replay a stream after its

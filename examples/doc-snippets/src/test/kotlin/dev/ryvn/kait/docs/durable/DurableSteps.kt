@@ -79,6 +79,20 @@ suspend fun reconcileBooking(
     // endregion
 }
 
+suspend fun draftOnce(agent: SimpleAgent, store: ExecutionStore, draft: suspend () -> String): String =
+    agent.runScope(store, "report-7") {
+        durableStep<String>("draft-summary", 1, boundTo = "report-7") { draft() }
+    }
+
+suspend fun draftAgain(agent: SimpleAgent, store: ExecutionStore, draft: suspend () -> String): String {
+    // region repeat-no-effect
+    store.reconcileFailed("report-7", StepKey("draft-summary", 1), "no outside effect: the block only asks a model")
+    return agent.runScope(store, "report-7") {
+        durableStep<String>("draft-summary", 2, boundTo = "report-7") { draft() }
+    }
+    // endregion
+}
+
 suspend fun finishBooking(store: ExecutionStore, runId: String) {
     // region finish-run
     store.finishRun(runId)

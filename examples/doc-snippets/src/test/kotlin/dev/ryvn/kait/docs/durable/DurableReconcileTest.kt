@@ -7,8 +7,10 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -106,5 +108,25 @@ class DurableReconcileTest {
         }
         assertEquals("KAIT-E127", failed.code)
         assertEquals("the hotel has no booking for this request", failed.recordedMessage)
+    }
+
+    @Test
+    fun `a draft a crash interrupted runs again under a raised version once the old one is recorded failed`() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val first = launch {
+            draftOnce(agent, store) {
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        entered.await()
+        first.cancelAndJoin()
+        val refused = assertFailsWith<ExecutionConflictException> { store.finishRun("report-7") }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, refused.reason)
+
+        assertEquals("a second draft", draftAgain(agent, store) { "a second draft" })
+
+        store.finishRun("report-7")
+        assertEquals(RunStatus.Finished, store.loadRun("report-7")?.run?.status)
     }
 }

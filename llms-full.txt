@@ -752,7 +752,7 @@ agent.stream(message, context, conversationId?), returns
 Flow<AgentEvent>: Token(text), ToolStarted(id, name, arguments),
 ToolFinished(id, name, result, isError, outcome), Completed(text,
 usage, finishReason); every event carries the experimental (opt-in)
-runId, eventId, sequence, schemaVersion=2, and SSE payloads emit the same envelope fields. De-duplicate on eventId (runId + sequence); a plain stream has no replay: a sequence gap means loss, and re-collecting starts a new run, never a resume, whose tools may run again (the experimental in-process RunRegistry lets an observer reconnect with Last-Event-ID). The experimental encodeAgentEvent/decodeAgentEvent pair writes schema version 2 and reads version 1 payloads (no envelope fields) with empty ids and sequence 0; unknown types decode as AgentEvent.Custom. See docs/events.md. Cold flow; cancelling collection cancels the model
+runId, eventId, sequence, schemaVersion=2, and SSE payloads emit the same envelope fields. De-duplicate on eventId (runId + sequence) within one stream (a resumed turn, its child runs and a run scope opened again count from 0 again); a plain stream has no replay: a sequence gap means loss, and re-collecting starts a new run, never a resume, whose tools may run again (the experimental in-process RunRegistry lets an observer reconnect with Last-Event-ID). The experimental encodeAgentEvent/decodeAgentEvent pair writes schema version 2 and reads version 1 payloads (no envelope fields) with empty ids and sequence 0; unknown types decode as AgentEvent.Custom. See docs/events.md. Cold flow; cancelling collection cancels the model
 stream and asks running tools to stop (a blocking handler runs on, and
 a request already sent can still take effect). Failure contract: the flow throws a
 typed KaitException on provider failure, including mid-stream, an
@@ -882,6 +882,9 @@ scopes included, in one gapless sequence under the root scope's run
 id; there is no terminal event, and nested runs, callAfterApproval and
 KaitRun.callModel send nothing to it. A write tool can run
 more than once: see docs/production.md, "When a write can run twice".
+A step whose block only reads or asks a model has no effect to ask
+about: once its owner is gone, store.reconcileFailed(runId, step, "no
+outside effect"), then call durableStep with the version raised.
 See docs/durable-steps.md and docs/stores.md.
 
 ### Time limits and retries
