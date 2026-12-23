@@ -81,7 +81,9 @@ did not choose.
 - A run that [pauses for approval](../approval-in-the-loop.md) ends
   its span at the pause with `kait.segment.incomplete = true`. The
   resumed part has no run span; its calls are reported under the
-  context current then.
+  context current then. A [delegation](delegation.md) that pauses has no
+  span at the pause but one `execute_tool` span when it ends, for the
+  time it took in the last resume.
 - The listener only observes. A tracer that throws does not change the
   run (see [run observability](../production.md#run-observability)),
   and spans an exporter loses are lost: do not use them as an audit

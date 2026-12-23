@@ -154,7 +154,8 @@ expires. The reviewer sees the call that will run, not the task that led to it. 
 run id, as for an approval of the parent's own; the approver rule asked is the one of the child's tool. The approval's
 id stays the same while the turn waits, also in another process. The [turn routes](../approval-in-the-loop.md) of
 `kait-ktor` need nothing else. The child's own run id is not accepted: `resume` and `decide` answer
-`RunNotFound` for it.
+`RunNotFound` for it. The parent's `AgentListener.onToolCall` is called once, when the delegation ends and not at a
+pause, with the time it took in the last `resume` as its duration; `wrapToolCall` middleware runs again on each `resume`.
 
 ## Streaming
 

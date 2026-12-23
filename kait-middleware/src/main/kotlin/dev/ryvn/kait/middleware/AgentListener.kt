@@ -40,7 +40,8 @@ public interface AgentListener<in C> {
      * Called after each tool call, whether it returned a result (error or not) or threw; for a write whose end the
      * run's store records, once it is recorded. A write that the run's timeout or a cancellation cut off, or whose end
      * the store did not take, is recorded as `Unknown`: it may have taken effect. A read that a timeout cut off is
-     * recorded as `Cancelled`; plain cancellation of a read is not recorded.
+     * recorded as `Cancelled`; plain cancellation of a read is not recorded. A call to a child agent that pauses for a
+     * person is not recorded at the pause but once, when it ends after a resume, with the time it took in that resume.
      */
     public suspend fun onToolCall(call: ToolCallRecord, context: C) {}
 
@@ -256,7 +257,8 @@ internal class ListenerMiddleware<C>(
 
     /**
      * Tells the listener how a call ended: at once, or for a write whose end the runtime records, once it is recorded. A
-     * write whose end the store did not take is unknown.
+     * write whose end the store did not take is unknown. A call to a child agent that paused has not ended, so the
+     * listener is told of it when a resumed call does.
      */
     @OptIn(ExperimentalKaitApi::class)
     private suspend fun tellEnd(
@@ -267,6 +269,8 @@ internal class ListenerMiddleware<C>(
         error: Throwable?,
         context: C,
     ) {
+        val attributes = currentCoroutineContext()[KaitRun]?.attributes
+        if (attributes?.containsKey("kait.pausedCall:${request.operationId}") == true) return
         val runId = toolRunId(request)
         val tell: suspend (Throwable?) -> Unit = { unrecorded ->
             val failure = error ?: unrecorded
@@ -281,7 +285,7 @@ internal class ListenerMiddleware<C>(
             }
         }
         @Suppress("UNCHECKED_CAST")
-        val recordedEnd = currentCoroutineContext()[KaitRun]?.attributes?.get("kait.recordedEnd:${request.operationId}")
+        val recordedEnd = attributes?.get("kait.recordedEnd:${request.operationId}")
             as? MutableCollection<suspend (Throwable?) -> Unit>
         if (recordedEnd == null) tell(null) else recordedEnd += tell
     }

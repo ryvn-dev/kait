@@ -542,6 +542,7 @@ internal class ToolPipeline<C>(
         } finally {
             attributes?.remove(RECORDED_END + frame.input.operationId)
             attributes?.remove(THROWN_WRITE + frame.input.operationId)
+            attributes?.remove(PAUSED_CALL + frame.input.operationId)
         }
         val returned = settleToolResult(answered, frame.executed.get(), frame.tool.writes).withToolCallId(call.id)
             .let { result -> frame.notice?.takeIf { frame.operation.state == OperationState.Executing }?.let { result.withText(it + result.text) } ?: result }
@@ -798,6 +799,12 @@ private const val THROWN_WRITE: String = "kait.thrownWrite:"
  * with what failed when the store did not take it; `listenerMiddleware` adds to it by this name.
  */
 private const val RECORDED_END: String = "kait.recordedEnd:"
+
+/**
+ * Run attribute, by operation id, of a call to a child agent that paused for a person and so has not ended, set by
+ * [ChildCalls] while the call's middleware returns; `listenerMiddleware` reads it by this name.
+ */
+internal const val PAUSED_CALL: String = "kait.pausedCall:"
 
 private fun undeclaredWriteKey(toolName: String, operationId: String): KaitConfigurationException =
     KaitConfigurationException(

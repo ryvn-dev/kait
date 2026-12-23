@@ -220,7 +220,7 @@ internal class ChildCalls<C>(
         val running = ChildEnd.Kept(stillRunning(call, parentId, step))
         val invocation = ToolInvocation.loop(
             call, context, operationIdFor(parentId, step, 0), failures, visible, shown,
-            ToolDispatch.Child(ids, resumed = link != null, authorized) { _ ->
+            ToolDispatch.Child(ids, resumed = link != null, authorized) { request ->
                 ended.set(running)
                 val end = try {
                     delegate(turn, call, context, step, current, ids, tally, { current = it }, checkpoint)
@@ -229,7 +229,7 @@ internal class ChildCalls<C>(
                     if (!isFatal(e)) current?.let { recordOpenWrites(turn, step, it, e) }
                     throw e
                 }
-                ended.compareAndSet(running, end)
+                if (ended.compareAndSet(running, end) && end is ChildEnd.Paused) run.attributes[PAUSED_CALL + request.operationId] = true
                 when (end) {
                     is ChildEnd.Returned -> resultOf(parentId, step, call, end.receipt)
                     is ChildEnd.Paused -> ToolResult(call.id, "Waiting for a person's approval.")

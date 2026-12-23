@@ -4,6 +4,18 @@ All notable changes to Kait are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Kait is
 pre-release: the API may change in any 0.x version.
 
+## [Unreleased]
+
+### Fixed
+
+- `AgentListener.onToolCall` is no longer called when a child agent
+  pauses for an approval (stable API behaviour). It was called with
+  `Completed` at the pause, and again at each `resume`, though the child
+  had not returned. It is now called once, when the delegation ends, with
+  the outcome that `ToolFinished` has and the time it took in the last
+  `resume`. `openTelemetryListener` writes one `execute_tool` span for
+  such a call for the same reason.
+
 ## [0.2.0-alpha.1] - 2026-12-23
 
 Everything listed here is experimental (`@ExperimentalKaitApi`) unless
