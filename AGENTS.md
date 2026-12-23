@@ -179,7 +179,7 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   must compile and run verbatim against the current API. If you
   change the API, update the examples and the example tests in the
   same commit.
-- Every ```kotlin block in README.md, llms.txt, llms-full.txt, site/home.md and the pages
+- Every ```kotlin block in README.md, llms.txt, llms-full.txt, site/ and the pages
   under docs/ has a marker on the line above, checked by
   `./gradlew checkDocSnippets` (part of `preflight`):
   `<!-- snippet: <path>#<region>[+<region>] -->` names a compiled file

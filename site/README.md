@@ -19,10 +19,11 @@ Then open <http://127.0.0.1:8000/kait/>. The site is not part of `preflight`, an
 
 ## Where the text comes from
 
-Every page is a file under `docs/`, plain Markdown that reads the same on GitHub. One page is here:
+Every page is a file under `docs/`, plain Markdown that reads the same on GitHub. Two texts are here, and the build puts
+the version in for `@version@` and the site's address for `@site@`:
 
-- `home.md` is the home page. It may use the theme's tabs, since GitHub does not show it to readers. The build puts the
-  version in for `@version@` and the site's address for `@site@`.
+- `home.md` is the home page. It may use the theme's tabs, since GitHub does not show it to readers.
+- `llms-head.md` is the start of the site's `llms.txt`.
 
 The rest comes from the repository:
 
@@ -32,7 +33,13 @@ The rest comes from the repository:
 - A link from a page to `https://ryvn-dev.github.io/kait/...` is one to a page that only the site has, such as the API
   reference. The build checks it like any other link of the site.
 - The API reference is what `./gradlew apiDocs` writes from the KDoc.
-- `llms.txt` and `llms-full.txt` are served as they are.
+
+Coding agents get the same pages in another form:
+
+- `llms.txt` is a short list in the format of <https://llmstxt.org/>: `llms-head.md`, then the menu with the address and
+  the sentence of each page. It is not the `llms.txt` of the repository.
+- `<page>/index.md` beside each page is its Markdown, with full addresses in the links.
+- `llms-full.txt` is the repository's `llms-full.txt`, followed by the parts of its `llms.txt` about modules, API and routes.
 
 `gradle/site.gradle.kts` copies the pages to `build/site-sources`. On the way it points links to other files of the
 repository to GitHub, at the tag `v<version>` of the version in `build.gradle.kts`, and fails if such a file does not

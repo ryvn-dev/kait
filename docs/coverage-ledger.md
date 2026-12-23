@@ -666,7 +666,7 @@ this page is about behaviour coverage, not scenario closure.
   `KaitConfigurationException` names its codes, that every relative link and anchor in
   the README, docs, examples/README.md, the site's home page and llms files resolves, that
   compiled code has every import of the llms files' import table,
-  that docs/modules.md states the tested Kotlin floor, and
+  that docs/modules.md and the site's `llms.txt` state the tested Kotlin floor, and
   the first-screen rules of the README, the quickstart and the home page.
 - K: a run is one root span with one child per model call and per tool
   call that ran, retries counted on the model call's span and the run's

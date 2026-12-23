@@ -115,11 +115,13 @@ class DocsPagesTest {
     }
 
     @Test
-    fun `the modules page states the Kotlin floor the build tests`() {
+    fun `the modules page and the site's list for agents state the Kotlin floor the build tests`() {
         val floor = Regex("""^kotlin-consumer-floor = "(.+)"$""", RegexOption.MULTILINE)
             .find(page("gradle/libs.versions.toml").readText())?.groupValues?.get(1)
-        val stated = Regex("""Oldest consumer Kotlin tested: (\d+(?:\.\d+)+)""").findAll(page("docs/modules.md").readText())
-        assertEquals(listOf(floor), stated.map { it.groupValues[1] }.toList())
+        listOf("docs/modules.md", "site/llms-head.md").forEach { name ->
+            val stated = Regex("""Oldest consumer Kotlin tested: (\d+(?:\.\d+)+)""").findAll(page(name).readText())
+            assertEquals(listOf(floor), stated.map { it.groupValues[1] }.toList(), name)
+        }
     }
 
     private class ErrorEntry(val code: String, val paragraphs: List<String>)

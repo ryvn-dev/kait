@@ -59,13 +59,15 @@ val siteTools = tasks.register("siteTools") {
 }
 
 val siteSources = tasks.register("siteSources") {
-    description = "Writes the site's pages to build/site-sources from site/home.md and docs/, with the menu of docs/README.md and links that leave the site pointing to GitHub."
+    description = "Writes the site's pages to build/site-sources from site/home.md and docs/, as pages for the site and as Markdown for coding agents, with the menu of docs/README.md and links that leave the site pointing to GitHub."
     val services = objects.newInstance<SiteServices>()
     val root = rootDir
     val docs = file("docs")
     val home = file("site/home.md")
     val index = file("docs/README.md")
-    val summaries = files("llms.txt", "llms-full.txt")
+    val agentsHead = file("site/llms-head.md")
+    val shortSummary = file("llms.txt")
+    val fullSummary = file("llms-full.txt")
     val settings = file("site/mkdocs.yml")
     val theme = file("site/theme")
     val mermaid = files(mermaidJar)
@@ -75,14 +77,14 @@ val siteSources = tasks.register("siteSources") {
     val released = releasedFiles
     val published = publishedSite
     val target = siteSourcesDir
-    inputs.files(home, summaries, settings, mermaid)
+    inputs.files(home, agentsHead, shortSummary, fullSummary, settings, mermaid)
     inputs.dir(docs)
     inputs.dir(theme)
     inputs.property("url", url)
     inputs.property("release", release)
     outputs.dir(target)
     doLast {
-        val problems = mutableListOf<String>()
+        val problems = linkedSetOf<String>()
         fun name(file: File) = file.relativeTo(root).invariantSeparatorsPath
         val staged = docs.walk().filter { it.isFile }.associateWith { it.relativeTo(docs).invariantSeparatorsPath } +
             mapOf(home to "index.md", index to "documentation.md")
@@ -93,15 +95,43 @@ val siteSources = tasks.register("siteSources") {
         val link = Regex("""(?<=]\()([^)\s]+)(?=\))""")
         val fence = Regex("^\\s*```")
         val shallow = Regex("^ {2,3}([-*+] |\\d+\\. |```)")
+        val comment = Regex("^\\s*<!--.*-->\\s*$")
+        val tab = Regex("^=== \"(.+)\"$")
 
-        fun siteLink(page: File, line: Int, destination: String): String {
-            if (destination.startsWith(published)) return URI(url.get()).path + destination.removePrefix(published)
+        /** Where the Markdown of the page at [path] is on the site: beside the page, at `<page>/index.md`. */
+        fun markdownPath(path: String) = if (path.endsWith("index.md")) path else path.removeSuffix(".md") + "/index.md"
+        fun address(path: String) = url.get() + if (path.endsWith(".md")) markdownPath(path) else path
+
+        fun siteLink(page: File, line: Int, destination: String, forAgents: Boolean): String {
+            if (destination.startsWith(published)) return (if (forAgents) url.get() else URI(url.get()).path) + destination.removePrefix(published)
             if (destination.startsWith("#") || scheme.containsMatchIn(destination)) return destination
             val file = page.parentFile.resolve(destination.substringBefore('#')).normalize()
             val fragment = destination.substring(destination.substringBefore('#').length)
-            staged[file]?.let { return File(it).relativeTo(File(staged.getValue(page)).parentFile ?: File("")).invariantSeparatorsPath + fragment }
+            staged[file]?.let {
+                val from = File(staged[page].orEmpty()).parentFile ?: File("")
+                return (if (forAgents) address(it) else File(it).relativeTo(from).invariantSeparatorsPath) + fragment
+            }
             if (!file.exists() || !file.startsWith(root)) problems += "${name(page)}:$line: link to $destination, which does not exist."
             return (if (file.isDirectory) released.replace("/blob/", "/tree/") else released) + "/${name(file)}$fragment"
+        }
+
+        /** The text of [page] for the site, or for coding agents: with full addresses, and without comments and tabs. */
+        fun rendered(page: File, forAgents: Boolean): String {
+            var fenced = false
+            var tabbed = false
+            return page.readText().replace("@version@", release).replace("@site@", url.get()).trimEnd().lines().mapIndexedNotNull { at, line ->
+                val opens = fence.containsMatchIn(line)
+                if (!fenced && shallow.containsMatchIn(line)) {
+                    problems += "${name(page)}:${at + 1}: indent what is nested in a list by four spaces; the site does not nest it with fewer."
+                }
+                if (forAgents && !fenced && comment.matches(line)) return@mapIndexedNotNull null
+                val text = if (fenced || opens) line else link.replace(line) { siteLink(page, at + 1, it.value, forAgents) }
+                if (opens) fenced = !fenced
+                if (!forAgents) return@mapIndexedNotNull text
+                val label = tab.find(line)
+                tabbed = label != null || tabbed && (line.isBlank() || line.startsWith("    "))
+                if (label != null) "**${label.groupValues[1]}**" else if (tabbed) text.removePrefix("    ") else text
+            }.joinToString("\n", postfix = "\n")
         }
 
         // What the site says about each page, by the page's path in it: a sentence, and settings of the theme.
@@ -111,9 +141,12 @@ val siteSources = tasks.register("siteSources") {
         )
         val pageSettings = mutableMapOf("index.md" to "hide: [navigation, toc]\n", "documentation.md" to "search: { exclude: true }\n")
         val menu = StringBuilder("nav:\n  - \"Home\": index.md\n")
+        val evidence = "Evidence"
+        // The same list for coding agents, in the format of https://llmstxt.org/: groups of one level, and "Optional" for what can wait.
+        val agentsList = StringBuilder()
         val heading = Regex("^(##|###) (.+)$")
         val entry = Regex("""^- \[(.+?)]\(([^)#]+)\)(.*)$""")
-        val markup = Regex("""\[([^]]+)]\([^)]+\)|[`*]""")
+        val linked = Regex("""\[([^]]+)]\([^)]+\)""")
         var group = ""
         var indent = ""
         index.readText().replace(Regex("""\n {2,}(?=\S)"""), " ").lines().forEach { line ->
@@ -122,46 +155,48 @@ val siteSources = tasks.register("siteSources") {
                 val above = if (it.groupValues[1] == "##") "  " else "      "
                 menu.append("$above- \"$group\":\n")
                 indent = "$above    "
+                if (it.groupValues[1] == "##") agentsList.append("\n## $group\n\n")
+                if (group == evidence) agentsList.append("\n## Optional\n\n")
             }
             entry.find(line)?.let {
                 val (title, link, rest) = it.destructured
                 val page = made[link] ?: pages[index.parentFile.resolve(link).normalize()] ?: link.also { problems += "docs/README.md: $link is no page of the site." }
-                val description = markup.replace(rest.removePrefix(":").trim()) { mark -> mark.groupValues[1] }.replaceFirstChar(Char::uppercase)
+                val sentence = rest.removePrefix(":").trim().replace(linked, "$1")
+                val description = sentence.replace(Regex("[`*]"), "").replaceFirstChar(Char::uppercase)
                 if (page in descriptions) problems += "docs/README.md: $link starts more than one item."
                 if (description.isEmpty() || description in descriptions.values) problems += "docs/README.md: $link needs a sentence of its own after it."
                 descriptions[page] = description
-                if (group == "Evidence") pageSettings[page] = "search: { exclude: true }\n"
+                if (group == evidence) pageSettings[page] = "search: { exclude: true }\n"
                 menu.append("$indent- \"$title\": $page\n")
+                agentsList.append("- [$title](${address(page)}): $sentence\n")
             }
         }
         (made.values + pages.values - descriptions.keys).forEach { problems += "docs/README.md: no item starts with a link to $it, so the site's menu would miss it." }
 
         services.files.delete { delete(target) }
         val output = target.get().asFile
+        fun write(path: String, text: String) = output.resolve(path).apply { parentFile.mkdirs() }.writeText(text)
         pages.forEach { (page, path) ->
-            var fenced = false
-            val text = if (page == home) page.readText().replace("@version@", release).replace("@site@", url.get()) else page.readText()
-            val lines = text.trimEnd().lines().mapIndexed { at, line ->
-                val opens = fence.containsMatchIn(line)
-                if (!fenced && shallow.containsMatchIn(line)) {
-                    problems += "${name(page)}:${at + 1}: indent what is nested in a list by four spaces; the site does not nest it with fewer."
-                }
-                if (opens) fenced = !fenced
-                if (fenced || opens) line else link.replace(line) { siteLink(page, at + 1, it.value) }
-            }
             val head = "---\ndescription: \"${descriptions[path].orEmpty().replace("\"", "\\\"")}\"\n${pageSettings[path].orEmpty()}---\n\n"
-            output.resolve("docs/$path").apply { parentFile.mkdirs() }.writeText(lines.joinToString("\n", prefix = head, postfix = "\n"))
+            write("docs/$path", head + rendered(page, forAgents = false))
+            val (title, text) = rendered(page, forAgents = true).split("\n", limit = 2)
+            write("markdown/${markdownPath(path)}", "$title\n\n> Kait $release. Every page, with one sentence each: ${url.get()}llms.txt\n$text")
         }
+        write("docs/llms.txt", rendered(agentsHead, forAgents = true) + agentsList +
+            "- [llms-full.txt](${url.get()}llms-full.txt): the API with its rules and examples in one long file\n")
+        // The two summaries of the repository in one file: the long one, and the parts of the short one that say more or less the same in other words.
+        val inShort = shortSummary.readText().substringAfter("\n## Modules\n").substringBefore("\n## Roadmap status\n")
+        write("docs/llms-full.txt", fullSummary.readText().trimEnd() + "\n\n## Modules, API and Ktor routes in short\n$inShort\n")
         if (problems.isNotEmpty()) throw GradleException("Documentation site:\n" + problems.joinToString("\n") { "- $it" })
 
-        output.resolve("mkdocs.yml").writeText(
+        write(
+            "mkdocs.yml",
             settings.readText() + "\nsite_url: ${url.get()}\nrepo_url: $repository\ncopyright: Kait $release, Apache License 2.0\n" +
                 "extra:\n  release: $release\n  changelog: $released/CHANGELOG.md\n$menu",
         )
-        output.resolve("docs/robots.txt").writeText("User-agent: *\nAllow: /\n\nSitemap: ${url.get()}sitemap.xml\n")
+        write("docs/robots.txt", "User-agent: *\nAllow: /\n\nSitemap: ${url.get()}sitemap.xml\n")
         services.files.copy {
             from(theme) { into("theme") }
-            from(summaries) { into("docs") }
             from(docs) {
                 exclude("**/*.md")
                 into("docs")
@@ -187,6 +222,7 @@ tasks.register("site") {
     val apiReference = layout.buildDirectory.dir("api-docs")
     val served = layout.buildDirectory.dir("site")
     val destination = siteOutput
+    val url = siteUrl
     val release = version.toString()
     val repository = repositoryUrl
     val released = releasedFiles
@@ -200,6 +236,7 @@ tasks.register("site") {
         services.files.delete { delete(served) }
         services.files.copy {
             from(work.resolve("out"))
+            from(work.resolve("markdown"))
             from(apiReference) { into("api") }
             into(destination)
         }
@@ -238,6 +275,9 @@ tasks.register("site") {
             commandLine(listOf(programs.resolve("lychee").path, "--offline", "--no-progress", "--index-files", "index.html", "--root-dir", served.get().asFile.path) + arguments)
         }
         checkLinks(listOf("--include-fragments") + html.filterNot { it.startsWith(api) }.map { it.path })
+        // What coding agents read has full addresses; look for them in the build.
+        val forAgents = site.walk().filter { it.isFile && it.name == "index.md" }.map { it.path }.toList() + site.resolve("llms.txt").path
+        checkLinks(listOf("--include-fragments", "--remap", "^${url.get().replace(".", "\\.")} file://${site.path}/") + forAgents)
         // Without fragments: Dokka gives some inherited functions a link to an anchor it does not write.
         checkLinks(listOf(api.path))
         logger.lifecycle(

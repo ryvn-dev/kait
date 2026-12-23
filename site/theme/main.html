@@ -8,6 +8,13 @@
   {% endif %}
 {% endblock %}
 
+{% block extrahead %}
+  {{ super() }}
+  {# The page as Markdown and the list of all pages, for programs that read the site (https://llmstxt.org/). #}
+  <link rel="describedby" type="text/plain" href="{{ 'llms.txt' | url }}">
+  {% if page.title %}<link rel="alternate" type="text/markdown" href="{{ (page.url ~ 'index.md') | url }}">{% endif %}
+{% endblock %}
+
 {% block header %}
   {% set palette = '<form class="md-header__option" data-md-component="palette">' %}
   {% set release %}<a class="kait-release" href="{{ config.extra.changelog }}" title="What changed in this release">{{ config.extra.release }}</a>{% endset %}
