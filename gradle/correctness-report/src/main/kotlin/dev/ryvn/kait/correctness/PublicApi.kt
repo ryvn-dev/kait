@@ -1,6 +1,6 @@
 package dev.ryvn.kait.correctness
 
-/** A public or protected declaration as `api.txt` shows it. */
+/** A public or protected declaration as the API text shows it. */
 internal class ApiDeclaration(
     val name: String,
     val signature: String,

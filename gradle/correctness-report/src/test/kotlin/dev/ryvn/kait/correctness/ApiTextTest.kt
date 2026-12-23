@@ -22,11 +22,12 @@ class ApiTextTest {
         return apiText(root, module).substringAfter("package demo\n").lines().filter(String::isNotBlank)
     }
 
-    private fun jar(name: String, text: String?): File = root.resolve(name).also { file ->
+    private fun jar(name: String, text: String?, entry: String = apiTextEntry("kait-demo")): File = root.resolve(name).also { file ->
         JarOutputStream(file.outputStream()).use { jar ->
             jar.putNextEntry(JarEntry("other.txt"))
+            jar.putNextEntry(JarEntry("META-INF/kait/"))
             if (text != null) {
-                jar.putNextEntry(JarEntry(API_TEXT_ENTRY))
+                jar.putNextEntry(JarEntry(entry))
                 jar.write(text.toByteArray())
             }
         }
@@ -138,10 +139,23 @@ class ApiTextTest {
         fun problems(vararg jars: File) = checkApiText(root, listOf("kait-demo|1.2.3|true|A demo.|kait-api|${jars.joinToString(";")}")).problems
         val current = apiText(root, module)
         assertEquals(emptyList(), problems(jar("a.jar", current), jar("a-sources.jar", current)))
-        assertContains(problems(jar("a.jar", current), jar("a-sources.jar", null)).single(), "a-sources.jar has no $API_TEXT_ENTRY")
+        assertContains(problems(jar("a.jar", current), jar("a-sources.jar", null)).single(), "a-sources.jar has no META-INF/kait/kait-demo.api.txt")
         assertContains(problems(jar("a.jar", "")).single(), "is empty")
         assertContains(problems(jar("a.jar", current.replace("1.2.3", "1.2.2"))).single(), "is not what the sources give now")
         assertContains(problems(root.resolve("gone.jar")).single(), "is not built")
+    }
+
+    @Test
+    fun `two modules whose jars share a path under META-INF kait are a problem that names both and the path`() {
+        val shared = "META-INF/kait/api.txt"
+        val one = listOf(jar("one.jar", "1", shared), jar("one-sources.jar", "1", shared))
+        assertEquals(
+            listOf("$shared is in the jars of kait-one and kait-two: one jar made of them keeps a single copy. Put the module's name in the path."),
+            sharedPaths(mapOf("kait-one" to one, "kait-two" to listOf(jar("two.jar", "2", shared)))),
+        )
+        assertEquals(emptyList(), sharedPaths(mapOf("kait-one" to one)), "a module's own jar and sources jar hold the same file")
+        val own = mapOf("kait-one" to listOf(jar("1.jar", "1", apiTextEntry("kait-one"))), "kait-two" to listOf(jar("2.jar", "2", apiTextEntry("kait-two"))))
+        assertEquals(emptyList(), sharedPaths(own))
     }
 
     @Test
@@ -150,7 +164,7 @@ class ApiTextTest {
         fun problems(source: String) = dumpProblems(dump, listOf(publicApi("package demo\n\n$source")))
         assertEquals(emptyList(), problems("public class A {\n    public val size: Int = 1\n}\n"))
         assertContains(problems("public class A\n").single(), "the API dump has demo.A.getSize")
-        assertContains(problems("public class A {\n    public val size: Int = 1\n    public fun go() {}\n}\n").single(), "api.txt shows demo.A.go")
-        assertContains(problems("public class A {\n    public val size: Int = 1\n}\npublic class B\n").single(), "api.txt shows demo.B")
+        assertContains(problems("public class A {\n    public val size: Int = 1\n    public fun go() {}\n}\n").single(), "the API text shows demo.A.go")
+        assertContains(problems("public class A {\n    public val size: Int = 1\n}\npublic class B\n").single(), "the API text shows demo.B")
     }
 }

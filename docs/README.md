@@ -54,4 +54,5 @@ One task each, in the order most projects need them:
   this release.
 - API reference: run `./gradlew apiDocs` and open
   `build/api-docs/index.html`. After 0.2.0-alpha.2 each jar and sources jar
-  also holds its public API as text, `META-INF/kait/api.txt`.
+  also holds its public API as text, `META-INF/kait/<artifactId>.api.txt`
+  (`kait-api.api.txt` in `kait-api`).

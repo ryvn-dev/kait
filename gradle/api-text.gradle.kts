@@ -1,4 +1,5 @@
-// META-INF/kait/api.txt: the public API of each library module as plain text, in its jar and its sources jar.
+// META-INF/kait/<artifactId>.api.txt: the public API of each library module as plain text, in its jar and its sources jar.
+// The name is the module's, so a jar made of several modules holds each file.
 // Generated from the sources by the :correctness-report tool at build time, never committed.
 
 @Suppress("UNCHECKED_CAST")
@@ -34,14 +35,14 @@ fun Project.bringsIn(): List<String> = configurations.getByName("api").dependenc
 apiTextModules.forEach { path ->
     project(path) {
         val purpose = publishedPurposes[path] ?: unpublishedPurposes[path]
-            ?: throw GradleException("$path has no purpose line for its META-INF/kait/api.txt; add one to unpublishedPurposes in gradle/api-text.gradle.kts.")
+            ?: throw GradleException("$path has no purpose line for its API text; add one to unpublishedPurposes in gradle/api-text.gradle.kts.")
         pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             val tool = apiTextClasspath()
-            val output = layout.buildDirectory.file("api-text/api.txt")
+            val output = layout.buildDirectory.file("api-text/${project.name}.api.txt")
             val brings = provider { bringsIn().joinToString(",") }
             val generate = tasks.register<JavaExec>("generateApiText") {
                 group = "build"
-                description = "Writes this module's public API as text to build/api-text/api.txt, which its jar and sources jar hold as META-INF/kait/api.txt."
+                description = "Writes this module's public API as text to build/api-text/${project.name}.api.txt, which its jar and sources jar hold under META-INF/kait/."
                 classpath = tool
                 mainClass.set(apiTextTool)
                 inputs.files(fileTree("src/main/kotlin") { include("**/*.kt") }).withPropertyName("sources").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -59,7 +60,7 @@ apiTextModules.forEach { path ->
 
 tasks.register<JavaExec>("checkApiText") {
     group = "verification"
-    description = "Checks that the jar of every library module, and the sources jar of every published one, holds a META-INF/kait/api.txt that is what its sources give now, and that its declarations are those of the committed API dump."
+    description = "Checks that the jar of every library module, and the sources jar of every published one, holds a META-INF/kait/<artifactId>.api.txt that is what its sources give now, that its declarations are those of the committed API dump, and that no two modules' jars share a path under META-INF/kait/."
     val tool = apiTextClasspath()
     val request = layout.buildDirectory.file("api-text/modules.txt")
     classpath = tool
