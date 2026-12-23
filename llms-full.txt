@@ -591,7 +591,7 @@ resume throw ExecutionConflictException (KAIT-E126,
 StepOutcomeUnknown) naming the step, the model's answer after it is
 not returned or saved, a resume before the step is reconciled asks no
 model or tool, and once it is reconciled (below) a resume asks the model
-again;
+again, which reads the recorded outcome in place of the unknown one;
 agent.streamResume is its streaming form. A tool declared with
 requireApproval(..., editable = true) also takes
 ApprovalDecision.approve(id, by, arguments): the arguments must decode
