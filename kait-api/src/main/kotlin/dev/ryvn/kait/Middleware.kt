@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,6 +27,14 @@ public interface AgentMiddleware<C> {
      * names: the second `beforeModel` is `beforeModel#2`.
      */
     public val middlewareName: String get() = this::class.simpleName ?: "custom"
+
+    /**
+     * Experimental: false when this middleware does not override [afterAgent]; true by default, because Kait cannot see
+     * that by itself. A turn that saved its conversation and stopped before it was recorded as finished is finished by a
+     * `resume` when no middleware has an afterAgent hook. With one, the hook may have run, and `resume` throws KAIT-E106.
+     */
+    @ExperimentalKaitApi
+    public val runsAfterAgent: Boolean get() = true
 
     /** Tools this middleware contributes; empty by default. */
     public val tools: List<Tool> get() = emptyList()
@@ -114,6 +124,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     public fun beforeAgent(hook: suspend (AgentState) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "beforeAgent"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun beforeAgent(state: AgentState, context: C): AgentState = hook(state)
         }
@@ -123,6 +134,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     public fun beforeAgent(hook: suspend (AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "beforeAgent"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun beforeAgent(state: AgentState, context: C): AgentState =
                 hook(state, context)
@@ -133,6 +145,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     public fun beforeModel(hook: suspend (AgentState) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "beforeModel"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun beforeModel(state: AgentState, context: C): AgentState = hook(state)
         }
@@ -142,6 +155,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     public fun beforeModel(hook: suspend (AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "beforeModel"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun beforeModel(state: AgentState, context: C): AgentState =
                 hook(state, context)
@@ -157,6 +171,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     ) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "wrapModelCall"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun wrapModelCall(
                 request: ModelRequest,
@@ -175,6 +190,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     ) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "wrapModelCall"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun wrapModelCall(
                 request: ModelRequest,
@@ -188,6 +204,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     public fun onToolRejected(hook: suspend (ToolCallRequest, KaitException) -> Unit) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "onToolRejected"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun onToolRejected(request: ToolCallRequest, error: KaitException, context: C) {
                 hook(request, error)
@@ -199,6 +216,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     public fun onToolRejected(hook: suspend (ToolCallRequest, KaitException, C) -> Unit) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "onToolRejected"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun onToolRejected(request: ToolCallRequest, error: KaitException, context: C) {
                 hook(request, error, context)
@@ -215,6 +233,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     ) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "wrapToolCall"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun wrapToolCall(
                 request: ToolCallRequest,
@@ -233,6 +252,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     ) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "wrapToolCall"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun wrapToolCall(
                 request: ToolCallRequest,
@@ -246,6 +266,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     public fun afterModel(hook: suspend ModelTurn.(AgentState) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "afterModel"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun afterModel(
                 turn: ModelTurn,
@@ -259,6 +280,7 @@ public class MiddlewareBuilder<C> internal constructor() {
     public fun afterModel(hook: suspend ModelTurn.(AgentState, C) -> AgentState) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "afterModel"
+            override val runsAfterAgent: Boolean = false
 
             override suspend fun afterModel(
                 turn: ModelTurn,

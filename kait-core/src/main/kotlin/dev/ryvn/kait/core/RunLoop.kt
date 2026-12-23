@@ -662,7 +662,7 @@ internal class RunLoop<C>(
                     )
                 }
                 // The hooks may have effects of their own, so a turn that stops among them is not run through them again.
-                if (saved && session != null && middleware.any { !it.isBuiltIn() }) {
+                if (saved && session != null && middleware.any { !it.isBuiltIn() && it.runsAfterAgent }) {
                     try {
                         despiteCancellation(cleanupTimeout) { session.save(RunStatus.Running) { committing(cleanup = true) } }
                     } catch (e: Exception) {

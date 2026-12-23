@@ -245,7 +245,13 @@ though none has run:
 - Only this tool in this turn counts. A limit over another tool, a child
   agent's run, several turns, turns that run at the same time, or a day
   needs a total in your own database, checked in `allow` or in the
-  tool.
+  tool. A total read from the other system is not enough there: it
+  misses a write in flight, one that was sent and whose answer did not
+  come, so the next call passes the check and both can land
+  (`WriteInFlightLimitsTest`). Note each amount in your own database
+  before you send the write, and count it until you know the write did
+  not happen or the other system's total has it. Check and note under
+  one lock or transaction when runs can overlap.
 
 What every other limit counts over:
 [what each limit counts over](production.md#what-each-limit-counts-over).
@@ -705,10 +711,19 @@ When it holds exactly the messages this turn was saving, that save had
 landed before the stop, and the turn finishes without another save. Any
 other content is another writer's, or was changed since: the resume fails
 with KAIT-E124 and saves nothing. A checkpointer without compare-and-set
-has no version to compare, so there the resume fails with KAIT-E106 and
-saves nothing. A turn that stopped while its `afterAgent` hooks ran, with
-its conversation saved, also gives KAIT-E106 with the answer in
+has no version to compare. There the turn also finishes when the
+conversation holds exactly its messages, and otherwise the resume fails
+with KAIT-E106 and saves nothing. A turn with an `afterAgent` hook that
+stopped once its conversation was saved, while the hook ran or before
+the finish of the run was stored, also gives KAIT-E106 with the answer in
 `exception.result`: the hooks do not run twice.
+
+Kait cannot see whether a middleware class of your own overrides
+`afterAgent`, so it counts as one that does. Override `runsAfterAgent`
+(experimental) with `false` in a class that does not, and a resume
+finishes its turns. A hook written in `middleware { }` and the middleware
+of `kait-middleware` need nothing; of these only `afterAgent { }` and
+`listenerMiddleware` count (`FailedFinishTest`).
 
 KAIT-E106 does not end the turn. After a save that failed under a
 compare-and-set checkpointer, a resume finishes the turn as above,

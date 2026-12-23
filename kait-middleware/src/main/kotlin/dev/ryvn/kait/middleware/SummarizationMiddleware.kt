@@ -80,6 +80,8 @@ internal class SummarizationMiddleware<C>(
     private val summaryPrompt: String,
     private val maxInputTokens: Int,
 ) : AgentMiddleware<C> {
+    override val runsAfterAgent: Boolean = false
+
     init {
         require(triggerTokens > 0) { "triggerTokens must be positive." }
         require(keepMessages > 0) { "keepMessages must be positive." }

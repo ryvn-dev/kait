@@ -203,10 +203,11 @@ public sealed class FaultyStore : ExecutionStore {
         expectedVersion: Long? = null,
         detail: String? = null,
         until: Instant? = null,
+        intent: JsonElement? = null,
         make: suspend () -> T,
     ): T {
         checkAlive()
-        val change = StoreChange(point, runId, step, detail, until)
+        val change = StoreChange(point, runId, step, detail, until, intent)
         return when (val effect = dueAt(change)?.effect ?: watch?.due(change)) {
             null -> made(change, make).also { checkAlive() }
             Effect.Refuse -> throw ExecutionConflictException(
@@ -268,7 +269,7 @@ public sealed class FaultyStore : ExecutionStore {
         }
 
     override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
-        changing(StorePoint.StepStart, runId, step, expectedVersion = expectedVersion, until = leaseEnd(intent)) {
+        changing(StorePoint.StepStart, runId, step, expectedVersion = expectedVersion, until = leaseEnd(intent), intent = intent) {
             store.startStep(runId, step, intent, expectedVersion)
         }
 
@@ -373,7 +374,8 @@ public fun FaultyStore(store: ExecutionStore): FaultyStore = when {
 
 /**
  * One change a run asked its store for. [detail] says which of two a [StorePoint.StepEnd] or an approval's decision is;
- * [until] is the lease end a step's start records, or when an approval that is asked for expires.
+ * [until] is the lease end a step's start records, or when an approval that is asked for expires; [intent] is what a step's start
+ * records of the work.
  */
 internal class StoreChange(
     val point: StorePoint,
@@ -381,6 +383,7 @@ internal class StoreChange(
     val step: StepKey?,
     val detail: String? = null,
     val until: Instant? = null,
+    val intent: JsonElement? = null,
 ) {
     override fun toString(): String = "$point${step?.let { " of step '${it.id}'" }.orEmpty()} of run '$runId'"
 }

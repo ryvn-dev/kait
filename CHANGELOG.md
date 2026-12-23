@@ -79,6 +79,9 @@ pre-release: the API may change in any 0.x version.
   `META-INF/kait/<artifactId>.api.txt`, such as `kait-api.api.txt`: the
   module's public API as plain text, one declaration per line, with the
   experimental ones marked and how to opt in at the top.
+- `AgentMiddleware.runsAfterAgent` (experimental), `true` by default.
+  Override it with `false` in a middleware class without an `afterAgent`
+  hook, so that a turn whose finish was not stored can be resumed.
 
 ### Changed
 
@@ -192,6 +195,23 @@ pre-release: the API may change in any 0.x version.
 - A call to a child agent counts once against `toolCallLimitMiddleware`
   when its turn pauses and is resumed. It counted again on every resume,
   so the turn could fail at its limit with calls left.
+- A turn that saved its conversation and stopped, or lost its store,
+  before the finish of its run was stored is finished by a `resume`
+  unless an `afterAgent` hook may have run. An `afterModel` hook, a
+  guardrail or any other middleware but the limits and the budget of
+  `kait-core` used to make every `resume` throw KAIT-E106. A checkpointer
+  without compare-and-set did so too; now the turn is finished when the
+  conversation holds exactly its messages, and not when it also holds a
+  later turn's. The message of KAIT-E106 names `finishRun`.
+  A run that 0.2.0-alpha.1 or 0.2.0-alpha.2 already left this way stays
+  stuck: its record says that `afterAgent` hooks were running, and no
+  version can tell that from one where they were. Its status is
+  `Running`, its state has `"phase":"committing"` and `"cleanup":true`,
+  it has no started step, and the conversation ends with its answer.
+  When the agent had no `afterAgent` hook, nothing is left to do for it:
+  end it with `finishRun`, which drops the run's own copy of the history
+  and refuses every later `resume` of it. Steps and conversation stay.
+  [docs/production.md](docs/production.md#a-run-that-0-2-left-answered-and-unfinished)
 - One step id and version is one kind of step, and every reader of a
   stored step checks it. `callAfterApproval` under the id and version of a
   recorded `durableStep` throws KAIT-E133. It used to return that step's
