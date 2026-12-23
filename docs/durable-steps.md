@@ -95,7 +95,9 @@ and checks the binding above, then acts on the stored record for
   that would repeat an effect that may have happened. Only a step
   whose block has [no outside effect](#a-step-without-an-outside-effect)
   may run again, under a raised version. The process
-  that started it may also still be running its block. Reconcile
+  that started it may also still be running its block, and where the
+  block ended without an answer, the other system may still be working
+  on what it sent. Reconcile
   with the other system first, then record the outcome yourself, by
   the procedure in
   [Reconciling a started step](#reconciling-a-started-step).
@@ -361,7 +363,8 @@ Reconcile a started step like this:
    null from a store that does not record it; then only the first
    way works. Otherwise leave the step and look again later.
 2. Ask the other system what happened, by the idempotency key you
-   sent it.
+   sent it. A "not found" is no answer while the call can still land:
+   see [when the other system has no record of it](#when-the-other-system-has-no-record-of-it).
 3. Record what you confirmed, with the two extensions of
    `ExecutionStore` in `dev.ryvn.kait.core`. After
    `reconcileCompleted(runId, step, result)` the next `durableStep` call
@@ -395,7 +398,7 @@ failure: Kait does not check it against the other system. The snippet applies st
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#reconcile -->
 ```kotlin
-val longestStep = Duration.ofMinutes(15) // longer than any booking takes, retries included
+val longestStep = Duration.ofMinutes(15) // longer than any booking takes, retries and a late arrival included
 val step = StepKey("book-room", 1)
 val stored = store.loadRun("booking-42") ?: return
 val started = stored.stepRecord(step) as? StepRecord.Started ?: return
@@ -409,6 +412,37 @@ if (Duration.between(startedAt, clock.instant()) > longestStep) {
     }
 }
 ```
+
+### When the other system has no record of it
+
+`StepOutcomeUnknown` says that Kait has no recorded end. It does not
+say that the call is over at the other system. Two situations end in
+it:
+
+- **Another process started the step.** A write of a turn and a call
+  after approval record a lease, so a resume gets `StepRunning` until
+  the lease ended and `StepOutcomeUnknown` after it. A `durableStep`
+  records none, so there the next call gets it at once.
+- **The same process made the call** and got no answer, for example
+  because the connection broke or a tool timeout ended the wait. A turn
+  does not end over such a write: its `start` or `resume` throws
+  `StepOutcomeUnknown` at once, while the lease is still live and the
+  other system may still be working on the call.
+
+In both, a request already sent can take effect after you asked about
+it. So reconcile like this:
+
+- Ask with the same idempotency key the call sent.
+- When the other system has the call, record what it says.
+- When it says "not found", treat that as "not yet known": record
+  nothing and ask again later. It becomes an answer only once the call
+  can no longer land: after the call's own timeout if the other system
+  drops a request whose caller gave up, and otherwise once the time for
+  which it keeps the key has passed.
+
+Never record "not sent" on a first "not found". If the call lands after
+that, your record is wrong, and a later attempt under another key, or
+after the other system forgot the key, does the work twice.
 
 ### A step without an outside effect
 

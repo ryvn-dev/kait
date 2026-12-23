@@ -890,4 +890,7 @@ KAIT-E126. Run recovery only by the numbered procedure in
 reconcile only runs whose owner you know is gone, or steps whose
 `StepRecord.Started.startedAt` is older than a bound you choose that
 exceeds your longest step, and send the same idempotency key on any
-retry.
+retry. A turn whose own write got no answer throws KAIT-E126 at once,
+while the other system may still be working on the call, so a job that
+then finds nothing
+[records nothing and asks again later](durable-steps.md#when-the-other-system-has-no-record-of-it).

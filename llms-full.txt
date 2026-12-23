@@ -591,7 +591,8 @@ policy), a rejection reaching the model as the call's result; context
 is the requester's, as start took it, never the approver's. A turn
 never completes over a write whose outcome is unknown: start and
 resume throw ExecutionConflictException (KAIT-E126,
-StepOutcomeUnknown) naming the step, the model's answer after it is
+StepOutcomeUnknown) naming the step, at once, while the other system may
+still be working on the call; the model's answer after it is
 not returned or saved, a resume before the step is reconciled asks no
 model or tool, and once it is reconciled (below) a resume asks the model
 again, which reads the recorded outcome in place of the unknown one;
@@ -847,7 +848,10 @@ and what to do next. Reconcile by this procedure: 1. know the owner is gone, or
 see that StepRecord.Started.startedAt (the store's clock; null from a
 store that does not record it) is older than a bound you choose that
 exceeds your longest step; 2. ask the other system by your idempotency
-key; 3. record reconcileCompleted or reconcileFailed
+key, and treat "not found" as not yet known until the call can no longer
+land (its own timeout, or the time the other system keeps the key), so
+never record a failure on a first "not found"; 3. record
+reconcileCompleted or reconcileFailed
 (KAIT-E126 there: reload and start again); 4. if the owner was alive
 after all, its effect can still happen after your record, its own
 record fails with KAIT-E126 and yours stays, so only the idempotency
