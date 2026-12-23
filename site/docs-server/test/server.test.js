@@ -38,8 +38,12 @@ function capture() {
     written = [];
     for (const [target, names] of streams) {
         for (const name of names) {
-            real[`${target === console ? 'console' : target === process.stdout ? 'out' : 'err'}.${name}`] = target[name];
+            const key = `${target === console ? 'console' : target === process.stdout ? 'out' : 'err'}.${name}`;
+            real[key] = target[name];
             target[name] = (...parts) => {
+                // The test runner reports to its parent process in binary chunks on the same stream (seen on Node 26).
+                // Those are not lines of the server: they go on, and every text written is kept.
+                if (target !== console && typeof parts[0] !== 'string') return real[key].apply(target, parts);
                 written.push(parts.map(String).join(' '));
                 return true;
             };
