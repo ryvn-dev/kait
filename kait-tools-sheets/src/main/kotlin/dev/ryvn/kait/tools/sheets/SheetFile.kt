@@ -89,7 +89,8 @@ public class SheetFile private constructor(private val file: Path, private val l
          * Every call that reads the file is bounded, KAIT-E150 when it goes over: a file of [maxBytes]; [maxUnpackedBytes]
          * of unpacked parts and repeated texts; [maxRows] rows in a sheet; and fixed limits of 2,000 columns, 100,000 characters in
          * a cell, 2,000 parts and 1,000 sheets in a workbook, and parts that unpack to more than 100 times their size.
-         * A call can hold about 100 MB in memory for a workbook at its limits.
+         * These limits bound what a call reads, not its memory exactly: a workbook near them can need several hundred MB
+         * of heap.
          *
          * Throws [SheetException] as above, and with KAIT-E231 when there is no such file. Throws
          * [KaitConfigurationException] KAIT-E216 when a limit is not positive.
