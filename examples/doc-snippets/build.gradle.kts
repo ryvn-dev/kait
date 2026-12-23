@@ -23,6 +23,7 @@ dependencies {
     testImplementation(project(":kait-rag"))
     testImplementation(testFixtures(project(":kait-rag")))
     testImplementation(project(":kait-store-jdbc"))
+    testImplementation(project(":kait-strategies"))
     testImplementation(project(":kait-tools-sql"))
     testImplementation(libs.ktor.server.auth)
     testImplementation(libs.ktor.server.cio)

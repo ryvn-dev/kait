@@ -22,6 +22,7 @@ One task each, in the order most projects need them:
 - [Search for a history that writes twice](guide/verify.md): `verifyWrites` stops your application at every change it stores and loses or delays its outside calls (experimental)
 - [Models](guide/models.md): OpenAI, the Responses API, Ollama and other compatible servers
 - [Delegating to another agent](guide/delegation.md): one agent hands a task to another, and a stopped turn resumes
+- [Ask several, keep n](guide/ask-several.md): ask several agents at once, in memory or with the kept answers stored (experimental)
 - [SQL tools](guide/sql-tools.md): the model reads a SQLite database and cannot write to it (experimental)
 - [Answers from your documents](guide/retrieval.md): search as a tool, a scope for each caller, citations you can check (experimental)
 
