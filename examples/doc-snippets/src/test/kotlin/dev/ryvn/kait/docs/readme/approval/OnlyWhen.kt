@@ -18,7 +18,7 @@ fun longStaysNeedAManager(chatModel: ChatModel, store: ExecutionStore): Agent<St
             "book_hotel",
             "Books the hotel.",
             allow = { _, _ -> ToolDecision.Allow },
-            idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}" },
+            idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}:${booking.nights}" },
             // region only-when
             approval = requireApproval(
                 principal = { _, staff -> staff.user },

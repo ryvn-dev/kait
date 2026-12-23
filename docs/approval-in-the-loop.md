@@ -49,7 +49,7 @@ val agent = createAgent<Staff> {
             "book_hotel",
             "Books the hotel.",
             allow = { _, _ -> ToolDecision.Allow },
-            idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}" },
+            idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}:${booking.nights}" },
             approval = requireApproval(
                 principal = { _, staff -> staff.user },
                 tenant = { _, _ -> "acme" },
@@ -71,6 +71,11 @@ if (turn is Turn.AwaitingApproval) {
 }
 val answer = (turn as Turn.Completed).result.text
 ```
+
+The idempotency key names every field that makes a request a
+different one, here the guest, the hotel and the nights. A field left
+out makes two different approved requests share one key, and the other
+system then answers the second with the first one's result.
 
 `requireApproval` takes, from the call's input and the run context:
 `principal`, on whose behalf the call acts; `tenant`; and

@@ -30,7 +30,7 @@ class TurnShapeTest {
                     "book_hotel",
                     "Books the hotel.",
                     allow = { _, _ -> ToolDecision.Allow },
-                    idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}" },
+                    idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}:${booking.nights}" },
                     approval = requireApproval(
                         principal = { _, staff -> staff.user },
                         tenant = { _, _ -> "acme" },
@@ -46,6 +46,6 @@ class TurnShapeTest {
         }
 
         assertEquals("Booked the Grand.", startDecideResume(agent, Staff("sam")))
-        assertEquals(listOf("book:sam:Grand"), bookings)
+        assertEquals(listOf("book:sam:Grand:2"), bookings)
     }
 }

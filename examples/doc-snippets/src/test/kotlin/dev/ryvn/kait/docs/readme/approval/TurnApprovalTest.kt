@@ -43,7 +43,7 @@ class TurnApprovalTest {
                 "book_hotel",
                 "Books the hotel.",
                 allow = { _, _ -> ToolDecision.Allow },
-                idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}" },
+                idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}:${booking.nights}" },
                 approval = requireApproval(
                     principal = { _, staff -> staff.user },
                     tenant = { _, _ -> "acme" },
@@ -70,7 +70,7 @@ class TurnApprovalTest {
 
         assertNull(held)
         assertEquals("Breakfast is at 7.", assertIs<Turn.Completed>(answered).result.text)
-        assertEquals(listOf("book:sam:Grand"), booked)
+        assertEquals(listOf("book:sam:Grand:2"), booked)
     }
 
     @Test
@@ -102,7 +102,7 @@ class TurnApprovalTest {
 
         assertEquals("Booked the Grand.", bookAfterApproval(model, Staff("sam")))
         val told = model.requests.last().messages.last()
-        assertEquals("booked Grand for 2 nights (book:sam:Grand)", (told as dev.ryvn.kait.Message.ToolOutput).text)
+        assertEquals("booked Grand for 2 nights (book:sam:Grand:2)", (told as dev.ryvn.kait.Message.ToolOutput).text)
     }
 
     @Test

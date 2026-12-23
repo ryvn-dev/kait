@@ -30,7 +30,7 @@ suspend fun bookAfterApproval(chatModel: ChatModel, staff: Staff): String {
                 "book_hotel",
                 "Books the hotel.",
                 allow = { _, _ -> ToolDecision.Allow },
-                idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}" },
+                idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}:${booking.nights}" },
                 approval = requireApproval(
                     principal = { _, staff -> staff.user },
                     tenant = { _, _ -> "acme" },
