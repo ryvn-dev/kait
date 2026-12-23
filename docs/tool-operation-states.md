@@ -81,7 +81,9 @@ still running when that lease ends is cancelled there, retries
 included, and the call moves from Executing to Unknown, the move a
 cancelled write already takes, whatever the handler then returns or
 throws; the step stays started, an unknown outcome for every later
-call.
+call. A write makes the same move when a `wrapToolCall` middleware
+returned or threw while the handler was still running
+(`LeftBehindWriteTest`).
 
 In the agent loop, a call to a tool declared with `requireApproval`
 takes the same path in a turn of `start`, `resume` or `streamTurn`

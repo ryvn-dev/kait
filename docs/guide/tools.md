@@ -123,7 +123,11 @@ can call again with valid arguments. From the handler of a write,
 throw `ToolException` only when nothing took effect: it records the
 call as failed, so the model may try again. Any other exception leaves
 the write's outcome unknown (`KAIT-E123`), which is right whenever the
-other system may have done the work. Arguments over 1048576
+other system may have done the work. When a write's handler runs another
+agent or a durable step, the writes in there count too: the outer write
+is unknown when one of them is unknown, also when the handler returns
+normally, and when one took effect before the handler failed, also with
+`ToolException`. Arguments over 1048576
 characters, or nested deeper than 64 levels, are treated the same
 way, whichever model sent them (`KAIT-E142`). A call to a tool that
 does not exist is answered with the names it can use, "Unknown tool
@@ -139,7 +143,9 @@ that text yourself. Each failed tool call is logged once at WARN on
 `dev.ryvn.kait.core.ToolCalls` (the exception attached, except a
 `ToolException`); set the
 experimental `onToolError = { toolName, error -> ... }` to report it yourself
-instead.
+instead. The call's outcome is settled before `onToolError` runs: an
+exception it throws fails the run and never changes the outcome. After a
+write whose outcome is unknown, the run then fails with `KAIT-E123`.
 
 So a failing tool shows up in four places:
 
@@ -203,7 +209,10 @@ the place of the answer, and the run goes on.
 A write has already run when its result gets here. The middleware can
 change the text the model reads, never the write's outcome or its
 error flag, so check a write's input in
-[`allow`](#the-check-that-runs-first) instead, before it runs.
+[`allow`](#the-check-that-runs-first) instead, before it runs. Return
+only after `handler` returned: a write that is still running when the
+middleware returns or throws has an unknown outcome (`KAIT-E123`),
+whatever it does later.
 
 ## A write tool
 

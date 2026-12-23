@@ -33,6 +33,8 @@ with an `IllegalStateException` that says where it was cut off and has
 the timeout as its cause (`CallbackTimeoutTest`), which the Ktor routes
 answer with a plain 500. The same holds for a time limit of your own in
 any hook, in a tool's `allow` check and in a `wrapToolCall` middleware.
+When the run's `timeout` has expired as well by then, the run fails with
+its `KaitTimeoutException` instead.
 A `withTimeout` inside a tool's handler is that tool's failure: the
 model reads a read's as an error result, and a write's outcome is
 unknown (KAIT-E123).
@@ -156,7 +158,13 @@ middleware's to change. Every layer gets that settled result back
 from its handler, so a listener registered outside a rewriting
 middleware records the write's own outcome. Returning without
 calling the handler runs nothing, and that result stands
-(`WrapToolCallOutcomeTest`).
+(`WrapToolCallOutcomeTest`). Return only after the handler returned: a
+write whose handler is still running when the middleware returns or
+throws ends `Unknown` (KAIT-E123), whatever the handler does later, and a
+handler that has not started by then never starts (`LeftBehindWriteTest`).
+A middleware may call its handler from a coroutine scope of its own: the
+model or tool still runs under this run's budgets, limits, lease checks
+and record (`OffloadedHandlerTest`).
 
 A tool call from a reply cut off at the output-token limit
 (`finishReason = Length`) never runs, since its arguments may be cut
@@ -487,8 +495,9 @@ val agent = createAgent {
 These limits act at the tool boundary. A timed-out tool is
 cancelled and the model receives an error result it can react to
 (`onTimeout = ToolTimeoutBehavior.Throw` fails the run with
-`ToolTimeoutException` instead). For a write tool the outcome is
-unknown either way: `Throw` surfaces
+`ToolTimeoutException` instead). A result the handler returned just as
+the limit ended is kept. For a write tool that had not returned, the
+outcome is unknown either way: `Throw` surfaces
 `UnknownToolOutcomeException` (KAIT-E123) and the error result
 carries `outcome = Unknown`, telling the model not to retry under
 a new identity. Cancellation is cooperative, so
@@ -660,7 +669,12 @@ the `TimeoutCancellationException` as its error, a read it cuts off is
 recorded as `Cancelled`, and `onRunEnd` and `afterAgent` see
 `RunEnd.Failed` with a `KaitTimeoutException`. A write that either of
 them cuts off is recorded as `Unknown`, because it may have taken
-effect (`ListenerCutOffToolTest`).
+effect. A write with a step of its own, as in a turn, keeps its known
+outcome when its handler had already ended and that end was recorded.
+When a middleware inside the listener throws after it called a write's
+handler, the record has the outcome that the write's `ToolFinished` event
+has: `Completed` once the handler returned, with the exception in `error`
+(`ListenerCutOffToolTest`).
 
 To see afterwards what one run did, a turn or a run scope that an
 execution store keeps, print its run record,
@@ -782,7 +796,8 @@ No `wrapToolCall` middleware can change a write's outcome after it
 ran: an unknown write stays `Unknown` and a completed one `Completed`
 in its `ToolFinished` event, the result the model and the caller
 get, and the experimental durable steps and approval calls; a middleware may change only
-the text (`WrapToolCallOutcomeTest`).
+the text (`WrapToolCallOutcomeTest`). One that ends while the write still
+runs leaves it `Unknown` (`LeftBehindWriteTest`).
 
 When the key changes, a system that drops repeated keys cannot tell
 the repeat from a new write. Give a write tool a key derived from the
