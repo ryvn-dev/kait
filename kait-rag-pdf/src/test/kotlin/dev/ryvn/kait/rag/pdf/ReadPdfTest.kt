@@ -21,7 +21,10 @@ import org.apache.pdfbox.pdmodel.interactive.action.PDActionJavaScript
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionLaunch
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationText
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget
 import org.junit.jupiter.api.io.TempDir
+import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -32,6 +35,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.util.zip.DeflaterOutputStream
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -205,6 +209,13 @@ class ReadPdfTest {
         refused("KAIT-E236", twoPages("/Filter /FlateDecode", damaged))
         refused("KAIT-E236", twoPages("/Filter /DCTDecode", packed))
         refused("KAIT-E236", twoPages("/Filter /Unknown", packed))
+
+        val blank = BufferedImage(8, 8, BufferedImage.TYPE_BYTE_GRAY).apply { raster.setSamples(0, 0, 8, 8, 0, IntArray(64) { ' '.code }) }
+        val image = ByteArrayOutputStream().also { ImageIO.write(blank, "jpeg", it) }.toByteArray()
+        refused("KAIT-E236", twoPages("/Filter /DCTDecode", image))
+
+        val form = stream("/Type /XObject /Subtype /Form /BBox [0 0 612 792]", obj("<4z " + shown("It ends in May.")))
+        refused("KAIT-E236", file.onePage(stream("", obj(shown("The rent is 900.") + "/X1 Do")), "/XObject << /X1 6 0 R >>", form))
     }
 
     @Test
@@ -276,6 +287,18 @@ class ReadPdfTest {
             assertFalse(Files.exists(marker))
             assertFailsWith<SocketTimeoutException> { server.accept() }
         }
+    }
+
+    @Test
+    fun `what a person typed into a form field or a comment is not read`() = runTest {
+        val filledIn = file.pdf("Name:") {
+            getPage(0).annotations = listOf(
+                PDAnnotationText().apply { contents = "Call me" },
+                PDAnnotationWidget().apply { cosObject.setString(COSName.V, "Jane Doe") },
+            )
+        }
+
+        assertEquals("Name:", readPdf("form.pdf", filledIn).parts.single().text)
     }
 
     @Test
