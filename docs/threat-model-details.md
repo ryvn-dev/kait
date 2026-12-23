@@ -176,8 +176,10 @@ conversation.
   step events for that reason.
 - Records are not a tamper-proof audit log: whoever can write to the
   database can change them.
-- Nothing deletes them. A record holds at most 100,000 events, and a
-  change past that is refused ([storage](limitations.md#storage)).
+- Nothing deletes them. A record is full at 100,000 events: it then takes
+  the end of a started step and the finish of the run, and refuses every
+  other change that would record an event
+  ([storage](limitations.md#storage)).
 
 ## Data at rest and in logs
 

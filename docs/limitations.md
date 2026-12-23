@@ -464,6 +464,7 @@ uses the tables stopped
   run's id from 1 again, so a writer still holding a version of the
   deleted run can match the new one; delete runs only when no process
   holds them (`JdbcExecutionStoreContract`).
-- A run record holds at most 100,000 events; a change that would record
-  one more is refused, so finish such a run and go on under a new run
-  id ([stores](stores.md#run-records)).
+- A run record is full at 100,000 events. A change that would record one
+  more is refused, except the end of a started step, a reconcile and the
+  finish, so end what is started, finish the run and go on under a new
+  run id ([stores](stores.md#run-records)).

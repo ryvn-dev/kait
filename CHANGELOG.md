@@ -989,6 +989,11 @@ behaviour.
   write declared with `WriteRepeat.NewWrite` takes the key an imported
   write sends, as `<tool name>:<key>`, where it made a new one on every
   call. A key function it declares still decides alone.
+- A run whose record is full at 100,000 events can be brought to its
+  end. A started step can still be completed, failed or reconciled, the
+  run can still be finished, and a run lease can still be taken; all of
+  them were refused, so the outcome of a write that had run could not be
+  recorded. A change that starts more work is refused as before.
 - A reply the provider's content filter cut, where a typed answer is
   expected, stops the run with `ModelRefusalException` (KAIT-E117), as a
   refusal does. It used to be read as invalid JSON and spend the repair

@@ -1299,9 +1299,12 @@ a change still running.
 The rows stay as long as the run's rows do, and
 [`deleteFinishedRuns`](#deleting-finished-runs) deletes them with the
 run. A run created again under the id of a run deleted with SQL replaces
-the old record. A record holds at most 100,000 events: a change that would
-record one more is refused with `IllegalStateException`, and the run
-should be finished and continued under a new run id. The in-memory
+the old record. A record is full at 100,000 events: a change that would
+record one more is refused with `IllegalStateException`, except the end
+of work already started. A started step can still be completed, failed or
+reconciled and the run can still be finished, each with its event, and a
+run lease is taken or given up without one. So end the started steps,
+finish the run and continue under a new run id. The in-memory
 store keeps a record with its run, under the same lock, and drops it
 when it evicts the run. Tested in `RunRecordsContract`
 (`gradle/run-records-contract`) on both stores, and in
