@@ -24,9 +24,8 @@ of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
 `kait-openai`, `kait-ktor`, `kait-test`, `kait-store-jdbc`. `kait-api`
 arrives with `kait-core`; `kait-ktor`, `kait-test` and
 `kait-store-jdbc` are not part of `kait`. `kait-store-jdbc` is
-experimental and is first published with the release after
-0.1.0-alpha.1; its POM names no JDBC driver, which stays the
-application's own dependency.
+experimental and is published from 0.2.0-alpha.1 on; its POM names
+no JDBC driver, which stays the application's own dependency.
 `gradle/modules.txt` is the checked list. The version is set in one
 place, `version` in the root `build.gradle.kts`. Publishing uses the
 [`com.vanniktech.maven.publish`](https://vanniktech.github.io/gradle-maven-publish-plugin/central/)
@@ -95,13 +94,12 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    `kait-ktor` for Ktor routes, `kait-test` on test scope, and
    `kait-store-jdbc` for the JDBC stores), and the "not yet published"
    / "not yet on Maven Central" lines in README.md, `llms.txt`,
-   `llms-full.txt`, `AGENTS.md`, `DESIGN.md` and `docs/` must go, among
-   them the ones that say `kait-store-jdbc` is not yet on Maven
-   Central, and so must every line that calls what this release ships
-   unreleased ("not released yet", "the next release publishes it",
-   "fixed for the next release"), in those files and in the examples'
-   READMEs. Some of them wrap across two lines, so search for the
-   shorter phrases and read every line it prints:
+   `llms-full.txt`, `AGENTS.md`, `DESIGN.md` and `docs/` must go, and so
+   must every line that calls what this release ships unreleased ("not
+   released yet", "the next release publishes it", "fixed for the next
+   release"), in those files and in the examples' READMEs. Some of them
+   wrap across two lines, so search for the shorter phrases and read
+   every line it prints:
 
    ```
    git grep -n -i -E "not yet|not released|next release|unreleased" -- README.md llms.txt llms-full.txt AGENTS.md DESIGN.md docs examples

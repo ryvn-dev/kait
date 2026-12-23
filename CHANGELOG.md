@@ -4,7 +4,7 @@ All notable changes to Kait are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Kait is
 pre-release: the API may change in any 0.x version.
 
-## [Unreleased]
+## [0.2.0-alpha.1] - 2026-12-23
 
 Everything listed here is experimental (`@ExperimentalKaitApi`) unless
 it says otherwise. The stable surface of 0.1.0-alpha.1 keeps its
@@ -12,6 +12,402 @@ signatures except in the entries under Changed marked (breaking), each
 with a call before and after; its behaviour changes in the fixes marked
 stable API below and in the entries under Changed marked stable API
 behaviour.
+
+### Upgrading
+
+Code written against 0.1.0-alpha.1 needs the changes below. Recompile
+when you upgrade: binary compatibility between 0.x releases is not
+promised. This part collects the breaking entries and the behaviour
+changes; the entries under Added, Changed and Fixed say more about
+each.
+
+#### Order of an upgrade with an execution store or JDBC tables
+
+An application that only calls `invoke` and `stream` and keeps no JDBC
+tables can skip this part.
+
+1. Let the runs in flight finish where you can, then stop every process
+   that uses the stores. A process of an earlier version must not write
+   to tables that were moved.
+2. Back up the tables. The move has no way back but that backup.
+3. From one process, call `migrateSchema()` once on each JDBC store
+   whose tables an earlier build wrote, before `createSchema()`. It
+   keeps every row. Until then `createSchema()` refuses the tables with
+   KAIT-E217. See
+   [stores](docs/stores.md#schema-checks), and for conversation tables
+   [what to drain first](docs/stores.md#moving-version-1-tables).
+4. Upgrade every instance before any of them starts or resumes a turn.
+   An instance on an earlier build answers KAIT-E138 for a turn that an
+   upgraded one saved, and KAIT-E228 for a run record with an event or
+   field it does not know. The turn is intact: resume it from an
+   upgraded instance, and do not finish it or start its work again.
+
+What is stored, and in which format:
+
+| Stored | 0.1.0-alpha.1 | 0.2.0-alpha.1 | Moved by |
+|---|---|---|---|
+| Execution tables of `kait-store-jdbc` | version 3 | version 6 | `JdbcExecutionStore.migrateSchema()`; versions 1 and 2 stay refused |
+| Conversation tables of `kait-store-jdbc` | version 1 | version 2, with a table of the last version of each conversation id | `JdbcConversationStore.migrateSchema()` |
+| Turns of `start` and `resume` | none | turn format 5 | nothing to move; formats 2 to 4 of source builds are read |
+| Run records | none | written with each change of a run | runs from before the move get one marked `legacyPrefixMissing` |
+| Numbers in arguments and JSON results | `19.90` came back as `19.9` | kept as written | nothing; a store of your own keeps the text, not a column type that parses JSON |
+
+`kait-store-jdbc` was not published with 0.1.0-alpha.1, so only a build
+from source wrote such tables.
+
+#### Calls to change
+
+`openAi(...)` and `OpenAiChatModel` take the required `model` first and
+the key second, as an `ApiKey` in place of a `String`. A call that
+passes the key as a string, by position or by name, no longer compiles.
+Leave the key out to have `OPENAI_API_KEY` read for
+`https://api.openai.com`:
+
+```kotlin
+// before
+openAi(System.getenv("OPENAI_API_KEY"), "gpt-6-luna")
+openAi(apiKey = System.getenv("GATEWAY_KEY"), model = "gpt-6-luna", baseUrl = gatewayUrl)
+// after
+openAi("gpt-6-luna")
+openAi("gpt-6-luna", ApiKey.fromEnv("GATEWAY_KEY"), baseUrl = gatewayUrl)
+// a key from your own configuration
+openAi("gpt-6-luna", ApiKey(secret))
+```
+
+Without a key, a model for `api.openai.com` is refused when it is built,
+with `KaitConfigurationException` KAIT-E225. That is the case when
+`apiKey` is null, or left out with `OPENAI_API_KEY` unset or blank. Any
+other `baseUrl` still works without a key:
+
+```kotlin
+// before: returns a model that sends no key
+openAi(model = "gpt-6-luna", apiKey = null)
+// after: throws KAIT-E225
+openAi(model = "gpt-6-luna", apiKey = null)
+```
+
+`Agent.invoke`, `invoke<T>`, `invokeStructured<T>` and `stream` take the
+per-run `context` before the optional `conversationId`. A call that
+names `context` compiles as before; a positional call with the
+conversation id second no longer compiles, except on an
+`Agent<String>`, where it compiles with the two swapped: check those by
+hand. A subclass of `Agent` overrides the new order. An agent without a
+context, `agent.invoke(message, conversationId)`, is unchanged:
+
+```kotlin
+// before
+agent.invoke(message, conversationId, context)
+// after
+agent.invoke(message, context, conversationId)
+```
+
+The `RepeatIsNewWrite` marker is gone. `writeTool` and `externalTool`
+take `repeat = WriteRepeat.NewWrite` in place of the `idempotencyKey`
+function, with the behaviour the marker had:
+
+```kotlin
+// before
+writeTool<Cancel>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = RepeatIsNewWrite) { ... }
+// after
+writeTool<Cancel>("cancel", "Cancel", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { ... }
+```
+
+A handler passed to `readTool` or `writeTool` inside the parentheses,
+right after `retry` or `parallel`, needs its name. A trailing lambda
+does not:
+
+```kotlin
+// before
+readTool("get_weather", "Get weather", allow, retry, loadWeather)
+// after
+readTool("get_weather", "Get weather", allow, retry, handler = loadWeather)
+```
+
+#### Experimental calls to change
+
+- `manifest`, `manifestJson`, `invokeStructuredOutput`,
+  `stream(..., runId)` and `runScope` of `Agent` and `SimpleAgent` are
+  extension functions in `dev.ryvn.kait`. Code outside that package
+  imports them, and a call that spelled the type argument of `runScope`
+  or `invokeStructuredOutput` spells the context type first.
+- Arguments follow one order: message, context, the run id or the
+  output, then the conversation id. This holds for
+  `invokeStructuredOutput(message, context, output, conversationId)`,
+  `stream(message, context, runId, conversationId)`, whose conversation
+  id has no default, and
+  `RunRegistry.start(message, context, runId, conversationId)`.
+- `createAgent(runtime) { }` is `runtime.createAgent { }`.
+- A runtime of your own implements `AgentCalls` and returns it from
+  `Agent.calls`:
+
+  ```kotlin
+  // before
+  class ToyAgent<C> : Agent<C>() { override fun manifest() = ... }
+  // after
+  class ToyAgent<C> : Agent<C>(), AgentCalls<C> { override val calls get() = this; override fun manifest() = ... }
+  ```
+
+- An `ExecutionStore` of your own implements `now()`: return the clock
+  it checks an approval's expiry with. `ExecutionStoreContract` has new
+  cases, among them that numbers come back as they were written.
+- `AgentBuilder.clock` and `AgentSpec.clock` are deprecated and no longer
+  read: pass the clock to the execution store.
+- A `when` over `ToolAdmission` needs the case `NeedsApproval`.
+  `ToolAdmission.Admitted.execute` runs the handler once and then throws
+  KAIT-E134: to retry, call `Tool.admit` again and execute the new
+  admission with the same key.
+- The entry "Signatures that changed or were added on existing
+  experimental types" under Changed lists the rest.
+
+#### Behaviour that changed
+
+Stable API that behaves differently with no change to your code.
+
+Model calls and retries:
+
+- An `openAi(...)` model without a key. Before: it sent none. Now: it
+  reads `OPENAI_API_KEY` and sends that key to `https://api.openai.com`
+  only. A key you pass, `ApiKey.fromEnv()` included, goes where
+  `baseUrl` says.
+- An `openAi(...)` model with a key and a plain `http` `baseUrl` to a
+  host other than this machine. Before: built, and the key was sent
+  unencrypted. Now: KAIT-E224 at construction, unless the experimental
+  `allowKeyOverHttp = true` opts in.
+- A 2xx reply `openAi(...)` cannot read. Before: asked for
+  `maxRetries + 1` times, at any size. Now: asked for once, and read up
+  to 32 MiB (a stream event 16 MiB, an error body 1 MiB).
+- A connection without a byte, on the client Kait creates. Before: held
+  for ever. Now: given up after 10 minutes. That client also sends
+  `User-Agent: kait/<version>` unless you set your own.
+- A provider failure with status 408 or 409. Before: not retried. Now:
+  retried like a 5xx.
+- A failure caused by an HTTP protocol error, a refused certificate, or
+  an interrupted read or write other than a socket timeout. Before:
+  retried, by the model retry and by a tool's `Transient` policy. Now:
+  not retried.
+- A wait the provider asks for. Before: 0 fell back to the backoff, and
+  a wait over `maxRetryAfter` (60 s) was cut to it. Now: 0 goes again
+  at once, and a wait over `maxRetryAfter` ends the call with the
+  provider's error.
+- How `openAi(...)` reads that wait. Before: it accepted a signed
+  number and dropped the fraction of a second of a date. Now: it reads
+  `retry-after-ms` first, then one `Retry-After` header, to the
+  millisecond and also on a 408, 409 or 5xx; a malformed value or two
+  headers give no wait.
+- A 429 with the header `x-should-retry: false`. Before:
+  `RateLimitException`, retried. Now: `ProviderException` with status
+  429, not retried.
+- A wait that would outlive the run, a tool's included. Before: the run
+  ended with `KaitTimeoutException`. Now: the call ends at once with
+  the last failure.
+- The wait before retry n of a tool (`ToolRetryPolicy.Transient`).
+  Before: `initialBackoff * n`. Now: drawn from the upper half of a
+  window that starts at `initialBackoff` and doubles, at most 5 s or
+  `initialBackoff` when that is longer.
+- `retryMiddleware(...)` with a `maxBackoff` under `initialBackoff`, a
+  `maxRetryAfter` of zero or an infinite wait, and a
+  `ToolRetryPolicy.Transient` whose `initialBackoff` is not positive
+  and finite. Before: accepted. Now: KAIT-E214. Raise `maxBackoff`
+  together with an `initialBackoff` over 5 seconds.
+
+Runs and hooks:
+
+- A time limit that a callback of yours sets itself, with `withTimeout`
+  in a model, a hook, an `allow` or a middleware, and runs over. Before:
+  the run ended `Cancelled`, though nobody had cancelled it. Now: the
+  run fails with an `IllegalStateException` whose cause is that timeout,
+  and the block of a `runScope` follows the same rule. Code that caught
+  `TimeoutCancellationException` for it catches the
+  `IllegalStateException`, or the callback uses `withTimeoutOrNull`. In
+  a tool's handler it stays the tool's failure.
+- A `withTimeout` of your own around `invoke` or `stream`. Before:
+  `afterAgent` hooks saw `RunEnd.Failed` with KAIT-E103. Now: they see
+  `Cancelled`; your code gets the same exception as before.
+- A run whose timeout expires while its `afterAgent` hooks run. Before:
+  it could end otherwise than the hooks were told. Now: it returns what
+  they were told, the answer or the failure.
+- A typed answer the provider's content filter cut. Before: read as
+  invalid JSON, with repair calls. Now: `ModelRefusalException`
+  (KAIT-E117).
+- `summarizationMiddleware` with a summary that was cut short (finish
+  reason `Length` or `ContentFilter`). Before: the partial summary
+  replaced the history. Now: the run fails with `ProviderException`
+  KAIT-E301 and the stored history stays. Raise the summary model's
+  output limit, lower the experimental `maxSummaryInputTokens`, or pass
+  another model.
+- The request of `summarizationMiddleware`. Before: the whole history.
+  Now: at most `triggerTokens` estimated tokens of it, the oldest
+  messages left out with one WARN line.
+- A rejected answer and its `reask` feedback, when a `beforeModel` hook
+  returns copies of the messages. Before: moved behind newer tool
+  results. Now: they keep their place.
+- `modelCallLimitMiddleware` and `toolCallLimitMiddleware` with a hook
+  called outside a run. Before: counted in one number shared by every
+  such call. Now: KAIT-E125.
+- A model or tool handler that a middleware calls from a coroutine scope
+  of its own. Before: it ran outside `withBudget` and
+  `maxProviderAttempts`. Now: it counts in both.
+
+Tools:
+
+- A tool's `allow` check and every `restrictTools` restriction. Before:
+  asked once per call. Now: asked again before every retry attempt; a
+  retry either denies ends the call `Rejected`, or `Unknown` for a
+  write whose earlier attempt may have landed.
+- The message of an exception a tool threw. Before: the model read it.
+  Now: the model reads that the tool failed (KAIT-E104), and the
+  exception is logged at WARN. A `ToolException`'s message still
+  reaches the model; the experimental `toolErrorText` chooses the text
+  for the rest.
+- Tool-call arguments over 1048576 characters or 64 levels of nesting.
+  Before: no limit. Now: the tool does not run, and the model reads why
+  (KAIT-E142).
+- The idempotency key Kait builds from a run, step or call id that
+  contains `%`, `:` or `@`. Before: `a:b:c@1`. Now: `a%3Ab:c@1`. Ids
+  without those characters, such as the random run ids Kait mints, give
+  the same keys as before. A write retried across the upgrade under
+  such an id reaches the other system as a new write: give it a key
+  function, or let runs in flight finish before upgrading.
+- A write whose handler still runs when a `wrapToolCall` middleware
+  returns or throws. Before: the middleware's answer stood as the
+  write's outcome. Now: the write ends `Unknown` (KAIT-E123), it is not
+  retried, and a handler that has not started by then never starts.
+- A write that completed under a `wrapToolCall` middleware which then
+  threw. Before: recorded failed or unknown. Now: recorded completed.
+- A write tool whose handler runs another agent or a durable step.
+  Before: it ended as the handler ended. Now: it ends `Unknown` when a
+  write in there is unknown, or took effect before the handler failed,
+  and is not retried over such a write.
+- A handler that returned just as the limit of `toolTimeoutMiddleware`
+  ended. Before: unknown for a write, timed out for a read. Now: its
+  result is kept.
+- `AgentListener.onToolCall` for a write that was cut off, or whose
+  start or end the store may not have taken. Before: `Failed`, the
+  handler's own outcome, or no call at all. Now: `Unknown`, as
+  `ToolFinished` has it, and `Cancelled` for a read that the run's
+  timeout cut off. For a write whose end a store records, the call comes
+  after that record, so later than before.
+- The same call when an inner middleware threw after the write
+  completed. Before: `Failed`. Now: `Completed`, with the exception in
+  `error`.
+
+Ktor routes:
+
+- A POST whose Content-Type is not `application/json`. Before: served.
+  Now: 415 `unsupported_media_type`, and nothing runs.
+- A body over 1 MiB or a chat message over 100000 characters. Before:
+  accepted. Now: 413 `payload_too_large`; the experimental
+  `maxRequestBytes` and `maxMessageChars` in `install(Kait)` set other
+  limits.
+- A failure after a write tool's handler ran in the request. Before: it
+  could say `retryable: true`. Now: it says `retryable: false` and that
+  a write already ran.
+- An SSE stream whose run fails with an `IOException`. Before: the
+  stream just stopped. Now: it ends with an `error` event.
+- A failure of `install(Kait)` or of a route registration. Before:
+  `IllegalArgumentException`. Now: `KaitConfigurationException`
+  KAIT-E226.
+- An error answer. Now: its body names the run in `runId` once there is
+  one, and a 429 carries `Retry-After` when the provider gave a delay.
+
+Texts and logs, for code that matches on them: the message of the run
+timeout (KAIT-E103) says what it cut off; the message of an unknown
+write (KAIT-E123) says when it may be repeated; a 401 or 403 from
+`openAi(...)` ends with a hint about the key; the message of a failed
+call names the provider's request id when it sent one; and a call to a
+tool that does not exist is answered with the tools the model can call.
+Kait logs through the SLF4J API and brings no binding; the application
+picks one.
+
+#### Experimental behaviour that changed
+
+Run scopes, approvals and stores, as 0.1.0-alpha.1 had them:
+
+- A `durableStep` whose block threw. Before: recorded `Failed` for good,
+  whatever it threw. Now: only `ToolException`, `ToolDeniedException`
+  and `KaitConfigurationException` record a failure. Any other exception
+  leaves the step started and throws `UnknownToolOutcomeException`
+  (KAIT-E123), and so does every exception after a write in the block
+  completed, and a step in the block that has no recorded end. Throw
+  `ToolException` where you know nothing happened, and
+  [reconcile](docs/durable-steps.md#reconciling-a-started-step) the
+  rest. A recorded failure keeps the message of a Kait exception only.
+- A second call of a durable step whose block still runs in this
+  process, or of an approval step that still runs in any. Before:
+  KAIT-E126 `StepOutcomeUnknown`. Now: `StepRunning`. An approval step
+  has a lease for it, by default the run timeout plus 30 seconds; when
+  that ends its handler is cancelled and its outcome is unknown.
+- `callAfterApproval` without an approver rule. Before: it used an
+  approval that the requester had given. Now: it asks for a new one.
+  Pass `approvers = { _, _ -> true }` to let the requester approve.
+- `callAfterApproval` on a recorded step, for another principal, tenant,
+  domain version or other arguments. Before: it returned the recorded
+  result. Now: KAIT-E126 `ApprovalBindingMismatch`.
+- `callAfterApproval` under a `wrapToolCall` middleware that never calls
+  the handler. Before: its answer was recorded as the step's result.
+  Now: no step starts, and the approval stays usable.
+- When an approval expires. Before: read from the agent's clock and the
+  store's. Now: from the store's alone; `JdbcExecutionStore` without a
+  `clock` reads the time of a PostgreSQL server.
+- A database failure in a call of `JdbcExecutionStore` for one run.
+  Before: the driver's `SQLException`. Now: `StoreConnectionException`
+  (KAIT-E143) with that exception as its cause; the change may or may
+  not be stored, so load the run before you repeat anything. The calls
+  over many runs, `now`, `withRunLease` and the schema calls still throw
+  the driver's exception.
+- A stored row that a JDBC store cannot read. Before:
+  `IllegalStateException` or a parser's exception. Now:
+  `KaitConfigurationException` KAIT-E217 with the table, the row and the
+  field.
+- A run scope whose run is gone from the store. Before: the run was
+  created again. Now: KAIT-E126 `RunNotFound`.
+- `KaitRunScope.withDeadline` around a shorter timeout of your own.
+  Before: KAIT-E103 for the outer deadline. Now: your timeout's own
+  exception.
+- `ConversationStoreCheckpointer` called outside a run. Before: one
+  remembered version per conversation. Now: one per calling coroutine,
+  so load and save in the same one, or use `store` with the version you
+  hold.
+- `RunRegistry` with an infinite `retention`. Before: accepted. Now:
+  refused.
+- A failure of an observed run in the `kaitRuns` events route, after a
+  write. Before: it could say `retryable: true`. Now: `false`.
+- A timeout with a fraction of a second in the agent manifest. Before:
+  500 milliseconds read as `0`. Now: `0.5`.
+
+#### Turns and child agents
+
+`start`, `resume`, their streaming forms, the `kaitTurns` routes and
+`childAgent` are new in this release. Code written against them on a
+build from source since 0.1.0-alpha.1 needs these changes too:
+
+- `start` and `resume` throw KAIT-E126 `StepOutcomeUnknown`, which names
+  the step, over a write without a known outcome, where they returned
+  `Turn.Completed`. Ask the other system,
+  [reconcile the step](docs/durable-steps.md#reconciling-a-started-step),
+  then `resume`. A `resume` before that is refused the same way, and a
+  child agent's write holds its parent's turn too.
+- A resumed delegation asks the parent's `allow` and `restrictTools`
+  again while the child has work it has not started, so an `allow` that
+  counts its calls sees the resume. A delegation refused then finishes
+  the child's run, every run below it and their approvals.
+- A turn whose store call failed keeps its state: `resume` it once the
+  store answers. The `kaitTurns` routes answer such a failure with
+  `retryable: false`.
+- A paused turn in which an earlier build changed the spelling of a
+  number (`19.90` to `19.9`) stays refused: end it with
+  `finishRun(runId)` and start a new one.
+- With `tenantOf` set, every built-in route puts the tenant into its
+  conversation and run ids, so conversations and turns stored before
+  under such a deployment are not found. An `approvalRef` handed out
+  before is not found either.
+- A run record has `run.returned` for a scope that returned and a turn
+  that paused, and only `run.finished` for a turn that completed.
+- `kait-mcp`, which stays unpublished: an imported write sends the
+  SHA-256 of its operation id as the idempotency key, so a server that
+  stored keys sees new ones; `Server.kaitTools` refuses a tool declared
+  with `requireApproval` at setup (KAIT-E135), and answers a failure
+  with the tool name and a code, not with the exception's message.
 
 ### Added
 

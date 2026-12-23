@@ -2,8 +2,8 @@
 
 AI agents in ordinary Kotlin.
 
-> Status: alpha. `0.1.0-alpha.1` is on Maven Central, and the API may change before 1.0.
-> This page follows the main branch; [CHANGELOG.md](CHANGELOG.md) lists what is not released yet.
+> Status: alpha. `0.2.0-alpha.1` is on Maven Central, and the API may change before 1.0.
+> This page describes that version; [CHANGELOG.md](CHANGELOG.md) lists what to change when you upgrade.
 
 ## Your first agent
 
@@ -36,16 +36,13 @@ plugins {
 repositories { mavenCentral() }
 
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
 }
 
 application { mainClass.set("MainKt") }
 ```
 
 `settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. With Maven, also [declare `kotlin-stdlib`](docs/compatibility.md#with-maven).
-
-`openAi("gpt-6-luna")` is the main branch's form. With `0.1.0-alpha.1` write
-`openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")`, here and in the other examples.
 
 Set your OpenAI key and run it (`gradle run` does the same in a directory without the Gradle wrapper):
 
@@ -74,9 +71,8 @@ If the key is wrong, the first call fails with HTTP 401:
 Exception in thread "main" dev.ryvn.kait.ProviderException: KAIT-E301: Provider error (HTTP 401) from https://api.openai.com/v1/chat/completions: <message from OpenAI> The server refused the key: check OPENAI_API_KEY or the apiKey you passed.
 ```
 
-`0.1.0-alpha.1` reports a missing key the second way too, without the last sentence. Every error code, and what
-to do about it, is in [docs/errors.md](docs/errors.md). A model on your own machine, such as Ollama, takes
-`baseUrl = "http://localhost:11434/v1"` and no key: see [Models](docs/guide/models.md).
+Every error code, and what to do about it, is in [docs/errors.md](docs/errors.md). A model on your own machine, such
+as Ollama, takes `baseUrl = "http://localhost:11434/v1"` and no key: see [Models](docs/guide/models.md).
 
 ## Give it a tool
 
@@ -160,7 +156,7 @@ agent.stream("Write a haiku about Kotlin.").collect { event ->
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history; turn routes (`kaitTurns`), run observation routes (`kaitRuns`) and a route that answers one typed value (`kaitStructuredOutput`), all opt-in and subject to change before 1.0 |
 | `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
 | `kait-otel` | Experimental OpenTelemetry listener: one span per run, model call and tool call, without prompts, arguments or results; depends on the OpenTelemetry API only. Experimental and unpublished for the alpha; not in the default `kait` artifact ([tracing](docs/guide/tracing.md)) |
-| `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL) for conversations and for turns that pause for a person, so a paused turn resumes after a restart. Not in the default `kait` artifact; bring your own JDBC driver. Not yet on Maven Central: 0.1.0-alpha.1 does not include it, the next release publishes it ([stores](docs/stores.md)) |
+| `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL) for conversations and for turns that pause for a person, so a paused turn resumes after a restart. Not in the default `kait` artifact; bring your own JDBC driver. On Maven Central from 0.2.0-alpha.1 ([stores](docs/stores.md)) |
 | `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |
 
 On the Java module path each published jar is an automatic module with a

@@ -252,9 +252,9 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 `kait` / `kait-api` / `kait-core` / `kait-middleware` / `kait-openai` /
 `kait-ktor` / `kait-test` / `kait-store-jdbc` (`gradle/modules.txt` is
-the checked list; `kait-store-jdbc` is experimental and not yet on
-Maven Central, since 0.1.0-alpha.1 does not include it, and `kait-mcp`
-and `kait-otel` stay experimental and unpublished for the alpha). Package:
+the checked list; `kait-store-jdbc` is experimental and on Maven
+Central from 0.2.0-alpha.1, and `kait-mcp` and `kait-otel` stay
+experimental and unpublished for the alpha). Package:
 `dev.ryvn.kait` for kait-api, `dev.ryvn.kait.core` for the runtime;
 every other artifact has its own subpackage
 (`dev.ryvn.kait.middleware`, `.openai`, `.ktor`, `.test`,
@@ -487,7 +487,7 @@ every other artifact has its own subpackage
   pause and resume in a run scope (`callAfterApproval`) and in the
   built-in loop (`start`, `decide`, `resume`), durable steps, SQLite
   and PostgreSQL stores for conversations and execution state
-  (kait-store-jdbc, not yet on Maven Central), an MCP tool bridge
+  (kait-store-jdbc, on Maven Central from 0.2.0-alpha.1), an MCP tool bridge
   (kait-mcp, unpublished), and an OpenTelemetry listener (kait-otel,
   unpublished).
 - Planned, not in 0.2.0-alpha.1: Anthropic and Gemini providers;
@@ -619,7 +619,7 @@ kait/
 ├── kait-test/
 ├── kait-mcp/          experimental, unpublished
 ├── kait-otel/         experimental, unpublished
-├── kait-store-jdbc/   experimental, published from the next release
+├── kait-store-jdbc/   experimental, published from 0.2.0-alpha.1
 ├── examples/          sixteen example projects
 ├── proofs/
 │   └── koog-bridge/   unpublished proof over Koog primitives

@@ -22,20 +22,14 @@ kait-store-jdbc talks to `javax.sql.DataSource` only. Its POM names
 no JDBC driver: add the one you run (`org.xerial:sqlite-jdbc` or
 `org.postgresql:postgresql`) and the connection pool you already use.
 
-The module is not yet on Maven Central: 0.1.0-alpha.1 does not
-include it, and it is first published with the next release, under
-that release's version. Until then, build every Kait module from this
-repository with `./gradlew publishToMavenLocal`, put `mavenLocal()`
-before `mavenCentral()` in your repositories, and use the `version` in
-this repository's `build.gradle.kts` for all of them:
+The module is on Maven Central from 0.2.0-alpha.1. Give every Kait
+module the same version:
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
-val kaitVersion = "..." // the version you built, the same for every Kait module
-
 dependencies {
-    implementation("io.github.ryvn-dev:kait:$kaitVersion")
-    implementation("io.github.ryvn-dev:kait-store-jdbc:$kaitVersion")
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait-store-jdbc:0.2.0-alpha.1")
     runtimeOnly("org.postgresql:postgresql:42.7.15") // or org.xerial:sqlite-jdbc
 }
 ```

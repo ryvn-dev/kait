@@ -40,7 +40,7 @@ it needs the network once):
 ```bash
 ./gradlew publishAllPublicationsToPreflightRepository
 ./gradlew -p preflight/kotlin-floor run \
-  -PkaitRepository=file://$PWD/build/preflight-repo/ -PkaitVersion=0.1.0-alpha.1 \
+  -PkaitRepository=file://$PWD/build/preflight-repo/ -PkaitVersion=0.2.0-alpha.1 \
   -PconsumerKotlin=<version>
 ```
 
@@ -116,7 +116,8 @@ version by itself and needs nothing here.
 `gradle/modules.txt` lists every library module, whether it is
 published, and whether the whole module is experimental. The published
 modules are `kait`, `kait-api`, `kait-core`, `kait-middleware`,
-`kait-openai`, `kait-ktor`, and `kait-test`. `kait-api` holds the
+`kait-openai`, `kait-ktor`, `kait-test`, and the experimental
+`kait-store-jdbc`. `kait-api` holds the
 contracts (package `dev.ryvn.kait`); `kait-core` is the default
 runtime (package `dev.ryvn.kait.core`) and brings `kait-api` in.
 Providers, middleware, stores, Ktor routes and the test kit depend
@@ -125,8 +126,7 @@ alone is enough to write a provider, middleware, store or runtime.
 `kait-mcp` and `kait-otel` are experimental and unpublished: they
 exist only as source in this repository, and everything in them may
 change or be removed. `kait-store-jdbc` is experimental and published with the
-other modules from the next release (not yet on Maven Central:
-0.1.0-alpha.1 does not include it); everything in it may change in a
+other modules from 0.2.0-alpha.1; everything in it may change in a
 minor release, and its POM names no JDBC driver. It holds
 `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable
 steps and approvals, so a paused turn resumes after a restart.

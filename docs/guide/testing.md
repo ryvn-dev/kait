@@ -9,8 +9,8 @@ snippet on this page compiles in the repository's build.
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
-    testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.1")
     testImplementation(kotlin("test"))
 }
 tasks.test { useJUnitPlatform() }

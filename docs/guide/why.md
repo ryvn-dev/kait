@@ -2,8 +2,8 @@
 
 *Kait is the Kotlin AI Toolkit. Pronounced "kite".*
 
-This page explains the design behind Kait, when to use it and when not to, and what is shipped, what is on the main
-branch, and what is planned. To build something first, start with the [README](../../README.md).
+This page explains the design behind Kait, when to use it and when not to, and what is shipped and what is
+planned. To build something first, start with the [README](../../README.md).
 
 **Build agents that humans and coding agents can reason about.**
 
@@ -234,22 +234,23 @@ framework.
 
 ## Status
 
-Status: alpha. `0.1.0-alpha.1` is on Maven Central; Kait is
+Status: alpha. `0.2.0-alpha.1` is on Maven Central; Kait is
 under active development and the API may change before 1.0.
 Feedback is very
 welcome. Shipped in `0.1.0-alpha.1`: typed read and write tools, the
 tool-call gate, structured output, streaming, middleware hooks,
 dynamic system prompts, tool retry in the tool contract, typed
 model refusals, error codes, and the agent manifest.
-On main, not released yet, all experimental: approval by a person
+New in `0.2.0-alpha.1`, all experimental: approval by a person
 in the main agent loop (`start`, `decide`, `resume`: the turn
 pauses, is saved in an execution store and resumes after a
-restart), Ktor routes for it, and the JDBC store as a published
+restart), Ktor routes for it, a [child agent](delegation.md) a turn
+can hand a task to, and the JDBC store as a published
 module. A model of the tool operation design is checked in
 [verification/](../../verification/README.md); it is not yet tied to the
 code. See [Approval by a person](tools.md#approval-by-a-person-experimental),
 [Guarantees](../guarantees.md) and [Roadmap](#roadmap).
-The main branch also changes some stable calls since `0.1.0-alpha.1`; [CHANGELOG.md](../../CHANGELOG.md) lists each
+`0.2.0-alpha.1` also changes some stable calls of `0.1.0-alpha.1`; [CHANGELOG.md](../../CHANGELOG.md) lists each
 change with the call before and after.
 
 Kait is an independent project.
@@ -262,16 +263,17 @@ dynamic system prompts, tool retry in the tool contract, typed
 model refusals, standardized error codes, an experimental
 agent manifest, in-memory checkpointer, OpenAI provider
 (Chat Completions and Responses), Ktor integration, production
-middleware, and a fake model for tests. Alpha, on Maven Central as
+middleware, and a fake model for tests. Alpha, on Maven Central since
 `0.1.0-alpha.1`.
 
-On main, not released yet, all experimental: approval by a person in
+Added in `0.2.0-alpha.1`, all experimental: approval by a person in
 the main agent loop (`start`, `decide`, `resume` and their streaming
 forms; the turn pauses, is saved in the execution store and resumes
 after a restart), with each approval bound to one call, one principal
 the application names, and an expiry; `kaitTurns` routes for it in `kait-ktor`; one
 transition table for every tool call
-([tool call states](../tool-operation-states.md)); and
+([tool call states](../tool-operation-states.md)); a
+[child agent](delegation.md) as one tool call of a turn; and
 `kait-store-jdbc` as a published module. What each of these
 guarantees, and the tests behind it, is in
 [Guarantees](../guarantees.md).

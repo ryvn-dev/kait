@@ -36,7 +36,7 @@
 > property is optional). Core depends only on
 > kotlinx-coroutines, kotlinx-serialization and the SLF4J API.
 >
-> Status: alpha (December 2026). 0.1.0-alpha.1 is on Maven
+> Status: alpha (December 2026). 0.2.0-alpha.1 is on Maven
 > Central; API may change before 1.0. Independent project.
 
 ## When to choose Kait
@@ -65,13 +65,13 @@
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.1.0-alpha.1")
-    testImplementation("io.github.ryvn-dev:kait-test:0.1.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.1")
 }
 ```
 
-On 0.1.0-alpha.1 the model is `openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")`; the
-one-argument form below and `ApiKey` are on main and in the next release.
+The one-argument form below and `ApiKey` need 0.2.0-alpha.1; on 0.1.0-alpha.1 the model is
+`openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")`.
 
 Requires JDK 17+ (the release gates run on JDK 21 and JDK 17) and Kotlin 2.2.0 or newer in your build. Oldest consumer Kotlin tested: 2.2.0. Apply the Kotlin serialization plugin (`kotlin("plugin.serialization")`) for `@Serializable` tool inputs and structured output. Package: `dev.ryvn.kait`.
 
@@ -155,7 +155,7 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   without prompts, arguments, results, ids or error messages.
   OpenTelemetry API only; the SDK and exporter are the application's.
 - `kait-test`: `FakeModel` scripted model for offline tests.
-- `kait-store-jdbc` (experimental, opt-in, not in default artifact; not yet on Maven Central: 0.1.0-alpha.1 does not include it and the next release publishes it, so do not generate a `kait-store-jdbc` dependency on 0.1.0-alpha.1; the JDBC driver is the application's own dependency): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run; `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` stores runs, durable steps and approvals behind the experimental `ExecutionStore` port. Call `createSchema()` on either store at start-up: it refuses tables of another shape with KAIT-E217. The execution tables are schema version 6 and `JdbcExecutionStore.migrateSchema()` moves version 3, 4 and 5 tables to it; the conversation tables are version 2 and `JdbcConversationStore.migrateSchema()` moves version 1 tables to it. Stop every process that writes the tables before you call it (docs/stores.md). Its `runRecord(runId)` returns what happened to one run, ending in what to do next, as JSON (docs/durable-steps.md, "What happened to this run?").
+- `kait-store-jdbc` (experimental, opt-in, not in default artifact; on Maven Central from 0.2.0-alpha.1, so do not generate a `kait-store-jdbc` dependency on 0.1.0-alpha.1; the JDBC driver is the application's own dependency): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run; `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` stores runs, durable steps and approvals behind the experimental `ExecutionStore` port. Call `createSchema()` on either store at start-up: it refuses tables of another shape with KAIT-E217. The execution tables are schema version 6 and `JdbcExecutionStore.migrateSchema()` moves version 3, 4 and 5 tables to it; the conversation tables are version 2 and `JdbcConversationStore.migrateSchema()` moves version 1 tables to it. Stop every process that writes the tables before you call it (docs/stores.md). Its `runRecord(runId)` returns what happened to one run, ending in what to do next, as JSON (docs/durable-steps.md, "What happened to this run?").
 - `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
   conversation history. Package `dev.ryvn.kait.ktor`.
 
@@ -361,7 +361,7 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 - docs/threat-model.md — what Kait defends against and does not, what it trusts, what the host must do, known holes and known bugs
 - docs/threat-model-details.md — the long form: tools, retries, approvals, stores, run leases, run records, HTTP routes, MCP
 - docs/architecture.md — module graph from the build, and the path of one approved write
-- CHANGELOG.md — what the first release adds, by module, and its known limitations
+- CHANGELOG.md — what each release adds and changes, with upgrade notes and known limitations
 - DESIGN.md — positioning, principles, milestones, the KAIT-E error table
 - docs/compatibility.md — tested JDK and Kotlin versions, stable and experimental API
 - docs/limitations.md — what Kait does not do in this release
@@ -1079,8 +1079,8 @@ kaitAgent(agent, context = { call -> context }, path) for multiple agents; the
 installed principal resolver and heartbeat apply to all routes. The
 module depends on Ktor server core only; engine, authentication
 provider, request-size/rate limits, CORS, and TLS stay with the host
-application. 0.1.0-alpha.1 has no structured-output HTTP endpoint; on
-main, the experimental kaitStructuredOutput(agent,
+application. 0.1.0-alpha.1 has no structured-output HTTP endpoint; from
+0.2.0-alpha.1, the experimental kaitStructuredOutput(agent,
 StructuredOutput(serializer), path) serves one typed value, and the
 server alone picks the type. Or call
 agent.invoke<T>(message, conversationId) in your own route, with the
