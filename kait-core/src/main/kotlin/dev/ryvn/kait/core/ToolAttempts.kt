@@ -51,8 +51,8 @@ internal class ToolAttempts(val limit: Int) {
  * that denial. A write whose earlier attempt may have landed ends Unknown whatever ends the call, a later attempt's
  * own refusal included, with that as the cause; so does one whose handler ran a write that landed before it failed, or
  * a write that ended unknown, which its return does not settle and after which it is not retried. Each attempt runs within [limit], the
- * tool's own timeout or else the agent's `toolCallTimeout`, as [withinAttemptLimit] describes. No attempt starts after
- * one whose call was [settled] meanwhile, because the middleware around it ended first.
+ * tool's own timeout or else the agent's `toolCallTimeout`, as [withinAttemptLimit] describes. No attempt runs once
+ * its call was [settled], because the middleware around it ended first.
  */
 internal suspend fun executeWithRetry(
     request: ToolCallRequest,
@@ -88,6 +88,7 @@ internal suspend fun executeWithRetry(
         } catch (e: Throwable) {
             throw ending(e)
         }
+        if (settled()) throw unknownWrite(request, watch, earlier.lastOrNull())
         val returned: String? = try {
             val running = current
             withinAttemptLimit(limit, request.name) {

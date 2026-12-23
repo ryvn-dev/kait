@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -348,6 +349,63 @@ class LeftBehindWriteTest {
 
             assertEquals(ToolCallOutcome.Unknown, finished.outcome, runId)
             assertEquals(1, payments.get(), "$runId: the write ran again after its call was reported unknown")
+            assertUncertain(runId)
+        }
+    }
+
+    @Test
+    fun `an attempt whose start is still being recorded when its middleware ends never runs`() = runBlocking {
+        for (attempt in listOf(2, 1)) for (throws in listOf(false, true)) {
+            again()
+            val runId = "attempt-$attempt-$throws"
+            val recording = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val slow = object : RunRecords by store {
+                override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+                    val data = event["data"]!!.jsonObject
+                    if (event["kind"] == JsonPrimitive("attempt.started") && data["target"] == JsonPrimitive("tool") && data["attempt"] == JsonPrimitive(attempt)) {
+                        recording.complete(Unit)
+                        release.await()
+                    }
+                    store.appendRunEvent(runId, eventId, event)
+                }
+            }
+            val leaves = around<Unit> { next ->
+                left = elsewhere.async { next() }
+                recording.await()
+                if (throws) throw IllegalStateException("the audit log is down") else ToolResult("c1", "queued")
+            }
+            val releasing = around<Unit> { next ->
+                try {
+                    next()
+                } finally {
+                    release.complete(Unit)
+                    left!!.join()
+                }
+            }
+            val paying = createAgent<Unit> {
+                model = model()
+                maxRetries = 0
+                executionStore = slow
+                middleware {
+                    use(releasing)
+                    use(leaves)
+                }
+                tools {
+                    writeTool<Payment>(
+                        "pay", "Pays an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> "pay:${input.order}" },
+                        retry = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 1.milliseconds),
+                    ) { _, _, _ ->
+                        payments.incrementAndGet()
+                        throw IOException("The answer was lost.")
+                    }
+                }
+            }
+
+            val (finished, _) = turn(paying, runId)
+
+            assertEquals(ToolCallOutcome.Unknown, finished.outcome, runId)
+            assertEquals(attempt - 1, payments.get(), "$runId: the write ran after its call was reported unknown")
             assertUncertain(runId)
         }
     }
