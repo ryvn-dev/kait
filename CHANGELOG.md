@@ -1312,6 +1312,25 @@ behaviour.
   each call to find out whether the caller belongs to it: it walks from
   the caller up.
 
+### Not in this release
+
+Considered for this release and not in it:
+
+- Run records of plain `invoke` and `stream` calls. Only turns and run
+  scopes over an execution store have one.
+- A trace span for the time a turn waits for an approval. The run's
+  span ends at the pause (docs/guide/tracing.md).
+- A refusal of an imported MCP tool whose server marks it both
+  read-only and destructive. Kait reads neither mark: a tool is a write
+  unless you name it in `readOnly`.
+- A machine-readable list of what Kait relies on the host to provide,
+  and a check of it. docs/guarantees.md names those premises in words.
+- A check at start-up that an execution store of your own keeps the
+  store contract. Run `ExecutionStoreContract` from `kait-test` against
+  it.
+- Splitting the run loop, one long internal function, into smaller
+  ones. This changes nothing for callers.
+
 ## [0.1.0-alpha.1] - 2026-12-21
 
 Kait `0.1.0-alpha.1` is the first alpha of a Kotlin agent toolkit for
