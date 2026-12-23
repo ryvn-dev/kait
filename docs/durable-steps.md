@@ -361,8 +361,11 @@ Reconcile a started step like this:
    `reconcileFailed(runId, step, reason)` it throws
    `DurableStepFailedException` with `reason`. For a step of a tool call
    that runs after approval, the next call gets them as the tool's
-   result or failure. They write the record the runtime itself writes,
-   and only for a step that is still started: KAIT-E126 here means
+   result or failure. When a turn is resumed, its model reads them in
+   place of the call's unknown result, also when a hook had reworded
+   that result or the tool had named a key of its own in it
+   (`ResumeOverOpenStepTest`). They write the record the runtime itself
+   writes, and only for a step that is still started: KAIT-E126 here means
    another writer recorded first, so load the run and start again at 1,
    or, with the reason `RunFinished`, that the run was finished over the
    started step and takes no record any more: keep the other system's

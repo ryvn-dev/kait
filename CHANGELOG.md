@@ -1028,6 +1028,11 @@ behaviour.
   end is recorded, so `onToolCall` comes later than it did. A read that
   runs through `callAfterApproval` has its end recorded in its step as
   before, and is read back instead of run again.
+- The model of a resumed turn reads a write that was reconciled as it was
+  recorded, also when a hook had reworded the unknown result, or the tool
+  had thrown `UnknownToolOutcomeException` with a key of its own, as an
+  imported MCP write does. There it still read that the outcome was
+  unknown, since the write was looked up by the key in that text.
 - A durable step whose block ran another durable step that has no
   recorded end stays started and throws KAIT-E123 naming the inner step,
   also when an earlier attempt had left the inner step started. It could

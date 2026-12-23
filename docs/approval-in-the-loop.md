@@ -582,6 +582,8 @@ model request a resume sends the same messages again without another
 `beforeAgent` or `beforeModel`. While a write of the step before has an
 unknown outcome, the turn stays at that step instead: a resume fails with
 KAIT-E126 until the write is reconciled, and then reads that outcome. The
+write is found by the call's place in the turn, its tool and its
+arguments, so a hook that reworded the unknown result does not hide it. The
 model may have gone on to later steps after such a write. A resume of
 that turn fails with KAIT-E126 too, before anything is recorded and
 before a model or tool is asked: with reason `StepRunning` while the

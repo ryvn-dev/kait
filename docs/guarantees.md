@@ -459,7 +459,8 @@ the step, with the failure the turn would have ended with, if any, as
 suppressed. The run stays open, so `reconcileCompleted` or
 `reconcileFailed` can record what the write did. Until then a `resume`
 over such a step of an earlier model step is refused before a model or
-a tool is asked. A child agent's run
+a tool is asked, and after it the model reads what was recorded in place
+of the unknown result. A child agent's run
 stays open the same way, and the turn that called it with it.
 
 **Enforcement boundary.** `kait-core`,
@@ -469,7 +470,8 @@ or an `afterAgent` hook is told how it ended, and `finish()` is the only
 save that finishes a turn: a compare-and-set from the version this
 process last saw, refused once another process changed the run;
 [`TurnChecks.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
-`requireEarlierStepsEnded()` reads the steps before a resume goes on;
+`requireEarlierStepsEnded()` reads the steps before a resume goes on,
+and `withRecordedEnds()` gives the model the recorded end of a write;
 [`FinishRun.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/FinishRun.kt):
 `finishRun()` refuses a run with a started step.
 
@@ -480,7 +482,9 @@ process last saw, refused once another process changed the run;
 
 **Outside the guarantee.** The answer the model gave over the unknown
 write: it is neither returned nor saved, and the resume after the write
-is reconciled asks the model again. A run that
+is reconciled asks the model again. An unknown result that a hook
+changed, in two cases ([limitations](limitations.md#tools-and-concurrency)).
+A run that
 `finishRun(runId, evenWithStartedSteps = true)` ended anyway: a turn
 that called such a child reads that its write's outcome is unknown, and
 can complete. A `runScope`, which never finishes its run itself.

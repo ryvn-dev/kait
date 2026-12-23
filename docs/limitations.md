@@ -355,6 +355,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   throws after such a write completed and the store does not take the
   event of its end, `ToolFinished` and the listener still say
   `Completed`, while the run's record lists the write as uncertain.
+- A resumed turn reads a write you reconciled as you recorded it, except
+  in two cases, where what a hook made of the unknown result stays. The
+  hook turned it into a result that is no error. Or its text no longer
+  says that the outcome is unknown, and something other than a step's end
+  was recorded in the run since the write was reconciled, such as the
+  start of another write by a resume that then stopped.
 - An imported MCP write that the server answers with `isError` is
   reported `Failed`, on the server's word, so the model may call it
   again under a new key. It is `Unknown` when the call throws (a lost
