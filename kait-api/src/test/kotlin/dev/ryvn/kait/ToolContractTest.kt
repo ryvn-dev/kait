@@ -3,10 +3,14 @@
 package dev.ryvn.kait
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.minutes
 
 class ToolContractTest {
@@ -52,13 +56,16 @@ class ToolContractTest {
             Tools of order-tools
 
             find: read
-            - Stored step: no, except for a call made with callAfterApproval.
+            - Stored step: no, except for a call made with callAfterApproval. A readStep or durableStep stores what its block returns, not the call.
             - On resume: the call runs again, unless the turn had saved its result.
+            - In the block of a readStep: runs again whenever the block does, until the step has a stored end.
             - Run record: that a read was called and how it ended. Never the tool's name, arguments or result.
 
             cancel: write
-            - Stored step: yes in a turn (start, resume, streamTurn), its start before the handler runs and its end after. No with invoke or stream.
-            - On resume: a call with a stored end gives that result and does not run again. One that started and has no stored end does not run again either: the turn fails with KAIT-E126 until you reconcile it.
+            - Stored step: yes in a turn (start, resume, streamTurn) and with callAfterApproval, its start before the handler runs and its end after. No with invoke, stream or a run scope's tools port.
+            - On resume, a call with a stored end: gives that result and does not run again.
+            - On resume, a call that started and has no stored end: does not run again, and the turn does not complete until you reconcile the call (KAIT-E126).
+            - In the block of a readStep: refused with KAIT-E146 before its allow check, since the block may run again.
             - Repeated call: the handler gets an idempotency key derived from the call. The system it writes to has to drop the repeat.
             - Run record: that a write was called and how it ended. Never its arguments, result or idempotency key, and the tool's name only for a write of a child agent.
 
@@ -74,20 +81,94 @@ class ToolContractTest {
 
     @Test
     fun `the card follows the approval, the retries and the key choice the tool was registered with`() {
-        val card = contract(writes = listOf("asks", "asks_some", "retried", "new_write")).card(
+        val card = contract(writes = listOf("asks", "retried", "new_write")).card(
             tools {
                 cancel("asks", approval = approval(onlyWhen = null))
-                cancel("asks_some", approval = approval(onlyWhen = { _, _ -> true }))
                 cancel("retried", retry = ToolRetryPolicy.Transient(maxAttempts = 4))
                 writeTool<Order>("new_write", "Note", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ -> "ok" }
             },
         )
         val sections = card.split("\n\n").associateBy { it.substringBefore(":") }
         assertContains(sections.getValue("asks"), "asks: write, a person approves every call\n")
-        assertContains(sections.getValue("asks"), "invoke and stream refuse the call.")
-        assertContains(sections.getValue("asks_some"), "asks_some: write, a person approves the calls its condition selects\n")
+        assertContains(sections.getValue("asks"), "invoke, stream and a run scope's tools port refuse the call.")
+        assertFalse("rule" in sections.getValue("asks"))
         assertContains(sections.getValue("retried"), "Retries: one call can run the handler up to 4 times.")
         assertContains(sections.getValue("new_write"), "Repeated call: a new write (WriteRepeat.NewWrite)")
+    }
+
+    @Test
+    fun `the card of a write with a rule says that a rule decides, what it counts and where its reason is read`() {
+        fun card(rule: ToolsBuilder<Unit>.() -> ToolApproval<Order, Unit>) =
+            contract(writes = listOf("cancel")).card(tools { cancel(approval = rule()) }).split("\n\n")[1]
+
+        val turnRule = card {
+            requireApproval(
+                { _, _ -> "ann" }, { _, _ -> "acme" }, { _, _ -> "1" }, { _, by -> by == "bob" }, 5.minutes,
+                because = { _, earlier -> "Cancels ${earlier.size + 1} orders." }, onlyWhen = { _, _, earlier -> earlier.size > 2 },
+            )
+        }
+        assertEquals(
+            """
+            cancel: write, a rule decides which calls a person approves
+            - Approval: in a turn, a rule decides which calls need a person, counting the turn's earlier calls of this tool. A call it throws for needs one too. It writes its reason for each call: the approver reads it as PendingApproval.because.
+            - Stored step: yes in a turn (start, resume, streamTurn) and with callAfterApproval, its start before the handler runs and its end after. invoke, stream and a run scope's tools port refuse the call.
+            - On resume, a call with a stored end: gives that result and does not run again.
+            - On resume, a call that started and has no stored end: does not run again, and the turn does not complete until you reconcile the call (KAIT-E126).
+            - On resume, while a call of the reply waits for a person: no write of that reply runs, and the turn waits again.
+            - On resume, a call a person was asked about: runs only under an approval that has not expired, and only for the principal, tenant and domain version it was given for.
+            - On resume, a call the rule let through: the rule is asked again as long as no write of the reply has started. It can add a person and never takes one away.
+            - In the block of a readStep: refused with KAIT-E146 before its allow check, since the block may run again.
+            - Repeated call: the handler gets an idempotency key derived from the call. The system it writes to has to drop the repeat.
+            - Run record: that a write was called and how it ended. Never its arguments, result or idempotency key, and the tool's name only for a write of a child agent.
+            """.trimIndent(),
+            turnRule,
+        )
+
+        val callRule = card { approval(onlyWhen = { _, _ -> true }) }
+        assertContains(callRule, "from each call alone. A call it throws for needs one too. The approver gets no reason: PendingApproval.because is null.")
+        assertContains(callRule, "On resume, a call the rule let through: the stored answer holds, and the rule is not asked again.")
+    }
+
+    private fun manifest(tools: String, limits: String): JsonObject =
+        Json.parseToJsonElement("""{"tools":[$tools],"limits":{$limits}}""").jsonObject
+
+    @Test
+    fun `a card given the agent's manifest names each limit that counts the tool's calls`() {
+        val contract = contract(reads = listOf("find"), writes = listOf("cancel"))
+        val registered = tools { find(); cancel() }
+        val both = """{"name":"find"},{"name":"cancel"}"""
+        fun limit(name: String, max: Int) = """{"name":"$name","scope":"turn","max":$max}"""
+
+        assertFalse("Call limit" in contract.card(registered))
+
+        val capped = contract.card(
+            registered,
+            manifest(both, """"declared":[${limit("maxSteps", 10)},${limit("toolCalls:cancel#1", 3)},${limit("toolCalls:cancelled#1", 4)}]"""),
+        )
+        assertContains(capped, "find: read\n- Call limit: none in the agent's manifest.\n")
+        assertContains(
+            capped,
+            "cancel: write\n- Call limit: 3 of this tool in one turn (toolCalls:cancel#1), counted on over a resume. A call over " +
+                "a limit does not run, and the turn ends with KAIT-E102.\n",
+        )
+        assertContains(
+            contract.card(registered, manifest(both, """"declared":[${limit("toolCalls#1", 9)},${limit("toolCalls:find#2", 2)}]""")),
+            "find: read\n- Call limit: 9 of all tools in one turn (toolCalls#1), 2 of this tool in one turn (toolCalls:find#2), counted",
+        )
+    }
+
+    @Test
+    fun `a manifest that says nothing of the tools gives no card and names the fix`() {
+        val contract = contract(reads = listOf("find"))
+        fun refused(manifest: JsonObject) =
+            assertFailsWith<IllegalArgumentException> { contract.card(tools { find() }, manifest) }.message.orEmpty()
+
+        assertEquals(
+            "The manifest is of an agent without tool 'find', so no card was made. Pass agent.manifest() of the agent the " +
+                "tools are registered in.",
+            refused(manifest("""{"name":"other"}""", """"declared":[]""")),
+        )
+        assertContains(refused(manifest("""{"name":"find"}""", "")), "The manifest has no limits.declared, so no card was made.")
     }
 
     @Test

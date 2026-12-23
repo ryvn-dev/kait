@@ -556,8 +556,11 @@ fun orderToolsContract(): ToolContract = ToolContract(
 ```
 
 `card(tools)` prints the contract as plain text. For each tool it adds what follows from how the tool is registered:
-whether a call is a stored step, what a resume does with it, and what the run record shows. A contract that disagrees
-with the tools, such as a write listed under `reads`, throws and names the fix, so one test keeps it true:
+whether a call is a stored step, what a resume does with it, what happens in the block of a [read
+step](../durable-steps.md#read-steps), and what the run record shows. For a write whose approval has an `onlyWhen` it
+says that a rule decides which calls need a person, whether the rule counts the turn's earlier calls, and where the
+approver reads its reason. A contract that disagrees with the tools, such as a write listed under `reads`, throws and
+names the fix, so one test keeps it true:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-card -->
 ```kotlin
@@ -566,6 +569,24 @@ fun `the order tools keep their contract`() {
     val tools = ToolsBuilder<Customer>().apply { orderTools(orders) }.build()
     val card = orderToolsContract().card(tools)
     assertContains(card, "cancel_order: write")
+}
+```
+
+A limit on calls belongs to the agent, not to the library. Give `card` the agent's manifest too, and each tool shows
+every `toolCallLimitMiddleware` that counts its calls:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-limit -->
+```kotlin
+@Test
+fun `the card of an agent's order tools names their limit`() {
+    val agent = createAgent<Customer> {
+        model = FakeModel.scripted("unused")
+        middleware { use(toolCallLimitMiddleware("cancel_order", 3)) }
+        tools { orderTools(orders) }
+    }
+    val tools = ToolsBuilder<Customer>().apply { orderTools(orders) }.build()
+    val card = orderToolsContract().card(tools, agent.manifest())
+    assertContains(card, "Call limit: 3 of this tool in one turn (toolCalls:cancel_order#1)")
 }
 ```
 

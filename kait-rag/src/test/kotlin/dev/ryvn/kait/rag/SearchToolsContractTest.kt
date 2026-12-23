@@ -18,8 +18,9 @@ class SearchToolsContractTest {
         Tools of kait-rag
 
         search, read_passage: read
-        - Stored step: no, except for a call made with callAfterApproval.
+        - Stored step: no, except for a call made with callAfterApproval. A readStep or durableStep stores what its block returns, not the call.
         - On resume: the call runs again, unless the turn had saved its result.
+        - In the block of a readStep: runs again whenever the block does, until the step has a stored end.
         - Run record: that a read was called and how it ended. Never the tool's name, arguments or result.
 
         Guaranteed by the module (its own word, not checked by Kait):
