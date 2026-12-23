@@ -6,6 +6,7 @@ import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
@@ -91,18 +92,34 @@ class TurnApprovalTest {
         assertEquals(emptyList(), booked)
     }
 
+    private fun refund(order: String, cents: Long) =
+        FakeStep.toolCall("refund", buildJsonObject { put("order", order); put("cents", cents) })
+
     @Test
-    fun `the README turn pauses for the manager and books once approved`() = runBlocking {
+    fun `the page's refunds of 60 each wait for the manager together and run once approved`() = runBlocking {
         val model = FakeModel(
-            listOf(
-                FakeStep.toolCall("book_hotel", buildJsonObject { put("hotel", "Grand"); put("nights", 2) }),
-                FakeStep.reply("Booked the Grand."),
-            ),
+            listOf(FakeStep.toolCalls(refund("order-1", 6_000), refund("order-2", 6_000)), FakeStep.reply("Both refunded.")),
         )
 
-        assertEquals("Booked the Grand.", bookAfterApproval(model, Staff("sam")))
-        val told = model.requests.last().messages.last()
-        assertEquals("booked Grand for 2 nights (book:sam:Grand:2)", (told as dev.ryvn.kait.Message.ToolOutput).text)
+        assertEquals("Both refunded.", refundAfterApproval(model, Staff("sam")))
+
+        assertEquals(
+            listOf("refunded 6000 cents of order-1 (refund:order-1:6000)", "refunded 6000 cents of order-2 (refund:order-2:6000)"),
+            model.requests.last().messages.filterIsInstance<Message.ToolOutput>().map { it.text },
+        )
+    }
+
+    @Test
+    fun `an amount below zero makes no room under the page's limit`() = runBlocking {
+        val model = FakeModel(
+            listOf(FakeStep.toolCalls(refund("order-1", -5_000), refund("order-2", 12_000)), FakeStep.reply("Refunded.")),
+        )
+
+        assertEquals("Refunded.", refundAfterApproval(model, Staff("sam")))
+
+        val told = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().map { it.text }
+        assertEquals("Error: tool call denied: A refund is 1 to 100000 cents.", told.first())
+        assertEquals("refunded 12000 cents of order-2 (refund:order-2:12000)", told.last())
     }
 
     @Test

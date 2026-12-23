@@ -278,7 +278,9 @@ logical model call per run; built-in retries repeat
 only the provider call inside it, capped by `maxProviderAttempts`), and
 `toolCallLimitMiddleware(maxToolCalls)` (runaway-loop guardrail; counted
 per run, so one shared instance is safe across concurrent
-requests). Register them with `middleware { use(retryMiddleware()) }`.
+requests; `toolCallLimitMiddleware("search", maxToolCalls = 3)`,
+experimental, caps the calls of one tool, and naming a tool the agent
+does not have is KAIT-E216). Register them with `middleware { use(retryMiddleware()) }`.
 Budgets, guardrails, tool limits, write checks, listeners, and
 summarization are covered in [Production middleware](#production-middleware).
 
@@ -433,9 +435,10 @@ tool calls keeps its reported input and has its output estimated, here and in `w
 In an experimental run scope the same two checks run on the scope's
 managed model port, through the same `beforeModel` and `afterModel`
 hooks, against the scope's usage: before each `model.complete` or
-`model.stream` call and after one whose response asks for tools. The
-usage is kept in memory, so a run resumed in another process starts
-again from zero.
+`model.stream` call and after one whose response asks for tools. A
+run scope's usage is kept in memory, so a scope opened again in another
+process starts from zero. A turn's is kept with the turn: a resume, in
+any process, goes on from it (`LimitScopesTest`).
 
 An experimental run scope is one run for the agent's middleware. `beforeAgent` runs
 once before the block and `afterAgent` once after it, with how it

@@ -158,7 +158,7 @@ subclassing `Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
 `KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`),
 `invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
 `Description` and `Tool.timeout`;
-`StructuredOutput`, `StructuredCheck`, and `RunBudget`; content parts
+`StructuredOutput`, `StructuredCheck`, `RunBudget`, and `FailureRules`; content parts
 and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 `AgentEvent.Custom`, `encodeAgentEvent` / `decodeAgentEvent`,
 `AgentEventStamper`); the ports and gated tools
@@ -167,6 +167,7 @@ and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 `buildManaged`, `externalTool`, `addAll`); the run scope
 (`KaitRunScope`, `childScope`, `durableStep`, `callAfterApproval`,
 `withDeadline`, `ApprovalCall`, `DurableStepFailedException`);
+the limit on one tool (`toolCallLimitMiddleware(tool, maxToolCalls)`);
 approval in the agent loop (`requireApproval`, `ToolApproval`,
 `Tool.approval`, `executionStore`, `start`, `resume`, `streamTurn`,
 `streamResume`, `decide`, `pendingApprovals`, `pendingApprovalsFor`,

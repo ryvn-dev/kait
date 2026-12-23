@@ -928,6 +928,9 @@ public class ToolsBuilder<C> public constructor() {
      * expired or recorded as failed. When a resume finds that an approver raised an earlier call, the rule is asked again
      * before anything of the step is written, and can only add a person, never remove one.
      *
+     * The amounts are the model's: let the tool's `allow` refuse one that is negative or out of range, or it makes room for
+     * the others or overflows the sum.
+     *
      * [because] is what the person who decides reads as [PendingApproval.because]. It is asked each time the approval is
      * shown, so it names the total of that moment; it gets no context, since those who decide have none. One that throws or
      * is blank is replaced by a sentence that says so.

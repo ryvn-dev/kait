@@ -106,8 +106,8 @@ question below remains an open design decision.
   payment, cross-service writes, unsafe retry surface actively.
 - **Development infrastructure.** Experimental agent manifest
   shipped (`agent.manifest()`, opt-in, schemaVersion 1: tools with
-  `writes`/`allow` presence, restrictions, middleware, provider
-  kind, limits);
+  `writes`/`allow` presence and approval, restrictions, middleware,
+  provider kind, limits with their scope);
   verifiable recipes and MCP adapter via standard SDKs remain
   proposals; optional modules only, core holds execution model and
   contracts.
@@ -416,8 +416,8 @@ every other artifact has its own subpackage
   `tool`. Agent-wide rules use `restrictTools(name) { ... }`.
   `agent.manifest()` / `agent.manifestJson()` (experimental,
   opt-in) expose the schemaVersion 1 agent manifest (per tool `writes`, `parallel`, `allow`,
-  `idempotencyKey`, `retryMaxAttempts`, and `timeoutSeconds` when set; top-level `restrictions`
-  names in evaluation order; middleware, provider kind, limits)
+  `idempotencyKey`, `retryMaxAttempts`, and `timeoutSeconds` and `approval` when set; top-level `restrictions`
+  names in evaluation order; middleware, provider kind, limits, each with its scope in `limits.declared`)
   for tooling and coding agents.
 - API stability: library modules compile with `explicitApi()`.
   `@ExperimentalKaitApi` (opt-in, may change before 1.0) currently

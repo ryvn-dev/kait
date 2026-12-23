@@ -230,10 +230,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   names who denied the call. Cross-tenant approval is not supported: on
   the experimental `kaitTurns` routes a decider whose `tenantOf`
   tenant differs from the turn's gets 404 before the approver rule is
-  asked, and nothing opens it (`TurnApproverRoutesTest`). Not yet: a
-  manifest flag for tools that need a person, and an agent your own tool
-  calls with `invoke` pausing the turn that called it (a child agent
-  does, below). An approval
+  asked, and nothing opens it (`TurnApproverRoutesTest`). Not yet: an
+  agent your own tool calls with `invoke` pausing the turn that called it
+  (a child agent does, below). An approval
   authorises one start of its one call (the attempts of that start
   follow the tool's retry policy): there is no "always allow" decision,
   and the approver can change the arguments only of a tool declared
@@ -257,11 +256,23 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   usage, provider attempts and the counts of the built-in model and
   tool call limits across a pause; other `KaitRun.counter(name)`
   counters start from zero on a resume (`TurnLimitsTest`).
+- A rule that counts the turn's earlier calls
+  (`requireApproval(..., because, onlyWhen)`, experimental) sees one tool
+  in one turn: not another tool, a child agent's run, another turn of the
+  conversation or a turn that runs at the same time. No limit of Kait
+  counts over several turns, one customer or one day; keep such a total
+  in your own database. An approval already given for a later call stays
+  valid when an approver raises an earlier amount, so its approver may
+  have read a smaller total (`CumulativeApprovalTest`).
 - When a turn stops after the model answered and before that answer is
   recorded, its `resume` asks the model again. Both requests count as
   provider attempts, but the tokens of the lost answer are missing from
   the turn's `usage` and from what `budgetMiddleware` counts, though the
-  provider may bill them.
+  provider may bill them. What a failed attempt used is counted only as
+  far as it is known: the usage the provider reported, or, for a budget,
+  an estimate for an attempt that had begun to answer or was cut off. A provider that
+  bills an attempt it answered with an error is not counted
+  (`FailedAttemptBudgetTest`).
 - A turn that a budget or a limit stops (KAIT-E111, KAIT-E101,
   KAIT-E102) has failed for good: its run is finished, and a `resume`
   with a larger limit gets KAIT-E126 `RunFinished`. It stays open only

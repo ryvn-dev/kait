@@ -194,7 +194,7 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   middleware returns or throws ends Unknown (KAIT-E123), whatever it does
   later. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
-  `toolCallLimitMiddleware(n)`.
+  `toolCallLimitMiddleware(n)`, `toolCallLimitMiddleware(tool, n)`.
 - Production middleware factories: `budgetMiddleware(maxTokens,
   maxCost, pricing)` (soft ceiling: calls in flight when it is crossed complete, so the overshoot is bounded by the calls in flight, one call when they are sequential; withBudget(...) { ... } shares one ceiling across invokes and runs started in it with the suspending, experimental RunRegistry.start),
   `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
@@ -235,7 +235,10 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   `agent.start`/`resume` (`invoke` and `stream` refuse such a step with
   KAIT-E135), or callAfterApproval in a run scope;
   `requireApproval(..., onlyWhen = { input, context -> Boolean })` asks a
-  person only for some calls. A started write runs
+  person only for some calls; for a limit on a turn's total use
+  `because = { input, earlier -> text }, onlyWhen = { input, context,
+  earlier -> Boolean }`, where `earlier` is the turn's earlier calls of
+  the tool, and refuse negative amounts in `allow`. A started write runs
   only until its lease ends: then its handler is cancelled and its
   outcome is unknown whatever the handler then returns or throws, which
   for a tool whose remote side keeps acting means it may still land.
