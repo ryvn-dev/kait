@@ -16,6 +16,8 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
+import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -85,32 +87,70 @@ internal suspend fun requireEarlierStepsEnded(store: ExecutionStore, checkpoint:
 
 /**
  * This checkpoint with what [stored] says now of each write that the model was told is unknown: a write reconciled since
- * is read as it was recorded. A completed record of the write's idempotency key counts before a failed one.
+ * is read as it was recorded.
  */
-internal fun TurnCheckpoint.withRecordedEnds(stored: StoredRun): TurnCheckpoint {
-    fun told(message: Message): Message {
-        if (message !is Message.ToolOutput || !message.isError) return message
-        val ends = stored.steps.filter { record ->
-            val intent = record.intent as? JsonObject
-            fun text(key: String) = (intent?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
-            text("tool").let { it != null && it == message.toolName } &&
-                text("idempotencyKey")?.let { "outcome is unknown for intent '$it'" in message.text } == true
-        }
-        val completed = ends.filterIsInstance<StepRecord.Completed>().lastOrNull()
-        val failed = ends.filterIsInstance<StepRecord.Failed>().lastOrNull()
-        val end = when {
-            completed != null -> recordedResult(message.toolCallId, completed.result, completed = true)
-            failed != null -> recordedResult(message.toolCallId, failed.error, completed = false)
-            else -> return message
-        }
-        return message.withText(end.text).withIsError(end.isError)
-    }
-    return when (this) {
-        is TurnCheckpoint.Tools -> withProgress(progress.withMessages(progress.messages.map(::told)))
-        is TurnCheckpoint.Model -> TurnCheckpoint.Model(progress.withMessages(progress.messages.map(::told)), prefix)
-        is TurnCheckpoint.Started, is TurnCheckpoint.Committing -> this
-    }
+internal fun TurnCheckpoint.withRecordedEnds(stored: StoredRun): TurnCheckpoint = when (this) {
+    is TurnCheckpoint.Tools -> withProgress(progress.withRecordedEnds(stored, lastAnswer = progress.step))
+    is TurnCheckpoint.Model -> TurnCheckpoint.Model(progress.withRecordedEnds(stored, lastAnswer = progress.step - 1), prefix)
+    is TurnCheckpoint.Started, is TurnCheckpoint.Committing -> this
 }
+
+/** [withRecordedEnds] of a turn whose model answered last in model step [lastAnswer], once in each step. */
+private fun TurnProgress.withRecordedEnds(stored: StoredRun, lastAnswer: Int): TurnProgress {
+    var step = lastAnswer - messages.count { it is Message.Assistant }
+    var calls = emptyList<ToolCall>()
+    return withMessages(
+        messages.map { message ->
+            if (message is Message.Assistant) {
+                step++
+                calls = message.toolCalls
+            }
+            if (message is Message.ToolOutput && message.isError) message.withRecordedEnd(stored, step, calls) else message
+        },
+    )
+}
+
+/**
+ * This error result of one of the [calls] of model step [step] as the write's record says it ended, when the model was
+ * told that its outcome is unknown: the text says so, or the end was recorded after the turn last saved. The record is
+ * that of the call, or one the text names by its idempotency key; a completed one counts before a failed one.
+ */
+private fun Message.ToolOutput.withRecordedEnd(stored: StoredRun, step: Int, calls: List<ToolCall>): Message.ToolOutput {
+    val index = calls.indexOfFirst { it.id == toolCallId }
+    val own = calls.getOrNull(index)?.let { call -> stored.stepRecord(turnStep(step, index))?.takeIf { stored.startedBy(call, it) } }
+    val named = stored.steps.filter { record ->
+        record.intentText("tool").let { it != null && it == toolName } &&
+            record.intentText("idempotencyKey")?.let { "$UNKNOWN_FOR'$it'" in text } == true
+    }
+    val ends = if (own != null && (UNKNOWN_FOR in text || stored.endedSinceSaved(own))) named + own else named
+    val completed = ends.filterIsInstance<StepRecord.Completed>().lastOrNull()
+    val failed = ends.filterIsInstance<StepRecord.Failed>().lastOrNull()
+    val end = when {
+        completed != null -> recordedResult(toolCallId, completed.result, completed = true)
+        failed != null -> recordedResult(toolCallId, failed.error, completed = false)
+        else -> return this
+    }
+    return withText(end.text).withIsError(end.isError)
+}
+
+/** How every message about a write of unknown outcome names its key. */
+private const val UNKNOWN_FOR = "outcome is unknown for intent "
+
+/** True when [record] is of a write started for [call], whose arguments an approver may have changed. */
+private fun StoredRun.startedBy(call: ToolCall, record: StepRecord): Boolean {
+    val asked = approvals.lastOrNull { it.binding.step == record.step }?.binding?.argumentsHash
+    return record.intentText("tool") == call.name &&
+        (asked ?: record.intentText("argumentsHash")) == canonicalArgumentsHash(call.arguments)
+}
+
+/** True when nothing but steps' ends was recorded in this run since [record], so a turn that went on never read it. */
+private fun StoredRun.endedSinceSaved(record: StepRecord): Boolean {
+    val ends = steps.filter { it !is StepRecord.Started }.mapTo(HashSet()) { it.runVersion }
+    return (record.runVersion..run.version).all { it in ends }
+}
+
+private fun StepRecord.intentText(key: String): String? =
+    ((intent as? JsonObject)?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 /**
  * KAIT-E221 unless this agent saves the stopped turn's conversation as the agent that ran it did, and, under

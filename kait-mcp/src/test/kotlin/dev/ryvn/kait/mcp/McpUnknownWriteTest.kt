@@ -2,15 +2,22 @@ package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolsBuilder
+import dev.ryvn.kait.Turn
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.WriteRepeat
+import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import io.modelcontextprotocol.kotlin.sdk.client.Client
@@ -42,6 +49,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
@@ -124,6 +132,32 @@ class McpUnknownWriteTest {
         }
         val finished = agent.stream("book").toList().filterIsInstance<AgentEvent.ToolFinished>().single()
         assertEquals(ToolCallOutcome.Unknown, finished.outcome)
+    }
+
+    @Test
+    fun `an imported write reconciled after its turn stopped is read as it was reconciled`() = runBlocking<Unit> {
+        val book = imported(server { book { throw java.io.IOException("connection reset after the request was sent") } }).single()
+        val execution = InMemoryExecutionStore()
+        fun agent(replies: FakeModel) = createAgent<Unit> {
+            model = replies
+            executionStore = execution
+            maxRetries = 0
+            tools {
+                add(book)
+                readTool<Booking>("rooms", "Reads the rooms") { _ -> "3 rooms" }
+            }
+        }
+        val replies = FakeModel.ofSteps(FakeStep.toolCall("book"), FakeStep.toolCall("rooms"), FakeStep.reply("done"))
+        runCatching { agent(replies).start("book", Unit, "r1", owner = null) }
+        val told = replies.requests.last().messages.filterIsInstance<Message.ToolOutput>().first()
+        assertTrue(told.isError && sentKey("r1:0:0") in told.text, told.text)
+
+        execution.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "Booked, receipt 9.")
+        val resumed = FakeModel.ofSteps(FakeStep.reply("done"))
+        assertIs<Turn.Completed>(agent(resumed).resume("r1", Unit, owner = null))
+
+        val read = resumed.requests.single().messages.filterIsInstance<Message.ToolOutput>().first()
+        assertEquals(listOf("Booked, receipt 9.", false), listOf(read.text, read.isError))
     }
 
     @Test

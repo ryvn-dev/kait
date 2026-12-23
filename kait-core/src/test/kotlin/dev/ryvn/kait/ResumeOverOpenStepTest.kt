@@ -35,19 +35,24 @@ class ResumeOverOpenStepTest {
     private val paid = CopyOnWriteArrayList<String>()
     private val requests = CopyOnWriteArrayList<ModelRequest>()
 
-    /** Pays, then reads the balance, then answers. */
-    private fun billing(): Agent<Unit> = createAgent<Unit> {
+    /** Pays, then reads the balance, then answers; a payment ends with what [pays] throws, and [hooks] run around it all. */
+    private fun billing(
+        hooks: List<AgentMiddleware<Unit>> = emptyList(),
+        answers: () -> String = { "done" },
+        pays: (Order) -> String = { throw IOException("The answer was lost.") },
+    ): Agent<Unit> = createAgent<Unit> {
         model = FakeModel { request ->
             requests += request
             val call = listOf("pay", "balance").getOrNull(request.messages.count { it is Message.ToolOutput })
-            ModelResponse(if (call == null) Message.Assistant("done") else Message.Assistant("", listOf(ToolCall("c-$call", call, order))))
+            ModelResponse(if (call == null) Message.Assistant(answers()) else Message.Assistant("", listOf(ToolCall("c-$call", call, order))))
         }
         executionStore = store
         maxRetries = 0
+        middleware { hooks.forEach(::use) }
         tools {
             writeTool<Order>("pay", "Pays an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { it, _ -> "pay:${it.id}" }) { it, _, _ ->
                 paid += it.id
-                throw IOException("The answer was lost.")
+                pays(it)
             }
             readTool<Order>("balance", "Reads the balance.") { _ -> "12 EUR" }
         }
@@ -91,6 +96,87 @@ class ResumeOverOpenStepTest {
             assertEquals("12 EUR", (requests.last().messages.last() as Message.ToolOutput).text, runId)
             assertEquals(listOf("o-7"), paid, "$runId: the write is never run again")
         }
+    }
+
+    /** Replaces the text of every error a tool returned. */
+    private val rewording = object : AgentMiddleware<Unit> {
+        override suspend fun beforeModel(state: AgentState, context: Unit): AgentState = state.withMessages(
+            state.messages.map { if (it is Message.ToolOutput && it.isError) it.withText("Ask the desk.") else it },
+        )
+    }
+
+    private fun toldOfPay(messages: List<Message>): List<Any?> =
+        messages.filterIsInstance<Message.ToolOutput>().first().let { listOf(it.toolCallId, it.text, it.isError) }
+
+    @Test
+    fun `a reconciled write is read as recorded though the text the model was told names no key of the step`() = runBlocking {
+        val ownKey = { _: Order -> throw UnknownToolOutcomeException("pay", "bank-ref-31") }
+        val lost = { _: Order -> throw IOException("The answer was lost.") }
+        for ((case, setup) in mapOf("a key of its own" to (emptyList<AgentMiddleware<Unit>>() to ownKey), "a hook" to (listOf(rewording) to lost))) {
+            for (modelFails in listOf(false, true)) for (landed in listOf(true, false)) {
+                val runId = "$case-$modelFails-$landed"
+                val (hooks, pays) = setup
+                var fails = modelFails
+                val answers = { if (fails) throw ProviderException(503, "The provider is down.").also { fails = false } else "done" }
+                val stopped = runCatching { billing(hooks, answers, pays).start("Pay", Unit, runId, owner = null) }.exceptionOrNull()
+                assertTrue(stopped != null, runId)
+                assertTrue("pay:o-7" !in toldOfPay(requests.last().messages).toString(), "$runId: ${requests.last().messages}")
+                if (landed) store.reconcileCompleted(runId, pay, "Paid, receipt 9.") else store.reconcileFailed(runId, pay, "No such payment.")
+
+                val done = assertIs<Turn.Completed>(billing(answers = answers, pays = pays).resume(runId, Unit, owner = null), runId)
+
+                val expected = listOf("c-pay", if (landed) "Paid, receipt 9." else "No such payment.", !landed)
+                assertEquals(expected, toldOfPay(requests.last().messages), runId)
+                assertEquals(expected, toldOfPay(done.result.messages), runId)
+            }
+        }
+    }
+
+    @Test
+    fun `each of two writes of one reply is read as its own step was reconciled`() = runBlocking {
+        val calls = listOf("o-7", "o-8").map { ToolCall("c-$it", "pay", buildJsonObject { put("id", it) }) }
+        fun agent() = createAgent<Unit> {
+            model = FakeModel { request ->
+                requests += request
+                val next = when (request.messages.count { it is Message.ToolOutput }) {
+                    0 -> Message.Assistant("", calls)
+                    2 -> Message.Assistant("", listOf(ToolCall("c-balance", "balance", order)))
+                    else -> Message.Assistant("done")
+                }
+                ModelResponse(next)
+            }
+            executionStore = store
+            maxRetries = 0
+            tools {
+                writeTool<Order>("pay", "Pays an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { it, _ -> "pay:${it.id}" }) { _, _, _ ->
+                    throw UnknownToolOutcomeException("pay", "bank-ref-31")
+                }
+                readTool<Order>("balance", "Reads the balance.") { _ -> "12 EUR" }
+            }
+        }
+        runCatching { agent().start("Pay both", Unit, "r1", owner = null) }
+        store.reconcileFailed("r1", StepKey("tool-call:0:1", 0), "No such payment.")
+        store.reconcileCompleted("r1", pay, "Paid, receipt 9.")
+
+        assertIs<Turn.Completed>(agent().resume("r1", Unit, owner = null))
+
+        val told = requests.last().messages.filterIsInstance<Message.ToolOutput>().map { listOf(it.toolCallId, it.text, it.isError) }
+        assertEquals(
+            listOf(listOf("c-o-7", "Paid, receipt 9.", false), listOf("c-o-8", "No such payment.", true), listOf("c-balance", "12 EUR", false)),
+            told,
+        )
+    }
+
+    @Test
+    fun `what a hook made of a write that is known to have failed stays as the hook left it`() = runBlocking {
+        var fails = true
+        val answers = { if (fails) throw ProviderException(503, "The provider is down.").also { fails = false } else "done" }
+        val declined = { _: Order -> throw ToolException("pay", "Card 4111 declined.") }
+        runCatching { billing(listOf(rewording), answers, declined).start("Pay", Unit, "r1", owner = null) }
+
+        assertIs<Turn.Completed>(billing(answers = answers, pays = declined).resume("r1", Unit, owner = null))
+
+        assertEquals(listOf("c-pay", "Ask the desk.", true), toldOfPay(requests.last().messages))
     }
 
     @Test
