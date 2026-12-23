@@ -10,6 +10,7 @@ val unpublishedPurposes = mapOf(
     ":kait-otel" to "Experimental OpenTelemetry listener: one span per run, model call and tool call, without content.",
     ":kait-rag" to "Experimental retrieval: search tools over your documents, scoped by the run's context, with sources and citation checks.",
     ":kait-rag-pdf" to "Experimental PDF import for kait-rag: the text of an untrusted PDF by page, with page numbers as sources.",
+    ":kait-tools-sheets" to "Experimental tools over an uploaded workbook or CSV file: the model lists, describes and reads its sheets, and the application imports them into SQLite.",
     ":kait-tools-sql" to "Experimental read-only SQL tools: the model reads a SQLite database and cannot write to it.",
 )
 

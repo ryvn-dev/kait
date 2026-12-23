@@ -15,4 +15,5 @@ kait-otel        unpublished  experimental
 kait-rag         unpublished  experimental
 kait-rag-pdf     unpublished  experimental
 kait-store-jdbc  published    experimental
+kait-tools-sheets unpublished  experimental
 kait-tools-sql   unpublished  experimental

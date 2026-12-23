@@ -8,6 +8,7 @@ ktor = "3.6.3"
 slf4j = "2.0.20"
 mcp-kotlin-sdk = "0.16.0"
 sqlite-jdbc = "3.55.0.0"
+poi = "6.0.1"
 postgresql = "42.7.15"
 pdfbox = "3.0.8"
 maven-publish = "0.37.0"
@@ -41,6 +42,7 @@ opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testi
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+poi-ooxml = { module = "org.apache.poi:poi-ooxml", version.ref = "poi" }
 dokka-core = { module = "org.jetbrains.dokka:dokka-core", version.ref = "dokka" }
 dokka-base = { module = "org.jetbrains.dokka:dokka-base", version.ref = "dokka" }
 mermaid = { module = "org.webjars.npm:mermaid", version.ref = "mermaid" }

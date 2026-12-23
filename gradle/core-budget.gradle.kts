@@ -205,6 +205,16 @@ project(":kait-store-jdbc") {
     )
 }
 
+// The workbook and CSV readers use the JDK alone; the SQLite driver of the import is compile-only.
+project(":kait-tools-sheets") {
+    runtimeDependencyBudget(
+        "checkToolsSheetsBudget",
+        coreDependencyBudget + "project :kait-api",
+        "kait-tools-sheets may depend only on kait-api and the core dependency budget; the zip and XML readers come from the JDK.",
+        "Keep org.xerial:sqlite-jdbc in compileOnly and testImplementation, and org.apache.poi:poi-ooxml in testImplementation.",
+    )
+}
+
 // SQL tools use java.sql from the JDK; the driver is compile-only, so the application chooses the one it runs.
 project(":kait-tools-sql") {
     runtimeDependencyBudget(
