@@ -21,6 +21,7 @@ import org.sqlite.SQLiteDataSource
 import java.sql.SQLException
 import javax.sql.DataSource
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 internal data class Booking(val room: String)
@@ -49,11 +50,11 @@ internal enum class TwoProcessMode(
     CutAfterOutcome(toolName = null, hangs = true, createsRuns = true, leased = true, cut = "outcome"),
 }
 
-/** The lease timing of the leased modes: short, so a killed process's lease ends within seconds. */
-internal val twoProcessLeaseTiming = LeaseTiming(2_000, 500.milliseconds, 1_900.milliseconds)
+/** The lease timing of the leased modes: half the default, so a killed process's lease ends soon and a slow disk sync does not end one. */
+internal val twoProcessLeaseTiming = LeaseTiming(15_000, 5.seconds, 14_500.milliseconds)
 
 /** The test's own tables next to the store's: one row per effect, per process at the barrier, and per outcome. */
-internal class TwoProcessTables(private val source: DataSource, private val prefix: String) {
+internal class TwoProcessTables private constructor(private val source: DataSource, private val prefix: String) {
 
     fun create() = execute(
         "CREATE TABLE ${prefix}effects (run_id TEXT NOT NULL, proc TEXT NOT NULL, idempotency_key TEXT NOT NULL)",
@@ -70,6 +71,8 @@ internal class TwoProcessTables(private val source: DataSource, private val pref
     fun effects(runId: String): List<String> = strings("SELECT idempotency_key FROM ${prefix}effects WHERE run_id = ?", runId)
 
     fun outcomes(runId: String): List<String> = strings("SELECT outcome FROM ${prefix}outcomes WHERE run_id = ?", runId)
+
+    fun leaseNumber(runId: String): String = strings("SELECT epoch FROM ${prefix}run_leases WHERE run_id = ?", runId).single()
 
     /** Arrives at the barrier of [runId] and returns once both processes did, or fails after a minute. */
     fun barrier(runId: String, proc: String) {
@@ -107,11 +110,20 @@ internal class TwoProcessTables(private val source: DataSource, private val pref
         source.connection.use { connection -> connection.createStatement().use { statement -> statements.forEach { statement.execute(it) } } }
     }
 
-    private companion object {
-        const val WAIT_NANOS = 60_000_000_000L
+    companion object {
+        private const val WAIT_NANOS = 60_000_000_000L
+        private const val BUSY_TIMEOUT_MILLIS = 60_000
+
+        /** Waits for a SQLite lock as long as [await] does: the store runs a statement that got SQLITE_BUSY again, these tables do not. */
+        fun of(dialect: JdbcDialect, sqliteFile: String, prefix: String): TwoProcessTables {
+            val source = twoProcessSource(dialect, sqliteFile)
+            if (source is SQLiteDataSource) source.setBusyTimeout(BUSY_TIMEOUT_MILLIS)
+            return TwoProcessTables(source, prefix)
+        }
     }
 }
 
+/** The store's database with the driver's defaults, as an application opens it. */
 internal fun twoProcessSource(dialect: JdbcDialect, sqliteFile: String): DataSource = when (dialect) {
     JdbcDialect.Sqlite -> SQLiteDataSource().apply { url = "jdbc:sqlite:$sqliteFile" }
     JdbcDialect.PostgreSql -> PostgresTestDatabase.dataSource()
@@ -172,9 +184,8 @@ object TwoProcessChild {
         val proc = argv[3]
         val runs = argv[4].toInt()
         val mode = TwoProcessMode.valueOf(argv[5])
-        val source = twoProcessSource(dialect, argv[1])
-        val tables = TwoProcessTables(source, prefix)
-        val store = JdbcExecutionStore(source, dialect, prefix)
+        val tables = TwoProcessTables.of(dialect, argv[1], prefix)
+        val store = JdbcExecutionStore(twoProcessSource(dialect, argv[1]), dialect, prefix)
         if (mode.leased) store.leaseTiming = twoProcessLeaseTiming
         val hang = { if (mode.hangs) Thread.sleep(HANG_MILLIS) }
         val agent = bookingAgent { room, key ->

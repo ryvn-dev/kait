@@ -27,6 +27,7 @@ import org.sqlite.SQLiteDataSource
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -42,9 +43,9 @@ abstract class TwoProcessTest {
     protected open fun prepareStorage() {}
 
     private val directory: File = Files.createTempDirectory("kait-two-process").toFile()
-    private val sqliteFile = File(directory, "shared.db").path
+    protected val sqliteFile: String = File(directory, "shared.db").path
     private val prefix = PostgresTestDatabase.uniqueName("kait_p") + "_"
-    private val tables by lazy { TwoProcessTables(twoProcessSource(dialect, sqliteFile), prefix) }
+    internal val tables by lazy { TwoProcessTables.of(dialect, sqliteFile, prefix) }
 
     @BeforeEach
     fun createTables() {
@@ -124,7 +125,7 @@ abstract class TwoProcessTest {
             assertTrue("ok" in outcomes, "no process finished $runId: $outcomes; $children")
             assertTrue(outcomes.all { it == "ok" || it == "KAIT-E126 StepRunning" }, "outcomes of $runId: $outcomes; $children")
             val leases = outcomes.count { it == "ok" }.toLong()
-            assertEquals(leases.toString(), leaseRow(runId).first, "lease numbers of $runId after $outcomes")
+            assertEquals(leases.toString(), tables.leaseNumber(runId), "lease numbers of $runId after $outcomes")
         }
     }
 
@@ -137,13 +138,14 @@ abstract class TwoProcessTest {
             TwoProcessMode.CutAfterEffect to Triple(1, "KAIT-E126 StepOutcomeUnknown", 1),
             TwoProcessMode.CutAfterOutcome to Triple(1, "ok", 1),
         )
+        val killed = expected.keys.associateWith { killAtMark(it) }
         expected.forEach { (mode, expectation) ->
             val (before, outcome, after) = expectation
-            val runId = killAtMark(mode)
+            val runId = killed.getValue(mode)
             assertEquals(before, tables.effects(runId).count { it == "durable" }, "effects of $runId before the resumer")
             assertEquals(outcome, resumeUnderLease(runId), "resumer of $runId")
             assertEquals(after, tables.effects(runId).count { it == "durable" }, "effects of $runId after the resumer")
-            assertEquals("2", leaseRow(runId).first, "lease number of $runId")
+            assertEquals("2", tables.leaseNumber(runId), "lease number of $runId")
         }
     }
 
@@ -151,7 +153,7 @@ abstract class TwoProcessTest {
     private fun resumeUnderLease(runId: String): String = runBlocking {
         val store = newStore().also { it.leaseTiming = twoProcessLeaseTiming }
         val agent = resumingAgent()
-        val deadline = System.nanoTime() + 30_000_000_000L
+        val deadline = System.nanoTime() + 60_000_000_000L
         var outcome: String? = null
         while (outcome == null) {
             outcome = try {
@@ -170,7 +172,7 @@ abstract class TwoProcessTest {
         outcome
     }
 
-    private fun killAtMark(mode: TwoProcessMode): String {
+    internal fun killAtMark(mode: TwoProcessMode): String {
         val runId = "${mode.name}-0"
         val (process, log) = child("p1", 1, mode)
         try {
@@ -186,20 +188,13 @@ abstract class TwoProcessTest {
         return runId
     }
 
-    private fun leaseRow(runId: String): Pair<String, String?> =
-        twoProcessSource(dialect, sqliteFile).connection.use { connection ->
-            connection.prepareStatement("SELECT epoch, mode FROM ${prefix}run_leases WHERE run_id = ?").use { statement ->
-                statement.setString(1, runId)
-                statement.executeQuery().use { row -> check(row.next()) { "no lease row for $runId" }; row.getString(1) to row.getString(2) }
-            }
-        }
-
     private data class RunResult(val runId: String, val effects: List<String>, val outcomes: List<String>, val children: String)
 
     private fun race(mode: TwoProcessMode): List<RunResult> {
         val children = listOf("p1", "p2").map { child(it, RUNS, mode) }
         children.forEach { (process, log) -> awaitExit(process, log) }
         val exits = children.joinToString("\n") { (process, log) -> exited(process, log) }
+        assertTrue(children.all { (process, _) -> process.exitValue() == 0 }, "a child failed; $exits")
         return (0 until RUNS).map { index ->
             val runId = "${mode.name}-$index"
             RunResult(runId, tables.effects(runId), tables.outcomes(runId).sorted(), exits)
@@ -247,7 +242,6 @@ abstract class TwoProcessTest {
     private fun awaitExit(process: Process, log: File) {
         try {
             assertTrue(process.waitFor(240, TimeUnit.SECONDS), "a child did not finish within 240 s; its output: ${log.readText()}")
-            assertEquals(0, process.exitValue(), "a child failed; ${exited(process, log)}")
         } finally {
             process.destroyForcibly()
         }
@@ -275,6 +269,24 @@ abstract class TwoProcessTest {
 
 class SqliteTwoProcessTest : TwoProcessTest() {
     override val dialect: JdbcDialect = JdbcDialect.Sqlite
+
+    @Test
+    fun `a lock held past the busy timeout delays a process taking a lease and the test's own reads, and fails neither`() {
+        twoProcessSource(dialect, sqliteFile).connection.use { other ->
+            other.createStatement().use { it.execute("BEGIN EXCLUSIVE") }
+            val release = thread { Thread.sleep(LOCK_HELD_MILLIS); other.createStatement().use { it.execute("ROLLBACK") } }
+            try {
+                assertEquals("1", tables.leaseNumber(killAtMark(TwoProcessMode.CutAfterAcquire)))
+            } finally {
+                release.join()
+            }
+        }
+    }
+
+    private companion object {
+        /** Longer than the driver's default busy timeout of 3 s. */
+        const val LOCK_HELD_MILLIS = 4_000L
+    }
 }
 
 class PostgresTwoProcessTest : TwoProcessTest() {
