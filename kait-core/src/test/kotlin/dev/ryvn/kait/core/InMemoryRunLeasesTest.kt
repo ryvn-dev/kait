@@ -20,13 +20,19 @@ import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+import kotlin.time.TimeSource
 
 class InMemoryRunLeasesTest : RunLeasesContract() {
     private var store = InMemoryExecutionStore()
 
-    override fun leasedStore(ttlMillis: Long, renewMillis: Long, watchdogMillis: Long): RunLeases {
+    override fun leasedStore(
+        ttlMillis: Long,
+        renewMillis: Long,
+        watchdogMillis: Long,
+        workerTime: TimeSource.WithComparableMarks,
+    ): RunLeases {
         store = InMemoryExecutionStore(maxRuns = 3)
-        store.leaseTiming = LeaseTiming(ttlMillis, renewMillis.milliseconds, watchdogMillis.milliseconds)
+        store.leaseTiming = LeaseTiming(ttlMillis, renewMillis.milliseconds, watchdogMillis.milliseconds, timeSource = workerTime)
         return store
     }
 
@@ -35,6 +41,11 @@ class InMemoryRunLeasesTest : RunLeasesContract() {
     override fun leaseEpoch(runId: String): Long? = store.leaseState(runId)?.first
 
     override fun leaseNonce(runId: String): String? = store.leaseState(runId)?.second
+
+    override fun leaseEnd(runId: String): Long {
+        val row = (InMemoryExecutionStore::class.java.getDeclaredField("leases").apply { isAccessible = true }.get(store) as Map<*, *>)[runId]!!
+        return row.javaClass.getDeclaredField("untilMs").apply { isAccessible = true }.getLong(row)
+    }
 
     override fun expireLease(runId: String) = store.endLease(runId)
 

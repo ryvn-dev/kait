@@ -36,6 +36,9 @@ import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
+import kotlin.time.TimeSource
 
 /**
  * What every [RunLeases] store of this repository must do, on real time with short leases. Each store's test extends
@@ -44,8 +47,16 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 @OptIn(ExperimentalKaitApi::class)
 abstract class RunLeasesContract {
-    /** A store over new, empty storage whose leases last [ttlMillis], renew every [renewMillis] and stop work after [watchdogMillis] without renewal. */
-    protected abstract fun leasedStore(ttlMillis: Long, renewMillis: Long, watchdogMillis: Long): RunLeases
+    /**
+     * A store over new, empty storage whose leases last [ttlMillis], renew every [renewMillis] and stop work after
+     * [watchdogMillis] without renewal, which the worker measures on [workerTime].
+     */
+    protected abstract fun leasedStore(
+        ttlMillis: Long,
+        renewMillis: Long,
+        watchdogMillis: Long,
+        workerTime: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    ): RunLeases
 
     /** Another store over the storage of the last [leasedStore], as a second worker would open, with the same timing. */
     protected abstract fun secondStore(): RunLeases
@@ -55,6 +66,9 @@ abstract class RunLeasesContract {
 
     /** The nonce of the live lease of [runId], or null. */
     protected abstract fun leaseNonce(runId: String): String?
+
+    /** When the lease of [runId] ends on the store's time, in epoch milliseconds. */
+    protected abstract fun leaseEnd(runId: String): Long
 
     /** Ends the lease of [runId] on the store's side, as if its worker had been paused past its end. */
     protected abstract fun expireLease(runId: String)
@@ -112,12 +126,23 @@ abstract class RunLeasesContract {
         assertEquals(2L, leaseEpoch("race"))
     }
 
+    /** Waits until the end of [runId]'s lease moved three times: the worker then counts a renewal that it began after this call. */
+    private suspend fun awaitRenewals(runId: String) = withTimeout(25_000) {
+        repeat(3) {
+            val end = leaseEnd(runId)
+            while (leaseEnd(runId) <= end) delay(20)
+        }
+    }
+
     @Test
     fun `renewals keep the lease and change no version`() = runBlocking {
-        val store = leasedStore(ttlMillis = 400, renewMillis = 100, watchdogMillis = 380)
+        val workerTime = TestTimeSource()
+        val store = leasedStore(ttlMillis = 30_000, renewMillis = 1_000, watchdogMillis = 29_000, workerTime)
         val version = store.withRunLease("beat") {
             val v = store.saveRun("beat", RunStatus.Running, state, RunSnapshot.NO_VERSION)
-            delay(1_000)
+            workerTime += 20.seconds
+            awaitRenewals("beat")
+            workerTime += 20.seconds
             store.checkRunLease("beat")
             val competitor = CoroutineScope(Dispatchers.Default).async { conflict { secondStore().withRunLease("beat") { } } }
             assertEquals(ExecutionConflictReason.StepRunning, competitor.await().reason)

@@ -36,6 +36,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+import kotlin.time.TimeSource
 
 /** [RunLeasesContract] on a JDBC store, plus what only the SQL tables show: migration, the database clock and locks. */
 abstract class JdbcRunLeasesContract : RunLeasesContract() {
@@ -52,9 +53,14 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
     private fun store(source: DataSource = newDataSource(), clock: Clock? = null) =
         JdbcExecutionStore(source, dialect, tablePrefix, clock).also { it.leaseTiming = timing }
 
-    override fun leasedStore(ttlMillis: Long, renewMillis: Long, watchdogMillis: Long): RunLeases {
+    override fun leasedStore(
+        ttlMillis: Long,
+        renewMillis: Long,
+        watchdogMillis: Long,
+        workerTime: TimeSource.WithComparableMarks,
+    ): RunLeases {
         prepareStorage()
-        timing = LeaseTiming(ttlMillis, renewMillis.milliseconds, watchdogMillis.milliseconds)
+        timing = LeaseTiming(ttlMillis, renewMillis.milliseconds, watchdogMillis.milliseconds, timeSource = workerTime)
         return store().also { runBlocking { it.createSchema() } }
     }
 
@@ -65,6 +71,9 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
 
     override fun leaseNonce(runId: String): String? =
         query("SELECT nonce FROM ${tablePrefix}run_leases WHERE run_id = '$runId'").singleOrNull()
+
+    override fun leaseEnd(runId: String): Long =
+        query("SELECT until_ms FROM ${tablePrefix}run_leases WHERE run_id = '$runId'").single()!!.toLong()
 
     override fun expireLease(runId: String) = execute("UPDATE ${tablePrefix}run_leases SET until_ms = 0 WHERE run_id = '$runId'")
 
@@ -213,8 +222,9 @@ class SqliteRunLeasesTest : JdbcRunLeasesContract() {
 
     override val tablePrefix: String = "kait_"
 
+    // The contract reads the tables while the store writes them, and a read is not tried again as the store's are.
     override fun newDataSource(): DataSource =
-        SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "leases.db").path}" }
+        SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "leases.db").path}"; setBusyTimeout(60_000) }
 
     override fun dispose() {
         directory.deleteRecursively()
