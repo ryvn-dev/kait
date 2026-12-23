@@ -7,6 +7,8 @@ import dev.ryvn.kait.core.limitCountsByName
 import dev.ryvn.kait.core.modelCallLimitMiddleware
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.toolCallLimitMiddleware
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -166,6 +168,52 @@ class TurnLimitsTest {
 
         assertEquals("KAIT-E216", refused.code)
         assertTrue("search_hotels" in refused.message!!, refused.message)
+    }
+
+    @Test
+    fun `an approved call counts once against the tool call limit`() = runBlocking {
+        val script = TurnScript(calls(book("c1")), calls(search("c2")))
+        val id = paused(script, listOf(toolCallLimitMiddleware(1)))
+        val agent = { desk.agent(script.model(), store, use = listOf(toolCallLimitMiddleware(1))) }
+        assertIs<Turn.AwaitingApproval>(agent().resume("r1", alice, aliceOwner))
+
+        assertFailsWith<LimitExceededException> {
+            agent().resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob"))
+        }
+
+        assertEquals(listOf("book hotel-1"), desk.ops, "the booking had room, the search after it had none")
+    }
+
+    @Test
+    fun `a turn stopped after any change to its store counts each call once`() = runBlocking {
+        val agent = { over: ExecutionStore, script: TurnScript, desk: TurnDesk ->
+            desk.agent(script.model(), over, use = listOf(toolCallLimitMiddleware(2)))
+        }
+        val script = { TurnScript(calls(search("c1"), note("c2", "late arrival")), calls(search("c3"))) }
+        val uncut = CutStore(InMemoryExecutionStore())
+        assertFailsWith<LimitExceededException> { agent(uncut, script(), TurnDesk()).start("Note it", alice, "r1", owner = aliceOwner) }
+
+        var resumed = 0
+        for (cut in 1 until uncut.writes.get()) {
+            val cutStore = CutStore(InMemoryExecutionStore()).apply { cutAt = cut }
+            val cutScript = script()
+            val cutDesk = TurnDesk()
+            val first = launch(start = CoroutineStart.LAZY) {
+                agent(cutStore, cutScript, cutDesk).start("Note it", alice, "r1", owner = aliceOwner)
+            }
+            cutStore.job = first
+            first.join()
+            cutStore.cutAt = 0
+            // Stopped between the note's start and its end, the turn waits for a reconciler, whatever the limit.
+            if (cutStore.loadRun("r1")!!.outcomeUnknown.isNotEmpty()) continue
+
+            assertFailsWith<LimitExceededException>("cut $cut") { agent(cutStore, cutScript, cutDesk).resume("r1", alice, aliceOwner) }
+
+            assertEquals(2, cutScript.requests.size, "cut $cut: the first two calls had room")
+            assertEquals(1, cutDesk.ops.count { it == "note late arrival" }, "cut $cut")
+            resumed++
+        }
+        assertTrue(resumed > 3, "only $resumed cuts were resumed")
     }
 
     @Test
