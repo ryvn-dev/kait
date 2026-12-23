@@ -1,5 +1,32 @@
 # Limitations
 
+<!-- first-screen:start -->
+The limits that most often change a design; details are below.
+
+- `invoke` and `stream` cannot pause for a person or go on after a
+  restart. The experimental `start`, `resume` and `durableStep` can.
+- Kait passes an idempotency key and drops no repeat itself: a write
+  tool can run more than once.
+- The result of `invoke`, or its exception, does not say whether a
+  write ran. Ask a `WriteCallRecorder` before you repeat it.
+- An `Unknown` write or a step left started stays so until your
+  application asks the other system and records the answer.
+- A `readStep` runs again after every crash before its end is stored,
+  and the model may be billed each time. Kait refuses write tools in it,
+  but does not see an effect of your own code.
+- No limit counts over several turns, one customer or one day. An
+  approval rule with `because` counts one tool in one turn.
+- Kait runs no background job: expired and abandoned turns stay in the
+  store at least until you call `finishExpiredTurns`.
+- A turn started without an owner can be resumed by anyone who can
+  call `resume` with its run id.
+- Paused turns, their arguments and step results are stored as plain
+  JSON; Kait encrypts none of it.
+- `RunRegistry` and `kaitRuns` know only the runs of their own process.
+- Kait has no embeddings and no vector store, and agents work together
+  only as child agents, one at a time.
+<!-- first-screen:end -->
+
 What Kait does not do in this release. Each item comes from a disabled
 acceptance test (see [acceptance-scenarios.md](acceptance-scenarios.md)
 and the "Known gaps" part of `./gradlew reliabilityTable`), from the

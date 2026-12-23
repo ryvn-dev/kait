@@ -189,6 +189,12 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   come from its package. `<!-- illustrative: <reason> -->` exempts a
   block. New snippet sources go in `examples/doc-snippets`; every
   region there must be used by a block.
+- The pages listed in `FirstScreen.kt` (`gradle/correctness-report`),
+  docs/guarantees.md and llms.txt first, state their rules between
+  `<!-- first-screen:start -->` and `<!-- first-screen:end -->` within
+  their first 1536 bytes, checked by `./gradlew checkFirstScreen`.
+  Shorten the block to add a rule; state none more strongly than the
+  page does below it.
 - Error messages must name the fix (what is wrong, what to pass
   instead), so a developer or coding agent can self-correct.
   Every KaitException carries a stable code (E1xx runtime, E2xx

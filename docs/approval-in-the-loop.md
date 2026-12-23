@@ -1,5 +1,32 @@
 # Approval in the agent loop (experimental)
 
+<!-- first-screen:start -->
+Rules of a tool declared with `requireApproval`:
+
+- In the agent loop only `start`, `resume` and their streaming forms run
+  it; `invoke` and `stream` refuse the step (KAIT-E135). The agent needs
+  an `executionStore`, the turn an `owner`.
+- While an approval of a step is pending, none of its writes runs; its
+  reads do.
+- An approval is for one call: exact arguments, principal, tenant and
+  domain version, until it expires. `allow` is asked again before the
+  call runs.
+- Kait authenticates nobody. Take the owner and `by` from your session,
+  never from a request body. A rule in `approvers` that accepts everyone
+  lets people approve their own calls.
+- `onlyWhen` alone sees one call, so split amounts pass it. With
+  `because` it also gets `earlier`, the turn's earlier calls of the
+  tool, also after a restart; if one cannot be told, a person is asked.
+  This rests on the store's compare-and-set. Let `allow` refuse negative
+  amounts.
+- That counts one tool in one turn. Keep a limit over several turns or a
+  day in your own database.
+- The approver reads `because` with the arguments. Both hold text from
+  the model: escape it.
+- A write still running when its lease ends is `Unknown`: it may still
+  land, and is not run again.
+<!-- first-screen:end -->
+
 A write tool can require a person's approval of each call before it
 runs. The agent loop then pauses the turn, keeps it in the execution
 store, and continues it when the approval is decided, in the same
