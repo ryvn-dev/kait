@@ -106,7 +106,8 @@ class PdfLimitsTest {
         }
 
         assertTrue(took < 10.seconds, "$took")
-        assertEquals(0, importThreads(), "the parser stopped with the call")
+        // The parser stopped with the call; its thread needs a moment to end.
+        runBlocking { withinSeconds { importThreads() == 0 } }
     }
 
     @Test
@@ -120,6 +121,7 @@ class PdfLimitsTest {
         assertEquals(1, importThreads())
         // Opening the other end lets the thread go.
         Files.newOutputStream(pipe).close()
+        runBlocking { withinSeconds { importThreads() == 0 } }
     }
 
     @Test
