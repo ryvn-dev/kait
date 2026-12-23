@@ -73,6 +73,16 @@ class WorkbookTest {
     }
 
     @Test
+    fun `white space between the elements of a text is no part of it`() {
+        val shared = "\n<si>\n  <t>North</t>\n</si>\n<si>\n  <r>\n    <rPr/>\n    <t>So</t>\n  </r>\n  <r>\n    <t>uth </t>\n  </r>\n</si>\n"
+        val inline = "<c t=\"inlineStr\">\n  <is>\n    <t>East</t>\n  </is>\n</c>"
+
+        val row = raw("<row><c t=\"s\"><v>0</v></c><c t=\"s\"><v>1</v></c>$inline</row>", shared).single()
+
+        assertEquals(listOf<String?>("Text:North", "Text:South ", "Text:East"), row)
+    }
+
+    @Test
     fun `a number loses no digit`() {
         val numbers = listOf("9007199254740993", "9223372036854775807", "123456789012345678901234", "0.30000000000000004", "1.1000000000000001", "-0.5", "1E+300", "12.0")
 

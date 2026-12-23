@@ -91,7 +91,7 @@ internal class Workbook(file: Path, private val budget: Budget) : SheetSource {
             when (xml.name) {
                 "f" -> formula = true
                 "v" -> stored = xml.text()
-                "is" -> stored = xml.text(without = PHONETIC)
+                "is" -> stored = xml.text(within = "t", without = PHONETIC)
             }
         }
         val value = stored
@@ -183,7 +183,7 @@ internal class Workbook(file: Path, private val budget: Budget) : SheetSource {
             var characters = 0L
             xml.forEachStart {
                 if (xml.name == "si") {
-                    val text = unescaped(xml.text(without = PHONETIC))
+                    val text = unescaped(xml.text(within = "t", without = PHONETIC))
                     characters += text.length
                     if (characters > MAX_SHARED_CHARACTERS || found.size >= MAX_SHARED_TEXTS) {
                         throw overLimit("the workbook has more than $MAX_SHARED_TEXTS different texts, or $MAX_SHARED_CHARACTERS characters in them")

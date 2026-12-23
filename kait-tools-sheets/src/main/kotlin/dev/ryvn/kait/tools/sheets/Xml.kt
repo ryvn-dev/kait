@@ -48,17 +48,27 @@ internal class Xml(part: InputStream, private val budget: Budget) : Closeable {
     fun attribute(name: String): String? =
         (0 until reader.attributeCount).firstOrNull { reader.getAttributeLocalName(it) == name }?.let(reader::getAttributeValue)
 
-    /** The text up to the end of the element just started, without the text of the elements called [without]. */
-    fun text(without: String? = null): String {
+    /**
+     * The text up to the end of the element just started: all of it, or only the text in the elements called [within],
+     * since what stands between them is the layout of the XML. The text in the elements called [without] is left out.
+     */
+    fun text(within: String? = null, without: String? = null): String {
         val text = StringBuilder()
         val end = depth - 1
+        var takenFrom = if (within == null) depth else Int.MAX_VALUE
         var skippedFrom = Int.MAX_VALUE
         while (depth > end) {
             if (!reader.hasNext()) break
             when (advance()) {
-                XMLStreamConstants.START_ELEMENT -> if (name == without && depth < skippedFrom) skippedFrom = depth
-                XMLStreamConstants.END_ELEMENT -> if (depth < skippedFrom) skippedFrom = Int.MAX_VALUE
-                XMLStreamConstants.CHARACTERS, XMLStreamConstants.SPACE, XMLStreamConstants.CDATA -> if (skippedFrom == Int.MAX_VALUE) {
+                XMLStreamConstants.START_ELEMENT -> {
+                    if (name == within && depth < takenFrom) takenFrom = depth
+                    if (name == without && depth < skippedFrom) skippedFrom = depth
+                }
+                XMLStreamConstants.END_ELEMENT -> {
+                    if (depth < takenFrom) takenFrom = Int.MAX_VALUE
+                    if (depth < skippedFrom) skippedFrom = Int.MAX_VALUE
+                }
+                XMLStreamConstants.CHARACTERS, XMLStreamConstants.SPACE, XMLStreamConstants.CDATA -> if (takenFrom != Int.MAX_VALUE && skippedFrom == Int.MAX_VALUE) {
                     if (text.length + reader.textLength > MAX_CELL_CHARACTERS) {
                         throw overLimit("a text in the workbook has more than $MAX_CELL_CHARACTERS characters")
                     }
