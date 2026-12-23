@@ -24,11 +24,12 @@ from you is in the [threat model](../threat-model.md).
 
 It does not mean Kait is formally verified. There is no proof of any
 of it, and the Kotlin code is not checked against a model. What exists
-is narrower: two TLA+ models of the design, of one tool operation and
-of durable steps under a run lease, checked with TLC within stated
+is narrower: three TLA+ models of the design, of one tool operation,
+of durable steps under a run lease and of a child run under two leases,
+checked with TLC within stated
 bounds. [verification/](../../verification/README.md)
 names the properties, the bounds, the assumptions and how to rerun
-them. No trace of the implementation has been replayed into either
+them. No trace of the implementation has been replayed into any
 model yet, so for the code the verification boundary is still tests.
 
 It means verifiability is a design condition, not an add-on:

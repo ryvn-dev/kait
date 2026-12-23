@@ -21,7 +21,7 @@ Oldest consumer Kotlin tested: 2.2.0
 Versions come from `gradle/libs.versions.toml` (`kotlin-consumer-floor`
 is the consumer floor) and the root `build.gradle.kts`.
 
-### What the consumer floor test proves
+### What the consumer floor test checks
 
 `preflightKotlinFloor` (part of `rehearseRelease`, so of `preflight`)
 builds `preflight/kotlin-floor` against `build/preflight-repo` with the

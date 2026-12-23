@@ -182,7 +182,7 @@ tests, so one cannot be added or fixed without this page.
   each cut of a durable step, and another resumes the run.
 - Approval hashes and operation ids are also tested on random input from
   fixed seeds.
-- Two TLA+ models of the design are checked within stated bounds:
+- Three TLA+ models of the design are checked within stated bounds:
   [verification](../verification/README.md). They describe the design;
   no run of the Kotlin code has been compared with them.
 

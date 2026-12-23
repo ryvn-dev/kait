@@ -7,7 +7,7 @@
 > ordinary Kotlin on top, and underneath a runtime that keeps
 > execution predictable, guarantees explicit and correctness
 > checkable. Verification-native is a design condition, not a claim
-> of formal verification: there is no proof, two models of the design
+> of formal verification: there is no proof, three models of the design
 > are checked within stated bounds in `verification/`, and each entry
 > of docs/guarantees.md names an enforcement boundary
 > and a verification boundary (for the code: tests).

@@ -806,7 +806,7 @@ KAIT-E126 instead of running it; a recorded result is returned
 without running it, and a durable step bound to other input than the
 call's `boundTo` throws KAIT-E133 instead of returning it. A Failed
 durable step does not run again either,
-but a Failed record does not prove the effect did not happen
+but a Failed record does not show that the effect did not happen
 ([docs/durable-steps.md](durable-steps.md)). Everything else above
 runs again, and the key is the only defence: reconcile an `Unknown`
 by its key before you try again.

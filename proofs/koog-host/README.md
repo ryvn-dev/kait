@@ -74,7 +74,7 @@ nodeStart -> kait-plan -> nodeLLMRequest -> nodeExecuteTools <-> nodeLLMSendTool
 | Typed context | Survives, supplied by the adapter: `koogToolPort(traveler, ...)` and `KaitKoogTool(tool) { agentContext -> traveler }`. Koog's agent storage is not read automatically. | `AIAgentContext` via `AgentContextAwareTool` metadata | `TripDeskTest.aKaitWriteRunsWithItsDeclaredIdempotencyKey`, `TripDeskTest.aDeniedKaitWriteNeverRunsAndKoogSeesTheDenial` |
 | Refusal mapping | Lost. Koog 1.4.0's assistant message has no refusal field, so `ModelResponse.refusal` is always null and a filtered reply reaches the capability, and the Koog output, as answer text. | none | `GuaranteesTest.aRefusalCannotReachTheCapabilityBecauseKoogRepliesCarryNone` |
 
-Also proven through `agent.run`: the capability's answer reaches the
+Also shown by tests through `agent.run`: the capability's answer reaches the
 Koog output (`theCapabilityAnswerReachesTheKoogOutput`), it also runs
 from a Koog tool (`theCapabilityAlsoRunsFromAKoogToolInsideKoogsToolLoop`),
 a Koog tool failure inside it is a Kait `Failed` result and the run goes

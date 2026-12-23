@@ -124,7 +124,7 @@ frontend can poll `GET /runs/{id}` and render current state
 without reducing the event stream. The timeline still reads the
 run's event log; tokens still ride the stream.
 
-What this prototype proves and what it does not:
+What this prototype shows and what it does not:
 
 - The frontend renders progress from the snapshot alone; no
   event-reduction logic is needed for current state.

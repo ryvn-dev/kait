@@ -619,7 +619,7 @@ kait/
 ├── kait-mcp/          experimental, unpublished
 ├── kait-otel/         experimental, unpublished
 ├── kait-store-jdbc/   experimental, published from the next release
-├── examples/          thirteen example projects
+├── examples/          sixteen example projects
 ├── proofs/
 │   └── koog-bridge/   unpublished proof over Koog primitives
 ├── preflight/         consumer builds run by ./gradlew preflight

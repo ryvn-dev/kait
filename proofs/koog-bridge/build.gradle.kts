@@ -48,7 +48,7 @@ configurations.configureEach {
         if (runtimes.isNotEmpty()) {
             throw GradleException(
                 "proofs/koog-bridge resolved ${runtimes.joinToString()} through $configuration; " +
-                    "it may depend on project(\":kait-api\") only, so the bridge proves the ports without the default runtime.",
+                    "it may depend on project(\":kait-api\") only, so the bridge shows the ports without the default runtime.",
             )
         }
     }

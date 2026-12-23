@@ -35,7 +35,7 @@ your code (`buffer`, `conflate`, `flowOn`, `produceIn`, `shareIn`) is
 that collector, so an event it holds can still be lost when you
 cancel. On the kait-ktor SSE route the route is the collector: a write
 starts after its `ToolStarted` was written to the response, which
-does not prove that the client read it.
+does not show that the client read it.
 
 ## The envelope
 

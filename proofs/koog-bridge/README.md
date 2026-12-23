@@ -3,16 +3,16 @@
 Experimental proof. Not published, not part of the artifact list, no
 compatibility promise.
 
-What is proven, and in which direction. This module proves that Kait's
+What is shown, and in which direction. The tests here show that Kait's
 ports can be implemented on JetBrains Koog 1.4.0 without `kait-core`:
 `KoogModelPort` and `koogToolPort` run Koog's executor and Koog tools,
 and code written against `ModelPort` and `ToolPort` alone drives them
 end to end. Here that code is a test, not a Koog application, so this
 module does not show a Koog app using Kait. That direction, an existing
 Koog `AIAgent` that owns the run and calls a `kait-api` capability from
-a graph node and a Koog tool, is proven in
+a graph node and a Koog tool, is shown in
 [`proofs/koog-host`](../koog-host/README.md), with a guarantee table
-naming what survives and what is lost. Not proven anywhere: a Kait agent
+naming what survives and what is lost. Not shown anywhere: a Kait agent
 (`createAgent` from `kait-core`) running on these ports, since this
 build forbids `kait-core`; Koog features applied to a Kait run; and any
 live provider, since every test uses a scripted executor. The gaps of

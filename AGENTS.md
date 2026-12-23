@@ -10,8 +10,8 @@ is a pragmatic, verification-native agent runtime for Kotlin:
 ordinary Kotlin on top, and underneath a runtime that keeps
 execution predictable, guarantees explicit and correctness
 checkable. Verification-native is a design condition, not a claim
-of formal verification: nothing is proven, a model of the
-tool operation design is checked within stated bounds in
+of formal verification: nothing is proven, three models of the
+design are checked within stated bounds in
 `verification/`, and every guarantee names an enforcement boundary
 and a verification boundary (for the code: tests).
 A lightweight, Kotlin-native toolkit for JVM backends, designed for

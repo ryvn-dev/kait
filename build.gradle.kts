@@ -503,7 +503,7 @@ tasks.register("preflight") {
             skipped == 0 -> "PostgreSQL: 0 of $tests kait-store-jdbc PostgreSQL tests skipped; " +
                 "requirePostgresSuite is still required before a release (RELEASING.md step 7)."
             else -> "PostgreSQL: $skipped of $tests kait-store-jdbc PostgreSQL tests SKIPPED (KAIT_TEST_POSTGRES_URL not set), " +
-                "so this preflight does not prove the PostgreSQL store; requirePostgresSuite is required before a release (RELEASING.md step 7)."
+                "so this preflight says nothing about the PostgreSQL store; requirePostgresSuite is required before a release (RELEASING.md step 7)."
         }
         logger.lifecycle(line)
     }

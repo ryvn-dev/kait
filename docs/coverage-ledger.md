@@ -1,6 +1,6 @@
 # Coverage ledger
 
-What the test suite proves, section by section, and what it does not.
+What the test suite checks, section by section, and what it does not.
 Counts are `@Test` annotations in the tree; a disabled (`@Ignore`) or
 assumption-skipped test counts in its section and is called out under
 known gaps. Update this page in the same commit that adds or removes a
@@ -35,7 +35,7 @@ annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
 
-## What is proved where
+## What is checked where
 
 - A: `providerFailure` keeps the status, message, cause and the
   provider's wait, zero included, and refuses a negative one
@@ -684,11 +684,11 @@ becomes a fix; the test flips when the behaviour changes.
   (`ResumedOperationIdTest`). See
   [When a write can run twice](production.md#when-a-write-can-run-twice).
 - No test in any gate talks to a real provider, a real MCP server or a
-  real Koog executor: they use `FakeModel`, Ktor's test host and mock
+  real executor of another framework: they use `FakeModel`, Ktor's test host and mock
   engine, scripted transports and a scripted executor.
 - PostgreSQL store contracts are assumption-skipped without
   `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker gates of
-  RELEASING.md step 3, so a green local run does not prove them;
+  RELEASING.md step 3, so a green local run says nothing about them;
   `preflight` ends with a line giving how many were skipped and that
   `requirePostgresSuite` is required before a release. The Central
   upload runs them first (`requirePostgresSuite`, step 7) and stops

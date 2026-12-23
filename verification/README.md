@@ -333,9 +333,11 @@ Results, TLC 1.8.0 with 6 workers; the full record is
   distinct states shared a fingerprint at 7.7E-11 for the base run and
   6.8E-4 for the larger one (from the actual fingerprints).
 - **Reachability:** TLC finds a behaviour to a takeover before a step
-  started (5 states), a crash after the block was entered (5), a
-  reconciliation (6), a rejected write of an ended lease (5), a replay
-  (8), and to a step Started (3), Completed (7) and Failed (5).
+  started, a crash after the block was entered, a reconciliation, a
+  rejected write of an ended lease, a replay, and to a step Started,
+  Completed and Failed. The length of the trace it reports for one
+  varies from run to run and with the number of workers; the evidence
+  file holds the lengths of the recorded run.
 - **Mutants:** 9 of 9 caught, each by its own target property.
 
 | Mutant | Defect | Caught by |
