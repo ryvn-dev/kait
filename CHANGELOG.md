@@ -30,6 +30,22 @@ pre-release: the API may change in any 0.x version.
   null. The message of `StepOutcomeUnknown` says which of the two it is
   and what to do next. The constructor without them still works and
   leaves them false and null.
+- `kait-test` can stop a turn that writes and restart it (all
+  experimental). `CrashTest.atEveryPoint` runs a scenario once for each
+  change its run stores, stops the process before or after that change or
+  has the store refuse it, restarts on the same storage, and hands each
+  round to your assertions. `FaultyStore` wraps any `ExecutionStore` and
+  refuses, fails or stops at a `StorePoint`; its KDoc says what a stop
+  inside one JVM cannot show. `CountingSystem` stands in for the system a
+  write tool talks to and counts what took effect for each idempotency
+  key. `assertSameWriteKey` checks that two requests for the same
+  business write get the same key.
+- `FakeStep.toolCalls` scripts one reply with several tool calls (its
+  step lists the others in `ToolCallStep.moreCalls`).
+  `FakeModel.byRound` picks the step by how far the conversation is, so a
+  resumed turn goes on where it was, and `FakeModel.byPrompt` picks the
+  script by a text in the prompt, for branches that run at the same time.
+  All three are experimental.
 
 ### Fixed
 

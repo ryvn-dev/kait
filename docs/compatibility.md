@@ -174,7 +174,10 @@ approval in the agent loop (`requireApproval`, `ToolApproval`,
 `PendingApproval`, `ApprovalDecision`, `WriteCallRecorder`); the
 conversation and execution stores and their record, conflict, and
 hash types, the in-memory and JDBC store implementations,
-`ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the run
+`ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the
+crash tests of `kait-test` (`FakeStep.toolCalls`, `FakeModel.byRound`,
+`FakeModel.byPrompt`, `CountingSystem`, `FaultyStore`, `StorePoint`,
+`ProcessStopped`, `CrashTest`, `WriteRequest`, `assertSameWriteKey`); the run
 registry (`RunRegistry` and its conflict, gap, and cancellation
 exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
 `kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); the MCP adapter
