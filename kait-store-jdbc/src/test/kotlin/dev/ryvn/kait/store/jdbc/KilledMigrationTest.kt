@@ -134,7 +134,9 @@ abstract class KilledMigrationTest {
             val rows = connection.createStatement().use { statement ->
                 statement.executeQuery("SELECT * FROM $table").use { row ->
                     buildList {
-                        while (row.next()) add(columns.map { (name, _) -> name to if (name in MADE_AT_RANDOM) row.getString(name) != null else row.getString(name) }.toString())
+                        while (row.next()) {
+                            add(columns.map { (name, _) -> name to row.getString(name)?.takeUnless { name in MADE_AT_RANDOM } }.toString())
+                        }
                     }
                 }
             }

@@ -161,7 +161,7 @@ abstract class KilledWorkerTest {
         val arrivals: List<String> = outside.arrivals(run)
 
         val rows: List<String> = stories.zip(events) { story, all ->
-            val once = all.filter { it.substringBefore('.') in setOf("step", "approval") || it in setOf("run.created", "child.linked", "child.returned", "run.finished") }
+            val once = all.filter { it.substringBefore('.') in setOf("step", "approval") || it in TOLD_ONCE }
             val summary = JsonObject(story.getValue("summary").jsonObject - "lastCode")
             JsonObject(story - "heard" + mapOf("events" to JsonPrimitive("$once"), "summary" to summary)).toString().replace(run, "RUN")
         }
@@ -202,6 +202,10 @@ abstract class KilledWorkerTest {
     }
 
     private val outside get() = Outside(storage.database)
+
+    private companion object {
+        val TOLD_ONCE = setOf("run.created", "child.linked", "child.returned", "run.finished")
+    }
 
     private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.contentOrNull
 
