@@ -206,15 +206,24 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   finished in the execution store after its conversation is saved and
   its `afterAgent` hooks returned. When that last write fails, the call
   throws. Without a conversation, a later `resume` asks the model for
-  the answer again and runs the hooks again. With one it asks nothing,
-  saves nothing and throws, KAIT-E124 or KAIT-E106 with the answer in
-  `exception.result`, so end the run with `finishRun`. `beforeAgent` runs when the turn starts and
+  the answer again and runs the hooks again. With one it asks nothing.
+  It finishes the turn when the checkpointer checks versions and the
+  conversation holds exactly the turn's messages. With `afterAgent`
+  hooks of your own, or a checkpointer that does not check versions, every
+  `resume` throws KAIT-E106 with the answer in `exception.result`, so end
+  the run with `finishRun`. `beforeAgent` runs when the turn starts and
   `afterAgent` when it completes or fails, possibly in another
   process: middleware state kept in memory between them is lost
   across a pause (`TurnHooksTest`). A turn keeps its step count,
   usage, provider attempts and the counts of the built-in model and
   tool call limits across a pause; other `KaitRun.counter(name)`
   counters start from zero on a resume (`TurnLimitsTest`).
+- A `resume` of a turn that stopped while it saved its conversation
+  compares the whole stored conversation with the turn's messages. A
+  store that trims what it saves, as `maxMessages` does, no longer holds
+  them all, so the `resume` throws KAIT-E124 though the save had landed.
+  Another turn that saved identical messages with identical tool call
+  ids over the same version cannot be told apart from this one.
 - A turn started without an owner has no owner check: anyone who can
   call `resume` with its run id continues it and has the results it
   recorded read to the model. `start` asks for an owner only of an agent
@@ -298,7 +307,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   nested runs, scopes and steps included. A write in a coroutine that
   does not inherit the block's context (another `CoroutineScope`,
   `GlobalScope`) is not seen, so the step is recorded Completed even
-  when that write ended Unknown (`DurableStepNestedWriteTest`).
+  when that write ended Unknown (`DurableStepNestedWriteTest`). A write
+  whose handler a middleware calls from another scope is seen: the
+  handler keeps its run (`OffloadedHandlerTest`).
 - A registry run takes only the caller's `withBudget` scopes from
   the coroutine that starts it. It is its own run: the caller's run
   id, deadline, provider attempt count, durable step and
@@ -327,7 +338,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   A write declared `parallel = true` may overlap with other writes
   declared the same way (`ParallelToolEffectsTest`).
 - A started write that is cancelled is reported as an unknown outcome,
-  never as `Cancelled` (`ParallelToolEffectsTest`). Through a tool port
+  never as `Cancelled` (`ParallelToolEffectsTest`). Only a write with a
+  step of its own, in a turn or through `callAfterApproval`, keeps its
+  known outcome when its handler had already ended and that end was
+  recorded (`CancelledBeforeRecordTest`). Through a tool port
   the caller sees it only with an `InterruptedWriteRecorder` in its
   coroutine context; without one the port just rethrows the
   cancellation (`PortCancellationTest`).
@@ -351,11 +365,6 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   line for each kind, such as `[image/png content not shown]`; the
   content itself reaches neither the model nor your code
   (`McpDroppedContentTest`).
-- A listener records a call that threw by its exception: when a
-  middleware registered inside the listener throws after a write
-  completed, the record says `Failed` while `ToolFinished` says
-  `Completed`. A call that returned carries the runtime's outcome
-  wherever the listener is registered (`AgentListenerTest`).
 - Only `finishReason = Length` marks a reply as truncated: tool calls
   of a reply that ended with `ContentFilter` or `Unknown` run when
   their arguments parse, and arguments that are not valid JSON never
@@ -375,7 +384,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   removed. That every run above still holds its lease is checked before
   a child's write starts, not in one step with it: when the parent loses
   its lease in between, that one write can still land, recorded once in
-  the child's run (`ChildAgentTest`, `JdbcChildAgentTest`). A parent's
+  the child's run (`ChildAgentTest`, `JdbcChildAgentTest`). A `resume`
+  does not ask the parent's `allow` again for a child that had started a
+  write and stopped at a later model call, so such a child can go on to
+  further writes under its own tools' checks
+  ([delegation](guide/delegation.md)). A parent's
   `modelCallLimitMiddleware` and `toolCallLimitMiddleware` do not count
   the child's calls.
 - Child work your own code starts is cancelled with its parent
@@ -398,8 +411,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   its own `TimeoutCancellationException`. Inside a run it is the
   failure of the code that set it: that tool's failure in a handler,
   and in a hook, a middleware or a `ChatModel` an ordinary exception
-  that fails the run, with the timeout as its cause. A caller's
-  `withTimeout` around `invoke` or `stream` ends the run `Cancelled`
+  that fails the run, with the timeout as its cause. When the run's own
+  `timeout` has expired as well by then, the caller gets KAIT-E103. A
+  caller's `withTimeout` around `invoke` or `stream` ends the run `Cancelled`
   for afterAgent (`DeadlineOwnershipTest`, `CallbackTimeoutTest`).
 
 ## OpenAI-compatible endpoints
