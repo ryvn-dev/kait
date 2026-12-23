@@ -37,9 +37,10 @@ public interface AgentListener<in C> {
     public suspend fun onModelCall(call: ModelCallRecord, context: C) {}
 
     /**
-     * Called after each tool call, whether it returned a result (error or not) or threw. A write that the run's
-     * timeout or a cancellation cut off is recorded as `Unknown`: it may have taken effect. A read that a timeout cut
-     * off is recorded as `Cancelled`; plain cancellation of a read is not recorded.
+     * Called after each tool call, whether it returned a result (error or not) or threw; for a write whose end the
+     * run's store records, once it is recorded. A write that the run's timeout or a cancellation cut off, or whose end
+     * the store did not take, is recorded as `Unknown`: it may have taken effect. A read that a timeout cut off is
+     * recorded as `Cancelled`; plain cancellation of a read is not recorded.
      */
     public suspend fun onToolCall(call: ToolCallRecord, context: C) {}
 
@@ -234,8 +235,7 @@ internal class ListenerMiddleware<C>(
                     inside -> ToolCallOutcome.Failed
                     else -> ToolCallOutcome.Cancelled
                 }
-                val record = ToolCallRecord(toolRunId(request), request.name, request.call.id, start.elapsedNow(), true, outcome, e)
-                deliverAfterFailure(e) { listener.onToolCall(record, context) }
+                tellEnd(request, start.elapsedNow(), isError = true, outcome, e, context)
             }
             throw e
         } catch (e: Exception) {
@@ -244,15 +244,43 @@ internal class ListenerMiddleware<C>(
                 is ToolDeniedException, is LimitExceededException -> ToolCallOutcome.Rejected
                 else -> ToolCallOutcome.Failed
             }
-            val record = ToolCallRecord(toolRunId(request), request.name, request.call.id, start.elapsedNow(), true, outcome, e)
-            deliverAfterFailure(e) { listener.onToolCall(record, context) }
+            tellEnd(request, start.elapsedNow(), isError = true, outcome, e, context)
             throw e
         }
-        val record = ToolCallRecord(
-            toolRunId(request), request.name, request.call.id, start.elapsedNow(), result.isError, result.outcome, null,
-        )
-        deliver { listener.onToolCall(record, context) }
+        tellEnd(request, start.elapsedNow(), result.isError, result.outcome, error = null, context)
         return result
+    }
+
+    /**
+     * Tells the listener how a call ended: at once, or for a write whose end the runtime records, once it is recorded. A
+     * write whose end the store did not take is unknown.
+     */
+    @OptIn(ExperimentalKaitApi::class)
+    private suspend fun tellEnd(
+        request: ToolCallRequest,
+        duration: Duration,
+        isError: Boolean,
+        outcome: ToolCallOutcome,
+        error: Throwable?,
+        context: C,
+    ) {
+        val runId = toolRunId(request)
+        val tell: suspend (Throwable?) -> Unit = { unrecorded ->
+            val failure = error ?: unrecorded
+            val record = ToolCallRecord(
+                runId, request.name, request.call.id, duration, isError || unrecorded != null,
+                if (unrecorded == null) outcome else ToolCallOutcome.Unknown, failure,
+            )
+            if (failure == null && currentCoroutineContext().isActive) {
+                deliver { listener.onToolCall(record, context) }
+            } else {
+                deliverAfterFailure(failure) { listener.onToolCall(record, context) }
+            }
+        }
+        @Suppress("UNCHECKED_CAST")
+        val recordedEnd = currentCoroutineContext()[KaitRun]?.attributes?.get("kait.recordedEnd:${request.operationId}")
+            as? MutableCollection<suspend (Throwable?) -> Unit>
+        if (recordedEnd == null) tell(null) else recordedEnd += tell
     }
 
     /** What the runtime says a write came to whose handler was called before a middleware inside this one threw, as its ToolFinished will. */
@@ -305,20 +333,20 @@ internal class ListenerMiddleware<C>(
             .log("A run listener failed; later failures of this listener are not logged")
     }
 
-    /** Tells the listener of [failure] though the call may be cancelled, for at most [AFTER_FAILURE_BOUND]. */
-    private suspend fun deliverAfterFailure(failure: Throwable, deliver: suspend () -> Unit) {
+    /** Tells the listener of a call, which ended in [failure] if any, though it may be cancelled, for at most [AFTER_FAILURE_BOUND]. */
+    private suspend fun deliverAfterFailure(failure: Throwable?, deliver: suspend () -> Unit) {
         withContext(NonCancellable) {
             val problem = try {
                 if (withTimeoutOrNull(AFTER_FAILURE_BOUND) { deliver() } != null) return@withContext
                 IllegalStateException(
-                    "Listener ${listener::class.java.name} was stopped $AFTER_FAILURE_BOUND after a failed call it was told of. " +
+                    "Listener ${listener::class.java.name} was stopped $AFTER_FAILURE_BOUND after a failed or cancelled call it was told of. " +
                         "Hand slow work to a queue instead of waiting for it in a listener.",
                 )
             } catch (e: Exception) {
                 e
             }
             if (problem !== failure) {
-                failure.addSuppressed(problem)
+                failure?.addSuppressed(problem)
                 report(problem)
             }
         }

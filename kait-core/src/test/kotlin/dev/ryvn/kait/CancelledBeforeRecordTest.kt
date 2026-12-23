@@ -40,11 +40,20 @@ class CancelledBeforeRecordTest {
     @Serializable
     private data class Payment(val order: String)
 
-    /** [kept], in which the call or event named [slow] takes [takes]: the run's limit expires meanwhile. */
-    private class SlowStore(private val kept: InMemoryExecutionStore, private val slow: String, private val takes: Duration = 1.seconds) :
-        ExecutionStore by kept, RunLeases, RunRecords {
+    /** What a store of the application throws: no type the runtime knows. */
+    private class DriverFailure : RuntimeException("the database was restarted")
+
+    /** [kept], in which the call or event named [slow] takes [takes], when the run's limit expires, or [fails]. */
+    private class SlowStore(
+        private val kept: InMemoryExecutionStore,
+        private val slow: String,
+        private val takes: Duration = 1.seconds,
+        private val fails: Boolean = false,
+    ) : ExecutionStore by kept, RunLeases, RunRecords {
         private suspend fun slowly(name: String) {
-            if (name == slow) delay(takes)
+            if (name != slow) return
+            if (fails) throw DriverFailure()
+            delay(takes)
         }
 
         override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long {
@@ -195,6 +204,53 @@ class CancelledBeforeRecordTest {
             assertTrue("the end of tool 'pay' was being recorded" in thrown.message!!, thrown.message)
             assertTrue("tool 'pay' with idempotency key 'pay-7', in step '${step.id}'" in thrown.message!!, thrown.message)
             assertEquals(step, memory.loadRun(runId)!!.outcomeUnknown.single().step, runId)
+        }
+    }
+
+    /** What turn [runId] on [cut] throws, once everyone was told that its write, whose end is not recorded, is unknown. */
+    private suspend fun lost(runId: String, approval: Boolean, cut: Agent<Unit>): Throwable {
+        val finished = mutableListOf<ToolCallOutcome>()
+        val thrown = runCatching {
+            stream(cut, runId, approval).collect { event ->
+                ((event as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished)?.let { finished += it.outcome }
+            }
+        }.exceptionOrNull()
+
+        assertEquals(listOf(ToolCallOutcome.Unknown), finished, runId)
+        assertEquals(step, memory.loadRun(runId)!!.outcomeUnknown.single().step, runId)
+        val record = memory.runRecord(runId).getValue("summary").jsonObject
+        assertEquals(1, record.getValue("uncertain").jsonArray.size, "$runId: $record")
+        val ran = payments.get()
+        assertFailsWith<ExecutionConflictException>(runId) { agent(memory, approval).resume(runId, Unit, owner) }
+        assertEquals(ran, payments.get(), runId)
+        return assertIs<Throwable>(thrown, runId)
+    }
+
+    @Test
+    fun `a write whose end the store does not take before the limit is unknown to everyone`() = runTest {
+        for (slow in listOf("the call's end", "the step's end")) for (approval in listOf(false, true)) for (refused in listOf(false, true)) {
+            val runId = "$slow, approval: $approval, refused: $refused"
+            val cut = agent(SlowStore(memory, slow, takes = 1.hours), approval, limit = 500.milliseconds, refused = refused)
+
+            val thrown = assertIs<KaitTimeoutException>(lost(runId, approval, cut), runId)
+
+            assertTrue("the end of tool 'pay' was being recorded" in thrown.message!!, "$runId: ${thrown.message}")
+            assertTrue("tool 'pay' with idempotency key 'pay-7', in step '${step.id}'" in thrown.message!!, "$runId: ${thrown.message}")
+        }
+    }
+
+    @Test
+    fun `a write whose end the store fails to take is unknown to everyone`() = runTest {
+        for (slow in listOf("the call's end", "the step's end")) for (approval in listOf(false, true)) for (refused in listOf(false, true)) {
+            val runId = "$slow, approval: $approval, refused: $refused"
+
+            val thrown = lost(runId, approval, agent(SlowStore(memory, slow, fails = true), approval, refused = refused))
+
+            if (slow == "the step's end") {
+                assertIs<DriverFailure>(thrown, runId)
+            } else {
+                assertIs<DriverFailure>(assertIs<UnknownToolOutcomeException>(thrown, runId).cause, runId)
+            }
         }
     }
 

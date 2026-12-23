@@ -1,15 +1,24 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.RunEnd
+import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
@@ -24,12 +33,18 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** What a listener is told of a tool call that the run's time limit or a cancellation of the run cut off. */
@@ -127,6 +142,70 @@ class ListenerCutOffToolTest {
         val failed = listOf(ToolCallOutcome.Failed, ToolCallOutcome.Failed)
         assertEquals(failed, told({ throw ToolException("book", "The hotel is full.") }) { write -> runCatching { write() }.getOrElse { throw IllegalStateException("no room", it) } })
         assertEquals(failed, told(booked) { error("the audit log is full") })
+    }
+
+    /** [kept], in which recording the end of a write, or of its [step] when set, does what [end] does first. */
+    private class EndingStore(private val kept: InMemoryExecutionStore, private val step: Boolean, private val end: suspend () -> Unit) :
+        ExecutionStore by kept, RunLeases, RunRecords {
+        override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long {
+            if (this.step) end()
+            return kept.completeStep(runId, step, result, expectedVersion)
+        }
+
+        override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+            if (!step && event.getValue("data").jsonObject["from"]?.jsonPrimitive?.content == "Executing") end()
+            kept.appendRunEvent(runId, eventId, event)
+        }
+
+        override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = kept.withRunLease(runId, block)
+
+        override suspend fun checkRunLease(runId: String) = kept.checkRunLease(runId)
+
+        override suspend fun runRecord(runId: String): JsonObject = kept.runRecord(runId)
+    }
+
+    /** What a listener is told of the write of a turn over a store where its end, or its [step]'s, does [end] first. */
+    private suspend fun toldOfTurn(step: Boolean, inner: suspend () -> Unit = {}, end: suspend () -> Unit): ToolCallRecord {
+        val heard = Heard()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.toolCall("book", """{"id":"r-7"}"""), FakeStep.reply("done"))
+            maxRetries = 0
+            timeout = 500.milliseconds
+            executionStore = EndingStore(InMemoryExecutionStore(), step, end)
+            tools {
+                writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ ->
+                    "booked"
+                }
+            }
+            middleware {
+                use(listenerMiddleware(heard))
+                wrapToolCall { request, handler -> handler(request).also { inner() } }
+            }
+        }
+        runCatching { agent.start("go", "r1") }
+        return heard.calls.single()
+    }
+
+    @Test
+    fun `a listener is told that a write is unknown when the end of the write is not recorded`() = runTest {
+        for (step in listOf(false, true)) {
+            val cut = toldOfTurn(step) { delay(1.hours) }
+            assertEquals(ToolCallOutcome.Unknown, cut.outcome, "step: $step")
+            assertTrue(cut.isError)
+            assertIs<TimeoutCancellationException>(cut.error)
+
+            assertEquals(ToolCallOutcome.Unknown, toldOfTurn(step) { throw IOException("reset") }.outcome, "step: $step")
+        }
+        assertEquals(ToolCallOutcome.Unknown, toldOfTurn(step = true, inner = { error("the audit log is full") }) { throw IOException("reset") }.outcome)
+    }
+
+    @Test
+    fun `a listener is told how a write ended when the end is recorded after the run's limit`() = runTest {
+        for (step in listOf(false, true)) {
+            val recorded = toldOfTurn(step) { delay(1.seconds) }
+            assertEquals(ToolCallOutcome.Completed, recorded.outcome, "step: $step")
+            assertEquals(null, recorded.error)
+        }
     }
 
     @Test

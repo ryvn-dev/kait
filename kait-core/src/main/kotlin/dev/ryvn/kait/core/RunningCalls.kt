@@ -44,7 +44,7 @@ internal class RunningCalls(
             val listed = calls.filter { it.write != null && it.write.runId == write.runId && it.write.step == write.step }
             if (recorded) {
                 calls -= listed.toSet()
-            } else if (listed.isEmpty() && expired()) {
+            } else if (listed.none { it.write?.key == write.key } && expired()) {
                 calls += Call("the end of tool '${write.tool}' was being recorded", write)
             }
         }

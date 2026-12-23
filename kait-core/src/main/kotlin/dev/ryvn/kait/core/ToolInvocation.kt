@@ -41,13 +41,12 @@ internal sealed interface ToolDispatch {
 
     /**
      * As a turn's recorded write, whose start [onHandler] records under a lease when the handler is entered, and whose
-     * end [onFailure] records when the handler completed, or said nothing took effect, and the call throws. With
-     * [unasked], the turn keeps that its tool's `onlyWhen` needed no person for the call, so it runs without an approval.
+     * end [onEnd] records when the handler completed, or said nothing took effect. With [unasked], the turn keeps that its tool's `onlyWhen` needed no person for the call, so it runs without an approval.
      */
     class Recorded(
         val unasked: Boolean,
         val onHandler: suspend (ToolCallRequest, StepStart) -> LeaseDeadline,
-        val onFailure: suspend (ToolResult) -> Unit,
+        val onEnd: suspend (ToolResult) -> Unit,
     ) : ToolDispatch
 
     /**
@@ -93,7 +92,7 @@ internal class ToolInvocation<C> private constructor(
 
     val onHandler: (suspend (ToolCallRequest, StepStart) -> LeaseDeadline)? get() = (dispatch as? ToolDispatch.Recorded)?.onHandler
 
-    val onFailure: (suspend (ToolResult) -> Unit)? get() = (dispatch as? ToolDispatch.Recorded)?.onFailure
+    val onEnd: (suspend (ToolResult) -> Unit)? get() = (dispatch as? ToolDispatch.Recorded)?.onEnd
 
     val unasked: Boolean get() = (dispatch as? ToolDispatch.Recorded)?.unasked == true
 

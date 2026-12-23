@@ -20,7 +20,6 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.canonicalArgumentsHash
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
@@ -42,14 +41,14 @@ import kotlin.time.toKotlinDuration
 /**
  * What an approval call decided after the gate: [event] moves the call, and a [result] ends it without running the
  * tool. [atHandler] runs where the handler is called, after every middleware, records that the call is executing and
- * returns the lease the handler runs under. [atFailure] records the end of a call whose handler completed, or said
- * nothing took effect, when the call throws instead of returning it.
+ * returns the lease the handler runs under. [atEnd] records the end of a call whose handler completed, or said
+ * nothing took effect.
  */
 internal class ApprovalStep(
     val event: OperationEvent?,
     val result: ToolResult?,
     val atHandler: (suspend (StepStart) -> LeaseDeadline)? = null,
-    val atFailure: (suspend (ToolResult) -> Unit)? = null,
+    val atEnd: (suspend (ToolResult) -> Unit)? = null,
     val held: HeldApproval? = null,
     val notice: String? = null,
 )
@@ -241,7 +240,7 @@ internal class ApprovalCalls(
      * result is read back for [call]'s id, a start without an end is StepRunning while its owner's lease is live and
      * StepOutcomeUnknown after it. [run] runs the call and calls its hook where the handler is called, which records
      * the start with this process as owner and [lease] as bound, and returns the lease the handler runs under. The other
-     * hook records the end of a call that throws though its handler completed or said nothing took effect.
+     * hook records the end of a call whose handler completed or said nothing took effect.
      */
     suspend fun recordedWrite(
         state: DurableRunState,
@@ -250,7 +249,7 @@ internal class ApprovalCalls(
         lease: Duration?,
         run: suspend (
             atHandler: suspend (ToolCallRequest, StepStart) -> LeaseDeadline,
-            atFailure: suspend (ToolResult) -> Unit,
+            atEnd: suspend (ToolResult) -> Unit,
         ) -> ToolResult,
     ): ToolResult {
         val argumentsHash = canonicalArgumentsHash(call.arguments)
@@ -289,9 +288,7 @@ internal class ApprovalCalls(
                 leaseFrom(state, step, leaseUntil)
             }.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
         }
-        val result = run(start) { failed -> started?.let { recordEnd(state, step, it, failed) } }
-        started?.let { recordEnd(state, step, it, result) }
-        return result
+        return run(start) { ended -> started?.let { recordEnd(state, step, it, ended) } }
     }
 
     private suspend fun settle(
@@ -342,7 +339,7 @@ internal class ApprovalCalls(
                                 start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease, asked)
                             }.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
                         },
-                        atFailure = { failed -> started?.let { recordEnd(state, step, it, failed) } },
+                        atEnd = { ended -> started?.let { recordEnd(state, step, it, ended) } },
                         held = HeldApproval(decided.approval) { state.store.now() },
                         notice = if (edited) editNotice(decided.approval) else null,
                     )
@@ -351,11 +348,7 @@ internal class ApprovalCalls(
         }
         when (val decided = decision) {
             is Decision.Wait -> return LoopApproval.Waiting(decided.approval)
-            is Decision.Run -> {
-                if (probe) return LoopApproval.Ready(requested)
-                // Only a call whose handler was reached used the approval; a middleware answer or a throw before it did not.
-                started?.let { recordEnd(state, step, it, result) }
-            }
+            is Decision.Run -> if (probe) return LoopApproval.Ready(requested)
             else -> Unit
         }
         return LoopApproval.Done(result)
@@ -554,7 +547,7 @@ internal class ApprovalCalls(
 
     /**
      * Records in [step] what its call, [sent], ended with, though the call is cancelled meanwhile; an unknown outcome
-     * leaves the step started. A run whose limit then expired names [sent] when its end could not be recorded.
+     * leaves the step started. A run whose limit expired no longer names [sent] once its end is recorded.
      */
     private suspend fun recordEnd(state: DurableRunState, step: StepKey, sent: RunningWrite, result: ToolResult) {
         val completed = when (result.outcome) {
@@ -563,16 +556,10 @@ internal class ApprovalCalls(
             ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> return
         }
         val payload = toolStepPayload(result.outcome, result.text)
-        val calls = currentCoroutineContext()[RunningCalls]
-        try {
-            recordKnownEnd {
-                state.mutex.withLock { if (completed) state.completeStep(step, payload) else state.failStep(step, payload) }
-            }
-        } catch (e: CancellationException) {
-            calls?.ended(sent, recorded = false)
-            throw e
+        recordKnownEnd {
+            state.mutex.withLock { if (completed) state.completeStep(step, payload) else state.failStep(step, payload) }
         }
-        calls?.ended(sent, recorded = true)
+        currentCoroutineContext()[RunningCalls]?.ended(sent, recorded = true)
     }
 
     /** Refuses [record], of a write no person was asked about, for a [call] of another tool or other arguments. */
