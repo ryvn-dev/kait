@@ -1,7 +1,3 @@
-public final class dev/ryvn/kait/tools/sheets/SheetException : java/lang/RuntimeException {
-	public final fun getCode ()Ljava/lang/String;
-}
-
 public final class dev/ryvn/kait/tools/sheets/SheetFile {
 	public static final field Companion Ldev/ryvn/kait/tools/sheets/SheetFile$Companion;
 	public final fun importTo-exY8QGI (Ljava/nio/file/Path;ZJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
