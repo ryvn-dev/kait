@@ -71,6 +71,10 @@ internal class WriteHistory<A>(
         var effects = 0
         var end: String? = null
 
+        /** How the call ended that stored the start and no end, and how often recover had run by then. */
+        var leftBy: String? = null
+        var recoveriesBefore = 0
+
         override fun toString(): String = "step \"${step.id}\" of run \"$runId\""
     }
 
@@ -126,6 +130,8 @@ internal class WriteHistory<A>(
     private val made = mutableListOf<Made>()
     private val answers = LinkedHashMap<String, Answer>()
     private val lastThrown = LinkedHashMap<String, Exception?>()
+    private val lastReturned = HashMap<String, String>()
+    private var recoveries = 0
 
     suspend fun run(): HistoryResult {
         storage = plan.createStore(clock)
@@ -213,9 +219,21 @@ internal class WriteHistory<A>(
             val recovering = call === plan.recover
             say(if (recovering) "The application runs recover" else "The caller calls \"${call.name}\"" + if (at.nth > 1) " again" else "")
             val line = steps.size
+            val writesBefore = writes.size
             @Suppress("UNCHECKED_CAST")
             val outcome = outcomeOf { call.block(process, app as A) }
             storeDown = false
+            val who = if (recovering) "recover" else "call \"${call.name}\""
+            val leftBy = when {
+                store.stopped -> "The process stopped inside $who"
+                outcome is Outcome.Threw -> "${who.replaceFirstChar(Char::uppercase)} threw ${thrown(outcome.error)}"
+                else -> "${who.replaceFirstChar(Char::uppercase)} returned ${saying((outcome as Outcome.Returned).value).take(120)}"
+            }
+            writes.drop(writesBefore).filter { it.end == null }.forEach {
+                it.leftBy = leftBy
+                it.recoveriesBefore = recoveries
+            }
+            if (recovering && !store.stopped) recoveries++
             if (store.stopped && misuse == null && broken == null) {
                 restart()
                 if (!recovering) plan.recover?.let { make(it) }
@@ -237,6 +255,7 @@ internal class WriteHistory<A>(
             return when (outcome) {
                 is Outcome.Returned -> {
                     lastThrown[call.name] = null
+                    lastReturned[call.name] = saying(outcome.value).take(120)
                     if (!recovering) checkAnswer(call, outcome.value)
                     endIfOver()
                     if (repeatable) repeat(call, at)
@@ -668,10 +687,21 @@ internal class WriteHistory<A>(
     private suspend fun checkEnd() {
         val left = runs.keys.flatMap { id -> storage.loadRun(id)?.steps.orEmpty().filterIsInstance<StepRecord.Started>().map { it.step.id to id } }
         if (left.isNotEmpty() && lastThrown.values.none { it != null && reports(it) }) {
+            val (step, run) = left.first()
+            val write = writes.lastOrNull { it.runId == run && it.step.id == step }
+            val stopped = write?.leftBy.orEmpty().startsWith("The process stopped")
             breaks(
                 "A started write ends as completed or failed, or is reported as unknown",
-                "step \"${left.first().first}\" of run \"${left.first().second}\" is still started, and no call or recover threw at the end",
-                "Settle it in recover { }, or let recover throw while a write is open: check(open.isEmpty()) { \"outcome unknown: \$open\" }.",
+                "${(write?.leftBy ?: "The start of step \"$step\" was stored and no end").trimEnd('.')}. It left run \"$run\" stored as " +
+                    "${storage.loadRun(run)?.run?.status}, with step \"$step\" still started. ${recoverDid(write)}. At the end nothing told " +
+                    "a caller that this write is open${write?.let { ": ${lastAnswer(it.call)}" }.orEmpty()}",
+                "Check two things, in this order. 1. Is the recover { } of this scenario complete? It must do all that the application " +
+                    "does when a process comes up and on its timer, for every run that a call can leave, also one that the application " +
+                    "starts under an id of its own. If the application has code that settles run \"$run\" and recover does not call it, " +
+                    "the scenario is incomplete, not the application: call that code there, and let recover throw while a write is open: " +
+                    "check(open.isEmpty()) { \"outcome unknown: \$open\" }. 2. Only then: is the application's own recovery complete? If " +
+                    "recover does all that the application does, nothing in the application settles a run that " +
+                    "${if (stopped) "a stop" else "such a call"} left, and that is the fault to mend.",
             )
         }
         endIfOver()
@@ -682,6 +712,27 @@ internal class WriteHistory<A>(
             val error = failureOf(invariant, system) ?: continue
             breaksInvariant(invariant, error)
             endIfOver()
+        }
+    }
+
+    /** What the scenario's recover step did after [write] was left. */
+    private fun recoverDid(write: Write?): String {
+        val ran = recoveries - (write?.recoveriesBefore ?: 0)
+        return when {
+            plan.recover == null -> "This scenario has no recover { }"
+            ran == 0 -> "The recover { } of this scenario did not run after that"
+            else -> "The recover { } of this scenario ran ${if (ran == 1) "once" else "$ran times"} after that and did not settle it"
+        }
+    }
+
+    /** What the caller of [call] heard last. */
+    private fun lastAnswer(call: String): String {
+        val error = lastThrown[call]
+        return when {
+            error != null -> "the last \"$call\" threw ${error::class.simpleName}" +
+                conflictIn(error)?.let { " (${it.reason})" }.orEmpty() + ", which is about something else"
+            call in lastReturned -> "the last \"$call\" returned ${lastReturned.getValue(call)}"
+            else -> "\"$call\" was not answered"
         }
     }
 

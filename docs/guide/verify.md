@@ -286,6 +286,10 @@ again.
   counted in the report of a pass and breaks no rule: add an `invariant` for a limit over several writes.
 - A write stored as failed took no effect, and one stored as completed took effect.
 - A started write ends as completed or failed, or the last call or `recover` throws.
+  The report of this rule names the call that threw, or the stop, the run it left and that run's stored state, and how
+  often the scenario's `recover` ran afterwards without settling it. Check the scenario first: does its `recover` do all
+  that the application does when it comes up, also for a run the application starts under an id of its own? Only when
+  it does is the application's own recovery the fault.
 - A call does not give the answer it gives when all is done while the end of its write is not stored. An answer given
   while a run waits for a person is not taken for "done", nor for one about a write of an earlier run that the call left
   alone. What such an answer says of the open write is for an `invariant` to check.
