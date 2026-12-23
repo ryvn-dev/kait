@@ -31,6 +31,23 @@ class ErrorCodesTest {
     }
 
     @Test
+    fun `a read step says whether its end was stored and what lets it run again`() {
+        val step = StepKey("outline", 2)
+        val cause = java.io.IOException("reset")
+        val notStored = ReadStepNotStoredException("run-7", step, cause)
+        assertEquals("KAIT-E147", notStored.code)
+        assertTrue(notStored.message!!.startsWith("KAIT-E147: Read step 'outline' version 2 of run 'run-7'"), notStored.message)
+        assertEquals(cause, notStored.cause)
+        assertEquals(RunOutcome.CheckpointFailure, notStored.outcome)
+        val failed = ReadStepFailedException("run-7", step, ReadStepFailure.RetriesUsedUp, "java.io.IOException")
+        assertEquals("KAIT-E148", failed.code)
+        assertTrue(failed.message!!.startsWith("KAIT-E148: Read step 'outline' version 2 of run 'run-7'"), failed.message)
+        assertTrue("java.io.IOException" in failed.message!! && "raise the step's version" in failed.message!!, failed.message)
+        assertEquals(RunOutcome.ToolFailure, failed.outcome)
+        assertEquals(ReadStepFailure.RetriesUsedUp to "java.io.IOException", failed.failure to failed.recordedMessage)
+    }
+
+    @Test
     fun `every exception carries a stable code in its band`() {
         val result = AgentResult("done", emptyList(), Usage(), FinishReason.Stop)
         val codes = listOf(

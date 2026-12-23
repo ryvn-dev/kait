@@ -165,8 +165,9 @@ and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 (`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
 `ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
 `buildManaged`, `externalTool`, `addAll`); the run scope
-(`KaitRunScope`, `childScope`, `durableStep`, `callAfterApproval`,
-`withDeadline`, `ApprovalCall`, `DurableStepFailedException`);
+(`KaitRunScope`, `childScope`, `durableStep`, `readStep`, `callAfterApproval`,
+`withDeadline`, `ApprovalCall`, `DurableStepFailedException`,
+`ReadStepNotStoredException`, `ReadStepFailedException`, `ReadStepFailure`);
 approval in the agent loop (`requireApproval`, `ToolApproval`,
 `Tool.approval`, `executionStore`, `start`, `resume`, `streamTurn`,
 `streamResume`, `decide`, `pendingApprovals`, `pendingApprovalsFor`,

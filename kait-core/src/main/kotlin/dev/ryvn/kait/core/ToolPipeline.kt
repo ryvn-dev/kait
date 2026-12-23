@@ -449,13 +449,15 @@ internal class ToolPipeline<C>(
     /**
      * The policy gate, then for a call that has one the approval runtime: how the call ended when either ended it, or
      * that it waits; null for a call that goes on to its middleware as [CallFrame.approved]. Throws KAIT-E135 for a call
-     * that needs a person on a path that cannot pause, and KAIT-E218 for a port write whose key would be its operation id.
+     * that needs a person on a path that cannot pause, KAIT-E218 for a port write whose key would be its operation id, and
+     * KAIT-E146, before any check is asked, for a write in the block of a read step.
      */
     private suspend fun gate(frame: CallFrame<C>, request: ToolCallRequest): CallEnd? {
         val input = frame.input
         val call = input.call
         val tool = frame.tool
         val beforeRun = input.beforeRun
+        if (tool.writes) refuseInReadStep("Write tool '${call.name}'")
         if ((input.dispatch as? ToolDispatch.Child)?.authorized == true) {
             frame.operation.on(OperationEvent.GateAllowed)
             frame.trace?.moved(frame.operation)

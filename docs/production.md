@@ -760,6 +760,7 @@ The lines are:
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a durable step with a `retry` policy failed on every attempt, so the step stays started; the cause is attached |
+| WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a read step with a `retry` policy failed on every attempt, so the step is recorded as failed; the cause is attached |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The store failed while a step's outcome or a run event was recorded, before each new try; the cause is attached |
 | WARN | `dev.ryvn.kait.store.jdbc.JdbcTransactions` | The database aborted a store transaction because of another one, each time |
 | WARN | `dev.ryvn.kait.middleware.ListenerMiddleware` | The first failure of a listener given no `onListenerError` |
@@ -904,8 +905,9 @@ without running it, and a durable step bound to other input than the
 call's `boundTo` throws KAIT-E133 instead of returning it. A Failed
 durable step does not run again either,
 but a Failed record does not show that the effect did not happen
-([docs/durable-steps.md](durable-steps.md)). Everything else above
-runs again, and the key is the only defence: reconcile an `Unknown`
+([docs/durable-steps.md](durable-steps.md)). The block of a `readStep` runs
+again until its end is recorded, so a write in it is refused (KAIT-E146).
+Everything else above runs again, and the key is the only defence: reconcile an `Unknown`
 by its key before you try again.
 
 A Started step may belong to a process that is still running it:

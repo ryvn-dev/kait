@@ -709,7 +709,8 @@ What is not guaranteed:
   `store.finishRun(runId)`
   ([Finishing a run](durable-steps.md#finishing-a-run)).
 - Tool outcomes are returned, not thrown, whatever `throwOnToolError`
-  says. Give `durableStep` and `callAfterApproval` different step ids.
+  says. Give `durableStep`, `readStep` and `callAfterApproval` different step
+  ids: a record of another kind is refused with KAIT-E133.
 
 ### The approval lease
 

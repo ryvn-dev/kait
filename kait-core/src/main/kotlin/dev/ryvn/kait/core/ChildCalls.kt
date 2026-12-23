@@ -446,7 +446,7 @@ internal class ChildCalls<C>(
         recordWrites(turn, step, link, writes)
         writes.firstOrNull { it.outcome == ToolCallOutcome.Unknown }?.let { open ->
             val written = StepKey(open.step, 0)
-            val record = store.loadRun(open.runId)?.stepRecord(written) as? StepRecord.Started
+            val record = store.loadRun(open.runId)?.startedToolRecord(written) as? StepRecord.Started
             throw record?.let { startedConflict(store, open.runId, it) }
                 ?: ExecutionConflictException(open.runId, ExecutionConflictReason.StepOutcomeUnknown, step = written)
         }
