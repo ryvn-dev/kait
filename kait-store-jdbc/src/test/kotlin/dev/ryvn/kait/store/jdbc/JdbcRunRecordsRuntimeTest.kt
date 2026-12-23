@@ -59,14 +59,11 @@ class PostgresRunRecordsRuntimeTest : JdbcRunRecordsRuntimeContract() {
 
     override fun prepareStorage() {
         PostgresTestDatabase.assumeAvailable("the PostgreSQL runtime run record contract")
-        dropTables()
     }
 
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource()
 
-    override fun disposeRuntime() = dropTables()
-
-    private fun dropTables() {
+    override fun disposeRuntime() {
         PostgresTestDatabase.dropTables(
             *listOf(
                 "runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases",
