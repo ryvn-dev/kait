@@ -691,7 +691,7 @@ private fun kaitErrorByCode(
     )
     "KAIT-E105" -> HttpStatusCode.BadGateway to errorResponse(
         "structured_output",
-        "The model did not return valid structured output. Retry.",
+        "The model did not return valid structured output.",
         retryable = false, code = code,
     )
     "KAIT-E106" -> HttpStatusCode.InternalServerError to errorResponse(
