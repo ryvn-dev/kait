@@ -42,7 +42,9 @@ Kait throws `CheckpointException` with the finished answer attached
 as `exception.result` instead of silently losing it.
 
 A turn (`start`, `resume`) that stopped while it saved its history keeps
-its answer, and `resume` saves it if the conversation has not moved. See
+its answer. When the checkpointer checks versions, `resume` saves it if
+the conversation has not moved, and saves nothing if the conversation
+already holds this turn. See
 [what is stored](../approval-in-the-loop.md#what-is-stored).
 
 Per-thread serialization is per agent instance: two agent instances

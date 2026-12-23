@@ -581,7 +581,12 @@ A turn that stopped goes on from the last of these. After a failed
 model request a resume sends the same messages again without another
 `beforeAgent` or `beforeModel`. While a write of the step before has an
 unknown outcome, the turn stays at that step instead: a resume fails with
-KAIT-E126 until the write is reconciled, and then reads that outcome.
+KAIT-E126 until the write is reconciled, and then reads that outcome. The
+model may have gone on to later steps after such a write. A resume of
+that turn fails with KAIT-E126 too, before anything is recorded and
+before a model or tool is asked: with reason `StepRunning` while the
+lease of the write's start is live, and `StepOutcomeUnknown` after it
+(`ResumeOverOpenStepTest`).
 Tools are not kept with the request: they are the resuming agent's own.
 State in format 2, 3 or 4, which earlier builds wrote, is still read;
 in format 2 and 3 every call of a tool with an approval needs a person.
@@ -592,24 +597,33 @@ older build.
 
 A turn with a conversation that stopped while it saved it does not ask
 the model again. If the conversation is still at the version the turn
-loaded, the answer is saved, once; if it moved, the save may have
-landed before the stop, so the resume fails with KAIT-E124 and saves
-nothing. A checkpointer without compare-and-set cannot tell the two
-apart, so there the resume fails with KAIT-E106 and saves nothing. A
-turn that stopped while its `afterAgent` hooks ran, with its
-conversation saved, also gives KAIT-E106 with the answer in
+loaded, the answer is saved, once. If it moved, the resume reads it back.
+When it holds exactly the messages this turn was saving, that save had
+landed before the stop, and the turn finishes without another save. Any
+other content is another writer's, or was changed since: the resume fails
+with KAIT-E124 and saves nothing. A checkpointer without compare-and-set
+has no version to compare, so there the resume fails with KAIT-E106 and
+saves nothing. A turn that stopped while its `afterAgent` hooks ran, with
+its conversation saved, also gives KAIT-E106 with the answer in
 `exception.result`: the hooks do not run twice.
 
 KAIT-E106 does not end the turn. After a save that failed under a
-compare-and-set checkpointer, a resume saves the answer, once, without
-asking the model again. In the two cases above every resume gives
-KAIT-E106 again: check the conversation and what the hooks did, then end
-the turn with `finishRun`.
+compare-and-set checkpointer, a resume finishes the turn as above,
+without asking the model again. In the last two cases above every resume
+gives KAIT-E106 again: check the conversation and what the hooks did,
+then end the turn with `finishRun`. KAIT-E124 does not end the turn
+either: `finishRun(runId)` closes it.
 
 A turn without a conversation, the run of a child agent included, has no
 such step: its answer is recorded only when the run is finished. If it
 stops before that, a resume asks the model for the last answer again and
 runs its `afterAgent` hooks again.
+
+A turn whose answer came in time, and whose conversation, if it has one,
+was saved, is finished though its `timeout` expires or its caller is
+cancelled while the `afterAgent` hooks and the last store calls run. Each
+of those store calls then has at most `cleanupTimeout`. A conversation
+save that is cut off leaves the turn open for a resume.
 
 A turn does not end over a write without a known outcome. When the model
 has answered, or the turn has failed for good, while a write step of the
@@ -726,7 +740,7 @@ call's decisions is recorded. None of them runs anything.
 | A handler runs only until its lease ends, on the store's time read when the call starts; then it is cancelled, and a handler still running at the lease end ends the call unknown whatever it returns or throws | the innermost tool handler, around the handler and its retries; not a thread that blocks without suspending, nor what the tool's remote side does after cancellation |
 | Of two resumers, at most one starts a call | the store's version check on the step start |
 | A resumed step runs only under the agent setup it paused under: a call whose tool is missing or declared otherwise (name, schema, write flag, whether it needs approval), a tool without `onlyWhen` whose earlier one needed no person for a call of the step, or a decision for a tool not declared with `requireApproval`, is KAIT-E221 before any decision is recorded or tool runs; a call whose step has an approval record never runs as a plain write | `resume`, before it records decisions; again where a plain write of the turn starts; not a changed description, approver rule, lease, `allow` check, expiry or handler |
-| A turn with a conversation resumes only under the kind of checkpointer it loaded its history with (KAIT-E221), and under compare-and-set only while the conversation is at the version it loaded (`ConversationVersionConflictException`, KAIT-E124) | `resume`, before it records decisions or any tool runs; the history is saved against the same version when the turn completes |
+| A turn with a conversation resumes only under the kind of checkpointer it loaded its history with (KAIT-E221), and under compare-and-set only while the conversation is at the version it loaded, or already holds exactly the messages the turn was saving when it stopped (otherwise `ConversationVersionConflictException`, KAIT-E124) | `resume`, before it records decisions or any tool runs; the history is saved against the same version when the turn completes |
 | Every approval of a step is settled before its first write runs; a binding that changed while the turn waited refuses the step, and one that changed after an earlier write of the step refuses that call | `resume`, before it records decisions; again for each call before its write, against the bindings kept with the paused turn |
 | An approval with changed arguments permits only them: the tool must be declared editable and the arguments decode as its input before the decision is recorded (KAIT-E140), and where the call runs they keep the call's principal, tenant and domain version, or the call is refused | `decide` and `resume`, before any decision is recorded; `ApprovalRecord.permits` and `Agent.admitApproved` compare `approvedBinding`; where the call's approval is read |
 | Whether a call needs a person is asked once and kept: a call `onlyWhen` was false for runs without an approval, and no later answer changes that; a missing answer or a condition that throws needs a person | where the step's calls become known, in the same save as the calls and before any tool of the step runs; read back by every resume; `Agent.admitUnasked`, which refuses a tool without `onlyWhen` |
