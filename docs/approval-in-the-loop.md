@@ -639,8 +639,11 @@ has answered, or the turn has failed for good, while a write step of the
 run is still started, `start` and `resume` throw KAIT-E126 with reason
 `StepOutcomeUnknown`, which names that step (the failure, if there was
 one, is suppressed into it). They do so before the conversation is saved
-and before `afterAgent` runs with a completed answer. The turn keeps its
-state: reconcile the step
+and before `afterAgent` runs with a completed answer, at once and not at
+the end of the call's lease. The other system may still be working on the
+call then, so its "not found" is not yet an answer
+([durable steps](durable-steps.md#when-the-other-system-has-no-record-of-it)).
+The turn keeps its state: reconcile the step
 ([durable steps](durable-steps.md#reconciling-a-started-step)) and
 resume, and the model reads what you recorded (`UnsettledTurnTest`). So
 a `Turn.Completed` never stands over a write whose outcome Kait does not
@@ -749,7 +752,7 @@ KAIT-E139 the turn is still open: resume it without that decision.
 | Expiry | on the execution store's time, at the decision and where the handler is called |
 | A turn finished by `finishExpiredTurns` had no approval that could still let a call run, no resume holding it and no call with an unknown outcome | `finishExpiredTurns`, from `listApprovals` and `loadRun`, then one compare-and-set on the run's version |
 | A recorded result is returned only under a matching binding | where a call's step record is read |
-| A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after | where a call's step record is read; never retried automatically |
+| A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after; the `start` or `resume` that made the call gets `StepOutcomeUnknown` at once | where a call's step record is read, and where a turn would end; never retried automatically |
 | A handler runs only until its lease ends, on the store's time read when the call starts; then it is cancelled, and a handler still running at the lease end ends the call unknown whatever it returns or throws | the innermost tool handler, around the handler and its retries; not a thread that blocks without suspending, nor what the tool's remote side does after cancellation |
 | Of two resumers, at most one starts a call | the store's version check on the step start |
 | A resumed step runs only under the agent setup it paused under: a call whose tool is missing or declared otherwise (name, schema, write flag, whether it needs approval), a tool without `onlyWhen` whose earlier one needed no person for a call of the step, or a decision for a tool not declared with `requireApproval`, is KAIT-E221 before any decision is recorded or tool runs; a call whose step has an approval record never runs as a plain write | `resume`, before it records decisions; again where a plain write of the turn starts; not a changed description, approver rule, lease, `allow` check, expiry or handler |

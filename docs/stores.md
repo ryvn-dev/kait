@@ -483,7 +483,9 @@ On resume, `loadRun(runId)` returns every step's record:
   only once you know its owner is gone, or once `startedAt` is
   further back than a bound longer than your longest step, ask the
   other system with your key, then record `completeStep` or
-  `failStep`. Get that wrong and the owner's effect can still happen
+  `failStep`; a first "not found"
+  [is not yet an answer](durable-steps.md#when-the-other-system-has-no-record-of-it).
+  Get that wrong and the owner's effect can still happen
   after your record; the owner's own record then fails with
   KAIT-E126 and yours stays, so the key is what lets the other system
   deduplicate a retry. For a step Kait started, `reconcileCompleted`
@@ -554,6 +556,7 @@ val agent = createAgent<Session> {
             allow = { _, session ->
                 if (session.canRefund) ToolDecision.Allow else ToolDecision.Deny("no refund authority")
             },
+            // One refund per order. If an order can have several, the key needs the refund's own id too.
             idempotencyKey = { refund, _ -> "refund:${refund.orderId}" },
             // Without this, a model that calls the tool in a turn or in `invoke` runs it with no approval.
             approval = requireApproval(
@@ -670,7 +673,9 @@ What is not guaranteed:
   system with the idempotency key, then record what it says with
   `reconcileCompleted` or `reconcileFailed`
   ([Reconciling a started step](durable-steps.md#reconciling-a-started-step));
-  the next call returns that record as the tool result. A record you
+  a first "not found" is not yet an answer, since a request already sent
+  can still land.
+  The next call returns that record as the tool result. A record you
   write by hand is a success for `completeStep` and a failure for
   `failStep`; its text is the `text` of a `{"v":1,"text":"..."}`
   object, the content of a JSON string, or else the payload's JSON,
@@ -721,7 +726,13 @@ never retried, never `Completed` and never `Failed`.
 Any other process that resumes the run before `leaseUntil` gets
 `ExecutionConflictException` (`StepRunning`) and reports no unknown
 outcome; after it, `StepOutcomeUnknown`, and reconciling is safe as
-far as the lease goes. Plainly:
+far as the lease goes: the owner calls the tool no more, but the other
+system may still be working on what it sent. A write of a turn has the
+same lease, and the `start` or `resume` that made the call does not wait
+for it: it throws `StepOutcomeUnknown` at once when its turn would end
+over the call. What a safe reconcile does with a "not found" is in
+[durable steps](durable-steps.md#when-the-other-system-has-no-record-of-it).
+Plainly:
 
 - The lease is enforced by Kait's runtime through the store's time,
   not by the store. The store does not read `leaseUntil`, so a custom

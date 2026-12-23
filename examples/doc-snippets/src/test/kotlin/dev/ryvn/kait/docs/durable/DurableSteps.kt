@@ -63,7 +63,7 @@ suspend fun reconcileBooking(
     findBooking: suspend () -> BookingConfirmation?,
 ) {
     // region reconcile
-    val longestStep = Duration.ofMinutes(15) // longer than any booking takes, retries included
+    val longestStep = Duration.ofMinutes(15) // longer than any booking takes, retries and a late arrival included
     val step = StepKey("book-room", 1)
     val stored = store.loadRun("booking-42") ?: return
     val started = stored.stepRecord(step) as? StepRecord.Started ?: return

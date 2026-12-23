@@ -51,6 +51,7 @@ suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, se
                 allow = { _, session ->
                     if (session.canRefund) ToolDecision.Allow else ToolDecision.Deny("no refund authority")
                 },
+                // One refund per order. If an order can have several, the key needs the refund's own id too.
                 idempotencyKey = { refund, _ -> "refund:${refund.orderId}" },
                 // Without this, a model that calls the tool in a turn or in `invoke` runs it with no approval.
                 approval = requireApproval(

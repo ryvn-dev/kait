@@ -200,7 +200,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   effect after the outcome was reported unknown. For such a tool,
   unknown means "may still land": make cancellation stop the effect
   (cancel the remote request), or reconcile by the idempotency key
-  before acting on the unknown outcome. A handler that blocks its
+  before acting on the unknown outcome, where a first "not found"
+  [is not yet an answer](durable-steps.md#when-the-other-system-has-no-record-of-it).
+  A handler that blocks its
   thread instead of suspending cannot be cancelled at all: the call
   waits for it and then ends unknown, whatever it returned, and its
   effect can land after the lease ended in the same way. Fourth, steps started by
