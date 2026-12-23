@@ -1,6 +1,7 @@
 package dev.ryvn.kait.test
 
 import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
@@ -64,50 +65,70 @@ public sealed interface FakeStep {
             "Reply(text=$text, usage=$usage, finishReason=$finishReason, refusal=$refusal, chunks=$chunks)"
     }
 
-    /** Scripted assistant turn issuing one tool call. */
-    public class ToolCallStep(
+    /** Scripted assistant turn issuing one tool call, or several when [toolCalls] made it. */
+    @OptIn(ExperimentalKaitApi::class)
+    public class ToolCallStep private constructor(
         /** Tool-call id; null generates call_N. */
-        public val id: String? = null,
+        public val id: String?,
         /** Name of the tool the model calls. */
         public val name: String,
         /** Tool-call arguments as a JSON object. */
-        public val arguments: JsonObject = buildJsonObject { },
+        public val arguments: JsonObject,
         /** Simulates malformed tool arguments with this parse error, or null for valid arguments. */
-        public val argumentsError: String? = null,
+        public val argumentsError: String?,
         /** Assistant text accompanying the tool call. */
-        public val text: String = "",
+        public val text: String,
         /** Token usage reported with this turn. */
-        public val usage: Usage = Usage(inputTokens = 10, outputTokens = 5),
+        public val usage: Usage,
         /** Finish reason reported with this turn. */
-        public val finishReason: FinishReason = FinishReason.ToolCalls,
+        public val finishReason: FinishReason,
+        more: List<ToolCallStep>,
     ) : FakeStep {
+        /** One call of tool [name]; the reply reports [text], [usage] and [finishReason] with it. */
+        public constructor(
+            id: String? = null,
+            name: String,
+            arguments: JsonObject = buildJsonObject { },
+            argumentsError: String? = null,
+            text: String = "",
+            usage: Usage = Usage(inputTokens = 10, outputTokens = 5),
+            finishReason: FinishReason = FinishReason.ToolCalls,
+        ) : this(id, name, arguments, argumentsError, text, usage, finishReason, emptyList())
+
+        /** The calls this reply makes after its first, in call order; empty for a reply with one call. */
+        @ExperimentalKaitApi
+        public val moreCalls: List<ToolCallStep> = more
+
+        internal fun withMoreCalls(moreCalls: List<ToolCallStep>): ToolCallStep =
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason, moreCalls)
+
         /** Returns a copy with [id] replaced. */
         public fun withId(id: String?): ToolCallStep =
-            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason, moreCalls)
 
         /** Returns a copy with [name] replaced. */
         public fun withName(name: String): ToolCallStep =
-            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason, moreCalls)
 
         /** Returns a copy with [arguments] replaced. */
         public fun withArguments(arguments: JsonObject): ToolCallStep =
-            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason, moreCalls)
 
         /** Returns a copy with [argumentsError] replaced. */
         public fun withArgumentsError(argumentsError: String?): ToolCallStep =
-            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason, moreCalls)
 
         /** Returns a copy with [text] replaced. */
         public fun withText(text: String): ToolCallStep =
-            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason, moreCalls)
 
         /** Returns a copy with [usage] replaced. */
         public fun withUsage(usage: Usage): ToolCallStep =
-            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason, moreCalls)
 
         /** Returns a copy with [finishReason] replaced. */
         public fun withFinishReason(finishReason: FinishReason): ToolCallStep =
-            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason)
+            ToolCallStep(id, name, arguments, argumentsError, text, usage, finishReason, moreCalls)
 
         override fun equals(other: Any?): Boolean =
             other is ToolCallStep &&
@@ -117,13 +138,15 @@ public sealed interface FakeStep {
                 argumentsError == other.argumentsError &&
                 text == other.text &&
                 usage == other.usage &&
-                finishReason == other.finishReason
+                finishReason == other.finishReason &&
+                moreCalls == other.moreCalls
 
-        override fun hashCode(): Int = listOf(id, name, arguments, argumentsError, text, usage, finishReason).hashCode()
+        override fun hashCode(): Int =
+            listOf(id, name, arguments, argumentsError, text, usage, finishReason, moreCalls).hashCode()
 
         override fun toString(): String =
             "ToolCallStep(id=$id, name=$name, arguments=$arguments, argumentsError=$argumentsError, text=$text, " +
-                "usage=$usage, finishReason=$finishReason)"
+                "usage=$usage, finishReason=$finishReason${if (moreCalls.isEmpty()) "" else ", moreCalls=$moreCalls"})"
     }
 
     /** Scripted failure: [exception] is thrown as-is from complete, or from stream on collection. */
@@ -157,14 +180,37 @@ public sealed interface FakeStep {
          * model got wrong, use [ToolCallStep.argumentsError].
          */
         public fun toolCall(name: String, argumentsJson: String): FakeStep {
-            val arguments = try {
-                Json.parseToJsonElement(argumentsJson)
-            } catch (e: SerializationException) {
-                throw IllegalArgumentException(scriptedArguments(name, "is not valid JSON", argumentsJson), e)
+            return ToolCallStep(name = name, arguments = argumentsObject(argumentsJson) { scriptedArguments(name, it, argumentsJson) })
+        }
+
+        /**
+         * One reply that makes all of [calls], in call order, each written with [toolCall]:
+         * `FakeStep.toolCalls(FakeStep.toolCall("book", ...), FakeStep.toolCall("notify", ...))`. The reply's text, usage
+         * and finish reason are the first call's.
+         *
+         * Throws IllegalArgumentException while the script is built for no calls, for a step that is no tool call, and
+         * for a later call with a text, usage or finish reason of its own, which one reply cannot report.
+         */
+        @ExperimentalKaitApi
+        public fun toolCalls(vararg calls: FakeStep): FakeStep {
+            require(calls.isNotEmpty()) {
+                "FakeStep.toolCalls() has no calls. Pass one FakeStep.toolCall(...) for each call of the reply; for a reply " +
+                    "without calls use FakeStep.reply(text)."
             }
-            require(!hasUnquotedText(arguments)) { scriptedArguments(name, "has text without quotes", argumentsJson) }
-            require(arguments is JsonObject) { scriptedArguments(name, "is not a JSON object", argumentsJson) }
-            return ToolCallStep(name = name, arguments = arguments)
+            val made = calls.flatMapIndexed { index, step ->
+                require(step is ToolCallStep) {
+                    "FakeStep.toolCalls(...): step ${index + 1} is no tool call: $step. Pass only FakeStep.toolCall(...) " +
+                        "steps; what the model says or does next is the next step of the script."
+                }
+                listOf(step.withMoreCalls(emptyList())) + step.moreCalls
+            }
+            for (later in made.drop(1)) {
+                require(later == ToolCallStep(later.id, later.name, later.arguments, later.argumentsError)) {
+                    "FakeStep.toolCalls(...): the later call to \"${later.name}\" has a text, usage or finish reason of its " +
+                        "own, and one reply reports each once. Set them on the first call."
+                }
+            }
+            return made.first().withMoreCalls(made.drop(1))
         }
 
         private fun scriptedArguments(name: String, problem: String, json: String): String =
@@ -174,6 +220,18 @@ public sealed interface FakeStep {
         /** An [Error] step throwing [exception]. */
         public fun error(exception: Throwable): FakeStep = Error(exception)
     }
+}
+
+/** The JSON object [json] holds; other text throws IllegalArgumentException with [refusal] of what is wrong with it. */
+internal fun argumentsObject(json: String, refusal: (problem: String) -> String): JsonObject {
+    val arguments = try {
+        Json.parseToJsonElement(json)
+    } catch (e: SerializationException) {
+        throw IllegalArgumentException(refusal("is not valid JSON"), e)
+    }
+    require(!hasUnquotedText(arguments)) { refusal("has text without quotes") }
+    require(arguments is JsonObject) { refusal("is not a JSON object") }
+    return arguments
 }
 
 private val jsonLiteral = Regex("""true|false|null|-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?""")
@@ -189,11 +247,14 @@ private fun hasUnquotedText(element: JsonElement): Boolean = when (element) {
  * Scripted [ChatModel] for offline tests; records every request in [requests]. Prefer [scripted] for plain replies and
  * [ofSteps] for tool calls, errors or usage; use the list constructor when the steps are built as a list, and the
  * handler constructor only when a reply depends on the request. Safe to share across concurrent calls, but scripted
- * steps are then assigned in arrival order and a handler may run concurrently.
+ * steps are then assigned in arrival order and a handler may run concurrently: script calls that run side by side with
+ * [byPrompt], and a run that is stopped and resumed with [byRound].
  */
+@OptIn(ExperimentalKaitApi::class)
 public class FakeModel private constructor(
     private val steps: ConcurrentLinkedQueue<FakeStep>?,
     private val handler: (suspend (ModelRequest) -> ModelResponse)?,
+    private val chosen: ((ModelRequest) -> FakeStep)? = null,
 ) : ChatModel {
 
     /** Provider kind reported in the agent manifest; always `fake`. */
@@ -212,7 +273,7 @@ public class FakeModel private constructor(
     public val requests: List<ModelRequest>
         get() = synchronized(recorded) { recorded.toList() }
 
-    /** Scripted steps no call has taken yet: 0 when the run used the whole script, and always 0 with a handler. */
+    /** Scripted steps no call has taken yet: 0 when the run used the whole script, and always 0 with a handler, [byPrompt] or [byRound]. */
     public val remainingSteps: Int
         get() = steps?.size ?: 0
 
@@ -220,7 +281,7 @@ public class FakeModel private constructor(
     override suspend fun complete(request: ModelRequest): ModelResponse {
         val call = record(request)
         handler?.let { return it(request) }
-        return when (val step = nextStep(call)) {
+        return when (val step = nextStep(call, request)) {
             is FakeStep.Reply -> ModelResponse(
                 Message.Assistant(step.text),
                 step.usage,
@@ -228,7 +289,7 @@ public class FakeModel private constructor(
             )
                 .withRefusal(step.refusal)
             is FakeStep.ToolCallStep -> ModelResponse(
-                Message.Assistant(step.text, listOf(step.toToolCall())),
+                Message.Assistant(step.text, step.toToolCalls(request)),
                 step.usage,
                 step.finishReason,
             )
@@ -254,7 +315,7 @@ public class FakeModel private constructor(
             )
             return@flow
         }
-        when (val step = nextStep(call)) {
+        when (val step = nextStep(call, request)) {
             is FakeStep.Reply -> {
                 val chunks = step.chunks ?: defaultChunks(step.text)
                 for (chunk in chunks) emit(ModelChunk(textDelta = chunk))
@@ -265,7 +326,7 @@ public class FakeModel private constructor(
                 if (step.text.isNotEmpty()) emit(ModelChunk(textDelta = step.text))
                 emit(
                     ModelChunk(
-                        toolCalls = listOf(step.toToolCall()),
+                        toolCalls = step.toToolCalls(request),
                         usage = step.usage,
                         finishReason = step.finishReason,
                     ),
@@ -280,19 +341,25 @@ public class FakeModel private constructor(
         recorded.size
     }
 
-    private fun nextStep(call: Int): FakeStep =
-        steps?.poll()
+    private fun nextStep(call: Int, request: ModelRequest): FakeStep =
+        chosen?.invoke(request)
+            ?: steps?.poll()
             ?: throw IllegalStateException(
                 "FakeModel script exhausted: no step left for model call #$call. Add more scripted steps.",
             )
 
-    private fun FakeStep.ToolCallStep.toToolCall(): ToolCall =
-        ToolCall(
-            id = id ?: "call_${toolCallIds.incrementAndGet()}",
-            name = name,
-            arguments = arguments,
-            argumentsError = argumentsError,
-        )
+    /** The calls of this step; a step chosen by its request numbers its ids by the calls the request already holds. */
+    private fun FakeStep.ToolCallStep.toToolCalls(request: ModelRequest): List<ToolCall> {
+        val earlier = request.messages.filterIsInstance<Message.Assistant>().sumOf { it.toolCalls.size }
+        return (listOf(this) + moreCalls).mapIndexed { index, step ->
+            ToolCall(
+                id = step.id ?: "call_${if (chosen == null) toolCallIds.incrementAndGet() else earlier + index + 1}",
+                name = step.name,
+                arguments = step.arguments,
+                argumentsError = step.argumentsError,
+            )
+        }
+    }
 
     private fun defaultChunks(text: String): List<String> {
         if (text.isEmpty()) return emptyList()
@@ -310,5 +377,78 @@ public class FakeModel private constructor(
         /** Model consuming [steps] in order, one per call. */
         public fun ofSteps(vararg steps: FakeStep): FakeModel =
             FakeModel(steps.toList())
+
+        /**
+         * Model whose answer depends only on the request: the first of [steps] for a conversation without a reply, the
+         * second once the request holds one reply, and so on, counted by its assistant messages. The same request gets
+         * the same step again, an [FakeStep.Error] included, so a run that lost a reply when it stopped is answered as
+         * before when it resumes, by this model or by a new one with the same steps. With [ofSteps] a resumed run would
+         * get the next reply instead.
+         *
+         * Throws IllegalArgumentException for no steps. A request past the last step throws IllegalStateException.
+         * Middleware that removes assistant messages from the request changes the count.
+         */
+        @ExperimentalKaitApi
+        public fun byRound(vararg steps: FakeStep): FakeModel {
+            require(steps.isNotEmpty()) { "FakeModel.byRound() has no steps. Pass one FakeStep for each model call of the run." }
+            val script = steps.toList()
+            return FakeModel(steps = null, handler = null, chosen = { request -> script.stepFor(request, "FakeModel.byRound") })
+        }
+
+        /**
+         * Model with one script for each prompt, so agents that run side by side each get their own replies whichever
+         * asks first: `FakeModel.byPrompt("Find flights" to listOf(...), "Find hotels" to listOf(...))`. A request is
+         * answered from the first of [scripts] whose text is in one of its system or user messages, compared exactly;
+         * within the script the step is chosen as [byRound] chooses it.
+         *
+         * Throws IllegalArgumentException for no scripts, a blank or repeated text, and a script without steps. A request
+         * that holds none of the texts, or is past the last step of its script, throws IllegalStateException.
+         */
+        @ExperimentalKaitApi
+        public fun byPrompt(vararg scripts: Pair<String, List<FakeStep>>): FakeModel {
+            require(scripts.isNotEmpty()) {
+                "FakeModel.byPrompt() has no scripts. Pass \"a text of the prompt\" to listOf(steps) for each agent the model answers."
+            }
+            val texts = scripts.map { it.first }
+            for ((text, steps) in scripts) {
+                require(text.isNotBlank()) {
+                    "FakeModel.byPrompt(...): a script has a blank text, which every prompt holds. Give each script a text only " +
+                        "its prompt has, or use FakeModel.byRound(steps) for one script."
+                }
+                require(texts.count { it == text } == 1) {
+                    "FakeModel.byPrompt(...): \"$text\" has two scripts, and the second would never be used. Put all its steps in one list."
+                }
+                require(steps.isNotEmpty()) { "FakeModel.byPrompt(...): the script for \"$text\" has no steps. Give it one FakeStep for each model call." }
+            }
+            val kept = scripts.map { (text, steps) -> text to steps.toList() }
+            return FakeModel(
+                steps = null,
+                handler = null,
+                chosen = { request ->
+                    val prompt = request.messages.mapNotNull {
+                        when (it) {
+                            is Message.System -> it.text
+                            is Message.User -> it.text
+                            else -> null
+                        }
+                    }
+                    val (text, script) = kept.firstOrNull { (text, _) -> prompt.any { text in it } }
+                        ?: throw IllegalStateException(
+                            "FakeModel.byPrompt has no script for this request: none of ${texts.map { "\"$it\"" }} is in its system " +
+                                "or user messages $prompt. Add a script with a text of that prompt.",
+                        )
+                    script.stepFor(request, "FakeModel.byPrompt script \"$text\"")
+                },
+            )
+        }
+
+        private fun List<FakeStep>.stepFor(request: ModelRequest, script: String): FakeStep {
+            val round = request.messages.count { it is Message.Assistant }
+            return getOrNull(round)
+                ?: throw IllegalStateException(
+                    "$script exhausted: the request already holds $round replies and the script has $size " +
+                        "step${if (size == 1) "" else "s"}. Add a step for this model call.",
+                )
+        }
     }
 }
