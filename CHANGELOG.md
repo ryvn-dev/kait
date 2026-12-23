@@ -71,6 +71,9 @@ pre-release: the API may change in any 0.x version.
   a person and what the rule counts, and `card(tools, agent.manifest())`
   adds the limits on each tool's calls. `sqlToolsContract` and `searchToolsContract`
   are the first two ([docs/guide/tools.md](docs/guide/tools.md#tools-in-a-library-experimental)).
+- Every library jar and sources jar holds `META-INF/kait/api.txt`: the
+  module's public API as plain text, one declaration per line, with the
+  experimental ones marked and how to opt in at the top.
 
 ### Changed
 

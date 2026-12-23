@@ -61,6 +61,9 @@ machine-readable summary.
   show `@ExperimentalKaitApi`. It is not part of `preflight`; each
   published module's javadoc jar holds its own Dokka HTML, which
   `rehearseRelease` checks.
+- `META-INF/kait/api.txt` in every library jar and sources jar is the
+  module's public API as text, generated from the sources at build time;
+  `./gradlew checkApiText` (part of `preflight`) checks it.
 - `examples/live-test` needs a real API key via `OPENAI_API_KEY`
   env; never commit keys, never print them.
 - Benchmarks: see `benchmarks/README.md`. Do not publish benchmark

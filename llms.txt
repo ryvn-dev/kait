@@ -134,7 +134,9 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
 
 ## Key API
 
-Where the most used names are imported from. Experimental names need `@file:OptIn(ExperimentalKaitApi::class)`.
+Every jar and sources jar holds its module's whole public API as text, one declaration per line with experimental ones marked: `META-INF/kait/api.txt` (after 0.2.0-alpha.2).
+
+Where the most used names are imported from. Experimental names need `@file:OptIn(ExperimentalKaitApi::class)`, or for the whole module the compiler option `-opt-in=dev.ryvn.kait.ExperimentalKaitApi`: `kotlin { compilerOptions { optIn.add("dev.ryvn.kait.ExperimentalKaitApi") } }` in `build.gradle.kts`.
 
 | Import from | Names |
 |---|---|

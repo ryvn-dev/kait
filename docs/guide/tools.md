@@ -56,7 +56,10 @@ Two experimental shapes skip the text step:
 `readTool<City, Forecast>(...) { city -> Forecast(...) }` sends a
 `@Serializable` result as its JSON (a `String` as it is), and
 `readTool("clock", "Current time") { -> now() }` takes no arguments.
-Both need the opt-in `@OptIn(ExperimentalKaitApi::class)`:
+Both need the opt-in `@OptIn(ExperimentalKaitApi::class)`, or for the
+whole module the compiler option
+`-opt-in=dev.ryvn.kait.ExperimentalKaitApi`, in `build.gradle.kts`
+`kotlin { compilerOptions { optIn.add("dev.ryvn.kait.ExperimentalKaitApi") } }`:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#shapes -->
 ```kotlin
