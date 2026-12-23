@@ -15,29 +15,40 @@ class DocsPagesTest {
     @Test
     fun `errors page has every code of the design table with its meaning and a step to take`() {
         val design = tableRows(page("DESIGN.md"), "  | KAIT-E")
-        val errors = tableRows(page("docs/errors.md"), "| KAIT-E")
+        val errors = errorEntries()
         assertEquals(
             design.map { it[0] },
-            errors.map { it[0] },
-            "docs/errors.md must list the codes of the error table in DESIGN.md, in the same order",
+            errors.map { it.code },
+            "docs/errors.md must have a `### KAIT-E...` heading for each code of the error table in DESIGN.md, in the same order",
         )
-        val problems = design.zip(errors).flatMap { (designRow, errorsRow) ->
+        val problems = design.zip(errors).flatMap { (row, entry) ->
             listOfNotNull(
-                "${designRow[0]}: the meaning must be the text in DESIGN.md: ${designRow[1]}"
-                    .takeIf { errorsRow.getOrNull(1) != designRow[1] },
-                "${designRow[0]}: the 'What to do' cell is empty".takeIf { errorsRow.getOrNull(2).isNullOrBlank() },
+                "${entry.code}: the first paragraph must be the text in DESIGN.md: ${row[1]}"
+                    .takeIf { entry.paragraphs.first().removeSuffix(".") != row[1].removeSuffix(".") },
+                "${entry.code}: the second paragraph, and only that one, must start with '$WHAT_TO_DO' and say it"
+                    .takeIf { entry.paragraphs.size != 2 || entry.paragraphs[1].substringAfter(WHAT_TO_DO, "").isBlank() },
             )
         }
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 
     @Test
+    fun `errors page has every code of the source and no other`() {
+        val inSource = root.listFiles { file -> file.isDirectory && file.name.startsWith("kait") }.orEmpty()
+            .flatMap { module -> module.resolve("src/main").walkTopDown().filter { it.extension == "kt" } }
+            .flatMapTo(sortedSetOf()) { file -> CODE.findAll(file.readText()).map { it.value }.toList() }
+        val reserved = errorEntries().filter { it.paragraphs.first().startsWith("Reserved;") }.map { it.code }
+        assertEquals(listOf("KAIT-E100"), reserved, "only this code has an entry although no Kait exception carries it")
+        assertEquals(inSource.toList(), errorEntries().map { it.code } - reserved, "codes in kait*/src/main and in docs/errors.md")
+    }
+
+    @Test
     fun `the KDoc of KaitConfigurationException names every code the errors page gives it`() {
         val source = page("kait-api/src/main/kotlin/dev/ryvn/kait/Errors.kt").readText()
         val kdoc = source.substringBefore("public class KaitConfigurationException(").substringAfterLast("/**")
-        val missing = tableRows(page("docs/errors.md"), "| KAIT-E")
-            .filter { "KaitConfigurationException" in it[1] }
-            .map { it[0].removePrefix("KAIT-") }
+        val missing = errorEntries()
+            .filter { "KaitConfigurationException" in it.paragraphs.first() }
+            .map { it.code.removePrefix("KAIT-") }
             .filterNot { it in kdoc }
         assertTrue(missing.isEmpty(), "KaitConfigurationException's KDoc must name $missing")
     }
@@ -100,6 +111,16 @@ class DocsPagesTest {
         assertTrue(found.isEmpty(), "the first 150 README lines need a glossary:\n" + found.joinToString("\n"))
     }
 
+    private class ErrorEntry(val code: String, val paragraphs: List<String>)
+
+    private fun errorEntries(): List<ErrorEntry> =
+        page("docs/errors.md").readText().split(Regex("""^(?=#{2,3} )""", RegexOption.MULTILINE))
+            .filter { it.startsWith("### ") }
+            .map { entry ->
+                val parts = entry.trim().split(Regex("""\n\s*\n""")).map { it.replace('\n', ' ').trim() }
+                ErrorEntry(parts.first().removePrefix("### "), parts.drop(1).ifEmpty { listOf("") })
+            }
+
     private fun tableRows(file: File, prefix: String): List<List<String>> =
         file.readLines().filter { it.startsWith(prefix) }.map { line ->
             line.trim().removePrefix("|").removeSuffix("|").split(" | ").map(String::trim)
@@ -147,6 +168,8 @@ class DocsPagesTest {
             .replace(' ', '-')
 
     private companion object {
+        const val WHAT_TO_DO = "**What to do:** "
+        val CODE = Regex("""KAIT-E\d{3}""")
         val LINK = Regex("""\[(?:[^\[\]]|\[[^\]]*\])*\]\(([^)\s]+)(?:\s+"[^"]*")?\)""")
         val LINK_TEXT = Regex("""\[([^\]]*)\]\([^)]*\)""")
         val SCHEME = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:""")

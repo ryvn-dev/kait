@@ -194,8 +194,9 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   instead), so a developer or coding agent can self-correct.
   Every KaitException carries a stable code (E1xx runtime, E2xx
   config/registration, E3xx provider); new exceptions get the
-  next code in their band, a DESIGN.md table row, and the same row
-  with what to do in docs/errors.md (`DocsPagesTest` compares them).
+  next code in their band, a DESIGN.md table row, and an entry in
+  docs/errors.md with the same text and what to do (`DocsPagesTest`
+  compares them).
 
 ## Integrating Kait into a user project
 
