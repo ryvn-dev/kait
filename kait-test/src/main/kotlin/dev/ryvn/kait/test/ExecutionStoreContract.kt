@@ -21,6 +21,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -306,6 +307,25 @@ public abstract class ExecutionStoreContract {
         val loaded = store.loadRun(RUN)!!
         assertEquals(StepRecord.Completed(book, intent, result, completed), loaded.stepRecord(book))
         assertEquals(emptyList<StepRecord.Started>(), loaded.outcomeUnknown)
+    }
+
+    @Test
+    public fun `tool call arguments in a run's state and in a step's intent come back with every number spelled as written`(): Unit = runBlocking {
+        val state = buildJsonObject { putJsonArray("calls") { add(numbers) } }
+        val created = store.saveRun(RUN, RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.startStep(RUN, book, buildJsonObject { put("arguments", numbers) }, created)
+
+        val loaded = second.loadRun(RUN)!!
+
+        assertEquals("""{"calls":[$NUMBERS]}""", loaded.run.state.toString())
+        assertEquals("""{"arguments":$NUMBERS}""", (loaded.stepRecord(book) as StepRecord.Started).intent.toString())
+    }
+
+    @Test
+    public fun `a step's result comes back with every number spelled as written`(): Unit = runBlocking {
+        store.completeStep(RUN, book, numbers, store.startStep(RUN, book, intent, newRun()))
+
+        assertEquals(NUMBERS, (second.loadRun(RUN)!!.stepRecord(book) as StepRecord.Completed).result.toString())
     }
 
     @Test
@@ -993,6 +1013,11 @@ public abstract class ExecutionStoreContract {
     private companion object {
         const val RUN = "run-1"
         const val WRITERS = 8
+
+        /** Numbers a store changes when it keeps JSON in a column type that reads them as numbers. */
+        const val NUMBERS =
+            """{"price":19.90,"limit":1E+2,"offset":-0,"rate":0.10,"id":9007199254740993,"account":123456789012345678901234567890}"""
+        val numbers = Json.parseToJsonElement(NUMBERS)
         val book = StepKey("book", 1)
         val search = StepKey("search", 1)
         val intent = json("hotel" to "hotel-1", "price" to "240 USD")

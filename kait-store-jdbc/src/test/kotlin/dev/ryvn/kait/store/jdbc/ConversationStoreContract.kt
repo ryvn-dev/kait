@@ -193,7 +193,8 @@ abstract class ConversationStoreContract {
 
     @Test
     fun `a tool call's arguments come back with their numbers as the model wrote them`() = runTest {
-        val written = """{"amount":19.90,"rate":0.123456789012345678,"lines":[100.00,1e2,{"id":123456789012345678901234567890}],"count":2}"""
+        val written = """{"amount":19.90,"limit":1E+2,"offset":-0,"rate":0.10,"share":0.123456789012345678,"id":9007199254740993,""" +
+            """"lines":[100.00,1e2,{"account":123456789012345678901234567890}],"count":2}"""
         val call = ToolCall("call_1", "pay", Json.parseToJsonElement(written).jsonObject)
 
         store.save("c1", listOf(Message.Assistant("", listOf(call))), 0)

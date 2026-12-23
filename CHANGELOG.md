@@ -503,6 +503,11 @@ behaviour.
   the newest `maxMessages` messages, as the in-memory store does;
   without it every message is kept, as before.
 - The agent manifest names `toolCallTimeoutSeconds`.
+- `kait-test`: `ExecutionStoreContract` has two more cases, that a store
+  gives back the numbers of a run's state, a step's intent and a step's
+  result with the spelling it was given (`19.90`, `1E+2`, `-0`, a
+  30-digit integer). A store of your own that keeps payloads in a column
+  type that parses JSON fails them: keep the text.
 
 ### Changed
 - A call to a tool that does not exist is answered with the tools the

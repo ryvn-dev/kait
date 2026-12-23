@@ -7,6 +7,7 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import java.time.Clock
 import java.time.Instant
@@ -127,6 +128,32 @@ class ContractSeededDefectTest {
             runCase(contract) {
                 `a step whose outcome is unknown is never started again, not even at the current version with the same intent`()
             }
+        }
+    }
+
+    /** Keeps numbers as a database column that parses them does: the exponent and the last zero are gone. */
+    private class RespellingStore(private val delegate: ExecutionStore) : ExecutionStore by delegate {
+        private fun respelled(payload: JsonElement): JsonElement =
+            Json.parseToJsonElement(payload.toString().replace("1E+2", "100").replace("19.90", "19.9"))
+
+        override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
+            delegate.saveRun(runId, status, respelled(state), expectedVersion)
+
+        override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long =
+            delegate.completeStep(runId, step, respelled(result), expectedVersion)
+    }
+
+    @Test
+    fun `contract fails a store that respells the numbers of a payload`() {
+        fun contract() = contractWith { RespellingStore(InMemoryExecutionStore(clock = it)) }
+
+        assertFailsWith<AssertionError> {
+            runCase(contract()) {
+                `tool call arguments in a run's state and in a step's intent come back with every number spelled as written`()
+            }
+        }
+        assertFailsWith<AssertionError> {
+            runCase(contract()) { `a step's result comes back with every number spelled as written`() }
         }
     }
 
