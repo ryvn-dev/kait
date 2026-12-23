@@ -4,7 +4,6 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.released.Errand
-import dev.ryvn.kait.released.StoredRunsWriter
 import dev.ryvn.kait.released.Worker
 import dev.ryvn.kait.released.goOn
 import kotlinx.serialization.json.Json
@@ -32,13 +31,11 @@ abstract class ReleasedRunsTest {
 
     protected open fun prepareStorage() {}
 
-    private val fileName get() = dialect.name.lowercase()
-
     @TestFactory
     fun readsAndContinuesEveryRunAsTheReleasedVersionDid(): List<DynamicTest> {
         prepareStorage()
-        return releases().flatMap { release ->
-            val manifest = Json.parseToJsonElement(File(release, "$fileName.json").readText()).jsonObject
+        return ReleasedRuns.all.flatMap { release ->
+            val manifest = Json.parseToJsonElement(File(release, "${dialect.name.lowercase()}.json").readText()).jsonObject
             manifest.getValue("runs").jsonArray.map { it.jsonObject }.map { expected ->
                 DynamicTest.dynamicTest("${release.name}: ${expected.text("run")}") {
                     assertTimeoutPreemptively(Duration.ofSeconds(60)) { compare(release, expected) }
@@ -48,9 +45,8 @@ abstract class ReleasedRunsTest {
     }
 
     private fun compare(release: File, expected: JsonObject) {
-        val storage = if (dialect == JdbcDialect.Sqlite) WorkerDatabase(dialect, StoredRunsWriter.PREFIX) else WorkerDatabase(dialect)
-        storage.use {
-            load(release, storage)
+        WorkerDatabase(dialect).use { storage ->
+            storage.restore(release)
             storage.database.endLeases()
             val worker = Worker(storage.database, "reader", Duration.ZERO, answer = { error("Nothing stops this worker: $it") })
             val run = expected.text("run")!!
@@ -78,18 +74,6 @@ abstract class ReleasedRunsTest {
         val heard = story.getValue("heard").jsonArray.filterNot { run == "child-write-in-flight" && it == CHILD_CALL_FAILED }
         return JsonObject(story + mapOf("events" to JsonArray(events), "heard" to JsonArray(heard)))
     }
-
-    private fun load(release: File, storage: WorkerDatabase) {
-        when (dialect) {
-            JdbcDialect.Sqlite -> File(release, "$fileName.db").copyTo(storage.sqliteFile)
-            JdbcDialect.PostgreSql -> PostgresTestDatabase.execute(
-                File(release, "$fileName.sql").readText().replace(StoredRunsWriter.PREFIX, storage.database.prefix),
-            )
-        }
-    }
-
-    private fun releases(): List<File> =
-        File(checkNotNull(javaClass.getResource("/released")).toURI()).listFiles(File::isDirectory)!!.sortedBy { it.name }
 
     private fun JsonObject.text(key: String): String? = getValue(key).jsonPrimitive.contentOrNull
 

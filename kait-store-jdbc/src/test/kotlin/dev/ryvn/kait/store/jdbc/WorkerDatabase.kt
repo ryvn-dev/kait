@@ -4,13 +4,17 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.released.Database
+import dev.ryvn.kait.released.StoredRunsWriter
 import dev.ryvn.kait.released.Worker
 import dev.ryvn.kait.released.WorkerProcess
 import java.io.File
 import java.nio.file.Files
 
 /** A [Database] for one test, which processes of the released version and of this build can work on together. */
-internal class WorkerDatabase(dialect: JdbcDialect, prefix: String = PostgresTestDatabase.uniqueName("kait_w") + "_") : AutoCloseable {
+internal class WorkerDatabase(
+    dialect: JdbcDialect,
+    prefix: String = if (dialect == JdbcDialect.Sqlite) StoredRunsWriter.PREFIX else PostgresTestDatabase.uniqueName("kait_w") + "_",
+) : AutoCloseable {
     val directory: File = Files.createTempDirectory("kait-workers").toFile()
     val sqliteFile: File = File(directory, "shared.db")
     val database: Database = Database(
@@ -33,13 +37,27 @@ internal class WorkerDatabase(dialect: JdbcDialect, prefix: String = PostgresTes
         }
     }
 
+    /** Replaces all there is in this database by the runs a released version stored in [release]. */
+    fun restore(release: File) {
+        dropAll()
+        when (database.dialect) {
+            JdbcDialect.Sqlite -> File(release, "sqlite.db").copyTo(sqliteFile)
+            JdbcDialect.PostgreSql -> PostgresTestDatabase.execute(
+                File(release, "postgresql.sql").readText().replace(StoredRunsWriter.PREFIX, database.prefix),
+            )
+        }
+    }
+
+    private fun dropAll() = when (database.dialect) {
+        JdbcDialect.Sqlite -> listOf("", "-journal", "-wal", "-shm").forEach { File(sqliteFile.path + it).delete() }
+        JdbcDialect.PostgreSql -> PostgresTestDatabase.dropTables(*Database.allTables.map { database.prefix + it }.toTypedArray())
+    }
+
     override fun close() {
         try {
             processes.forEach { it.close() }
         } finally {
-            if (database.dialect == JdbcDialect.PostgreSql) {
-                PostgresTestDatabase.dropTables(*Database.allTables.map { database.prefix + it }.toTypedArray())
-            }
+            dropAll()
             directory.deleteRecursively()
         }
     }
@@ -50,6 +68,13 @@ internal class WorkerDatabase(dialect: JdbcDialect, prefix: String = PostgresTes
         /** How far behind a victim's clock is, in seconds, so that the lease of the step it started is over. */
         const val AN_HOUR = 3_600L
     }
+}
+
+/** The directories of `src/test/resources/released`, one per released version, with what `writeStoredRuns` wrote. */
+internal object ReleasedRuns {
+    val all: List<File> = File(checkNotNull(javaClass.getResource("/released")).toURI()).listFiles(File::isDirectory)!!.sortedBy { it.name }
+
+    fun of(version: String): File = all.single { it.name == version }
 }
 
 /** Whose jars a worker process runs on, and the newest format of a stored turn those read and write. */
