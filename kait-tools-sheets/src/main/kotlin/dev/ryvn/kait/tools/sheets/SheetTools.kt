@@ -35,8 +35,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * **Limits.** A call returns at most [maxRows] rows and about [maxCharacters] characters, whichever is less, and says
  * when more follow and which number to ask for next. Rows are never dropped silently; a row too long for a whole page
- * comes with its long values cut and marked. A call stops [timeout] after [file] returned, or at a limit of
- * [SheetFile.open]. Each call reads the file from its start.
+ * comes with its long values cut and marked, and one of very many columns can still exceed [maxCharacters]. A call stops
+ * [timeout] after [file] returned, or at a limit of [SheetFile.open]. Each call reads the file from its start.
  *
  * **Errors.** A file that cannot be read or is over a limit, and a sheet or column that does not exist, are error results
  * that say why (a [ToolException]); an unknown name comes with the ones there are. An empty result says `0 rows`. A

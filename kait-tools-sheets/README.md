@@ -128,6 +128,8 @@ call. An unknown sheet or column is an error that names the ones there
 are, never an empty result. The settings are those of `sqlTools`:
 `maxRows` 100, `maxCharacters` 20,000, `timeout` 10 s, `examples` 3 and
 `namePrefix` `sheet_`. `sheetToolsContract()` is the module's contract.
+A row of very many columns can go over `maxCharacters`: one of 2,000 texts
+comes to about 55,000 characters.
 
 ## Limits on an upload
 
