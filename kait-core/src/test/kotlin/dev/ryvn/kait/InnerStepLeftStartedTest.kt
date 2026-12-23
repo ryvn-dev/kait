@@ -9,16 +9,24 @@ import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.io.IOException
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 /** A durable step inside another one that stays started, however it ended, keeps the outer one from being recorded completed. */
 class InnerStepLeftStartedTest {
+    @Serializable
+    private data class Parcel(val order: String)
+
     private val memory = InMemoryExecutionStore()
     private val outer = StepKey("order", 1)
     private val inner = StepKey("ship", 1)
@@ -74,6 +82,85 @@ class InnerStepLeftStartedTest {
             }
 
             assertBothStarted(runId, thrown)
+        }
+    }
+
+    @Test
+    fun `an inner step whose start was stored though the store failed leaves both started`() = runBlocking {
+        for (scope in listOf("own", "another run's")) for (cancelled in listOf(false, true)) {
+            val runId = "start-$scope-$cancelled"
+            val innerRun = if (scope == "own") runId else "$runId-inner"
+            val losing = object : ExecutionStore by memory {
+                override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
+                    memory.startStep(runId, step, intent, expectedVersion).also {
+                        if (step == inner) if (cancelled) awaitCancellation() else throw IOException("connection reset")
+                    }
+            }
+            val ship: suspend KaitRunScope<Unit>.() -> String = {
+                durableStep<String>("ship", 1, boundTo = "order-7") { "shipped".also { shipped += it } }
+            }
+            val thrown = outerStep(runId, losing) {
+                withTimeoutOrNull(if (cancelled) 20.milliseconds else 1.minutes) {
+                    if (innerRun == runId) ship() else agent.runScope(losing, innerRun) { ship() }
+                } ?: "gave up"
+            }
+
+            assertIs<UnknownToolOutcomeException>(thrown, "$runId: $thrown")
+            assertIs<StepRecord.Started>(memory.loadRun(runId)!!.stepRecord(outer), runId)
+            assertIs<StepRecord.Started>(memory.loadRun(innerRun)!!.stepRecord(inner), runId)
+            assertEquals(emptyList(), shipped, runId)
+        }
+    }
+
+    @Test
+    fun `an approved call whose start was stored though the store failed leaves the step around it started`() = runBlocking {
+        val losing = object : ExecutionStore by memory {
+            override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
+                memory.startStep(runId, step, intent, expectedVersion).also { if (step == inner) throw IOException("connection reset") }
+        }
+        val shipping = createAgent {
+            model = FakeModel.scripted("unused")
+            tools {
+                writeTool<Parcel>("ship", "Ships an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { it, _ -> it.order }) { it, _, _ ->
+                    "shipped".also { _ -> shipped += it.order }
+                }
+            }
+        }
+        suspend fun KaitRunScope<Unit>.ship() = callAfterApproval(
+            "ship", 1, "ship", buildJsonObject { put("order", "order-7") }, principal = "ana", tenant = "acme", domainVersion = "1",
+            expiresAt = Instant.now().plusSeconds(3_600),
+        )
+        val waiting = assertIs<ApprovalCall.Waiting>(shipping.runScope(memory, "ship") { ship() })
+        memory.decideApproval("ship", waiting.approval.approvalId, approved = true, decidedBy = "bo")
+
+        val thrown = runCatching {
+            shipping.runScope(memory, "order") {
+                durableStep<String>("order", 1, boundTo = "order-7") {
+                    runCatching { shipping.runScope(losing, "ship") { ship() } }.fold({ "shipped" }, { "not confirmed" })
+                }
+            }
+        }.exceptionOrNull()
+
+        assertIs<UnknownToolOutcomeException>(thrown, "$thrown")
+        assertIs<StepRecord.Started>(memory.loadRun("order")!!.stepRecord(outer))
+        assertIs<StepRecord.Started>(memory.loadRun("ship")!!.stepRecord(inner))
+        assertEquals(emptyList(), shipped)
+    }
+
+    @Test
+    fun `an inner step whose start was not stored lets the outer one complete`() = runBlocking {
+        val failures = mapOf(
+            "refused" to ExecutionConflictException("refused", ExecutionConflictReason.StaleVersion, step = inner),
+            "lost" to IOException("connection reset"),
+        )
+        for ((runId, failure) in failures) {
+            val failing = object : ExecutionStore by memory {
+                override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
+                    if (step == inner) throw failure else memory.startStep(runId, step, intent, expectedVersion)
+            }
+
+            assertEquals(null, outerStep(runId, failing) { durableStep<String>("ship", 1, boundTo = "order-7") { "shipped" } }, runId)
+            assertIs<StepRecord.Completed>(memory.loadRun(runId)!!.stepRecord(outer), runId)
         }
     }
 

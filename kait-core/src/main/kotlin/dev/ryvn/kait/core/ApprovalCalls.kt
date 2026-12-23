@@ -66,9 +66,12 @@ internal class StepStart {
     }
 
     /** True when the start may be recorded after recording it, or reading its lease, ended in [failure]. */
-    fun mayStand(failure: Throwable): Boolean =
-        asked && !(failure is ExecutionConflictException && failure.reason != ExecutionConflictReason.StepOutcomeUnknown)
+    fun mayStand(failure: Throwable): Boolean = asked && startMayStand(failure)
 }
+
+/** True when a step's start may be recorded though recording it ended in [failure], which is no refusal of the store's. */
+internal fun startMayStand(failure: Throwable): Boolean =
+    !(failure is ExecutionConflictException && failure.reason != ExecutionConflictReason.StepOutcomeUnknown)
 
 /**
  * The lease of a call this process started: it ends at [until] on the execution store's time, [left] after the store's

@@ -628,7 +628,8 @@ internal class ToolPipeline<C>(
             frame.endLost = true
         }
         if (frame.endLost) outcome = ToolCallOutcome.Unknown
-        val handlerCalled = state == OperationState.Executing || frame.endLost
+        // Its handler ran, or its start may be stored though the handler was never entered.
+        val mayHaveRun = state == OperationState.Executing || frame.executed.get() == ToolCallOutcome.Unknown || frame.endLost
         if (!state.terminal) {
             try {
                 operation.on(thrownEvent(state, e, outcome))
@@ -640,7 +641,7 @@ internal class ToolPipeline<C>(
         // An approval that expired before the call ran ends it Rejected, with the text its turn records.
         val expired = operation.state == OperationState.Expired && e is ExecutionConflictException
         if (expired) outcome = outcomeOf(operation.state) ?: outcome
-        noteWrite(frame, request, unknown = outcome == ToolCallOutcome.Unknown && handlerCalled)
+        noteWrite(frame, request, unknown = outcome == ToolCallOutcome.Unknown && mayHaveRun)
         val started = frame.approved
         if (frame.endLost && started != null) {
             currentCoroutineContext()[RunningCalls]?.ended(runningWrite(input, started.request), recorded = false)

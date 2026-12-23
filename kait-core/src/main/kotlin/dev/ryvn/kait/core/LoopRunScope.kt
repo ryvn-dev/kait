@@ -39,6 +39,7 @@ import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
@@ -52,6 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -152,7 +154,12 @@ internal class LoopRunScope<C>(
                 }
                 null -> Unit
             }
-            state.version = state.store.startStep(state.runId, key, durableStepIntent(id, version, bound), state.version)
+            try {
+                state.version = state.store.startStep(state.runId, key, durableStepIntent(id, version, bound), state.version)
+            } catch (e: Throwable) {
+                if (state.leftStarted(key, e)) element.noteLeftStarted()
+                throw e
+            }
             state.enter(key)
         }
         try {
@@ -619,6 +626,17 @@ internal class DurableRunState(
         } catch (e: Exception) {
             e
         }
+
+    /** Whether [step] is stored as started though recording its start ended in [failure]; true when the store cannot say. */
+    suspend fun leftStarted(step: StepKey, failure: Throwable): Boolean {
+        if (!startMayStand(failure)) return false
+        return try {
+            withContext(NonCancellable) { withTimeoutOrNull(QUIET_BOUND) { store.loadRun(runId) } }.let { it == null || it.stepRecord(step) != null }
+        } catch (unread: Throwable) {
+            if (isFatal(unread)) throw unread
+            true
+        }
+    }
 
     /** Records [step] as completed with [result], by [recordOutcome]; the caller holds [mutex]. */
     suspend fun completeStep(step: StepKey, result: JsonElement) {
