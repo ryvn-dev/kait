@@ -704,11 +704,10 @@ approval of the child is decided once, through the root run.
 **Enforcement boundary.** `kait-core`,
 [`ChildRuns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildRuns.kt):
 `childRunId()` derives the child's id from the parent's run, step and
-call;
+call, and `hasUnstartedWork()` says whether the gate is asked again;
 [`ChildCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildCalls.kt):
 `ChildAncestry` checks the lease of every run above before the child
-saves its state, sends a model request or starts a tool's handler, and
-`ChildCalls` asks the gate again while `hasUnstartedWork()` says so;
+saves its state, sends a model request or starts a tool's handler;
 [`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
 the parent's state keeps the link, and the child's finished state keeps
 its answer. Both states are saved with the store's compare-and-set,
