@@ -280,6 +280,41 @@ class VerifyWritesTest {
         }
     }
 
+    // ---- Between the stored start of an approved write and its handler ----
+
+    private suspend fun replayed(id: String): List<String> {
+        val report = search({ Payouts(store, system) }, replay = listOf(id), budget = 0, scenario = payouts)
+        assertFalse(report.failed, report.text)
+        assertFalse(report.text.contains("The outside system gets a call"), report.text)
+        return historyIn(report.text).map { it.trim().substringAfter(". ") }
+    }
+
+    @Test
+    fun `a stop between the stored start and the handler leaves a payment that was never sent`() = runTest {
+        // The application sees StepRunning until the lease is over, then StepOutcomeUnknown, asks, and records "not paid".
+        val steps = replayed("stop-before@RunSave#6")
+
+        val start = steps.indexOf("The start of step \"tool-call:0:0\" of run \"p1\" is stored.")
+        assertEquals("The process stops just before the state of run \"p1\" is stored [stop-before@RunSave#6].", steps[start + 1])
+        assertTrue(steps.any { it.startsWith("The caller calls \"approve\" again, which throws ExecutionConflictException (StepRunning): ") }, "$steps")
+        assertContains(steps, "The application asks the outside system about key \"pay-p1\": not found.")
+        assertContains(steps, "The end of step \"tool-call:0:0\" of run \"p1\", failed, is stored.")
+        assertEquals("The caller calls \"approve\" again, which returns \"not paid\".", steps.last())
+    }
+
+    @Test
+    fun `an approval that expires before the start is stored leaves a payment that was never sent`() = runTest {
+        // The application sees StepOutcomeUnknown with startedHere at once, although its handler never ran, and later records "not paid".
+        val steps = replayed("approval-over@StepStart#1")
+
+        val start = steps.indexOf("The start of step \"tool-call:0:0\" of run \"p1\" is stored.")
+        assertEquals("1h 0m 1s pass: the approval has expired [approval-over@StepStart#1].", steps[start - 1])
+        assertTrue(steps[start + 1].startsWith("\"approve\" throws ExecutionConflictException (StepOutcomeUnknown, startedHere): "), "$steps")
+        assertContains(steps, "The application asks the outside system about key \"pay-p1\": not found.")
+        assertContains(steps, "The end of step \"tool-call:0:0\" of run \"p1\", failed, is stored.")
+        assertContains(steps, "The caller calls \"approve\" again, which returns \"not paid\".")
+    }
+
     // ---- The search itself ----
 
     @Test
