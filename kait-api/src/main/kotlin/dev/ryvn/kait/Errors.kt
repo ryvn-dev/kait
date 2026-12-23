@@ -164,7 +164,7 @@ public class MaxStepsExceededException(
      * whose outcome is unknown (KAIT-E123). A call with the outcome `Rejected` is left out (from a truncated reply,
      * unknown, with invalid arguments, denied, over a call limit, or refused by its own handler with
      * [ToolDeniedException]), and so is one that a `wrapToolCall` middleware answered without calling the tool. Neither
-     * is counted in the message.
+     * is counted in the message. docs/completed-tool-calls.md says what to use it for.
      */
     public val completedToolCalls: List<String> = emptyList(),
 ) : KaitException(

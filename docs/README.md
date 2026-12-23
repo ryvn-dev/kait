@@ -24,6 +24,9 @@ One task each, in the order most projects need them:
 ## Reference
 
 - [errors.md](errors.md): every `KAIT-E` code, what it means, and what to do.
+- [completed-tool-calls.md](completed-tool-calls.md): which tool
+  calls KAIT-E101 says ran before the step limit, and what that does
+  not say.
 - [guarantees.md](guarantees.md): each guarantee about tool
   calls, approvals, stores and errors, where it is enforced, the tests
   that exercise it, its evidence level, and what it leaves out.

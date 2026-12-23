@@ -130,6 +130,9 @@ pre-release: the API may change in any 0.x version.
   KAIT-E134 the tool, KAIT-E142 the approval, and every KAIT-E301 of
   `openAi(...)` the endpoint. A program that compares message texts must
   use `code` instead.
+- [docs/completed-tool-calls.md](docs/completed-tool-calls.md) says what
+  `MaxStepsExceededException.completedToolCalls` names and what it does
+  not: a failed call and a write with an unknown outcome are in it.
 
 ### Fixed
 
