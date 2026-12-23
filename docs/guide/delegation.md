@@ -143,7 +143,8 @@ model requests: 5
 | The end of such a call was recorded, and the parent stopped before its turn was finished | `resume` keeps that end: the parent's model reads it, or with `throwOnToolError` it fails the turn again. Your `allow` and `restrictTools` rules and your `wrapToolCall` middleware are not asked again for that call, and the child is not run. Lifting the refusal does not bring the call back: the task needs a new call, which is a new child run. |
 | Two processes resume the same turn | One holds the run's lease and the other gets KAIT-E126 `StepRunning`. A process that lost the lease can no longer finish the child. |
 
-A model request whose response was not recorded before a crash is sent again, and counted again.
+A model request whose response was not recorded before a crash is sent again. Both requests count as provider
+attempts; the tokens of the lost response are not counted.
 
 ## When the child needs a person
 
