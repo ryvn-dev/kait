@@ -8,6 +8,8 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolTimeoutException
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.createAgent
@@ -15,11 +17,13 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
@@ -123,6 +127,29 @@ class ToolTimeoutMiddlewareTest {
         val toolResult = lastToolResult(model)
         assertTrue(toolResult.isError)
         assertEquals("Error: tool 'lookup' timed out after 1s.", toolResult.text)
+    }
+
+    @Test
+    fun `a write that returns after the limit ended keeps its result`() = runTest {
+        for (behavior in ToolTimeoutBehavior.entries) {
+            val model = FakeModel.ofSteps(FakeStep.ToolCallStep(name = "book", arguments = city, id = "call_1"), FakeStep.reply("Done."))
+            val agent = createAgent {
+                this.model = model
+                tools {
+                    writeTool<CityInput>("book", "Books a trip", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { _, _ -> "book:A" }) { _, _, _ ->
+                        withContext(NonCancellable) { delay(2.seconds) }
+                        "booked"
+                    }
+                }
+                middleware { use(toolTimeoutMiddleware(1.seconds, onTimeout = behavior)) }
+            }
+
+            val events = agent.stream("go").toList()
+
+            val finished = events.filterIsInstance<AgentEvent.ToolFinished>().single()
+            assertEquals(ToolCallOutcome.Completed to "booked", finished.outcome to finished.result, "$behavior")
+            assertEquals(Message.ToolOutput("call_1", "booked", isError = false, toolName = "book"), lastToolResult(model), "$behavior")
+        }
     }
 
     @Test

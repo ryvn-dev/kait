@@ -64,7 +64,9 @@ internal class ToolTimeoutMiddleware<C>(
         handler: suspend (ToolCallRequest) -> ToolResult,
     ): ToolResult {
         val limit = limitOf(request.name)
-        return withTimeoutOrNull(limit) { handler(request) } ?: when (onTimeout) {
+        // What the handler returned stands, though the limit ended before it could be handed over.
+        var returned: ToolResult? = null
+        return withTimeoutOrNull(limit) { handler(request).also { returned = it } } ?: returned ?: when (onTimeout) {
             ToolTimeoutBehavior.ErrorResult -> if (request.tool.writes) {
                 ToolResult(
                     request.call.id,
