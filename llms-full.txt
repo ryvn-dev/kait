@@ -470,7 +470,14 @@ nothing runs and its result stands. Once the handler ran, the runtime
 owns the outcome: middleware may change the text, but Unknown stays
 Unknown and a write keeps the outcome it ran with (error flag
 following it) in ToolFinished, durable steps, approval calls and the
-result; only a read's error flag and outcome may change. To check a
+result; only a read's error flag and outcome may change. Return only
+after the handler returned: a write still running when wrapToolCall
+returns or throws ends Unknown (KAIT-E123), whatever it does later, and a
+handler that has not started by then never starts. A handler called from
+another coroutine scope keeps the run's budgets, limits, lease checks and
+record. A write whose handler runs another agent or a durable step is
+Unknown too when a write in there is unknown, or took effect before the
+handler failed. To check a
 read's result before the model reads it, call the handler and return
 ToolResult(result.toolCallId, "Error: ...", isError = true) in its
 place; check a write's input in allow instead. On
@@ -539,7 +546,8 @@ passes, so a blocked answer sends no Token. Context overloads take
 toolTimeoutMiddleware(timeout, perTool, onTimeout =
 ToolTimeoutBehavior.ErrorResult): cancels a slow tool and feeds the
 model an error result; ToolTimeoutBehavior.Throw raises
-ToolTimeoutException. Cancellation is cooperative; effects
+ToolTimeoutException. A result the handler returned just as the limit
+ended is kept. Cancellation is cooperative; effects
 already done are not undone. The run timeout still surfaces as
 KaitTimeoutException. A perTool name that matches no tool is not
 refused: the first call of a tool without an entry logs one WARN. To
@@ -580,8 +588,9 @@ is the requester's, as start took it, never the approver's. A turn
 never completes over a write whose outcome is unknown: start and
 resume throw ExecutionConflictException (KAIT-E126,
 StepOutcomeUnknown) naming the step, the model's answer after it is
-not returned or saved, and once the step is reconciled (below) a
-resume asks the model again;
+not returned or saved, a resume before the step is reconciled asks no
+model or tool, and once it is reconciled (below) a resume asks the model
+again;
 agent.streamResume is its streaming form. A tool declared with
 requireApproval(..., editable = true) also takes
 ApprovalDecision.approve(id, by, arguments): the arguments must decode
@@ -663,7 +672,11 @@ the run timeout is recorded as failed (error is the
 TimeoutCancellationException), a read as Cancelled, and onRunEnd and
 afterAgent see RunEnd.Failed(KaitTimeoutException). A write cut off by
 a cancellation or the timeout is recorded as Unknown: it may have
-taken effect.
+taken effect. A write with a step of its own, as in a turn, keeps its
+known outcome when its handler had already ended and that end was
+recorded. When a middleware
+inside the listener throws after it called a write's handler, the record
+has the outcome of the write's ToolFinished, with the exception in error.
 
 summarizationMiddleware(model, triggerTokens, keepMessages = 20,
 estimator, summaryPrompt): before a model call at or over
@@ -835,7 +848,9 @@ key lets the other system deduplicate a retry. A recorded result that is
 not {"v":1,"result":<value>} or does not decode is KaitConfigurationException
 KAIT-E132, and the block is not run again. Cancellation or timeout
 mid-block, or an unknown-outcome exception (KAIT-E123) from it, leaves
-the step started; so does any write Kait runs in the block's coroutines
+the step started (one that comes after the block returned does not: the
+end is still recorded, for at most 5 seconds); so does an inner durable
+step without a recorded end, and so does any write Kait runs in the block's coroutines
 whose outcome is Unknown, through the scope's tools port or a nested
 invoke, stream, structured call, run scope or durable step, whatever
 throwOnToolError says: when the block returns, the step is not
@@ -919,7 +934,8 @@ with perModelCall = true. Do not use
 withTimeout inside wrapModelCall or a ChatModel implementation:
 TimeoutCancellationException is a CancellationException, so the call
 is not retried and the run fails with an IllegalStateException that
-says where it was cut off. Use withTimeoutOrNull and throw your own
+says where it was cut off, or with the run's KaitTimeoutException when the
+run's timeout has expired as well. Use withTimeoutOrNull and throw your own
 exception. A run ends cancelled only when somebody cancelled it.
 
 Retries (maxRetries = 3): RateLimitException (429) and

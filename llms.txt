@@ -188,7 +188,9 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   wrapToolCall, afterModel, afterAgent. After a wrapToolCall handler
   ran, the runtime owns the outcome: middleware may change the text,
   but an Unknown write stays Unknown and a completed write Completed.
-  Built-in factories:
+  Return only after the handler returned: a write still running when the
+  middleware returns or throws ends Unknown (KAIT-E123), whatever it does
+  later. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
   `toolCallLimitMiddleware(n)`.
 - Production middleware factories: `budgetMiddleware(maxTokens,
@@ -246,7 +248,8 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   `@Description("...")` on a property of it, or of a structured output
   type, is that property's description in the schema. A failed tool is logged
   as one WARN line; the experimental `onToolError = { toolName, error ->
-  }` replaces that line and `toolErrorText` sets what the model reads.
+  }` replaces that line and `toolErrorText` sets what the model reads; what
+  `onToolError` throws fails the run and never changes the call's outcome.
   A call to an unknown tool is answered with the names offered in that
   request, never a hidden one.
   There is no bare `tool<...>`. `agent.manifestJson()` returns the
