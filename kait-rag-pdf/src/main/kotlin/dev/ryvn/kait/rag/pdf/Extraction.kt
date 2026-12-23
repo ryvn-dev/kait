@@ -162,6 +162,7 @@ private fun countPages(root: COSDictionary, limits: Limits, guard: Guard): Int {
         val node = open.removeLast()
         if (node !== root && !node.containsKey(COSName.KIDS) && node.getCOSName(COSName.TYPE) != COSName.PAGES) {
             if (++pages > limits.pages) guard.stop("has more than maxPages = ${limits.pages} pages")
+            requirePage(node)
             continue
         }
         if (!seen.add(node)) throw IOException("A branch of the page tree is used twice.")
@@ -171,6 +172,15 @@ private fun countPages(root: COSDictionary, limits: Limits, guard: Guard): Int {
         }
     }
     return pages
+}
+
+/** The parser passes over an entry that is not marked as a page, and every later page would get the number before its own. */
+private fun requirePage(node: COSDictionary) {
+    when (node.getCOSName(COSName.TYPE)) {
+        COSName.PAGE -> Unit
+        null -> node.setItem(COSName.TYPE, COSName.PAGE)
+        else -> throw IOException("An entry of the page tree is something other than a page.")
+    }
 }
 
 /** The parser's own text extraction, kept by page. A page without a content stream gets no entry. */

@@ -165,6 +165,24 @@ class ReadPdfTest {
     }
 
     @Test
+    fun `a page that does not say it is one keeps its place, and what is no page is damage`() {
+        fun threePages(second: String) = file.rawPdf(
+            obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            obj("<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 612 792] /Resources << /Font << /F1 9 0 R >> >> >>"),
+            obj("<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>"),
+            obj("<< $second /Parent 2 0 R /Contents 7 0 R >>"),
+            obj("<< /Type /Page /Parent 2 0 R /Contents 8 0 R >>"),
+            stream("", obj(shown("First"))), stream("", obj(shown("Second"))), stream("", obj(shown("Third"))),
+            obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        )
+
+        val pdf = runBlocking { readPdf("lease.pdf", threePages("")) }
+
+        assertEquals(listOf("page 1" to "First", "page 2" to "Second", "page 3" to "Third"), pdf.parts.map { it.locator to it.text })
+        refused("KAIT-E236", threePages("/Type /Template"))
+    }
+
+    @Test
     fun `a page whose content is damaged is damage, never a page without text or with half of it`() {
         fun twoPages(dictionary: String, content: ByteArray) = file.rawPdf(
             obj("<< /Type /Catalog /Pages 2 0 R >>"),
