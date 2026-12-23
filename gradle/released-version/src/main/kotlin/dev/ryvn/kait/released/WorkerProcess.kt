@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -75,8 +76,12 @@ class WorkerProcess(
     fun send(what: String, run: String = "", vararg fields: Pair<String, Any?>) = send(command(what, run, *fields))
 
     private fun send(command: JsonObject) {
-        commands.write("$command\n")
-        commands.flush()
+        try {
+            commands.write("$command\n")
+            commands.flush()
+        } catch (gone: IOException) {
+            throw IllegalStateException("Worker $name takes no more commands.\n${log()}", gone)
+        }
     }
 
     fun answer(): JsonObject {
@@ -100,7 +105,7 @@ class WorkerProcess(
     override fun close() {
         try {
             commands.close()
-        } catch (alreadyGone: java.io.IOException) {
+        } catch (alreadyGone: IOException) {
             // A killed process closed its end of the pipe.
         }
         if (!process.waitFor(EXIT_SECONDS, TimeUnit.SECONDS)) kill()

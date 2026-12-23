@@ -47,7 +47,7 @@ import javax.sql.DataSource
 
 /**
  * One process that works on a [Database]: it reads a command per line and answers each with one line of JSON. It uses
- * only the public API of the released version, so one class file runs on that version's jars and on those of this build.
+ * only the public API of the released version, so that the same source also compiles against this build.
  */
 class Worker(
     private val database: Database,

@@ -30,7 +30,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.postgresql)
-    testImplementation(project(":released-version")) { isTransitive = false }
     releasedClasspath(project(path = ":released-version", configuration = "releasedClasspath"))
 }
 
@@ -41,6 +40,8 @@ kotlin.sourceSets.named("test") {
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/run-leases-contract/kotlin"))
     // RunRecordsContract: what InMemoryExecutionStore and JdbcExecutionStore both record and read as RunRecords.
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/run-records-contract/kotlin"))
+    // The worker of :released-version, compiled here against this build: each version runs what was compiled for it.
+    kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/released-version/src/main/kotlin"))
 }
 sourceSets.named("test") { resources.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/resources")) }
 
