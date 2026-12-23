@@ -1,6 +1,7 @@
 # Kait
 
 [![Maven Central](https://img.shields.io/maven-metadata/v.svg?metadataUrl=https%3A%2F%2Frepo1.maven.org%2Fmaven2%2Fio%2Fgithub%2Fryvn-dev%2Fkait%2Fmaven-metadata.xml&label=maven-central)](https://central.sonatype.com/artifact/io.github.ryvn-dev/kait)
+[![CI](https://github.com/ryvn-dev/kait/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ryvn-dev/kait/actions/workflows/ci.yml?query=branch%3Amain)
 [![Kotlin](https://img.shields.io/badge/kotlin-2.2%2B-blue.svg?logo=kotlin)](https://kotlinlang.org)
 [![JDK](https://img.shields.io/badge/JDK-17%2B-blue.svg)](docs/compatibility.md)
 [![Status](https://img.shields.io/badge/status-alpha-orange.svg)](docs/compatibility.md)

@@ -10,7 +10,7 @@ Oldest consumer Kotlin tested: 2.2.0
 
 | | Built with | Checked on |
 |---|---|---|
-| JVM bytecode | Java 17 target (`jvmTarget = 17`) in every module | JDK 21 (Temurin) for the release gate `preflight`, and JDK 17 (Temurin) for `rehearseRelease` before each release, both run by hand while GitHub Actions is switched off; `.github/workflows/ci.yml` holds the gate on JDK 17 and 21 for when it is switched on (see RELEASING.md) |
+| JVM bytecode | Java 17 target (`jvmTarget = 17`) in every module | JDK 21 (Temurin) for the release gate `preflight`, and JDK 17 (Temurin) for `rehearseRelease` before each release, both run by hand before a release; `.github/workflows/ci.yml` runs the gate on JDK 17 and 21 on every push to `main` (see RELEASING.md) |
 | Kotlin, library | Kotlin 2.5.0 compiler; the published modules' main code uses `languageVersion` and `apiVersion` 2.2, so their class metadata is version 2.2.0 | Every module's tests run on Kotlin 2.5.0 |
 | Kotlin, consumer | | `preflight/kotlin-floor` with the Kotlin Gradle and serialization plugins 2.2.0; `preflight/consumer`, `preflight/api-consumer` and `preflight/maven-consumer` with 2.5.0 |
 | kotlin-stdlib | POMs declare 2.2.0, the floor for compiling against Kait. Kait's own dependencies need a newer one at run time: kotlinx-serialization-json 1.11.0 declares 2.3.20 and Ktor 3.6.3 declares 2.3.21 | Resolved by each build: the 2.2.0 consumer compiles with 2.2.0 and runs on 2.3.21, because Gradle takes the newest. Maven takes the 2.2.0 of Kait's POMs, so a Maven project declares its own ([With Maven](#with-maven)) |
