@@ -3,9 +3,36 @@
 *Kait is the Kotlin AI Toolkit. Pronounced "kite".*
 
 This page explains the design behind Kait, when to use it and when not to, and what is shipped and what is
-planned. To build something first, start with the [README](../../README.md).
+planned. To build something first, start with the [quickstart](../quickstart.md).
 
 **Build agents that humans and coding agents can reason about.**
+
+This is the design in one tool. The model proposes an order; `allow` is your code and compares the proposal with what
+the user confirmed; only then does the last block run, with a key your own system can recognise a repeat by:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/writetool/WriteTool.kt#agent -->
+```kotlin
+val agent = createAgent<Caller> {
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
+    tools {
+        writeTool<CreateOrder>(
+            "purchase_create", "Create a purchase order",
+            allow = { input, caller ->
+                val confirmed = caller.confirmed
+                when {
+                    confirmed == null -> ToolDecision.Deny("order needs user confirmation")
+                    input.storeId != confirmed.storeId || input.totalUsd != confirmed.totalUsd ->
+                        ToolDecision.Deny("order differs from what the user confirmed")
+                    else -> ToolDecision.Allow
+                }
+            },
+            idempotencyKey = { _, caller -> caller.confirmed?.intentId ?: "unconfirmed" },
+        ) { input, _, key -> orders.createOnce(input, key) }
+    }
+}
+```
+
+The whole program is in [Tools](tools.md#a-write-tool).
 
 Kait is a Kotlin-native toolkit built on coroutines, `Flow`, and DSLs: a pragmatic, verification-native agent
 runtime for Kotlin.

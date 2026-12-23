@@ -14,3 +14,9 @@
     --md-scroll-margin: 5.6rem;
   }
 }
+
+/* The home page has no menu beside it; keep its lines short enough to read. */
+.md-sidebar--primary[hidden] ~ .md-content {
+  max-width: 44rem;
+  margin: 0 auto;
+}

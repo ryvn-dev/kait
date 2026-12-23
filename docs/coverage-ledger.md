@@ -454,7 +454,7 @@ this page is about behaviour coverage, not scenario closure.
   a fatal error or a throw after an unknown write leaves the step
   started (`DurableStepSettlementTest`). Tenant context alone does not namespace history —
   namespaced conversation ids do (see
-  [Production controls](production.md)).
+  [Limits, retries and middleware](production.md)).
   A child agent's delegation is stopped after each store write in turn:
   the child's write runs at most once, neither model is asked again for
   a recorded answer, usage is charged once (`ChildAgentTest`, and over
@@ -658,14 +658,16 @@ this page is about behaviour coverage, not scenario closure.
   doc snippets); the tools guide's result check replaces an implausible
   read before the model reads it (`CheckedResultTest`); the same
   restart scenario over PostgreSQL (`PostgresApprovalServiceTest`)
-  runs only with `KAIT_TEST_POSTGRES_URL`. The README's first test
-  (`HelloAgentTest`, 1 test) runs on `FakeModel`; `DocsPagesTest`
-  (6 tests) checks that docs/errors.md has the codes and meanings of
-  the DESIGN.md error table, that the KDoc of
+  runs only with `KAIT_TEST_POSTGRES_URL`. The testing guide's first test
+  (`HelloAgentTest`, 1 test) and the quickstart's (`FirstAgentTest`,
+  1 test) run on `FakeModel`; `DocsPagesTest`
+  (8 tests) checks that docs/errors.md has the codes and meanings of
+  the DESIGN.md error table and every code of the source, that the KDoc of
   `KaitConfigurationException` names its codes, that every relative link and anchor in
-  the README, docs, examples/README.md and llms files resolves, that
-  compiled code has every import of the llms files' import table, and
-  the README's first-screen rules.
+  the README, docs, examples/README.md, the site's home page and llms files resolves, that
+  compiled code has every import of the llms files' import table,
+  that docs/modules.md states the tested Kotlin floor, and
+  the first-screen rules of the README, the quickstart and the home page.
 - K: a run is one root span with one child per model call and per tool
   call that ran, retries counted on the model call's span and the run's
   token totals on its own; no message, argument, result, id or
@@ -697,7 +699,7 @@ becomes a fix; the test flips when the behaviour changes.
 - Tenant isolation is the application's: context, principal and
   approval bindings carry the tenant, but nothing namespaces history,
   run ids or idempotency keys automatically. See the tenant note in
-  [Production controls](production.md).
+  [Limits, retries and middleware](production.md).
 - JDBC conversation versions after a delete are kept only while the
   high-water table is changed by the store alone: rows of it deleted or
   lowered by hand, or a conversation table restored without it, are not

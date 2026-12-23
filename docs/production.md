@@ -1,9 +1,9 @@
-# Production controls
+# Limits, retries and middleware
 
 What a running agent needs beyond a first working one: the full retry
 and timeout contract, custom middleware hooks, and the built-in
 budgets, guardrails, tool limits, listeners, and summarization. The
-[README](../README.md) and the [guides](README.md#guides) cover getting started.
+[quickstart](quickstart.md) and the [guides](README.md#guides) cover getting started.
 
 ## Time limits and retries
 

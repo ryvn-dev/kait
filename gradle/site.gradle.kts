@@ -1,4 +1,4 @@
-// The documentation site, described in site/README.md. The pages under docs/ and the README are its only text.
+// The documentation site, described in site/README.md. Its text is the pages under docs/ and the home page in site/.
 
 import java.net.URI
 import javax.inject.Inject
@@ -19,7 +19,10 @@ val repositoryUrl = "https://github.com/ryvn-dev/kait"
 
 /** The repository's files as released: what the site describes, whatever `main` holds by then. */
 val releasedFiles = "$repositoryUrl/blob/v$version"
-val siteUrl = providers.gradleProperty("siteUrl").orElse("https://ryvn-dev.github.io/kait/").map { it.trimEnd('/') + "/" }
+
+/** Where the site is published. A page under docs/ that links to this address means a page the build makes. */
+val publishedSite = "https://ryvn-dev.github.io/kait/"
+val siteUrl = providers.gradleProperty("siteUrl").orElse(publishedSite).map { it.trimEnd('/') + "/" }
 val sitePython = providers.gradleProperty("sitePython").orElse("python3")
 
 // Built under the path it is served from, so that build/site can be served as it is.
@@ -56,11 +59,11 @@ val siteTools = tasks.register("siteTools") {
 }
 
 val siteSources = tasks.register("siteSources") {
-    description = "Writes the site's pages to build/site-sources from README.md and docs/, with the menu of docs/README.md and links that leave the site pointing to GitHub."
+    description = "Writes the site's pages to build/site-sources from site/home.md and docs/, with the menu of docs/README.md and links that leave the site pointing to GitHub."
     val services = objects.newInstance<SiteServices>()
     val root = rootDir
     val docs = file("docs")
-    val readme = file("README.md")
+    val home = file("site/home.md")
     val index = file("docs/README.md")
     val summaries = files("llms.txt", "llms-full.txt")
     val settings = file("site/mkdocs.yml")
@@ -70,8 +73,9 @@ val siteSources = tasks.register("siteSources") {
     val release = version.toString()
     val repository = repositoryUrl
     val released = releasedFiles
+    val published = publishedSite
     val target = siteSourcesDir
-    inputs.files(readme, summaries, settings, mermaid)
+    inputs.files(home, summaries, settings, mermaid)
     inputs.dir(docs)
     inputs.dir(theme)
     inputs.property("url", url)
@@ -81,8 +85,9 @@ val siteSources = tasks.register("siteSources") {
         val problems = mutableListOf<String>()
         fun name(file: File) = file.relativeTo(root).invariantSeparatorsPath
         val staged = docs.walk().filter { it.isFile }.associateWith { it.relativeTo(docs).invariantSeparatorsPath } +
-            mapOf(readme to "index.md", index to "documentation.md")
+            mapOf(home to "index.md", index to "documentation.md")
         val pages = staged.filterKeys { it.extension == "md" }
+        val made = mapOf(published + "api/" to "api/index.html")
 
         val scheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
         val link = Regex("""(?<=]\()([^)\s]+)(?=\))""")
@@ -90,6 +95,7 @@ val siteSources = tasks.register("siteSources") {
         val shallow = Regex("^ {2,3}([-*+] |\\d+\\. |```)")
 
         fun siteLink(page: File, line: Int, destination: String): String {
+            if (destination.startsWith(published)) return URI(url.get()).path + destination.removePrefix(published)
             if (destination.startsWith("#") || scheme.containsMatchIn(destination)) return destination
             val file = page.parentFile.resolve(destination.substringBefore('#')).normalize()
             val fragment = destination.substring(destination.substringBefore('#').length)
@@ -98,31 +104,44 @@ val siteSources = tasks.register("siteSources") {
             return (if (file.isDirectory) released.replace("/blob/", "/tree/") else released) + "/${name(file)}$fragment"
         }
 
-        val menu = StringBuilder("nav:\n")
-        val descriptions = mutableMapOf(index to "Every page of the Kait documentation, with one sentence each.")
-        val group = Regex("^## (.+)$")
+        // What the site says about each page, by the page's path in it: a sentence, and settings of the theme.
+        val descriptions = mutableMapOf(
+            "index.md" to "A Kotlin library for building AI agents: how to install it, a first agent, and where to read on.",
+            "documentation.md" to "Every page of the Kait documentation, with one sentence each.",
+        )
+        val pageSettings = mutableMapOf("index.md" to "hide: [navigation, toc]\n", "documentation.md" to "search: { exclude: true }\n")
+        val menu = StringBuilder("nav:\n  - \"Home\": index.md\n")
+        val heading = Regex("^(##|###) (.+)$")
         val entry = Regex("""^- \[(.+?)]\(([^)#]+)\)(.*)$""")
         val markup = Regex("""\[([^]]+)]\([^)]+\)|[`*]""")
+        var group = ""
+        var indent = ""
         index.readText().replace(Regex("""\n {2,}(?=\S)"""), " ").lines().forEach { line ->
-            group.find(line)?.let { menu.append("  - \"${it.groupValues[1]}\":\n") }
+            heading.find(line)?.let {
+                group = it.groupValues[2]
+                val above = if (it.groupValues[1] == "##") "  " else "      "
+                menu.append("$above- \"$group\":\n")
+                indent = "$above    "
+            }
             entry.find(line)?.let {
-                val (title, target, rest) = it.destructured
-                val page = index.parentFile.resolve(target).normalize()
+                val (title, link, rest) = it.destructured
+                val page = made[link] ?: pages[index.parentFile.resolve(link).normalize()] ?: link.also { problems += "docs/README.md: $link is no page of the site." }
                 val description = markup.replace(rest.removePrefix(":").trim()) { mark -> mark.groupValues[1] }.replaceFirstChar(Char::uppercase)
-                if (page in descriptions) problems += "docs/README.md: ${name(page)} starts more than one item."
-                if (description.isEmpty() || description in descriptions.values) problems += "docs/README.md: ${name(page)} needs a sentence of its own after its link."
+                if (page in descriptions) problems += "docs/README.md: $link starts more than one item."
+                if (description.isEmpty() || description in descriptions.values) problems += "docs/README.md: $link needs a sentence of its own after it."
                 descriptions[page] = description
-                menu.append("      - \"$title\": ${pages[page] ?: name(page)}\n")
+                if (group == "Evidence") pageSettings[page] = "search: { exclude: true }\n"
+                menu.append("$indent- \"$title\": $page\n")
             }
         }
-        menu.append("      - \"API reference\": api/index.html\n")
-        (pages.keys - descriptions.keys).forEach { problems += "docs/README.md: no item starts with a link to ${name(it)}, so the site's menu would miss it." }
+        (made.values + pages.values - descriptions.keys).forEach { problems += "docs/README.md: no item starts with a link to $it, so the site's menu would miss it." }
 
         services.files.delete { delete(target) }
         val output = target.get().asFile
         pages.forEach { (page, path) ->
             var fenced = false
-            val lines = page.readLines().mapIndexed { at, line ->
+            val text = if (page == home) page.readText().replace("@version@", release).replace("@site@", url.get()) else page.readText()
+            val lines = text.trimEnd().lines().mapIndexed { at, line ->
                 val opens = fence.containsMatchIn(line)
                 if (!fenced && shallow.containsMatchIn(line)) {
                     problems += "${name(page)}:${at + 1}: indent what is nested in a list by four spaces; the site does not nest it with fewer."
@@ -130,7 +149,7 @@ val siteSources = tasks.register("siteSources") {
                 if (opens) fenced = !fenced
                 if (fenced || opens) line else link.replace(line) { siteLink(page, at + 1, it.value) }
             }
-            val head = "---\ndescription: \"${descriptions[page].orEmpty().replace("\"", "\\\"")}\"\n---\n\n"
+            val head = "---\ndescription: \"${descriptions[path].orEmpty().replace("\"", "\\\"")}\"\n${pageSettings[path].orEmpty()}---\n\n"
             output.resolve("docs/$path").apply { parentFile.mkdirs() }.writeText(lines.joinToString("\n", prefix = head, postfix = "\n"))
         }
         if (problems.isNotEmpty()) throw GradleException("Documentation site:\n" + problems.joinToString("\n") { "- $it" })

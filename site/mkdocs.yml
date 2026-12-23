@@ -14,6 +14,7 @@ theme:
   font: false
   features:
     - content.code.copy
+    - content.tabs.link
     - navigation.footer
     - navigation.sections
     - navigation.tabs
@@ -39,8 +40,11 @@ extra_css:
 plugins:
   - search
 
-# Only what GitHub also renders, so a page reads the same in both places.
+# Only what GitHub also renders, so a page under docs/ reads the same in both
+# places. The home page is not on GitHub and has tabs.
 markdown_extensions:
+  - pymdownx.tabbed:
+      alternate_style: true
   - tables
   - toc:
       permalink: true

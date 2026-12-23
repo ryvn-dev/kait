@@ -86,7 +86,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    install snippet:
 
    ```
-   git grep -n "io.github.ryvn-dev:" -- README.md llms.txt llms-full.txt docs/production.md docs/stores.md docs/guide examples/README.md
+   git grep -n "io.github.ryvn-dev:" -- README.md llms.txt llms-full.txt docs examples/README.md
    ```
 
    Every line must use the release version and an artifact listed
@@ -458,6 +458,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
     resolves from `mavenCentral()` alone.
 11. Tag the released commit with the last line `releaseGuard` printed
     (`git tag v<version> <commit>`), then `git push origin v<version>`.
+    Then publish the documentation site from that commit, as
+    [site/README.md](site/README.md#publish-it) says.
 12. Add a new empty `## [Unreleased]` section above the released one
     in `CHANGELOG.md`, commit, and push to `main`. The version in
     `build.gradle.kts` stays the released one: Kait has no `-SNAPSHOT`

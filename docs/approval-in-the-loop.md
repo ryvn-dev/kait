@@ -1,4 +1,4 @@
-# Approval in the agent loop (experimental)
+# Approval turns (experimental)
 
 A write tool can require a person's approval of each call before it
 runs. The agent loop then pauses the turn, keeps it in the execution

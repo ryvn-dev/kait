@@ -19,11 +19,18 @@ Then open <http://127.0.0.1:8000/kait/>. The site is not part of `preflight`, an
 
 ## Where the text comes from
 
-There is no text to edit here:
+Every page is a file under `docs/`, plain Markdown that reads the same on GitHub. One page is here:
 
-- The home page is `README.md`, and every other page is a file under `docs/`.
-- The menu is the list in `docs/README.md`. The sentence after a link is the page's description for search engines. A page
-  that the list misses, or that has no sentence of its own, fails the build.
+- `home.md` is the home page. It may use the theme's tabs, since GitHub does not show it to readers. The build puts the
+  version in for `@version@` and the site's address for `@site@`.
+
+The rest comes from the repository:
+
+- The menu is the list in `docs/README.md`: `##` is a tab, `###` a group in it. The sentence after a link is the page's
+  description for search engines. A page that the list misses, or that has no sentence of its own, fails the build.
+- The site's search leaves out the pages of the group "Evidence", which are long lists of tests.
+- A link from a page to `https://ryvn-dev.github.io/kait/...` is one to a page that only the site has, such as the API
+  reference. The build checks it like any other link of the site.
 - The API reference is what `./gradlew apiDocs` writes from the KDoc.
 - `llms.txt` and `llms-full.txt` are served as they are.
 

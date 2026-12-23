@@ -41,9 +41,9 @@ replaces, what is lost, and the forced dependency upgrades.
 Ordinary Kotlin orchestration, coroutines/Flow, typed tools
 and structured output via `@Serializable` data classes, typed
 per-run context `Agent<C>`. Pre-release; API may change before 1.0.
-See README.md for the first program, docs/guide/ for one page per
+See docs/quickstart.md for the first program, docs/guide/ for one page per
 task, docs/errors.md for every error code and what to do,
-docs/production.md for production controls, docs/threat-model.md for
+docs/production.md for limits, retries and middleware, docs/threat-model.md for
 what Kait does not defend against, docs/architecture.md for the
 modules, DESIGN.md for positioning and milestones, llms.txt for a
 machine-readable summary.
@@ -61,7 +61,7 @@ machine-readable summary.
   show `@ExperimentalKaitApi`. It is not part of `preflight`; each
   published module's javadoc jar holds its own Dokka HTML, which
   `rehearseRelease` checks.
-- Documentation site: `./gradlew site` builds README.md, `docs/` and
+- Documentation site: `./gradlew site` builds `site/home.md`, `docs/` and
   the API reference into `build/site` and checks the links; it needs
   Python 3.11 or newer and is not part of `preflight`. Its menu is the
   list in docs/README.md, so add a new page there. See `site/README.md`.
@@ -74,7 +74,7 @@ machine-readable summary.
 
 Publication and stability come from `gradle/modules.txt`;
 `./gradlew checkModuleManifest` (part of `preflight`) fails when this
-list, README.md, llms.txt or llms-full.txt drift from it.
+list, docs/modules.md, llms.txt or llms-full.txt drift from it.
 
 - `kait`: default artifact, `kait-core` + `kait-middleware` + `kait-openai`, no code.
 - `kait-api`: contracts (agent, model, tool, middleware, store and
@@ -179,7 +179,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   must compile and run verbatim against the current API. If you
   change the API, update the examples and the example tests in the
   same commit.
-- Every ```kotlin block in README.md, llms.txt, llms-full.txt and the pages
+- Every ```kotlin block in README.md, llms.txt, llms-full.txt, site/home.md and the pages
   under docs/ has a marker on the line above, checked by
   `./gradlew checkDocSnippets` (part of `preflight`):
   `<!-- snippet: <path>#<region>[+<region>] -->` names a compiled file

@@ -1,9 +1,9 @@
 # Examples
 
-Apps that build inside this repository, from the README's first program to a service that pauses for a person's
+Apps that build inside this repository, from the quickstart's first program to a service that pauses for a person's
 approval.
 
-- [`hello`](hello) — the README's first program: one agent, one question, one answer, in one file with no
+- [`hello`](hello) — the quickstart's first program: one agent, one question, one answer, in one file with no
   tests. It needs `OPENAI_API_KEY`: `./gradlew :examples:hello:run`.
 
 Twelve small apps under `examples/`, each one file of application code

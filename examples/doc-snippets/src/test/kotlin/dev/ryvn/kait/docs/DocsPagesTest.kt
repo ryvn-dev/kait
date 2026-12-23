@@ -55,7 +55,7 @@ class DocsPagesTest {
 
     @Test
     fun `every relative link in the README, docs and llms files resolves, anchors included`() {
-        val pages = listOf("README.md", "AGENTS.md", "llms.txt", "llms-full.txt", "examples/README.md").map(::page) +
+        val pages = listOf("README.md", "AGENTS.md", "llms.txt", "llms-full.txt", "examples/README.md", "site/home.md").map(::page) +
             page("docs").walkTopDown().filter { it.isFile && it.extension == "md" }.sorted()
         val problems = pages.flatMap(::linkProblems)
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
@@ -93,22 +93,33 @@ class DocsPagesTest {
     }
 
     @Test
-    fun `the README runs a program first and keeps its first screen in plain words`() {
+    fun `the pages a newcomer opens first run a program first and use plain words`() {
+        val problems = listOf("README.md", "docs/quickstart.md", "site/home.md").flatMap { name ->
+            val lines = page(name).readLines()
+            val firstCompiledBlock = lines.indexOfFirst { it.startsWith("<!-- snippet:") } + 2
+            val words = lines.take(150).withIndex().flatMap { (index, line) ->
+                LOOK_UP_TERMS.findAll(line).map { "$name:${index + 1}: ${it.value} needs a glossary" }.toList()
+            }
+            words + listOfNotNull(
+                "$name: the first compiled Kotlin block must start by line 40; it starts at line $firstCompiledBlock"
+                    .takeIf { firstCompiledBlock !in 2..40 },
+            )
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
         val lines = page("README.md").readLines()
-        val firstCompiledBlock = lines.indexOfFirst { it.startsWith("<!-- snippet:") } + 2
-        assertTrue(
-            firstCompiledBlock in 2..40,
-            "the first compiled Kotlin block must start by line 40; it starts at line $firstCompiledBlock",
-        )
         val readNext = lines.indexOf("## What to read next")
         assertTrue(readNext >= 0, "README.md needs a '## What to read next' section")
         val nextHeading = (readNext + 1 until lines.size).firstOrNull { lines[it].startsWith("## ") } ?: lines.size
         val lastLine = (nextHeading - 1 downTo readNext).first { lines[it].isNotBlank() } + 1
         assertTrue(lastLine < 150, "'What to read next' must end before line 150; it ends at line $lastLine")
-        val found = lines.take(150).withIndex().flatMap { (index, line) ->
-            LOOK_UP_TERMS.findAll(line).map { "line ${index + 1}: ${it.value}" }.toList()
-        }
-        assertTrue(found.isEmpty(), "the first 150 README lines need a glossary:\n" + found.joinToString("\n"))
+    }
+
+    @Test
+    fun `the modules page states the Kotlin floor the build tests`() {
+        val floor = Regex("""^kotlin-consumer-floor = "(.+)"$""", RegexOption.MULTILINE)
+            .find(page("gradle/libs.versions.toml").readText())?.groupValues?.get(1)
+        val stated = Regex("""Oldest consumer Kotlin tested: (\d+(?:\.\d+)+)""").findAll(page("docs/modules.md").readText())
+        assertEquals(listOf(floor), stated.map { it.groupValues[1] }.toList())
     }
 
     private class ErrorEntry(val code: String, val paragraphs: List<String>)

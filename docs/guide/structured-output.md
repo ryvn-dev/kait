@@ -1,7 +1,7 @@
 # Structured output
 
 Get a typed value back from the model instead of text. Every snippet on this page compiles in the repository's
-build; `agent` is an agent from `createAgent { }` as in the [README](../../README.md#your-first-agent).
+build; `agent` is an agent from `createAgent { }` as in the [quickstart](../quickstart.md#your-first-agent).
 
 ## Get a data class back
 
@@ -23,7 +23,7 @@ The JSON schema is generated from the class, sent to providers that
 support native structured output, described in the prompt for those
 that do not, and the reply is parsed and validated, with one
 error-feedback retry. Your build needs the Kotlin serialization plugin, `kotlin("plugin.serialization")`, as in the
-README's build file.
+quickstart's build file.
 
 ## Say what a field means
 

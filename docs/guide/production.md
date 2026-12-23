@@ -1,4 +1,4 @@
-# Production
+# Go to production
 
 The settings that bound a run, what a call returns, and the controls to add before real users arrive. The full
 contract of each control, with its middleware hooks, is in the [production reference](../production.md); every

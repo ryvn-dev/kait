@@ -3,7 +3,7 @@
 `agent.stream(message)` returns a `Flow<AgentEvent>`: `Token` for each piece of text, `ToolStarted` and
 `ToolFinished` around each tool call, and `Completed` at the end of a successful run. Every snippet on this page
 compiles in the repository's build; `agent` is an agent from `createAgent { }` as in the
-[README](../../README.md#your-first-agent).
+[quickstart](../quickstart.md#your-first-agent).
 
 ## Stream tokens and tool events
 

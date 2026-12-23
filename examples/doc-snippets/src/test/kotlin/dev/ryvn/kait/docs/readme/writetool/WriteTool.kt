@@ -19,6 +19,7 @@ class Orders {
 
 val orders = Orders()
 
+// region agent
 val agent = createAgent<Caller> {
     model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
@@ -37,3 +38,4 @@ val agent = createAgent<Caller> {
         ) { input, _, key -> orders.createOnce(input, key) }
     }
 }
+// endregion

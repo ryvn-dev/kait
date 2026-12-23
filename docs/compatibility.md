@@ -32,7 +32,8 @@ Gradle wrapper and JDK 21. It compiles the quickstart against `kait` and
 it with `FakeModel` and checks the replies. The program also checks that
 its own class metadata is 2.2.0, so it was compiled by a 2.2 compiler.
 `checkKotlinFloor` (part of `preflight`) fails when this page or
-README.md states a floor other than `kotlin-consumer-floor`.
+README.md states a floor other than `kotlin-consumer-floor`, and
+`DocsPagesTest` does the same for [Modules and requirements](modules.md).
 
 To try another consumer Kotlin version (this downloads its plugins, so
 it needs the network once):
