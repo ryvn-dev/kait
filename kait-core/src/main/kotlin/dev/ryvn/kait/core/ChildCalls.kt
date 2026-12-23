@@ -251,6 +251,7 @@ internal class ChildCalls<C>(
                 }
                 tellEnd(null, e)
                 try {
+                    recordEnd(turn, step, link, thrownOutcome(e, writes = true, ran = null, handlerCalled = false, ownStep = false))
                     giveUp(turn, link, recordCode(e))
                 } catch (open: Exception) {
                     throw open.apply { addSuppressed(e) }

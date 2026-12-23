@@ -3,6 +3,7 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.MAX_RUN_EVENTS
 import dev.ryvn.kait.core.childRunId
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.test.FakeModel
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -56,11 +58,13 @@ class RevokedDelegationTest {
     private suspend fun told(events: List<TurnEvent>): Pair<ToolCallOutcome, String> {
         val finished = events.mapNotNull { (it as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished }.single { it.name == "stock" }
         val read = assertIs<Turn.Completed>(events.last()).result.messages.filterIsInstance<Message.ToolOutput>().last()
-        val recorded = store.runRecord("r1")["events"]!!.jsonArray.map { it.jsonObject }
-            .last { it["kind"]!!.jsonPrimitive.content == "tool.moved" }["outcome"]!!.jsonPrimitive.content
-        assertEquals(listOf(read.text, read.isError, recorded), listOf(finished.result, finished.isError, finished.outcome.name))
+        assertEquals(listOf(read.text, read.isError, recordedEnd("r1")), listOf(finished.result, finished.isError, finished.outcome.name))
         return finished.outcome to read.text
     }
+
+    /** The outcome run [runId]'s record gives the last call that moved, or null while it has not ended. */
+    private suspend fun recordedEnd(runId: String): String? = store.runRecord(runId)["events"]!!.jsonArray.map { it.jsonObject }
+        .last { it["kind"]!!.jsonPrimitive.content == "tool.moved" }["outcome"]?.jsonPrimitive?.content
 
     @Test
     fun `an approved write of a waiting child does not run once the parent refuses the delegation`() = runBlocking {
@@ -258,10 +262,37 @@ class RevokedDelegationTest {
         val waiting = shop.child(store, approval = true)
         allowing(waiting).start("Buy", alice, "r1", owner = aliceOwner)
 
-        assertFailsWith<ToolDeniedException> { refusing(waiting) { throwOnToolError = true }.resume("r1", alice, aliceOwner) }
+        val events = mutableListOf<TurnEvent>()
+        assertFailsWith<ToolDeniedException> {
+            refusing(waiting) { throwOnToolError = true }.streamResume("r1", alice, aliceOwner).collect { events += it }
+        }
 
         assertEquals(RunStatus.Finished, store.loadRun("r1")!!.run.status)
         assertGivenUp("thrown", child)
+        val told = events.mapNotNull { ((it as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished)?.outcome }
+        assertEquals(listOf(ToolCallOutcome.Rejected), told)
+        assertEquals("Rejected", recordedEnd("r1"))
+    }
+
+    @Test
+    fun `a refusal that ends a turn whose record is full still finishes the child run it leaves`() = runBlocking {
+        val waiting = shop.child(store, approval = true)
+        allowing(waiting).start("Buy", alice, "r1", owner = aliceOwner)
+        val filler = buildJsonObject {
+            put("v", 1)
+            put("kind", "error.raised")
+            put("data", buildJsonObject { put("code", "KAIT-E104") })
+            put("refs", buildJsonObject { })
+        }
+        store.withRunLease("r1") {
+            val left = MAX_RUN_EVENTS.toInt() - store.runRecord("r1")["events"]!!.jsonArray.size
+            repeat(left) { store.appendRunEvent("r1", UUID.randomUUID().toString(), filler) }
+        }
+
+        assertFailsWith<ToolDeniedException> { refusing(waiting) { throwOnToolError = true }.resume("r1", alice, aliceOwner) }
+
+        assertEquals(RunStatus.Finished, store.loadRun("r1")!!.run.status)
+        assertGivenUp("full", child)
     }
 
     @Test

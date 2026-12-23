@@ -201,11 +201,18 @@ internal class ToolTrace(
         broken = true
     }
 
-    /** Records the end of a call handed over while Executing, with [outcome]; once, however often a resume repeats it. */
+    /**
+     * Records the end of a call handed over while Executing, with [outcome]; once, however often a resume repeats it. A
+     * record that is full goes without it, so the turn can still end.
+     */
     suspend fun ended(outcome: ToolCallOutcome) {
         val event = endedWith(outcome)
         val move = OperationMove(OperationState.Executing, event, transition(OperationState.Executing, event))
-        recorder.append("tool.moved", listOf("call" to call) + moveFields(move), op, ids.eventId("tool.moved"))
+        try {
+            recorder.append("tool.moved", listOf("call" to call) + moveFields(move), op, ids.eventId("tool.moved"))
+        } catch (e: IllegalStateException) {
+            if (!refusedAsFull(e)) throw e
+        }
     }
 
     // Only the tool.* events name the operation; attempts and retries name the call alone.
