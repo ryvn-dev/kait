@@ -825,15 +825,18 @@ that kept the turn says to resume it.
 **Enforcement boundary.** `kait-ktor`,
 [`KaitTurnRoutes.kt`](../kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt):
 `turnHttpError()` with the `afterWrite` that a `WritesInRequest` of
-the request reports, the start route's `onStart`, and `keepsTurn()`.
+the request reports, and the start route's `onStart`. `kait-api`,
+[`FailureRules.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/FailureRules.kt):
+`keepsTurn()`, the one rule that the runtime and the routes both ask.
 
-**Verification boundary.** `TurnRoutesRetryableTest`, `TurnRoutesTest`.
+**Verification boundary.** `TurnRoutesRetryableTest`, `TurnRoutesTest`,
+`FailurePolicyParityTest`.
 
 **Evidence level.** Tested.
 
 **Outside the guarantee.** The same as for the JSON and SSE routes.
-`keepsTurn()` mirrors which failures the agent runtime keeps a turn
-for; an agent of your own that decides otherwise is outside it.
+An agent of your own that keeps a turn for other failures than
+`keepsTurn()` says is outside it.
 
 ### A timeout is reported by the bound that owns it
 
