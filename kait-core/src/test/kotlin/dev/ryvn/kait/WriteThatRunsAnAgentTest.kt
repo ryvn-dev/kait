@@ -6,8 +6,12 @@ import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -38,6 +42,7 @@ class WriteThatRunsAnAgentTest {
         loseAnswer: Boolean = false,
         declaredKey: Boolean = true,
         calls: List<String> = listOf("charge", "check"),
+        beforeCharge: suspend () -> Unit = {},
         check: suspend () -> String = { "checked" },
     ) = createAgent {
         model = FakeModel { request ->
@@ -50,6 +55,7 @@ class WriteThatRunsAnAgentTest {
         throwOnToolError = !loseAnswer
         tools {
             val charge: suspend (Order, Unit, String) -> String = { _, _, key ->
+                beforeCharge()
                 charged += key
                 if (loseAnswer) throw SocketTimeoutException("Read timed out")
                 "charged"
@@ -184,6 +190,38 @@ class WriteThatRunsAnAgentTest {
         assertEquals(emptyList(), charged)
         assertEquals(ToolCallOutcome.Completed, ended(settling { billing().invoke("Bill").text }).outcome)
         assertEquals(1, charged.size)
+    }
+
+    /** Blocks past the cancellation of the calling coroutine, as a driver that takes no interruption does. */
+    private suspend fun blockPastCancellation() {
+        val job = currentCoroutineContext().job
+        while (job.isActive) Thread.sleep(1)
+        Thread.sleep(50)
+    }
+
+    @Test
+    fun `a write inside a stream the handler cut off is known to the tool though it completed after the limit`() = runBlocking(Dispatchers.Default) {
+        val twice = ToolRetryPolicy.Transient(maxAttempts = 2, initialBackoff = 1.milliseconds)
+        val failures = mapOf<String, () -> Nothing>(
+            "refused" to { throw ToolException("settle", "The bill took too long.") },
+            "transient" to { throw SocketTimeoutException("no bill in time") },
+        )
+        for ((name, fail) in failures) {
+            charged.clear()
+            attempts.clear()
+            val inner = billing(declaredKey = false, beforeCharge = ::blockPastCancellation)
+
+            val finished = ended(
+                settling(twice) {
+                    withTimeoutOrNull(100.milliseconds) { inner.stream("Bill").collect {} } ?: fail()
+                    "settled"
+                },
+            )
+
+            assertUnknown(finished)
+            assertEquals(1, charged.size, name)
+            assertEquals(1, attempts.size, name)
+        }
     }
 
     @Test

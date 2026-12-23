@@ -522,11 +522,13 @@ internal class ToolPipeline<C>(
     }
 
     /**
-     * Sends the call's ToolFinished for [result], also when a write with its own step was cancelled once it ended, and
-     * notes a write that ended unknown. When the collector throws, the end of such a write is recorded first.
+     * Notes a write that ended for the write or durable step it ran in, before a collector that is gone can throw, and
+     * sends the call's ToolFinished for [result], also when a write with its own step was cancelled once it ended. When
+     * the collector throws, the end of such a write is recorded first.
      */
     private suspend fun settle(frame: CallFrame<C>, request: ToolCallRequest, result: ToolResult): ToolResult {
         val call = frame.input.call
+        noteWrite(frame, request, unknown = result.outcome == ToolCallOutcome.Unknown)
         frame.input.emit?.let { emit ->
             val event = AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome)
             try {
@@ -536,7 +538,6 @@ internal class ToolPipeline<C>(
                 throw e
             }
         }
-        noteWrite(frame, request, unknown = result.outcome == ToolCallOutcome.Unknown)
         return result
     }
 
@@ -569,8 +570,8 @@ internal class ToolPipeline<C>(
     }
 
     /**
-     * Ends a call that threw [e] and rethrows it: moves the operation to the end [e] means, sends the call's
-     * ToolFinished even under cancellation, notes a write that ended unknown, records the end of a recorded write whose
+     * Ends a call that threw [e] and rethrows it: moves the operation to the end [e] means, notes a write that ended,
+     * sends the call's ToolFinished even under cancellation, records the end of a recorded write whose
      * handler completed or said nothing took effect, and records a port write that a cancellation interrupted after it
      * started.
      */
@@ -593,12 +594,12 @@ internal class ToolPipeline<C>(
         // An approval that expired before the call ran ends it Rejected, with the text its turn records.
         val expired = operation.state == OperationState.Expired && e is ExecutionConflictException
         if (expired) outcome = outcomeOf(operation.state) ?: outcome
+        noteWrite(frame, request, unknown = outcome == ToolCallOutcome.Unknown && handlerCalled)
         input.emit?.let { emit ->
             val text = if (expired) approvalExpiredText((e as ExecutionConflictException).approvalId) else "Error: ${e.message ?: e::class.simpleName}"
             sendFinished(emit, AgentEvent.ToolFinished(call.id, call.name, text, isError = true, outcome = outcome), e)
         }
         val started = frame.approved
-        noteWrite(frame, request, unknown = outcome == ToolCallOutcome.Unknown && handlerCalled)
         when (outcome) {
             ToolCallOutcome.Failed, ToolCallOutcome.Rejected -> recordEnd(frame, outcome, e)
             // Only a throw out of the middleware: a call whose own end the run's record did not take stays started.
