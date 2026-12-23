@@ -10,8 +10,8 @@ The snippets below use the Ktor CIO engine and, for the second one, Ktor's authe
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")
-    implementation("io.github.ryvn-dev:kait-ktor:0.2.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
+    implementation("io.github.ryvn-dev:kait-ktor:0.2.0-alpha.2")
     implementation("io.ktor:ktor-server-cio:3.6.3")
     implementation("io.ktor:ktor-server-auth:3.6.3")
 }
@@ -220,7 +220,7 @@ Test a route without a server, a network or an API key, with Ktor's test host an
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.2")
     testImplementation("io.ktor:ktor-server-test-host:3.6.3")
     testImplementation(kotlin("test"))
 }

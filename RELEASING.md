@@ -24,7 +24,7 @@ of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
 `kait-openai`, `kait-ktor`, `kait-test`, `kait-store-jdbc`. `kait-api`
 arrives with `kait-core`; `kait-ktor`, `kait-test` and
 `kait-store-jdbc` are not part of `kait`. `kait-store-jdbc` is
-experimental and is published from 0.2.0-alpha.1 on; its POM names
+experimental and is published from 0.2.0-alpha.2 on; its POM names
 no JDBC driver, which stays the application's own dependency.
 `gradle/modules.txt` is the checked list. The version is set in one
 place, `version` in the root `build.gradle.kts`. Publishing uses the

@@ -1018,9 +1018,10 @@ Kait relies on these and does not check them.
 
 ## Seven defects found in 0.1.0-alpha.1 and what changed
 
-Found in 0.1.0-alpha.1 and fixed in 0.2.0-alpha.1. The
-first test named under each one reproduced the failing case before
-the fix and passes after it; the second pins the fixed behaviour.
+Found in 0.1.0-alpha.1; 0.2.0-alpha.2 is the first version on Maven
+Central with the fixes. The first test named under each one reproduced
+the failing case before the fix and passes after it; the second pins
+the fixed behaviour.
 
 ### Two operations shared one operation id
 

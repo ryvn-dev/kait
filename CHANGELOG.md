@@ -4,7 +4,16 @@ All notable changes to Kait are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Kait is
 pre-release: the API may change in any 0.x version.
 
-## [Unreleased]
+## [0.2.0-alpha.2] - 2026-12-23
+
+This is the first 0.2 version on Maven Central. 0.2.0-alpha.1 was
+tagged but not published, so everything in its section below ships for
+the first time here: when you upgrade from 0.1.0-alpha.1, read that
+section too, its Upgrading part first. Over 0.2.0-alpha.1 this version
+adds two experimental modules that are in the source tree and not
+published, `kait-tools-sql` and `kait-rag`; `startedHere` and
+`leaseUntil` on `ExecutionConflictException`; and documentation of a
+write with no known outcome that may still be in flight.
 
 ### Added
 
@@ -45,7 +54,8 @@ pre-release: the API may change in any 0.x version.
   had not returned. It is now called once, when the delegation ends, with
   the outcome that `ToolFinished` has and the time it took in the last
   `resume`. `openTelemetryListener` writes one `execute_tool` span for
-  such a call for the same reason.
+  such a call for the same reason. The tag `v0.2.0-alpha.1` already has
+  this fix.
 
 ## [0.2.0-alpha.1] - 2026-12-23
 
@@ -815,8 +825,8 @@ build from source since 0.1.0-alpha.1 needs these changes too:
   `approval_expired`, `approval_decided`, `step_running`,
   `unknown_outcome`), and `kaitHttpError` maps KAIT-E139 to 404
   `approval_not_found`.
-- `kait-store-jdbc` is published with the other modules from this
-  release on, still experimental and outside the default `kait`
+- `kait-store-jdbc` is published with the other modules from
+  0.2.0-alpha.2 on, still experimental and outside the default `kait`
   artifact. Its POM names no JDBC driver: add `org.xerial:sqlite-jdbc`
   or `org.postgresql:postgresql` yourself. The release checks hold it
   to `kait-api` and the core dependency budget

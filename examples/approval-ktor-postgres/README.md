@@ -100,4 +100,4 @@ build leaves it out, so it is neither run nor reported as skipped.
 - No real model and no real booking system: the model is scripted,
   and bookings are rows in a `demo_bookings` table.
 - `kaitTurns`, the turn API and `kait-store-jdbc` are experimental;
-  `kait-store-jdbc` is on Maven Central from 0.2.0-alpha.1.
+  `kait-store-jdbc` is on Maven Central from 0.2.0-alpha.2.

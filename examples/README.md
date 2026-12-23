@@ -38,7 +38,7 @@ always scripted.
   waits for a human approval and survives restarts, on the
   experimental execution store. Surviving restarts needs the JDBC
   store in `kait-store-jdbc`, experimental and on Maven Central from
-  `0.2.0-alpha.1`.
+  `0.2.0-alpha.2`.
 - [`child-agent`](child-agent) — a shop agent hands a reservation to a
   warehouse agent, whose API key expires after the write; the turn
   resumes and reserves once.
@@ -64,7 +64,7 @@ Run one from the repository root:
 
 The examples depend on the modules in this repository, written `project(":kait-core")` and similar in each
 `build.gradle.kts`, and take their versions from `gradle/libs.versions.toml`. In your own project, use the published
-coordinates instead: `implementation("io.github.ryvn-dev:kait:0.2.0-alpha.1")` brings `kait-core`,
+coordinates instead: `implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")` brings `kait-core`,
 `kait-middleware` and `kait-openai`; add `io.github.ryvn-dev:kait-ktor` for the Ktor routes and
 `io.github.ryvn-dev:kait-test` for `FakeModel` in tests. The experimental JDBC stores are
 `io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are not published.
