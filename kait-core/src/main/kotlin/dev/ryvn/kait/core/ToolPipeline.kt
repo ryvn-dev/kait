@@ -537,7 +537,10 @@ internal class ToolPipeline<C>(
      */
     private suspend fun finish(frame: CallFrame<C>, request: ToolCallRequest, end: CallEnd): ToolResult {
         val call = frame.input.call
-        if (frame.movedOn && frame.executed.get() == null) end.failure?.let { throw it }
+        if (frame.movedOn && frame.executed.get() == null) {
+            currentCoroutineContext().ensureActive()
+            end.failure?.let { throw it }
+        }
         val child = (frame.input.dispatch as? ToolDispatch.Child)?.takeIf { it.resumed || frame.operation.state == OperationState.Executing }
         val settled = if (child == null) {
             store(frame, request, end)

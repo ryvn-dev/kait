@@ -213,7 +213,8 @@ pre-release: the API may change in any 0.x version.
   `RunFinished`) before it calls the handler: its stream has the call's
   `ToolStarted` without a `ToolFinished`, its listener is not called, and
   the run's record has no end from it. All three said `Failed`, also of a
-  write that the first worker completed.
+  write that the first worker completed. A worker that is cancelled while
+  it is refused throws the cancellation instead.
 - A write that a cancellation or a time limit stops before its handler is
   called ends `Cancelled`, not `Unknown` (stable API behaviour): it did
   not start. It is still `Unknown` when the store may hold its start.

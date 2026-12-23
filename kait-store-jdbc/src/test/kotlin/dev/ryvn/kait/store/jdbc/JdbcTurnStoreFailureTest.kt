@@ -23,12 +23,20 @@ import dev.ryvn.kait.records.RunRecordsReplayExtension
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.AfterEach
@@ -90,7 +98,7 @@ abstract class JdbcTurnStoreFailureTest {
         JdbcExecutionStore(source, dialect, tablePrefix, clock = clock, dispatcher = StandardTestDispatcher(testScheduler))
             .also { RunRecordsReplayExtension.advance = testScheduler::runCurrent }
 
-    private fun agent(store: JdbcExecutionStore): Agent<Unit> = createAgent<Unit> {
+    private fun agent(store: JdbcExecutionStore, beforePaying: suspend () -> Unit = {}): Agent<Unit> = createAgent<Unit> {
         model = FakeModel { request ->
             if (request.messages.any { it is Message.ToolOutput }) {
                 ModelResponse(Message.Assistant("done"))
@@ -106,6 +114,7 @@ abstract class JdbcTurnStoreFailureTest {
                 "paid ${input.order}"
             }
         }
+        middleware { wrapToolCall { request, handler -> beforePaying(); handler(request) } }
     }
 
     @Test
@@ -181,6 +190,35 @@ abstract class JdbcTurnStoreFailureTest {
         val unknown = runCatching { agent(later).resume("r1", Unit, owner = null) }.exceptionOrNull()
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, assertIs<ExecutionConflictException>(unknown).reason)
         assertEquals(0, payments.get())
+    }
+
+    @Test
+    fun `a worker cancelled as the database refuses its start ends cancelled and leaves the call to the worker that made it`() = runBlocking<Unit> {
+        val kept = JdbcExecutionStore(newDataSource(), dialect, tablePrefix)
+        val watched = WatchedDataSource(newDataSource())
+        var refused = 0
+        var end: Throwable? = null
+
+        launch {
+            val worker = currentCoroutineContext().job
+            val overtaken = agent(JdbcExecutionStore(watched.dataSource, dialect, tablePrefix)) {
+                assertIs<Turn.Completed>(agent(kept).resume("r1", Unit, owner = null))
+                watched.before = { _, statement ->
+                    if (statement.startsWith("UPDATE ${tablePrefix}runs")) {
+                        refused++
+                        worker.cancel()
+                    }
+                }
+            }
+            end = runCatching { overtaken.start("Pay order-7", Unit, "r1", owner = null) }.exceptionOrNull()
+        }.join()
+
+        assertEquals(1, refused, "the start is asked for once")
+        assertIs<CancellationException>(end)
+        assertEquals(1, payments.get())
+        val events = kept.runRecord("r1").getValue("events").jsonArray.map { it.jsonObject }
+        assertEquals(2, events.count { it.getValue("kind").jsonPrimitive.content == "tool.proposed" }, "both workers proposed the call")
+        assertEquals(listOf("Completed"), events.mapNotNull { it["outcome"]?.jsonPrimitive?.content }, "one of them ended it")
     }
 
     @Test

@@ -16,6 +16,7 @@ import dev.ryvn.kait.MaxStepsExceededException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
@@ -48,17 +49,21 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.test.StorePoint
 import dev.ryvn.kait.test.FaultyStore as StoppingStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -103,10 +108,15 @@ class SettlementProductTest {
 
     private class Heard(private val then: suspend () -> Unit = {}) : AgentListener<Unit> {
         val calls = mutableListOf<ToolCallRecord>()
+        val runs = mutableListOf<RunSummary>()
 
         override suspend fun onToolCall(call: ToolCallRecord, context: Unit) {
             calls += call
             then()
+        }
+
+        override suspend fun onRunEnd(run: RunSummary, context: Unit) {
+            runs += run
         }
     }
 
@@ -807,6 +817,34 @@ class SettlementProductTest {
 
         assertEquals(ExecutionConflictReason.StaleVersion, assertIs<ExecutionConflictException>(watched.start()).reason)
         assertEquals(nothing, watched.told())
+    }
+
+    @Test
+    fun `a worker cancelled while it learns that another one moved its run on ends cancelled and tells nobody how its call ended`() {
+        val asked = mapOf<String, FaultyStore.(Job) -> Unit>(
+            "its start" to { job -> startStep = { job.cancel(); conflict() } },
+            "its first event" to { job -> proposedEvent = { job.cancel(); conflict() } },
+        )
+        for ((what, refuses) in asked) for (person in Person.entries) runTest {
+            val name = "$what, $person"
+            val test = SettlementProductTest()
+            val watched = test.watched(Case(handler = { error("The handler ran.") }), person)
+            val approve = if (person == Person.NotAsked) null else test.approval(assertIs<Turn.AwaitingApproval>(watched.start()).approvals.single().approvalId, person)
+            watched.heard.runs.clear()
+
+            var end: Throwable? = null
+            launch {
+                watched.store.refuses(currentCoroutineContext().job)
+                end = runCatching {
+                    if (approve == null) watched.agent.start("go", watched.runId, owner = owner) else watched.agent.resume(watched.runId, owner, approve)
+                }.exceptionOrNull()
+            }.join()
+
+            assertIs<CancellationException>(end, name)
+            assertEquals(nothing, watched.told(), name)
+            assertEquals(listOf<RunEnd>(RunEnd.Cancelled), watched.heard.runs.map { it.end }, name)
+            test.stop()
+        }
     }
 
     /**
