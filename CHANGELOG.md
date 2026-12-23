@@ -1072,9 +1072,15 @@ behaviour.
 - The writes of a child agent are added to the parent's run record on
   every resume, also when the turn had stopped after it saved the
   delegation's result.
-- When a `resume` refuses a delegation and `throwOnToolError` is set, the
-  parent's run record has the end of that call, `Rejected`. A record that
-  is full goes without it.
+- A `resume` that makes a delegation's call again can end the turn before
+  the child is entered: the call is refused while `throwOnToolError` is
+  set, or a `wrapToolCall` middleware throws. The parent's run record
+  then has the end of that call, `Rejected` for a refusal or a call
+  limit and `Failed` for any other exception. It is recorded once the
+  child's run is finished. When the process stops before the turn is
+  finished too, the next `resume` keeps that end. Lifting the refusal
+  does not bring the call back: a new call is needed. A record that is
+  full goes without the end.
 - The 502 body of a reply that stayed invalid after the repairs
   (KAIT-E105) no longer says "Retry." beside `retryable: false`: the run
   had already asked again as often as `structuredRepairAttempts` allows.
