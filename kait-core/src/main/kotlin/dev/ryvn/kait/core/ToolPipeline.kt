@@ -216,6 +216,7 @@ internal class ToolPipeline<C>(
                 if (frame.operation.state == OperationState.Executing) {
                     frame.executed.compareAndSet(null, handlerThrewOutcome(e, tool.writes))
                 }
+                noteThrown(frame, req, e)
                 throw e
             }
         }
@@ -248,12 +249,13 @@ internal class ToolPipeline<C>(
     }
 
     /**
-     * Notes in the run, for a listener outside the middleware that threw [e], the outcome that ToolFinished will give a
-     * write whose handler was called.
+     * Notes in the run, for a listener outside the handler or middleware that threw [e], the outcome that ToolFinished
+     * will give a write whose handler was called, or a call whose start may be recorded.
      */
     private suspend fun noteThrown(frame: CallFrame<C>, request: ToolCallRequest, e: Throwable) {
-        if (!frame.tool.writes || frame.operation.state != OperationState.Executing) return
-        val outcome = thrownOutcome(callFailure(frame, request, e), writes = true, frame.executed.get(), handlerCalled = true, frame.ownStep)
+        val ran = frame.executed.get()
+        if (ran != ToolCallOutcome.Unknown && (!frame.tool.writes || frame.operation.state != OperationState.Executing)) return
+        val outcome = thrownOutcome(callFailure(frame, request, e), frame.tool.writes, ran, handlerCalled = true, frame.ownStep)
         currentCoroutineContext()[KaitRun]?.attributes?.put(THROWN_WRITE + frame.input.operationId, outcome)
     }
 
@@ -784,7 +786,7 @@ private fun calledLate(toolName: String): KaitConfigurationException =
 /** How long a collector may hold up a call that failed or was cancelled; the same as the default `cleanupTimeout`. */
 private val FINISHED_BOUND: Duration = 10.seconds
 
-/** Run attribute, by operation id, of what a write came to whose middleware threw; `listenerMiddleware` reads it by this name. */
+/** Run attribute, by operation id, of what a call that threw came to, set by `noteThrown`; `listenerMiddleware` reads it by this name. */
 private const val THROWN_WRITE: String = "kait.thrownWrite:"
 
 /**

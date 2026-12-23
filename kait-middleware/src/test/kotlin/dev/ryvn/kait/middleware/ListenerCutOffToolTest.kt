@@ -3,6 +3,9 @@
 package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.ApprovalCall
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitTimeoutException
@@ -12,12 +15,14 @@ import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.runScope
 import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -35,9 +40,13 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.IOException
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -144,9 +153,19 @@ class ListenerCutOffToolTest {
         assertEquals(failed, told(booked) { error("the audit log is full") })
     }
 
-    /** [kept], in which recording the end of a write, or of its [step] when set, does what [end] does first. */
-    private class EndingStore(private val kept: InMemoryExecutionStore, private val step: Boolean, private val end: suspend () -> Unit) :
-        ExecutionStore by kept, RunLeases, RunRecords {
+    /**
+     * [kept], in which recording the end of a write, or of its [step] when set, does what [end] does first, and recording
+     * the start of a step does [started] after it.
+     */
+    private class EndingStore(
+        private val kept: InMemoryExecutionStore,
+        private val step: Boolean,
+        private val started: suspend () -> Unit = {},
+        private val end: suspend () -> Unit,
+    ) : ExecutionStore by kept, RunLeases, RunRecords {
+        override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
+            kept.startStep(runId, step, intent, expectedVersion).also { started() }
+
         override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long {
             if (this.step) end()
             return kept.completeStep(runId, step, result, expectedVersion)
@@ -171,7 +190,7 @@ class ListenerCutOffToolTest {
             model = FakeModel.ofSteps(FakeStep.toolCall("book", """{"id":"r-7"}"""), FakeStep.reply("done"))
             maxRetries = 0
             timeout = 500.milliseconds
-            executionStore = EndingStore(InMemoryExecutionStore(), step, end)
+            executionStore = EndingStore(InMemoryExecutionStore(), step, end = end)
             tools {
                 writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ ->
                     "booked"
@@ -197,6 +216,79 @@ class ListenerCutOffToolTest {
             assertEquals(ToolCallOutcome.Unknown, toldOfTurn(step) { throw IOException("reset") }.outcome, "step: $step")
         }
         assertEquals(ToolCallOutcome.Unknown, toldOfTurn(step = true, inner = { error("the audit log is full") }) { throw IOException("reset") }.outcome)
+    }
+
+    /**
+     * What a listener outside [inner] and the run's record say of a call of [tool], in a turn or, when [approved], after
+     * a person's approval, whose step's start is recorded before the store does [lost].
+     */
+    private suspend fun toldOfStart(
+        tool: String,
+        approved: Boolean,
+        inner: suspend (suspend () -> ToolResult) -> ToolResult,
+        lost: suspend () -> Unit,
+    ): List<String> {
+        val heard = Heard()
+        val kept = InMemoryExecutionStore()
+        val store = EndingStore(kept, step = false, started = lost) {}
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.toolCall(tool, """{"id":"r-7"}"""), FakeStep.reply("done"))
+            maxRetries = 0
+            executionStore = store
+            tools {
+                writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ ->
+                    error("The handler ran.")
+                }
+                readTool<Room>("look", "Looks at a room.") { error("The handler ran.") }
+            }
+            middleware {
+                use(listenerMiddleware(heard))
+                wrapToolCall { request, handler -> inner { handler(request) } }
+            }
+        }
+        val until = Instant.now().plusSeconds(3600)
+        suspend fun afterApproval() = agent.runScope(store, "r1") {
+            callAfterApproval("call", 1, tool, buildJsonObject { put("id", "r-7") }, "ana", "acme", "v1", until)
+        }
+        val ended = if (approved) {
+            val waiting = assertIs<ApprovalCall.Waiting>(afterApproval()).approval
+            kept.decideApproval("r1", waiting.approvalId, approved = true, decidedBy = "bob")
+            runCatching { afterApproval() }
+        } else {
+            runCatching { agent.start("go", "r1") }
+        }
+        assertTrue(ended.isFailure, "$ended")
+        assertIs<StepRecord.Started>(kept.loadRun("r1")!!.steps.single())
+        val moved = kept.runRecord("r1").getValue("events").jsonArray.last { it.jsonObject["kind"]?.jsonPrimitive?.content == "tool.moved" }
+        return listOf(heard.calls.single().outcome.name, moved.jsonObject.getValue("outcome").jsonPrimitive.content)
+    }
+
+    /** [toldOfStart] for each way the answer of the start is lost, with and without a middleware that throws its own exception. */
+    private suspend fun toldOfLostStarts(tool: String, approved: Boolean): Map<String, List<String>> {
+        val passes: suspend (suspend () -> ToolResult) -> ToolResult = { call -> call() }
+        val rethrows: suspend (suspend () -> ToolResult) -> ToolResult = { call -> runCatching { call() }.getOrElse { throw IllegalStateException("no room", it) } }
+        val cuts: suspend (suspend () -> ToolResult) -> ToolResult = { call -> withTimeout(1.seconds) { call() } }
+        val reset = suspend { throw IOException("reset") }
+        return mapOf(
+            "lost" to toldOfStart(tool, approved, passes, reset),
+            "lost and rethrown" to toldOfStart(tool, approved, rethrows, reset),
+            "lease over" to toldOfStart(tool, approved, passes) { throw ExecutionConflictException("r1", ExecutionConflictReason.StepOutcomeUnknown) },
+            "cut off" to toldOfStart(tool, approved, cuts) { delay(1.hours) },
+        )
+    }
+
+    @Test
+    fun `a listener is told that a write is unknown when its start may be recorded`() = runTest {
+        val told = toldOfLostStarts("book", approved = false)
+        assertEquals(told.mapValues { listOf("Unknown", "Unknown") }, told)
+    }
+
+    @Test
+    fun `a listener is told that an approved call is unknown when its start may be recorded`() = runTest {
+        for (tool in listOf("book", "look")) {
+            val told = toldOfLostStarts(tool, approved = true)
+            assertEquals(told.mapValues { listOf("Unknown", "Unknown") }, told, tool)
+        }
     }
 
     @Test

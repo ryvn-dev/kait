@@ -229,9 +229,10 @@ internal class ListenerMiddleware<C>(
             // effect to look for: a cancellation of the run is not recorded, and a time limit or cancelled job of code
             // inside the call is its failure, as for a model call.
             val inside = currentCoroutineContext().isActive
-            if (request.tool.writes || e is TimeoutCancellationException || inside) {
-                val outcome = when {
-                    request.tool.writes -> endOfWrite(request) ?: ToolCallOutcome.Unknown
+            val noted = notedEnd(request)
+            if (noted != null || request.tool.writes || e is TimeoutCancellationException || inside) {
+                val outcome = noted ?: when {
+                    request.tool.writes -> ToolCallOutcome.Unknown
                     inside -> ToolCallOutcome.Failed
                     else -> ToolCallOutcome.Cancelled
                 }
@@ -239,7 +240,7 @@ internal class ListenerMiddleware<C>(
             }
             throw e
         } catch (e: Exception) {
-            val outcome = endOfWrite(request) ?: when (e) {
+            val outcome = notedEnd(request) ?: when (e) {
                 is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
                 is ToolDeniedException, is LimitExceededException -> ToolCallOutcome.Rejected
                 else -> ToolCallOutcome.Failed
@@ -283,9 +284,12 @@ internal class ListenerMiddleware<C>(
         if (recordedEnd == null) tell(null) else recordedEnd += tell
     }
 
-    /** What the runtime says a write came to whose handler was called before a middleware inside this one threw, as its ToolFinished will. */
+    /**
+     * What the runtime says a call that threw came to, as its ToolFinished will: a write whose handler was called, or a
+     * call whose start may be recorded.
+     */
     @OptIn(ExperimentalKaitApi::class)
-    private suspend fun endOfWrite(request: ToolCallRequest): ToolCallOutcome? =
+    private suspend fun notedEnd(request: ToolCallRequest): ToolCallOutcome? =
         currentCoroutineContext()[KaitRun]?.attributes?.get("kait.thrownWrite:${request.operationId}") as? ToolCallOutcome
 
     private suspend fun toolRunId(request: ToolCallRequest): String = request.runId.ifEmpty { runId() }
