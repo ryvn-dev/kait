@@ -982,9 +982,11 @@ behaviour.
   write's outcome. In a turn the step stays started and the turn throws
   KAIT-E126.
 - A model or tool handler that a middleware calls from a coroutine scope
-  of its own keeps its run (stable API behaviour): budgets, call limits,
-  `withBudget`, lease checks and the run record hold there, and the
-  caller is told of a write it ran. All of them were lost.
+  of its own keeps its run (stable API behaviour): `withBudget`,
+  `maxProviderAttempts`, the run lease of a delegation and the rule that
+  a stream is not asked again after its first text hold there, and a
+  `WriteCallRecorder` is told of a write. Such a handler ran without
+  them.
 - A write tool whose handler runs another agent, or a durable step, is
   told what happened in there (stable API behaviour). It ends `Unknown`
   when a write in there is unknown, though the handler returned, and when
