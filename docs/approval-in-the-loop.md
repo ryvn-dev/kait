@@ -218,7 +218,13 @@ though none has run:
 - Only this tool in this turn counts. A limit over another tool, a child
   agent's run, several turns, turns that run at the same time, or a day
   needs a total in your own database, checked in `allow` or in the
-  tool.
+  tool. A total read from the other system is not enough there: it
+  misses a write in flight, one that was sent and whose answer did not
+  come, so the next call passes the check and both can land
+  (`WriteInFlightLimitsTest`). Note each amount in your own database
+  before you send the write, and count it until you know the write did
+  not happen or the other system's total has it. Check and note under
+  one lock or transaction when runs can overlap.
 
 What every other limit counts over:
 [what each limit counts over](production.md#what-each-limit-counts-over).
