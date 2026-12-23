@@ -708,7 +708,8 @@ public class ToolsBuilder<C> public constructor() {
      * every call: a [ToolDecision.Deny], or an exception it throws, stops the call and the handler never runs.
      * [idempotencyKey] is required: a
      * function deriving a stable key from the input and context, or, with the overload that takes `repeat`,
-     * [WriteRepeat.NewWrite]. The handler always receives the input, the run context, and the call's idempotency key,
+     * [WriteRepeat.NewWrite]. Never put a request, message or run id in the key: the same write asked again in a new
+     * request then runs twice. The handler always receives the input, the run context, and the call's idempotency key,
      * to pass on to the system it writes to: the derived key, the same on every [ToolRetryPolicy.Transient] attempt.
      * There is no handler shape without the key; write `{ input, context, _ -> }` only where the other system
      * cannot take one. Defaults: [retry] [ToolRetryPolicy.Never], and [parallel] false, so each write runs alone.

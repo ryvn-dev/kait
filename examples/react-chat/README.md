@@ -107,9 +107,11 @@ logged.
 - With a key set, all runs share one OpenAI model and its HTTP
   client, which the app closes when it stops.
 - The write tool is a `writeTool` with an `allow` check and an
-  idempotency key. `allow` denies an out-of-range quantity first,
-  then pauses for the human decision, fed by typed per-run context
-  (`Agent<RunContext>`); each denial carries its own reason.
+  idempotency key made of the store, the item and the day, so the same
+  order asked again in a new chat message has the same key. `allow`
+  denies an out-of-range quantity first, then pauses for the human
+  decision, fed by typed per-run context (`Agent<RunContext>`); each
+  denial carries its own reason.
   `allow` runs before any `wrapToolCall` middleware, so no
   middleware can skip it.
 - No new core concept: the example is ordinary Kotlin around

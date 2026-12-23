@@ -33,6 +33,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.LocalDate
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -65,9 +66,10 @@ import kotlin.time.Duration.Companion.seconds
 data class SalesInput(val storeId: String)
 
 @Serializable
-data class PurchaseOrderInput(val storeId: String, val item: String, val quantity: Int, val requestId: String)
+data class PurchaseOrderInput(val storeId: String, val item: String, val quantity: Int)
 
-class RunContext(val runId: String, val store: RunStore)
+/** What the server knows of a run. A store orders an item once a [day], so an order asked again in a new run keeps its key. */
+class RunContext(val runId: String, val store: RunStore, val day: LocalDate = LocalDate.now())
 
 /** One write-tool call waiting for a human; parallel calls each get their own [id]. */
 class PendingApproval(val id: String, val detail: JsonObject) {
@@ -306,7 +308,6 @@ class RunStore(
             put("storeId", input.storeId)
             put("item", input.item)
             put("quantity", input.quantity)
-            put("requestId", input.requestId)
         })
         try {
             withTimeoutOrNull(approvalTimeout) { pending.decision.await() }
@@ -384,7 +385,7 @@ fun reactAgent(model: ChatModel): Agent<RunContext> = createAgent<RunContext> {
                     else -> ToolDecision.Allow
                 }
             },
-            idempotencyKey = { input, _ -> input.requestId },
+            idempotencyKey = { input, context -> "${input.storeId}:${input.item}:${context.day}" },
         ) { input, _, key -> "Purchase order created: ${input.quantity} x ${input.item} for ${input.storeId} (key $key)." }
     }
     middleware {
@@ -428,7 +429,6 @@ fun offlineModel(message: String): ChatModel {
                 put("storeId", "taipei-1")
                 put("item", "chicken")
                 put("quantity", 40)
-                put("requestId", "demo-${System.nanoTime()}")
             },
         ),
         FakeStep.replyChunks(

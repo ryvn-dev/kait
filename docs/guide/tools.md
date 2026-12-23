@@ -355,6 +355,8 @@ run id, so under `WriteRepeat.NewWrite` a retried turn gets a new key
 and the write happens again; reusing one run id makes those keys
 collide across different writes. Stability comes
 from your declared key being deterministic for the same logical call.
+Never put a request, message or run id in the key: the same write asked
+again in a new request then runs twice.
 One write is refused outright: in a store-backed run scope
 (experimental), a `WriteRepeat.NewWrite` write called outside the
 experimental `durableStep` is refused before it runs (`KAIT-E218`), because a resumed scope could hand a

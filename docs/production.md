@@ -324,7 +324,7 @@ Things that surprise:
   built-in route namespaces ids under the tenant and the principal. The same applies to
   durable work: an approval only permits the exact tenant it was bound
   to (`ApprovalBinding.tenant`), and idempotency keys should carry the
-  tenant, as in `idempotencyKey = { input, context -> "${context.tenantId}:${input.requestId}" }`.
+  tenant, as in `idempotencyKey = { input, context -> "${context.tenantId}:${input.orderId}" }`.
 
 ## Production middleware
 

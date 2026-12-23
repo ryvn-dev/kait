@@ -148,6 +148,21 @@ class ReactChatTest {
     }
 
     @Test
+    fun `the same order asked again in a new run has the same key`() = testApplication {
+        val store = RunStore()
+        val orders = List(2) {
+            val model = offlineModel("order chicken") as FakeModel
+            val run = store.start("order chicken") { reactAgent(model) }
+            pollUntil("the run awaits approval") { run.pendingApprovalIds().size == 1 }
+            assertEquals(true, store.decide(run.id, run.pendingApprovalIds().single(), true))
+            pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
+            model.toolResults().single { it.contains("Purchase order created") }
+        }
+        assertContains(orders.first(), "(key taipei-1:chicken:")
+        assertEquals(orders.first(), orders.last())
+    }
+
+    @Test
     fun `an out-of-range quantity is denied without asking a human`() = testApplication {
         val store = RunStore()
         val model = FakeModel.ofSteps(
@@ -157,7 +172,6 @@ class ReactChatTest {
                     put("storeId", "taipei-1")
                     put("item", "chicken")
                     put("quantity", 0)
-                    put("requestId", "r-0")
                 },
             ),
             FakeStep.reply("Done."),
@@ -283,11 +297,10 @@ class ReactChatTest {
     fun `orders in one step wait for approval one at a time, in the order the model asked`() = testApplication {
         val store = RunStore()
         val calls = AtomicInteger()
-        fun order(requestId: String) = buildJsonObject {
+        fun order(item: String) = buildJsonObject {
             put("storeId", "taipei-1")
-            put("item", requestId)
+            put("item", item)
             put("quantity", 5)
-            put("requestId", requestId)
         }
         val model = FakeModel { _ ->
             if (calls.getAndIncrement() == 0) {
@@ -322,7 +335,7 @@ class ReactChatTest {
         val run = store.start("hello") { reactAgent(offlineModel(it)) }
         pollUntil("the run completes") { run.snapshot().toString().contains("\"status\":\"completed\"") }
         val outcome = async(Dispatchers.Default) {
-            store.awaitApproval(run.id, PurchaseOrderInput("taipei-1", "chicken", 1, "race"))
+            store.awaitApproval(run.id, PurchaseOrderInput("taipei-1", "chicken", 1))
         }
         val approvalId = pollFor("an approval request") { run.pendingApprovalIds().firstOrNull() }
         // Holding the run's lock parks the timed-out wait just before it records its result,
