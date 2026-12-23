@@ -6,6 +6,7 @@ import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
@@ -23,6 +24,9 @@ private const val DEFAULT_SUMMARY_PROMPT: String =
 
 private const val SUMMARY_PREFIX: String = "Here is a summary of the conversation to date:\n\n"
 
+// Not Unknown: a compatible server may send no finish reason with a whole reply.
+private val cutShort = setOf(FinishReason.Length, FinishReason.ContentFilter)
+
 /**
  * Compacts history before a model call once [estimator] (default `TokenEstimator.Approximate`) puts it at
  * [triggerTokens] or more: the messages before the last [keepMessages] (default 20), cut at a user message, are
@@ -37,7 +41,9 @@ private const val SUMMARY_PREFIX: String = "Here is a summary of the conversatio
  * only added to the returned state. The summary request carries at most [triggerTokens] estimated tokens of history: when
  * the messages to replace hold more, the oldest are left out, an earlier summary last, and one WARN line says how many;
  * the overload with `maxSummaryInputTokens` sets another bound. A [triggerTokens] or [keepMessages] of 0 or less, or a blank
- * [summaryPrompt], throws IllegalArgumentException; an empty summary throws `ProviderException` (KAIT-E301).
+ * [summaryPrompt], throws IllegalArgumentException; an empty summary, or one whose finish reason is `Length` or
+ * `ContentFilter`, throws `ProviderException` (KAIT-E301) and replaces nothing. Only these two finish reasons are refused:
+ * a summary with `Unknown` is used.
  */
 public fun <C> summarizationMiddleware(
     model: ChatModel,
@@ -98,6 +104,14 @@ internal class SummarizationMiddleware<C>(
         )
             .withStep(state.step)
         val response = run?.callModel(request) ?: model.complete(request)
+        if (response.finishReason in cutShort) {
+            throw ProviderException(
+                statusCode = null,
+                message = "The summary did not end normally (finishReason = ${response.finishReason}), so the history was not " +
+                    "replaced. Raise the output limit of the model passed to summarizationMiddleware, lower " +
+                    "maxSummaryInputTokens, or pass another model.",
+            )
+        }
         val summary = response.message.text.trim()
         if (summary.isEmpty()) {
             throw ProviderException(

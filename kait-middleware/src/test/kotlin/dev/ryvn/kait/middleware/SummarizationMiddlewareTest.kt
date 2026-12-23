@@ -274,6 +274,50 @@ class SummarizationMiddlewareTest {
         assertEquals(history, checkpointer.load("t1"))
     }
 
+    private suspend fun assertCutShortSummaryIsRefused(reason: FinishReason) {
+        val summarizer = FakeModel.ofSteps(FakeStep.Reply("The user wants", finishReason = reason))
+        val model = FakeModel.scripted("unreachable")
+        val checkpointer = checkpointerWith("t1", history)
+        val agent = createAgent {
+            this.model = model
+            this.checkpointer = checkpointer
+            middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
+        }
+        val error = assertFailsWith<ProviderException> { agent.invoke("u4", conversationId = "t1") }
+        assertEquals("KAIT-E301", error.code)
+        assertNull(error.statusCode)
+        for (part in listOf("finishReason = $reason", "output limit", "maxSummaryInputTokens")) assertTrue(part in error.message!!, error.message)
+        assertEquals(history, checkpointer.load("t1"))
+        assertEquals(1, summarizer.requests.size)
+        assertTrue(model.requests.isEmpty())
+    }
+
+    @Test
+    fun `a summary cut off at the length limit fails the run and replaces nothing`() = runTest {
+        assertCutShortSummaryIsRefused(FinishReason.Length)
+    }
+
+    @Test
+    fun `a summary stopped by the content filter fails the run and replaces nothing`() = runTest {
+        assertCutShortSummaryIsRefused(FinishReason.ContentFilter)
+    }
+
+    @Test
+    fun `a summary with an unknown finish reason replaces the history`() = runTest {
+        val summarizer = FakeModel.ofSteps(FakeStep.Reply("S1", finishReason = FinishReason.Unknown))
+        val model = FakeModel.scripted("r4")
+        val checkpointer = checkpointerWith("t1", history)
+        val agent = createAgent {
+            this.model = model
+            this.checkpointer = checkpointer
+            middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
+        }
+        agent.invoke("u4", conversationId = "t1")
+        val compacted = listOf(summaryOf("S1"), Message.User("u3"), Message.Assistant("a3"), Message.User("u4"))
+        assertEquals(compacted, model.requests.single().messages)
+        assertEquals(compacted + Message.Assistant("r4"), checkpointer.load("t1"))
+    }
+
     @Test
     fun `summarizer is retried on a retryable error`() = runTest {
         val summarizer = FakeModel.ofSteps(FakeStep.error(ProviderException(503, "unavailable")), FakeStep.reply("S1"))
