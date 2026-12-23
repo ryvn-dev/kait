@@ -3,10 +3,10 @@
 package dev.ryvn.kait.examples.sheets
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
-import dev.ryvn.kait.tools.sheets.SheetException
 import kotlinx.coroutines.runBlocking
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import org.junit.jupiter.api.io.TempDir
@@ -110,9 +110,9 @@ class SheetChatTest {
         val before = databases()
         val broken = Files.writeString(directory.resolve("broken.csv"), "a,b\n" + "1,2\n".repeat(10_000) + "3,\"never closed\n")
 
-        val refused = assertFailsWith<SheetException> { uploads.store(ann, broken) }
+        val refused = assertFailsWith<KaitConfigurationException> { uploads.store(ann, broken) }
 
-        assertEquals("KAIT-E149", refused.code)
+        assertEquals("KAIT-E232", refused.code)
         assertEquals(before, databases())
         assertContains(outputs(ann, "sheet_list" to "{}").single().text, "Sales 2024")
     }

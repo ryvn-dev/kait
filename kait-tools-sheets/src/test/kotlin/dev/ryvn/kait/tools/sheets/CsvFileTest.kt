@@ -3,6 +3,7 @@
 package dev.ryvn.kait.tools.sheets
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
@@ -20,7 +21,7 @@ class CsvFileTest {
 
     private fun rows(text: String) = rows(directory.text("a.csv", text))
 
-    private fun refusal(file: Path): String = assertFailsWith<SheetException> { rows(file) }.message.orEmpty()
+    private fun refusal(file: Path): String = assertFailsWith<KaitConfigurationException> { rows(file) }.message.orEmpty()
 
     private fun refusal(text: String) = refusal(directory.text("a.csv", text))
 
@@ -53,7 +54,7 @@ class CsvFileTest {
             assertEquals(listOf(listOf("größe", "b"), listOf("1", "2")), rows(file))
         }
         val latin = Files.write(directory.resolve("l.csv"), "größe,b\n1,2".toByteArray(Charsets.ISO_8859_1))
-        assertContains(refusal(latin), "KAIT-E149: The uploaded file cannot be read: its text is not UTF-8. Save it as \"CSV UTF-8\"")
+        assertContains(refusal(latin), "KAIT-E232: The uploaded file cannot be read: its text is not UTF-8. Save it as \"CSV UTF-8\"")
         assertContains(refusal("a,\u0000b"), "neither a workbook nor a text")
         assertContains(refusal("a,b\n" + "1,2\n".repeat(50_000) + "\u0000"), "neither a workbook nor a text")
     }
@@ -67,7 +68,7 @@ class CsvFileTest {
 
     @Test
     fun `columns are bounded`() {
-        assertContains(refusal("a" + ",a".repeat(2_000)), "KAIT-E150")
+        assertContains(refusal("a" + ",a".repeat(2_000)), "KAIT-E233")
         assertEquals(1, rows("a" + ",".repeat(5_000)).single().size)
     }
 

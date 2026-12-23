@@ -6,6 +6,9 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolsBuilder
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -193,7 +196,24 @@ class SheetToolsTest {
         assertContains(failure { kit.describe("data") }, "Nothing was returned. The uploaded file is over a limit: a sheet has more than 10 rows")
         val old = Files.write(directory.resolve("old.xls"), byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte()))
         assertContains(failure { Kit(Unit) { sheetTools { SheetFile.open(old) } }.call("sheet_list") }, "Save it as .xlsx without a password")
-        assertEquals("KAIT-E231", assertFailsWith<SheetException> { Kit(Unit) { sheetTools { SheetFile.open(directory) } }.call("sheet_list") }.code)
+    }
+
+    @Test
+    fun `in a run a refused file is an error result and a path without a file ends it`() = runBlocking<Unit> {
+        val broken = directory.text("broken.csv", "a\n\"open\n")
+        val fake = FakeModel.ofSteps(FakeStep.toolCall("sheet_list"), FakeStep.toolCall("sheet_describe", """{"sheet":"data"}"""), FakeStep.reply("It is broken."))
+        val agent = createAgent {
+            model = fake
+            tools { sheetTools { SheetFile.open(broken) } }
+        }
+        assertEquals("It is broken.", agent.invoke("What is in it?").text)
+        assertContains(fake.requests.last().messages.last().toString(), "Nothing was returned. The uploaded file cannot be read: ")
+
+        val without = createAgent {
+            model = FakeModel.ofSteps(FakeStep.toolCall("sheet_list"))
+            tools { sheetTools { SheetFile.open(directory) } }
+        }
+        assertEquals("KAIT-E231", assertFailsWith<KaitConfigurationException> { without.invoke("Hello") }.code)
     }
 
     private fun large(): Path = directory.zip(

@@ -98,7 +98,7 @@ pre-release: the API may change in any 0.x version.
   a reader or a copy never sees a partial one. `sheetTools` gives the
   model three read tools over the file itself. Size, expansion, rows and
   time are bounded, and formulas give the value the file stores. The
-  codes are KAIT-E149, E150, E151 and E231
+  codes are KAIT-E231 to E234
   ([kait-tools-sheets](kait-tools-sheets/README.md)).
 
 ### Changed

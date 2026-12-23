@@ -40,7 +40,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * **Errors.** A file that cannot be read or is over a limit, and a sheet or column that does not exist, are error results
  * that say why (a [ToolException]); an unknown name comes with the ones there are. An empty result says `0 rows`. A
- * failure of the disk, and KAIT-E231, keep Kait's fixed text, and your log has the cause.
+ * failure of the disk keeps Kait's fixed text, and your log has the cause. A path that names no file (KAIT-E231) ends the
+ * run, as every other [KaitConfigurationException] that [file] throws does.
  *
  * Throws [KaitConfigurationException] KAIT-E216 when [maxRows] is not 1 to 10,000, [maxCharacters] not 1,000 to
  * 1,000,000, [timeout] not 1 millisecond to 24 hours, or [examples] not 0 to 20, and KAIT-E213 when [namePrefix]
@@ -154,9 +155,9 @@ private suspend fun <C> reading(
         file(context).read(timeout, currentCoroutineContext(), block)
     } catch (e: RefusedCall) {
         throw ToolException(tool, "Nothing was read: ${e.message}", e)
-    } catch (e: SheetException) {
+    } catch (e: KaitConfigurationException) {
         if (e.code != UNREADABLE && e.code != OVER_LIMIT) throw e
-        throw ToolException(tool, "Nothing was returned. ${e.problem}", e)
+        throw ToolException(tool, "Nothing was returned. ${e.message.orEmpty().removePrefix("${e.code}: ")}", e)
     }
 }
 

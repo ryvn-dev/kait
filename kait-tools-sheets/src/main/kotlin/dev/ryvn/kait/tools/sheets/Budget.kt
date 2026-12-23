@@ -3,6 +3,7 @@
 package dev.ryvn.kait.tools.sheets
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import kotlinx.coroutines.ensureActive
 import java.io.EOFException
 import java.nio.charset.CharacterCodingException
@@ -48,11 +49,11 @@ internal class Budget(private val limits: Limits, private val timeout: Duration,
 
 private const val STEPS_BETWEEN_CHECKS = 256
 
-internal fun overLimit(problem: String): SheetException =
-    SheetException(OVER_LIMIT, "The uploaded file is over a limit: $problem, so it was not read further. Upload a smaller file.")
+internal fun overLimit(problem: String): KaitConfigurationException =
+    KaitConfigurationException(OVER_LIMIT, "The uploaded file is over a limit: $problem, so it was not read further. Upload a smaller file.")
 
-internal fun unreadable(problem: String, fix: String = "Save it again as .xlsx or CSV and upload that.", cause: Throwable? = null): SheetException =
-    SheetException(UNREADABLE, "The uploaded file cannot be read: $problem. $fix", cause)
+internal fun unreadable(problem: String, fix: String = "Save it again as .xlsx or CSV and upload that.", cause: Throwable? = null): KaitConfigurationException =
+    KaitConfigurationException(UNREADABLE, "The uploaded file cannot be read: $problem. $fix", cause)
 
 /** Gives a failure that the file's content causes the module's own words; any other one, such as the disk's, goes on. */
 internal inline fun <T> damageAsRefusal(block: () -> T): T = try {

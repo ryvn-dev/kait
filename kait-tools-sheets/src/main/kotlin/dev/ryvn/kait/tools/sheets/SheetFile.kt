@@ -54,10 +54,10 @@ public class SheetFile private constructor(private val file: Path, private val l
      * The file can be read only by the user this process runs as. A process that is killed can leave a file named
      * `.kait-import-*.tmp` beside [database]. Blocking work runs on `Dispatchers.IO`.
      *
-     * Throws [SheetException]: KAIT-E149 when the content cannot be read, KAIT-E150 when it goes over a limit or
-     * [timeout], KAIT-E151 when the database could not be put in place or was there already, and KAIT-E231 when the SQLite
-     * driver is missing or a path is wrong. Throws [KaitConfigurationException] KAIT-E216 when [timeout] is not
-     * 1 millisecond to 24 hours.
+     * Throws [KaitConfigurationException]: KAIT-E231 when the SQLite driver is missing or a path is wrong, KAIT-E232 when
+     * the content cannot be read, KAIT-E233 when it goes over a limit or [timeout], KAIT-E234 when the database could not
+     * be put in place or was there already, and KAIT-E216 when [timeout] is not 1 millisecond to 24 hours. No message
+     * names a path.
      */
     public suspend fun importTo(database: Path, replace: Boolean = false, timeout: Duration = 1.minutes): List<SheetImport> {
         requireSetting(timeout in TIMEOUTS) { "SheetFile.importTo: timeout must be 1 millisecond to 24 hours, but was $timeout" }
@@ -82,18 +82,18 @@ public class SheetFile private constructor(private val file: Path, private val l
          * Experimental: the workbook or CSV [file]. What it is follows from its content, not from its name. This call
          * reads its first part, so it blocks for a few milliseconds.
          *
-         * Refused with KAIT-E149, each with a text that says what to do: `.xls` and password-protected workbooks,
+         * Refused with KAIT-E232, each with a text that says what to do: `.xls` and password-protected workbooks,
          * `.xlsb`, `.ods`, a text that is not UTF-8 (or UTF-16 with a byte order mark), a damaged file, and XML with a
          * document type. The text names no path, so you can show it to the user.
          *
-         * Every call that reads the file is bounded, KAIT-E150 when it goes over: a file of [maxBytes]; [maxUnpackedBytes]
+         * Every call that reads the file is bounded, KAIT-E233 when it goes over: a file of [maxBytes]; [maxUnpackedBytes]
          * of unpacked parts and repeated texts; [maxRows] rows in a sheet; and fixed limits of 2,000 columns, 100,000 characters in
          * a cell, 2,000 parts and 1,000 sheets in a workbook, and parts that unpack to more than 100 times their size.
          * These limits bound what a call reads, not its memory exactly: a workbook near them can need several hundred MB
          * of heap.
          *
-         * Throws [SheetException] as above, and with KAIT-E231 when there is no such file. Throws
-         * [KaitConfigurationException] KAIT-E216 when a limit is not positive.
+         * Throws [KaitConfigurationException]: KAIT-E232 and KAIT-E233 as above, KAIT-E231 when there is no such file, and
+         * KAIT-E216 when a limit is not positive.
          */
         @ExperimentalKaitApi
         public fun open(
@@ -107,7 +107,7 @@ public class SheetFile private constructor(private val file: Path, private val l
                     "but were $maxBytes, $maxUnpackedBytes and $maxRows"
             }
             if (!Files.isRegularFile(file)) {
-                throw SheetException(
+                throw KaitConfigurationException(
                     WRONG_SETUP,
                     "The path given to SheetFile.open names no file, so nothing was read. Store the upload first and pass its path.",
                 )
@@ -137,22 +137,10 @@ public class SheetImport internal constructor(
         "SheetImport(sheet=$sheet, table=$table, rows=$rows, renamed=$renamed, cellsWithoutValue=$cellsWithoutValue)"
 }
 
-/**
- * Experimental: an uploaded file was refused or an import was not done; [code] says which. KAIT-E149: the content is not
- * a workbook or CSV file that can be read. KAIT-E150: it goes over a limit. KAIT-E151: the import wrote no database.
- * KAIT-E231: a path is wrong or the SQLite driver is missing. The message starts with the code and names no path.
- */
-@ExperimentalKaitApi
-public class SheetException internal constructor(
-    /** The stable error code, such as `KAIT-E149`. */
-    public val code: String,
-    internal val problem: String,
-    cause: Throwable? = null,
-) : RuntimeException("$code: $problem", cause)
-
-internal const val UNREADABLE = "KAIT-E149"
-internal const val OVER_LIMIT = "KAIT-E150"
-internal const val NOT_IMPORTED = "KAIT-E151"
+// The codes of a KaitConfigurationException about an upload. Each message names no path, so an application can show it.
+internal const val UNREADABLE = "KAIT-E232"
+internal const val OVER_LIMIT = "KAIT-E233"
+internal const val NOT_IMPORTED = "KAIT-E234"
 internal const val WRONG_SETUP = "KAIT-E231"
 
 internal val TIMEOUTS = 1.milliseconds..24.hours

@@ -3,6 +3,7 @@
 package dev.ryvn.kait.tools.sheets
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import org.sqlite.SQLiteConfig
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -41,7 +42,7 @@ internal class SqliteImport(
         } catch (e: IOException) {
             throw notImported("a file could not be read, written or moved into place", "The cause says which; try again when it is fixed.", e)
         } catch (e: LinkageError) {
-            throw SheetException(
+            throw KaitConfigurationException(
                 WRONG_SETUP,
                 "The SQLite driver is missing or too old, so no database was written. Add org.xerial:sqlite-jdbc to the application.",
                 e,
@@ -54,7 +55,7 @@ internal class SqliteImport(
     private fun requireTarget(upload: Path) {
         val directory = database.parent
         if (directory == null || !Files.isDirectory(directory) || Files.isDirectory(database) || '?' in database.toString()) {
-            throw SheetException(
+            throw KaitConfigurationException(
                 WRONG_SETUP,
                 "The path given to SheetFile.importTo is no file name in a directory that exists, or it holds a '?', where the SQLite " +
                     "driver ends a file name, so no database was written. Create the directory first and pass a path in it.",
@@ -135,7 +136,7 @@ internal class SqliteImport(
     private fun changed() = notImported("the uploaded file changed while it was read", "Import it again.")
 
     private fun notImported(problem: String, fix: String, cause: Exception? = null) =
-        SheetException(NOT_IMPORTED, "The database was not written: $problem. $fix", cause)
+        KaitConfigurationException(NOT_IMPORTED, "The database was not written: $problem. $fix", cause)
 
     private companion object {
         val JOURNALS = listOf("-journal", "-wal", "-shm")

@@ -42,7 +42,7 @@ The code above is compiled and run by `ReadmeTest`.
   second file belongs to it. A reader that has the old file open goes on
   reading the old one.
 - **Never twice into one table.** Every call writes a new database. If the
-  target exists the call is refused (KAIT-E151); `replace = true` replaces
+  target exists the call is refused (KAIT-E234); `replace = true` replaces
   the whole file. Two calls at the same time for one new target each write
   a complete file, and the later one stays.
 - **The result says what happened**: for each table the sheet, the table's
@@ -111,7 +111,7 @@ A column's type comes from all of its rows:
 |---|---|
 | `.xlsx`, `.csv` and other separated text | read; what a file is follows from its content, not its name |
 | `.xlsm` | its values are read; the macro part is never opened |
-| `.xls`, `.xlsb`, `.ods`, a workbook with a password | refused with KAIT-E149, which says to save it as `.xlsx` |
+| `.xls`, `.xlsb`, `.ods`, a workbook with a password | refused with KAIT-E232, which says to save it as `.xlsx` |
 
 ## The tools
 
@@ -130,7 +130,7 @@ are, never an empty result. The settings are those of `sqlTools`:
 ## Limits on an upload
 
 The file is somebody else's, so every call that reads it is bounded and
-ends with KAIT-E150 when it goes over.
+ends with KAIT-E233 when it goes over.
 
 | Limit | Value |
 |---|---|
@@ -163,20 +163,21 @@ Links, embedded files and macros are never opened.
 
 The database can be read only by the user the process runs as, where the
 file system has such rights. On Windows, replacing a database that
-somebody has open is expected to fail with KAIT-E151 and leave the old
+somebody has open is expected to fail with KAIT-E234 and leave the old
 one; that was not tested there.
 
 ## Errors
 
-`SheetException` has a `code` and a text without a path, so you can show it
-to the user. In a tool call KAIT-E149 and KAIT-E150 become an error result.
+Each is a `KaitConfigurationException` with a `code` and a text without a
+path, so you can show it to the user. In a tool call KAIT-E232 and
+KAIT-E233 become an error result the model reads; the others end the run.
 
 | Code | When |
 |---|---|
-| KAIT-E149 | the content cannot be read: another format, a password, damage, not UTF-8 |
-| KAIT-E150 | the file, or the time to read it, is over a limit |
-| KAIT-E151 | the import wrote no database: the target exists, SQLite or the disk failed, or the upload changed meanwhile |
 | KAIT-E231 | a path is wrong, or the SQLite driver is missing |
-| KAIT-E216 | a setting is out of range (`KaitConfigurationException`) |
+| KAIT-E232 | the content cannot be read: another format, a password, damage, not UTF-8 |
+| KAIT-E233 | the file, or the time to read it, is over a limit |
+| KAIT-E234 | the import wrote no database: the target exists, SQLite or the disk failed, or the upload changed meanwhile |
+| KAIT-E216 | a setting is out of range |
 
 What to do for each is in [docs/errors.md](../docs/errors.md).

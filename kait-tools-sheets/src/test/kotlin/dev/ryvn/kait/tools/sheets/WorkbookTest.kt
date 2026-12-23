@@ -3,6 +3,7 @@
 package dev.ryvn.kait.tools.sheets
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import org.apache.poi.ss.usermodel.CellType
 import org.apache.poi.ss.usermodel.DateUtil
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
@@ -38,7 +39,7 @@ class WorkbookTest {
         return cells(directory.zip("raw.xlsx", parts))
     }
 
-    private fun refusal(file: Path): SheetException = assertFailsWith<SheetException> { cells(file) }
+    private fun refusal(file: Path): KaitConfigurationException = assertFailsWith<KaitConfigurationException> { cells(file) }
         .also { assertFalse(directory.toString() in it.message.orEmpty(), it.message) }
 
     private fun refusal(parts: Map<String, String>) = refusal(directory.zip("raw.xlsx", parts))
@@ -198,8 +199,8 @@ class WorkbookTest {
         listOf(
             old to "Save it as .xlsx without a password", binary to ".xlsb", open to ".ods", other to "not a workbook", document to "not a workbook", cut to "damaged",
         ).forEach { (file, text) ->
-            val refused = assertFailsWith<SheetException>("$file") { SheetFile.open(file) }
-            assertEquals("KAIT-E149", refused.code)
+            val refused = assertFailsWith<KaitConfigurationException>("$file") { SheetFile.open(file) }
+            assertEquals("KAIT-E232", refused.code)
             assertContains(refused.message.orEmpty(), text)
             assertFalse(directory.toString() in refused.message.orEmpty(), refused.message)
         }
@@ -215,7 +216,7 @@ class WorkbookTest {
             Files.newOutputStream(file).use(container::writeFilesystem)
         }
 
-        assertContains(assertFailsWith<SheetException> { SheetFile.open(file) }.message.orEmpty(), "protected with a password")
+        assertContains(assertFailsWith<KaitConfigurationException> { SheetFile.open(file) }.message.orEmpty(), "protected with a password")
     }
 
     @Test
@@ -229,7 +230,7 @@ class WorkbookTest {
         for (declaration in listOf(doctype, laughs)) {
             for (part in listOf("_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/workbook.xml", "xl/worksheets/sheet1.xml")) {
                 val refused = refusal(parts + (part to declaration + parts.getValue(part)))
-                assertEquals("KAIT-E149", refused.code)
+                assertEquals("KAIT-E232", refused.code)
                 assertContains(refused.message.orEmpty(), "document type")
             }
         }
@@ -253,7 +254,7 @@ class WorkbookTest {
 
     private fun overLimit(file: Path, text: String) {
         val refused = refusal(file)
-        assertEquals("KAIT-E150", refused.code)
+        assertEquals("KAIT-E233", refused.code)
         assertContains(refused.message.orEmpty(), text)
     }
 
@@ -267,11 +268,11 @@ class WorkbookTest {
         val random = Random(1)
         val large = directory.zip("large.xlsx", parts(""), mapOf(sheet to sequenceOf("<worksheet><sheetData>") + generateSequence { "<row><c><v>${random.nextLong()}</v></c></row>" }.take(60_000)))
         val opened = SheetFile.open(large, maxUnpackedBytes = 1_000_000)
-        val refused = assertFailsWith<SheetException> { opened.read(30.seconds, EmptyCoroutineContext) { source, _ -> source.rows(source.sheets.single()) { true } } }
+        val refused = assertFailsWith<KaitConfigurationException> { opened.read(30.seconds, EmptyCoroutineContext) { source, _ -> source.rows(source.sheets.single()) { true } } }
         assertContains(refused.message.orEmpty(), "unpacks to more than 1000000 bytes")
 
         overLimit(directory.zip("many.xlsx", parts("") + (1..2_000).associate { "xl/media/$it" to "" }), "more than 2000 parts")
-        val tooLarge = assertFailsWith<SheetException> { SheetFile.open(large, maxBytes = 1_000) }
+        val tooLarge = assertFailsWith<KaitConfigurationException> { SheetFile.open(large, maxBytes = 1_000) }
         assertContains(tooLarge.message.orEmpty(), "larger than 1000 bytes")
     }
 
@@ -323,9 +324,9 @@ class WorkbookTest {
     fun `reading stops at its time limit`() {
         val file = directory.zip("slow.xlsx", parts(""), mapOf("xl/worksheets/sheet1.xml" to sequenceOf("<worksheet><sheetData>") + Random(3).let { random -> generateSequence { "<row><c><v>${random.nextLong()}</v></c></row>" }.take(2_000_000) }))
 
-        val refused = assertFailsWith<SheetException> { cells(file, timeout = 300.milliseconds) }
+        val refused = assertFailsWith<KaitConfigurationException> { cells(file, timeout = 300.milliseconds) }
 
-        assertEquals("KAIT-E150", refused.code)
+        assertEquals("KAIT-E233", refused.code)
         assertContains(refused.message.orEmpty(), "took longer than 300ms")
     }
 }

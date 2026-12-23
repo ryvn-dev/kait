@@ -3,6 +3,7 @@
 package dev.ryvn.kait.tools.sheets
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -33,8 +34,8 @@ class ImportTest {
 
     private fun import(file: Path, replace: Boolean = false): List<SheetImport> = runBlocking { SheetFile.open(file).importTo(database, replace) }
 
-    private fun refusal(call: () -> Unit): SheetException =
-        assertFailsWith<SheetException> { call() }.also { assertFalse(directory.toString() in it.message.orEmpty(), it.message) }
+    private fun refusal(call: () -> Unit): KaitConfigurationException =
+        assertFailsWith<KaitConfigurationException> { call() }.also { assertFalse(directory.toString() in it.message.orEmpty(), it.message) }
 
     private fun schema() = database.query("SELECT sql FROM sqlite_schema ORDER BY rowid").map { it.single() }
 
@@ -127,7 +128,7 @@ class ImportTest {
 
         val refused = refusal { import(directory.text("a.csv", "n\n1\n2\n")) }
 
-        assertEquals("KAIT-E151", refused.code)
+        assertEquals("KAIT-E234", refused.code)
         assertContains(refused.message.orEmpty(), "Pass replace = true")
         assertEquals(before, Files.readAllBytes(database).toList())
         assertEquals(1, import(directory.text("b.csv", "m\n7\n"), replace = true).single().rows)
@@ -138,14 +139,14 @@ class ImportTest {
     @Test
     fun `a failed import leaves no file, or the old one as it was`() {
         val late = directory.text("late.csv", "a,b\n" + "1,2\n".repeat(20_000) + "1,\"open\n")
-        assertEquals("KAIT-E149", refusal { import(late) }.code)
+        assertEquals("KAIT-E232", refusal { import(late) }.code)
         assertEquals(listOf("late.csv"), directory.names())
 
         import(directory.text("good.csv", "n\n1\n"))
         val before = Files.readAllBytes(database).toList()
-        assertEquals("KAIT-E149", refusal { import(late, replace = true) }.code)
+        assertEquals("KAIT-E232", refusal { import(late, replace = true) }.code)
         val rows = directory.text("rows.csv", "a\n" + "1\n".repeat(30))
-        assertEquals("KAIT-E150", refusal { runBlocking { SheetFile.open(rows, maxRows = 29).importTo(database, replace = true) } }.code)
+        assertEquals("KAIT-E233", refusal { runBlocking { SheetFile.open(rows, maxRows = 29).importTo(database, replace = true) } }.code)
         assertContains(refusal { import(directory.text("none.csv", "\n\n"), replace = true) }.message.orEmpty(), "holds no value in any sheet")
         assertEquals(before, Files.readAllBytes(database).toList())
         assertEquals(listOf("good.csv", "late.csv", "none.csv", "out.db", "rows.csv"), directory.names())
@@ -156,8 +157,8 @@ class ImportTest {
         val random = Random(4)
         val large = SheetFile.open(directory.text("large.csv", "a,b\n" + (1..1_000_000).joinToString("\n") { "${random.nextInt()},$it" }))
 
-        val refused = assertFailsWith<SheetException> { large.importTo(database, timeout = 500.milliseconds) }
-        assertEquals("KAIT-E150", refused.code)
+        val refused = assertFailsWith<KaitConfigurationException> { large.importTo(database, timeout = 500.milliseconds) }
+        assertEquals("KAIT-E233", refused.code)
         assertEquals(listOf("large.csv"), directory.names())
 
         val run = launch(Dispatchers.Default) { large.importTo(database, timeout = 1.minutes) }
@@ -180,7 +181,7 @@ class ImportTest {
             }
         }
 
-        assertContains(refusal { SqliteImport(database, false, budget).run(file, source) }.message.orEmpty(), "KAIT-E151: The database was not written: the uploaded file changed")
+        assertContains(refusal { SqliteImport(database, false, budget).run(file, source) }.message.orEmpty(), "KAIT-E234: The database was not written: the uploaded file changed")
         assertFalse(database.exists())
     }
 
@@ -192,7 +193,7 @@ class ImportTest {
 
         val refused = refusal { SqliteImport(database, false, budget, beforeCommit = lost).run(file, CsvFile(file, budget)) }
 
-        assertEquals("KAIT-E151", refused.code)
+        assertEquals("KAIT-E234", refused.code)
         assertEquals(listOf("a.csv"), directory.names())
     }
 
@@ -234,6 +235,6 @@ class ImportTest {
 internal object WithoutDriver {
     @JvmStatic
     fun message(upload: Path, database: Path): String = runBlocking {
-        assertFailsWith<SheetException> { SheetFile.open(upload).importTo(database) }.message.orEmpty()
+        assertFailsWith<KaitConfigurationException> { SheetFile.open(upload).importTo(database) }.message.orEmpty()
     }
 }
