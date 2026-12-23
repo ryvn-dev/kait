@@ -17,6 +17,7 @@ import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.stream
 import dev.ryvn.kait.testlogging.CapturedLogs
 import dev.ryvn.kait.withBudget
 import kotlinx.coroutines.CancellationException
@@ -296,9 +297,13 @@ class SummarizationMiddlewareTest {
                 use(summarizationMiddleware(FakeModel.scripted("  "), triggerTokens = 7, keepMessages = 3, estimator = messageCount))
             }
         }
-        val error = assertFailsWith<ProviderException> { agent.invoke("u4", conversationId = "t1") }
+        val error = assertFailsWith<ProviderException> { agent.stream("u4", Unit, "r1", "t1").toList() }
         assertNull(error.statusCode)
-        assertTrue(error.message!!.contains("summarizationMiddleware"))
+        assertEquals(
+            "KAIT-E301: The model passed to summarizationMiddleware returned an empty summary for run 'r1', so the history " +
+                "was not replaced. Check that model and summaryPrompt.",
+            error.message,
+        )
         assertEquals(history, checkpointer.load("t1"))
     }
 
@@ -311,9 +316,13 @@ class SummarizationMiddlewareTest {
             this.checkpointer = checkpointer
             middleware { use(summarizationMiddleware(summarizer, triggerTokens = 7, keepMessages = 3, estimator = messageCount)) }
         }
-        val error = assertFailsWith<ProviderException> { agent.invoke("u4", conversationId = "t1") }
+        val error = assertFailsWith<ProviderException> { agent.stream("u4", Unit, "r1", "t1").toList() }
         assertEquals("KAIT-E301", error.code)
         assertNull(error.statusCode)
+        assertTrue(
+            error.message!!.startsWith("KAIT-E301: The model passed to summarizationMiddleware did not finish its summary for run 'r1' "),
+            error.message,
+        )
         for (part in listOf("finishReason = $reason", "output limit", "maxSummaryInputTokens")) assertTrue(part in error.message!!, error.message)
         assertEquals(history, checkpointer.load("t1"))
         assertEquals(1, summarizer.requests.size)

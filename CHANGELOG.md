@@ -127,8 +127,9 @@ pre-release: the API may change in any 0.x version.
   does, such as `toolCalls:search#1`, KAIT-E106 the run and the conversation,
   KAIT-E111 says whether `budgetMiddleware` or a `withBudget` scope
   stopped the run, KAIT-E119 and E121 name the application's hook,
-  KAIT-E134 the tool, KAIT-E142 the approval, and every KAIT-E301 of
-  `openAi(...)` the endpoint. A program that compares message texts must
+  KAIT-E134 the tool, KAIT-E142 the approval, every KAIT-E301 of
+  `openAi(...)` the endpoint, and one of `summarizationMiddleware` the
+  run. A program that compares message texts must
   use `code` instead.
 - [docs/completed-tool-calls.md](docs/completed-tool-calls.md) says what
   `MaxStepsExceededException.completedToolCalls` names and what it does
