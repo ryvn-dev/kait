@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.rag.pdf
 
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import kotlinx.coroutines.CancellationException
@@ -112,6 +113,7 @@ class PdfLimitsTest {
 
     @Test
     fun `a parser that does not look at the clock is left behind`() {
+        assumeTrue(!System.getProperty("os.name").startsWith("Windows"), "A named pipe is made with mkfifo, which Windows lacks.")
         val pipe = dir.resolve("pipe")
         assertEquals(0, ProcessBuilder("mkfifo", pipe.toString()).start().waitFor())
 
