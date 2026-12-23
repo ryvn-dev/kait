@@ -312,6 +312,7 @@ private class UnmanagedToolPort(
         }
         val tool = byName[call.name] ?: return ToolResult(id, "Error: ${unknownTool(call.name)}", isError = true)
             .withOutcome(ToolCallOutcome.Rejected)
+        writeRefusal(tool)?.let { throw it }
         val admitted = when (val admission = tool.admit(call.arguments, context)) {
             is ToolAdmission.Denied -> {
                 val error = admission.error

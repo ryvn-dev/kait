@@ -715,6 +715,9 @@ public abstract class dev/ryvn/kait/KaitRunScope {
 	public abstract fun getRunId ()Ljava/lang/String;
 	public abstract fun getTools ()Ldev/ryvn/kait/ToolPort;
 	public abstract fun getUsage ()Ldev/ryvn/kait/Usage;
+	public fun readStep (Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun readStep$default (Ldev/ryvn/kait/KaitRunScope;Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	protected final fun refusingWrites (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun withDeadline-KLykuaI (JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -1017,6 +1020,29 @@ public final class dev/ryvn/kait/RateLimitException : dev/ryvn/kait/KaitExceptio
 	public synthetic fun <init> (Lkotlin/time/Duration;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lkotlin/time/Duration;Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getRetryAfter-FghU774 ()Lkotlin/time/Duration;
+}
+
+public final class dev/ryvn/kait/ReadStepFailedException : dev/ryvn/kait/KaitException {
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ldev/ryvn/kait/ReadStepFailure;Ljava/lang/String;)V
+	public final fun getFailure ()Ldev/ryvn/kait/ReadStepFailure;
+	public final fun getRecordedMessage ()Ljava/lang/String;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getStep ()Ldev/ryvn/kait/StepKey;
+}
+
+public final class dev/ryvn/kait/ReadStepFailure : java/lang/Enum {
+	public static final field Permanent Ldev/ryvn/kait/ReadStepFailure;
+	public static final field ResultNotEncodable Ldev/ryvn/kait/ReadStepFailure;
+	public static final field RetriesUsedUp Ldev/ryvn/kait/ReadStepFailure;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ReadStepFailure;
+	public static fun values ()[Ldev/ryvn/kait/ReadStepFailure;
+}
+
+public final class dev/ryvn/kait/ReadStepNotStoredException : dev/ryvn/kait/KaitException {
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/Throwable;)V
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getStep ()Ldev/ryvn/kait/StepKey;
 }
 
 public final class dev/ryvn/kait/RunBudget {

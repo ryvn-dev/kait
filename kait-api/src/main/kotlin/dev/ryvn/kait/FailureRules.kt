@@ -22,17 +22,18 @@ public object FailureRules {
     /**
      * True when a turn that failed with [error] keeps its state, for a resume, a reconciler or the application: a
      * cancellation or timeout, a refused store change (KAIT-E126), a store that failed (KAIT-E143), a write whose outcome
-     * is unknown (KAIT-E123), a conversation that moved on (KAIT-E124) or could not be saved (KAIT-E106), a [transient]
-     * provider failure or one that would be had the provider not said to leave it for now, and a provider's refusal of
-     * the credentials (401 or 403), which a resume gets past once they are fixed. Any other failure finishes the turn.
+     * is unknown (KAIT-E123), a conversation that moved on (KAIT-E124) or could not be saved (KAIT-E106), a read
+     * step whose end the store did not take (KAIT-E147), a [transient] provider failure or one that would be had the
+     * provider not said to leave it for now, and a provider's refusal of the credentials (401 or 403), which a resume
+     * gets past once they are fixed. Any other failure finishes the turn.
      *
      * Keeping a turn does not say that a resume succeeds: see [resumeMayPass].
      */
     public fun keepsTurn(error: Throwable): Boolean =
         error is CancellationException || error is KaitTimeoutException || error is ExecutionConflictException ||
             error is StoreConnectionException || error is UnknownToolOutcomeException ||
-            error is ConversationVersionConflictException || error is CheckpointException || transient(error) ||
-            canPass(error) || credentialsRefused(error)
+            error is ConversationVersionConflictException || error is CheckpointException ||
+            error is ReadStepNotStoredException || transient(error) || canPass(error) || credentialsRefused(error)
 
     /**
      * True when running a failed run again, with nothing else done first, may get past the failure recorded as [code]: a
@@ -46,7 +47,9 @@ public object FailureRules {
     public fun resumeMayPass(code: String): Boolean = code in passableCodes
 
     private val passableCodes: Set<String> =
-        setOf("CANCELLED", "TIMEOUT", "KAIT-E103", "KAIT-E113", "KAIT-E126", "KAIT-E130", "KAIT-E143", "KAIT-E301", "KAIT-E302")
+        setOf(
+            "CANCELLED", "TIMEOUT", "KAIT-E103", "KAIT-E113", "KAIT-E126", "KAIT-E130", "KAIT-E143", "KAIT-E147", "KAIT-E301", "KAIT-E302",
+        )
 
     /** [transient] by the status alone, and a 429 the provider said not to retry now. */
     private fun canPass(error: Throwable): Boolean =

@@ -193,9 +193,17 @@ internal fun storeFact(kind: String, vararg fields: Pair<String, Any?>, refs: Ma
         refs,
     )
 
-/** The event a store records for a change of step [step] to [kind] at run [version]. */
-internal fun stepFact(kind: String, step: StepKey, version: Long): RunEventInput =
-    storeFact(kind, "version" to version, "write" to true, refs = mapOf("op" to stepSource(step)))
+/** The event a store records for a change of step [step] to [kind] with [payload] at run [version]; a read step's end is no write. */
+internal fun stepFact(kind: String, step: StepKey, payload: JsonElement, version: Long): RunEventInput = storeFact(
+    kind, "version" to version, "write" to (kind == "step.started" || !isReadStepEnd(payload)), refs = mapOf("op" to stepSource(step)),
+)
+
+/** Whether [payload] is the end of a `readStep`, which is marked as one, there being no intent to tell it by. */
+internal fun isReadStepEnd(payload: JsonElement?): Boolean =
+    payload is JsonObject && payload["v"] == JsonPrimitive(1) && payload["kind"] == JsonPrimitive(READ_KIND)
+
+/** The kind in the payload of a read step's end. */
+internal const val READ_KIND: String = "read"
 
 /** The event a store records for approval [approvalId] of step [step] at run [version]. */
 internal fun approvalFact(kind: String, step: StepKey, approvalId: String, version: Long): RunEventInput =

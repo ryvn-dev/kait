@@ -446,7 +446,9 @@ without its step records. `kait-api`,
 processes were tested for `durableStep`; turns and `callAfterApproval`
 were tested with fresh agents and stores in one process.
 
-**Outside the guarantee.** `invoke` and `stream` keep no step
+**Outside the guarantee.** The block of a `readStep` runs again until its
+end is recorded; a write tool in it is refused with KAIT-E146
+([read steps](durable-steps.md#read-steps)). `invoke` and `stream` keep no step
 records, and neither does a plain write tool called in a run scope: a
 process that dies after such a write and runs again runs it again
 (`SqliteTwoProcessTest` pins this as current behaviour). A run whose rows were deleted

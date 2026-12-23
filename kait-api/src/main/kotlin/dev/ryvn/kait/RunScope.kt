@@ -1,5 +1,7 @@
 package dev.ryvn.kait
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
@@ -7,6 +9,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
 import java.time.Instant
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /**
@@ -208,6 +212,88 @@ public abstract class KaitRunScope<C> {
     ): T = durableStep(id, version, JsonPrimitive(boundTo), serializer<T>(), retry, block)
 
     /**
+     * Experimental read step: runs [block], work without an outside effect such as a model call or a lookup, and records
+     * only how it ended, so [block] may run again. A later call of [id] at [version] with the same [boundTo] returns the
+     * recorded result without running [block], also after the run finished. Until an end is recorded, every call runs
+     * [block] from its beginning: after a crash, a cancellation, a failure that is not final, or a save the store did not
+     * take. The model may be billed again at every crash, without a bound across process deaths. Use [durableStep] for
+     * work that writes.
+     *
+     * No write runs in [block]: a write tool or child agent called in the block's coroutines, through [tools], a nested
+     * agent or run scope, [Tool.admit], [ManagedTool] or [asUnmanagedPort], throws [KaitConfigurationException] KAIT-E146
+     * before its allow check is asked, and so do [durableStep] and [callAfterApproval]. A coroutine that does not inherit the
+     * block's context (another CoroutineScope, GlobalScope, runBlocking, a [RunRegistry] run) and an effect your own code
+     * has are not seen. A read step may hold other read steps, and a durable step may hold read steps.
+     *
+     * Before [block] runs, and before each repeat, the run must be open and still this scope's: a finished run throws
+     * [ExecutionConflictException] `RunFinished`, a run another process moved on `StaleVersion`, and under a run lease
+     * ([RunLeases]) the lease is checked. Without a lease a run has no owner, so two processes may both run [block]; the
+     * store keeps the end that arrives first. Give each parallel branch its own [id]: a call of a step whose block is
+     * running in this process throws `StepRunning`.
+     *
+     * [retry] bounds how often one call runs [block]: once with [ToolRetryPolicy.Never], or up to `maxAttempts` times
+     * with [ToolRetryPolicy.Transient], by the rule and the waits of a tool's retry. How [block] ended decides the record:
+     * - it returned: the value is recorded, encoded by [serializer], with the hash of [boundTo] as [durableStep] computes
+     *   it. A value that cannot be encoded is recorded as a failure and throws KAIT-E132;
+     * - it threw [ToolException] or [ToolDeniedException], or every attempt of [ToolRetryPolicy.Transient] failed: that is
+     *   final. It is recorded and rethrown, and later calls throw [ReadStepFailedException] (KAIT-E148);
+     * - it threw anything else, or was cancelled: nothing is recorded, the exception is rethrown, and the next call runs
+     *   [block] again.
+     * When [block] ended and the store does not take the record, this throws [ReadStepNotStoredException] (KAIT-E147):
+     * done, not stored, and it may run again.
+     *
+     * A record of other input, or one that a durable step or an approval call wrote under this [id] and [version], throws
+     * KAIT-E133 and runs nothing, and those refuse a read step's record in turn. Requires a scope opened with an
+     * execution store and a stable run id (KAIT-E210). A run scope that has no read steps throws
+     * UnsupportedOperationException before anything runs.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun <T> readStep(
+        id: String,
+        version: Int,
+        boundTo: JsonElement,
+        serializer: KSerializer<T>,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T = throw UnsupportedOperationException(
+        "This run scope has no read steps, so the block of step '$id' did not run; call readStep on a run scope from " +
+            "Kait's runtime.",
+    )
+
+    /** Experimental read step bound to [boundTo], with the serializer for [T] inferred; see the serializer overload. */
+    @ExperimentalKaitApi
+    public suspend inline fun <reified T> readStep(
+        id: String,
+        version: Int,
+        boundTo: JsonElement,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        noinline block: suspend KaitRunScope<C>.() -> T,
+    ): T = readStep(id, version, boundTo, serializer<T>(), retry, block)
+
+    /**
+     * Experimental read step bound to the string [boundTo] (the same binding as `JsonPrimitive(boundTo)`), with the
+     * serializer for [T] inferred; see the serializer overload.
+     */
+    @ExperimentalKaitApi
+    public suspend inline fun <reified T> readStep(
+        id: String,
+        version: Int,
+        boundTo: String,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        noinline block: suspend KaitRunScope<C>.() -> T,
+    ): T = readStep(id, version, JsonPrimitive(boundTo), serializer<T>(), retry, block)
+
+    /**
+     * Experimental, for a runtime only: runs [block] so that no write tool runs in its coroutines. [Tool.admit] and
+     * [ToolAdmission.Admitted.execute] answer each one with the [refusal] of its name, before its allow check is asked.
+     */
+    @ExperimentalKaitApi
+    protected suspend fun <T> refusingWrites(
+        refusal: (toolName: String) -> KaitConfigurationException,
+        block: suspend () -> T,
+    ): T = withContext(WritesRefused(refusal)) { block() }
+
+    /**
      * Experimental: calls tool [toolName] with [arguments] as durable step [id] at [version], only once a person approved
      * exactly this call. Only this call asks for the approval: declare the tool with `requireApproval` too, or a model of
      * the same agent that calls it runs it with no approval. Each call first runs the tool's allow check and the agent's restrictions with this scope's
@@ -319,6 +405,15 @@ public abstract class KaitRunScope<C> {
 }
 
 private class DeadlineResult<T>(val value: T)
+
+/** Marks the coroutines of a block in which no write tool runs; [refusal] says why, by the tool's name. */
+private class WritesRefused(val refusal: (toolName: String) -> KaitConfigurationException) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<WritesRefused>
+}
+
+/** Why [tool] must not run in the current coroutine, a write in a block that has none; null when it may. */
+internal suspend fun writeRefusal(tool: Tool): KaitConfigurationException? =
+    if (tool.writes) currentCoroutineContext()[WritesRefused]?.refusal?.invoke(tool.name) else null
 
 /** Experimental: what [KaitRunScope.callAfterApproval] did; a sealed result, so waiting cannot be mistaken for a tool result. */
 @ExperimentalKaitApi

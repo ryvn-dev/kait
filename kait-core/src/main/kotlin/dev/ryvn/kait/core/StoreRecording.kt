@@ -30,6 +30,16 @@ internal suspend fun recordOutcome(runId: String, step: StepKey, outcome: String
             "record what it says with reconcileCompleted or reconcileFailed."
     }
 
+/**
+ * Records the end of read step [step] of run [runId] with [write], repeated while the store fails. Whether any try got
+ * through is the caller's to read.
+ */
+internal suspend fun recordReadEnd(runId: String, step: StepKey, write: suspend () -> Long): Long =
+    despiteStoreFailures(runId, null, write) { tries ->
+        "The end of read step '${step.id}' version ${step.version} of run '$runId' could not be recorded: the store " +
+            "failed in $tries."
+    }
+
 /** Records an event of [kind] for run [runId] with [write], repeated while the store fails. */
 internal suspend fun recordEvent(runId: String, kind: String, write: suspend () -> Unit): Unit =
     despiteStoreFailures(runId, null, write) { tries ->

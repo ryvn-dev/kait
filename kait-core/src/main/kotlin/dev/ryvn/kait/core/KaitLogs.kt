@@ -78,7 +78,13 @@ internal fun logToolRetriesExhausted(runId: String?, tool: String, error: Throwa
         .log("A tool call failed on every attempt")
 }
 
-internal fun logStepRetry(runId: String, step: StepKey, error: Throwable, attempt: Int, wait: Duration) {
+internal fun logStepRetry(runId: String, step: StepKey, error: Throwable, attempt: Int, wait: Duration): Unit =
+    logBlockRetry(runId, step, error, attempt, wait, "Running the block of a durable step again")
+
+internal fun logReadRetry(runId: String, step: StepKey, error: Throwable, attempt: Int, wait: Duration): Unit =
+    logBlockRetry(runId, step, error, attempt, wait, "Running the block of a read step again")
+
+private fun logBlockRetry(runId: String, step: StepKey, error: Throwable, attempt: Int, wait: Duration, message: String) {
     stepLog.atDebug()
         .addKeyValue("runId", runId)
         .addKeyValue("step", step.id)
@@ -87,10 +93,16 @@ internal fun logStepRetry(runId: String, step: StepKey, error: Throwable, attemp
         .addKeyValue("error", error::class.java.name)
         .addKeyValue("attempt", attempt)
         .addKeyValue("delayMillis", wait.inWholeMilliseconds)
-        .log("Running the block of a durable step again")
+        .log(message)
 }
 
-internal fun logStepRetriesExhausted(runId: String, step: StepKey, error: Throwable, attempts: Int) {
+internal fun logStepRetriesExhausted(runId: String, step: StepKey, error: Throwable, attempts: Int): Unit =
+    logBlockExhausted(runId, step, error, attempts, "The block of a durable step failed on every attempt; the step stays started")
+
+internal fun logReadRetriesExhausted(runId: String, step: StepKey, error: Throwable, attempts: Int): Unit =
+    logBlockExhausted(runId, step, error, attempts, "The block of a read step failed on every attempt; the step is recorded as failed")
+
+private fun logBlockExhausted(runId: String, step: StepKey, error: Throwable, attempts: Int, message: String) {
     stepLog.atWarn()
         .addKeyValue("runId", runId)
         .addKeyValue("step", step.id)
@@ -98,7 +110,7 @@ internal fun logStepRetriesExhausted(runId: String, step: StepKey, error: Throwa
         .addKeyValue("code", error.kaitCode)
         .addKeyValue("attempts", attempts)
         .setCause(error)
-        .log("The block of a durable step failed on every attempt; the step stays started")
+        .log(message)
 }
 
 internal fun logRecordRetry(runId: String, step: StepKey?, error: Throwable, attempt: Int, wait: Duration) {

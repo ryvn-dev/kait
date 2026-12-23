@@ -42,7 +42,7 @@ internal class EarlierCalls(
         for (earlier in 0 until index) {
             val call = at.calls[earlier]
             if (call.name != tool || call.argumentsError != null) continue
-            when (val record = stored.stepRecord(turnStep(at.progress.step, earlier))) {
+            when (val record = stored.toolRecord(turnStep(at.progress.step, earlier))) {
                 is StepRecord.Failed -> Unit
                 null -> counted += reserved(earlier) ?: continue
                 else -> counted += argumentsOf(record) ?: return null

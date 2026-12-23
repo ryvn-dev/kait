@@ -185,7 +185,7 @@ class RunRecordFormatTest {
     @Test
     fun `the store's facts carry only the version, the write flag and aliases`() {
         val step = StepKey("charge card 4242", 3)
-        val fact = stepFact("step.started", step, 7)
+        val fact = stepFact("step.started", step, JsonNull, 7)
         assertEquals(mapOf("op" to stepSource(step)), fact.refs)
         assertEquals("""{"kind":"step.started","op":"o2","version":7,"write":true}""", storedRunEvent(fact, mapOf("op" to "o2")).toString())
         assertEquals("run.created", saveFact(null, RunStatus.Running, 1, 4).kind)
@@ -200,7 +200,7 @@ class RunRecordFormatTest {
         val crashed = record(created, event("step.started", "op" to "o1", "version" to 2, "write" to true))
         val shown = runRecordJson("run-1", "aa6c3438-f92d-455a-84c3-7347b68ef07a", COVERAGE_FROM_CREATION, listOf(
             StoredRunEvent(0, 1000, storedRunEvent(saveFact(null, RunStatus.Running, 1, null), emptyMap())),
-            StoredRunEvent(1, 1001, storedRunEvent(stepFact("step.started", StepKey("o", 0), 2), mapOf("op" to "o1"))),
+            StoredRunEvent(1, 1001, storedRunEvent(stepFact("step.started", StepKey("o", 0), JsonNull, 2), mapOf("op" to "o1"))),
         ), RecordLiveness(false, false, false))
         assertEquals(
             """{"summary":{"status":"incomplete","lastCode":null,"next":"reconcile","uncertain":["o1"]},""" +

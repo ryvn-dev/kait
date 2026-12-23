@@ -14,6 +14,9 @@ import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.ReadStepFailedException
+import dev.ryvn.kait.ReadStepFailure
+import dev.ryvn.kait.ReadStepNotStoredException
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StoreConnectionException
@@ -63,6 +66,8 @@ class FailurePolicyParityTest {
         "store connection" to StoreConnectionException("turn", null, "The connection was lost.", IOException("reset")),
         "unknown write" to UnknownToolOutcomeException("charge", "charge:1"),
         "store failure" to StoreConnectionException("turn", StepKey("charge", 1), "The database failed.", SQLException("disk full", "53100")),
+        "read step not stored" to ReadStepNotStoredException("turn", StepKey("outline", 1), IOException("reset")),
+        "read step recorded as failed" to ReadStepFailedException("turn", StepKey("outline", 1), ReadStepFailure.Permanent, "gone"),
         "history not saved" to CheckpointException(
             AgentResult("done", emptyList(), Usage(), FinishReason.Stop), "The conversation could not be saved.", IOException("reset"),
         ),
@@ -85,7 +90,7 @@ class FailurePolicyParityTest {
     )
 
     /** The failures that finish a turn, and those that keep one no resume gets past alone; every other one keeps it to resume. */
-    private val finishes = setOf("provider 400", "quota 429", "suppressed timeout", "plain failure")
+    private val finishes = setOf("read step recorded as failed", "provider 400", "quota 429", "suppressed timeout", "plain failure")
     private val waitsForSomeone = setOf("unknown write", "history not saved", "conversation moved")
 
     private suspend fun runtimeKeepsTurn(failure: Throwable): Boolean {

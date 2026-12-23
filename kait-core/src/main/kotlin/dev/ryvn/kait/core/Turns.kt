@@ -675,7 +675,7 @@ internal fun limitCounters(middleware: List<AgentMiddleware<*>>): Map<String, St
  */
 internal fun countRecorded(run: LoopRun, middleware: List<AgentMiddleware<*>>, at: TurnCheckpoint.Tools, stored: StoredRun) {
     val ran = at.calls.filterIndexed { index, _ ->
-        index !in at.results && stored.stepRecord(turnStep(at.progress.step, index))?.intent != null
+        index !in at.results && stored.toolRecord(turnStep(at.progress.step, index))?.intent != null
     }
     for (limit in middleware.filterIsInstance<ToolCallLimitMiddleware<*>>()) {
         run.counter(limit.counterName).addAndGet(ran.count { limit.counts(it.name) })

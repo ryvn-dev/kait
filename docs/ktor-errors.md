@@ -180,7 +180,7 @@ that exception maps to `run_capacity`. The run routes also answer
 
 Every other KAIT code (KAIT-E107, KAIT-E118 to
 KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E132 to KAIT-E135,
-KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E207,
+KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E146 to KAIT-E148, KAIT-E207,
 and KAIT-E209 to KAIT-E223) falls
 back by outcome: configuration errors return HTTP 500 with error
 type `configuration_error`, other failures return HTTP 500 with

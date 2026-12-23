@@ -8,6 +8,15 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- `readStep` on a run scope (experimental) is a step for work without an
+  outside effect, such as a model call. It records only how its block
+  ended, so nothing stays started after a crash and the block runs again
+  until its end is stored; the model may be billed again at every crash,
+  without a bound across process deaths. A write in the block is refused
+  before its allow check (KAIT-E146). An end the store did not take is
+  `ReadStepNotStoredException` (KAIT-E147), and a step recorded as failed
+  throws `ReadStepFailedException` (KAIT-E148) until its version is raised.
+  [Read steps](docs/durable-steps.md#read-steps) has the rules.
 - `verifyWrites` in `kait-test` (experimental) searches your application
   for a history that writes twice, drops a write or reports one wrongly.
   It takes how to build the application on a store and what its callers
@@ -71,6 +80,8 @@ pre-release: the API may change in any 0.x version.
   begun to answer or was cut off. A retry is checked against the budgets
   before it is sent. So a run whose attempts fail can reach its budget
   earlier than before.
+- `ExecutionStoreContract` has one more test: an end recorded without a
+  start is final, and repeating it is idempotent.
 - A call with a step of its own, a write of a turn or a call after
   approval, has its end stored in that step before the run's record is
   told of it. When the store takes the step and then fails to take the
@@ -104,6 +115,13 @@ pre-release: the API may change in any 0.x version.
 - A call to a child agent counts once against `toolCallLimitMiddleware`
   when its turn pauses and is resumed. It counted again on every resume,
   so the turn could fail at its limit with calls left.
+- One step id and version is one kind of step, and every reader of a
+  stored step checks it. `callAfterApproval` under the id and version of a
+  recorded `durableStep` throws KAIT-E133. It used to return that step's
+  record as the tool's own result, `Completed` for a completed step,
+  though the approved call never ran. `durableStep` over the record of a
+  tool call throws KAIT-E133 as before, and the message now names the
+  kinds. Records written by earlier versions are read as before.
 - When the store does not take the end of a write's step, the run's
   record says `Unknown` like everyone else. It said `Completed`.
 - The step and the run's record of a read after approval give it the
