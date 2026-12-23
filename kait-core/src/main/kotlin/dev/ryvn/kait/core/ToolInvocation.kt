@@ -52,16 +52,16 @@ internal sealed interface ToolDispatch {
     /**
      * To a child agent, which [delegate] runs or reads back as a child run in place of the tool's handler, once and
      * with no retry; what it throws reaches the turn unchanged. The run's record shows the call under [ids] until it
-     * reaches the child, and from there on, and for a call a resume makes again ([resumed]), [delegate]'s side records
-     * the call's end, since the child may outlast this call of the turn. A call whose child run
-     * exists and has started all its work ([authorized]) passed the gate for it, which is not asked again. A call whose
-     * child [paused] for a person has not ended, whatever its middleware makes of it.
+     * reaches the child. From there on, and for a call a resume makes again ([resumed]), [keep] stores how the call ended
+     * before anyone is told, and says what they are told; null when the call has not ended, because its turn stays open
+     * over it. A call whose child run exists and has started all its work ([authorized]) passed the gate for it, which
+     * is not asked again.
      */
     class Child(
         val ids: CallIds,
         val resumed: Boolean,
         val authorized: Boolean,
-        val paused: () -> Boolean,
+        val keep: suspend (Settlement) -> Settlement?,
         val delegate: suspend (ToolCallRequest) -> ToolResult,
     ) : ToolDispatch
 }

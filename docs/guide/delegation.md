@@ -155,13 +155,15 @@ run id, as for an approval of the parent's own; the approver rule asked is the o
 id stays the same while the turn waits, also in another process. The [turn routes](../approval-in-the-loop.md) of
 `kait-ktor` need nothing else. The child's own run id is not accepted: `resume` and `decide` answer
 `RunNotFound` for it. The parent's `AgentListener.onToolCall` is called once, when the delegation ends and not at a
-pause, with the time it took in the last `resume` as its duration; `wrapToolCall` middleware runs again on each `resume`.
+pause or when the child stops and can be resumed, with the time it took in the last `resume` as its duration;
+`wrapToolCall` middleware runs again on each `resume`.
 
 ## Streaming
 
 `streamTurn` shows the child's events between the `ToolStarted` and `ToolFinished` of the call that delegated to it.
 They carry the child's `runId` and its own `sequence`, so group events by `runId`. The stream ends with one `Turn`, the
-parent's; the child has no `Turn` and no `Completed` of its own.
+parent's; the child has no `Turn` and no `Completed` of its own. A stream in which the child pauses, or stops and can be
+resumed, has no `ToolFinished` of that call: the `resume` that ends it sends one.
 
 ## Limits
 

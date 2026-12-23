@@ -158,8 +158,7 @@ internal class ToolPipeline<C>(
         } catch (e: Throwable) {
             CallEnd(answer = null, failure = callFailure(frame, request, e))
         }
-        if (end.waits || (input.dispatch as? ToolDispatch.Child)?.paused?.invoke() == true) return end.answer ?: throw end.failure!!
-        return finish(frame, request, end)
+        return if (end.waits) end.answer!! else finish(frame, request, end)
     }
 
     /** Refuses a call from a truncated reply or to a tool its model request did not offer; null when it may go on. */
@@ -523,10 +522,16 @@ internal class ToolPipeline<C>(
     /**
      * Ends a call that came to [end]: stores how it ended, settles it with what the store said, tells everyone by copying
      * the settlement, and returns its result or throws what it failed with. A failure to tell never changes a settlement.
+     * Nobody is told of a call to a child agent that has not ended.
      */
     private suspend fun finish(frame: CallFrame<C>, request: ToolCallRequest, end: CallEnd): ToolResult {
         val call = frame.input.call
-        val settled = store(frame, request, end)
+        val child = (frame.input.dispatch as? ToolDispatch.Child)?.takeIf { it.resumed || frame.operation.state == OperationState.Executing }
+        val settled = if (child == null) {
+            store(frame, request, end)
+        } else {
+            child.keep(settle(factsOf(frame, end), StoredEnd.Stored)) ?: return end.answer ?: throw end.failure!!
+        }
         val failure = tell(frame, request, end, settled) ?: return settled.result(call.id)
         val sent = frame.approved?.request
         if (frame.input.recordsInterruptedWrite && failure is CancellationException && frame.tool.writes &&

@@ -96,6 +96,10 @@ internal class Settlement(
     /** What the stream sends of [call]. */
     fun event(call: ToolCall): AgentEvent.ToolFinished = AgentEvent.ToolFinished(call.id, call.name, text, isError, outcome)
 
+    /** This settlement of a call that did not reach its handler, but whose task was begun before and has no known outcome, with [text]. */
+    fun unknown(text: String): Settlement =
+        Settlement(operationId, handler, stored, ToolCallOutcome.Unknown, isError = true, text, failure, hears)
+
     /** This settlement of a call whose run then stops with [later], because a copy of it could not be stored: the outcome stands. */
     fun failed(later: Throwable): Settlement = if (failure != null) {
         this
@@ -182,30 +186,6 @@ internal fun handlerThrewOutcome(error: Throwable, writes: Boolean): ToolCallOut
     error is ToolDeniedException -> ToolCallOutcome.Rejected
     else -> ToolCallOutcome.Failed
 }
-
-/**
- * The outcome of a call that threw [error]: Unknown once the tool's own run was ([ran]), and for a cancelled write,
- * unless its own step still records what it [ran] with ([ownStep]); Cancelled for a cancelled read; a write that ran
- * keeps what it [ran] with; a denial, or a call limit reached before the handler was called, is Rejected; anything
- * else is Failed.
- */
-internal fun thrownOutcome(
-    error: Throwable,
-    writes: Boolean,
-    ran: ToolCallOutcome?,
-    handlerCalled: Boolean,
-    ownStep: Boolean,
-): ToolCallOutcome =
-    when {
-        ran == ToolCallOutcome.Unknown -> ToolCallOutcome.Unknown
-        error is CancellationException && writes -> ran?.takeIf { ownStep } ?: ToolCallOutcome.Unknown
-        error is CancellationException -> ToolCallOutcome.Cancelled
-        ran != null && writes -> ran
-        error is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
-        error is ToolDeniedException -> ToolCallOutcome.Rejected
-        error is LimitExceededException && !handlerCalled -> ToolCallOutcome.Rejected
-        else -> ToolCallOutcome.Failed
-    }
 
 /**
  * Applied to what every `wrapToolCall` layer returns, so an outer middleware, such as a listener, sees it too.

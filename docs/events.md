@@ -18,6 +18,11 @@ step of its own is `Unknown`, though the handler had returned
 (`CancelledBeforeRecordTest`). An `AgentListener` hears of the call just
 before the stream does, with the same outcome (`SettlementProductTest`).
 
+A call to a child agent has ended once the parent's run holds how. When
+the child waits for a person, or it stops and the turn stays open for a
+`resume`, that stream has the call's `ToolStarted` and no `ToolFinished`:
+the `resume` in which the call ends sends both.
+
 Cancelling the collection cancels the run, and no event reaches the
 cancelled collector after that: a tool call still running gets its
 outcome (`Unknown` for a started write, `Cancelled` for a read) but

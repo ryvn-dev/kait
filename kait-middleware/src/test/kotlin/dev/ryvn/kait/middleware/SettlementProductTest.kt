@@ -634,6 +634,10 @@ class SettlementProductTest {
                     ({ Case(around = answered) } to child(ToolCallOutcome.Completed).copy(record = listOf("Completed without its handler"))),
                 "the gate refused it" to
                     ({ Case(allow = { ToolDecision.Deny("Not in your city.") }) } to child(ToolCallOutcome.Rejected).copy(heard = emptyList())),
+                "a middleware threw after it returned" to (
+                    { Case(around = { _, handler -> handler(); error("the audit log is full") }) } to
+                        story(ToolCallOutcome.Completed, step = "none", isError = true, runGoesOn = false)
+                    ),
             ),
         ) { case -> delegating(case).also { it.start() } }
         assertCells(
@@ -800,7 +804,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("A call to a child agent is told before the turn saves its result, so a resume tells it again.")
     fun `a call to a child agent that returned is told once although the turn stops before it saves the result`() = runTest {
         val watched = delegating(Case())
         var returned = false
@@ -817,7 +820,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("A call to a child agent that stopped is told as Failed although it has not ended, and again once it has.")
     fun `a call to a child agent that stopped is told once, when the resumed child ends it`() = runTest {
         var stops = true
         val watched = delegating(Case()) { if (stops) throw ProviderException(401, "credentials refused") }
@@ -827,5 +829,60 @@ class SettlementProductTest {
         assertIs<Turn.Completed>(watched.resume())
 
         assertEquals(child(ToolCallOutcome.Completed), watched.told())
+    }
+
+    @Test
+    fun `everyone tells the same of a call whose child stopped after it wrote, and that a middleware then answered`() = runTest {
+        var around: suspend (ToolCallRequest, suspend () -> ToolResult) -> ToolResult = { _, handler -> handler() }
+        val watched = delegating(Case(around = { request, handler -> around(request, handler) })) { throw ProviderException(401, "credentials refused") }
+        assertIs<ProviderException>(watched.start())
+        assertEquals(nothing, watched.told())
+        around = answered
+
+        assertIs<Turn.Completed>(watched.resume())
+
+        assertEquals(child(ToolCallOutcome.Unknown), watched.told())
+    }
+
+    @Test
+    fun `a call to a child agent keeps its end when the run's record does not take it, and is told once`() = runTest {
+        val watched = delegating(Case())
+        var returned = false
+        watched.store.saveRun = { runId, status, save -> save().also { if (runId != "r1" && status == RunStatus.Finished) returned = true } }
+        watched.store.endEvent = { append -> if (returned) reset() else append() }
+        assertIs<IOException>(watched.start())
+        val unrecorded = watched.told()
+        assertEquals(listOf("Completed, as an error"), unrecorded.events)
+        assertEquals(unrecorded.events to emptyList(), unrecorded.heard to unrecorded.record)
+        watched.store.endEvent = { append -> append() }
+
+        assertIs<Turn.Completed>(watched.resume())
+
+        val told = watched.told()
+        assertEquals(unrecorded.events to unrecorded.heard, told.events to told.heard)
+        assertEquals(listOf("Completed"), told.record)
+    }
+
+    @Test
+    @Ignore("The run record's moves have none from a call that reached its handler to one that a middleware answered.")
+    fun `the run's record says that a middleware answered a call whose child waited for a person`() = runTest {
+        assertEquals(listOf("Completed without its handler"), paused(Case(around = answered)).told().record)
+    }
+
+    @Test
+    @Ignore("A resume streams a call to a child agent again that threw, when the turn it ended was not finished.")
+    fun `a call to a child agent that threw is told once although its turn could not be finished`() = runTest {
+        var around: suspend (ToolCallRequest, suspend () -> ToolResult) -> ToolResult = { _, handler -> handler() }
+        val watched = delegating(Case(around = { request, handler -> around(request, handler) }), Person.Approves)
+        assertIs<Turn.AwaitingApproval>(watched.start())
+        around = { _, _ -> throw LimitExceededException("one task a day") }
+        watched.store.saveRun = { runId, status, save -> if (runId == "r1" && status == RunStatus.Finished) reset() else save() }
+        assertIs<LimitExceededException>(watched.resume())
+        watched.store.saveRun = { _, _, save -> save() }
+
+        assertIs<Turn.Completed>(watched.resume())
+
+        val told = watched.told()
+        assertEquals(listOf(listOf("Rejected"), listOf("Rejected"), listOf("Rejected")), listOf(told.events, told.heard, told.record))
     }
 }

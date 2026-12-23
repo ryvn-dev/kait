@@ -42,8 +42,8 @@ public interface AgentListener<in C> {
      * after every `wrapToolCall` middleware around it, and once a store that keeps the call's end has it. A write that
      * the run's timeout or a cancellation cut off, or whose end the store did not take, is recorded as `Unknown`: it may
      * have taken effect. A read that a timeout cut off is recorded as `Cancelled`; plain cancellation of a read is not
-     * recorded. A call to a child agent that pauses for a person is not recorded at the pause but once, when it ends
-     * after a resume, with the time it took in that resume.
+     * recorded. A call to a child agent that pauses for a person, or stops and can be resumed, is not recorded then but
+     * once, when it ends after a resume, with the time it took in that resume.
      */
     public suspend fun onToolCall(call: ToolCallRecord, context: C) {}
 

@@ -413,8 +413,8 @@ write is `Unknown`, although its handler never ran.
 
 **Enforcement boundary.** `kait-core`,
 [`Settlement.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Settlement.kt):
-`thrownOutcome()` and `handlerThrewOutcome()` decide when a write's
-failure is unknown.
+`settle()` and `handlerThrewOutcome()` decide when a write's failure is
+unknown.
 [`ToolOperation.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOperation.kt):
 `transition()` has no move out of `Unknown`.
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):

@@ -534,10 +534,14 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `allow` refuses again, unless a middleware ends the call itself. A
   child run that had not been created yet can then be started if the
   call is now allowed.
-- When a child agent returned its answer and a `wrapToolCall` middleware
-  of the parent then ends the turn with an exception, the parent's run
-  record has neither the child's return nor the end of the call, though
-  `ToolFinished` says `Completed`. The child's own run is finished.
+- When a call to a child agent ended with an exception and the process
+  stopped before the turn was finished, the next `resume` streams that
+  call's `ToolStarted` and `ToolFinished` again, with the recorded
+  outcome. A listener is not told of it again.
+- When a `resume` makes a call to a child agent again and a
+  `wrapToolCall` middleware answers it without calling the child, the
+  parent's run record shows the call as `Completed`, not as answered by
+  a middleware.
 - An `InMemoryExecutionStore` that holds `maxRuns` runs (default 1000)
   evicts finished ones, also the run of a child agent whose answer the
   parent has not used yet. Such a parent cannot be resumed: every

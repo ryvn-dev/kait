@@ -71,6 +71,11 @@ pre-release: the API may change in any 0.x version.
   it was for a write whose end a store keeps. A middleware outside
   `listenerMiddleware` could rely on a read having been reported to the
   listener by the time its handler returned; it no longer can.
+- The stream and a listener hear of a call to a child agent once the
+  parent's run holds how it ended. A child that stops and can be resumed,
+  as when its provider refused the API key, has not ended its call: that
+  stream has the call's `ToolStarted` without a `ToolFinished`, and the
+  `resume` that ends the call sends both.
 
 ### Fixed
 
@@ -103,6 +108,13 @@ pre-release: the API may change in any 0.x version.
     before a middleware threw a call limit.
   - A listener is told of a call that a middleware outside it ended while
     the call still ran. It may never have heard of it.
+  - A call to a child agent is told once. A child that stopped was told as
+    `Failed`, and again when a `resume` ended it, and one that returned
+    was told again when its turn had stopped before it saved the result.
+  - A listener hears `Unknown`, as the stream does, of a call to a child
+    agent whose child wrote before a middleware answered it on a `resume`.
+  - The parent's run record has the end of a call to a child agent that
+    returned before a `wrapToolCall` middleware threw.
 - A write that a cancellation or a time limit stops before its handler is
   called ends `Cancelled`, not `Unknown` (stable API behaviour): it did
   not start. It is still `Unknown` when the store may hold its start.
