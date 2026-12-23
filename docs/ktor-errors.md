@@ -1,18 +1,21 @@
 # Ktor error mapping
 
-The built-in JSON and SSE routes map a run failure to an HTTP status
-and a structured error body `{error: {type, message, retryable,
-code}}`. The SSE route (`/chat/stream`) answers 200 to every request
-it accepts and sends every run failure, including one before any
-model call (a configuration error such as KAIT-E210), as the same
-body in its terminal `error` event. The event body has no status
-field: use its `type`, `retryable` and `code`, which match the table
-below. Only a request the route rejects before the run starts gets
-the JSON body with its status: 400 for a body that is not a valid
-chat request, 401 without a principal, 413 for a body or message over
-the plugin's limits, 415 without a JSON Content-Type, 500 when the
-principal resolver fails. Cancellation and client disconnect produce no error
-body or event. `KtorErrorTableTest` checks every row of this table
+The built-in JSON and SSE routes map a run failure to an HTTP status and a structured error body
+`{error: {type, message, retryable, code}}`.
+
+The SSE route (`/chat/stream`) answers 200 to every request it accepts. It sends every run failure as the same body in
+its terminal `error` event, including one before any model call (a configuration error such as KAIT-E210). The event body
+has no status field: use its `type`, `retryable` and `code`, which match the table of KAIT codes on this page.
+
+Only a request the route rejects before the run starts gets the JSON body with its status:
+
+- 400 for a body that is not a valid chat request
+- 401 without a principal
+- 413 for a body or message over the plugin's limits
+- 415 without a JSON Content-Type
+- 500 when the principal resolver fails
+
+Cancellation and client disconnect produce no error body or event. `KtorErrorTableTest` checks every row of this table
 against the experimental `kaitHttpError`.
 
 Explicit mappings by KAIT code:
@@ -43,88 +46,64 @@ Explicit mappings by KAIT code:
 | KAIT-E301 | 502 | provider_error | depends |
 | KAIT-E302 | 429 | rate_limited | true |
 
-`KAIT-E301` is retryable when the provider status is absent, 408, 409
-or 5xx, unless the provider answered that itself with
-`x-should-retry`;
-otherwise it is not retryable, the same rule `maxRetries` follows. A
-rate limit is `KAIT-E302`; an HTTP 429 that `openAi(...)` reads as an
-exhausted quota (`insufficient_quota`) is `KAIT-E301` with status 429,
-not retryable, because sending it again fails the same way.
+`KAIT-E301` is retryable when the provider status is absent, 408, 409 or 5xx, unless the provider answered that itself
+with `x-should-retry`. Otherwise it is not retryable, the same rule `maxRetries` follows. A rate limit is `KAIT-E302`. An
+HTTP 429 that `openAi(...)` reads as an exhausted quota (`insufficient_quota`) is `KAIT-E301` with status 429, not
+retryable, because sending it again fails the same way.
 
-A 429 carries a `Retry-After` header with the provider's delay
-(`RateLimitException.retryAfter`) rounded up to whole seconds, and
-none when the provider gave none; then clients use their own backoff.
-A 503 carries a `Retry-After` of 1 to 5 seconds, drawn for each answer
-so that clients refused together do not come back together. The SSE `error` event, sent in a 200 response, has no header.
+A 429 carries a `Retry-After` header with the provider's delay (`RateLimitException.retryAfter`) rounded up to whole
+seconds. When the provider gave none, the 429 has no header, and clients use their own backoff. A 503 carries a
+`Retry-After` of 1 to 5 seconds, drawn for each answer so that clients refused together do not come back together. The
+SSE `error` event, sent in a 200 response, has no header.
 
-Once a run exists, the error body also names it in the experimental
-`runId` field, as the route's other answers name it: the run id from
-the path on the run and turn routes, and on `/chat/stream` the run of
-the last event sent. It is absent before any run exists, on a 404, on
-a start refused at capacity (KAIT-E131), and on a chat `POST`, whose
+Once a run exists, the error body also names it in the experimental `runId` field, as the route's other answers name it.
+On the run and turn routes that is the run id from the path, and on `/chat/stream` the run of the last event sent. The
+field is absent before any run exists, on a 404, on a start refused at capacity (KAIT-E131), and on a chat `POST`, whose
 run id the route learns only from a successful answer.
 
-The Retryable column is for a request in which no write tool's
-handler was called. Once one was, the built-in JSON and SSE routes
-answer every failure with `retryable: false`, whatever its code, and
-add to the message that a write already ran, because repeating the
-request could repeat that write; status, type and code stay as in
-the table. So a client that repeats only retryable requests never
-repeats a write that ran (`RetryableAfterWriteTest`,
-`Alpha1AuditRetryableAfterWriteTest`). A failure before any write,
-such as a rate limit on the first model call, keeps its `true`; a
-read tool does not change it. The routes learn whether a write ran
-from the experimental `WriteCallRecorder` they install around the
-run; your own route that maps errors with `kaitHttpError` gets the
-same rule by running the agent under a `WriteCallRecorder` and
-calling `kaitHttpError(error, afterWrite)`. A write in a coroutine
-that does not inherit the request's context is not seen; a
-`RunRegistry` run records its own writes and tells them to the
-`kaitRuns` observer that gets its failure, so that failure is not
-retryable either. An unknown write outcome is reported separately as
-`KAIT-E123` and is never marked retryable.
+The Retryable column is for a request in which no write tool's handler was called. Once one was, the built-in JSON and
+SSE routes answer every failure with `retryable: false`, whatever its code, because repeating the request could repeat
+that write. They add to the message that a write already ran. Status, type and code stay as in the table. A client that
+repeats only retryable requests therefore never repeats a write that ran (`RetryableAfterWriteTest`,
+`Alpha1AuditRetryableAfterWriteTest`). A failure before any write, such as a rate limit on the first model call, keeps
+its `true`, and a read tool does not change it.
 
-An SSE stream whose run fails with an exception, an `IOException`
-included, ends with an `error` event. When writing to the client fails,
-the client has left, and the stream ends without one.
+The routes learn whether a write ran from the experimental `WriteCallRecorder` they install around the run. To give your
+own route that maps errors with `kaitHttpError` the same rule, run the agent under a `WriteCallRecorder` and call
+`kaitHttpError(error, afterWrite)`. A write in a coroutine that does not inherit the request's context is not seen. A
+`RunRegistry` run records its own writes and tells them to the `kaitRuns` observer that gets its failure, so that failure
+is not retryable either. An unknown write outcome is reported separately as `KAIT-E123` and is never marked retryable.
+
+An SSE stream whose run fails with an exception, an `IOException` included, ends with an `error` event. When writing to
+the client fails, the client has left, and the stream ends without one.
 
 ## Turn routes
 
-The experimental turn routes (`kaitTurns`) map a failure as above,
-with these refinements. KAIT-E139, a decision for an approval the turn
-does not have or no longer waits for, is 404 `approval_not_found`; the
-turn itself is still there to resume. KAIT-E140, an approval
-with changed arguments for a tool not declared editable or arguments
-that do not decode as its input, is 422 `arguments_rejected`, and
-nothing is recorded. An
-`ExecutionConflictException` (KAIT-E126) is mapped by its reason;
-every reason not listed here keeps the `execution_conflict` row
-above. `KtorErrorTableTest` checks these rows against the routes'
-mapping. And `retryable` is true only when repeating the same request
-can succeed (`TurnRoutesRetryableTest`):
+The experimental turn routes (`kaitTurns`) map a failure as the JSON and SSE routes do, with these refinements:
 
-- A failure that finished the turn, such as a tool timeout that failed
-  the run (KAIT-E113), is not retryable, and its message says to start
-  a new turn with a new run id: a repeated request gets
-  `run_finished`.
-- A failure of a start request (`POST /turns/{runId}` or its stream)
-  is not retryable, because the run now exists and starting it again
-  conflicts. A failure that can pass and after which the turn kept its
-  state (a rate limit, a provider failure with no status, 408, 409 or a
-  5xx, a timeout) says to resume the turn instead; the resume goes on
-  from the recorded state.
-- A turn also keeps its state after a failure that a repeated request
-  alone does not fix, and the answer, `retryable: false`, does not say
-  so: a failed execution store (KAIT-E143, a 500 `kait_error`), a
-  conversation that could not be saved (KAIT-E106), refused credentials
-  (KAIT-E301 with 401 or 403) and a write with an unknown outcome
-  (KAIT-E123, KAIT-E126). Fix the cause, or reconcile the write, and
-  resume; the server's log and the run's
-  [record](durable-steps.md#what-happened-to-this-run) say which it was.
-- On a resume request, such a failure keeps its `true`: repeating the
-  resume goes on from the same state.
-- After a write ran in the request, nothing is retryable, and the
-  message says a write ran, as for the JSON and SSE routes.
+- KAIT-E139, a decision for an approval the turn does not have or no longer waits for, is 404 `approval_not_found`. The
+  turn itself is still there to resume.
+- KAIT-E140 is 422 `arguments_rejected`, and nothing is recorded. It is an approval with changed arguments for a tool not
+  declared editable, or arguments that do not decode as its input.
+- An `ExecutionConflictException` (KAIT-E126) is mapped by its reason. Every reason not listed in the table of this
+  section keeps the `execution_conflict` row. `KtorErrorTableTest` checks these rows against the routes' mapping.
+
+`retryable` is true only when repeating the same request can succeed (`TurnRoutesRetryableTest`):
+
+- A failure that finished the turn, such as a tool timeout that failed the run (KAIT-E113), is not retryable. Its message
+  says to start a new turn with a new run id, because a repeated request gets `run_finished`.
+- A failure of a start request (`POST /turns/{runId}` or its stream) is not retryable, because the run now exists and
+  starting it again conflicts. If the failure can pass and the turn kept its state (a rate limit, a provider failure with
+  no status, 408, 409 or a 5xx, a timeout), the message says to resume the turn instead. The resume goes on from the
+  recorded state.
+- A turn also keeps its state after a failure that a repeated request alone does not fix, and the answer,
+  `retryable: false`, does not say so. Such failures are a failed execution store (KAIT-E143, a 500 `kait_error`), a
+  conversation that could not be saved (KAIT-E106), refused credentials (KAIT-E301 with 401 or 403) and a write with an
+  unknown outcome (KAIT-E123, KAIT-E126). Fix the cause, or reconcile the write, and resume. The server's log and the
+  run's [record](durable-steps.md#what-happened-to-this-run) say which it was.
+- On a resume request, a failure that can pass keeps its `true`: repeating the resume goes on from the same state.
+- After a write ran in the request, nothing is retryable, and the message says a write ran, as for the JSON and SSE
+  routes.
 
 | Reason (KAIT-E126) | HTTP | Error type | Retryable (no write ran) |
 | --- | --- | --- | --- |
@@ -136,77 +115,62 @@ can succeed (`TurnRoutesRetryableTest`):
 | `StepRunning` | 409 | step_running | true |
 | `StepOutcomeUnknown` | 409 | unknown_outcome | false |
 
-`RunNotFound` is both a turn that does not exist and another
-principal's turn: the body is the same, so a caller cannot learn
-that a run id is in use. Both rows are for a conflict about the turn's
-own run. One about the run of a child agent, such as a run the store
-no longer has, keeps the `execution_conflict` row, because the turn is
-neither missing nor finished. `RunFinished` says that the turn may have
-done its work, and to read the conversation before sending the
-message again: a client that lost the first answer and starts a new
-turn with the same message could repeat a write. `StepRunning` is
-the one retryable conflict: another request holds the lease of a write of this turn,
-and a later resume never runs that write again; it answers with the
-write's result once recorded, or `unknown_outcome` once the lease
-ended. After a write ran in the same request, it is not retryable
-either, as every row above. The turn routes answer 401
-`unauthorized` without a principal, even when `allowAnonymous` is
-set, or, with the plugin's `tenantOf`, without a tenant, and 400
-`bad_request` for an invalid run id, chat request or decision body,
-with code `KAIT-E142` for decision `arguments` over 1048576 characters
-or nesting objects and arrays deeper than 64 levels.
+`RunNotFound` is both a turn that does not exist and another principal's turn. The body is the same, so a caller cannot
+learn that a run id is in use. This row and the `RunFinished` row are for a conflict about the turn's own run. One about
+the run of a child agent, such as a run the store no longer has, keeps the `execution_conflict` row, because the turn is
+neither missing nor finished.
 
-On the approver routes (`/approvals/{approvalRef}`), `ApproverRefused`
-answers as `RunNotFound` does, 404 `not_found` with the same body, and
-so does a reference the execution store did not issue, such as
-another store's: a
-principal the approver rule refuses cannot tell a turn it may not see
-from one that does not exist. With the plugin's `tenantOf`, a decider
-whose tenant differs from the turn's gets that same 404 before the
-rule is asked. A decision whose body names another approval than the
-reference does is 400 `bad_request`, with nothing recorded. Every
-other row applies as above.
+`RunFinished` says that the turn may have done its work, and to read the conversation before sending the message again. A
+client that lost the first answer and starts a new turn with the same message could repeat a write.
+
+`StepRunning` is the one retryable conflict. Another request holds the lease of a write of this turn, and a later resume
+never runs that write again. It answers with the write's result once recorded, or `unknown_outcome` once the lease ended.
+After a write ran in the same request, it is not retryable either, like every other row.
+
+The turn routes answer 401 `unauthorized` without a principal, even when `allowAnonymous` is set, or, with the plugin's
+`tenantOf`, without a tenant. They answer 400 `bad_request` for an invalid run id, chat request or decision body. The
+code is `KAIT-E142` for decision `arguments` over 1048576 characters or nesting objects and arrays deeper than 64 levels.
+
+On the approver routes (`/approvals/{approvalRef}`), `ApproverRefused` answers as `RunNotFound` does, 404 `not_found`
+with the same body, so a principal the approver rule refuses cannot tell a turn it may not see from one that does not
+exist. A reference the execution store did not issue, such as another store's, gets the same answer. With the plugin's
+`tenantOf`, a decider whose tenant differs from the turn's gets that same 404 before the rule is asked. A decision whose
+body names another approval than the reference does is 400 `bad_request`, with nothing recorded. Every other row applies
+unchanged.
 
 ## Run routes
 
-KAIT-E128 to KAIT-E131 come from the experimental run routes
-(`kaitRuns`): an observer asked for events the run no longer keeps,
-a start reused a run id with a different request, the run was
-cancelled, or the registry holds as many unfinished runs as it allows
-(`RunCapacityException`; no run started, so retrying is safe). Only
-that exception maps to `run_capacity`. The run routes also answer
-404 `not_found` for a run the principal cannot see and 400
-`bad_request` for an invalid run id or event cursor.
+KAIT-E128 to KAIT-E131 come from the experimental run routes (`kaitRuns`):
 
-Every other KAIT code (KAIT-E107, KAIT-E118 to
-KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E132 to KAIT-E135,
-KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E146 to KAIT-E148, KAIT-E207,
-and KAIT-E209 to KAIT-E223) falls
-back by outcome: configuration errors return HTTP 500 with error
-type `configuration_error`, other failures return HTTP 500 with
-error type `kait_error`; both are not retryable and keep their
-KAIT code in the body. A failure that is not a Kait exception
-returns HTTP 500, error type `internal_error`, no code, and no
-internal detail.
+- KAIT-E128: an observer asked for events the run no longer keeps.
+- KAIT-E129: a start reused a run id with a different request.
+- KAIT-E130: the run was cancelled.
+- KAIT-E131: the registry holds as many unfinished runs as it allows (`RunCapacityException`). No run started, so
+  retrying is safe. Only that exception maps to `run_capacity`.
 
-Request-level failures before a run starts: a POST whose Content-Type
-is not `application/json` (parameters such as `charset` are fine)
-returns HTTP 415 `unsupported_media_type` on every built-in POST
-route, a resume without a body included, before anything else is
-checked; missing authentication
-returns HTTP 401 `unauthorized` (unless anonymous access is
-allowed), and so does a request whose tenant resolves to nothing
-when the plugin's `tenantOf` is set; a body over the plugin's `maxRequestBytes` (1 MiB by
-default), by its Content-Length or once that many bytes were read,
-or a `message` over `maxMessageChars` (100000 characters by default)
-returns HTTP 413 `payload_too_large` with code `KAIT-E141`, on every
-route that reads a body, decisions included; a body that is not a JSON object, a missing or non-string
-`message`, a `conversationId` that is neither a string nor null, a
-blank message, or an invalid conversation id (over 128 characters or
-containing control characters) returns HTTP 400 `bad_request`. The
-message names the field and the expected shape, never the JSON
-parser's own wording. Unknown request fields are ignored, so a client
-that sends extra fields still gets an answer. A blank conversation id
-is not invalid: the turn is stateless. A principal resolver that
-throws, or a principal over 256 characters, returns HTTP 500
-`internal_error`. None of these is retryable.
+The run routes also answer 404 `not_found` for a run the principal cannot see and 400 `bad_request` for an invalid run id
+or event cursor.
+
+Every other KAIT code (KAIT-E107, KAIT-E118 to KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E132 to KAIT-E135,
+KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E146 to KAIT-E148, KAIT-E207, and KAIT-E209 to KAIT-E223) falls back by outcome.
+Configuration errors return HTTP 500 with error type `configuration_error`, and other failures return HTTP 500 with error
+type `kait_error`. Both are not retryable and keep their KAIT code in the body. A failure that is not a Kait exception
+returns HTTP 500, error type `internal_error`, no code, and no internal detail.
+
+These failures end a request before a run starts, and none of them is retryable:
+
+- A POST whose Content-Type is not `application/json` (parameters such as `charset` are fine) returns HTTP 415
+  `unsupported_media_type`. This holds on every built-in POST route, a resume without a body included, and is checked
+  before anything else.
+- Missing authentication returns HTTP 401 `unauthorized` (unless anonymous access is allowed). So does a request whose
+  tenant resolves to nothing when the plugin's `tenantOf` is set.
+- A body over the plugin's `maxRequestBytes` (1 MiB by default), by its Content-Length or once that many bytes were read,
+  returns HTTP 413 `payload_too_large` with code `KAIT-E141`. So does a `message` over `maxMessageChars` (100000
+  characters by default). This holds on every route that reads a body, decisions included.
+- A body that is not a JSON object, a missing or non-string `message`, a `conversationId` that is neither a string nor
+  null, a blank message, or an invalid conversation id (over 128 characters or containing control characters) returns
+  HTTP 400 `bad_request`. The message names the field and the expected shape, never the JSON parser's own wording.
+- A principal resolver that throws, or a principal over 256 characters, returns HTTP 500 `internal_error`.
+
+Unknown request fields are ignored, so a client that sends extra fields still gets an answer. A blank conversation id is
+not invalid: the turn is stateless.
