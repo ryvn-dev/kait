@@ -673,7 +673,7 @@ For a run whose process stopped while its `charge-card` step was
 charging the card, it prints one line:
 
 ```text
-{"summary":{"status":"incomplete","lastCode":null,"next":"reconcile","uncertain":["o1"]},"format":1,"table":1,"recordId":"3b0f6d2a-5c1e-4f7a-9d2b-8e4c1a7f0b65","coverage":"fromCreation","through":1,"events":[{"seq":0,"atMs":1803891600000,"kind":"run.created","version":1},{"seq":1,"atMs":1803891600000,"kind":"step.started","op":"o1","version":2,"write":true}]}
+{"summary":{"status":"incomplete","lastCode":null,"next":"reconcile","uncertain":["o1"]},"read":{"atMs":1803891600000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false},"format":2,"table":2,"recordId":"3b0f6d2a-5c1e-4f7a-9d2b-8e4c1a7f0b65","coverage":"fromCreation","through":1,"events":[{"seq":0,"atMs":1803891600000,"kind":"run.created","version":1,"status":"Running"},{"seq":1,"atMs":1803891600000,"kind":"step.started","op":"o1","version":2,"write":true}]}
 ```
 
 The summary comes first. `status` is `running`, `paused`,

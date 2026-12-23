@@ -57,7 +57,7 @@ internal class ApprovalStep(
  * Whether a call's step may be recorded as started though its handler was never entered: the store took the start, or was
  * asked to record it and what came back was no refusal that says it recorded none.
  */
-internal class StepStart {
+internal class StepStart(val call: String? = null) {
     private var asked = false
     private var taken = false
 
@@ -296,6 +296,7 @@ internal class ApprovalCalls(
                         put("v", 1)
                         put("tool", call.name)
                         put("argumentsHash", argumentsHash)
+                        asked.call?.let { put("call", it) }
                         put("idempotencyKey", request.idempotencyKey)
                         put("owner", state.owner)
                         put("leaseUntil", leaseUntil.toString())
@@ -427,10 +428,9 @@ internal class ApprovalCalls(
                     "not run. Ask for it again if it is still wanted.",
             )
             approval != null && approval.permits(binding, now) && accepts(approvers, approval) -> Decision.Run(approval)
-            expireUsed && approval != null && approval.binding == requested && !now.isBefore(approval.expiresAt) ->
-                throw ExecutionConflictException(
-                    state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
-                )
+            expireUsed && approval != null && approval.binding == requested && !now.isBefore(approval.expiresAt) -> Decision.Settled(
+                expire(state, stored, step, requested.toolName, callId, approval.approvalId), OperationEvent.ApprovalExpired,
+            )
             !mayRequest -> refuse(
                 state, stored, step, requested.toolName, callId,
                 "Error: tool call denied: KAIT-E126: this call has no approval that permits it now, so it did not run.",
@@ -495,6 +495,7 @@ internal class ApprovalCalls(
                 put("v", 1)
                 put("tool", binding.toolName)
                 put("argumentsHash", binding.argumentsHash)
+                asked.call?.let { put("call", it) }
                 put("approvalId", approval.approvalId)
                 put("idempotencyKey", request.idempotencyKey)
                 put("owner", state.owner)
@@ -560,6 +561,27 @@ internal class ApprovalCalls(
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
         )
+    }
+
+    /**
+     * Records that the call of [step] ended because its approval [approvalId] expired before its handler was called, so that
+     * the store takes the approval for expired with it, and returns what the model reads.
+     */
+    suspend fun expired(state: DurableRunState, step: StepKey, tool: String, callId: String, approvalId: String?): ToolResult =
+        state.mutex.withLock { expire(state, state.loadOrCreate(), step, tool, callId, approvalId) }
+
+    private suspend fun expire(
+        state: DurableRunState,
+        stored: StoredRun,
+        step: StepKey,
+        tool: String,
+        callId: String,
+        approvalId: String?,
+    ): ToolResult {
+        withStatus(state, stored, RunStatus.Running)
+        val text = approvalExpiredText(approvalId)
+        state.failStep(step, refusedStepPayload(tool, text))
+        return ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected)
     }
 
     /** Changes only the run's status: the application's state is written back as loaded, at the version it was loaded at. */

@@ -12,6 +12,7 @@ import dev.ryvn.kait.InterruptedWriteRecorder
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCall
@@ -129,7 +130,9 @@ internal class ToolPipeline<C>(
         val call = input.call
         val recorder = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder
         val known = toolsByName[call.name]
-        if (call.argumentsError != null || known == null) recordRefused(call, input.recordSource)
+        if (call.argumentsError != null || known == null) {
+            recordRefused(call, input.recordSource, input.position, if (call.argumentsError != null) "arguments" else "unknownTool")
+        }
         if (call.argumentsError != null) {
             return toolError(
                 call,
@@ -147,11 +150,12 @@ internal class ToolPipeline<C>(
         val trace = when {
             recorder == null || delegation?.resumed == true -> null
             // The call is shown as no write of this run: what the child writes, and whether it may be lost, is in the child's record.
-            delegation != null -> ToolTrace(recorder, input.recordSource, write = false, delegation.ids)
-            input.recordedAs != null -> ToolTrace(recorder, input.recordSource, tool.writes, ownStep = true)
+            delegation != null -> ToolTrace(recorder, input.recordSource, write = false, delegation.ids, position = input.position)
+            input.recordedAs != null -> ToolTrace(recorder, input.recordSource, tool.writes, ownStep = true, position = input.position)
             else -> ToolTrace(
                 recorder, input.recordSource, tool.writes,
                 within = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state.recorder === recorder }?.step,
+                position = input.position,
             )
         }
         val frame = CallFrame(input, tool, trace, CallContext(currentCoroutineContext()))
@@ -179,6 +183,7 @@ internal class ToolPipeline<C>(
                 "tool '${call.name}' was not offered in the model request at this step"
             else -> null
         } ?: return null
+        frame.trace?.refusal = if (input.fromTruncatedReply) "arguments" else "notOffered"
         val denial = GateDenial(ToolDeniedException(call.name, refusal))
         return refused(frame, OperationEvent.Refused, denial.exception, denial.text)
     }
@@ -310,7 +315,7 @@ internal class ToolPipeline<C>(
             }
         }
         if (admitted == null) throw IllegalStateException("Only a call to a child agent goes on without an admission.")
-        val start = StepStart()
+        val start = StepStart(frame.trace?.recordedCall)
         val lease = try {
             askingStore(frame) { frame.atHandler?.invoke(start) ?: input.onHandler?.invoke(gate, start) }
         } catch (e: Throwable) {
@@ -472,6 +477,7 @@ internal class ToolPipeline<C>(
         }
         val approval = when (val gate = toolGate.enforcePolicyGate(request, tool, input.context)) {
             is GateDenial -> {
+                frame.trace?.refusal = gate.reason
                 val text = input.edit?.let { editRefusedNotice(it) + gate.text } ?: gate.text
                 return refused(frame, OperationEvent.GateDenied, gate.exception, text)
             }
@@ -679,6 +685,7 @@ internal class ToolPipeline<C>(
                 if (operation.state == OperationState.Substituted) trace.substituted(settled.outcome)
             }
         }
+        if (failure is LimitExceededException) frame.trace?.refusal = "limit"
         if (!operation.state.terminal) {
             try {
                 operation.on(thrownEvent(operation.state, failure, settled.outcome))
@@ -756,14 +763,23 @@ internal class ToolPipeline<C>(
     }
 
     /** Refuses [call], a call of the model under [operationId], before anything is asked about it, with [message]. */
-    suspend fun refuse(call: ToolCall, operationId: String, message: String, emit: (suspend (AgentEvent) -> Unit)?): ToolResult {
-        recordRefused(call, "call:$operationId")
+    suspend fun refuse(
+        call: ToolCall,
+        operationId: String,
+        position: CallPosition,
+        message: String,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        reason: String? = null,
+    ): ToolResult {
+        recordRefused(call, "call:$operationId", position, reason)
         return toolError(call, message, emit, throwOnToolError)
     }
 
-    private suspend fun recordRefused(call: ToolCall, source: String) {
+    private suspend fun recordRefused(call: ToolCall, source: String, position: CallPosition?, reason: String?) {
         val recorder = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder ?: return
-        ToolTrace(recorder, source, write = toolsByName[call.name]?.writes == true).refused()
+        val trace = ToolTrace(recorder, source, write = toolsByName[call.name]?.writes == true, position = position)
+        trace.refusal = reason
+        trace.refused()
     }
 
     /** Refuses a call that never had a tool to run, with [message] for the model and the stream; throws it instead when [throwErrors]. */

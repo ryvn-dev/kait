@@ -349,7 +349,7 @@ public class JdbcExecutionStore(
     private val selectStatusSql = "SELECT status, version FROM $runs WHERE run_id = ?"
     private val selectRunStatusesSql = "SELECT run_id, status FROM $runs"
     private val selectApprovalStateSql = "SELECT state FROM $approvals WHERE run_id = ? AND approval_id = ?"
-    private val countPendingApprovalsSql = "SELECT count(*) FROM $approvals WHERE run_id = ? AND state = 'pending' AND expires_at > ?"
+    private val countStartedStepsSql = "SELECT count(*) FROM $steps WHERE run_id = ? AND state = '$STEP_STARTED'"
     private val selectLeaseStateSql = "SELECT nonce, until_ms, last_ms FROM $leases WHERE run_id = ?"
     internal val listFirstSql =
         "SELECT run_id, version, status, payload FROM $runs WHERE $UNFINISHED ORDER BY run_id LIMIT ?"
@@ -436,6 +436,7 @@ public class JdbcExecutionStore(
     private val expireApprovalSql =
         "UPDATE $approvals SET state = 'expired', decided_by = NULL, decided_at = NULL, edited_arguments = NULL, " +
             "updated_at = CURRENT_TIMESTAMP WHERE run_id = ? AND approval_id = ?"
+    private val expirePendingSql = "$expireApprovalSql AND state = 'pending'"
 
     /**
      * Runs [schema] in one transaction, creating nothing that exists, and checks the tables: a table without the
@@ -715,15 +716,20 @@ public class JdbcExecutionStore(
                     }
                     connection.update(insertRunSql, runId, next, runStatusColumn(status), payload).also { inserted ->
                         if (inserted == 1 && row != null && row.leased) connection.update(markCreatedSql, runId)
-                        if (inserted == 1) records.open(connection, runId, saveFact(null, status, next, leasedEpoch), eventTime(connection))
+                        if (inserted == 1) {
+                            records.open(connection, runId, saveFact(null, status, next, epoch = leasedEpoch), eventTime(connection))
+                        }
                     }
                 } else {
                     val previous = connection.query(selectStatusSql, runId) { runStatusOf(runs, runId, it.getString(1)) to it.getLong(2) }
                         .singleOrNull()?.takeIf { it.second == expectedVersion }?.first
                     connection.update(updateRunSql, next, runStatusColumn(status), payload, runId, expectedVersion).also { updated ->
                         if (updated == 1) {
-                            val whenFull = if (status == RunStatus.Finished) WhenFull.Record else WhenFull.Refuse
-                            records.record(connection, runId, listOf(saveFact(previous ?: status, status, next, null)), eventTime(connection), whenFull)
+                            val finishes = status == RunStatus.Finished
+                            val open = if (finishes) connection.query(countStartedStepsSql, runId) { it.getLong(1) }.single() else null
+                            val fact = saveFact(previous ?: status, status, next, state = state, openSteps = open)
+                            val whenFull = if (finishes) WhenFull.Record else WhenFull.Refuse
+                            records.record(connection, runId, listOf(fact), eventTime(connection), whenFull)
                         }
                     }
                 }
@@ -1072,8 +1078,14 @@ public class JdbcExecutionStore(
                     StepChange.Complete -> "step.completed"
                     StepChange.Fail -> "step.failed"
                 }
+                val ownerEnds = found?.second?.takeIf { row != null && row.leased }?.let { it == checkNotNull(lease).grant.epoch }
                 val used = if (change == StepChange.Start) usedApproval(connection, runId, payload) else null
-                val facts = listOf(stepFact(kind, step, payload, next)) + listOfNotNull(used?.let { approvalFact("approval.used", step, it, next) })
+                val unused = if (change == StepChange.Fail && existing == null) expiredUnused(connection, runId, step) else null
+                val facts = listOfNotNull(
+                    stepFact(kind, step, payload, next, ownerEnds),
+                    used?.let { approvalFact("approval.used", step, it, next) },
+                    unused?.let { approvalFact("approval.expired", step, it, next) },
+                )
                 // A step on record is a started one here, so this change ends it.
                 records.record(connection, runId, facts, eventTime(connection), if (existing == null) WhenFull.Refuse else WhenFull.Record)
                 recheck(connection, runId, row)
@@ -1156,19 +1168,22 @@ public class JdbcExecutionStore(
                 val read = records.read(connection, runId) ?: throw recordUnreadable(runId, "the run has no row in ${records.heads}")
                 val leaseNow = leaseTime(connection)
                 val lease = connection.query(selectLeaseStateSql, runId) { Triple(it.getString(1), it.getLong(2), it.getLong(3)) }.singleOrNull()
-                val approvalNow = timeOn(connection).toEpochMilli()
+                val approvalNow = timeOn(connection)
+                val stepRecords = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
+                val asked = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row).toRecord(approvalNow) }
                 val live = RecordLiveness(
                     leaseLive = lease != null && lease.first != null && maxOf(lease.third, leaseNow) < lease.second,
-                    stepLeaseLive = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
-                        .any { it is StepRecord.Started && approvalLeaseLive(it, leaseNow) },
-                    awaitingDecision = connection.query(countPendingApprovalsSql, runId, approvalNow) { it.getLong(1) }.single() > 0,
+                    stepLeaseLive = stepRecords.any { it is StepRecord.Started && approvalLeaseLive(it, leaseNow) },
+                    awaitingDecision = asked.any { it.state == ApprovalState.Pending },
                     runFinished = status == RUN_FINISHED,
+                    approvalExpired = expiredUndecided(asked, stepRecords),
+                    atMs = approvalNow.toEpochMilli(),
                 )
                 read to live
             }
         }
         val (head, events) = read
-        return runRecordJson(runId, head.recordId, head.coverage, events, live)
+        return runRecordJson(runId, head.recordId, head.coverage, events, live, head.format, head.table)
     }
 
     override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
@@ -1202,6 +1217,20 @@ public class JdbcExecutionStore(
         val id = ((intent as? JsonObject)?.get("approvalId") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
         val state = connection.query(selectApprovalStateSql, runId, id) { it.getString(1) }.singleOrNull() ?: return null
         return id.takeIf { approvalStateOf(approvals, runId, id, state) == ApprovalState.Approved }
+    }
+
+    /**
+     * The last approval asked for [step], which ends without a start, when nobody decided it in time, which it stores, or
+     * nothing used it in time.
+     */
+    private fun expiredUnused(connection: Connection, runId: String, step: StepKey): String? {
+        fun asked() = connection.query(selectApprovalsSql, runId) { approvalOf(runId, it) }.lastOrNull { it.payload.binding.step == step }
+        val approval = asked()?.takeIf { !timeOn(connection).isBefore(it.payload.expiresAt) } ?: return null
+        val pending = approval.state == ApprovalState.Pending
+        if (pending && connection.update(expirePendingSql, runId, approval.approvalId) == 1) return approval.approvalId
+        // Someone decided it since it was read.
+        val decided = if (pending) asked() else approval
+        return decided?.takeIf { it.state == ApprovalState.Approved }?.approvalId
     }
 
     /**

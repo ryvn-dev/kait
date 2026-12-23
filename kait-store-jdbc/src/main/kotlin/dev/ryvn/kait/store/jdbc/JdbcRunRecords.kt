@@ -82,13 +82,17 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
     /** The head migrateSchema gives each stored run, once per run, with a new record id and whether it finished. */
     val insertLegacyHeadSql = "INSERT INTO $heads (run_id, record_id, next_seq, coverage, sealed) VALUES (?, ?, 0, '$COVERAGE_LEGACY', ?)"
 
-    private val insertHeadSql = "INSERT INTO $heads (run_id, record_id, next_seq, coverage, sealed) VALUES (?, ?, 0, '$COVERAGE_FROM_CREATION', 0)"
+    private val insertHeadSql = "INSERT INTO $heads (run_id, record_id, next_seq, coverage, sealed, format, move_table) " +
+        "VALUES (?, ?, 0, '$COVERAGE_FROM_CREATION', 0, $RUN_RECORD_FORMAT, $RUN_RECORD_TABLE)"
     private val headExistsSql = "SELECT 1 FROM $heads WHERE run_id = ?"
     private val dropRecordSql = listOf("DELETE FROM $events WHERE run_id = ?", "DELETE FROM $aliases WHERE run_id = ?", "DELETE FROM $heads WHERE run_id = ?")
     private val lockHeadSql = "UPDATE $heads SET next_seq = next_seq WHERE run_id = ?"
-    private val selectHeadSql = "SELECT record_id, next_seq, coverage, sealed FROM $heads WHERE run_id = ?"
+    private val selectHeadSql = "SELECT record_id, next_seq, coverage, sealed, format, move_table FROM $heads WHERE run_id = ?"
     private val selectHeadForUpdateSql = selectHeadSql + if (dialect == JdbcDialect.PostgreSql) " FOR UPDATE" else ""
-    private val moveHeadSql = "UPDATE $heads SET next_seq = ?, sealed = ? WHERE run_id = ? AND next_seq = ?"
+    private val moveHeadSql = "UPDATE $heads SET next_seq = ?, sealed = ?, " +
+        "format = CASE WHEN format < $RUN_RECORD_FORMAT THEN $RUN_RECORD_FORMAT ELSE format END, " +
+        "move_table = CASE WHEN move_table < $RUN_RECORD_TABLE THEN $RUN_RECORD_TABLE ELSE move_table END " +
+        "WHERE run_id = ? AND next_seq = ?"
     private val selectAliasSql = "SELECT alias FROM $aliases WHERE run_id = ? AND kind = ? AND source_key = ?"
     private val countAliasesSql = "SELECT count(*) FROM $aliases WHERE run_id = ? AND kind = ?"
     private val insertAliasSql = "INSERT INTO $aliases (run_id, kind, source_key, alias) VALUES (?, ?, ?, ?)"
@@ -97,7 +101,7 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
     private val selectEventsSql = "SELECT seq, at_ms, payload FROM $events WHERE run_id = ? AND seq < ? ORDER BY seq"
     val countHeadsSql = "SELECT count(*) FROM $heads"
 
-    class Head(val recordId: String, val nextSeq: Long, val coverage: String, val sealed: Boolean)
+    class Head(val recordId: String, val nextSeq: Long, val coverage: String, val sealed: Boolean, val format: Long, val table: Long)
 
     /** Opens the record of a run this transaction created, replacing one left by a run of the same id deleted with SQL. */
     fun open(connection: Connection, runId: String, created: RunEventInput, atMs: Long) {
@@ -143,7 +147,10 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
         write(connection, runId, head, listOf(input to eventId), atMs)
     }
 
-    /** Adds [inputs] with their event ids after [head] and moves the head. */
+    /**
+     * Adds [inputs] with their event ids after [head] and moves the head, to this version's format and move table when it
+     * names earlier ones: what is recorded so far is legal in them.
+     */
     private fun write(connection: Connection, runId: String, head: Head, inputs: List<Pair<RunEventInput, String>>, atMs: Long) {
         var seq = head.nextSeq
         var sealed = false
@@ -191,7 +198,8 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
         return alias
     }
 
-    private fun headOf(row: ResultSet): Head = Head(row.getString(1), row.getLong(2), row.getString(3), row.getInt(4) != 0)
+    private fun headOf(row: ResultSet): Head =
+        Head(row.getString(1), row.getLong(2), row.getString(3), row.getInt(4) != 0, row.getLong(5), row.getLong(6))
 }
 
 /** Columns schema version 7 added to the head: the format of the run's events and the move table its calls follow. */

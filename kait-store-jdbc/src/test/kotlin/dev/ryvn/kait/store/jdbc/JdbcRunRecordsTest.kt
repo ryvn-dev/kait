@@ -107,6 +107,23 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
     }
 
     @Test
+    fun `an event added to a record of format 1 makes it format 2, and lowers no number a later version wrote`() = runBlocking {
+        val store = recordStore()
+        val heads = "${tablePrefix}run_record_heads"
+        fun numbers() = query("SELECT format FROM $heads") + query("SELECT move_table FROM $heads")
+        var v = store.saveRun("run-1", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        execute("UPDATE $heads SET format = 1, move_table = 1")
+        v = store.saveRun("run-1", RunStatus.Running, state, v)
+        assertEquals(listOf("2", "2"), numbers())
+        assertEquals(listOf("run.created", "run.checkpoint"), kinds(store.runRecord("run-1")))
+
+        execute("UPDATE $heads SET format = 3, move_table = 3")
+        store.saveRun("run-1", RunStatus.Running, state, v)
+        assertEquals(listOf("3", "3"), numbers())
+        execute("UPDATE $heads SET format = 2, move_table = 2")
+    }
+
+    @Test
     fun `migrateSchema refuses a run record table it did not write and changes nothing`() = runBlocking {
         recordStore()
         takenBack(tablePrefix, 5).filterNot { "run_record_heads" in it }.forEach(::execute)

@@ -160,7 +160,7 @@ internal class ChildCalls<C>(
                 "in a later step."
             return calls.mapIndexed { index, call ->
                 known[index]?.withToolCallId(call.id)
-                    ?: pipeline.refuse(call, operationIdFor(turn.durable.runId, step, index), refusal, emit)
+                    ?: pipeline.refuse(call, operationIdFor(turn.durable.runId, step, index), CallPosition(step, index), refusal, emit)
             }
         }
         val call = calls.single()
@@ -249,7 +249,7 @@ internal class ChildCalls<C>(
             }
         }
         val invocation = ToolInvocation.loop(
-            call, context, operationIdFor(parentId, step, 0), failures, visible, emit,
+            call, context, operationIdFor(parentId, step, 0), CallPosition(step, 0), failures, visible, emit,
             ToolDispatch.Child(
                 ids, resumed = link != null, authorized,
                 keep = { settled ->

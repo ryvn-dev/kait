@@ -30,6 +30,7 @@ stateDiagram-v2
     AwaitingApproval --> Confirmed: ReplayedCompleted
     AwaitingApproval --> Failed: ReplayedFailed
     AwaitingApproval --> Rejected: ReplayedRejected
+    AwaitingApproval --> Substituted: AnsweredWithoutHandler
     AwaitingApproval --> Cancelled: EndedCancelled
     AwaitingApproval --> Failed: EndedFailed *
     AwaitingApproval --> Unknown: EndedUnknown *
@@ -40,6 +41,7 @@ stateDiagram-v2
     Authorized --> Cancelled: EndedCancelled
     Authorized --> Failed: EndedFailed *
     Authorized --> Unknown: EndedUnknown *
+    Executing --> Substituted: AnsweredWithoutHandler
     Executing --> Confirmed: EndedCompleted
     Executing --> Failed: EndedFailed
     Executing --> Unknown: EndedUnknown

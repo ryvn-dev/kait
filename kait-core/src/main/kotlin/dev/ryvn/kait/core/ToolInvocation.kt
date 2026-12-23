@@ -31,6 +31,9 @@ internal sealed interface ToolCallOrigin {
     data object ApprovedPort : ToolCallOrigin
 }
 
+/** Where a call stands: call [index] of the reply of model step [step]. */
+internal class CallPosition(val step: Int, val index: Int)
+
 /** How a call that passed the gate reaches its handler. */
 internal sealed interface ToolDispatch {
     /** Straight to the handler. */
@@ -41,7 +44,8 @@ internal sealed interface ToolDispatch {
 
     /**
      * As a turn's recorded write, whose start [onHandler] records under a lease when the handler is entered, and whose
-     * end [onEnd] records when the handler completed, or said nothing took effect. With [unasked], the turn keeps that its tool's `onlyWhen` needed no person for the call, so it runs without an approval.
+     * end [onEnd] records when the handler completed, or said nothing took effect. With [unasked], the turn keeps that
+     * its tool's `onlyWhen` needed no person for the call, so it runs without an approval.
      */
     class Recorded(
         val unasked: Boolean,
@@ -67,16 +71,17 @@ internal sealed interface ToolDispatch {
 }
 
 /**
- * One tool call to run: [call] with [context] under [operationId], from [origin], offered [visible] tools (null: no
- * request offered any, so there is no offer check), its events sent to [emit], reaching its handler by [dispatch].
- * [edit] is the approval whose changed arguments [call] carries. [recordedAs] is the stored step that records the
- * call, when one does, under which a run record shows it. Built only by [loop], [port] and [approvedPort], which allow
- * the combinations that exist.
+ * One tool call to run: [call] with [context] under [operationId] at [position], from [origin], offered [visible] tools
+ * (null: no request offered any, so there is no offer check), its events sent to [emit], reaching its handler by
+ * [dispatch]. [edit] is the approval whose changed arguments [call] carries. [recordedAs] is the stored step that
+ * records the call, when one does, under which a run record shows it. Built only by [loop], [port] and [approvedPort],
+ * which allow the combinations that exist.
  */
 internal class ToolInvocation<C> private constructor(
     val call: ToolCall,
     val context: C,
     val operationId: String,
+    val position: CallPosition?,
     val origin: ToolCallOrigin,
     val visible: Set<String>?,
     val emit: (suspend (AgentEvent) -> Unit)?,
@@ -108,6 +113,7 @@ internal class ToolInvocation<C> private constructor(
             call: ToolCall,
             context: C,
             operationId: String,
+            position: CallPosition,
             failures: ToolFailureMode,
             visible: Set<String>?,
             emit: (suspend (AgentEvent) -> Unit)?,
@@ -115,25 +121,28 @@ internal class ToolInvocation<C> private constructor(
             edit: ApprovalRecord? = null,
             recordedAs: StepKey? = null,
         ): ToolInvocation<C> =
-            ToolInvocation(call, context, operationId, ToolCallOrigin.Loop(failures), visible, emit, dispatch, edit, recordedAs)
+            ToolInvocation(call, context, operationId, position, ToolCallOrigin.Loop(failures), visible, emit, dispatch, edit, recordedAs)
 
         fun <C> port(
             call: ToolCall,
             context: C,
             operationId: String,
+            position: CallPosition,
             place: ToolPortPlace,
             reply: ToolCallReply,
             visible: Set<String>?,
             emit: (suspend (AgentEvent) -> Unit)?,
-        ): ToolInvocation<C> =
-            ToolInvocation(call, context, operationId, ToolCallOrigin.Port(place, reply), visible, emit, ToolDispatch.Direct, null, null)
+        ): ToolInvocation<C> = ToolInvocation(
+            call, context, operationId, position, ToolCallOrigin.Port(place, reply), visible, emit, ToolDispatch.Direct, null, null,
+        )
 
         fun <C> approvedPort(
             call: ToolCall,
             context: C,
             step: StepKey,
             beforeRun: suspend (ToolCallRequest) -> ApprovalStep,
-        ): ToolInvocation<C> =
-            ToolInvocation(call, context, call.id, ToolCallOrigin.ApprovedPort, null, null, ToolDispatch.Approval(beforeRun), null, step)
+        ): ToolInvocation<C> = ToolInvocation(
+            call, context, call.id, null, ToolCallOrigin.ApprovedPort, null, null, ToolDispatch.Approval(beforeRun), null, step,
+        )
     }
 }

@@ -4,6 +4,7 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
@@ -176,9 +177,7 @@ internal class TurnTools<C>(
                 if (index in results) continue
                 val tool = toolsByName[call.name]?.takeUnless { runsPlain(call) }
                 when {
-                    tool == null -> results[index] = pipeline.execute(
-                        ToolInvocation.loop(call, context, operationIdFor(turn.durable.runId, step, index), failures, visible, emit),
-                    )
+                    tool == null -> results[index] = runPlain(call, context, turn.durable.runId, step, index, visible, emit)
                     asksPerson(index) -> when (
                         val probed = approvalCall(turn, tool, call, context, visible, step, index, null, bindings[index], settling = true)
                     ) {
@@ -218,7 +217,7 @@ internal class TurnTools<C>(
             val runId = turn.durable.runId
             val tool = toolsByName[call.name]
             ordered += when {
-                runsPlain(call) -> pipeline.execute(ToolInvocation.loop(call, context, operationIdFor(runId, step, index), failures, visible, emit))
+                runsPlain(call) -> runPlain(call, context, runId, step, index, visible, emit)
                 asksPerson(index) -> when (
                     val done = approvalCall(turn, tool!!, call, context, visible, step, index, emit, bindings[index], settling = false)
                 ) {
@@ -231,7 +230,7 @@ internal class TurnTools<C>(
                     val recorded = ungated.recordedWrite(turn.durable, call, written, null) { atHandler, atEnd ->
                         pipeline.execute(
                             ToolInvocation.loop(
-                                call, context, operationIdFor(runId, step, index), failures, visible, emit,
+                                call, context, operationIdFor(runId, step, index), CallPosition(step, index), failures, visible, emit,
                                 ToolDispatch.Recorded(unasked = index in unasked, atHandler, atEnd),
                                 recordedAs = written,
                             ),
@@ -262,6 +261,22 @@ internal class TurnTools<C>(
         emit(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
     }
 
+    /** Runs [call], number [index] of model step [step], in no step of its own; [edit] is the approval that changed it. */
+    private suspend fun runPlain(
+        call: ToolCall,
+        context: C,
+        runId: String,
+        step: Int,
+        index: Int,
+        visible: Set<String>?,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        edit: ApprovalRecord? = null,
+    ): ToolResult = pipeline.execute(
+        ToolInvocation.loop(
+            call, context, operationIdFor(runId, step, index), CallPosition(step, index), failures, visible, emit, edit = edit,
+        ),
+    )
+
     /**
      * One call of a turn to a tool that needs a person, through the approval runtime. A call whose step has a record is
      * told by it, whatever the tool's own check or binding would say now. While [settling] the step, it runs nothing: an
@@ -287,7 +302,7 @@ internal class TurnTools<C>(
         ungated.recorded(turn.durable, call, turnStep(step, index), settled)?.let { return it }
         // Refused by the tool's own check: the gate answers it, and no approval is asked for.
         val requested = bindingOf(runId, tool, call, context, step, index)
-            ?: return LoopApproval.Done(pipeline.execute(ToolInvocation.loop(call, context, operationId, failures, visible, emit)))
+            ?: return LoopApproval.Done(runPlain(call, context, runId, step, index, visible, emit))
         // An approver who changed the arguments approved that call instead: it runs, and is gated, with them.
         val edit = turn.durable.store.loadRun(runId)?.approvals
             ?.lastOrNull { it.binding.step == requested.step }
@@ -297,12 +312,13 @@ internal class TurnTools<C>(
             requested
         } else {
             bindingOf(runId, tool, runs, context, step, index)
-                ?: return LoopApproval.Done(pipeline.execute(ToolInvocation.loop(runs, context, operationId, failures, visible, emit, edit = edit)))
+                ?: return LoopApproval.Done(runPlain(runs, context, runId, step, index, visible, emit, edit))
         }
         val calls = ApprovalCalls(declared.lease ?: approvalLease(runTimeout)) { gatedCall, gatedStep, beforeRun ->
             pipeline.execute(
                 ToolInvocation.loop(
-                    gatedCall, context, operationId, failures, visible, emit, ToolDispatch.Approval(beforeRun), edit, gatedStep,
+                    gatedCall, context, operationId, CallPosition(step, index), failures, visible, emit, ToolDispatch.Approval(beforeRun),
+                    edit, gatedStep,
                 ),
             )
         }
@@ -315,9 +331,7 @@ internal class TurnTools<C>(
             )
         } catch (e: ExecutionConflictException) {
             if (e.reason != ExecutionConflictReason.ApprovalExpired) throw e
-            LoopApproval.Done(
-                ToolResult(call.id, approvalExpiredText(e.approvalId), isError = true).withOutcome(ToolCallOutcome.Rejected),
-            )
+            LoopApproval.Done(calls.expired(turn.durable, requested.step, tool.name, call.id, e.approvalId))
         }
     }
 }

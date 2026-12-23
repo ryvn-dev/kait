@@ -552,10 +552,12 @@ internal class RunLoop<C>(
                         toolPipeline.refuse(
                             call,
                             operationId(index),
+                            CallPosition(step, index),
                             "Model output was truncated (finishReason=LENGTH) during " +
                                 "tool call '${call.name}', so it was not executed. " +
                                 "Call the tool again with complete arguments.",
                             emit,
+                            reason = "arguments",
                         )
                     }
                 } else if (session != null) {

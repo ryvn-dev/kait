@@ -657,9 +657,7 @@ class SettlementProductTest {
             } else {
                 watched.resume(ApprovalDecision.reject(waiting.approvals.single().approvalId, by = "bob", message = "Too expensive."))
             }
-            assertEquals(
-                story(ToolCallOutcome.Rejected, step = if (late) "none" else "rejected", reachedMiddleware = false), watched.told(), "late: $late",
-            )
+            assertEquals(story(ToolCallOutcome.Rejected, reachedMiddleware = false), watched.told(), "late: $late")
         }
     }
 
@@ -890,7 +888,7 @@ class SettlementProductTest {
             clock.now += JavaDuration.ofHours(1)
             handler()
         })
-        assertEquals(story(ToolCallOutcome.Rejected, step = "none"), ended(case, Person.Approves).told())
+        assertEquals(story(ToolCallOutcome.Rejected), ended(case, Person.Approves).told())
     }
 
     @Test

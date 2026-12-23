@@ -78,6 +78,21 @@ pre-release: the API may change in any 0.x version.
   starts after it is refused (KAIT-E217). Call `migrateSchema()` again
   when the last of them has ended: it fills the new columns of the steps
   they stored. Going back to 0.2.0-alpha.2 needs the backup you took.
+- A run's record (`runRecord`, experimental) is written in format 2 with
+  transition table 2. Everything format 1 says is said the same way, a
+  record that 0.2.0-alpha.2 wrote reads as before, and it becomes format 2
+  with the first event this version adds. New in what `runRecord` returns:
+  `read` says what held while it was read (a live lease, an approval
+  waiting for a person or expired, a finished run). A call names its
+  place in the model's reply, and one refused before its handler says why
+  in one word, `reason`. A start names the call it is of, an end
+  whether the worker that started the step recorded it, and the end of a
+  run who ended it and how many steps it left open. Each attempt has an
+  id, so attempts of one model call that ran side by side are recorded
+  as they happened.
+  0.2.0-alpha.2 refuses to read a record with such an event (KAIT-E228).
+- A call of a turn whose approval expired has its refusal stored in its
+  step, as a denied one has. Only the turn's own state held it.
 - `onlyWhen` of `requireApproval` (experimental) is a `suspend` function,
   so it can read a limit from a database or a service. Source stays the
   same; code compiled against 0.2.0-alpha.2 or earlier that calls
@@ -153,8 +168,8 @@ pre-release: the API may change in any 0.x version.
   durable step created the run recorded its end without its start. Such a
   call is now left out of the record whole. A `wrapModelCall` middleware
   that called its handler twice at once recorded the start of the second
-  attempt while the first was open. The second is now recorded once the
-  first has ended, and a retry names the attempt that failed.
+  attempt while the first was open. Both are now recorded as they
+  happened, and a retry names the attempt that failed.
   0.2.0-alpha.1 and 0.2.0-alpha.2 have all three; a record already
   written this way stays unreadable.
 - `modelCallLimitMiddleware` and `toolCallLimitMiddleware` keep their

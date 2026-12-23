@@ -107,7 +107,9 @@ internal class RunScopes<C>(
                     inStep == null && reading == null -> ToolPortPlace.StoredOutsideStep
                     else -> ToolPortPlace.StoredInStep
                 }
-                toolPipeline.execute(ToolInvocation.port(call, context, operationId, place, reply, offered[callStep], emit))
+                toolPipeline.execute(
+                    ToolInvocation.port(call, context, operationId, CallPosition(callStep, index), place, reply, offered[callStep], emit),
+                )
             },
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,

@@ -140,7 +140,7 @@ public class InMemoryExecutionStore(
                 val run = MemoryRun(RunSnapshot(runId, status, state, next))
                 runs[runId] = run
                 row?.created = true
-                run.record.add(saveFact(null, status, next, row?.let { checkNotNull(lease).grant.epoch }), clock.millis())
+                run.record.add(saveFact(null, status, next, epoch = row?.let { checkNotNull(lease).grant.epoch }), clock.millis())
                 return next
             }
             val run = writable(runId, expectedVersion)
@@ -148,7 +148,8 @@ public class InMemoryExecutionStore(
             val previous = run.snapshot.status
             val next = ++lastVersion
             run.snapshot = RunSnapshot(runId, status, state, next)
-            run.record.add(saveFact(previous, status, next, null), clock.millis())
+            val open = if (status == RunStatus.Finished) run.steps.values.count { it is StepRecord.Started }.toLong() else null
+            run.record.add(saveFact(previous, status, next, state = state, openSteps = open), clock.millis())
             return next
         }
     }
@@ -302,8 +303,10 @@ public class InMemoryExecutionStore(
                 is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
             }
             val used = if (change == StepChange.Start) usedApproval(run, payload) else null
+            val unused = if (change == StepChange.Fail && existing == null) expiredUnused(run, step) else null
             // A step on record is a started one here, so this change ends it.
-            if (existing == null && !run.record.hasRoom(if (used == null) 1 else 2)) throw recordFull(runId)
+            if (existing == null && !run.record.hasRoom(1 + listOfNotNull(used, unused).size)) throw recordFull(runId)
+            val ownerEnds = run.startEpochs[step]?.takeIf { row != null && existing != null }?.let { it == checkNotNull(lease).grant.epoch }
             val next = ++lastVersion
             run.steps.remove(step)
             if (row != null && change == StepChange.Start) run.startEpochs[step] = checkNotNull(lease).grant.epoch
@@ -319,8 +322,12 @@ public class InMemoryExecutionStore(
                 StepChange.Fail -> "step.failed"
             }
             val at = clock.millis()
-            run.record.add(stepFact(kind, step, payload, next), at)
+            run.record.add(stepFact(kind, step, payload, next, ownerEnds), at)
             used?.let { run.record.add(approvalFact("approval.used", step, it, next), at) }
+            unused?.let { approval ->
+                if (approval.state == ApprovalState.Pending) approval.state = ApprovalState.Expired
+                run.record.add(approvalFact("approval.expired", step, approval.approvalId, next), at)
+            }
             return next
         }
     }
@@ -388,11 +395,14 @@ public class InMemoryExecutionStore(
             val run = runs[runId] ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
             val now = clock.instant()
             val row = leases[runId]
+            val asked = run.approvals.values.map { it.toRecord(now) }
             val live = RecordLiveness(
                 leaseLive = row?.nonce != null && maxOf(row.lastMs, now.toEpochMilli()) < row.untilMs,
                 stepLeaseLive = run.steps.values.any { it is StepRecord.Started && approvalLeaseLive(it) },
-                awaitingDecision = run.approvals.values.any { it.state == ApprovalState.Pending && now.isBefore(it.expiresAt) },
+                awaitingDecision = asked.any { it.state == ApprovalState.Pending },
                 runFinished = run.snapshot.status == RunStatus.Finished,
+                approvalExpired = expiredUndecided(asked, run.steps.values),
+                atMs = now.toEpochMilli(),
             )
             Triple(run.record, run.record.events.toList(), live)
         }
@@ -423,6 +433,12 @@ public class InMemoryExecutionStore(
         val id = ((intent as? JsonObject)?.get("approvalId") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
         return id.takeIf { run.approvals[it]?.state == ApprovalState.Approved }
     }
+
+    /** The last approval asked for [step], which ends without a start, when nobody decided it, or nothing used it, in time. */
+    private fun expiredUnused(run: MemoryRun, step: StepKey): StoredApproval? =
+        run.approvals.values.lastOrNull { it.binding.step == step }?.takeIf {
+            (it.state == ApprovalState.Pending || it.state == ApprovalState.Approved) && !clock.instant().isBefore(it.expiresAt)
+        }
 
     /**
      * Checks, under the lock, that a change to [runId] may be made by a coroutine holding [lease]; returns the run's
