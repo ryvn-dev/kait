@@ -267,9 +267,9 @@ internal class ToolPipeline<C>(
         if (req != gate) {
             throw KaitConfigurationException(
                 "KAIT-E119",
-                "Tool '${call.name}' was changed after the policy gate " +
-                    "approved it, so it was not executed. Rewrite tool " +
-                    "arguments in afterModel, before the gate runs.",
+                "A wrapToolCall middleware changed the call of tool '${call.name}' after the policy gate approved it, so " +
+                    "the tool was not executed. Pass the request on unchanged in wrapToolCall; rewrite tool arguments in " +
+                    "afterModel, before the gate runs.",
             )
         }
         // A tool that needs a person's approval is admitted only with the approval in hand, checked at the store's
