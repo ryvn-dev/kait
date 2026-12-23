@@ -454,7 +454,8 @@ behaviour.
   event sent on `/chat/stream`. The field is left out when there is no
   run, so a body without one is unchanged. A 429 answer carries
   `Retry-After` with the provider's delay rounded up to whole seconds
-  when it gave one, and a 503 carries `Retry-After: 1`.
+  when it gave one, and a 503 of the run routes carries one of 1 to 5
+  seconds.
 - `ApprovalDecision.MAX_MESSAGE_LENGTH` (1000): the longest rejection
   message `ApprovalDecision.reject` takes; it also refuses a message
   with a control character, a line break included, and the
@@ -771,25 +772,25 @@ behaviour.
   id, so it no longer reveals the owner's principal, tenant or run id.
   References of the earlier form are not found (404); a store that
   issues none answers `"approvalRef": null`.
-- kait-store-jdbc: the execution tables are schema version 5, which
-  adds the `<prefix>run_leases` table and the steps column
-  `start_epoch`. `createSchema()` refuses version 3 and 4 tables with
-  KAIT-E217 naming `JdbcExecutionStore.migrateSchema()`, which moves
-  either to version 5 in one transaction under an exclusive lock,
-  keeping every row and marking every stored run as created outside
-  any lease; stop every writer first. With a marker row,
-  `createSchema()` now checks the marker and tables before running any
-  statement.
-- kait-store-jdbc: the execution tables are schema version 6, which
-  adds three run record tables, `<prefix>run_record_heads`,
+- kait-store-jdbc: the execution tables are schema version 6;
+  0.1.0-alpha.1 wrote version 3. New are the `<prefix>run_leases` table
+  and the steps column `start_epoch`; the approvals columns `reference`,
+  `edited_arguments`, `tenant`, `principal` and `expires_at`, which
+  `requestApproval` fills, with an index on the reference and one on the
+  expiry; and three run record tables, `<prefix>run_record_heads`,
   `<prefix>run_record_events` and `<prefix>run_record_aliases`.
-  `createSchema()` refuses version 3, 4 and 5 tables with KAIT-E217
-  naming `JdbcExecutionStore.migrateSchema()`, which moves them to
-  version 6 in one transaction under an exclusive lock: each stored
-  run gets a record with coverage `legacyPrefixMissing` and no
-  invented event. Each store change now also writes its events and
-  moves the record's head in the same transaction; stop every writer
-  before the migration.
+  `createSchema()` refuses tables of version 3, and of the versions 4
+  and 5 that unreleased builds wrote, with KAIT-E217 naming the new
+  `JdbcExecutionStore.migrateSchema()`. Stop every writer, then call it
+  once, from one process: in one transaction under an exclusive lock it
+  moves the tables to version 6 and keeps every row. It fills the new
+  columns of the approvals already stored, marks every stored run as
+  created outside any lease, and gives each a run record with coverage
+  `legacyPrefixMissing` and no invented event. Tables of version 1 or 2
+  are still refused, with no migration. With a marker row,
+  `createSchema()` now checks the marker and tables before running any
+  statement, and each store change also writes its events and moves the
+  record's head in the same transaction.
 - kait-core: `durableStep` leaves the step started, instead of
   recording a failure, when its block throws a fatal JVM error or
   throws after a write in it ended with an unknown outcome (then
@@ -797,16 +798,6 @@ behaviour.
   a step whose block still runs in this process gets KAIT-E126
   `StepRunning` instead of `StepOutcomeUnknown`. This holds for every
   run, leased or not.
-- kait-store-jdbc: execution schema version 4, on the way to 5. The
-  approvals table has five new columns, `reference`,
-  `edited_arguments`, `tenant`, `principal` and `expires_at`, with an
-  index on the reference and one on the expiry, and `requestApproval`
-  fills them. `createSchema()` refuses version 3 tables, written
-  by 0.1.0-alpha.1, with KAIT-E217 naming the new
-  `JdbcExecutionStore.migrateSchema()`: called once, from one process,
-  it adds the columns, fills them for the approvals already stored and
-  moves the tables on to version 5 in one transaction, keeping every
-  row. Tables of version 1 or 2 are still refused, with no migration.
 - kait-store-jdbc: the conversation tables are schema version 2. A
   high-water table, `<tableName>_hwm`, keeps each conversation id's
   last version, and each save takes its row, locked until commit, and
@@ -927,10 +918,10 @@ behaviour.
   itself is still not forwarded. An error result with no text says so
   and names what it held.
 - `openAi(...)` reads `Retry-After` strictly and to the millisecond
-  (stable API): whole seconds in ASCII digits, or an HTTP date in any
-  of its three forms on a real calendar day in GMT, rounded up to the
-  millisecond, where it used to drop the fraction of a second of a
-  date and accept a signed number. A date already past is 0, two
+  (stable API): seconds in ASCII digits, with or without decimals, or an
+  HTTP date in any of its three forms on a real calendar day in GMT,
+  rounded up to the millisecond, where it used to drop the fraction of a
+  second of a date and accept a signed number. A date already past is 0, two
   `Retry-After` headers or a malformed value give none.
 - A rejected answer and its `reask` feedback no longer move after
   newer tool evidence in what the model is sent (stable API). When a
@@ -1076,8 +1067,8 @@ behaviour.
 - The error a call ends with after retries carries the failures of its
   earlier attempts as `suppressed`, for model calls and tools, and a
   cause `openAi(...)` had to redact keeps its stack trace.
-- `openAi(...)` reads `retry-after-ms`, before `Retry-After`, and
-  decimal seconds (`1.5`), and keeps the wait of a 408 or 409.
+- `openAi(...)` reads `retry-after-ms`, before `Retry-After`, and keeps
+  the wait of a 408 or 409.
 - A cancelled or failed call never waits without limit on code that is
   not its own: the `ToolFinished` event for a collector that takes no
   more events, `InterruptedWriteRecorder` and a listener told of a
