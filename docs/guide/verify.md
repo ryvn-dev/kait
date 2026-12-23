@@ -47,12 +47,13 @@ It runs some 800 histories in a few seconds.
 ## A counterexample
 
 It comes as an AssertionError. This one is from the same application with one difference: `approve` asked the bank as
-soon as the outcome of a payment was unknown, and took "not found" for "not paid":
+soon as the outcome of a payment was unknown, did not look at `startedHere`, and took "not found" for "not paid":
 
 ```text
 verifyWrites found a counterexample. Broken rule: A write stored as failed took no effect.
 Found: step "tool-call:0:0" of run "p1" is stored as failed, and "pay-p1" took effect.
-What to do: The application took "not found" for "did not happen" while the first call was still in flight. [...]
+What to do: The application took "not found" for "did not happen" while the first call was still in flight. Look
+at startedHere of the ExecutionConflictException: when it is true, this start or resume sent the call itself, [...]
 Replay this history alone: add  replay = listOf("late@act#1"), budget = 0  to verifyWrites(...).
 The history, late@act#1:
   1. The caller calls "request".
@@ -108,8 +109,13 @@ event; then the test fails and says so.
 ## A recovery that passes
 
 The hard part is the write whose outcome is unknown. The outside system may still be working on it, so its "not found" is
-an answer only once the lease of the write is over. A resume that finds a write already started throws `StepRunning` until
-then and `StepOutcomeUnknown` after. The `start` or `resume` that sent the write throws `StepOutcomeUnknown` at once:
+no answer until the call can no longer land
+([durable steps](../durable-steps.md#when-the-other-system-has-no-record-of-it)). The exception carries the two facts to
+decide by:
+
+- `startedHere` is true when this very `start` or `resume` sent the call. That one throws `StepOutcomeUnknown` at once.
+- `leaseUntil` is the last moment the call could be sent. A resume that finds the write already started throws
+  `StepRunning` until then and `StepOutcomeUnknown` after. Add the longest time your outside system works on a request.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/Payouts.kt#recover -->
 ```kotlin
@@ -122,7 +128,6 @@ suspend fun recover() {
 /** Resumes run [id]; false when it has a write that must stay open for now. */
 private suspend fun goOn(id: String): Boolean {
     while (true) {
-        val openBefore = store.loadRun(id)?.outcomeUnknown.orEmpty().map { it.step }
         try {
             agent.resume(id, owner)
             return true
@@ -130,11 +135,20 @@ private suspend fun goOn(id: String): Boolean {
             val step = e.step ?: throw e
             if (e.reason == ExecutionConflictReason.StepRunning) return false // its lease is not over
             if (e.reason != ExecutionConflictReason.StepOutcomeUnknown) throw e
-            if (step !in openBefore) return false // this resume sent it, so it may still be on its way
             val answer = bank.find("pay-$id")
-            if (answer != null) store.reconcileCompleted(id, step, answer) else store.reconcileFailed(id, step, "not paid")
+            when {
+                answer != null -> store.reconcileCompleted(id, step, answer)
+                mayStillLand(e) -> return false // "not found" is no answer yet
+                else -> store.reconcileFailed(id, step, "not paid")
+            }
         }
     }
+}
+
+/** Whether the payment can still be made. This bank makes one within a minute of the request, or never. */
+private suspend fun mayStillLand(e: ExecutionConflictException): Boolean {
+    val sentBefore = e.leaseUntil ?: return true
+    return e.startedHere || store.now() < sentBefore.plusSeconds(60)
 }
 ```
 
@@ -209,7 +223,10 @@ again.
 - A started write ends as completed or failed, or the last call or `recover` throws.
 - A call does not give its usual answer while the end of its write is not stored.
 - A call ends although the outside system never answers.
-- Your own rules: `invariant("at most one payout is made") { ... }`, checked at the end of every history.
+- Your own rules: `invariant("at most one payout is made") { ... }`, checked at the end of every history. Put the
+  numbers into the check's message, `assertTrue(paid <= 100, "$paid was paid")`: the report prints it, with the write
+  that broke the rule. A limit that the application checks for each call needs such a rule, with a model scripted to
+  split the amount.
 
 No rule says that the write must happen: an approval can expire, and a call can get lost. A pass counts the histories with
 fewer writes than usual and names some. Replay one to see what your caller was told, and add an `invariant` when it is
@@ -221,8 +238,8 @@ wrong.
 - **A real kill of the process.** The stopped code still unwinds here, so its `finally` blocks run. Keep one test that
   kills a process.
 - **Two processes, or two calls, at the same time.** One call runs after the other.
-- **An outside call that takes effect after the lease of its write.** The search assumes that an outside call is over by
-  then. If yours can take longer, give the tool a longer `lease`.
+- **An outside call that takes effect after the lease of its write.** The search makes none, so it does not notice a
+  recovery that believes "not found" too soon after the lease. Yours has to add the time the outside system takes.
 - **Other systems.** Faults come at the store and at `system`. What else survives a stop, such as the application's own
   database, is made in `createStore`, which is called once for each history, and never fails.
 - **The real outside system.** `system` does what this page says. Whether the real one looks up a key as `find` does is for

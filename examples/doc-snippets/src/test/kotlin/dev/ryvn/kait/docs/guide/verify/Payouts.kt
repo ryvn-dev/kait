@@ -75,7 +75,6 @@ class Payouts(private val store: ExecutionStore, private val bank: Bank, chatMod
     /** Resumes run [id]; false when it has a write that must stay open for now. */
     private suspend fun goOn(id: String): Boolean {
         while (true) {
-            val openBefore = store.loadRun(id)?.outcomeUnknown.orEmpty().map { it.step }
             try {
                 agent.resume(id, owner)
                 return true
@@ -83,11 +82,20 @@ class Payouts(private val store: ExecutionStore, private val bank: Bank, chatMod
                 val step = e.step ?: throw e
                 if (e.reason == ExecutionConflictReason.StepRunning) return false // its lease is not over
                 if (e.reason != ExecutionConflictReason.StepOutcomeUnknown) throw e
-                if (step !in openBefore) return false // this resume sent it, so it may still be on its way
                 val answer = bank.find("pay-$id")
-                if (answer != null) store.reconcileCompleted(id, step, answer) else store.reconcileFailed(id, step, "not paid")
+                when {
+                    answer != null -> store.reconcileCompleted(id, step, answer)
+                    mayStillLand(e) -> return false // "not found" is no answer yet
+                    else -> store.reconcileFailed(id, step, "not paid")
+                }
             }
         }
+    }
+
+    /** Whether the payment can still be made. This bank makes one within a minute of the request, or never. */
+    private suspend fun mayStillLand(e: ExecutionConflictException): Boolean {
+        val sentBefore = e.leaseUntil ?: return true
+        return e.startedHere || store.now() < sentBefore.plusSeconds(60)
     }
     // endregion
 }
