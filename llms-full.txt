@@ -592,7 +592,8 @@ is the requester's, as start took it, never the approver's. A turn
 never completes over a write whose outcome is unknown: start and
 resume throw ExecutionConflictException (KAIT-E126,
 StepOutcomeUnknown) naming the step, at once, while the other system may
-still be working on the call; the model's answer after it is
+still be working on the call (startedHere is true on the exception,
+leaseUntil is the end of the call's lease); the model's answer after it is
 not returned or saved, a resume before the step is reconciled asks no
 model or tool, and once it is reconciled (below) a resume asks the model
 again, which reads the recorded outcome in place of the unknown one;

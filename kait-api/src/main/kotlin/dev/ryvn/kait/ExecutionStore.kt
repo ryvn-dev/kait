@@ -675,7 +675,12 @@ public enum class ExecutionConflictReason {
     /** The run is finished and is never changed again. */
     RunFinished,
 
-    /** The step has a recorded intent and no outcome, so its call may have happened. */
+    /**
+     * The step has a recorded intent and no outcome, so its call may have happened, or may still be in flight at the
+     * other system. The `start`, `resume` or run scope that made the call gets this at once
+     * ([ExecutionConflictException.startedHere]); any other gets it once the lease the step recorded ended
+     * ([ExecutionConflictException.leaseUntil]), or at once for a step that recorded none.
+     */
     StepOutcomeUnknown,
 
     /** The step already completed: with a different result, or it cannot be started or failed. */
@@ -724,6 +729,8 @@ public enum class ExecutionConflictReason {
  * [ExecutionConflictReason.ApprovalExpired], [ExecutionConflictReason.ApproverRefused],
  * [ExecutionConflictReason.ApprovalBindingMismatch] and [ExecutionConflictReason.RunNotFound], and
  * `CheckpointFailure` for every other reason.
+ *
+ * The longer constructor also takes what is known of the start of [step], [startedHere] and [leaseUntil].
  */
 @ExperimentalKaitApi
 public class ExecutionConflictException(
@@ -732,15 +739,27 @@ public class ExecutionConflictException(
     /** Why it was refused. */
     public val reason: ExecutionConflictReason,
     /** Version the change expected; null for approval decisions, which do not use the run version, and for run lease refusals. */
-    public val expectedVersion: Long? = null,
+    public val expectedVersion: Long?,
     /** Version found in the store; null when not read. */
-    public val actualVersion: Long? = null,
+    public val actualVersion: Long?,
     /** Step involved, if any. */
-    public val step: StepKey? = null,
+    public val step: StepKey?,
     /** Approval involved, if any. */
-    public val approvalId: String? = null,
+    public val approvalId: String?,
+    /**
+     * True when the `start`, `resume` or run scope that throws this started [step] itself, a child agent's run
+     * included: its call may still be in flight, so a "not found" from the other system is not yet an answer. False
+     * when another one started it or Kait cannot tell, which does not say that the call is over.
+     */
+    public val startedHere: Boolean,
+    /**
+     * End of the lease the start of [step] recorded, on the store's time ([ExecutionStore.now]); null when it recorded
+     * none or it was not read. The process that started the step calls the tool only before it. It bounds that process,
+     * not the other system, which may still be working on what was sent.
+     */
+    public val leaseUntil: Instant?,
 ) : KaitException(
-    conflictMessage(runId, reason, expectedVersion, actualVersion, step, approvalId),
+    conflictMessage(runId, reason, expectedVersion, actualVersion, step, approvalId, startedHere, leaseUntil),
     outcome = when (reason) {
         ExecutionConflictReason.StepOutcomeUnknown -> RunOutcome.UnknownOutcome
         ExecutionConflictReason.ApprovalDecided, ExecutionConflictReason.ApprovalExpired,
@@ -750,7 +769,17 @@ public class ExecutionConflictException(
         else -> RunOutcome.CheckpointFailure
     },
     code = "KAIT-E126",
-)
+) {
+    /** A conflict that says nothing of how its step was started: [startedHere] is false and [leaseUntil] null. */
+    public constructor(
+        runId: String,
+        reason: ExecutionConflictReason,
+        expectedVersion: Long? = null,
+        actualVersion: Long? = null,
+        step: StepKey? = null,
+        approvalId: String? = null,
+    ) : this(runId, reason, expectedVersion, actualVersion, step, approvalId, startedHere = false, leaseUntil = null)
+}
 
 /**
  * An execution store failed in a call for run [runId], because it lost its connection, could not open one or its
@@ -790,6 +819,8 @@ private fun conflictMessage(
     actualVersion: Long?,
     step: StepKey?,
     approvalId: String?,
+    startedHere: Boolean,
+    leaseUntil: Instant?,
 ): String {
     val stepName = step?.let { "Step '${it.id}' version ${it.version} of run '$runId'" } ?: "A step of run '$runId'"
     return when (reason) {
@@ -812,11 +843,24 @@ private fun conflictMessage(
         }
         ExecutionConflictReason.StepOutcomeUnknown ->
             "$stepName has a recorded intent but no outcome, so its call may already have happened; it is not started " +
-                "again. Do not retry it under a new step id or version, which would repeat the call, unless the step " +
-                "has no outside effect. Check with the system it called, then record what you confirmed with " +
-                "completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in " +
-                "kait-core record it as Kait reads it. A step with no outside effect is recorded as failed before " +
-                "its version is raised."
+                "again. " +
+                when {
+                    startedHere ->
+                        "It was started here, by this start, resume or run scope, and got no answer to record, so the " +
+                            "call may still be in flight and the other system still working on it. "
+                    leaseUntil != null ->
+                        "It was started by another start, resume or run scope, which runs the call only until its lease " +
+                            "ends, at $leaseUntil on the store's time. "
+                    else ->
+                        "Kait cannot tell here who started it, or whether they still run it. "
+                } +
+                "Do not retry it under a new step id or version, which would repeat the call, unless the step " +
+                "has no outside effect. Ask the system it called by the idempotency key the call sent, then record " +
+                "what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and " +
+                "reconcileFailed in kait-core record it as Kait reads it. Treat \"not found\" as not yet known until " +
+                "the call can no longer land: its own timeout, or the time that system keeps the key, has passed. " +
+                "Never record a failure on a first \"not found\". A step with no outside effect is recorded as " +
+                "failed before its version is raised."
         ExecutionConflictReason.StepCompleted ->
             "$stepName already completed with a recorded result; this change was not applied. Use the stored result " +
                 "from loadRun, or use a new step id or version for new work."

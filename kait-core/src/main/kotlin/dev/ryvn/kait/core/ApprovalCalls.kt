@@ -276,8 +276,8 @@ internal class ApprovalCalls(
             state.mutex.withLock {
                 val leaseUntil = state.store.now().plusMillis((lease ?: defaultLease).inWholeMilliseconds)
                 asked.sent()
-                state.version = state.store.startStep(
-                    state.runId, step,
+                state.startStep(
+                    step,
                     buildJsonObject {
                         put("v", 1)
                         put("tool", call.name)
@@ -286,7 +286,6 @@ internal class ApprovalCalls(
                         put("owner", state.owner)
                         put("leaseUntil", leaseUntil.toString())
                     },
-                    state.version,
                 )
                 leaseFrom(state, step, leaseUntil)
             }.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
@@ -475,8 +474,8 @@ internal class ApprovalCalls(
         }
         val leaseUntil = now.plusMillis(lease.inWholeMilliseconds)
         asked.sent()
-        state.version = state.store.startStep(
-            state.runId, step,
+        state.startStep(
+            step,
             buildJsonObject {
                 put("v", 1)
                 put("tool", binding.toolName)
@@ -486,7 +485,6 @@ internal class ApprovalCalls(
                 put("owner", state.owner)
                 put("leaseUntil", leaseUntil.toString())
             },
-            state.version,
         )
         withStatus(state, stored, RunStatus.Running)
         return leaseFrom(state, step, leaseUntil)
@@ -501,7 +499,7 @@ internal class ApprovalCalls(
         val read = TimeSource.Monotonic.markNow()
         val now = state.store.now()
         if (!now.isBefore(leaseUntil)) {
-            throw ExecutionConflictException(state.runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
+            throw stepConflict(state.runId, ExecutionConflictReason.StepOutcomeUnknown, step, startedHere = true, leaseUntil)
         }
         val left = java.time.Duration.between(now, leaseUntil).toKotlinDuration()
         return LeaseDeadline(leaseUntil, left, read + left)
@@ -605,7 +603,7 @@ internal class ApprovalCalls(
 
     /** What [record] holds for call [callId]; a step without an end throws its [startedConflict]. */
     private suspend fun replay(state: DurableRunState, record: StepRecord, callId: String): ToolResult = when (record) {
-        is StepRecord.Started -> throw startedConflict(state.store, state.runId, record)
+        is StepRecord.Started -> throw startedConflict(state.store, state.runId, record, state.startedHere(record.step))
         is StepRecord.Completed -> recordedResult(callId, record.result, completed = true)
         is StepRecord.Failed -> recordedResult(callId, record.error, completed = false)
     }
@@ -633,18 +631,36 @@ internal fun recordedResult(callId: String, payload: JsonElement, completed: Boo
 /**
  * The conflict over step [record] of run [runId], started without an end: its outcome is unknown, unless the lease its
  * start recorded is still live at the store's time: then its owner may still be running the call. A step started
- * without a lease, as 0.1.0-alpha.1 or a hand-written record started it, is unknown at once.
+ * without a lease, as 0.1.0-alpha.1 or a hand-written record started it, is unknown at once. [startedHere] says that
+ * the caller's own turn or scope started it.
  */
-internal suspend fun startedConflict(store: ExecutionStore, runId: String, record: StepRecord.Started): ExecutionConflictException {
-    val running = ownerMayRun(store, record)
+internal suspend fun startedConflict(
+    store: ExecutionStore,
+    runId: String,
+    record: StepRecord.Started,
+    startedHere: Boolean = false,
+): ExecutionConflictException {
+    val leaseUntil = leaseEnd(record)
+    val running = leaseUntil != null && store.now().isBefore(leaseUntil)
     val reason = if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown
-    return ExecutionConflictException(runId, reason, step = record.step)
+    return stepConflict(runId, reason, record.step, startedHere, leaseUntil)
 }
 
-/** True while the lease started step [record] recorded is live at the time of [store], so its owner may be running it. */
-private suspend fun ownerMayRun(store: ExecutionStore, record: StepRecord.Started): Boolean {
-    val intent = record.intent as? JsonObject
-    val leaseUntil = (intent?.get("leaseUntil") as? JsonPrimitive)?.takeIf { it.isString }?.content
+/** The conflict over started step [step], with what is known of its start. */
+internal fun stepConflict(
+    runId: String,
+    reason: ExecutionConflictReason,
+    step: StepKey,
+    startedHere: Boolean,
+    leaseUntil: Instant?,
+): ExecutionConflictException = ExecutionConflictException(
+    runId, reason, expectedVersion = null, actualVersion = null, step, approvalId = null, startedHere, leaseUntil,
+)
+
+/** The end of the lease started step [record] recorded for its owner; null when it recorded none that can be read. */
+internal fun leaseEnd(record: StepRecord.Started): Instant? {
+    val intent = record.intent as? JsonObject ?: return null
+    if (intent["owner"] == null) return null
+    return (intent["leaseUntil"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         ?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    return intent?.get("owner") != null && leaseUntil != null && store.now().isBefore(leaseUntil)
 }

@@ -614,7 +614,10 @@ internal class TurnSession(
         }
         if (started == null) return failure
         unsettled = true
-        val conflict = ExecutionConflictException(durable.runId, ExecutionConflictReason.StepOutcomeUnknown, step = started.step)
+        val conflict = stepConflict(
+            durable.runId, ExecutionConflictReason.StepOutcomeUnknown, started.step,
+            startedHere = durable.startedHere(started.step), leaseUntil = leaseEnd(started),
+        )
         return when {
             failure == null -> conflict
             isFatal(failure) -> failure.apply { addSuppressed(conflict) }
