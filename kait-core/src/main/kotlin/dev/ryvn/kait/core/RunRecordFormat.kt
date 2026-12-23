@@ -3,6 +3,7 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FailureRules
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -167,10 +168,6 @@ private val toolNameText = Regex("[a-zA-Z0-9_-]{1,64}")
 
 private val childStepText = Regex("tool-call:[0-9]{1,10}:[0-9]{1,10}")
 
-/** Codes of a failure that running the run again may get past: a cancellation, a timeout, a provider or store conflict. */
-private val resumableCodes: Set<String> =
-    setOf("CANCELLED", "TIMEOUT", "KAIT-E103", "KAIT-E113", "KAIT-E126", "KAIT-E130", "KAIT-E143", "KAIT-E301", "KAIT-E302")
-
 /** The private source key of durable step [step], which the store maps to the step's operation alias. */
 internal fun stepSource(step: StepKey): String = "step:" + step.id.replace("%", "%25").replace("@", "%40") + "@" + step.version
 
@@ -196,9 +193,17 @@ internal fun storeFact(kind: String, vararg fields: Pair<String, Any?>, refs: Ma
         refs,
     )
 
-/** The event a store records for a change of step [step] to [kind] at run [version]. */
-internal fun stepFact(kind: String, step: StepKey, version: Long): RunEventInput =
-    storeFact(kind, "version" to version, "write" to true, refs = mapOf("op" to stepSource(step)))
+/** The event a store records for a change of step [step] to [kind] with [payload] at run [version]; a read step's end is no write. */
+internal fun stepFact(kind: String, step: StepKey, payload: JsonElement, version: Long): RunEventInput = storeFact(
+    kind, "version" to version, "write" to (kind == "step.started" || !isReadStepEnd(payload)), refs = mapOf("op" to stepSource(step)),
+)
+
+/** Whether [payload] is the end of a `readStep`, which is marked as one, there being no intent to tell it by. */
+internal fun isReadStepEnd(payload: JsonElement?): Boolean =
+    payload is JsonObject && payload["v"] == JsonPrimitive(1) && payload["kind"] == JsonPrimitive(READ_KIND)
+
+/** The kind in the payload of a read step's end. */
+internal const val READ_KIND: String = "read"
 
 /** The event a store records for approval [approvalId] of step [step] at run [version]. */
 internal fun approvalFact(kind: String, step: StepKey, approvalId: String, version: Long): RunEventInput =
@@ -403,7 +408,7 @@ internal class RunRecordReplay(
             coverage != COVERAGE_FROM_CREATION -> "incomplete" to "inspect"
             open -> "incomplete" to "resume"
             live.awaitingDecision -> "paused" to "decide"
-            failure != null -> "failed" to if (failure in resumableCodes && !stepFailed) "resume" else "inspect"
+            failure != null -> "failed" to if (FailureRules.resumeMayPass(failure) && !stepFailed) "resume" else "inspect"
             waiting -> "paused" to "resume"
             else -> "returned" to "done"
         }

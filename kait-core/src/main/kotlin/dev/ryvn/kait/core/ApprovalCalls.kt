@@ -234,7 +234,7 @@ internal class ApprovalCalls(
     suspend fun recorded(state: DurableRunState, call: ToolCall, step: StepKey, settled: ApprovalBinding?): LoopApproval.Done? {
         state.mutex.withLock {
             val stored = state.loadOrCreate()
-            val record = stored.stepRecord(step) ?: return null
+            val record = stored.toolRecord(step) ?: return null
             val approved = settled ?: stored.approvals.lastOrNull { it.binding.step == step }?.binding
             if (approved != null) {
                 val called = approved.withToolName(call.name).withArgumentsHash(canonicalArgumentsHash(call.arguments))
@@ -280,7 +280,7 @@ internal class ApprovalCalls(
                         "'${call.name}' without requireApproval",
                 )
             }
-            stored.stepRecord(step)?.let { record ->
+            stored.toolRecord(step)?.let { record ->
                 requireSameCall(state.runId, record, call)
                 return replay(state, record, call.id).also { state.recorder?.replayed(step, it.outcome) }
             }
@@ -326,7 +326,7 @@ internal class ApprovalCalls(
     ): LoopApproval {
         state.mutex.withLock {
             val stored = state.loadOrCreate()
-            stored.stepRecord(step)?.let {
+            stored.toolRecord(step)?.let {
                 requireBinding(state.runId, stored, it, requested)
                 return readBack(state, it, call.id)
             }
@@ -387,7 +387,7 @@ internal class ApprovalCalls(
         rejections: Map<String, String>,
     ): Decision {
         val stored = state.loadOrCreate()
-        stored.stepRecord(step)?.let { record ->
+        stored.toolRecord(step)?.let { record ->
             requireBinding(state.runId, stored, record, requested)
             val replayed = replay(state, record, callId)
             return Decision.Settled(replayed, replayedWith(replayed.outcome))

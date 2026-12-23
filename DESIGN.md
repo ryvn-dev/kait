@@ -106,8 +106,8 @@ question below remains an open design decision.
   payment, cross-service writes, unsafe retry surface actively.
 - **Development infrastructure.** Experimental agent manifest
   shipped (`agent.manifest()`, opt-in, schemaVersion 1: tools with
-  `writes`/`allow` presence, restrictions, middleware, provider
-  kind, limits);
+  `writes`/`allow` presence and approval, restrictions, middleware,
+  provider kind, limits with their scope);
   verifiable recipes and MCP adapter via standard SDKs remain
   proposals; optional modules only, core holds execution model and
   contracts.
@@ -337,8 +337,8 @@ every other artifact has its own subpackage
   | KAIT-E129 | Run id already started with a different request; this request not run (`RunStartConflictException`, experimental, outcome `ConfigurationError`) |
   | KAIT-E130 | Run cancelled before it finished; started tools may have taken effect (`RunCancelledException`, experimental, outcome `UnknownOutcome`) |
   | KAIT-E131 | Run registry full of unfinished runs, or closed for a shutdown; this run not started, retry later (`RunCapacityException`, experimental, outcome `BudgetExceeded`) |
-  | KAIT-E132 | Durable step's recorded result is not `{"v":1,"result":...}` or does not decode with the step's serializer; not returned and the step not run again, correct the record. Or the block returned a value the serializer cannot encode: no result recorded, the step stays started and its effect may have happened (`KaitConfigurationException`, experimental) |
-  | KAIT-E133 | Durable step's record is bound to other input than this call's `boundTo`, or has no binding (an earlier alpha's or a hand-written record); the block not run and no recorded result returned, reconcile a step left started first, then use a new step id, version or run id for new input (`KaitConfigurationException`, experimental) |
+  | KAIT-E132 | Durable step's recorded result is not `{"v":1,"result":...}` or does not decode with the step's serializer; not returned and the step not run again, correct the record. Or the block returned a value the serializer cannot encode: no result recorded, the step stays started and its effect may have happened. The same two for a read step, whose record names its kind, version and input too; there a value that cannot be encoded is recorded as a failure (`KaitConfigurationException`, experimental) |
+  | KAIT-E133 | Durable step's record is bound to other input than this call's `boundTo`, or has no binding (an earlier alpha's or a hand-written record); the block not run and no recorded result returned, reconcile a step left started first, then use a new step id, version or run id for new input. The same for a read step, and for a step id and version whose record another kind of step wrote: a read step, a durable step or a tool call (`KaitConfigurationException`, experimental) |
   | KAIT-E134 | `ToolAdmission.Admitted.execute` called a second time; the handler not run again, call `Tool.admit` again to retry (`KaitConfigurationException`, experimental) |
   | KAIT-E135 | A tool declared with `requireApproval` reached by a call that cannot pause for a person: `invoke` or `stream` (before any tool of the step runs), a run scope's tool port, `ManagedTool.call` or `asUnmanagedPort` (its result); or a `childAgent` called by `invoke`, `stream` or a run scope's tool port, or beside another call of its step (its result); not run, use `start` and `resume`, or `callAfterApproval` in a run scope; or a tool declared with `requireApproval` given to kait-mcp's `kaitTools`, which then exports no tool (`KaitConfigurationException`, experimental) |
   | KAIT-E137 | `resume` or `streamResume` of a run no turn started (a run scope's run, say); nothing recorded or run (`KaitConfigurationException`, experimental) |
@@ -348,6 +348,9 @@ every other artifact has its own subpackage
   | KAIT-E141 | Request body over the Ktor plugin's `maxRequestBytes`, by its Content-Length or while it is read, or a chat `message` over `maxMessageChars`; answered 413 `payload_too_large` by the built-in routes, nothing run (kait-ktor, experimental; no exception carries it) |
   | KAIT-E142 | Tool-call arguments over 1048576 characters or nesting objects and arrays deeper than 64 levels, whichever model or MCP client sent them: the tool does not run, the call keeps no arguments, and the model reads why as the call's `argumentsError`; `ApprovalDecision.approve` with such arguments fails (`KaitConfigurationException`, experimental), and the `kaitTurns` decision routes answer 400 `bad_request` and record nothing |
   | KAIT-E143 | The execution store failed in a call for one run: it lost its connection, could not open one, or its database failed, so the change may or may not be stored; a turn keeps its state. The record of a step's outcome or of a run event is tried three times, any other call once; with a `step`, what the step did is recorded nowhere unless `loadRun` shows it, and a step left started is never run again (`StoreConnectionException`, experimental) |
+  | KAIT-E146 | A write in the block of a read step, which may run again: a write tool or child agent called there by any path, `durableStep` or `callAfterApproval`; it did not run and its allow check was not asked (`KaitConfigurationException`, experimental) |
+  | KAIT-E147 | The block of a read step ended and the store refused or failed to record how: done, not stored, and it may run again; no result returned, and a turn keeps its state (`ReadStepNotStoredException`, experimental) |
+  | KAIT-E148 | Read step recorded as failed: its block threw `ToolException` or `ToolDeniedException`, failed on every attempt of its retry policy, or returned a value that cannot be encoded; not run again (`ReadStepFailedException`, experimental) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry with `repeat = WriteRepeat.NewWrite` |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost. Also `callAfterApproval` or `durableStep` in a run scope without an execution store (experimental) |
@@ -356,7 +359,7 @@ every other artifact has its own subpackage
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
   | KAIT-E214 | Retry setting rejected: `initialBackoff`, `maxBackoff` or `maxRetryAfter` not positive and finite, `maxBackoff` under `initialBackoff`, or `maxRetries` negative; the retry middleware or `ToolRetryPolicy.Transient` was not built (`KaitConfigurationException`) |
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
-  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp `callTimeout` or a `sqlTools` limit out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
+  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a `toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp `callTimeout` or a `sqlTools` limit out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
   | KAIT-E217 | `createSchema()` or `migrateSchema()` of a JDBC store found a table without the columns this version reads and writes (or, for the conversation tables, without `conversation_id` as its key), a schema marker with another version, a run lease table already there before the move to version 5 or a run record table before the move to version 6, a run lease row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is over 56 characters; or a store read a stored row whose payload format, fields or state it does not know; nothing created or changed (`KaitConfigurationException`, kait-store-jdbc, experimental) |
   | KAIT-E218 | Write tool declared with `repeat = WriteRepeat.NewWrite` called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, pass a key function or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
   | KAIT-E219 | `start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, or a `childAgent` given an agent that `createAgent { }` did not build; nothing run (`KaitConfigurationException`, experimental) |
@@ -416,8 +419,8 @@ every other artifact has its own subpackage
   `tool`. Agent-wide rules use `restrictTools(name) { ... }`.
   `agent.manifest()` / `agent.manifestJson()` (experimental,
   opt-in) expose the schemaVersion 1 agent manifest (per tool `writes`, `parallel`, `allow`,
-  `idempotencyKey`, `retryMaxAttempts`, and `timeoutSeconds` when set; top-level `restrictions`
-  names in evaluation order; middleware, provider kind, limits)
+  `idempotencyKey`, `retryMaxAttempts`, and `timeoutSeconds` and `approval` when set; top-level `restrictions`
+  names in evaluation order; middleware, provider kind, limits, each with its scope in `limits.declared`)
   for tooling and coding agents.
 - API stability: library modules compile with `explicitApi()`.
   `@ExperimentalKaitApi` (opt-in, may change before 1.0) currently
@@ -438,8 +441,10 @@ every other artifact has its own subpackage
   `ToolPort`, both `asUnmanagedPort` overloads, `ToolRestriction`,
   `Tool.admit`, `ToolAdmission`, `ManagedTool`,
   `ToolsBuilder.buildManaged`/`externalTool`/`addAll`); the run scope
-  (`KaitRunScope` with `childScope`/`durableStep`/`callAfterApproval`/
-  `withDeadline`, `ApprovalCall`, `DurableStepFailedException`); the
+  (`KaitRunScope` with `childScope`/`durableStep`/`readStep`/
+  `callAfterApproval`/`withDeadline`, `ApprovalCall`,
+  `DurableStepFailedException`, `ReadStepNotStoredException`,
+  `ReadStepFailedException`, `ReadStepFailure`); the
   stores (`ConversationStore`, `VersionedConversation`,
   `CheckpointVersioning.CompareAndSet`,
   `ConversationVersionConflictException`, `ExecutionStore`,

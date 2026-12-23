@@ -12,6 +12,9 @@ import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FaultyStore
+import dev.ryvn.kait.test.ProcessStopped
+import dev.ryvn.kait.test.StorePoint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -108,6 +111,17 @@ class DurableReconcileTest {
         }
         assertEquals("KAIT-E127", failed.code)
         assertEquals("the hotel has no booking for this request", failed.recordedMessage)
+    }
+
+    @Test
+    fun `a letter drafted before the process stopped is sent as it was drafted, without asking the model again`() = runTest {
+        val model = FakeModel.scripted("Dear Ann", "Dear Bob")
+        val writer = createAgent { this.model = model }
+        val stops = FaultyStore(store).apply { stopAt(StorePoint.StepStart) }
+        assertFailsWith<ProcessStopped> { sendLetter(writer, stops) { _, _ -> error("the process stopped before the letter was sent") } }
+
+        assertEquals("sent Dear Ann", sendLetter(writer, store) { _, text -> "sent $text" })
+        assertEquals(1, model.requests.size)
     }
 
     @Test

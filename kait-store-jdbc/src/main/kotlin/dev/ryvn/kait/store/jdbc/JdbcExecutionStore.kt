@@ -902,7 +902,7 @@ public class JdbcExecutionStore(
                     StepChange.Fail -> "step.failed"
                 }
                 val used = if (change == StepChange.Start) usedApproval(connection, runId, payload) else null
-                val facts = listOf(stepFact(kind, step, next)) + listOfNotNull(used?.let { approvalFact("approval.used", step, it, next) })
+                val facts = listOf(stepFact(kind, step, payload, next)) + listOfNotNull(used?.let { approvalFact("approval.used", step, it, next) })
                 // A step on record is a started one here, so this change ends it.
                 records.record(connection, runId, facts, eventTime(connection), if (existing == null) WhenFull.Refuse else WhenFull.Record)
                 recheck(connection, runId, row)

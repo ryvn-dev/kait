@@ -4,20 +4,15 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalDecision
-import dev.ryvn.kait.CheckpointException
-import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FailureRules
 import dev.ryvn.kait.KaitConfigurationException
-import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.PendingApproval
-import dev.ryvn.kait.ProviderException
-import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
-import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.approvalByReference
 import dev.ryvn.kait.decide
@@ -437,7 +432,10 @@ private fun turnJson(clientRunId: String, turn: Turn, arguments: Boolean): JsonO
     }
 }
 
-/** [approvals] as the turn routes answer them, with each call's arguments when [arguments], otherwise null. */
+/**
+ * [approvals] as the turn routes answer them, with each call's arguments and the reason built from them when [arguments],
+ * otherwise null.
+ */
 private fun approvalsJson(approvals: List<PendingApproval>, arguments: Boolean): JsonArray =
     JsonArray(approvals.map { approvalJson(it, arguments) })
 
@@ -446,6 +444,7 @@ private fun approvalJson(approval: PendingApproval, arguments: Boolean): JsonObj
     put("toolCallId", approval.toolCallId)
     put("toolName", approval.toolName)
     put("arguments", if (arguments) approval.arguments else JsonNull)
+    put("because", approval.because.takeIf { arguments })
     put("expiresAt", approval.expiresAt.toString())
     put("approvalRef", approval.reference)
 }
@@ -564,19 +563,6 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
 }
 
 /**
- * Whether the turn that failed with [error] kept its state, so a resume goes on from it; any other failure finished
- * the turn, as the agent runtime decides. A cancellation never gets here: the routes rethrow it before mapping. A
- * provider's 401 or 403 keeps the turn for a resume once the credentials are fixed, and is never retryable. A store that
- * fails with an exception of its own type keeps the turn too, which only the runtime can tell: such a failure is not
- * retryable here, and its answer says nothing about the turn.
- */
-internal fun keepsTurn(error: Throwable): Boolean =
-    error is KaitTimeoutException || error is ExecutionConflictException || error is StoreConnectionException ||
-        error is UnknownToolOutcomeException || error is ConversationVersionConflictException ||
-        error is CheckpointException || transientProvider(error) || canPass(error) ||
-        (error is ProviderException && (error.statusCode == 401 || error.statusCode == 403))
-
-/**
  * The turn routes' answer to [error]: [kaitHttpError] with an [ExecutionConflictException] mapped by its reason, marked
  * retryable only when repeating the request can succeed. A failure that finished the turn is not, and says to start a
  * new turn; one on a start route ([onStart]) is not either, since the run now exists, and says to resume the turn it
@@ -600,7 +586,7 @@ internal fun turnHttpError(
     val body = mapped.error
     var message = body.message
     var retryable = body.retryable
-    if (retryable && !keepsTurn(error)) {
+    if (retryable && !FailureRules.keepsTurn(error)) {
         retryable = false
         message += " This turn has finished, so repeating the request cannot succeed. Start a new turn with a new run id."
     }

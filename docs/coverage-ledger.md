@@ -228,6 +228,16 @@ this page is about behaviour coverage, not scenario closure.
   inside its one recorded start, never after a definite failure, an
   unknown write or a cancellation (`DurableStepRetryTest`), and never
   after its lease is lost (`DurableStepLeaseTest`);
+  a `readStep` records only its end, runs its block again until one is
+  stored and never after, tells its stored failures and an end the store
+  did not take apart (`ReadStepTest`), after a crash at every store call
+  too (`ReadStepCrashTest`), checks its lease before the block and at the
+  save (`ReadStepLeaseTest`), refuses a managed write in the block by every
+  path before its allow check (`ReadStepWriteTest`), and does the same
+  over the JDBC store (`SqliteReadStepTest`, `PostgresReadStepTest`); the
+  record of a read step, a durable step or a tool call is refused with
+  KAIT-E133 by the readers of the other kinds, and records written by
+  0.2.0-alpha.2 are read as before (`StepKindTest`);
   `reconcileCompleted` and `reconcileFailed` record a started step's
   outcome as the runtime does and refuse any other step
   (`ReconcileStepsTest`); `finishRun` ends a run, refuses one with a
@@ -457,7 +467,16 @@ this page is about behaviour coverage, not scenario closure.
   `ShortenedHistoryTest`); an `onlyWhen`
   condition is asked once per call, its kept answer holds in the next
   process after it flipped, a condition that throws needs a person, and
-  a call `allow` denies is not asked about (`ConditionalApprovalTest`).
+  a call `allow` denies is not asked about (`ConditionalApprovalTest`);
+  a rule over the turn counts an amount split over one reply, over
+  several and over a restart, an approver's changed amount, a running
+  write and one with an unknown outcome, and a crash at any point of the
+  turn refunds no more than the limit without a person
+  (`CumulativeApprovalTest`, `CumulativeLimitCrashTest`); turns written
+  by 0.2.0-alpha.2 resume under it (`EarlierVersionTurnTest`); each limit
+  goes on over a pause and a crash (`LimitScopesTest`), and a failed
+  model attempt is charged with what it is known to have used
+  (`FailedAttemptBudgetTest`).
 - E: a `perTool` timeout for a name that is no tool logs one WARN
   naming it, and names that are all tools log nothing
   (`ToolTimeoutMiddlewareNamesTest`); guardrails trip before any model

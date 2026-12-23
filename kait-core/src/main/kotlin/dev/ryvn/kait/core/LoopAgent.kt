@@ -59,6 +59,10 @@ internal class LoopAgent<C>(
     /** This agent's tools as declared, which a parent's link to a child run of it is bound to. */
     internal val declaredTools: Collection<Tool> get() = tools
 
+    init {
+        requireCappedTools(middleware, toolsByName.keys)
+    }
+
     private val toolPipeline = ToolPipeline(
         spec, middleware, ApprovalAdmission({ admission, approval, now -> admitApproved(admission, approval, now) }, ::admitUnasked),
     )
@@ -67,20 +71,23 @@ internal class LoopAgent<C>(
         (executionStore as? RunLeases)?.takeIf { children.isNotEmpty() }?.let { store ->
             ChildCalls(
                 children, store, toolPipeline, toolFailures, spec.maxProviderAttempts,
-                middleware.filterIsInstance<BudgetMiddleware<*>>(),
+                middleware.filterIsInstance<BudgetMiddleware<*>>(), middleware.filterIsInstance<ToolCallLimitMiddleware<*>>(),
             )
         }
-    private val turnTools = TurnTools(toolPipeline, toolsByName, toolFailures, timeout, ::pendingApproval, ::needsPerson, childCalls)
+    private val turnTools = TurnTools(
+        toolPipeline, toolsByName, toolFailures, timeout, ::pendingApproval, { admission, earlier -> needsPerson(admission, earlier) },
+        ::approvalReason, childCalls,
+    )
     private val modelCaller = ModelCaller(spec, middleware)
     private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller)
     private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, children.keys)
     private val runStreams = RunStreams(loop, toolsByName)
     private val turnApprovals: TurnApprovals =
-        TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval) { name -> children[name]?.turnApprovals }
+        TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval, ::approvalReason) { name -> children[name]?.turnApprovals }
     private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children)
 
     @ExperimentalKaitApi
-    override fun manifest(): JsonObject = spec.manifest(middleware)
+    override fun manifest(): JsonObject = withMiddlewareLimits(spec.manifest(middleware), middleware)
 
     override suspend fun invoke(
         message: String,

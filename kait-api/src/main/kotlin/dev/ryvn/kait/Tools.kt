@@ -156,6 +156,7 @@ public class Tool internal constructor(
     internal val guard: (suspend (JsonObject, Any?) -> KaitException?)? = null,
     internal val idempotencyKeyOf: ((JsonObject, Any?) -> String)? = null,
     internal val approvalInputs: ((JsonObject, Any?) -> ApprovalInputs)? = null,
+    internal val approvalReason: ((JsonObject, List<JsonObject>) -> String)? = null,
     private val declaredApproval: Any? = null,
     internal val decodes: ((JsonObject) -> Unit)? = null,
     internal val execute: suspend (JsonObject, Any?, String) -> String,
@@ -177,9 +178,11 @@ public class Tool internal constructor(
      * the tool does not declare is left to the caller. A tool declared with an [approval] is never admitted here:
      * once its checks pass it returns [ToolAdmission.NeedsApproval], which runs nothing until it is given an approval
      * that permits exactly this call. Arguments over 1048576 characters or 64 levels of nesting are denied (KAIT-E142).
+     * In the block of a [KaitRunScope.readStep] a write is denied before its allow check is asked (KAIT-E146).
      */
     @ExperimentalKaitApi
     public suspend fun admit(arguments: JsonObject, context: Any?): ToolAdmission {
+        writeRefusal(this)?.let { return ToolAdmission.Denied(it) }
         argumentsOverLimit(arguments)?.let {
             return ToolAdmission.Denied(ToolException(name, "Tool '$name' was not run: the call has $it. Send smaller arguments."))
         }
@@ -210,7 +213,7 @@ public class Tool internal constructor(
                 ),
             )
         }
-        val inputsOf = approvalInputs ?: return ToolAdmission.Admitted(arguments, declaredKey) { key -> execute(arguments, context, key) }
+        val inputsOf = approvalInputs ?: return ToolAdmission.Admitted(arguments, declaredKey, this) { key -> execute(arguments, context, key) }
         val inputs = try {
             inputsOf(arguments, context)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -226,9 +229,24 @@ public class Tool internal constructor(
 
 /**
  * The principal, tenant and domain version a tool's approval binds one call to, derived from its input and context, and
- * the tool's [onlyWhen] condition on that call, null when every call needs a person.
+ * the tool's [onlyWhen] condition on that call and the turn's earlier ones, null when every call needs a person.
  */
-internal class ApprovalInputs(val principal: String, val tenant: String, val domainVersion: String, val onlyWhen: (() -> Boolean)?)
+internal class ApprovalInputs(
+    val principal: String,
+    val tenant: String,
+    val domainVersion: String,
+    val onlyWhen: (suspend (List<JsonObject>) -> Boolean)?,
+)
+
+/**
+ * A tool's `onlyWhen`: [asks] says of a call, its context and the turn's earlier calls of the tool whether it needs a
+ * person. [because] tells the person why, from the call and those earlier ones; null for a condition on the call alone,
+ * which gets no earlier calls.
+ */
+internal class ApprovalCondition<Input, C>(
+    val asks: suspend (Input, C, List<Input>) -> Boolean,
+    val because: ((Input, List<Input>) -> String)?,
+)
 
 /**
  * Experimental: how a write tool's calls are approved by a person, declared with `requireApproval(...)` and passed to
@@ -255,35 +273,46 @@ public class ToolApproval<Input, C> internal constructor(
      * arguments)`); false, the default, when only the call as requested can be approved.
      */
     public val editable: Boolean,
-    internal val onlyWhen: ((Input, C) -> Boolean)?,
+    internal val condition: ApprovalCondition<Input, C>?,
 ) {
     /** True when `onlyWhen` decides which calls of a turn need a person; false when every call does. */
-    public val conditional: Boolean get() = onlyWhen != null
+    public val conditional: Boolean get() = condition != null
+
+    /** True when that `onlyWhen` also counts the turn's earlier calls of the tool; false for one that reads the call alone. */
+    internal val cumulative: Boolean get() = condition?.because != null
 
     /** True when the tool's approver rule accepts [decidedBy] as the one who decides [approval]. */
     public suspend fun accepts(approval: ApprovalRecord, decidedBy: String): Boolean = approvers(approval, decidedBy)
 
-    internal fun inputsOf(input: Input, context: C): ApprovalInputs = ApprovalInputs(
-        principalOf(input, context),
-        tenantOf(input, context),
-        domainVersionOf(input, context),
-        onlyWhen?.let { ask -> { ask(input, context) } },
-    )
+    /** What an approval of the call with [arguments] binds; [decode] reads the arguments of a call as the tool's input. */
+    internal fun inputsOf(arguments: JsonObject, context: C, decode: (JsonObject) -> Input): ApprovalInputs {
+        val input = decode(arguments)
+        return ApprovalInputs(
+            principalOf(input, context),
+            tenantOf(input, context),
+            domainVersionOf(input, context),
+            condition?.let { rule -> { earlier -> rule.asks(input, context, earlier.map(decode)) } },
+        )
+    }
+
+    /** What a person is told of a call with some arguments after the turn's earlier ones; null unless [cumulative]. */
+    internal fun reasonOf(decode: (JsonObject) -> Input): ((JsonObject, List<JsonObject>) -> String)? =
+        condition?.because?.let { because -> { arguments, earlier -> because(decode(arguments), earlier.map(decode)) } }
 
     /** Returns a copy with [expiresIn] replaced; it must be positive and finite (KAIT-E216 otherwise). */
     public fun withExpiresIn(expiresIn: Duration): ToolApproval<Input, C> =
-        ToolApproval(positiveExpiry(expiresIn), lease, principalOf, tenantOf, domainVersionOf, approvers, editable, onlyWhen)
+        ToolApproval(positiveExpiry(expiresIn), lease, principalOf, tenantOf, domainVersionOf, approvers, editable, condition)
 
     /** Returns a copy with [lease] replaced; it must be positive and finite, or null (KAIT-E216 otherwise). */
     public fun withLease(lease: Duration?): ToolApproval<Input, C> =
-        ToolApproval(expiresIn, positiveLease(lease), principalOf, tenantOf, domainVersionOf, approvers, editable, onlyWhen)
+        ToolApproval(expiresIn, positiveLease(lease), principalOf, tenantOf, domainVersionOf, approvers, editable, condition)
 
     /** Returns a copy with [editable] replaced. */
     public fun withEditable(editable: Boolean): ToolApproval<Input, C> =
-        ToolApproval(expiresIn, lease, principalOf, tenantOf, domainVersionOf, approvers, editable, onlyWhen)
+        ToolApproval(expiresIn, lease, principalOf, tenantOf, domainVersionOf, approvers, editable, condition)
 
     override fun toString(): String =
-        "ToolApproval(expiresIn=$expiresIn, lease=$lease, editable=$editable, conditional=$conditional)"
+        "ToolApproval(expiresIn=$expiresIn, lease=$lease, editable=$editable, conditional=$conditional, cumulative=$cumulative)"
 }
 
 internal fun positiveExpiry(expiresIn: Duration): Duration = expiresIn.also {
@@ -321,6 +350,7 @@ public sealed interface ToolAdmission {
         public val arguments: JsonObject,
         /** Idempotency key derived by the tool's key function, or null under [WriteRepeat.NewWrite] or a read with none. */
         public val declaredIdempotencyKey: String?,
+        private val tool: Tool,
         private val run: suspend (String) -> String,
     ) : ToolAdmission {
         private val used = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -329,13 +359,15 @@ public sealed interface ToolAdmission {
          * Runs the handler with [idempotencyKey], once: a second call throws [KaitConfigurationException] KAIT-E134
          * and does not run it, so authority admitted once cannot run again after it was revoked. To retry, call
          * [Tool.admit] again, which runs the allow check again, and execute the new admission with the same key; the
-         * agent runtime also runs its tool restrictions again before each retry.
+         * agent runtime also runs its tool restrictions again before each retry. In the block of a
+         * [KaitRunScope.readStep] a write admitted outside it throws KAIT-E146 and stays unused.
          */
         public suspend fun execute(idempotencyKey: String): String {
             require(idempotencyKey.isNotBlank()) {
                 "ToolAdmission.Admitted.execute needs a non-blank idempotency key; pass " +
                     "declaredIdempotencyKey when present, otherwise a stable id for this call."
             }
+            writeRefusal(tool)?.let { throw it }
             if (!used.compareAndSet(false, true)) {
                 throw KaitConfigurationException(
                     "KAIT-E134",
@@ -402,8 +434,8 @@ public sealed interface ToolAdmission {
             return admitted()
         }
 
-        /** What the tool's `onlyWhen` says of this call, true without one; throws what the condition throws. */
-        internal fun needsPerson(): Boolean = inputs.onlyWhen?.invoke() ?: true
+        /** What the tool's `onlyWhen` says of this call after the [earlier] ones, true without one; throws what it throws. */
+        internal suspend fun needsPerson(earlier: List<JsonObject>): Boolean = inputs.onlyWhen?.invoke(earlier) ?: true
 
         /** [Admitted] without an approval, for a call `onlyWhen` needed no person for; [Denied] when the tool declares none. */
         internal fun admitUnasked(): ToolAdmission = if (inputs.onlyWhen != null) {
@@ -413,7 +445,7 @@ public sealed interface ToolAdmission {
         }
 
         private fun admitted(): Admitted =
-            Admitted(arguments, declaredIdempotencyKey) { key -> tool.execute(arguments, context, key) }
+            Admitted(arguments, declaredIdempotencyKey, tool) { key -> tool.execute(arguments, context, key) }
     }
 }
 
@@ -857,9 +889,15 @@ public class ToolsBuilder<C> public constructor() {
      * Experimental: [requireApproval] that asks a person only for the calls [onlyWhen] is true for, such as a refund over
      * a limit. A turn asks it once per call, after the tool's `allow` let the call through and before the turn pauses,
      * and keeps the answer with the step: a resume, in this process or another, never asks it again for that call. A
-     * call it is false for runs without an approval, as any other write of the turn. One that throws needs a person.
-     * Everywhere else the condition is not read and every call needs a person: `invoke` and `stream` refuse the tool
-     * (KAIT-E135), and `callAfterApproval` always asks.
+     * call it is false for runs without an approval, as any other write of the turn.
+     *
+     * [onlyWhen] may suspend, to read a limit from a service. One that throws, or is cut off by a time limit of its own,
+     * needs a person; one that a cancellation of the run or its timeout stops leaves the turn as it was, with nothing of
+     * the reply run. It has no time limit but the run's.
+     *
+     * The condition sees one call. Two refunds of 60 both pass a limit of 100: the overload with `because` counts them
+     * together. Everywhere else the condition is not read and every call needs a person: `invoke` and `stream` refuse the
+     * tool (KAIT-E135), and `callAfterApproval` always asks.
      */
     @ExperimentalKaitApi
     public fun <Input> requireApproval(
@@ -870,9 +908,57 @@ public class ToolsBuilder<C> public constructor() {
         expiresIn: Duration,
         lease: Duration? = null,
         editable: Boolean = false,
-        onlyWhen: (Input, C) -> Boolean,
+        onlyWhen: suspend (Input, C) -> Boolean,
     ): ToolApproval<Input, C> = ToolApproval(
-        positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers, editable, onlyWhen,
+        positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers, editable,
+        ApprovalCondition({ input, context, _ -> onlyWhen(input, context) }, because = null),
+    )
+
+    /**
+     * Experimental: [requireApproval] for a limit on a whole turn, such as refunds of more than 100 in total: [onlyWhen]
+     * and [because] also get `earlier`, the inputs of the turn's earlier calls of this tool, oldest first.
+     *
+     * ```
+     * requireApproval(
+     *     ...,
+     *     because = { refund, earlier -> "Refunds of ${earlier.sumOf { it.amount } + refund.amount} in this turn; over 100 needs a person." },
+     *     onlyWhen = { refund, _, earlier -> earlier.sumOf { it.amount } + refund.amount > 100 },
+     * )
+     * ```
+     *
+     * A call reserves its place when the model asks for it. The calls of one reply are decided in their order, each with
+     * the ones before it in `earlier` though none has run, so of two refunds of 60 in one reply the second needs a person.
+     * `earlier` holds a call with the arguments it runs with, an approver's changes included. It keeps a call that is
+     * running, or whose outcome is unknown, until that write is reconciled, and leaves out one that was refused, denied,
+     * expired or recorded as failed. When a resume finds that an approver raised an earlier call, the rule is asked again
+     * before anything of the step is written, and can only add a person, never remove one.
+     *
+     * The amounts are the model's: let the tool's `allow` refuse one that is negative or out of range, or it makes room for
+     * the others or overflows the sum.
+     *
+     * [because] is what the person who decides reads as [PendingApproval.because]. It is asked each time the approval is
+     * shown, so it names the total of that moment; it gets no context, since those who decide have none. One that throws or
+     * is blank is replaced by a sentence that says so.
+     *
+     * When a middleware shortened the history so far that the arguments of an earlier call are gone, the total is not
+     * known, and the call needs a person. The rule counts this tool in this turn only: not another tool, not a child
+     * agent's run, not another turn of the conversation, and not a turn that runs at the same time. A limit over those
+     * belongs in `allow` or in the system the tool writes to. The rest is as for the condition on one call.
+     */
+    @ExperimentalKaitApi
+    public fun <Input> requireApproval(
+        principal: (Input, C) -> String,
+        tenant: (Input, C) -> String,
+        domainVersion: (Input, C) -> String,
+        approvers: suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean,
+        expiresIn: Duration,
+        lease: Duration? = null,
+        editable: Boolean = false,
+        because: (input: Input, earlier: List<Input>) -> String,
+        onlyWhen: suspend (input: Input, context: C, earlier: List<Input>) -> Boolean,
+    ): ToolApproval<Input, C> = ToolApproval(
+        positiveExpiry(expiresIn), positiveLease(lease), principal, tenant, domainVersion, approvers, editable,
+        ApprovalCondition(onlyWhen, because),
     )
 
     /** Not for direct use: code compiled before [readTool] took a `timeout` calls it, so it stays in the binary interface. */
@@ -1114,9 +1200,10 @@ public class ToolsBuilder<C> public constructor() {
                 approvalInputs = approval?.let { declared ->
                     { arguments, context ->
                         @Suppress("UNCHECKED_CAST")
-                        declared.inputsOf(decodeToolInput(name, serializer, arguments), context as C)
+                        declared.inputsOf(arguments, context as C) { decodeToolInput(name, serializer, it) }
                     }
                 },
+                approvalReason = approval?.reasonOf { decodeToolInput(name, serializer, it) },
                 declaredApproval = approval,
                 decodes = { arguments -> decodeToolInput(name, serializer, arguments) },
             ) { arguments, context, key ->
@@ -1290,9 +1377,10 @@ public class ToolsBuilder<C> public constructor() {
                 approvalInputs = approval?.let { declared ->
                     { arguments, context ->
                         @Suppress("UNCHECKED_CAST")
-                        declared.inputsOf(arguments, context as C)
+                        declared.inputsOf(arguments, context as C) { it }
                     }
                 },
+                approvalReason = approval?.reasonOf { it },
                 declaredApproval = approval,
             ) { arguments, context, key ->
                 @Suppress("UNCHECKED_CAST")

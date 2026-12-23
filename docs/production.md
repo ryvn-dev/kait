@@ -230,6 +230,47 @@ Lower-level types a reusable middleware may meet:
   `ToolCallLimitMiddleware` are the classes behind the factories
   below; use the factories.
 
+### What each limit counts over
+
+Every limit counts over one of four scopes. A `call` is one model or
+tool call. A `reply` is the tool calls of one model reply. An
+`invocation` is one `invoke`, `stream`, `start` or `resume`: a
+resume starts it again. A `turn` runs from `start` to its end, over
+every pause and restart; for `invoke` and `stream` it is the
+invocation. `agent.manifest()` (experimental) lists the limits that
+are set in `limits.declared`, each with its `scope` and `max`, and
+says for each tool in `tools[].approval` whether a person is needed
+and whether the rule counts over the `call` or the `turn`. The limit of
+a middleware has a number after its name, from 1 in the order they
+were added: the second cap on `search` is `toolCalls:search#2`.
+
+| Limit | Scope | In the manifest |
+|---|---|---|
+| `maxSteps` | `turn` | `maxSteps` |
+| `maxParallelTools` | `reply` | `maxParallelTools` |
+| `timeout` | `invocation` | `timeoutSeconds` |
+| `maxProviderAttempts`, child agents included | `turn` | `maxProviderAttempts` |
+| `structuredRepairAttempts` | `invocation` | `structuredRepairAttempts` |
+| `maxReasks` | `turn` | `maxReasks` |
+| `cleanupTimeout` | `invocation` | `cleanupTimeoutSeconds` |
+| `maxRetries` | `call` | `retries` |
+| `modelCallTimeout`, each attempt | `call` | `modelCallTimeoutSeconds` |
+| `toolCallTimeout`, each attempt | `call` | `toolCallTimeoutSeconds` |
+| `modelCallLimitMiddleware(maxModelCalls)` | `turn` | `modelCalls#n` |
+| `toolCallLimitMiddleware(maxToolCalls)` | `turn` | `toolCalls#n` |
+| `toolCallLimitMiddleware(tool, maxToolCalls)` | `turn` | `toolCalls:<tool>#n` |
+| `budgetMiddleware(maxTokens)`, child agents included | `turn` | `budgetTokens#n` |
+| `budgetMiddleware(maxCost)`, child agents included | `turn` | `budgetCost#n` |
+| `requireApproval(onlyWhen)` | `call` | under the tool |
+| `requireApproval(because, onlyWhen)`, one tool's calls | `turn` | under the tool |
+| `ToolRetryPolicy.Transient(maxAttempts)` and a tool's own `timeout` | `call` | under the tool |
+| `toolTimeoutMiddleware`, `toolOutputLimitMiddleware` | `call` | the middleware's name only |
+| `withBudget { }` | the block, in one process | no |
+
+No limit counts over several turns, one customer or one day: keep
+such a total in your own database, and check it in `allow`, in
+`onlyWhen` or in the tool.
+
 Built-in middleware ships as factory functions, each tied to a
 production need: `retryMiddleware()` (429/5xx/network retries with
 jittered backoff — already on by default via `maxRetries`; never
@@ -239,7 +280,9 @@ logical model call per run; built-in retries repeat
 only the provider call inside it, capped by `maxProviderAttempts`), and
 `toolCallLimitMiddleware(maxToolCalls)` (runaway-loop guardrail; counted
 per run, so one shared instance is safe across concurrent
-requests). Register them with `middleware { use(retryMiddleware()) }`.
+requests; `toolCallLimitMiddleware("search", maxToolCalls = 3)`,
+experimental, caps the calls of one tool, and naming a tool the agent
+does not have is KAIT-E216). Register them with `middleware { use(retryMiddleware()) }`.
 Budgets, guardrails, tool limits, write checks, listeners, and
 summarization are covered in [Production middleware](#production-middleware).
 
@@ -394,9 +437,10 @@ tool calls keeps its reported input and has its output estimated, here and in `w
 In an experimental run scope the same two checks run on the scope's
 managed model port, through the same `beforeModel` and `afterModel`
 hooks, against the scope's usage: before each `model.complete` or
-`model.stream` call and after one whose response asks for tools. The
-usage is kept in memory, so a run resumed in another process starts
-again from zero.
+`model.stream` call and after one whose response asks for tools. A
+run scope's usage is kept in memory, so a scope opened again in another
+process starts from zero. A turn's is kept with the turn: a resume, in
+any process, goes on from it (`LimitScopesTest`).
 
 An experimental run scope is one run for the agent's middleware. `beforeAgent` runs
 once before the block and `afterAgent` once after it, with how it
@@ -443,7 +487,13 @@ soft ceiling — checked before each provider call and charged after,
 so every call already in flight when the limit is crossed completes
 and the overshoot is bounded by the calls in flight, one call when
 they are sequential — and it composes with per-invoke
-`budgetMiddleware` limits; either can stop the work. The other bounds
+`budgetMiddleware` limits; either can stop the work. Both count
+what a failed attempt is known to have used: the usage the provider
+reported before it broke, or an estimate when it had begun to answer
+or a timeout or a cancellation cut it off. An attempt the provider
+refused, or that never reached it, counts nothing, and a retry is
+checked against the budgets again before it is sent
+(`FailedAttemptBudgetTest`). The other bounds
 are not overshot by parallel calls: `modelCallLimitMiddleware`, the
 tool-call limit and `maxProviderAttempts` count a call before it
 starts, and the run deadline cancels the calls in flight
@@ -729,6 +779,7 @@ The lines are:
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a durable step with a `retry` policy failed on every attempt, so the step stays started; the cause is attached |
+| WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a read step with a `retry` policy failed on every attempt, so the step is recorded as failed; the cause is attached |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The store failed while a step's outcome or a run event was recorded, before each new try; the cause is attached |
 | WARN | `dev.ryvn.kait.store.jdbc.JdbcTransactions` | The database aborted a store transaction because of another one, each time |
 | WARN | `dev.ryvn.kait.middleware.ListenerMiddleware` | The first failure of a listener given no `onListenerError` |
@@ -873,8 +924,9 @@ without running it, and a durable step bound to other input than the
 call's `boundTo` throws KAIT-E133 instead of returning it. A Failed
 durable step does not run again either,
 but a Failed record does not show that the effect did not happen
-([Durable steps](durable-steps.md)). Everything else above
-runs again, and the key is the only defence: reconcile an `Unknown`
+([Durable steps](durable-steps.md)). The block of a `readStep` runs
+again until its end is recorded, so a write in it is refused (KAIT-E146).
+Everything else above runs again, and the key is the only defence: reconcile an `Unknown`
 by its key before you try again.
 
 A Started step may belong to a process that is still running it:

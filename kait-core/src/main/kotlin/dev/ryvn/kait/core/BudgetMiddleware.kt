@@ -32,8 +32,8 @@ public fun <C> budgetMiddleware(
 ): AgentMiddleware<C> = BudgetMiddleware(maxTokens, maxCost, pricing, estimator)
 
 internal class BudgetMiddleware<C>(
-    private val maxTokens: Int?,
-    private val maxCost: Double?,
+    internal val maxTokens: Int?,
+    internal val maxCost: Double?,
     private val pricing: TokenPricing?,
     private val estimator: TokenEstimator,
 ) : AgentMiddleware<C> {

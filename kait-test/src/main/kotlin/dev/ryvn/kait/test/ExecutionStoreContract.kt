@@ -397,6 +397,34 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `an end recorded without a start is final and repeating it is idempotent`(): Unit = runBlocking {
+        val validate = StepKey("validate", 1)
+        val created = newRun()
+        val completed = store.completeStep(RUN, search, result, created)
+        val failed = store.failStep(RUN, validate, error, completed)
+
+        assertEquals(completed, store.completeStep(RUN, search, result, created))
+        assertEquals(failed, store.failStep(RUN, validate, error, completed))
+        val refusals = listOf(
+            conflictOf { store.completeStep(RUN, search, json("booking" to "B-2"), failed) },
+            conflictOf { store.startStep(RUN, search, intent, failed) },
+            conflictOf { store.completeStep(RUN, validate, result, failed) },
+            conflictOf { store.startStep(RUN, validate, intent, failed) },
+        )
+
+        assertEquals(
+            listOf(
+                ExecutionConflictReason.StepCompleted, ExecutionConflictReason.StepCompleted,
+                ExecutionConflictReason.StepFailed, ExecutionConflictReason.StepFailed,
+            ),
+            refusals.map { it.reason },
+        )
+        val loaded = store.loadRun(RUN)!!
+        assertEquals(failed, loaded.run.version)
+        assertEquals(listOf(StepRecord.Completed(search, null, result, completed), StepRecord.Failed(validate, null, error, failed)), loaded.steps)
+    }
+
+    @Test
     public fun `a new step version is a separate step`(): Unit = runBlocking {
         val first = store.startStep(RUN, book, intent, newRun())
 

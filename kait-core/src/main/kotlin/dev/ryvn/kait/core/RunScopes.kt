@@ -96,12 +96,14 @@ internal class RunScopes<C>(
             tools = managedToolPort(toolSpecs, coroutines) { requested, callStep, index ->
                 val call = requested.withinArgumentLimits()
                 val inStep = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state === durable }
-                val operationId = OperationId.ToolCall(id, callStep, index, inStep?.step).encoded
-                operationIds.claim(operationId, call)
+                val reading = currentCoroutineContext()[ReadStepElement]?.takeIf { it.state === durable }
+                val operationId = OperationId.ToolCall(id, callStep, index, reading?.step ?: inStep?.step).encoded
+                // The block of a read step may run again and make another call here; no write runs in it to share the key.
+                if (reading == null) operationIds.claim(operationId, call)
                 val reply = if (cutOff[callStep]?.contains(call.id) == true) ToolCallReply.Truncated else ToolCallReply.Complete
                 val place = when {
                     durable == null -> ToolPortPlace.Volatile
-                    inStep == null -> ToolPortPlace.StoredOutsideStep
+                    inStep == null && reading == null -> ToolPortPlace.StoredOutsideStep
                     else -> ToolPortPlace.StoredInStep
                 }
                 toolPipeline.execute(ToolInvocation.port(call, context, operationId, place, reply, offered[callStep], emit))

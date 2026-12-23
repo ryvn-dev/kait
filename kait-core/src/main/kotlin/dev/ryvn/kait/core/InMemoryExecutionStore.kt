@@ -319,7 +319,7 @@ public class InMemoryExecutionStore(
                 StepChange.Fail -> "step.failed"
             }
             val at = clock.millis()
-            run.record.add(stepFact(kind, step, next), at)
+            run.record.add(stepFact(kind, step, payload, next), at)
             used?.let { run.record.add(approvalFact("approval.used", step, it, next), at) }
             return next
         }

@@ -50,6 +50,9 @@ internal class LoopRun(
     /** The operation ids of the model's calls that a middleware answered without calling their handler. */
     val answeredByMiddleware: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** The calls, by operation id, that the counter of a tool call limit already held when the turn was resumed. */
+    val alreadyCounted: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()
+
     /** What this run spent so far, its own child runs included. */
     val spent: ChildCharge
         get() = tokens.get().let { ChildCharge(providerAttempts.get(), it.input, it.output) }

@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.test
 
+import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
@@ -281,6 +282,22 @@ class VerifyWritesTest {
 
         val whole = search({ Refunds(store, system, 60, 30) }, scenario = limit)
         assertFalse(whole.failed, whole.text)
+    }
+
+    @Test
+    fun `a limit that counts the turn's earlier writes holds in every history of a split amount`() = runTest {
+        val report = search({ Refunds(store, system, 80, 70, 10, counts = true) }) {
+            call("refund") { it.refund("o1") }
+            call("approve") { it.approve("o1") }
+            recover { it.refund("o1") }
+            invariant("at most 100 is refunded for an order without a person") {
+                val approved = store.loadRun("o1")?.approvals.orEmpty().filter { it.state == ApprovalState.Approved }
+                    .sumOf { listOf(80, 70, 10)[it.binding.step.id.substringAfterLast(':').toInt()] }
+                assertTrue(refunded(system) <= 100 + approved, "${refunded(system)} was refunded, and a person agreed to $approved")
+            }
+        }
+
+        assertFalse(report.failed, report.text)
     }
 
     @Test

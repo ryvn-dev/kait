@@ -111,7 +111,8 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   outcome was not recorded before a crash is an unknown outcome on
   resume; Kait throws KAIT-E126 instead of guessing, and the
   application asks the other system with the idempotency key.
-  Nothing else in a run scope is recorded: after a restart a plain
+  Of anything else in a run scope only the end of a `readStep` is
+  recorded: after a restart a plain
   `tools.call(...)` of a write with a key function runs again with
   that key, model calls run and are billed again, and the budget
   starts from zero (`TwoProcessTest`, [Durable steps](durable-steps.md)).
@@ -135,11 +136,20 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   refused with KAIT-E126, so the step can say `Failed` for an effect that
   happened. Reconcile a step of your own lease only after the call that
   started it has ended.
-- A durable step cannot be declared free of outside effects. One whose
+- A `durableStep` cannot be declared free of outside effects. One whose
   block only reads or asks a model stays started after a crash like any
   other, and a `ToolRetryPolicy.Transient` repeats it within one call
   only. Record it with `reconcileFailed` and raise its version
   ([a step without an outside effect](durable-steps.md#a-step-without-an-outside-effect)).
+  The exception is a step written as a `readStep`, which records only its
+  end and runs again when it has none.
+- The block of a `readStep` runs again after every crash before its end is
+  stored: the model may be billed again at every crash, without a bound
+  across process deaths. Without a run lease two processes may also both
+  run it; the end stored first stays. Kait refuses managed writes in the
+  block (KAIT-E146), but does not see an effect of your own code there, nor
+  a tool called from a coroutine without the block's context, such as one
+  of `GlobalScope` ([read steps](durable-steps.md#read-steps)).
 - A `StepRecord.Failed` means the step's block said nothing took effect
   (`ToolException`, or a refusal by Kait) or someone recorded a
   failure; Kait takes that word and cannot check it. Any other failure
@@ -230,10 +240,9 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   names who denied the call. Cross-tenant approval is not supported: on
   the experimental `kaitTurns` routes a decider whose `tenantOf`
   tenant differs from the turn's gets 404 before the approver rule is
-  asked, and nothing opens it (`TurnApproverRoutesTest`). Not yet: a
-  manifest flag for tools that need a person, and an agent your own tool
-  calls with `invoke` pausing the turn that called it (a child agent
-  does, below). An approval
+  asked, and nothing opens it (`TurnApproverRoutesTest`). Not yet: an
+  agent your own tool calls with `invoke` pausing the turn that called it
+  (a child agent does, below). An approval
   authorises one start of its one call (the attempts of that start
   follow the tool's retry policy): there is no "always allow" decision,
   and the approver can change the arguments only of a tool declared
@@ -257,11 +266,23 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   usage, provider attempts and the counts of the built-in model and
   tool call limits across a pause; other `KaitRun.counter(name)`
   counters start from zero on a resume (`TurnLimitsTest`).
+- A rule that counts the turn's earlier calls
+  (`requireApproval(..., because, onlyWhen)`, experimental) sees one tool
+  in one turn: not another tool, a child agent's run, another turn of the
+  conversation or a turn that runs at the same time. No limit of Kait
+  counts over several turns, one customer or one day; keep such a total
+  in your own database. An approval already given for a later call stays
+  valid when an approver raises an earlier amount, so its approver may
+  have read a smaller total (`CumulativeApprovalTest`).
 - When a turn stops after the model answered and before that answer is
   recorded, its `resume` asks the model again. Both requests count as
   provider attempts, but the tokens of the lost answer are missing from
   the turn's `usage` and from what `budgetMiddleware` counts, though the
-  provider may bill them.
+  provider may bill them. What a failed attempt used is counted only as
+  far as it is known: the usage the provider reported, or, for a budget,
+  an estimate for an attempt that had begun to answer or was cut off. A provider that
+  bills an attempt it answered with an error is not counted
+  (`FailedAttemptBudgetTest`).
 - A turn that a budget or a limit stops (KAIT-E111, KAIT-E101,
   KAIT-E102) has failed for good: its run is finished, and a `resume`
   with a larger limit gets KAIT-E126 `RunFinished`. It stays open only
@@ -668,6 +689,7 @@ uses the tables stopped
   a `resume` refused, so that the child's run can still be finished
   (`RevokedDelegationTest`).
 - On a full run record, a model call in the block of a `durableStep`
-  fails and leaves that step started, and a write that a `runScope` calls
+  fails and leaves that step started, the end of a `readStep` is refused
+  after its block ran (KAIT-E147), and a write that a `runScope` calls
   outside any step ends `Unknown` (KAIT-E123), since nothing else records
   its end.

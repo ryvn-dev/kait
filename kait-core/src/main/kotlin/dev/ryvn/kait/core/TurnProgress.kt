@@ -42,7 +42,7 @@ internal class TurnProgress(
     val completedToolCalls: List<String>,
     /** Provider attempts of the turn so far, the one about to be sent included. */
     val providerAttempts: Int,
-    /** The counts of the agent's limit middleware so far, by [limitCounters] key. */
+    /** The counts of the agent's limit middleware so far, by [MiddlewareLimit.storedKey]. */
     val limitCounts: Map<String, Int>,
 ) {
     /** This progress with what the turn spent since: [inputTokens], [outputTokens] and [providerAttempts] so far. */
