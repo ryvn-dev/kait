@@ -50,8 +50,7 @@ pre-release: the API may change in any 0.x version.
   whose outcome is unknown keeps counting until it is reconciled, and an
   approver's changed arguments count as changed.
   [A limit over the turn](docs/approval-in-the-loop.md#a-limit-over-the-turn)
-  Do not run 0.2.0-alpha.2 workers on a store with turns paused under
-  such a rule: they finish the turn without it and ask nobody
+  0.2.0-alpha.2 refuses a turn paused under such a rule (KAIT-E138)
   ([compatibility](docs/compatibility.md#two-versions-on-one-store)).
 - `PendingApproval.because` (experimental) tells the approver why the call
   needs a person. The `kaitTurns` routes send it as `because`, null where
@@ -78,6 +77,16 @@ pre-release: the API may change in any 0.x version.
   starts after it is refused (KAIT-E217). Call `migrateSchema()` again
   when the last of them has ended: it fills the new columns of the steps
   they stored. Going back to 0.2.0-alpha.2 needs the backup you took.
+- A turn (`start` and `resume`, experimental) is stored in format 6. It
+  also holds how each call that ended is known to have ended, which calls
+  of the reply write, which child runs it started and, once it finished,
+  which calls of its last reply were never started. While a turn is open,
+  that includes the arguments and the idempotency key of each write, in
+  clear text. A turn that 0.2.0-alpha.2 paused goes on, and is stored in
+  format 6 before a tool runs or the model is asked for it. From then on
+  0.2.0-alpha.2 refuses it with KAIT-E138 and changes nothing, so finish
+  such turns before you go back
+  ([compatibility](docs/compatibility.md#two-versions-on-one-store)).
 - A run's record (`runRecord`, experimental) is written in format 2 with
   transition table 2. Everything format 1 says is said the same way, a
   record that 0.2.0-alpha.2 wrote reads as before, and it becomes format 2

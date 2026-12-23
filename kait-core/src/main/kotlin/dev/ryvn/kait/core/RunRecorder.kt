@@ -280,16 +280,20 @@ internal class ToolTrace(
     }
 
     /**
-     * Records the end of a call handed over while Executing, with [outcome]; once, however often a resume repeats it. A
+     * Records the end of a call handed over while Executing, with [outcome]; once, however often a resume repeats it.
+     * [substituted] says that a middleware gave it on a resume, without what the call was handed to. A
      * record that is full goes without it, so the turn can still end; so does one that does not show the call, whose
      * delegation began over a store object that keeps no records.
      */
-    suspend fun ended(outcome: ToolCallOutcome) {
+    suspend fun ended(outcome: ToolCallOutcome, substituted: Boolean) {
         if (!ids.proposed && !recorder.showsHandled(ids)) return
-        val event = endedWith(outcome)
+        val event = if (substituted) OperationEvent.AnsweredWithoutHandler else endedWith(outcome)
         val move = OperationMove(OperationState.Executing, event, transition(OperationState.Executing, event))
         try {
             recorder.append("tool.moved", listOf("call" to call) + moveFields(move), op, ids.eventId("tool.moved"))
+            if (substituted) {
+                recorder.append("tool.substituted", listOf("call" to call, "outcome" to outcome.name), op, ids.eventId("tool.substituted"))
+            }
         } catch (e: IllegalStateException) {
             if (!refusedAsFull(e)) throw e
         }

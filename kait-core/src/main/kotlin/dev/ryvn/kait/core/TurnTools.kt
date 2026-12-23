@@ -9,6 +9,7 @@ import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -165,6 +166,12 @@ internal class TurnTools<C>(
             }
             unasked = stillUnasked(turn, checkpoint(results, bindings), context)
         }
+        // A turn of an earlier format is saved as it stands before the first call that runs.
+        suspend fun beforeCall() {
+            if (!turn.outdated) return
+            keepRecordedEnds(turn, calls, step, results.keys)
+            turn.touch { checkpoint(results, bindings).withUnasked(unasked) }
+        }
         fun runsPlain(call: ToolCall): Boolean {
             val tool = toolsByName[call.name]
             return tool == null || call.argumentsError != null || !tool.writes
@@ -177,7 +184,10 @@ internal class TurnTools<C>(
                 if (index in results) continue
                 val tool = toolsByName[call.name]?.takeUnless { runsPlain(call) }
                 when {
-                    tool == null -> results[index] = runPlain(call, context, turn.durable.runId, step, index, visible, emit)
+                    tool == null -> {
+                        beforeCall()
+                        results[index] = runPlain(call, context, turn.durable.runId, step, index, visible, emit)
+                    }
                     asksPerson(index) -> when (
                         val probed = approvalCall(turn, tool, call, context, visible, step, index, null, bindings[index], settling = true)
                     ) {
@@ -198,9 +208,10 @@ internal class TurnTools<C>(
                 }
             }
             if (pending.isNotEmpty()) {
+                keepRecordedEnds(turn, calls, step, results.keys)
                 val paused = checkpoint(results, bindings).withUnasked(unasked)
                 val explained = explained(turn, paused, pending)
-                turn.save(paused, RunStatus.Waiting)
+                if (!turn.stillWaitsAs(paused)) turn.save(paused, RunStatus.Waiting)
                 for (index in unannounced) announce(calls[index], results.getValue(index), emit)
                 turn.paused = explained
                 return null
@@ -214,6 +225,7 @@ internal class TurnTools<C>(
                 ordered += earlier
                 continue
             }
+            beforeCall()
             val runId = turn.durable.runId
             val tool = toolsByName[call.name]
             ordered += when {
@@ -240,7 +252,23 @@ internal class TurnTools<C>(
                 }
             }
         }
+        keepRecordedEnds(turn, calls, step, calls.indices)
         return ordered
+    }
+
+    /**
+     * Keeps for the turn how those of the [calls] of model step [step] ended that are [answered] but were not told here: as
+     * their steps say. A read that an earlier format's turn answered before it stopped has none and stays unkept.
+     */
+    private suspend fun keepRecordedEnds(turn: TurnSession, calls: List<ToolCall>, step: Int, answered: Iterable<Int>) {
+        val ends = (currentCoroutineContext()[KaitRun] as? LoopRun)?.calls ?: return
+        val unkept = answered.filter { ends[CallPosition(step, it)] == null }
+        if (unkept.isEmpty()) return
+        val stored = turn.durable.mutex.withLock { turn.durable.loadOrCreate() }
+        for (index in unkept) {
+            val call = calls[index]
+            stored.settledCall(CallPosition(step, index), call, toolsByName[call.name]?.writes ?: true)?.let(ends::settled)
+        }
     }
 
     /** The [pending] approvals of the step paused as [at], in call order, each with the reason its tool's rule gives. */

@@ -32,7 +32,7 @@ internal sealed interface ToolCallOrigin {
 }
 
 /** Where a call stands: call [index] of the reply of model step [step]. */
-internal class CallPosition(val step: Int, val index: Int)
+internal data class CallPosition(val step: Int, val index: Int)
 
 /** How a call that passed the gate reaches its handler. */
 internal sealed interface ToolDispatch {

@@ -132,6 +132,7 @@ internal class ToolPipeline<C>(
         val known = toolsByName[call.name]
         if (call.argumentsError != null || known == null) {
             recordRefused(call, input.recordSource, input.position, if (call.argumentsError != null) "arguments" else "unknownTool")
+            if (input.origin is ToolCallOrigin.Loop) keepRefused(call, input.position)
         }
         if (call.argumentsError != null) {
             return toolError(
@@ -553,11 +554,8 @@ internal class ToolPipeline<C>(
         } else {
             child.keep(settle(factsOf(frame, end), StoredEnd.Stored)) ?: return end.answer ?: throw end.failure!!
         }
-        // A child agent that a resume does not reach again ran before.
-        val ran = settled.handler != HandlerEnd.NotCalled || child?.resumed == true
-        if (!ran && frame.approved != null && frame.input.origin is ToolCallOrigin.Loop) {
-            (currentCoroutineContext()[KaitRun] as? LoopRun)?.answeredByMiddleware?.add(frame.input.operationId)
-        }
+        // A call to a child agent that was handed over is kept by [ChildCalls], together with its step.
+        if (child == null) keepEnd(frame, end, settled)
         val failure = tell(frame, request, end, settled) ?: return settled.result(call.id)
         val sent = frame.approved?.request
         if (frame.input.recordsInterruptedWrite && failure is CancellationException && frame.tool.writes &&
@@ -567,6 +565,41 @@ internal class ToolPipeline<C>(
             currentCoroutineContext()[InterruptedWriteRecorder]?.record(call, unknownResult(call, unknown), failure)
         }
         throw failure
+    }
+
+    /**
+     * Keeps for the turn how a call of the model's reply ended. One the approval runtime answered from the call's step or
+     * from what its approver said is not kept here: its step says how it ended.
+     */
+    private suspend fun keepEnd(frame: CallFrame<C>, end: CallEnd, settled: Settlement) {
+        val input = frame.input
+        val at = input.position?.takeIf { input.origin is ToolCallOrigin.Loop } ?: return
+        val sent = frame.approved?.request
+        val answered = when {
+            settled.handler.answers -> AnsweredBy.Handler
+            settled.failure != null || end.refusal != null -> AnsweredBy.Nobody
+            sent != null -> AnsweredBy.Middleware
+            else -> return
+        }
+        val writes = frame.tool.writes
+        (currentCoroutineContext()[KaitRun] as? LoopRun)?.calls?.settled(
+            SettledCall(
+                at, input.call.id, input.call.name, writes, settled.outcome, settled.handler, settled.stored, answered,
+                key = sent?.idempotencyKey?.takeIf { writes },
+                arguments = sent?.arguments?.takeIf { writes && settled.handler != HandlerEnd.NotCalled },
+            ),
+        )
+    }
+
+    /** Keeps for the turn that [call] was refused before anything was asked about it. */
+    private suspend fun keepRefused(call: ToolCall, position: CallPosition?) {
+        val run = currentCoroutineContext()[KaitRun] as? LoopRun ?: return
+        run.calls.settled(
+            SettledCall(
+                position ?: return, call.id, call.name, toolsByName[call.name]?.writes == true, ToolCallOutcome.Rejected, HandlerEnd.NotCalled,
+                if (run.recorder == null) StoredEnd.NoStore else StoredEnd.NothingToStore, AnsweredBy.Nobody,
+            ),
+        )
     }
 
     /** Runs [ask], which asks the store before the handler of [frame] is called, and notes when another worker had moved the run on. */
@@ -772,6 +805,7 @@ internal class ToolPipeline<C>(
         reason: String? = null,
     ): ToolResult {
         recordRefused(call, "call:$operationId", position, reason)
+        keepRefused(call, position)
         return toolError(call, message, emit, throwOnToolError)
     }
 

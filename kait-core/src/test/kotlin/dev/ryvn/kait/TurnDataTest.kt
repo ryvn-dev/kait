@@ -37,7 +37,7 @@ class TurnDataTest {
         desk.agent(script.model(), store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob"))
 
         assertEquals(RunStatus.Finished, store.loadRun("r1")!!.run.status)
-        assertEquals(setOf("kaitTurn", "owner", "phase"), stateKeys())
+        assertEquals(finishedTurnFields, stateKeys())
     }
 
     @Test
@@ -48,7 +48,7 @@ class TurnDataTest {
         assertFails { desk.agent(failing, store).resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob")) }
 
         assertEquals(RunStatus.Finished, store.loadRun("r1")!!.run.status)
-        assertEquals(setOf("kaitTurn", "owner", "phase"), stateKeys())
+        assertEquals(finishedTurnFields, stateKeys())
         assertEquals(listOf("book hotel-1"), desk.ops)
     }
 

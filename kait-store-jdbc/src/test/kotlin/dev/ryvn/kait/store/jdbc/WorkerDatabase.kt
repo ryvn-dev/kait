@@ -112,7 +112,7 @@ internal object ReleasedRuns {
 /** Whose jars a worker process runs on, and the newest format of a stored turn those read and write. */
 internal enum class Build(val turnFormat: Int) {
     Released(turnFormat = 5),
-    Current(turnFormat = 5),
+    Current(turnFormat = 6),
     ;
 
     val classpath: String

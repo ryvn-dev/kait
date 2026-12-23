@@ -47,8 +47,8 @@ internal class LoopRun(
     /** Counts what a child run spends against the runs above it; null for any other run. */
     val above: ChildTally? = null,
 ) : KaitRun(runId) {
-    /** The operation ids of the model's calls that a middleware answered without calling their handler. */
-    val answeredByMiddleware: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** How each of the model's calls ended, and the child runs they handed work to. */
+    val calls: RunCalls = RunCalls()
 
     /** The calls, by operation id, that the counter of a tool call limit already held when the turn was resumed. */
     val alreadyCounted: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()

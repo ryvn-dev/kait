@@ -29,8 +29,8 @@ import kotlin.test.assertTrue
 /**
  * A process on the released version and one on this build work on one database, as they do while an application is
  * upgraded one process at a time. Whoever pauses, answers, dies or goes on, every write reaches the outside once and the
- * turn ends the same. A build that is too old for what the other stored refuses and changes nothing ([Turn.does]). What the
- * released version does with what only this build can store, docs/compatibility.md tells its users.
+ * turn ends the same. A build that is too old for what the other stored refuses and changes nothing ([Turn.does]).
+ * docs/compatibility.md tells it to users.
  */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -176,48 +176,63 @@ abstract class TwoVersionTest {
     }
 
     @TestFactory
-    fun aTurnWhoseRunHasAReadStepGoesOnWithEitherBuild() = Build.entries.map { goesOn ->
-        DynamicTest.dynamicTest("$goesOn goes on") {
-            val turn = Turn(Errand.Payment)
-            val asked = turn.pausedBy(Current)
-            assertEquals("3 of a left", newest.must("readStep", turn.run).text("read"))
-            val before = turn.view(Current)
-            assertEquals("KAIT-E133", worker(goesOn).ask("scope", turn.run).text("refused"), "a durable step under the read step's id")
-            assertEquals(before.getValue("run"), turn.view(Current).getValue("run"), "a refused step changes only the run's record")
+    fun aTurnWhoseRunHasAReadStepKeepsItWithEitherBuild() = forEveryPair({ pauses, goesOn -> "$pauses pauses, $goesOn goes on" }) { pauses, goesOn ->
+        val turn = Turn(Errand.Payment)
+        val asked = turn.pausedBy(pauses)
+        assertEquals("3 of a left", newest.must("readStep", turn.run).text("read"))
+        val before = turn.view(Current)
+        assertEquals("KAIT-E133", worker(goesOn).ask("scope", turn.run).text("refused"), "a durable step under the read step's id")
+        assertEquals(before.getValue("run"), turn.view(Current).getValue("run"), "a refused step changes only the run's record")
 
-            val finished = worker(goesOn).must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+        val finished = turn.does(goesOn, "resume", "approve" to asked)
 
-            assertEquals("completed", finished.text("turn"), "as docs/compatibility.md says")
-            turn.assertFinished("done: paid a", "pay:${turn.run}:a")
-            assertEquals(before.step("reserve@1"), turn.view(Current).step("reserve@1"), "the record of the read step")
-        }
+        assertEquals("completed", finished.text("turn"), "as docs/compatibility.md says")
+        turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+        assertEquals(before.step("reserve@1"), turn.view(Current).step("reserve@1"), "the record of the read step")
     }
 
     @Test
-    fun theReleasedVersionFinishesATurnPausedByARuleOverTheTurnsTotalWithoutThatRule() {
+    fun theReleasedVersionNeitherAnswersNorFinishesATurnPausedByARuleOverTheTurnsTotal() {
         val turn = Turn(Errand.Installments)
         val asked = newest.ask("start", turn.run, "errand" to turn.errand).approvalIds()
         assertEquals(1, asked.size, "60 and 60 are over the total, and only the second is")
-        assertEquals(asked, worker(Released).must("pending", turn.run, "errand" to turn.errand).approvalIds())
 
-        val finished = worker(Released).must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+        turn.assertClosedToTheReleasedVersion(asked)
 
-        assertEquals("completed", finished.text("turn"), "as docs/compatibility.md says")
-        turn.assertFinished("done: paid a; paid b; paid c", "pay:${turn.run}:a", "pay:${turn.run}:b", "pay:${turn.run}:c")
-    }
-
-    @Test
-    fun aRuleOverTheTurnsTotalCountsWhatTheReleasedVersionAnswered() {
-        val turn = Turn(Errand.Installments)
-        val asked = newest.ask("start", turn.run, "errand" to turn.errand).approvalIds()
-        worker(Released).must("decide", turn.run, "errand" to turn.errand, "approve" to asked)
-
-        val askedAgain = newest.ask("resume", turn.run, "errand" to turn.errand).approvalIds()
-
+        val askedAgain = newest.ask("resume", turn.run, "errand" to turn.errand, "approve" to asked).approvalIds()
         assertEquals(1, askedAgain.size, "the third payment is over the total too")
         assertEquals(listOf("pay:${turn.run}:a", "pay:${turn.run}:b"), turn.arrivals())
         newest.must("resume", turn.run, "errand" to turn.errand, "approve" to askedAgain)
         turn.assertFinished("done: paid a; paid b; paid c", "pay:${turn.run}:a", "pay:${turn.run}:b", "pay:${turn.run}:c")
+    }
+
+    @Test
+    fun aRuleOverTheTurnsTotalCountsWhatTheReleasedVersionPaid() {
+        val turn = Turn(Errand.Installments)
+        turn.killedIn(Released, "model 2", "start")
+        assertEquals(listOf("pay:${turn.run}:a", "pay:${turn.run}:b"), turn.arrivals(), "its own rule sees one call of 60 at a time")
+
+        val asked = newest.ask("resume", turn.run, "errand" to turn.errand).approvalIds()
+
+        assertEquals(1, asked.size, "the third payment is over the total")
+        turn.assertClosedToTheReleasedVersion(asked)
+        newest.must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+        turn.assertFinished("done: paid a; paid b; paid c", "pay:${turn.run}:a", "pay:${turn.run}:b", "pay:${turn.run}:c")
+    }
+
+    @TestFactory
+    fun aTurnThisBuildWentOnWithIsClosedToTheReleasedVersion() = listOf(Errand.Payment, Errand.DelegatedPayment).map { errand ->
+        DynamicTest.dynamicTest("$errand") {
+            val turn = Turn(errand)
+            val asked = turn.pausedBy(Released)
+            turn.killedIn(Current, "saved 1", "resume", "approve" to asked)
+            assertEquals(emptyList(), turn.arrivals(), "saved before anything ran")
+
+            turn.assertClosedToTheReleasedVersion(asked)
+
+            turn.does(Current, "resume")
+            turn.assertFinished(if (errand.delegated) "done: done: paid a" else "done: paid a", "pay:${turn.run}:a")
+        }
     }
 
     @Test
@@ -248,12 +263,7 @@ abstract class TwoVersionTest {
             ),
         )
         storedFormat(Released.turnFormat, LATER)
-        val before = turn.view(Released)
-        for (what in listOf("pending", "decide", "resume")) {
-            val answer = worker(Released).ask(what, turn.run, "errand" to turn.errand, *(if (what == "pending") arrayOf() else arrayOf("approve" to asked)))
-            assertEquals("KAIT-E138", answer.text("refused"), what)
-        }
-        assertEquals(before, turn.view(Released))
+        turn.assertClosedToTheReleasedVersion(asked)
         storedFormat(LATER, Released.turnFormat)
         turn.does(Released, "resume", "approve" to asked)
         turn.assertFinished("done: paid a", "pay:${turn.run}:a")
@@ -287,6 +297,17 @@ abstract class TwoVersionTest {
             assertEquals("KAIT-E138", answer.text("refused"), "$build $what of a run stored in format $stored: $answer")
             assertEquals(before, view(Current), "a refused $what changes nothing")
             return does(Current, what, *fields)
+        }
+
+        /** The released version refuses each thing it could do with this turn, which waits for a person about [asked]. */
+        fun assertClosedToTheReleasedVersion(asked: List<String>) {
+            val before = view(Current)
+            for (what in listOf("pending", "decide", "resume")) {
+                val decided = if (what == "pending") arrayOf() else arrayOf("approve" to asked)
+                val answer = worker(Released).ask(what, run, "errand" to errand, *decided)
+                assertEquals("KAIT-E138", answer.text("refused"), what)
+            }
+            assertEquals(before, view(Current), "a refused turn is left as it was")
         }
 
         fun killedIn(build: Build, place: String, what: String, vararg fields: Pair<String, Any?>) {

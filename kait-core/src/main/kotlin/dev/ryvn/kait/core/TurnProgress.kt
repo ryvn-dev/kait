@@ -22,8 +22,8 @@ import kotlinx.serialization.json.put
 
 /**
  * How far a turn came, kept in every checkpoint past its start: the conversation it loaded and at which version, its
- * messages with those the model no longer sees, and its counts, so a resumed turn goes on from them and never counts
- * from zero.
+ * messages with those the model no longer sees, how its calls ended, and its counts, so a resumed turn goes on from them
+ * and never counts from zero.
  */
 internal class TurnProgress(
     val conversationId: String?,
@@ -39,23 +39,43 @@ internal class TurnProgress(
     val reasksUsed: Int,
     val inputTokens: Long,
     val outputTokens: Long,
-    val completedToolCalls: List<String>,
+    /** The names of completed calls that [settled] does not hold, from before a turn kept how its calls ended. */
+    val keptToolCalls: List<String>,
     /** Provider attempts of the turn so far, the one about to be sent included. */
     val providerAttempts: Int,
-    /** The counts of the agent's limit middleware so far, by [MiddlewareLimit.storedKey]. */
-    val limitCounts: Map<String, Int>,
+    /** What the turn counted for each limit so far, by the limit's name. */
+    val limits: Map<String, LimitCount>,
+    /** How each call of the turn that ended did so, in the order the model made them. */
+    val settled: List<SettledCall>,
+    /** The first model step whose calls that ended are all in [settled]: 0 for a turn that kept them from its start. */
+    val settledFrom: Int,
+    /** The child run of each call that handed its work to one. */
+    val children: List<ChildCall>,
 ) {
-    /** This progress with what the turn spent since: [inputTokens], [outputTokens] and [providerAttempts] so far. */
-    fun withSpent(inputTokens: Long, outputTokens: Long, providerAttempts: Int): TurnProgress = TurnProgress(
+    private fun with(
+        messages: List<Message> = this.messages,
+        inputTokens: Long = this.inputTokens,
+        outputTokens: Long = this.outputTokens,
+        providerAttempts: Int = this.providerAttempts,
+        settled: List<SettledCall> = this.settled,
+        settledFrom: Int = this.settledFrom,
+        children: List<ChildCall> = this.children,
+    ): TurnProgress = TurnProgress(
         conversationId, conversationMode, conversationVersion, messages, messageIds, discarded, step, reasksUsed,
-        inputTokens, outputTokens, completedToolCalls, providerAttempts, limitCounts,
+        inputTokens, outputTokens, keptToolCalls, providerAttempts, limits, settled, settledFrom, children,
     )
 
-    /** This progress with [messages], one for each of its own, in place of them. */
-    fun withMessages(messages: List<Message>): TurnProgress = TurnProgress(
-        conversationId, conversationMode, conversationVersion, messages, messageIds, discarded, step, reasksUsed,
-        inputTokens, outputTokens, completedToolCalls, providerAttempts, limitCounts,
+    /** This progress with what the turn did since, up to [now]: the tokens and attempts it spent and how its calls ended. */
+    fun withSpent(now: TurnProgress): TurnProgress = with(
+        inputTokens = now.inputTokens, outputTokens = now.outputTokens, providerAttempts = now.providerAttempts,
+        settled = now.settled, children = now.children,
     )
+
+    /** This progress with [messages], one for each of its own, and the calls [settled], in place of them. */
+    fun withEnds(messages: List<Message>, settled: List<SettledCall>): TurnProgress = with(messages = messages, settled = settled)
+
+    /** This progress of a turn of an earlier format, whose calls are kept from step [settledFrom] on, with its [children]. */
+    fun withCallsFrom(settledFrom: Int, children: List<ChildCall>): TurnProgress = with(settledFrom = settledFrom, children = children)
 
     /** Writes this progress into the checkpoint object [into] is building. */
     fun encode(into: JsonObjectBuilder) {
@@ -69,9 +89,12 @@ internal class TurnProgress(
         into.put("reasksUsed", reasksUsed)
         into.put("inputTokens", inputTokens)
         into.put("outputTokens", outputTokens)
-        into.put("completedToolCalls", buildJsonArray { completedToolCalls.forEach { add(JsonPrimitive(it)) } })
+        if (keptToolCalls.isNotEmpty()) into.put("completedToolCalls", buildJsonArray { keptToolCalls.forEach { add(JsonPrimitive(it)) } })
         into.put("providerAttempts", providerAttempts)
-        into.put("limitCounts", buildJsonObject { for ((key, count) in limitCounts.toSortedMap()) put(key, count) })
+        into.put("limits", buildJsonObject { for ((name, count) in limits.toSortedMap()) put(name, count.encode()) })
+        into.put("settledFrom", settledFrom)
+        into.put("settled", buildJsonArray { settled.forEach { add(it.encode()) } })
+        into.put("children", buildJsonArray { children.forEach { add(it.encode()) } })
     }
 
     companion object {
@@ -82,19 +105,26 @@ internal class TurnProgress(
         fun decodeMessages(value: JsonElement): List<Message> = Json.decodeFromJsonElement(messageList, value)
 
         /**
-         * Reads the progress in checkpoint [fields], throwing on any field missing, of the wrong type or out of range.
-         * Without [hasMessageIds], as before format 5, a message's id is its position, by which `discarded` named it.
+         * Reads the progress in checkpoint [fields] of turn format [format], throwing on any field missing, of the wrong
+         * type or out of range. Before format 5 a message's id is its position, by which `discarded` named it; before
+         * format 6 a turn kept the names of its completed calls in place of how they ended, and its counts under other names.
          */
-        fun decode(fields: JsonObject, hasMessageIds: Boolean): TurnProgress {
+        fun decode(fields: JsonObject, format: Int): TurnProgress {
             fun text(key: String): String? = when (val value = fields[key]) {
                 null, JsonNull -> null
                 is JsonPrimitive -> value.takeIf { it.isString }?.content ?: throw IllegalArgumentException("$key is not text")
                 else -> throw IllegalArgumentException("$key is not text")
             }
             fun int(key: String): Int = fields.getValue(key).jsonPrimitive.int.also { require(it >= 0) { "$key is negative" } }
+            val keepsEnds = format >= TurnCheckpoint.SETTLED_FORMAT
             val messages = decodeMessages(fields.getValue("messages"))
-            val messageIds = if (hasMessageIds) fields.getValue("messageIds").jsonArray.map { it.jsonPrimitive.int } else messages.indices.toList()
+            val messageIds = if (format >= TurnCheckpoint.MESSAGE_IDS_FORMAT) {
+                fields.getValue("messageIds").jsonArray.map { it.jsonPrimitive.int }
+            } else {
+                messages.indices.toList()
+            }
             require(messageIds.size == messages.size && messageIds.toSet().size == messages.size) { "messageIds do not match the messages" }
+            val names = if (keepsEnds) fields["completedToolCalls"] else fields.getValue("completedToolCalls")
             return TurnProgress(
                 conversationId = text("conversationId"),
                 conversationMode = text("conversationMode"),
@@ -108,11 +138,25 @@ internal class TurnProgress(
                 reasksUsed = int("reasksUsed"),
                 inputTokens = fields.getValue("inputTokens").jsonPrimitive.long,
                 outputTokens = fields.getValue("outputTokens").jsonPrimitive.long,
-                completedToolCalls = fields.getValue("completedToolCalls").jsonArray.map { it.jsonPrimitive.content },
+                keptToolCalls = names?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty(),
                 providerAttempts = int("providerAttempts"),
-                limitCounts = fields.getValue("limitCounts").jsonObject.mapValues { (_, value) ->
-                    value.jsonPrimitive.int.also { require(it >= 0) { "a limit count is negative" } }
+                limits = if (keepsEnds) {
+                    fields.getValue("limits").jsonObject.mapValues { (_, count) -> LimitCount.decode(count.jsonObject) }
+                } else {
+                    limitCountsByName(
+                        fields.getValue("limitCounts").jsonObject.mapValues { (_, value) ->
+                            value.jsonPrimitive.int.also { require(it >= 0) { "a limit count is negative" } }
+                        },
+                    ).mapValues { (_, count) -> LimitCount(count.toLong()) }
                 },
+                settled = if (keepsEnds) {
+                    fields.getValue("settled").jsonArray.map { SettledCall.decode(it.jsonObject) }
+                        .also { calls -> require(calls.distinctBy { it.at }.size == calls.size) { "settled holds a call twice" } }
+                } else {
+                    emptyList()
+                },
+                settledFrom = int(if (keepsEnds) "settledFrom" else "step"),
+                children = if (keepsEnds) fields.getValue("children").jsonArray.map { ChildCall.decode(it.jsonObject) } else emptyList(),
             )
         }
     }
