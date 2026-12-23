@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -98,6 +99,48 @@ class ApprovalCallTest {
 
             assertTrue(if (fails) step is StepRecord.Failed else step is StepRecord.Completed, "$runId: $step")
             assertEquals(if (fails) ToolCallOutcome.Failed else ToolCallOutcome.Completed, again.outcome, runId)
+            assertEquals(1, reads.get(), runId)
+        }
+    }
+
+    @Test
+    fun `an approved read whose middleware throws after it ran has its end recorded, and is read back`() = runTest {
+        for (fails in listOf(false, true)) {
+            val runId = "thrown-$fails"
+            val reads = AtomicInteger()
+            val agent = createAgent<Unit> {
+                model = FakeModel.ofSteps()
+                tools {
+                    readTool<HotelSearch>("search_hotels", "Find hotels in a city") { _ ->
+                        reads.incrementAndGet()
+                        if (fails) throw ToolException("search_hotels", "no such city")
+                        "hotel-1"
+                    }
+                }
+                middleware {
+                    wrapToolCall { request, handler ->
+                        handler(request)
+                        throw IllegalStateException("the audit log is full")
+                    }
+                }
+            }
+            suspend fun search(): ApprovalCall = agent.runScope(store, runId, Unit) {
+                callAfterApproval(
+                    "search", 1, "search_hotels", buildJsonObject { put("city", "Lisbon") }, "alice", "acme", "v1", at("12:00"),
+                )
+            }
+            val waiting = assertIs<ApprovalCall.Waiting>(search())
+            store.decideApproval(runId, waiting.approval.approvalId, approved = true, decidedBy = "manager-bob")
+
+            assertEquals("the audit log is full", assertFailsWith<IllegalStateException>(runId) { search() }.message)
+            val step = store.loadRun(runId)!!.steps.single()
+            val recorded = store.runRecord(runId)["events"]!!.jsonArray.map { it.jsonObject }
+                .last { it["kind"] == JsonPrimitive("tool.moved") }["outcome"]!!.jsonPrimitive.content
+            val again = assertIs<ApprovalCall.Done>(search()).result
+
+            assertIs<StepRecord.Failed>(step, runId)
+            assertEquals(listOf("Failed", "Failed"), listOf(recorded, again.outcome.name), runId)
+            assertTrue(again.isError, runId)
             assertEquals(1, reads.get(), runId)
         }
     }

@@ -674,15 +674,19 @@ internal class ToolPipeline<C>(
 
     /**
      * Records in its step that a call's handler ended with [outcome], completed, failed or denied, with the text the
-     * model would have read, before the call throws [failure]. False when the step stays started: the store did not take
-     * the end, and [failure] holds why, or the handler was not entered, so there is none.
+     * model would have read, before the call throws [failure]. A read, which has no effect to keep, ended as [failure]
+     * says when a middleware threw it. False when the step stays started: the store did not take the end, and [failure]
+     * holds why, or the handler was not entered, so there is none.
      */
     private suspend fun recordEnd(frame: CallFrame<C>, outcome: ToolCallOutcome, failure: Throwable): Boolean {
         val record = frame.stepEnd ?: return false
         val returned = frame.returned?.takeIf { it.outcome == outcome }
         val failed = frame.failed
         return try {
-            val result = returned ?: failed?.invoke() ?: return false
+            val result = returned ?: failed?.invoke()
+                ?: failure.takeIf { !frame.tool.writes }
+                    ?.let { ToolResult(frame.input.call.id, toolErrorText(frame.input.call.name, it), isError = true).withOutcome(outcome) }
+                ?: return false
             record(frame.notice?.let { result.withText(it + result.text) } ?: result)
             true
         } catch (unrecorded: Throwable) {
