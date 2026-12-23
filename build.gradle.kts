@@ -173,7 +173,7 @@ configure(subprojects.filter { it.path in publishedModules }) {
         }
     }
 
-    tasks.matching { it.name == "publishAllPublicationsToPreflightRepository" }.configureEach {
+    tasks.matching { it.name.endsWith("ToPreflightRepository") }.configureEach {
         dependsOn(cleanPreflightRepository)
     }
     tasks.matching {
